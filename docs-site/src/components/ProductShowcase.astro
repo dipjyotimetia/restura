@@ -1,13 +1,11 @@
 ---
 import { Image } from 'astro:assets';
-import { getCollection } from 'astro:content';
 import graphqlShot from '../assets/screenshots/app-graphql.webp';
 import grpcShot from '../assets/screenshots/app-grpc.webp';
 import httpShot from '../assets/screenshots/app-http.webp';
 import sseShot from '../assets/screenshots/app-sse.webp';
-import { features } from '../data/product-tree';
 
-// Real captures of the web app (v1.24.1) running the bundled "Restura Echo"
+// Real captures of the web app (v1.27.0) running the bundled "Restura Echo"
 // sample collection against echo.restura.dev. Recapture when the UI changes.
 const shots = [
   {
@@ -46,26 +44,10 @@ const shots = [
     alt: 'Restura web app: a streaming Server-Sent Events session showing an event timeline, counters and status.',
   },
 ];
-
-const docs = await getCollection('docs');
-const adrCount = docs.filter((entry) => /^architecture\/adrs\/\d{4}-/.test(entry.id)).length;
-const protocolCount = docs.filter((entry) => entry.id.startsWith('protocols/')).length;
-const shipped = features.filter((feature) => feature.status === 'shipped').length;
-
-const stats = [
-  { value: String(protocolCount), label: 'protocols', href: '/reference/capability-matrix/' },
-  { value: '4', label: 'ways to run: web, desktop, Docker, CLI', href: '/overview/platforms/' },
-  { value: String(shipped), label: 'features shipped on the roadmap', href: '/roadmap/' },
-  {
-    value: String(adrCount),
-    label: 'architecture decisions on record',
-    href: '/architecture/adrs/',
-  },
-];
 ---
 
 <section class="showcase not-content" aria-labelledby="showcase-title">
-  <h2 id="showcase-title" class="sr-only">See it running</h2>
+  <h2 id="showcase-title">See each protocol in the app</h2>
   <div class="showcase-tabs" role="radiogroup" aria-label="Choose a protocol to preview">
     {
       shots.map((shot, index) => (
@@ -107,24 +89,19 @@ const stats = [
       }
     </div>
   </div>
-
-  <ul class="showcase-stats" aria-label="Restura at a glance">
-    {
-      stats.map((stat) => (
-        <li>
-          <a href={stat.href}>
-            <strong>{stat.value}</strong>
-            <span>{stat.label}</span>
-          </a>
-        </li>
-      ))
-    }
-  </ul>
 </section>
 
 <style>
   .showcase {
-    margin-block: 2.5rem 1rem;
+    margin-block: 4.5rem 1rem;
+  }
+
+  h2 {
+    margin-block-end: 1.25rem;
+    color: var(--sl-color-white);
+    font-size: var(--sl-text-h2);
+    font-weight: 600;
+    letter-spacing: -0.03em;
   }
 
   .showcase-tabs {
@@ -136,11 +113,10 @@ const stats = [
   .showcase-tabs > label {
     padding: 0.4rem 0.9rem;
     border: 1px solid var(--glass-border-subtle);
-    border-radius: 999px;
+    border-radius: 0.5rem;
     background: var(--glass-2-bg);
     color: var(--sl-color-gray-2);
-    font-family: var(--sl-font-mono);
-    font-size: 0.8rem;
+    font-size: 0.9rem;
     font-weight: 600;
     cursor: pointer;
     user-select: none;
@@ -152,8 +128,8 @@ const stats = [
   }
 
   .showcase-tabs > input:checked + label {
-    background: var(--docs-action-bg);
-    border-color: transparent;
+    background: var(--cobalt);
+    border-color: var(--cobalt);
     color: white;
   }
 
@@ -168,10 +144,9 @@ const stats = [
     border: 1px solid var(--glass-border);
     border-radius: 0.9rem;
     overflow: hidden;
-    background: #0e1117;
+    background: #0a1022;
     box-shadow:
-      0 30px 60px -30px rgb(var(--restura-cobalt) / 0.45),
-      var(--glass-shadow);
+      0 36px 70px -40px rgb(5 14 45 / 0.6);
   }
 
   .showcase-chrome {
@@ -180,7 +155,7 @@ const stats = [
     gap: 0.4rem;
     padding: 0.55rem 0.8rem;
     border-bottom: 1px solid rgb(255 255 255 / 0.08);
-    background: #161a22;
+    background: #0a1022;
   }
 
   .showcase-chrome span {
@@ -213,7 +188,7 @@ const stats = [
   .showcase-panel figcaption {
     padding: 0.7rem 1rem;
     border-top: 1px solid rgb(255 255 255 / 0.08);
-    background: #161a22;
+    background: #0a1022;
     color: rgb(226 232 240 / 0.85);
     font-size: 0.85rem;
     line-height: 1.5;
@@ -231,46 +206,7 @@ const stats = [
     display: block;
   }
 
-  .showcase-stats {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 0.75rem;
-    margin: 1.25rem 0 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .showcase-stats a {
-    display: flex;
-    flex-direction: column;
-    gap: 0.15rem;
-    block-size: 100%;
-    padding: 0.85rem 1rem;
-    border: 1px solid var(--glass-border-subtle);
-    border-radius: 0.8rem;
-    background: var(--glass-2-bg);
-    color: var(--sl-color-gray-2);
-    font-size: 0.85rem;
-    line-height: 1.35;
-    text-decoration: none;
-  }
-
-  .showcase-stats a:hover {
-    border-color: var(--docs-link);
-  }
-
-  .showcase-stats strong {
-    color: var(--docs-link);
-    font-size: 1.75rem;
-    font-weight: 800;
-    letter-spacing: -0.03em;
-    line-height: 1.1;
-  }
-
   @media (max-width: 50rem) {
-    .showcase-stats {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-    }
     .showcase-chrome em {
       padding-inline-end: 0;
     }

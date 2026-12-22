@@ -7,6 +7,7 @@
  *   dist/web/client/index.html      → dist/web/client/app/index.html  (the app)
  *   site/index.html                 → dist/web/client/index.html      (landing)
  *   site/landing.js                 → dist/web/client/landing-<hash>.js
+ *   site/assets/<name>.<ext>        → dist/web/client/landing/<name>-<hash>.<ext>
  *   site/404.html, site/llms.txt    → dist/web/client/ (as-is)
  *
  * The app's assets are root-absolute (`/assets/…`, base `/`) and it uses hash
@@ -86,7 +87,35 @@ export function layoutWebSite(outDir: string, sourceDir: string = siteDir): void
   if (!html.includes(ref)) {
     throw new Error(`[web-landing] site/index.html must load the script via ${ref}`);
   }
-  writeFileSync(appIndex, html.replace(ref, `src="/${scriptName}"`));
+  writeFileSync(
+    appIndex,
+    emitLandingAssets(html.replace(ref, `src="/${scriptName}"`), outDir, sourceDir)
+  );
+}
+
+/**
+ * Copies every `./assets/<file>` the landing page references to
+ * `/landing/<name>-<hash>.<ext>` and rewrites the references. The hash matters
+ * because scripts and fonts are served `immutable` (public/_headers).
+ */
+export function emitLandingAssets(html: string, outDir: string, sourceDir: string): string {
+  const emitted = new Map<string, string>();
+  return html.replace(/\.\/assets\/([\w.-]+)/g, (_match, file: string) => {
+    const known = emitted.get(file);
+    if (known) return known;
+    const source = path.join(sourceDir, 'assets', file);
+    if (!existsSync(source)) {
+      throw new Error(`[web-landing] site/index.html references a missing asset: ${file}`);
+    }
+    const content = readFileSync(source);
+    const hash = createHash('sha256').update(content).digest('hex').slice(0, 10);
+    const { name, ext } = path.parse(file);
+    const url = `/landing/${name}-${hash}${ext}`;
+    mkdirSync(path.join(outDir, 'landing'), { recursive: true });
+    writeFileSync(path.join(outDir, url), content);
+    emitted.set(file, url);
+    return url;
+  });
 }
 
 export function webLandingPlugin(): Plugin {
