@@ -240,6 +240,25 @@ describe('MqttClient connect', () => {
     );
   });
 
+  it('keeps a password typed in another tab while this connect stores its own', async () => {
+    seed({ brokerUrl: 'mqtts://a', status: 'disconnected' });
+    let release!: () => void;
+    hoisted.putBrokerSecret.mockImplementationOnce(
+      () => new Promise<undefined>((resolve) => (release = () => resolve(undefined)))
+    );
+    render(<MqttClient />);
+    openTab(/Connection/);
+    change(await screen.findByPlaceholderText('Password (optional)'), 'password-a');
+    fireEvent.click(screen.getByRole('button', { name: /Connect/ }));
+    await waitFor(() => expect(hoisted.putBrokerSecret).toHaveBeenCalledOnce());
+
+    act(() => useRequestStore.setState({ activeTabId: 'tab-2' }));
+    change(screen.getByPlaceholderText('Password (optional)'), 'password-b');
+    await act(async () => release());
+    await waitFor(() => expect(hoisted.connect).toHaveBeenCalledOnce());
+    expect(screen.getByPlaceholderText('Password (optional)')).toHaveValue('password-b');
+  });
+
   it('connects without credentials', async () => {
     seed({ status: 'disconnected' });
     render(<MqttClient />);

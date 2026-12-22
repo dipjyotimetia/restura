@@ -543,6 +543,7 @@ export default function McpRequestBuilder() {
       />
       {isElectron() && (
         <McpRootsPanel
+          key={active.id}
           roots={active.roots ?? NO_ROOTS}
           onSave={async (roots) => {
             const result = await pushMcpRoots(active.id, roots);
