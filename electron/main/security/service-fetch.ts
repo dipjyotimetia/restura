@@ -1,3 +1,5 @@
+import { Agent as HttpsAgent } from 'node:https';
+import * as tls from 'node:tls';
 import { selectCertForUrl } from '@shared/protocol/cert-matcher';
 import { isLoopbackAddress, isPrivateAddress } from '@shared/protocol/url-validation';
 import { getExecutionPolicy } from './execution-policy';
@@ -7,8 +9,10 @@ import {
   policyConnectOptions,
   resolvePolicyAddress,
   resolvePolicyTransport,
+  settleProxy,
+  tunnelTarget,
 } from './policy-transport';
-import { withDefaultCAs } from './proxy-tunnel';
+import { bracket, proxiedCreateConnection, tlsIdentity, withDefaultCAs } from './proxy-tunnel';
 import { type ClosablePinnedFetch, type ResolveOptions, resolveSafeAddress } from './safe-connect';
 
 /**
@@ -57,4 +61,43 @@ export async function createServiceFetch(
     ? await resolveSafeAddress(url, options)
     : await resolvePolicyAddress(config, options);
   return { ...createClosablePolicyPinnedFetch(config, pinned, tlsOptions), ip: pinned?.ip };
+}
+
+/**
+ * The same transport for an official SDK, which picks its own hosts (the secret
+ * store, the sign-in service): each connection goes through the proxy that
+ * applies to its host, or directly. Certificates are always verified.
+ */
+export function createServiceAgent(): HttpsAgent {
+  const agent = new HttpsAgent();
+  const connect = async (
+    options: { host: string; port: number },
+    callback: Parameters<ReturnType<typeof proxiedCreateConnection>>[1]
+  ): Promise<void> => {
+    const url = `https://${bracket(options.host)}:${options.port || 443}`;
+    const { transport, tlsOptions } = resolveServiceTransport(url);
+    const proxy = await settleProxy(transport.proxy, new URL(url));
+    if (proxy) {
+      proxiedCreateConnection(proxy, tunnelTarget(url), tlsOptions)(options, callback);
+      return;
+    }
+    const socket = tls.connect({
+      ...tlsOptions,
+      ...tlsIdentity(options.host),
+      port: options.port || 443,
+    });
+    const failed = (error: Error): void => callback(error, undefined as never);
+    socket.once('error', failed);
+    socket.once('secureConnect', () => {
+      socket.off('error', failed);
+      callback(null, socket);
+    });
+  };
+  agent.createConnection = ((options, callback) => {
+    connect(options as { host: string; port: number }, callback as never).catch((error) =>
+      callback?.(error as Error, undefined as never)
+    );
+    return undefined;
+  }) as typeof agent.createConnection;
+  return agent;
 }

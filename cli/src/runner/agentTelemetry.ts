@@ -9,7 +9,11 @@ import {
   projectTraceForTelemetry,
   type TelemetryTrace,
 } from '@shared/agent-lab';
+import { LANGFUSE_SPAN_LIMITS, langfuseOtlp } from '@shared/agent-lab/langfuse-otlp';
+import { resolveNodeEnvProxy } from '@shared/protocol/env-proxy';
+import { validateURL } from '@shared/protocol/url-validation';
 
+import { envProxyAgent } from './envProxy.js';
 import { createPinnedLookup, resolvePinnedMcpAddress } from './pinnedMcpFetch.js';
 
 const SCOPE = 'restura.agent-lab';
@@ -40,7 +44,25 @@ export async function pinCliTelemetryEndpoint(endpoint: string): Promise<PinnedT
 /** Fail before the run when an enabled telemetry endpoint would be refused. */
 export async function preflightCliTelemetry(config: AgentTelemetryConfig): Promise<void> {
   if (!config.enabled) return;
-  await pinCliTelemetryEndpoint(config.target === 'langfuse' ? config.baseUrl : config.endpoint);
+  await otlpAgentOptions(config.target === 'langfuse' ? config.baseUrl : config.endpoint);
+}
+
+type OtlpAgentOptions = NonNullable<
+  ConstructorParameters<typeof OTLPTraceExporter>[0]
+>['httpAgentOptions'];
+
+/** The collector's transport: `HTTP(S)_PROXY`, or a direct pinned dial. */
+async function otlpAgentOptions(endpoint: string): Promise<OtlpAgentOptions> {
+  const target = new URL(endpoint);
+  if (resolveNodeEnvProxy(target, process.env)) {
+    // The proxy resolves the name, so only the URL itself can be checked.
+    const checked = validateURL(endpoint);
+    if (!checked.valid)
+      throw new Error(`telemetry endpoint ${target.hostname} refused: ${checked.error}`);
+    return () => envProxyAgent(target.protocol === 'http:' ? 'http:' : 'https:');
+  }
+  const pinned = await pinCliTelemetryEndpoint(endpoint);
+  return { lookup: createPinnedLookup(pinned.host, pinned.ip) };
 }
 
 export async function exportCliAgentTelemetry(
@@ -60,19 +82,19 @@ export async function exportCliAgentTelemetry(
     return value;
   };
   // Guard + pin before anything can connect.
-  const pinned = await pinCliTelemetryEndpoint(
+  const httpAgentOptions = await otlpAgentOptions(
     config.target === 'langfuse' ? config.baseUrl : config.endpoint
   );
   const processor =
     config.target === 'langfuse'
-      ? // This target gets the DNS validation above but not the connect pin. A
-        // pinned exporter can be passed via LangfuseSpanProcessor's `exporter`
-        // param, but a custom exporter bypasses Langfuse's OTLP batch byte
-        // limit and would have to enforce it itself, so it is not wired.
-        new LangfuseSpanProcessor({
+      ? new LangfuseSpanProcessor({
           publicKey: resolve(config.publicKey),
           secretKey: resolve(config.secretKey),
           baseUrl: config.baseUrl,
+          exporter: new OTLPTraceExporter({
+            ...langfuseOtlp(config.baseUrl, resolve(config.publicKey), resolve(config.secretKey)),
+            httpAgentOptions,
+          }),
           environment: config.environment,
           mediaUploadEnabled: false,
           shouldExportSpan: ({ otelSpan }) => otelSpan.instrumentationScope.name === SCOPE,
@@ -80,13 +102,16 @@ export async function exportCliAgentTelemetry(
       : new BatchSpanProcessor(
           new OTLPTraceExporter({
             url: config.endpoint,
-            httpAgentOptions: { lookup: createPinnedLookup(pinned.host, pinned.ip) },
+            httpAgentOptions,
             ...(config.auth.mode === 'bearer'
               ? { headers: { Authorization: `Bearer ${resolve(config.auth.token)}` } }
               : {}),
           })
         );
-  const provider = new NodeTracerProvider({ spanProcessors: [processor] });
+  const provider = new NodeTracerProvider({
+    spanProcessors: [processor],
+    spanLimits: LANGFUSE_SPAN_LIMITS,
+  });
   const tracer = provider.getTracer(SCOPE, '1');
   try {
     for (const result of report.results) emitTrace(tracer, projectTraceForTelemetry(result.trace));

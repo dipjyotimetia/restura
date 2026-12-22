@@ -5,7 +5,7 @@ import type { AuthRoute } from './authRoutes';
 /**
  * `GET /ntlm/protected` — an NTLMv2 (MS-NLMP) server for #1069.
  *
- * Independent of the desktop client's codec (electron/main/handlers/ntlm-message.ts):
+ * Independent of the desktop client's codec (shared/protocol/ntlm-message.ts):
  * it shares no code, and the NT hash of the fixture password is a constant
  * here rather than recomputed with the client's MD4.
  *
@@ -86,6 +86,40 @@ function verifyType3(msg: Buffer, serverChallenge: Buffer): { ok: boolean; reaso
     : { ok: false, reason: 'NTLMv2 proof mismatch' };
 }
 
+/**
+ * One leg of the handshake on `socket`: `credentials` is what follows the
+ * scheme. A type 1 is answered with the challenge to send back.
+ */
+export function ntlmLeg(
+  socket: Socket,
+  credentials: string
+): { ok: true } | { ok: false; challenge?: string; reason?: string } {
+  const msg = Buffer.from(credentials, 'base64');
+  if (msg.length < 12 || !msg.subarray(0, 8).equals(SIGNATURE)) {
+    return { ok: false, reason: 'not an NTLMSSP message' };
+  }
+  const type = msg.readUInt32LE(8);
+  if (type === 1) {
+    const serverChallenge = randomBytes(8);
+    challenges.set(socket, serverChallenge);
+    return { ok: false, challenge: type2(serverChallenge) };
+  }
+  const serverChallenge = type === 3 ? challenges.get(socket) : undefined;
+  challenges.delete(socket);
+  if (!serverChallenge) {
+    return {
+      ok: false,
+      reason: 'type 3 on a connection that was never challenged (connection affinity lost)',
+    };
+  }
+  try {
+    const { ok, reason } = verifyType3(msg, serverChallenge);
+    return ok ? { ok } : { ok, reason: reason ?? 'refused' };
+  } catch (err) {
+    return { ok: false, reason: err instanceof Error ? err.message : 'malformed type 3' };
+  }
+}
+
 export const ntlmProtectedEndpoint: AuthRoute = {
   method: 'GET',
   test: '/ntlm/protected',
@@ -99,41 +133,20 @@ export const ntlmProtectedEndpoint: AuthRoute = {
       reply(401, { authenticated: false }, { 'www-authenticate': 'NTLM' });
       return;
     }
-    const msg = Buffer.from(m[1]!, 'base64');
-    if (msg.length < 12 || !msg.subarray(0, 8).equals(SIGNATURE)) {
-      reply(400, { authenticated: false, reason: 'not an NTLMSSP message' });
-      return;
-    }
-    const type = msg.readUInt32LE(8);
-    if (type === 1) {
-      const serverChallenge = randomBytes(8);
-      challenges.set(req.socket, serverChallenge);
+    const leg = ntlmLeg(req.socket, m[1]!);
+    if (leg.ok) {
+      reply(200, { authenticated: true, user: NTLM_FIXTURE.username });
+    } else if (leg.challenge) {
       reply(
         401,
         { authenticated: false, stage: 'challenge' },
-        { 'www-authenticate': `NTLM ${type2(serverChallenge)}` }
+        { 'www-authenticate': `NTLM ${leg.challenge}` }
       );
-      return;
-    }
-    const serverChallenge = type === 3 ? challenges.get(req.socket) : undefined;
-    challenges.delete(req.socket);
-    if (!serverChallenge) {
-      reply(401, {
+    } else {
+      reply(leg.reason === 'not an NTLMSSP message' ? 400 : 401, {
         authenticated: false,
-        reason: 'type 3 on a connection that was never challenged (connection affinity lost)',
+        reason: leg.reason,
       });
-      return;
     }
-    let result: { ok: boolean; reason?: string };
-    try {
-      result = verifyType3(msg, serverChallenge);
-    } catch (err) {
-      result = { ok: false, reason: err instanceof Error ? err.message : 'malformed type 3' };
-    }
-    if (!result.ok) {
-      reply(401, { authenticated: false, reason: result.reason });
-      return;
-    }
-    reply(200, { authenticated: true, user: NTLM_FIXTURE.username });
   },
 };

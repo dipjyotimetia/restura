@@ -316,7 +316,7 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
         activeConnections.remove(connectionId, webContentsId);
       }
 
-      let policyConfig: ReturnType<typeof resolveMqttExecutionPolicy>;
+      let policyConfig: Awaited<ReturnType<typeof resolveMqttExecutionPolicy>>;
       const resolved: MqttResolvedConnect = {};
       try {
         cfg = await materializeMqttConnect(input, redactor);
@@ -339,7 +339,7 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
             tls.passphrase = resolveMqttSecret(connectionId, 'tls-passphrase', passphrase);
           }
         }
-        policyConfig = resolveMqttExecutionPolicy({
+        policyConfig = await resolveMqttExecutionPolicy({
           brokerUrl: cfg.brokerUrl,
           connectTimeout: cfg.connectTimeout,
           ...(tls ? { tls } : {}),

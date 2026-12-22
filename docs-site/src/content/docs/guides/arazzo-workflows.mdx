@@ -51,6 +51,8 @@ The password, token and key passphrase go to the app's secret store and are neve
 
 `--broker-tls <source[.server]>=ca=<file>,cert=<file>,key=<file>,passphrase-env=<ENV>` takes any subset, with `cert` and `key` together. Paths can't contain commas. Both flags repeat, and a `--broker-tls` entry applies on its own or beside a `--broker-auth` login.
 
+Brokers behind a company proxy: `--broker-proxy http://user:password@proxy:8080` sends every Kafka and MQTT step through it, advertised Kafka brokers included. `HTTP(S)_PROXY` is not used for brokers; `NO_PROXY` hosts connect directly.
+
 Every `ENV` names an environment variable read when the broker is dialled, so passwords, tokens and passphrases never appear on the command line, in shell history or in reports. Errors name the variable or file path, never a value or file content.
 
 ```bash

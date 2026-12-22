@@ -52,6 +52,11 @@ describe('buildDesktopTransportConfig', () => {
     ).toBeUndefined();
   });
 
+  it.each(['system', 'pac'] as const)('leaves a %s proxy to the main process', (type) => {
+    const config = buildDesktopTransportConfig(settings(), app({ proxy: proxy({ type }) }), URL_);
+    expect(config?.proxy).toBeUndefined();
+  });
+
   it('keeps a proxy whose bypass list matches this URL, so main can apply it per redirect hop', () => {
     // A bypassed origin can redirect to an external host that must use the
     // proxy; main evaluates the list against the URL and every hop.

@@ -20,6 +20,8 @@
     "../shared/**/*.test.ts",
     "../shared/**/*.spec.ts",
     "../shared/**/__tests__/**",
+    "../shared/protocol/ntlm-message.ts",
+    "../shared/protocol/proxy-connect.ts",
     "../shared/opencollection/node/**",
     "../shared/ows/node/**"
   ]

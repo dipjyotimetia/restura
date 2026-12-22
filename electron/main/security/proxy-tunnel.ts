@@ -18,9 +18,21 @@ import { Duplex } from 'node:stream';
 import * as tls from 'node:tls';
 import { findProxyRefusal } from '@shared/protocol/abort-error';
 import { selectCertForUrl } from '@shared/protocol/cert-matcher';
+import {
+  basicProxyAuth,
+  connectRefusal,
+  connectThroughHttpProxy,
+  type KerberosModule,
+  kerberosProxyAuth,
+  ntlmProxyAuth,
+  PROXY_CONNECT_TIMEOUT_MS,
+  type ProxyAuthenticator,
+} from '@shared/protocol/proxy-connect';
+import type { ProtocolSecretValue } from '@shared/protocol/types';
+import type { ProxyAuthScheme } from '@shared/types/security';
 import type { buildConnector } from 'undici';
 import { getExecutionPolicy } from './execution-policy';
-import { proxyBasicToken } from './required-secret';
+import { requireSecretValueMain } from './required-secret';
 import { createSecureLookup, openSocksSocket } from './socks-tunnel';
 
 export interface ProxyEndpoint {
@@ -28,7 +40,7 @@ export interface ProxyEndpoint {
   type: 'http' | 'https' | 'socks4' | 'socks5';
   host: string;
   port: number;
-  auth?: { username: string; password: unknown };
+  auth?: { username: string; password: ProtocolSecretValue; scheme?: ProxyAuthScheme | undefined };
 }
 
 /** The origin host and port a tunnel leads to. */
@@ -39,16 +51,12 @@ export interface TunnelTarget {
   secure: boolean;
 }
 
-/** Longest wait for the proxy to connect and answer CONNECT. */
-const CONNECT_TIMEOUT_MS = 30_000;
-/** A CONNECT answer is a short header block; anything longer is not a proxy. */
-const MAX_CONNECT_HEAD_BYTES = 64 * 1024;
-
 function unbracket(host: string): string {
   return host.replace(/^\[(.*)\]$/, '$1');
 }
 
-function bracket(host: string): string {
+/** A host as a URL spells it. */
+export function bracket(host: string): string {
   const bare = unbracket(host);
   return net.isIP(bare) === 6 ? `[${bare}]` : bare;
 }
@@ -103,15 +111,28 @@ function abortError(): Error {
   return error;
 }
 
-function connectRefusal(status: string, head = ''): Error {
-  if (status !== '407') {
-    return new Error(`Proxy refused the connection (HTTP ${status} to CONNECT)`);
-  }
-  const schemes = [...head.matchAll(/^proxy-authenticate:\s*([A-Za-z0-9-]+)/gim)].map((m) => m[1]);
-  const offered = schemes.length > 0 ? ` (it accepts ${schemes.join(', ')})` : '';
-  return new Error(
-    `Proxy authentication required (407)${offered}. Check the username and password in Settings → Proxy; only Basic is supported.`
-  );
+function loadKerberos(): KerberosModule {
+  // Lazy: an optional native module must not stop the app from starting.
+  return require('kerberos') as KerberosModule;
+}
+
+/** Sign-in for an HTTP(S) proxy, or undefined without credentials. */
+function proxyAuthenticator({ auth, host }: ProxyEndpoint): ProxyAuthenticator | undefined {
+  if (auth?.scheme === 'negotiate') return kerberosProxyAuth(loadKerberos, unbracket(host));
+  const password = requireSecretValueMain(auth?.password, 'Proxy password') ?? '';
+  // A username alone is a credential too (token-style proxy logins).
+  if (!auth?.username) return undefined;
+  return auth.scheme === 'ntlm'
+    ? ntlmProxyAuth(auth.username, password)
+    : basicProxyAuth(auth.username, password);
+}
+
+/**
+ * NTLM and Kerberos sign in one connection, which undici's `ProxyAgent` cannot
+ * do; SOCKS it cannot speak at all. Those go through {@link openProxyTunnel}.
+ */
+export function needsOwnTunnel(proxy: Pick<ProxyEndpoint, 'type' | 'auth'>): boolean {
+  return proxy.type.startsWith('socks') || (proxy.auth?.scheme ?? 'basic') !== 'basic';
 }
 
 /**
@@ -132,29 +153,22 @@ export function explainProxiedFetchError(error: unknown): unknown {
   return new ProxyTunnelError(connectRefusal(status).message, { cause: error });
 }
 
-function openConnectTunnel(
+async function openConnectTunnel(
   proxy: ProxyEndpoint,
   targetHost: string,
   targetPort: number,
   signal?: AbortSignal
 ): Promise<net.Socket> {
-  return new Promise((resolve, reject) => {
-    signal?.throwIfAborted();
-    const authority = `${bracket(targetHost)}:${targetPort}`;
-    if (/[\s\u0000-\u001f\u007f]/.test(authority)) throw new Error('Invalid proxy target host');
-    const token = proxyBasicToken(proxy.auth);
-    const request =
-      `CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n` +
-      `${token ? `Proxy-Authorization: ${token}\r\n` : ''}\r\n`;
-
-    const dial = {
-      port: proxy.port,
-      // The proxy host is the user's own setting: private and loopback are
-      // legitimate; cloud metadata stays blocked.
-      lookup: createSecureLookup(proxy.host, true, true),
-    };
-    const viaTls = proxy.type === 'https';
-    const socket: net.Socket = viaTls
+  signal?.throwIfAborted();
+  const auth = proxyAuthenticator(proxy);
+  const dial = {
+    port: proxy.port,
+    // The proxy host is the user's own setting: private and loopback are
+    // legitimate; cloud metadata stays blocked.
+    lookup: createSecureLookup(proxy.host, true, true),
+  };
+  const socket: net.Socket =
+    proxy.type === 'https'
       ? tls.connect({
           ...dial,
           ...tlsIdentity(proxy.host),
@@ -162,67 +176,11 @@ function openConnectTunnel(
           ALPNProtocols: ['http/1.1'],
         })
       : net.connect({ ...dial, host: unbracket(proxy.host) });
-
-    let head = Buffer.alloc(0);
-    let settled = false;
-    const settle = (finish: () => void): void => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      socket.off('readable', onReadable);
-      socket.off('error', fail);
-      socket.off('close', onClose);
-      signal?.removeEventListener('abort', onAbort);
-      finish();
-    };
-    const fail = (cause: Error): void =>
-      settle(() => {
-        socket.destroy();
-        reject(cause);
-      });
-    const onAbort = (): void => fail(abortError());
-    const onClose = (): void =>
-      fail(new Error('Proxy closed the connection before answering CONNECT'));
-    const onReadable = (): void => {
-      for (let chunk = socket.read(); chunk !== null; chunk = socket.read()) {
-        head = Buffer.concat([head, chunk as Buffer]);
-      }
-      const end = head.indexOf('\r\n\r\n');
-      if (end === -1) {
-        if (head.length > MAX_CONNECT_HEAD_BYTES) {
-          fail(new Error('The proxy answered CONNECT with an oversized header'));
-        }
-        return;
-      }
-      const text = head.subarray(0, end).toString('latin1');
-      const statusLine = text.split('\r\n', 1)[0] ?? '';
-      if (!/^HTTP\/1\.[01] 2\d\d/.test(statusLine)) {
-        const status = /^HTTP\/1\.[01] (\d{3})/.exec(statusLine)?.[1];
-        fail(
-          status
-            ? connectRefusal(status, text)
-            : new Error('The proxy did not answer CONNECT with an HTTP response')
-        );
-        return;
-      }
-      const rest = head.subarray(end + 4);
-      settle(() => {
-        // A target that speaks first may already have bytes here; they wait
-        // for the tunnel's owner.
-        if (rest.length > 0) socket.unshift(rest);
-        resolve(socket);
-      });
-    };
-    const timer = setTimeout(
-      () => fail(new Error(`Proxy did not answer within ${CONNECT_TIMEOUT_MS}ms`)),
-      CONNECT_TIMEOUT_MS
-    );
-    socket.on('readable', onReadable);
-    socket.once('error', fail);
-    socket.once('close', onClose);
-    signal?.addEventListener('abort', onAbort, { once: true });
-    socket.once(viaTls ? 'secureConnect' : 'connect', () => socket.write(request));
+  await connectThroughHttpProxy(socket, `${bracket(targetHost)}:${targetPort}`, {
+    ...(auth ? { auth } : {}),
+    ...(signal ? { signal } : {}),
   });
+  return socket;
 }
 
 /** Open a raw TCP connection to the target through the proxy. */
@@ -261,8 +219,9 @@ export async function connectThroughProxy(
   return new Promise((resolve, reject) => {
     const secure = startTls(socket, target, tlsOptions);
     const timer = setTimeout(
-      () => secure.destroy(new Error(`TLS handshake timed out after ${CONNECT_TIMEOUT_MS}ms`)),
-      CONNECT_TIMEOUT_MS
+      () =>
+        secure.destroy(new Error(`TLS handshake timed out after ${PROXY_CONNECT_TIMEOUT_MS}ms`)),
+      PROXY_CONNECT_TIMEOUT_MS
     );
     const onAbort = (): void => {
       secure.destroy(abortError());

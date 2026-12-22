@@ -1,7 +1,9 @@
 import { lookup } from 'node:dns/promises';
 import { connect, isIP, type Socket, type TcpNetConnectOpts } from 'node:net';
 import type { ArazzoBrokerLogin, ArazzoBrokerTls } from '@shared/arazzo/broker-login';
+import { type EnvProxy, isEnvProxyBypassed } from '@shared/protocol/env-proxy';
 import { assertResolvedAddressAllowed, validateURL } from '@shared/protocol/url-validation';
+import { openProxyTunnel } from '../envProxy';
 import { guardedLookup } from '../undiciFetcher';
 
 /**
@@ -22,6 +24,8 @@ export interface BrokerPolicy {
   logins?: Readonly<Record<string, CliBrokerLogin>>;
   /** `--broker-tls` files keyed the same way, looked up apart from `logins`. */
   tls?: Readonly<Record<string, CliBrokerTls>>;
+  /** `--broker-proxy`: every broker is dialled through it, except `NO_PROXY` hosts. */
+  proxy?: EnvProxy;
 }
 
 /**
@@ -44,6 +48,15 @@ export async function assertBrokerUrlAllowed(rawUrl: string, policy: BrokerPolic
   return (await resolveBrokerUrl(rawUrl, policy)).url;
 }
 
+function assertBrokerNameAllowed(url: URL, policy: BrokerPolicy): void {
+  const result = validateURL(url.toString(), {
+    allowedSchemes: SCHEMES,
+    allowLocalhost: policy.allowLocalhost,
+    allowPrivateIPs: policy.allowPrivateIps === true,
+  });
+  if (!result.valid) throw new Error(`Broker "${url.host}" rejected: ${result.error}`);
+}
+
 /**
  * {@link assertBrokerUrlAllowed} plus the vetted address to dial: the literal
  * IP, or the first checked A/AAAA record. A client that cannot take a guarded
@@ -53,7 +66,7 @@ export async function assertBrokerUrlAllowed(rawUrl: string, policy: BrokerPolic
 export async function resolveBrokerUrl(
   rawUrl: string,
   policy: BrokerPolicy
-): Promise<{ url: URL; hostname: string; ip: string }> {
+): Promise<{ url: URL; hostname: string; ip: string; proxy?: EnvProxy }> {
   let url: URL;
   try {
     url = new URL(rawUrl);
@@ -69,13 +82,11 @@ export async function resolveBrokerUrl(
       `Broker ${url.host} URL carries credentials; authenticated brokers are not supported.`
     );
   }
-  const result = validateURL(url.toString(), {
-    allowedSchemes: SCHEMES,
-    allowLocalhost: policy.allowLocalhost,
-    allowPrivateIPs: policy.allowPrivateIps === true,
-  });
-  if (!result.valid) throw new Error(`Broker "${url.host}" rejected: ${result.error}`);
+  assertBrokerNameAllowed(url, policy);
   const hostname = url.hostname.replace(/^\[(.*)\]$/, '$1');
+  const proxy = brokerProxyFor(url, policy);
+  // The proxy resolves the name; local DNS often cannot.
+  if (proxy) return { url, hostname, ip: hostname, proxy };
   if (isIP(hostname) !== 0) return { url, hostname, ip: hostname };
   const records = await lookup(hostname, { all: true, verbatim: true });
   const first = records[0];
@@ -88,6 +99,11 @@ export async function resolveBrokerUrl(
     });
   }
   return { url, hostname, ip: first.address };
+}
+
+/** The proxy for a broker, if any. The usual `NO_PROXY` exceptions apply. */
+function brokerProxyFor(url: URL, { proxy }: BrokerPolicy): EnvProxy | undefined {
+  return proxy && !isEnvProxyBypassed(url, process.env) ? proxy : undefined;
 }
 
 /** The checks a dial applies to one host: a literal IP here, a name in the guarded lookup. */
@@ -108,8 +124,23 @@ function assertLiteralHostAllowed(host: string, policy: BrokerPolicy): void {
  */
 export function guardedBrokerSocketFactory(policy: BrokerPolicy) {
   const lookup = guardedLookup(policy.allowLocalhost, 'Broker', policy.allowPrivateIps === true);
-  return ({ host, port, signal }: { host: string; port: number; signal: AbortSignal }): Socket => {
+  return ({
+    host,
+    port,
+    signal,
+  }: {
+    host: string;
+    port: number;
+    signal: AbortSignal;
+  }): Socket | Promise<Socket> => {
     assertLiteralHostAllowed(host, policy);
+    const bare = host.replace(/^\[(.*)\]$/, '$1');
+    const url = new URL(`kafka://${isIP(bare) === 6 ? `[${bare}]` : bare}:${port}`);
+    const proxy = brokerProxyFor(url, policy);
+    if (proxy) {
+      assertBrokerNameAllowed(url, policy);
+      return openProxyTunnel(proxy, { hostname: bare, port }, { signal });
+    }
     const options: TcpNetConnectOpts = {
       host,
       port,

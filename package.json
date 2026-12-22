@@ -148,7 +148,6 @@
     "@faker-js/faker": "^10.6.0",
     "@fontsource-variable/geist": "^5.3.1",
     "@fontsource/jetbrains-mono": "^5.3.1",
-    "@google-cloud/secret-manager": "^8.1.1",
     "@hono/node-server": "^2.1.13",
     "@hono/node-ws": "^1.3.2",
     "@kafkajs/confluent-schema-registry": "^4.1.0",
@@ -196,6 +195,7 @@
     "electron-updater": "^6.8.11",
     "fflate": "^0.8.4",
     "framer-motion": "^15.0.3",
+    "google-auth-library": "^11.4.1",
     "graphql": "^17.1.0",
     "graphql-ws": "^6.5.0",
     "hono": "^4.13.27",
@@ -287,6 +287,7 @@
     "xml2js": "^0.6.2"
   },
   "optionalDependencies": {
+    "kerberos": "^7.1.0",
     "png-to-ico": "^3.0.2",
     "sharp": "^0.35.6"
   },
@@ -337,6 +338,7 @@
     "electron-winstaller": true,
     "esbuild": true,
     "fsevents": true,
+    "kerberos": true,
     "protobufjs": true,
     "workerd": true
   }

@@ -1,4 +1,6 @@
 import { brokerLoginProblem, isKafkaSaslMechanism } from '@shared/arazzo/broker-login';
+import type { EnvProxy } from '@shared/protocol/env-proxy';
+import { explicitProxy } from '../runner/envProxy';
 import type { CliBrokerLogin, CliBrokerTls } from '../runner/executors/broker-guard.js';
 
 /**
@@ -149,4 +151,13 @@ export function parseBrokerTls(pairs: string[] | undefined): Record<string, CliB
     out[key] = parseTlsOne(key, value);
   }
   return out;
+}
+
+/** Parse `--broker-proxy`. */
+export function parseBrokerProxy(value: string | undefined): EnvProxy | undefined {
+  if (value === undefined) return undefined;
+  const proxy = explicitProxy(value, '--broker-proxy');
+  // The Kafka client adds TLS itself and refuses a stream that is already encrypted.
+  if (proxy.type === 'https') throw new Error('--broker-proxy must be an http:// proxy URL');
+  return proxy;
 }

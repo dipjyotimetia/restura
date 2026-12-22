@@ -1,8 +1,8 @@
+import type { Agent as HttpsAgent } from 'node:https';
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { fromIni, fromTokenFile } from '@aws-sdk/credential-providers';
 import { AzureCliCredential, WorkloadIdentityCredential } from '@azure/identity';
-import { SecretClient } from '@azure/keyvault-secrets';
-import { SecretManagerServiceClient } from '@google-cloud/secret-manager';
+import { SecretClient, type SecretClientOptions } from '@azure/keyvault-secrets';
 import type { ExternalSecretProfile } from '@shared/secrets/external-secret-profile';
 import {
   createExternalSecretResolver,
@@ -10,6 +10,9 @@ import {
   type ExternalSecretProvider,
   type ExternalSecretReference,
 } from '@shared/secrets/external-secret-resolver';
+import { accessGoogleSecret, GOOGLE_SECRET_SCOPES } from '@shared/secrets/google-secret-manager';
+import { GoogleAuth } from 'google-auth-library';
+import { envProxyAgent } from './envProxy.js';
 
 export type { ExternalSecretProfile } from '@shared/secrets/external-secret-profile';
 
@@ -23,13 +26,23 @@ function profileFor(
   return profile;
 }
 
-function googleVersionName(
-  profile: Extract<ExternalSecretProfile, { provider: 'google-secret-manager' }>,
-  reference: ExternalSecretReference
-): string {
-  if (reference.secretId.includes('/') || !/^[A-Za-z0-9_-]+$/.test(reference.secretId))
-    throw new ExternalSecretError('not-found', reference.provider, reference.label);
-  return `projects/${profile.projectId}/secrets/${reference.secretId}/versions/${reference.selector ?? 'latest'}`;
+/** Azure takes an agent per request, which its own proxy handling leaves alone. */
+function azureClientOptions(): Pick<SecretClientOptions, 'additionalPolicies'> {
+  const agent = envProxyAgent();
+  return {
+    additionalPolicies: [
+      {
+        position: 'perCall',
+        policy: {
+          name: 'resturaProxyAgent',
+          sendRequest(request, next) {
+            request.agent = agent;
+            return next(request);
+          },
+        },
+      },
+    ],
+  };
 }
 
 /** Creates official-SDK provider adapters. No default credential chain or custom endpoint is used. */
@@ -42,15 +55,23 @@ export function createSdkExternalSecretResolver(profiles: readonly ExternalSecre
           ExternalSecretProfile,
           { provider: 'aws-secrets-manager' }
         >;
+        const requestHandler = { httpsAgent: envProxyAgent() as HttpsAgent };
+        // The sign-in calls (STS, SSO) take the same route as the store itself.
+        const clientConfig = { requestHandler };
         const credentials =
           profile.auth.kind === 'named-profile'
-            ? fromIni({ profile: profile.auth.profile })
+            ? fromIni({ profile: profile.auth.profile, clientConfig })
             : fromTokenFile({
+                clientConfig,
                 roleArn: profile.auth.roleArn,
                 webIdentityTokenFile: profile.auth.tokenFile,
                 ...(profile.auth.sessionName ? { roleSessionName: profile.auth.sessionName } : {}),
               });
-        const client = new SecretsManagerClient({ region: profile.region, credentials });
+        const client = new SecretsManagerClient({
+          region: profile.region,
+          credentials,
+          requestHandler,
+        });
         try {
           const response = await client.send(
             new GetSecretValueCommand({
@@ -69,35 +90,39 @@ export function createSdkExternalSecretResolver(profiles: readonly ExternalSecre
     },
     {
       provider: 'google-secret-manager',
-      async resolve(reference) {
+      async resolve(reference, options) {
         const profile = profileFor(reference, profiles) as Extract<
           ExternalSecretProfile,
           { provider: 'google-secret-manager' }
         >;
-        const client = new SecretManagerServiceClient({
+        if (!/^[A-Za-z0-9_-]+$/.test(reference.secretId))
+          throw new ExternalSecretError('not-found', reference.provider, reference.label);
+        const auth = new GoogleAuth({
           keyFilename: profile.auth.credentialConfigFile,
+          scopes: GOOGLE_SECRET_SCOPES,
+          clientOptions: { transporterOptions: { agent: envProxyAgent() } },
         });
-        try {
-          const [response] = await client.accessSecretVersion({
-            name: googleVersionName(profile, reference),
-          });
-          const data = response.payload?.data;
-          const value = data ? Buffer.from(data).toString('utf8') : '';
-          if (!value)
-            throw new ExternalSecretError('not-found', reference.provider, reference.label);
-          return value;
-        } finally {
-          await client.close();
-        }
+        const value = await accessGoogleSecret(
+          auth,
+          {
+            projectId: profile.projectId,
+            secretId: reference.secretId,
+            version: reference.selector,
+          },
+          options?.signal
+        );
+        if (!value) throw new ExternalSecretError('not-found', reference.provider, reference.label);
+        return value;
       },
     },
     {
       provider: 'azure-key-vault',
-      async resolve(reference) {
+      async resolve(reference, options) {
         const profile = profileFor(reference, profiles) as Extract<
           ExternalSecretProfile,
           { provider: 'azure-key-vault' }
         >;
+        const clientOptions = azureClientOptions();
         const credential =
           profile.auth.kind === 'named-profile'
             ? new AzureCliCredential(
@@ -107,9 +132,17 @@ export function createSdkExternalSecretResolver(profiles: readonly ExternalSecre
                 tenantId: profile.auth.tenantId,
                 clientId: profile.auth.clientId,
                 tokenFilePath: profile.auth.tokenFile,
+                ...clientOptions,
               });
-        const client = new SecretClient(`https://${profile.vaultName}.vault.azure.net`, credential);
-        const secret = await client.getSecret(reference.secretId, { version: reference.selector });
+        const client = new SecretClient(
+          `https://${profile.vaultName}.vault.azure.net`,
+          credential,
+          clientOptions
+        );
+        const secret = await client.getSecret(reference.secretId, {
+          version: reference.selector,
+          ...(options?.signal ? { abortSignal: options.signal } : {}),
+        });
         if (!secret.value)
           throw new ExternalSecretError('not-found', reference.provider, reference.label);
         return secret.value;

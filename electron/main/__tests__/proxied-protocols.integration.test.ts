@@ -17,6 +17,11 @@ import type * as IpcUtils from '../ipc/ipc-utils';
 
 type Handler = (event: unknown, payload: unknown) => Promise<unknown>;
 const handlers = vi.hoisted(() => new Map<string, Handler>());
+/** Chromium's part of an automatic proxy: which proxy to use for an address. */
+const autoProxy = vi.hoisted(() => ({
+  setProxy: vi.fn(async (_config: unknown) => {}),
+  resolveProxy: vi.fn(async (_url: string) => 'DIRECT'),
+}));
 const emitted = vi.hoisted(() => [] as Array<{ channel: string; payload: unknown }>);
 
 vi.mock('electron', () => ({
@@ -25,7 +30,7 @@ vi.mock('electron', () => ({
     on: vi.fn(),
     removeHandler: vi.fn(),
   },
-  session: { defaultSession: { resolveProxy: vi.fn() } },
+  session: { fromPartition: () => autoProxy },
   webContents: { fromId: () => undefined },
   app: { getPath: () => tmpdir(), on: vi.fn() },
   safeStorage: { isEncryptionAvailable: () => false },
@@ -42,6 +47,7 @@ import {
 } from '../../../e2e/mocks/grpcServer';
 import { type MockHttpServerHandle, startMockHttpServer } from '../../../e2e/mocks/httpServer';
 import { startMockMcpServer } from '../../../e2e/mocks/mcpServer';
+import { NTLM_FIXTURE } from '../../../e2e/mocks/ntlmRoute';
 import { type MockProxyServerHandle, startMockProxyServer } from '../../../e2e/mocks/proxyServer';
 import { startMockSocketIOServer } from '../../../e2e/mocks/socketioServer';
 import {
@@ -120,22 +126,48 @@ let socksProxy: MockSocksProxyHandle;
 const url = (scheme: string, service: string, path = ''): string =>
   `${scheme}://${HOST}:${ports[service]}${path}`;
 
-type ProxyKind = 'http' | 'https' | 'socks5';
+type ProxyKind = 'http' | 'https' | 'socks5' | 'http with NTLM' | 'https with NTLM' | 'system';
 
 function configure(
   kind: ProxyKind,
-  { password = PASSWORD, bypassList = [] as string[], clientCert = true } = {}
+  {
+    password,
+    bypassList = [] as string[],
+    clientCert = true,
+  }: {
+    password?: string;
+    bypassList?: string[];
+    clientCert?: boolean;
+  } = {}
 ): void {
-  const port = { http: httpProxy.port, https: httpsProxy.port, socks5: socksProxy.port }[kind];
+  const type = kind.split(' ')[0] as 'http' | 'https' | 'socks5' | 'system';
+  const ntlm = kind.endsWith('NTLM');
+  if (ntlm) httpProxy.requireNtlm();
+  else httpProxy.setBasicAuth(USER, PASSWORD);
+  const port = {
+    http: httpProxy.port,
+    https: httpsProxy.port,
+    socks5: socksProxy.port,
+    // Settings keeps the last host and port; an automatic proxy must ignore them.
+    system: 1,
+  }[type];
+  autoProxy.resolveProxy.mockResolvedValue(`PROXY 127.0.0.1:${httpProxy.port}; DIRECT`);
+  const auth = ntlm
+    ? {
+        username: `${NTLM_FIXTURE.domain}\\${NTLM_FIXTURE.username}`,
+        password: { kind: 'inline' as const, value: password ?? NTLM_FIXTURE.password },
+        scheme: 'ntlm' as const,
+      }
+    : { username: USER, password: { kind: 'inline' as const, value: password ?? PASSWORD } };
   setExecutionPolicy({
     security: { allowLocalhost: true, allowPrivateIPs: false },
     proxy: {
       enabled: true,
-      type: kind,
+      type,
       host: '127.0.0.1',
       port,
       bypassList,
-      auth: { username: USER, password: { kind: 'inline', value: password } },
+      auth,
     },
     timeout: 8_000,
     tls: { verifySsl: true, serverCipherOrder: false, minTlsVersion: 'TLSv1.2' },
@@ -253,7 +285,6 @@ afterAll(async () => {
 beforeEach(() => {
   emitted.length = 0;
   httpProxy.reset();
-  httpProxy.setBasicAuth(USER, PASSWORD);
   socksProxy.reset();
 });
 
@@ -390,17 +421,21 @@ function kafkaConnection(): Connection {
   return new Connection('restura', options as ConstructorParameters<typeof Connection>[1]);
 }
 
-describe.each<ProxyKind>(['http', 'https', 'socks5'])(
-  'through an authenticated %s proxy',
-  (kind) => {
-    it.each(Object.keys(exchanges))('%s reaches an mTLS server with a private CA', async (name) => {
-      configure(kind);
-      const service = await exchanges[name]!();
-      expect(tunnelled()).toContain(`${HOST}:${ports[service]}`);
-      expect(fronts[service]!.clientNames().at(-1)).toBe('restura-client');
-    });
-  }
-);
+describe.each<ProxyKind>([
+  'http',
+  'https',
+  'socks5',
+  'http with NTLM',
+  'https with NTLM',
+  'system',
+])('through an authenticated %s proxy', (kind) => {
+  it.each(Object.keys(exchanges))('%s reaches an mTLS server with a private CA', async (name) => {
+    configure(kind);
+    const service = await exchanges[name]!();
+    expect(tunnelled()).toContain(`${HOST}:${ports[service]}`);
+    expect(fronts[service]!.clientNames().at(-1)).toBe('restura-client');
+  });
+});
 
 describe('a proxy that refuses the credentials', () => {
   it.each(['http', 'socks5'] as const)(

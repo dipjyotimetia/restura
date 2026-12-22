@@ -1,6 +1,6 @@
 ---
 title: Proxy and TLS settings
-description: Desktop request networking. HTTP(S) and SOCKS proxies with a bypass list, client certificates, custom CAs, TLS verification and minimum version. What web, self-host and the CLI do instead.
+description: Desktop request networking. The computer's proxy, PAC files, HTTP(S) and SOCKS proxies with NTLM or Kerberos sign-in, client certificates, custom CAs, TLS verification and minimum version. What web, self-host and the CLI do instead.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -9,26 +9,33 @@ Proxy and TLS controls work in the **desktop app**. A browser and the Cloudflare
 
 ## Proxy
 
-**Settings → Proxy** sets an outbound proxy for every protocol: HTTP, GraphQL, SSE, WebSocket, Socket.IO, MCP, gRPC, Kafka (with its Schema Registry) and MQTT. AI providers, S3 collection sync and OTLP telemetry use it too.
+**Settings → Proxy** sets an outbound proxy for every protocol: HTTP, GraphQL, SSE, WebSocket, Socket.IO, MCP, gRPC, Kafka (with its Schema Registry) and MQTT. AI providers, S3 collection sync, OTLP and Langfuse telemetry, and the AWS, Azure and Google secret stores use it too.
 
-
-- **Enable proxy**, with the **Type** (HTTP, HTTPS, SOCKS4 or SOCKS5), **Host** and **Port**. HTTP(S) proxies tunnel with CONNECT; SOCKS opens a raw TCP tunnel.
-- **Username** and **Password** for proxy sign-in. Only Basic (HTTP and HTTPS proxies) and username/password (SOCKS5) are supported, not NTLM, Kerberos or Negotiate.
+- **Enable proxy**, with the **Type**:
+  - **System** follows the computer's own proxy setting.
+  - **PAC** runs a proxy script from the `http://` or `https://` address you give. It is read again every 10 minutes.
+  - **HTTP**, **HTTPS**, **SOCKS4** and **SOCKS5** use the **Host** and **Port** you enter. HTTP(S) proxies tunnel with CONNECT; SOCKS opens a raw TCP tunnel.
+- **Sign-in method** for an HTTP(S) proxy:
+  - **Basic** sends the user name and password.
+  - **NTLM** proves the password without sending it. Write the user name as `DOMAIN\user`.
+  - **Kerberos** (Negotiate) uses the ticket of the account you are signed in to the computer with, so it asks for no password. The proxy host must be the name your directory knows, not an IP address.
+- **Username** and **Password** for Basic, NTLM and SOCKS5.
 - A **Bypass list** of hosts that connect directly. Wildcards such as `*.example.com` and `192.168.*` work, and so do IPv4 ranges such as `10.0.0.0/8` for hosts given as an address.
 
-A single request can override this: in the request's **Settings**, turn on the settings override and then **Enable proxy** with its own host and port.
+A single request can override this: in the request's **Settings**, turn on the settings override and then **Enable proxy** with its own host and port. System and PAC exist in Settings only.
 
 When no proxy is configured, desktop falls back to the `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` environment variables, except for Kafka, its Schema Registry and MQTT. Those ports are rarely open on an HTTP proxy, so brokers use only the proxy you set in Settings. Hosts on this machine never go through a proxy from the environment. A desktop app opened from the Dock or Start menu usually does not see variables set in a shell profile, so prefer Settings. Only `http://` and `https://` proxies are taken from the environment. A `socks4://` or `socks5://` value there fails the request with an explicit error: configure SOCKS in Settings instead, or exclude the host with `NO_PROXY`.
 
 Notes:
 
-- **PAC scripts are not supported.** Proxy auto-config is not wired end to end: the proxy type cannot select a PAC script and the script is never loaded. It is marked unsupported until that lands.
+- **A PAC file that cannot be loaded stops the request.** Restura says so instead of connecting around your company's proxy. When the script names several proxies, the first one that answers is used.
+- **PAC rules for HTTPS cover the other protocols.** The script is asked about `https://` for everything except plain HTTP. Kafka and MQTT brokers are asked about as well; add them to the bypass list if the script would send them to a proxy that refuses their ports.
 - **The proxy resolves names.** A host that only the proxy can look up works, and the private-address check runs on the address or name you typed, not on what the proxy resolves.
 - **Your proxy must allow the port.** Everything except plain HTTP is tunnelled with CONNECT, and many company proxies allow CONNECT to port 443 only. Kafka (9092 to 9095) and MQTT (1883, 8883) then need a rule on the proxy, or the bypass list. MQTT over `wss://` on 443 usually works without one.
 - **HTTPS proxies are always verified**, even with **Verify SSL certificates** off. If a private authority signed the proxy's certificate, add it as the custom CA or install it on the computer.
 - Kafka also tunnels to every broker address the cluster advertises, so the proxy must be able to reach those names.
 - A model server on your network that you address by name (`http://gpu-box:11434`) goes through the proxy like any other host. Add it to the bypass list. Private IP addresses and this machine are always reached directly for AI.
-- Langfuse telemetry and the AWS, Azure and Google secret stores connect without this proxy.
+- An Azure profile that signs in with the Azure CLI runs `az`, which reads `HTTPS_PROXY` instead of this setting.
 
 ## Certificates
 
@@ -56,8 +63,8 @@ Separately, desktop prefers the post-quantum hybrid key exchange `X25519MLKEM768
 ## Other platforms and the CLI
 
 - **Web:** proxy, client certificates, custom CA, minimum TLS version, cipher suites and verify-off are not applied. The request connects as the browser or the Worker would.
-- **Self-host:** the server applies its own `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` to HTTP, SSE, MCP, gRPC and WebSocket, and trusts a private CA through `NODE_EXTRA_CA_CERTS`. The settings on this page are not applied.
-- **CLI:** `restura run` takes the global TLS flags (`--ca`, `--client-cert`, `--client-key`, `--insecure`, `--proxy`) and also applies an HTTP or GraphQL request's own `verifySsl`, `caCert`, `clientCert`, `minTlsVersion`, `cipherSuites`, `serverCipherOrder` and HTTP(S) `proxy` on a dedicated connection. A request-level proxy replaces `--proxy` for that request. Without either, `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` apply to every protocol it runs. The CLI refuses, rather than sends differently, a SOCKS proxy or a client-certificate passphrase or proxy password held in the desktop keychain. See [Per-request TLS and proxy](/reference/cli/) in the CLI reference for the full rules.
+- **Self-host:** the server applies its own `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` to HTTP, SSE, MCP, gRPC and WebSocket, and trusts a private CA through `NODE_EXTRA_CA_CERTS`. Set `RESTURA_PROXY_AUTH` to `ntlm` or `negotiate` for a proxy that needs it. The settings on this page are not applied.
+- **CLI:** `restura run` takes the global TLS flags (`--ca`, `--client-cert`, `--client-key`, `--insecure`, `--proxy`) and also applies an HTTP or GraphQL request's own `verifySsl`, `caCert`, `clientCert`, `minTlsVersion`, `cipherSuites`, `serverCipherOrder` and HTTP(S) `proxy` on a dedicated connection. A request-level proxy replaces `--proxy` for that request. Without either, `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` apply to every protocol it runs, with `RESTURA_PROXY_AUTH` naming NTLM or Kerberos sign-in. The CLI refuses, rather than sends differently, a SOCKS proxy or a client-certificate passphrase or proxy password held in the desktop keychain. See [Per-request TLS and proxy](/reference/cli/) in the CLI reference for the full rules.
 
 <Aside type="note">
 Other protocols on desktop (Kafka Schema Registry over HTTPS, MQTT, WebSocket) use the same Settings TLS policy: custom CA, client certificate and verify toggle.

@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { HTTP_METHOD_TOKEN_RE, MAX_HTTP_METHOD_LENGTH } from '../protocol/http-method';
 import { secretValueSchema } from '../secrets/secret-ref';
 import { GRAPHQL_SUBSCRIPTION_PROTOCOLS, HTTP_VERSION_PREFERENCES } from '../types/http';
+import { PROXY_AUTH_SCHEMES } from '../types/security';
 import { authConfigSchema } from './auth';
 import { kafkaRequestSchema, mqttRequestSchema } from './broker';
 import { keyValueSchema } from './key-value';
@@ -33,7 +34,15 @@ export const scopedVariableSchema = keyValueSchema.extend({
 
 // Proxy type literal — single source of truth for the ProxyType union (reused
 // by the persisted-settings validator so the enum isn't re-declared per layer).
-export const proxyTypeSchema = z.enum(['none', 'http', 'https', 'socks4', 'socks5']);
+export const proxyTypeSchema = z.enum([
+  'none',
+  'http',
+  'https',
+  'socks4',
+  'socks5',
+  'system',
+  'pac',
+]);
 
 export const proxyConfigSchema = z.object({
   enabled: z.boolean(),
@@ -44,8 +53,10 @@ export const proxyConfigSchema = z.object({
     .object({
       username: z.string(),
       password: z.string(),
+      scheme: z.enum(PROXY_AUTH_SCHEMES).optional(),
     })
     .optional(),
+  pacUrl: z.string().optional(),
   bypassList: z.array(z.string()).optional(),
 });
 

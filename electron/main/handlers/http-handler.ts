@@ -22,6 +22,7 @@ import type {
 } from '@shared/protocol/types';
 import { createLogger } from '@shared/runtime/logger';
 import type { HttpVersionPreference } from '@shared/types';
+import type { ProxyAuthScheme } from '@shared/types/security';
 import { ipcMain } from 'electron';
 import {
   Agent,
@@ -45,10 +46,16 @@ import { smithySigV4Signer } from '../security/aws-sigv4-smithy';
 import { resolveEnvProxy } from '../security/env-proxy';
 import { getExecutionPolicy } from '../security/execution-policy';
 import { materializeHttpAuth, requiredSecretResolver } from '../security/http-auth-materializer';
-import { proxyTlsOptions, proxyUri } from '../security/proxy-tunnel';
+import { type PendingProxy, settleProxy } from '../security/policy-transport';
+import {
+  needsOwnTunnel,
+  openProxyTunnel,
+  proxyTlsOptions,
+  proxyUri,
+} from '../security/proxy-tunnel';
 import { proxyBasicToken } from '../security/required-secret';
 import { materializeSecretVariables } from '../security/secret-variable-materializer';
-import { createSecureLookup, openSocksSocket } from '../security/socks-tunnel';
+import { createSecureLookup } from '../security/socks-tunnel';
 import { tlsGroupOptions } from '../security/tls-groups';
 import { buildTlsClientMaterial } from '../security/tls-material';
 import { rememberRegressionStatus } from '../storage/regression-observations';
@@ -60,7 +67,7 @@ import {
 } from './http-connector-wrappers';
 import { subscribeProxyAlpnCapture } from './http-proxy-alpn';
 import { decodeResponseBody, wireCodings } from './http-response-stream';
-import { createSocksDispatcher } from './http-socks-dispatcher';
+import { createTunnelDispatcher } from './http-socks-dispatcher';
 import {
   createHopTransportResolver,
   type HopTransport,
@@ -88,7 +95,7 @@ const log = createLogger('http');
 //   requestOptions.{pfx,cert,key,passphrase} → Agent({ connect: { … } })  (mTLS)
 //   requestOptions.ca                        → Agent({ connect: { ca } })
 //   HTTP proxy                               → undici.ProxyAgent
-//   SOCKS proxy (pre-established socket)     → custom Agent({ connect }) factory that
+//   SOCKS, NTLM or Kerberos proxy (own socket) → custom Agent({ connect }) factory that
 //                                              hands back the existing socket (with TLS
 //                                              wrapping for HTTPS targets)
 //   AbortSignal forwarding                   → passed through as `signal` to request
@@ -118,6 +125,7 @@ export interface ElectronProxyConfig {
     // SecretValue per ADR-0007 — resolved to plaintext main-side via
     // unwrapSecretValueMain just before the proxy auth header / SOCKS5 handshake.
     password: SecretValue;
+    scheme?: ProxyAuthScheme | undefined;
   };
   /** Hosts that go direct; evaluated per redirect hop (see createHopTransportResolver). */
   bypassList?: string[];
@@ -148,7 +156,8 @@ export interface HttpRequestConfig {
   formData?: FormField[];
   timeout?: number;
   maxRedirects?: number;
-  proxy?: ElectronProxyConfig;
+  /** Pending only in main: an automatic Settings proxy, settled per hop. */
+  proxy?: ElectronProxyConfig | PendingProxy | undefined;
   /** Main only: a configured proxy was consulted, so the env proxy never applies. */
   proxyDecided?: boolean;
   verifySsl?: boolean;
@@ -323,25 +332,27 @@ export function buildElectronFetcher(
     // rides there to put h2 first in the ALPN list.
     const versionTls = versionPlan.preferH2 ? { preferH2: true } : {};
 
-    // SOCKS: one tunnel per fetcher call, to THIS hop's target (the shared core
+    // An automatic proxy is looked up for each hop's own URL.
+    const configured = electronConfig.proxy?.enabled ? electronConfig.proxy : undefined;
+    const settled = await settleProxy(configured, url);
+    // HTTP_PROXY / HTTPS_PROXY / NO_PROXY apply only when no proxy is configured.
+    const envProxy = configured || electronConfig.proxyDecided ? undefined : resolveEnvProxy(url);
+    const proxy = settled?.host ? settled : envProxy;
+
+    // SOCKS, NTLM and Kerberos: one tunnel per fetcher call, to THIS hop's target (the shared core
     // calls the fetcher again for a Digest retry or a followed redirect). A
     // tunnel is single-use and host-bound; undici closes it with the dispatcher.
     // Opened after every setup step that can throw, so setup never leaks it.
     // The hop URL was SSRF-validated by the shared core (every redirect hop).
-    const socksProxy =
-      electronConfig.proxy?.enabled &&
-      electronConfig.proxy.host &&
-      (electronConfig.proxy.type === 'socks4' || electronConfig.proxy.type === 'socks5')
-        ? electronConfig.proxy
-        : undefined;
-    const socksSocket = socksProxy
-      ? await openSocksSocket(
-          socksProxy,
-          url.hostname,
-          parseInt(url.port || (isHttps ? '443' : '80'), 10),
-          signal
-        )
-      : null;
+    const tunnelSocket =
+      proxy && needsOwnTunnel(proxy)
+        ? await openProxyTunnel(
+            proxy,
+            url.hostname,
+            parseInt(url.port || (isHttps ? '443' : '80'), 10),
+            signal
+          )
+        : null;
     // Choose a dispatcher based on proxy configuration.
     let dispatcher: Agent | ProxyAgent;
     // ALPN is meaningful for TLS; for h2c prior knowledge undici stamps 'h2'
@@ -354,29 +365,20 @@ export function buildElectronFetcher(
     // Connection phases of the direct path; stays empty when proxied.
     const connectionTimings: ConnectionTimings = {};
 
-    // Env-var proxy fallback (HTTP_PROXY / HTTPS_PROXY / NO_PROXY), consulted
-    // only when the user has not configured an explicit proxy. resolveEnvProxy
-    // honours NO_PROXY and returns undefined when the target should go direct.
-    const envProxy =
-      electronConfig.proxy?.enabled || electronConfig.proxyDecided
-        ? undefined
-        : resolveEnvProxy(url);
-
-    if (electronConfig.proxy?.enabled && electronConfig.proxy.host) {
-      const proxyType = electronConfig.proxy.type;
-      if (proxyType === 'http' || proxyType === 'https') {
+    if (proxy) {
+      if (!tunnelSocket) {
         // HTTP/HTTPS proxy via undici ProxyAgent.
         assertNoH2cViaHttpProxy();
         const proxyOpts: ProxyAgent.Options = {
           ...pin,
-          uri: proxyUri(electronConfig.proxy),
+          uri: proxyUri(proxy),
           allowH2,
           // The proxy's own certificate: a company CA from Settings is trusted too.
-          proxyTls: proxyTlsOptions(electronConfig.proxy),
+          proxyTls: proxyTlsOptions(proxy),
           // requestTls applies to the upstream TLS handshake — that's where mTLS and ALPN matter.
           requestTls: { ...connectOpts, ...versionTls } as ProxyAgent.Options['requestTls'],
         };
-        const proxyToken = proxyBasicToken(electronConfig.proxy.auth);
+        const proxyToken = proxyBasicToken(proxy.auth);
         if (proxyToken) proxyOpts.token = proxyToken;
         dispatcher = new ProxyAgent(proxyOpts);
         // ProxyAgent builds the upstream connector internally from `requestTls`,
@@ -387,9 +389,9 @@ export function buildElectronFetcher(
           const upstreamPort = url.port ? parseInt(url.port, 10) : isHttps ? 443 : 80;
           unsubscribeProxyAlpn = subscribeProxyAlpnCapture(url.hostname, upstreamPort, alpnHolder);
         }
-      } else if (socksSocket) {
-        dispatcher = createSocksDispatcher(
-          socksSocket,
+      } else {
+        dispatcher = createTunnelDispatcher(
+          tunnelSocket,
           url,
           isHttps,
           verifySsl,
@@ -411,41 +413,6 @@ export function buildElectronFetcher(
           // SOCKS path: TLS happens inside our custom connector — capture ALPN there.
           alpnHolder
         );
-      } else {
-        dispatcher = new Agent({
-          ...pin,
-          allowH2,
-          connect: {
-            ...connectOpts,
-            ...versionTls,
-            ...(versionPlan.h2cPriorKnowledge ? { useH2c: true } : {}),
-          } as Parameters<typeof buildConnector>[0],
-        });
-      }
-    } else if (envProxy) {
-      // No explicit proxy configured — fall back to HTTP_PROXY / HTTPS_PROXY
-      // (NO_PROXY already applied by resolveEnvProxy). Routed through undici's
-      // ProxyAgent exactly like an explicit HTTP/HTTPS proxy so the upstream
-      // TLS handshake (requestTls → mTLS / custom CA) and ALPN capture keep
-      // working through the env proxy.
-      assertNoH2cViaHttpProxy();
-      const proxyOpts: ProxyAgent.Options = {
-        ...pin,
-        uri: proxyUri(envProxy),
-        allowH2,
-        proxyTls: proxyTlsOptions(envProxy),
-        requestTls: { ...connectOpts, ...versionTls } as ProxyAgent.Options['requestTls'],
-      };
-      if (envProxy.auth) {
-        const auth = Buffer.from(`${envProxy.auth.username}:${envProxy.auth.password}`).toString(
-          'base64'
-        );
-        proxyOpts.token = `Basic ${auth}`;
-      }
-      dispatcher = new ProxyAgent(proxyOpts);
-      if (captureAlpn) {
-        const upstreamPort = url.port ? parseInt(url.port, 10) : isHttps ? 443 : 80;
-        unsubscribeProxyAlpn = subscribeProxyAlpnCapture(url.hostname, upstreamPort, alpnHolder);
       }
     } else {
       // Direct connection. Wrap the default connector to capture ALPN, and
@@ -519,10 +486,10 @@ export function buildElectronFetcher(
         });
       response = ntlm ? await dispatchWithNtlm(send, outHeaders, ntlm) : await send(outHeaders);
     } catch (err) {
-      // Connection / dispatch failed — release the dispatcher, the SOCKS
+      // Connection / dispatch failed — release the dispatcher, the proxy
       // tunnel, and any diagnostic-channel listener immediately.
       cleanup();
-      if (socksSocket && !socksSocket.destroyed) socksSocket.destroy();
+      tunnelSocket?.destroy();
       // Translate undici's connect-timeout error into the legacy message shape so existing
       // callers / log output stay consistent.
       if (err instanceof Error && /connect timeout|UND_ERR_CONNECT_TIMEOUT/i.test(err.message)) {

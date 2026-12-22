@@ -4,7 +4,7 @@ import type { Duplex } from 'node:stream';
 import { assertResolvedAddressAllowed } from '@shared/protocol/url-validation';
 import { assertKafkaBrokersSafe } from './kafka-broker-guard';
 import type { BrokerSecurityPolicy } from './mqtt-broker-guard';
-import { settingsProxyForUrl } from './policy-transport';
+import { settingsProxyForUrl, settleProxy } from './policy-transport';
 import { openPlainProxyTunnel } from './proxy-tunnel';
 
 /**
@@ -100,13 +100,18 @@ export function guardedKafkaSocketFactory(
     } catch (err) {
       throw refused(messageOf(err), err);
     }
-    const proxy = settingsProxyForUrl(new URL(`kafka://${hostPort}`));
-    if (proxy) return openPlainProxyTunnel(tlsOnTop, proxy, bare, port, signal);
-    return net.connect({
-      host: bare,
-      port,
-      lookup: guardedKafkaLookup(bare, hostPort, policy, lookup),
-      ...(signal ? { signal } : {}),
-    });
+    const dialDirect = (): net.Socket =>
+      net.connect({
+        host: bare,
+        port,
+        lookup: guardedKafkaLookup(bare, hostPort, policy, lookup),
+        ...(signal ? { signal } : {}),
+      });
+    const url = new URL(`kafka://${hostPort}`);
+    const selected = settingsProxyForUrl(url);
+    if (!selected) return dialDirect();
+    return settleProxy(selected, url).then((proxy) =>
+      proxy ? openPlainProxyTunnel(tlsOnTop, proxy, bare, port, signal) : dialDirect()
+    );
   };
 }

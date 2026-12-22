@@ -27,7 +27,12 @@ import { flattenHeaders } from '@shared/protocol/header-utils';
 import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
 import { resolveUrlHostnameSafe } from '../security/dns-guard';
 import { getExecutionPolicy } from '../security/execution-policy';
-import { assertProxiedUrlAllowed, proxyForUrl, tunnelTarget } from '../security/policy-transport';
+import {
+  assertProxiedUrlAllowed,
+  proxyForUrl,
+  settleProxy,
+  tunnelTarget,
+} from '../security/policy-transport';
 import type { GrpcTlsConfig } from './grpc-credentials';
 import { InputQueue } from './grpc-input-queue';
 import { attemptMetadata, type ConnectMetadata } from './grpc-metadata';
@@ -56,7 +61,7 @@ const GRPC_ALLOWED_SCHEMES = ['http:', 'https:', 'grpc:', 'grpcs:'];
 export async function resolveGrpcDialAddress(url: string): Promise<PinnedDial> {
   const options = { ...getExecutionPolicy().security, allowedSchemes: GRPC_ALLOWED_SCHEMES };
   const { port } = tunnelTarget(url);
-  const proxy = proxyForUrl(new URL(url));
+  const proxy = await settleProxy(proxyForUrl(new URL(url)), new URL(url));
   if (proxy) {
     assertProxiedUrlAllowed(url, options);
     return { port, proxy };

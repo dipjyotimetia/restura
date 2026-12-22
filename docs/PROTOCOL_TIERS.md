@@ -46,8 +46,7 @@ they follow tier 3 rules.
 
 | Feature | Why freeze it |
 | --- | --- |
-| Kafka SASL/GSSAPI (Kerberos) | The authenticator exists but the native module is not bundled; the option is disabled. Shipping it means a native build per platform. |
-| PAC proxy scripts | Only handler scaffolding exists; marked unsupported on both targets. |
+| Kafka SASL/GSSAPI (Kerberos) | The authenticator exists and the desktop app ships the native module (for proxy sign-in), but it has not been tested against a Kerberos-enabled broker; the option is disabled. |
 | WebSocket relay through the Worker (`/api/ws-ticket`, `/api/ws`) | The routes exist but the renderer connects directly. Either wire it (and move WebSocket handshake headers to web) or freeze and remove the routes. |
 | MQTT 5 multi-step enhanced auth | Initial auth data is sent; further AUTH challenges are reported as errors. |
 

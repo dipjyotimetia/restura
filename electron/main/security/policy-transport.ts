@@ -9,14 +9,12 @@ import {
   type RequestInit as UndiciRequestInit,
   fetch as undiciFetch,
 } from 'undici';
+import { type AutoProxySource, findAutoProxy } from './auto-proxy';
 import { resolveEnvProxy } from './env-proxy';
-import {
-  assertExecutionPolicyReady,
-  type ExecutionPolicy,
-  getExecutionPolicy,
-} from './execution-policy';
+import { assertExecutionPolicyReady, getExecutionPolicy } from './execution-policy';
 import {
   explainProxiedFetchError,
+  needsOwnTunnel,
   type ProxyEndpoint,
   proxiedUndiciConnector,
   proxyTlsOptions,
@@ -39,10 +37,18 @@ export interface PolicyTransportProxy extends ProxyEndpoint {
   enabled: boolean;
 }
 
+/** An automatic proxy whose answer for the URL is not known yet; see {@link settleProxy}. */
+export interface PendingProxy extends AutoProxySource {
+  enabled: boolean;
+  auth?: PolicyTransportProxy['auth'];
+}
+
+export type SelectedProxy = PolicyTransportProxy | PendingProxy;
+
 export interface PolicyTransportConfig {
   url: string;
   timeout?: number;
-  proxy?: PolicyTransportProxy;
+  proxy?: SelectedProxy | undefined;
   verifySsl?: boolean;
   clientCert?: { pfx?: string; cert?: string; key?: string; passphrase?: unknown };
   caCert?: { pem: string };
@@ -53,20 +59,44 @@ export interface PolicyTransportConfig {
 
 const TLS_SCHEMES = new Set(['https:', 'wss:', 'grpcs:']);
 
-/** The Settings proxy for `url`, or undefined when it is off or bypasses the host. */
-export function settingsProxyForUrl(
-  url: URL
-): (PolicyTransportProxy & Pick<ExecutionPolicy['proxy'], 'auth'>) | undefined {
+/** Whether Settings names a proxy, whatever it says about a particular host. */
+export function settingsProxyConfigured(proxy = getExecutionPolicy().proxy): boolean {
+  if (!proxy.enabled || proxy.type === 'none') return false;
+  return isAutoProxyType(proxy.type) || proxy.host !== '';
+}
+
+function isAutoProxyType(type: string): type is AutoProxySource['type'] {
+  return type === 'system' || type === 'pac';
+}
+
+function isPending(proxy: { type: string }): proxy is PendingProxy {
+  return isAutoProxyType(proxy.type);
+}
+
+/**
+ * The Settings proxy for `url`, or undefined when it is off or bypasses the host.
+ * An automatic one still has to be settled.
+ */
+export function settingsProxyForUrl(url: URL): SelectedProxy | undefined {
   const proxy = getExecutionPolicy().proxy;
-  if (!proxy.enabled || proxy.type === 'none' || !proxy.host) return undefined;
+  if (!settingsProxyConfigured(proxy) || proxy.type === 'none') return undefined;
   if (isProxyBypassed(url.hostname, proxy.bypassList)) return undefined;
-  return {
-    enabled: true,
-    type: proxy.type,
-    host: proxy.host,
-    port: proxy.port,
-    ...(proxy.auth ? { auth: proxy.auth } : {}),
-  };
+  const auth = proxy.auth ? { auth: proxy.auth } : {};
+  if (isAutoProxyType(proxy.type)) {
+    const pacUrl = proxy.pacUrl ? { pacUrl: proxy.pacUrl } : {};
+    return { enabled: true, type: proxy.type, ...pacUrl, ...auth };
+  }
+  return { enabled: true, type: proxy.type, host: proxy.host, port: proxy.port, ...auth };
+}
+
+/** Ask the computer's setting or the PAC file which proxy `url` uses, if that is still open. */
+export async function settleProxy<T extends { type: string }>(
+  proxy: T | undefined,
+  url: URL
+): Promise<Exclude<T, PendingProxy> | PolicyTransportProxy | undefined> {
+  if (!proxy || !isPending(proxy)) return proxy as Exclude<T, PendingProxy> | undefined;
+  const found = await findAutoProxy(proxy, url);
+  return found && { enabled: true, ...found, ...(proxy.auth ? { auth: proxy.auth } : {}) };
 }
 
 /**
@@ -74,11 +104,8 @@ export function settingsProxyForUrl(
  * `HTTP(S)_PROXY` / `NO_PROXY` environment, as the HTTP handler does. An
  * enabled Settings proxy decides alone (a bypassed host goes direct).
  */
-export function proxyForUrl(url: URL): PolicyTransportProxy | undefined {
-  const settings = getExecutionPolicy().proxy;
-  if (settings.enabled && settings.type !== 'none' && settings.host) {
-    return settingsProxyForUrl(url);
-  }
+export function proxyForUrl(url: URL): SelectedProxy | undefined {
+  if (settingsProxyConfigured()) return settingsProxyForUrl(url);
   const env = resolveEnvProxy(url);
   return env ? { enabled: true, ...env } : undefined;
 }
@@ -114,7 +141,10 @@ export function activeProxy(
   config: Pick<PolicyTransportConfig, 'proxy'>
 ): PolicyTransportProxy | undefined {
   const proxy = config.proxy;
-  return proxy?.enabled && proxy.host ? proxy : undefined;
+  if (!proxy?.enabled) return undefined;
+  // Fail closed: "not looked up yet" must never read as "no proxy".
+  if (isPending(proxy)) throw new Error('The automatic proxy was not looked up');
+  return proxy.host ? proxy : undefined;
 }
 
 /** Where a tunnel for `url` leads. */
@@ -152,11 +182,17 @@ export function assertProxiedUrlAllowed(
  * validates every record and returns the address to pin. Through a proxy the
  * proxy resolves the name (local DNS often cannot, on a closed network), so
  * only the URL is checked and there is nothing to pin: undefined.
+ *
+ * An automatic proxy is settled first, in place: `config` holds the answer for
+ * the connection that follows.
  */
 export async function resolvePolicyAddress(
   config: Pick<PolicyTransportConfig, 'url' | 'proxy'>,
   options: ResolveOptions
 ): Promise<SafeAddress | undefined> {
+  if (config.proxy && isPending(config.proxy)) {
+    config.proxy = await settleProxy(config.proxy, new URL(config.url));
+  }
   if (!activeProxy(config)) return resolveSafeAddress(config.url, options);
   assertProxiedUrlAllowed(config.url, options);
   return undefined;
@@ -179,7 +215,7 @@ function proxyDispatcher(
   target: TunnelTarget,
   tlsOptions: Record<string, unknown>
 ): Agent | ProxyAgent {
-  if (proxy.type === 'socks4' || proxy.type === 'socks5') {
+  if (needsOwnTunnel(proxy)) {
     return new Agent({
       connect: proxiedUndiciConnector(proxy, target, tlsOptions as tls.ConnectionOptions),
     });

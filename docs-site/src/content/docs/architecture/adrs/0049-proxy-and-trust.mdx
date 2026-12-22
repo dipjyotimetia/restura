@@ -24,6 +24,10 @@ Before this change only desktop HTTP worked there. SSE, WebSocket, Socket.IO, MC
 5. **The app's own calls** (AI, S3 sync, link import, OTLP) go through `service-fetch.ts`: same proxy, certificates always verified, custom CA added rather than replacing, and a client certificate only when one is scoped to that host.
 6. **OS trust store.** At startup the main process adds the operating system's roots to Node's defaults, read in a worker thread. A failure leaves Node's defaults.
 7. **CLI and self-host** share `shared/protocol/env-proxy.ts` for `HTTP(S)_PROXY` and `NO_PROXY`, loopback and IPv4 ranges included, and tunnel WebSocket (and, in the CLI, HTTP/2) themselves. A `socks5://` variable still works for what undici sends; the tunnels refuse it by name.
+8. **Automatic proxy.** Settings can follow the computer's proxy setting or a PAC file. Chromium already evaluates both on every OS, so `auto-proxy.ts` asks a session that sends nothing. Main downloads the PAC file and hands it over as text, because Chromium goes direct without a word when it cannot load one. The answer applies per address; when it names several proxies, the first that accepts a connection is used. Loopback is never proxied.
+9. **NTLM and Kerberos sign-in** happen in the CONNECT exchange, on one connection, in `shared/protocol/proxy-connect.ts`. undici's `ProxyAgent` cannot do that, so those requests always use our tunnel, plain HTTP included. Kerberos uses the ticket of the signed-in user through the native `kerberos` module: an optional dependency that the desktop installers carry, and that CLI and self-host users add themselves. `RESTURA_PROXY_AUTH` names the method where the proxy comes from the environment.
+10. **Vendor SDKs** (AWS, Azure, Google, Langfuse) keep their clients and get an `https.Agent` that picks the proxy for each host. Google Secret Manager is read over REST, because the gRPC client takes no agent.
+11. **CLI workflow brokers** take an explicit `--broker-proxy`, for the reason in point 2.
 
 ## Consequences
 
@@ -33,9 +37,9 @@ Before this change only desktop HTTP worked there. SSE, WebSocket, Socket.IO, MC
 
 ## Not covered
 
-- PAC scripts, the OS proxy setting, and NTLM, Kerberos or Negotiate proxy sign-in.
-- Langfuse telemetry and the AWS, Azure and Google secret stores, whose SDKs own their transport.
-- CLI workflow steps for Kafka and MQTT, and the CLI agent tools, which pin DNS and refuse a proxy.
+- An automatic proxy in the CLI and self-host, which read `HTTP(S)_PROXY`.
+- The CLI agent tools and `restura mcp conformance`, which pin DNS and refuse a proxy.
+- The Azure CLI (`az`) that a named Azure profile runs: it reads `HTTPS_PROXY` itself.
 
 ## Related
 

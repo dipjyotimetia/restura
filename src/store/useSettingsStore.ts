@@ -1,4 +1,4 @@
-import { isSecretHandle, type SecretValue, unwrapSecret } from '@shared/secrets/secret-ref';
+import { isSecretHandle, unwrapSecret } from '@shared/secrets/secret-ref';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { hasCapability } from '@/lib/shared/capabilityHere';
@@ -35,7 +35,7 @@ interface SettingsState {
    * password resolve empty. Keeps the "no empty auth object" invariant in one
    * place instead of in every caller. Mirrors `updateProxy`.
    */
-  updateProxyAuth: (updates: Partial<{ username: string; password: SecretValue }>) => void;
+  updateProxyAuth: (updates: Partial<NonNullable<ProxyConfig['auth']>>) => void;
   addBypassHost: (host: string) => void;
   removeBypassHost: (host: string) => void;
   // Semantic-assertion judge actions
@@ -235,7 +235,9 @@ export const useSettingsStore = create<SettingsState>()(
           // Omit the whole `auth` block once both fields resolve empty (a handle
           // unwraps to a masked placeholder, so only genuinely-empty inline
           // values clear it). EOPT: drop the key rather than store undefined.
-          if (!next.username && !unwrapSecret(next.password)) {
+          // A chosen sign-in method stays, though: Kerberos has neither.
+          const basic = (next.scheme ?? 'basic') === 'basic';
+          if (basic && !next.username && !unwrapSecret(next.password)) {
             const { auth: _omit, ...rest } = state.settings.proxy;
             void _omit;
             return { settings: { ...state.settings, proxy: rest } };

@@ -36,7 +36,7 @@ export const KAFKA_CAPABILITIES = {
     web: false,
     desktop: false,
     notes:
-      'Authenticator is implemented, but the native kerberos module is not bundled; the option is disabled in the form',
+      'Authenticator is implemented, but not tested against a Kerberos-enabled broker yet; the option is disabled in the form',
   },
   'kafka.secretVariables': {
     label: 'Kafka desktop secret variables',

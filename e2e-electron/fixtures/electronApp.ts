@@ -21,6 +21,58 @@ interface ElectronWorkerFixtures {
   _electronApp: { electronApp: ElectronApplication; page: Page; userDataDir: string };
 }
 
+/** Launch the app with a fresh profile and get past its first-run screens. */
+export async function launchApp(env: Record<string, string> = {}) {
+  // macOS's os.tmpdir() is /var/folders/...; the desktop file boundary
+  // correctly rejects system-root paths, including that location. Keep
+  // the isolated profile under /tmp on POSIX so file-workspace IPC can be
+  // exercised through the same allowlist as a real user-picked project.
+  const e2eTempRoot = process.platform === 'win32' ? tmpdir() : '/tmp';
+  const userDataDir = mkdtempSync(path.join(e2eTempRoot, 'restura-e2e-'));
+  const xdgConfigHome = path.join(userDataDir, 'xdg-config');
+  mkdirSync(xdgConfigHome, { recursive: true });
+  const electronApp = await _electron.launch({
+    // `--ignore-certificate-errors` is a test-only Chromium switch (not a
+    // source change). It affects ONLY renderer-initiated TLS; requests,
+    // including OAuth2 token requests, go through the main-process undici
+    // transports (customCa/mTLS/verifySsl), which it does not touch, so
+    // their cert-verification assertions still hold.
+    args: [MAIN_JS, '--ignore-certificate-errors'],
+    cwd: ROOT,
+    env: {
+      ...process.env,
+      NODE_ENV: 'production',
+      RESTURA_DISABLE_AUTO_UPDATE: 'true',
+      RESTURA_USER_DATA_DIR: userDataDir,
+      XDG_CONFIG_HOME: xdgConfigHome,
+      ...env,
+    },
+  });
+
+  const page = await electronApp.firstWindow();
+  page.on('pageerror', (error) => {
+    console.error(`[electron-e2e renderer error] ${error.stack ?? error.message}`);
+  });
+  await page.waitForLoadState('domcontentloaded');
+
+  // Fresh userData ⇒ the first-run welcome shows. Dismiss it via its own
+  // UI (addInitScript can't reach the already-loading first window).
+  // "Skip to workspace" dismisses the welcome screen; the tour no longer
+  // auto-opens, but if it is open "Skip Tour" jumps to the final (privacy)
+  // step, so finish with "Get Started". Each step is optional.
+  for (const name of ['Skip to workspace', 'Skip Tour', 'Get Started']) {
+    try {
+      await page.getByRole('button', { name }).click({ timeout: 5_000 });
+    } catch {
+      // Not shown (already dismissed or feature changed) — fine.
+    }
+  }
+  await expect(page.getByRole('main', { name: 'Request workspace' })).toBeVisible({
+    timeout: 15_000,
+  });
+  return { electronApp, page, userDataDir };
+}
+
 /**
  * Worker-scoped Electron launch. One app instance per Playwright worker:
  * launching Electron is expensive (~2-4s) and the renderer is a multi-tab
@@ -35,53 +87,7 @@ interface ElectronWorkerFixtures {
 export const test = base.extend<ElectronFixtures, ElectronWorkerFixtures>({
   _electronApp: [
     async ({}, use) => {
-      // macOS's os.tmpdir() is /var/folders/...; the desktop file boundary
-      // correctly rejects system-root paths, including that location. Keep
-      // the isolated profile under /tmp on POSIX so file-workspace IPC can be
-      // exercised through the same allowlist as a real user-picked project.
-      const e2eTempRoot = process.platform === 'win32' ? tmpdir() : '/tmp';
-      const userDataDir = mkdtempSync(path.join(e2eTempRoot, 'restura-e2e-'));
-      const xdgConfigHome = path.join(userDataDir, 'xdg-config');
-      mkdirSync(xdgConfigHome, { recursive: true });
-      const electronApp = await _electron.launch({
-        // `--ignore-certificate-errors` is a test-only Chromium switch (not a
-        // source change). It affects ONLY renderer-initiated TLS; requests,
-        // including OAuth2 token requests, go through the main-process undici
-        // transports (customCa/mTLS/verifySsl), which it does not touch, so
-        // their cert-verification assertions still hold.
-        args: [MAIN_JS, '--ignore-certificate-errors'],
-        cwd: ROOT,
-        env: {
-          ...process.env,
-          NODE_ENV: 'production',
-          RESTURA_DISABLE_AUTO_UPDATE: 'true',
-          RESTURA_USER_DATA_DIR: userDataDir,
-          XDG_CONFIG_HOME: xdgConfigHome,
-        },
-      });
-
-      const page = await electronApp.firstWindow();
-      page.on('pageerror', (error) => {
-        console.error(`[electron-e2e renderer error] ${error.stack ?? error.message}`);
-      });
-      await page.waitForLoadState('domcontentloaded');
-
-      // Fresh userData ⇒ the first-run welcome shows. Dismiss it via its own
-      // UI (addInitScript can't reach the already-loading first window).
-      // "Skip to workspace" dismisses the welcome screen; the tour no longer
-      // auto-opens, but if it is open "Skip Tour" jumps to the final (privacy)
-      // step, so finish with "Get Started". Each step is optional.
-      for (const name of ['Skip to workspace', 'Skip Tour', 'Get Started']) {
-        try {
-          await page.getByRole('button', { name }).click({ timeout: 5_000 });
-        } catch {
-          // Not shown (already dismissed or feature changed) — fine.
-        }
-      }
-      await expect(page.getByRole('main', { name: 'Request workspace' })).toBeVisible({
-        timeout: 15_000,
-      });
-
+      const { electronApp, page, userDataDir } = await launchApp();
       await use({ electronApp, page, userDataDir });
 
       await electronApp.close();

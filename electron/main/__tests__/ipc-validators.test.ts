@@ -181,7 +181,7 @@ describe('validateIpcInput', () => {
       }
     );
 
-    it('rejects a PAC proxy with a clear error instead of silently using the system proxy', () => {
+    it('rejects a PAC proxy on a request: only Settings can choose one', () => {
       const input = {
         requestId: '11111111-1111-4111-8111-111111111111',
         method: 'GET',
@@ -195,7 +195,7 @@ describe('validateIpcInput', () => {
         },
       };
       expect(() => validateIpcInput(HttpRequestConfigSchema, input, 'http:request')).toThrow(
-        /proxy\.type: PAC is not supported/
+        /proxy\.type: an automatic proxy is a Settings option/
       );
     });
 

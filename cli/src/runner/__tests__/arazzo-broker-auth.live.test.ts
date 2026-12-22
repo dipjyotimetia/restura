@@ -21,7 +21,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { ArazzoMessageTarget } from '@shared/arazzo/sources';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { parseBrokerLogins, parseBrokerTls } from '../../commands/brokerAuthFlags';
+import { startMockProxyServer } from '../../../../e2e/mocks/proxyServer';
+import {
+  parseBrokerLogins,
+  parseBrokerProxy,
+  parseBrokerTls,
+} from '../../commands/brokerAuthFlags';
 import { sendKafkaMessage, subscribeKafka } from '../executors/arazzo-kafka';
 import type { BrokerPolicy } from '../executors/broker-guard';
 
@@ -125,6 +130,24 @@ describe.skipIf(!LIVE)('Arazzo broker logins on live Redpanda', () => {
   it('sends and receives over SASL_SSL with --broker-tls ca=', async () => {
     const payload = await roundTrip(`kafkas://${SASL_SSL}`, policy(scram, [`shopEvents=ca=${ca}`]));
     expect(payload).toMatchObject({ orderId: expect.stringMatching(/^ord-/) });
+  }, 60_000);
+
+  it('sends and receives through --broker-proxy, by a name only the proxy resolves', async () => {
+    const [, port] = SASL.split(':');
+    const proxy = await startMockProxyServer();
+    proxy.setBasicAuth('corp', 'pw');
+    const brokerProxy = parseBrokerProxy(`http://corp:pw@127.0.0.1:${proxy.port}`);
+    try {
+      // The broker then advertises localhost, which is always dialled directly.
+      const payload = await roundTrip(`kafka://kafka.corp.test:${port}`, {
+        ...policy(scram),
+        ...(brokerProxy ? { proxy: brokerProxy } : {}),
+      });
+      expect(payload).toMatchObject({ orderId: expect.stringMatching(/^ord-/) });
+      expect(new Set(proxy.connectHosts())).toEqual(new Set([`kafka.corp.test:${port}`]));
+    } finally {
+      await proxy.close();
+    }
   }, 60_000);
 
   it('refuses the self-signed broker certificate without ca=', async () => {

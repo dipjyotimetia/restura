@@ -163,7 +163,7 @@ describe('the Node backends (CLI and self-host)', () => {
   });
 
   it('keeps a password holding a bare percent sign', () => {
-    expect(parseProxyUrl('http://u:50%@p:8080', '--proxy')?.auth).toEqual({
+    expect(parseProxyUrl('http://u:50%@p:8080', '--proxy', {})?.auth).toEqual({
       username: 'u',
       password: '50%',
     });

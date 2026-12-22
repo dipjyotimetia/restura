@@ -8,6 +8,7 @@ import type {
 } from '@shared/git-types';
 import type { AgentLaunchCommand } from '@shared/mcp-server/control-bridge';
 import type { ShareLinkSource } from '@shared/share/url';
+import type { ProxyAuthScheme, ProxyType } from '@shared/types/security';
 import type { ElectronAiLabBatchAPI } from './ai-lab-batch';
 import type { ProtocolSecretValue } from './protocols';
 
@@ -664,11 +665,16 @@ export interface ElectronSecurityAPI {
     security: { allowLocalhost: boolean; allowPrivateIPs: boolean };
     proxy: {
       enabled: boolean;
-      type: 'none' | 'http' | 'https' | 'socks4' | 'socks5';
+      type: ProxyType;
+      pacUrl?: string;
       host: string;
       port: number;
       bypassList: string[];
-      auth?: { username: string; password: ProtocolSecretValue };
+      auth?: {
+        username: string;
+        password: ProtocolSecretValue;
+        scheme?: ProxyAuthScheme | undefined;
+      };
     };
     timeout: number;
     tls: {

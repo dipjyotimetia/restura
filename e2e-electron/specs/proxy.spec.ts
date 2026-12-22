@@ -1,6 +1,10 @@
+import { rmSync } from 'node:fs';
+import { createServer } from 'node:http';
 import type { Page } from '@playwright/test';
 import { startMockWsServer } from '../../e2e/mocks/wsServer';
 import { sendButton, setUrl, switchMode } from '../../e2e/utils/selectors';
+import { bindLocalhost, closeServer } from '../../e2e/utils/serverHelpers';
+import { launchApp } from '../fixtures/electronApp';
 import { expect, test } from '../fixtures/proxy';
 
 /**
@@ -19,6 +23,7 @@ async function configureProxy(
     host?: string;
     port?: number;
     type?: string;
+    pacUrl?: string;
     auth?: { username: string; password: string };
   }
 ): Promise<void> {
@@ -30,6 +35,7 @@ async function configureProxy(
   if (isOn !== opts.enabled) await toggle.click();
   if (opts.enabled) {
     if (opts.type) await drawer.getByRole('radio', { name: opts.type, exact: true }).click();
+    if (opts.pacUrl) await drawer.getByLabel('PAC file address').fill(opts.pacUrl);
     if (opts.host !== undefined) await drawer.getByPlaceholder('proxy.example.com').fill(opts.host);
     if (opts.port !== undefined) await drawer.getByRole('spinbutton').fill(String(opts.port));
     if (opts.auth) {
@@ -38,6 +44,14 @@ async function configureProxy(
     }
   }
   await page.getByRole('button', { name: 'Close settings' }).click();
+}
+
+/** Send a GET to a name that only a proxy can resolve. */
+async function sendThroughProxy(page: Page, port: number): Promise<void> {
+  await switchMode(page, 'http');
+  await setUrl(page, `http://auto.corp.test:${port}/json`);
+  await sendButton(page).click();
+  await expect(page.getByText('200', { exact: true }).first()).toBeVisible({ timeout: 15_000 });
 }
 
 test.describe('Desktop HTTP proxy', () => {
@@ -124,6 +138,69 @@ test.describe('Desktop HTTP proxy', () => {
       await configureProxy(page, { ...endpoint, auth: { username: '', password: '' } });
       await configureProxy(page, { enabled: false });
       await upstream.close();
+    }
+  });
+});
+
+test.describe('Desktop automatic proxy', () => {
+  test('a PAC file chooses the proxy, and a missing one is named', async ({
+    app: page,
+    proxyStack: { proxy, upstream },
+  }) => {
+    let script: string | undefined;
+    const pacServer = createServer((_req, res) => {
+      res.writeHead(script ? 200 : 404, { 'content-type': 'application/x-ns-proxy-autoconfig' });
+      res.end(script);
+    });
+    const pacPort = await bindLocalhost(pacServer);
+    proxy.reset();
+    await configureProxy(page, {
+      enabled: true,
+      type: 'PAC',
+      pacUrl: `http://127.0.0.1:${pacPort}/proxy.pac`,
+    });
+    try {
+      await switchMode(page, 'http');
+      await setUrl(page, `http://auto.corp.test:${upstream.port}/json`);
+      await sendButton(page).click();
+      await expect(page.getByText(/Could not load the proxy PAC file/).first()).toBeVisible();
+
+      script = `function FindProxyForURL(url, host) {
+        return shExpMatch(host, "*.corp.test") ? "PROXY 127.0.0.1:${proxy.port}" : "DIRECT";
+      }`;
+      await sendThroughProxy(page, upstream.port);
+      expect(proxy.connectCount() + proxy.forwardCount()).toBe(1);
+    } finally {
+      await configureProxy(page, { enabled: true, type: 'HTTP' });
+      await configureProxy(page, { enabled: false });
+      await closeServer(pacServer);
+    }
+  });
+
+  test("the computer's own proxy setting is used", async ({ proxyStack: { proxy, upstream } }) => {
+    test.skip(process.platform !== 'linux', 'only Linux takes this setting from the environment');
+    test.setTimeout(90_000);
+    proxy.reset();
+    // Read by Chromium when no desktop environment is running. The app itself
+    // looks at HTTP(S)_PROXY only, so nothing else can lead to this proxy.
+    const { electronApp, page, userDataDir } = await launchApp({
+      all_proxy: proxy.url,
+      no_proxy: 'localhost',
+      http_proxy: '',
+      HTTP_PROXY: '',
+      https_proxy: '',
+      HTTPS_PROXY: '',
+      XDG_CURRENT_DESKTOP: '',
+      DESKTOP_SESSION: '',
+    });
+    try {
+      await configureProxy(page, { enabled: true, type: 'System' });
+      await sendThroughProxy(page, upstream.port);
+      // Chromium's own background traffic uses the setting too.
+      expect(proxy.connectCount() + proxy.forwardCount()).toBeGreaterThan(0);
+    } finally {
+      await electronApp.close();
+      rmSync(userDataDir, { recursive: true, force: true });
     }
   });
 });

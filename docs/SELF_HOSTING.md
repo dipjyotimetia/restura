@@ -122,6 +122,7 @@ reports.
 | `SHARE_MAX_CREATES_PER_DAY` | No       | _(unset = no global cap)_   | Global cap on share creates per UTC day (per process). The 10/hour per-client limit always applies. |
 | `PORT` / `HOST`      | No              | `3000` / `0.0.0.0`          | Bind address inside the container.                                                                  |
 | `VITE_ECHO_*_URL`    | No              | _(public echo.restura.dev)_ | **Build-time `--build-arg` only.** Replace the SPA's placeholder URLs with internal echo endpoints. |
+| `RESTURA_PROXY_AUTH` | No              | `basic`                     | Sign-in for an outbound `HTTP(S)_PROXY`: `basic`, `ntlm` or `negotiate` (Kerberos). `negotiate` needs the native `kerberos` module, which the stock image does not carry. |
 | `DEV_BYPASS_AUTH`    | _Never in prod_ | _(unset)_                   | Local dev only. With `ENVIRONMENT=development`, bypasses auth + allows localhost upstreams (HTTP, upstream proxy, WebSocket). Ignored without it. |
 | `DEV_BYPASS_ALLOW_REMOTE_PEER` | _Never in prod_ | _(unset)_            | Local dev only, with `DEV_BYPASS_AUTH=true` + `ENVIRONMENT=development`. The bypass otherwise admits only a loopback socket peer; this accepts a non-loopback one (a containerised dev stack sees the Docker bridge gateway). Use only with a `127.0.0.1`-only published port, as `docker-compose.local.yml` does. |
 

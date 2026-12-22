@@ -85,15 +85,15 @@ export function classifyRequestError(
   // undici words it two ways, the app's own tunnel a third.
   if (
     hit(
-      /Proxy response \(407\)|Proxy Authentication Required|Proxy CONNECT failed: \S+ 407|SOCKS5 (authentication failed|no acceptable auth)/i
+      /Proxy response \(407\)|Proxy Authentication Required|Proxy CONNECT failed: \S+ 407|SOCKS5 (authentication failed|no acceptable auth)|Kerberos (proxy )?sign-in|during the \S+ sign-in/i
     )
   ) {
     return {
       title: 'Proxy sign-in required',
       raw,
       hint: isDesktop
-        ? 'Check the username and password in Settings → Proxy. Only Basic sign-in is supported, not NTLM or Kerberos.'
-        : 'The server’s outbound proxy refused its credentials. Check the username and password in its HTTPS_PROXY setting.',
+        ? 'Check the sign-in method (Basic, NTLM or Kerberos), username and password in Settings → Proxy. Kerberos needs a ticket: sign in to your company account on this computer first.'
+        : 'The server’s outbound proxy refused its credentials. Check the username and password in its HTTPS_PROXY setting, and RESTURA_PROXY_AUTH if it needs NTLM or Kerberos.',
     };
   }
   if (
@@ -105,6 +105,13 @@ export function classifyRequestError(
       title: 'The proxy refused the connection',
       raw,
       hint: 'The proxy is reachable but did not open a connection to this host. Many company proxies only allow port 443. Add the host to the proxy bypass list if it is internal.',
+    };
+  }
+  if (hit(/PAC (file|address)|proxy rules gave|Looking up the proxy/i)) {
+    return {
+      title: 'Couldn’t work out which proxy to use',
+      raw,
+      hint: 'Restura stops instead of going around your company’s proxy. Check the PAC file address in Settings → Proxy, or choose a proxy by name.',
     };
   }
   if (hit(/timeout after \d+\s*ms/i)) {

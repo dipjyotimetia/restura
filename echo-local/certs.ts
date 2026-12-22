@@ -56,6 +56,7 @@ function openssl(args: string[]): void {
  */
 export function ensureCerts(opts: {
   dir: string;
+  /** Extra name on the server certificate; several are separated by commas. */
   domain?: string | undefined;
   force?: boolean;
 }): EchoCerts {
@@ -145,7 +146,7 @@ function generate(p: {
   const serial = join(p.dir, 'ca.srl');
 
   const sanEntries = ['DNS:localhost', 'IP:127.0.0.1'];
-  if (p.domain) sanEntries.push(`DNS:${p.domain}`);
+  for (const name of p.domain.split(',').filter(Boolean)) sanEntries.push(`DNS:${name}`);
   writeFileSync(
     serverExt,
     `basicConstraints=CA:FALSE\nkeyUsage=digitalSignature,keyEncipherment\nextendedKeyUsage=serverAuth\nsubjectAltName=${sanEntries.join(',')}\n`

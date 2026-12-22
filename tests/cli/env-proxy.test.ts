@@ -3,11 +3,14 @@
 // The CLI's proxy plumbing on the wire: `HTTP(S)_PROXY` routing, CONNECT tunnels
 // for sockets undici does not open, and HTTP/2 through a proxy.
 import { mkdtempSync, rmSync } from 'node:fs';
+import * as nodeHttp from 'node:http';
+import * as https from 'node:https';
 import type { Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  envProxyAgent,
   envProxyConfigured,
   envProxyDispatcher,
   explicitProxy,
@@ -17,6 +20,7 @@ import {
 import { h2UndiciFetcher } from '../../cli/src/runner/undiciFetcher';
 import { type MockGrpcServerHandle, startMockGrpcServer } from '../../e2e/mocks/grpcServer';
 import { type MockHttpServerHandle, startMockHttpServer } from '../../e2e/mocks/httpServer';
+import { NTLM_FIXTURE } from '../../e2e/mocks/ntlmRoute';
 import { type MockProxyServerHandle, startMockProxyServer } from '../../e2e/mocks/proxyServer';
 import { startTlsFront, type TlsFrontHandle } from '../../e2e/mocks/tlsFront';
 import { ensureCerts } from '../../echo-local/certs';
@@ -61,6 +65,14 @@ beforeEach(() => {
 const proxyUrl = (scheme = 'http', user = 'corp:s3cret') =>
   `${scheme}://${user}@127.0.0.1:${scheme === 'https' ? secureProxy.port : proxy.port}`;
 
+/** Ask for NTLM, on the proxy's side and ours. */
+function useNtlm(scheme = 'http'): string {
+  proxy.requireNtlm();
+  vi.stubEnv('RESTURA_PROXY_AUTH', 'ntlm');
+  const login = [`${NTLM_FIXTURE.domain}\\${NTLM_FIXTURE.username}`, NTLM_FIXTURE.password];
+  return proxyUrl(scheme, login.map(encodeURIComponent).join(':'));
+}
+
 describe('envProxyDispatcher', () => {
   const status = async (url: string) => {
     const dispatcher = envProxyDispatcher({ ca });
@@ -82,6 +94,15 @@ describe('envProxyDispatcher', () => {
     expect(proxy.connectHosts()).toEqual([`${HOST}:${httpsFront.port}`]);
   });
 
+  it.each(['http', 'https'])('signs in with NTLM (%s proxy)', async (scheme) => {
+    const url = useNtlm(scheme);
+    vi.stubEnv('HTTPS_PROXY', url);
+    vi.stubEnv('HTTP_PROXY', url);
+    expect(await status(`https://${HOST}:${httpsFront.port}/json`)).toBe(200);
+    expect(await status(`http://${HOST}:${http.port}/json`)).toBe(200);
+    expect(proxy.connectHosts()).toEqual([httpsFront, http].map(({ port }) => `${HOST}:${port}`));
+  });
+
   it('dials loopback, and a scheme without a variable, directly', async () => {
     vi.stubEnv('HTTP_PROXY', proxyUrl());
     expect(await status(`http://127.0.0.1:${http.port}/json`)).toBe(200);
@@ -101,6 +122,33 @@ describe('envProxyDispatcher', () => {
   it('adds the custom CA to the default roots for the proxy itself', () => {
     expect(proxyTlsOptions(ca).ca?.at(-1)).toBe(ca);
     expect(proxyTlsOptions(undefined)).toEqual({});
+  });
+});
+
+describe('envProxyAgent', () => {
+  const fetchJson = (url: string) =>
+    new Promise<number | undefined>((resolve, reject) => {
+      const secure = url.startsWith('https:');
+      const agent = envProxyAgent(secure ? 'https:' : 'http:');
+      (secure ? https : nodeHttp)
+        .get(url, { agent, ca } as https.RequestOptions, (res) => {
+          res.resume();
+          resolve(res.statusCode);
+        })
+        .on('error', reject);
+    });
+
+  it('tunnels to a remote host, and dials this machine directly', async () => {
+    vi.stubEnv('HTTP_PROXY', proxyUrl());
+    expect(await fetchJson(`http://${HOST}:${http.port}/json`)).toBe(200);
+    expect(await fetchJson(`http://127.0.0.1:${http.port}/json`)).toBe(200);
+    expect(await fetchJson(`https://localhost:${httpsFront.port}/json`)).toBe(200);
+    expect(proxy.connectHosts()).toEqual([`${HOST}:${http.port}`]);
+  });
+
+  it('refuses a SOCKS variable', async () => {
+    vi.stubEnv('HTTPS_PROXY', 'socks5://127.0.0.1:1');
+    await expect(fetchJson(`https://${HOST}/`)).rejects.toThrow(/Unsupported proxy scheme/);
   });
 });
 
@@ -148,6 +196,7 @@ describe('h2UndiciFetcher', () => {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'connect-protocol-version': '1' },
       body: '{}',
+      signal: AbortSignal.timeout(10_000),
     }).then((res) => res.status);
 
   it('speaks HTTP/2 directly, through --proxy and through HTTPS_PROXY', async () => {
@@ -159,7 +208,8 @@ describe('h2UndiciFetcher', () => {
     expect(h2UndiciFetcher(false, false, tls, proxyUrl('https'))).toBe(viaFlag);
     vi.stubEnv('HTTPS_PROXY', proxyUrl());
     expect(await call(h2UndiciFetcher(false, false, tls), target)).toBeLessThan(500);
-    expect(proxy.connectHosts()).toEqual([target, target].map((url) => new URL(url).host));
+    expect(await call(h2UndiciFetcher(false, false, tls, useNtlm()), target)).toBeLessThan(500);
+    expect(proxy.connectHosts()).toEqual(Array(3).fill(new URL(target).host));
   });
 
   it('refuses a SOCKS variable by name', async () => {

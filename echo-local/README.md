@@ -60,6 +60,7 @@ npm run echo:local -- manifest                # write + print the manifest, exit
 | HTTP/2 (TLS)     | `https://localhost:8446`                           | ALPN h2 + http/1.1; echoes the version used — try forcing HTTP/1.1             |
 | HTTP proxy       | `http://localhost:8888`                            | forward + CONNECT                                                              |
 | SOCKS proxy      | `socks5://localhost:1080`                          | SOCKS5 CONNECT; MQTT global-proxy verification                                 |
+| Kerberos proxy   | `http://localhost:3128`                            | Squid that accepts only Negotiate, plus a KDC on `:10088` (Docker, `up kerberos-proxy`); how to run its tests: `e2e/utils/kerberosProxy.ts` |
 | gRPC             | `grpc://localhost:50051`                           | `echo.v1.EchoService`, reflection on                                           |
 | WebSocket        | `ws://localhost:8085/echo`                         | also `/chat` `/graphql` `/ping` `/close`                                       |
 | Secure WebSocket | `wss://localhost:8543/echo`                        | same paths over TLS (CA-signed); the packaged desktop CSP allows `wss:` only   |

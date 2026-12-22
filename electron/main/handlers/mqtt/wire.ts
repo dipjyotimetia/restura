@@ -53,7 +53,7 @@ export function isWebSocketBroker(brokerUrl: string): boolean {
 
 export function buildClientOptions(
   cfg: MqttConnectConfig,
-  policyConfig: ReturnType<typeof resolveMqttExecutionPolicy>,
+  policyConfig: Awaited<ReturnType<typeof resolveMqttExecutionPolicy>>,
   resolved: MqttResolvedConnect = {}
 ): MqttClientOptions {
   const v5 = cfg.protocolVersion === 5;

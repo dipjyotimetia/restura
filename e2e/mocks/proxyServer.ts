@@ -1,7 +1,9 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import { createConnection } from 'node:net';
+import type { Duplex } from 'node:stream';
 import { URL } from 'node:url';
 import { bindLocalhost, closeServer, loopbackHost } from '../utils/serverHelpers';
+import { ntlmLeg } from './ntlmRoute';
 
 export interface MockProxyServerHandle {
   port: number;
@@ -13,6 +15,8 @@ export interface MockProxyServerHandle {
   authChallengeCount: () => number;
   /** Require these Basic credentials on every forward and CONNECT. */
   setBasicAuth: (user: string, pass: string) => void;
+  /** Require the NTLM sign-in of `NTLM_FIXTURE` on every CONNECT. */
+  requireNtlm: () => void;
   /** Disable auth (the default state). */
   clearBasicAuth: () => void;
   reset: () => void;
@@ -24,7 +28,11 @@ interface Closable {
 }
 
 export async function startMockProxyServer(
-  opts: { port?: number } = {}
+  opts: {
+    port?: number;
+    /** Lead every CONNECT to this local port, whatever host it names. */
+    connectTo?: number;
+  } = {}
 ): Promise<MockProxyServerHandle> {
   let connectCount = 0;
   let forwardCount = 0;
@@ -36,6 +44,7 @@ export async function startMockProxyServer(
     s.once('close', () => liveSockets.delete(s));
   };
 
+  let ntlm = false;
   let expectedAuth: string | null = null;
   function setBasicAuth(user: string, pass: string): void {
     expectedAuth = `Basic ${Buffer.from(`${user}:${pass}`).toString('base64')}`;
@@ -112,7 +121,29 @@ export async function startMockProxyServer(
     });
   });
 
-  server.on('connect', (req, clientSocket, head) => {
+  /** Answers a CONNECT that is not signed in, keeping the connection for the next leg. */
+  function ntlmSignedIn(req: IncomingMessage, socket: Duplex): boolean {
+    const token = /^NTLM\s+(\S+)$/i.exec(req.headers['proxy-authorization'] ?? '')?.[1];
+    const leg = token ? ntlmLeg(req.socket, token) : undefined;
+    if (leg?.ok) return true;
+    authChallengeCount += 1;
+    const challenge = leg?.challenge ? ` ${leg.challenge}` : '';
+    const page = 'Sign in to the proxy';
+    socket.write(
+      `HTTP/1.1 407 Proxy Authentication Required\r\nProxy-Authenticate: NTLM${challenge}\r\n` +
+        `Content-Length: ${page.length}\r\n\r\n${page}`
+    );
+    // Node stops parsing a socket once it has seen CONNECT; take the next leg here.
+    socket.once('data', (chunk: Buffer) => {
+      const next = /^proxy-authorization:\s*(.+?)\r?$/im.exec(chunk.toString('latin1'))?.[1];
+      req.headers['proxy-authorization'] = next ?? '';
+      onConnect(req, socket, Buffer.alloc(0));
+    });
+    return false;
+  }
+
+  function onConnect(req: IncomingMessage, clientSocket: Duplex, head: Buffer): void {
+    if (ntlm && !ntlmSignedIn(req, clientSocket)) return;
     if (!authOk(req.headers['proxy-authorization'])) {
       authChallengeCount += 1;
       clientSocket.end(
@@ -131,7 +162,11 @@ export async function startMockProxyServer(
     }
     const port = Number(portStr);
 
-    const upstream = createConnection({ host: loopbackHost(host), port });
+    const upstream = createConnection(
+      opts.connectTo
+        ? { host: '127.0.0.1', port: opts.connectTo }
+        : { host: loopbackHost(host), port }
+    );
     trackSocket(upstream);
     trackSocket(clientSocket);
     upstream.on('error', (err) => {
@@ -145,7 +180,8 @@ export async function startMockProxyServer(
     });
 
     clientSocket.on('error', () => upstream.destroy());
-  });
+  }
+  server.on('connect', onConnect);
 
   const port = await bindLocalhost(server, opts.port);
 
@@ -168,6 +204,10 @@ export async function startMockProxyServer(
     connectHosts: () => connectHosts.slice(),
     authChallengeCount: () => authChallengeCount,
     setBasicAuth,
+    requireNtlm: () => {
+      ntlm = true;
+      expectedAuth = null;
+    },
     clearBasicAuth,
     reset: () => {
       connectCount = 0;
@@ -175,6 +215,7 @@ export async function startMockProxyServer(
       authChallengeCount = 0;
       connectHosts.splice(0, connectHosts.length);
       expectedAuth = null;
+      ntlm = false;
     },
   };
 }

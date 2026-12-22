@@ -25,12 +25,18 @@
  *     wire bytes are identical across backends; only socket I/O lives here.
  */
 import { Buffer } from 'node:buffer';
+import { createRequire } from 'node:module';
 import net from 'node:net';
 import tls from 'node:tls';
 import zlib from 'node:zlib';
 import { encodeBasicCredentials } from '@shared/auth/basic-credentials';
 import type { EnvProxy } from '@shared/protocol/env-proxy';
 import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
+import {
+  type KerberosModule,
+  openHttpProxyTunnel,
+  type TunnelDialers,
+} from '@shared/protocol/proxy-connect';
 import { assertNodeHostnameSafe, type NodeDnsGuardOptions } from './dns-guard-node';
 import {
   absoluteFormTarget,
@@ -376,6 +382,16 @@ export function createHttpsViaConnectProxy(dnsGuard?: NodeDnsGuardOptions) {
   };
 }
 
+const requireOptional = createRequire(import.meta.url);
+
+/** For the operator's own proxy: unlike a per-request one, it is dialled unguarded. */
+export const NODE_DIALERS: TunnelDialers = {
+  tcp: (options) => net.connect(options as unknown as net.TcpNetConnectOpts),
+  tls: (options) => tls.connect(options as tls.ConnectionOptions),
+  // Optional native module: only a Kerberos proxy needs it.
+  loadKerberos: () => requireOptional('kerberos') as KerberosModule,
+};
+
 /**
  * A CONNECT tunnel to `target` through the operator's env proxy, TLS included
  * for `wss:`. The proxy host comes from the server's environment, so unlike the
@@ -387,22 +403,18 @@ export async function openEnvProxyTunnel(
   signal: AbortSignal
 ): Promise<net.Socket> {
   const secure = target.protocol === 'wss:';
-  const authority = `${target.hostname}:${target.port || (secure ? 443 : 80)}`;
-  const proxyHost = proxy.host.replace(/^\[(.*)\]$/, '$1');
-  let socket = await connectTcp(proxyHost, proxy.port, signal);
+  const port = Number(target.port) || (secure ? 443 : 80);
+  let socket: net.Socket;
   try {
-    if (proxy.type === 'https') socket = await upgradeToTls(socket, proxyHost, signal);
-    socket.write(
-      `CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n` +
-        `${buildProxyAuthHeader(proxy.auth)}\r\n`
-    );
-    const { statusLine } = await readConnectResponse(socket, signal);
-    if (parseStatusCode(statusLine) !== 200) {
-      throw new Error(`Proxy CONNECT failed: ${statusLine}`);
-    }
-    return secure
-      ? await upgradeToTls(socket, target.hostname.replace(/^\[(.*)\]$/, '$1'), signal)
-      : socket;
+    const endpoint = { hostname: target.hostname, port };
+    socket = (await openHttpProxyTunnel(NODE_DIALERS, proxy, endpoint, { signal })) as net.Socket;
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new Error(`Proxy CONNECT failed: ${reason}`, { cause: err });
+  }
+  if (!secure) return socket;
+  try {
+    return await upgradeToTls(socket, target.hostname.replace(/^\[(.*)\]$/, '$1'), signal);
   } catch (err) {
     socket.destroy();
     throw err;

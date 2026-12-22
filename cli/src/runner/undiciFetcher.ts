@@ -8,8 +8,13 @@ import { checkHttpMethod } from '@shared/protocol/http-method';
 import { UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/proxy-limits';
 import type { Fetcher, FetcherRequest, FetcherResponse } from '@shared/protocol/types';
 import { assertResolvedAddressAllowed } from '@shared/protocol/url-validation';
-import { Agent, type Dispatcher, ProxyAgent, request as undiciRequest } from 'undici';
-import { envProxyConfigured, envProxyDispatcher, proxyTlsOptions } from './envProxy';
+import { Agent, type Dispatcher, request as undiciRequest } from 'undici';
+import {
+  envProxyConfigured,
+  envProxyDispatcher,
+  proxyDispatcher,
+  proxyTlsOptions,
+} from './envProxy';
 import { decodeResponseBody } from './responseDecode';
 
 type LookupCallback = (
@@ -165,9 +170,8 @@ export function buildDispatcher(
   const hasTls = Object.keys(connect).length > 0;
   // Through a proxy the proxy resolves the target, so no lookup applies here.
   if (proxy) {
-    return new ProxyAgent({
-      uri: proxy,
-      proxyTls: { ...proxyTlsOptions(connect.ca), allowH2: false },
+    return proxyDispatcher(proxy, {
+      proxyConnect: proxyTlsOptions(connect.ca),
       ...(hasTls ? { requestTls: connect } : {}),
     });
   }
@@ -246,11 +250,10 @@ export function h2UndiciFetcher(
       lookup: guardedLookup(allowLocalhost, 'Host', allowPrivateIps),
     };
     const dispatcher = proxy
-      ? new ProxyAgent({
+      ? proxyDispatcher(proxy, {
           ...h2,
-          uri: proxy,
           proxyTunnel: true,
-          proxyTls: { ...proxyTlsOptions(tls?.ca), allowH2: false },
+          proxyConnect: proxyTlsOptions(tls?.ca),
           requestTls: target,
         })
       : envProxyConfigured()

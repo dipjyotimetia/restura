@@ -154,6 +154,26 @@ services:
       timeout: 5s
       retries: 24
 
+  # A company proxy that accepts only Kerberos: a KDC for the realm CORP.TEST and
+  # Squid, in one container. `/tmp/client.ccache` holds the ticket of a signed-in
+  # user; `kerberos-proxy/krb5.conf` is the matching client configuration. Only
+  # the live Kerberos test uses it, so a plain `up` leaves it out.
+  kerberos-proxy:
+    profiles: [kerberos]
+    build: ./kerberos-proxy
+    container_name: restura-echo-kerberos-proxy
+    # The target server of the test runs on the host.
+    extra_hosts:
+      - 'target.corp.test:host-gateway'
+    ports:
+      - '10088:88' # KDC (TCP)
+      - '3128:3128' # Squid
+    healthcheck:
+      test: ['CMD', 'test', '-f', '/tmp/ready']
+      interval: 2s
+      timeout: 2s
+      retries: 30
+
 volumes:
   kafka-certs:
   kafka-config:

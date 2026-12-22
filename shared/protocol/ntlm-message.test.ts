@@ -7,7 +7,7 @@ import {
   ntowfv2,
   parseType2Message,
   selectNtlmChallenge,
-} from '../handlers/ntlm-message';
+} from './ntlm-message';
 
 const hex = (b: Uint8Array) => Buffer.from(b).toString('hex');
 

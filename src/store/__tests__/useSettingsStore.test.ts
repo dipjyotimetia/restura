@@ -27,6 +27,10 @@ describe('useSettingsStore — updateProxyAuth', () => {
   });
 
   it('omits the whole auth block once both fields resolve empty', () => {
+    updateProxyAuth()({ scheme: 'negotiate' });
+    expect(auth()).toMatchObject({ scheme: 'negotiate' });
+    updateProxyAuth()({ scheme: 'basic' });
+    expect(auth()).toBeUndefined();
     updateProxyAuth()({ username: 'u', password: 'p' });
     updateProxyAuth()({ username: '' });
     expect(auth()).toEqual({ username: '', password: 'p' }); // password still set → kept

@@ -38,9 +38,9 @@ beforeEach(() => {
 });
 
 describe('broker execution policy', () => {
-  it('applies global MQTT timeout, proxy, and host-selected TLS material', () => {
+  it('applies global MQTT timeout, proxy, and host-selected TLS material', async () => {
     expect(
-      resolveMqttExecutionPolicy({ brokerUrl: 'mqtts://mqtt.example.test:8883' })
+      await resolveMqttExecutionPolicy({ brokerUrl: 'mqtts://mqtt.example.test:8883' })
     ).toMatchObject({
       connectTimeout: 45_000,
       proxy: { type: 'socks5', host: 'proxy.example.test', port: 1080 },
@@ -55,9 +55,9 @@ describe('broker execution policy', () => {
     });
   });
 
-  it('keeps explicit MQTT connect and TLS values over global defaults', () => {
+  it('keeps explicit MQTT connect and TLS values over global defaults', async () => {
     expect(
-      resolveMqttExecutionPolicy({
+      await resolveMqttExecutionPolicy({
         brokerUrl: 'mqtts://mqtt.example.test:8883',
         connectTimeout: 1_000,
         tls: { ca: 'REQUEST-CA', rejectUnauthorized: true },
@@ -219,12 +219,6 @@ describe('broker execution policy', () => {
         timeout: 30_000,
       });
     });
-
-    it('returns the proxy that applies to the registry host', () => {
-      expect(
-        resolveSchemaRegistryExecutionPolicy('https://registry.example.test').proxy
-      ).toMatchObject({ type: 'socks5', host: 'proxy.example.test', port: 1080 });
-    });
   });
 });
 
@@ -242,7 +236,7 @@ describe('a keychain secret that cannot be resolved on this device', () => {
   });
   afterEach(() => __setSecretStoreForTests(null));
 
-  it('fails instead of loading a client key without its passphrase', () => {
+  it('fails instead of loading a client key without its passphrase', async () => {
     setExecutionPolicy({
       security: { allowLocalhost: true, allowPrivateIPs: false },
       proxy: { enabled: false, type: 'http', host: '', port: 8080, bypassList: [] },
@@ -254,8 +248,8 @@ describe('a keychain secret that cannot be resolved on this device', () => {
         caCertificates: [],
       },
     });
-    expect(() =>
+    await expect(
       resolveMqttExecutionPolicy({ brokerUrl: 'mqtts://mqtt.example.test:8883' })
-    ).toThrow(/unavailable on this device/);
+    ).rejects.toThrow(/unavailable on this device/);
   });
 });

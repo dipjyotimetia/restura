@@ -20,13 +20,22 @@ import {
   isEnvProxyBypassed,
   isSocksProxy,
   nodeProxyEnv,
+  parseProxyUrl,
   resolveNodeEnvProxy,
   usesEnvProxy,
 } from '@shared/protocol/env-proxy';
+import { proxyTunnelConnector } from '@shared/protocol/proxy-connect';
 import { UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/proxy-limits';
-import { Agent, type Dispatcher, ProxyAgent, fetch as undiciFetch } from 'undici';
+import {
+  Agent,
+  type buildConnector,
+  type Dispatcher,
+  ProxyAgent,
+  fetch as undiciFetch,
+} from 'undici';
 import type { NodeGuardedFetch, NodeGuardedFetchOptions } from '../adapters';
 import { assertNodeHostnameSafe, createGuardedLookup, isNodeDnsGuardError } from './dns-guard-node';
+import { NODE_DIALERS } from './tcp-proxy-node';
 
 export interface NodeGuardedFetchConfig {
   /** Route non-`NO_PROXY` destinations through the env HTTP(S)_PROXY. */
@@ -46,19 +55,22 @@ function isCertificateError(err: unknown): err is Error {
  * What undici's `EnvHttpProxyAgent` does, except that loopback and `NO_PROXY`
  * ranges (`10.0.0.0/8`), which its own matching misses, are dialled directly.
  */
-function envProxyDispatcher(options: Agent.Options): Dispatcher {
+export function envProxyDispatcher(options: Agent.Options): Dispatcher {
   const direct = new Agent(options);
   const { HTTP_PROXY, HTTPS_PROXY } = nodeProxyEnv(process.env);
   // The proxy resolves the target, so the guarded `connect.lookup` stays out.
   const { connect: _direct, ...proxied } = options;
-  const via = (uri: string | undefined): Dispatcher | undefined =>
-    !uri
-      ? undefined
-      : new ProxyAgent({
-          ...proxied,
-          uri,
-          ...(isSocksProxy(uri) ? {} : { proxyTls: { allowH2: false } }),
-        });
+  const via = (uri: string | undefined): Dispatcher | undefined => {
+    if (!uri) return undefined;
+    if (isSocksProxy(uri)) return new ProxyAgent({ ...proxied, uri });
+    const proxy = parseProxyUrl(uri, 'HTTP(S)_PROXY', process.env);
+    // `ProxyAgent` signs in with Basic only; NTLM and Kerberos need our tunnel.
+    if (proxy?.auth?.scheme) {
+      const connect = proxyTunnelConnector(NODE_DIALERS, proxy, { h2: proxied.allowH2 });
+      return new Agent({ ...proxied, connect: connect as unknown as buildConnector.connector });
+    }
+    return new ProxyAgent({ ...proxied, uri, proxyTls: { allowH2: false } });
+  };
   const http = via(HTTP_PROXY);
   const https = via(HTTPS_PROXY);
   return direct.compose((dispatch) => (opts, handler) => {

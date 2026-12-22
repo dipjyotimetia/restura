@@ -11,15 +11,18 @@ import {
   type ExecutionPolicy,
   getExecutionPolicy,
 } from '../security/execution-policy';
-import { settingsProxyForUrl } from '../security/policy-transport';
-import type { ElectronProxyConfig, HttpRequestConfig } from './http-handler';
+import { settingsProxyConfigured, settingsProxyForUrl } from '../security/policy-transport';
+import type { HttpRequestConfig } from './http-handler';
+
+type ConfiguredProxy = NonNullable<HttpRequestConfig['proxy']>;
 
 /** An explicit (IPC) proxy, or undefined when `url`'s host is on its bypass list. */
-function explicitProxyForUrl(
-  proxy: ElectronProxyConfig,
-  url: URL
-): ElectronProxyConfig | undefined {
-  return proxy.bypassList && isProxyBypassed(url.hostname, proxy.bypassList) ? undefined : proxy;
+function explicitProxyForUrl(proxy: ConfiguredProxy, url: URL): ConfiguredProxy | undefined {
+  return 'bypassList' in proxy &&
+    proxy.bypassList &&
+    isProxyBypassed(url.hostname, proxy.bypassList)
+    ? undefined
+    : proxy;
 }
 
 /** The host-dependent transport inputs: re-selected for every redirect hop. */
@@ -34,16 +37,15 @@ export type HopTransport = Pick<
  * list connects directly rather than through an `HTTP(S)_PROXY` variable.
  */
 function selectProxy(
-  explicit: ElectronProxyConfig | undefined,
+  explicit: ConfiguredProxy | undefined,
   url: URL,
   policy: ExecutionPolicy
 ): Pick<HttpRequestConfig, 'proxy' | 'proxyDecided'> {
-  const configured = policy.proxy;
   return {
     proxy: explicit ? explicitProxyForUrl(explicit, url) : settingsProxyForUrl(url),
     proxyDecided: explicit
-      ? explicit.enabled && !!explicit.host
-      : configured.enabled && configured.type !== 'none' && !!configured.host,
+      ? explicit.enabled && !('host' in explicit && !explicit.host)
+      : settingsProxyConfigured(policy.proxy),
   };
 }
 
@@ -59,7 +61,7 @@ function selectProxy(
  * origin that redirects to an external host still goes through the proxy.
  */
 export function createHopTransportResolver(
-  explicitProxy: ElectronProxyConfig | undefined,
+  explicitProxy: ConfiguredProxy | undefined,
   initialUrl: string
 ): (hop: URL) => HopTransport | undefined {
   const initialOrigin = new URL(initialUrl).origin;

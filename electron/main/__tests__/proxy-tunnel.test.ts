@@ -65,7 +65,7 @@ describe('openProxyTunnel', () => {
   it.each([
     [
       'HTTP/1.1 407 No\r\nProxy-Authenticate: Negotiate\r\nProxy-Authenticate: NTLM realm="x"\r\n\r\n',
-      /407\) \(it accepts Negotiate, NTLM\).*only Basic is supported/,
+      /407\) \(it accepts Negotiate, NTLM\).*Check the proxy sign-in method/,
     ],
     ['HTTP/1.1 403 Forbidden\r\n\r\n', /Proxy refused the connection \(HTTP 403/],
     ['SSH-2.0-OpenSSH\r\n\r\n', /did not answer CONNECT with an HTTP response/],

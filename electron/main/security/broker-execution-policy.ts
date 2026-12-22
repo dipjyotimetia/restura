@@ -1,6 +1,6 @@
 import { selectCertForUrl } from '@shared/protocol/cert-matcher';
 import { assertExecutionPolicyReady, getExecutionPolicy } from './execution-policy';
-import { type PolicyTransportProxy, settingsProxyForUrl } from './policy-transport';
+import { type PolicyTransportProxy, settingsProxyForUrl, settleProxy } from './policy-transport';
 import { tlsGroupOptions } from './tls-groups';
 import { buildTlsClientMaterial } from './tls-material';
 
@@ -60,12 +60,12 @@ function selectedTls(url: URL, explicit?: BrokerTlsOptions): BrokerTlsOptions {
  * Settings proxy that applies to the broker, for raw and WebSocket transports
  * alike; the client dials through it (see handlers/mqtt/proxied-client.ts).
  */
-export function resolveMqttExecutionPolicy<T extends MqttPolicyInput>(
+export async function resolveMqttExecutionPolicy<T extends MqttPolicyInput>(
   config: T
-): T & { connectTimeout: number; tls?: BrokerTlsOptions; proxy?: PolicyTransportProxy } {
+): Promise<T & { connectTimeout: number; tls?: BrokerTlsOptions; proxy?: PolicyTransportProxy }> {
   assertExecutionPolicyReady();
   const url = new URL(config.brokerUrl);
-  const proxy = settingsProxyForUrl(url);
+  const proxy = await settleProxy(settingsProxyForUrl(url), url);
   const usesTls = url.protocol === 'mqtts:' || url.protocol === 'wss:';
   return {
     ...config,
@@ -127,20 +127,15 @@ export function resolveKafkaExecutionPolicy<T extends KafkaPolicyInput>(
  * Folds acknowledged global policy into a Confluent Schema Registry HTTP(S)
  * client. HTTPS registries get the same host-selected TLS material as broker
  * connections (custom CA, mTLS client cert, verify toggle, cipher/min-version).
- * Like the Kafka brokers it serves, the registry is dialled through the Settings
- * proxy when one applies to its host.
  */
 export function resolveSchemaRegistryExecutionPolicy(registryUrl: string): {
   timeout: number;
   tls?: BrokerTlsOptions;
-  proxy?: PolicyTransportProxy;
 } {
   assertExecutionPolicyReady();
   const url = new URL(registryUrl);
-  const proxy = settingsProxyForUrl(url);
   return {
     timeout: getExecutionPolicy().timeout,
     ...(url.protocol === 'https:' ? { tls: selectedTls(url) } : {}),
-    ...(proxy ? { proxy } : {}),
   };
 }

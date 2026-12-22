@@ -11,6 +11,7 @@ import type { Context } from 'hono';
 import type { WSEvents } from 'hono/ws';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type MockHttpServerHandle, startMockHttpServer } from '../../e2e/mocks/httpServer';
+import { NTLM_FIXTURE } from '../../e2e/mocks/ntlmRoute';
 import { type MockProxyServerHandle, startMockProxyServer } from '../../e2e/mocks/proxyServer';
 import { startMockSocksProxyServer } from '../../e2e/mocks/socksProxyServer';
 import { startTlsFront, type TlsFrontHandle } from '../../e2e/mocks/tlsFront';
@@ -60,10 +61,20 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllEnvs());
 
+const NTLM_USER_INFO = [`${NTLM_FIXTURE.domain}\\${NTLM_FIXTURE.username}`, NTLM_FIXTURE.password]
+  .map(encodeURIComponent)
+  .join(':');
+
 function useProxy(kind: string, userInfo = 'corp:s3cret'): void {
-  const port = kind === 'https' ? secureProxy.port : proxy.port;
-  vi.stubEnv('HTTPS_PROXY', `${kind}://${userInfo}@127.0.0.1:${port}`);
-  vi.stubEnv('HTTP_PROXY', `${kind}://${userInfo}@127.0.0.1:${port}`);
+  const [scheme, method] = kind.split(' with ');
+  if (method) {
+    vi.stubEnv('RESTURA_PROXY_AUTH', method);
+    proxy.requireNtlm();
+  }
+  const port = scheme === 'https' ? secureProxy.port : proxy.port;
+  const url = `${scheme}://${method ? NTLM_USER_INFO : userInfo}@127.0.0.1:${port}`;
+  vi.stubEnv('HTTPS_PROXY', url);
+  vi.stubEnv('HTTP_PROXY', url);
 }
 
 /** Drive the relay as `@hono/node-ws` does: mint a ticket, then open the client side. */
@@ -97,33 +108,36 @@ async function relay(target: string, message: string) {
   };
 }
 
-describe.each(['http', 'https'])('self-host through an authenticated %s proxy', (kind) => {
-  it('fetches an HTTPS upstream only the proxy can resolve', async () => {
-    useProxy(kind);
-    const nodeFetch = createNodeGuardedFetch({ envProxy: true });
-    const res = await nodeFetch(`https://${HOST}:${httpsFront.port}/json`, {}, {});
-    expect(res.status).toBe(200);
-    expect(proxy.connectHosts()).toEqual([`${HOST}:${httpsFront.port}`]);
-  });
+describe.each(['http', 'https', 'http with ntlm', 'https with ntlm'])(
+  'self-host through an authenticated %s proxy',
+  (kind) => {
+    it('fetches an HTTPS upstream only the proxy can resolve', async () => {
+      useProxy(kind);
+      const nodeFetch = createNodeGuardedFetch({ envProxy: true });
+      const res = await nodeFetch(`https://${HOST}:${httpsFront.port}/json`, {}, {});
+      expect(res.status).toBe(200);
+      expect(proxy.connectHosts()).toEqual([`${HOST}:${httpsFront.port}`]);
+    });
 
-  it('relays a WebSocket to an upstream only the proxy can resolve', async () => {
-    useProxy(kind);
-    const { client, end } = await relay(`wss://${HOST}:${wsFront.port}/echo`, 'hello');
-    await vi.waitFor(() => expect(client.send).toHaveBeenCalled(), { timeout: 4_000 });
-    expect(proxy.connectHosts()).toEqual([`${HOST}:${wsFront.port}`]);
-    end();
-  });
+    it('relays a WebSocket to an upstream only the proxy can resolve', async () => {
+      useProxy(kind);
+      const { client, end } = await relay(`wss://${HOST}:${wsFront.port}/echo`, 'hello');
+      await vi.waitFor(() => expect(client.send).toHaveBeenCalled(), { timeout: 4_000 });
+      expect(proxy.connectHosts()).toEqual([`${HOST}:${wsFront.port}`]);
+      end();
+    });
 
-  it('says the proxy refused the credentials', async () => {
-    useProxy(kind, 'corp:wrong');
-    const nodeFetch = createNodeGuardedFetch({ envProxy: true });
-    await expect(nodeFetch(`https://${HOST}:${httpsFront.port}/`, {}, {})).rejects.toThrow(/407/);
-    const { client } = await relay(`wss://${HOST}:${wsFront.port}/echo`, 'x');
-    await vi.waitFor(() =>
-      expect(client.close).toHaveBeenCalledWith(1011, expect.stringContaining('407'))
-    );
-  });
-});
+    it('says the proxy refused the credentials', async () => {
+      useProxy(kind.split(' ')[0]!, 'corp:wrong');
+      const nodeFetch = createNodeGuardedFetch({ envProxy: true });
+      await expect(nodeFetch(`https://${HOST}:${httpsFront.port}/`, {}, {})).rejects.toThrow(/407/);
+      const { client } = await relay(`wss://${HOST}:${wsFront.port}/echo`, 'x');
+      await vi.waitFor(() =>
+        expect(client.close).toHaveBeenCalledWith(1011, expect.stringContaining('407'))
+      );
+    });
+  }
+);
 
 describe('self-host with a SOCKS proxy variable', () => {
   it('fetches through it, and says WebSocket cannot', async () => {

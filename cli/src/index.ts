@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 import { Command, type CommanderError } from 'commander';
-import { EnvHttpProxyAgent, setGlobalDispatcher } from 'undici';
+import { setGlobalDispatcher } from 'undici';
 import { version } from '../package.json';
 import { registerAgentCommand } from './commands/agent.js';
 import { registerContractImpactCommand } from './commands/contractImpact.js';
@@ -11,12 +11,11 @@ import { registerMcpCommand } from './commands/mcp.js';
 import { registerRegressionCommand } from './commands/regression.js';
 import { registerRunCommand } from './commands/run.js';
 import { registerWorkflowCommand } from './commands/workflow.js';
+import { envProxyDispatcher } from './runner/envProxy.js';
 import { interactive } from './ui/colors.js';
 
 // Honour HTTP_PROXY / HTTPS_PROXY / NO_PROXY for all outbound requests — the
-// behaviour every other CLI behind a corporate proxy has. undici's
-// EnvHttpProxyAgent reads these vars (incl. lowercase) and applies the
-// NO_PROXY bypass; the CLI fetcher dispatches through undici's global
+// behaviour every other CLI behind a corporate proxy has. The CLI fetcher dispatches through undici's global
 // dispatcher, so installing it here covers every request. No-op when neither
 // proxy var is set.
 if (
@@ -26,7 +25,7 @@ if (
     process.env.HTTPS_PROXY ||
     process.env.https_proxy)
 ) {
-  setGlobalDispatcher(new EnvHttpProxyAgent());
+  setGlobalDispatcher(envProxyDispatcher());
 }
 
 const program = new Command();

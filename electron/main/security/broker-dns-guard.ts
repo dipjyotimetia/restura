@@ -1,7 +1,7 @@
 import * as net from 'node:net';
 import { assertHostnameSafe } from './dns-guard';
 import type { BrokerSecurityPolicy } from './mqtt-broker-guard';
-import { settingsProxyForUrl } from './policy-transport';
+import { settingsProxyForUrl, settleProxy } from './policy-transport';
 import { resolveSafeAddress, type SafeAddress } from './safe-connect';
 
 /**
@@ -68,7 +68,7 @@ export async function assertKafkaBrokerHostsResolveSafe(
   for (const broker of brokers) {
     const url = new URL(`kafka://${broker}`);
     // The proxy resolves the names it dials; local DNS often cannot.
-    if (settingsProxyForUrl(url)) continue;
+    if (await settleProxy(settingsProxyForUrl(url), url)) continue;
     const host = url.hostname.replace(/^\[(.*)\]$/, '$1');
     await assertHostnameSafe(host, {
       allowLocalhost: policy.allowLocalhost,

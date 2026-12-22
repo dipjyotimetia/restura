@@ -1,5 +1,11 @@
 import { isKnownHttpMethod, normalizeHttpMethod } from '@shared/protocol/http-method';
-import { escapeJson, type GenerateOptions, jsonBodyExpression, proxyCredentials } from './types';
+import {
+  escapeJson,
+  type GenerateOptions,
+  jsonBodyExpression,
+  proxyCredentials,
+  snippetProxy,
+} from './types';
 
 export const generateNodeJS = (options: GenerateOptions): string => {
   const { request, resolvedUrl, resolvedHeaders, resolvedParams, settings } = options;
@@ -43,8 +49,8 @@ export const generateNodeJS = (options: GenerateOptions): string => {
     node += `  maxRedirects: ${settings.followRedirects ? settings.maxRedirects || 10 : 0},\n`;
   }
 
-  const proxyConfig = settings?.proxy;
-  if (proxyConfig?.enabled && proxyConfig.host) {
+  const proxyConfig = snippetProxy(settings?.proxy);
+  if (proxyConfig) {
     node += `  proxy: {\n`;
     node += `    protocol: "${proxyConfig.type}",\n`;
     node += `    host: "${escapeJson(proxyConfig.host)}",\n`;

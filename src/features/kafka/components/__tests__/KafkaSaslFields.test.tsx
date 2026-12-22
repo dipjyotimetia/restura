@@ -186,7 +186,7 @@ describe('KafkaSaslFields', () => {
     expect(screen.getByPlaceholderText(/Token \(stored/)).toBeInTheDocument();
   });
 
-  it('edits GSSAPI names for an existing GSSAPI config and explains it is unavailable', () => {
+  it('edits GSSAPI names for an existing GSSAPI config and warns that it is untested', () => {
     render(<Harness initial={{ mechanism: 'GSSAPI', serviceName: 'kafka' }} />);
     type(/^Kerberos service name/, 'kafka-svc');
     type(/^Client principal/, 'alice@CORP');
@@ -195,7 +195,7 @@ describe('KafkaSaslFields', () => {
       serviceName: 'kafka-svc',
       principal: 'alice@CORP',
     });
-    expect(screen.getByText(/does not bundle/)).toBeInTheDocument();
+    expect(screen.getByText(/has not been tested/)).toBeInTheDocument();
   });
 
   it('edits AWS MSK IAM keys; switching credential source drops keys and handles', () => {

@@ -34,6 +34,7 @@ import { resolveSchemaRegistryExecutionPolicy } from '../../security/broker-exec
 import { desktopExternalSecretResolver } from '../../security/external-secret-providers';
 import { assertRegistryUrlSafe } from '../../security/kafka-broker-guard';
 import type { BrokerSecurityPolicy } from '../../security/mqtt-broker-guard';
+import { settingsProxyForUrl, settleProxy } from '../../security/policy-transport';
 import { describeSecretHandle, unwrapSecretValueMain } from '../../security/secret-handle-store';
 import { avroTypeHook } from './avro-codec';
 import { createRegistryAgent, MAX_RESPONSE_BYTES } from './registry-agent';
@@ -359,7 +360,7 @@ export async function createKafkaRegistryClient(
   // hostnames with the broker-aligned answer checks.
   assertRegistryUrlSafe(cfg.url, policy);
   const host = hostOf(baseUrl);
-  const { proxy } = resolveSchemaRegistryExecutionPolicy(cfg.url);
+  const proxy = await settleProxy(settingsProxyForUrl(baseUrl), baseUrl);
   // The proxy resolves the name, so there are no local answers to check; plain
   // HTTP credentials then need a loopback or private address in the URL itself.
   const resolved = proxy

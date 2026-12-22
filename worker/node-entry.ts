@@ -13,7 +13,7 @@ import { getConnInfo } from '@hono/node-server/conninfo';
 import { createNodeWebSocket } from '@hono/node-ws';
 import { UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/proxy-limits';
 import { Hono } from 'hono';
-import { EnvHttpProxyAgent, setGlobalDispatcher } from 'undici';
+import { setGlobalDispatcher } from 'undici';
 import type { WebSocketHandler } from './adapters';
 import { createApp } from './app';
 import type { Env } from './env';
@@ -22,7 +22,7 @@ import { socketClientIpMiddleware } from './middleware/rateLimiter';
 import { parseHeadersFile, securityHeadersMiddleware } from './middleware/securityHeaders';
 import { REVALIDATE, serveSpaFiles } from './middleware/staticCache';
 import { MIN_PROXY_TOKEN_LENGTH, nodeDnsGuardOptions } from './shared/env';
-import { createNodeGuardedFetch } from './shared/guarded-fetch-node';
+import { createNodeGuardedFetch, envProxyDispatcher } from './shared/guarded-fetch-node';
 import { FsShareStore } from './shared/share-store-fs';
 import { createHttpsViaConnectProxy, createHttpViaProxy } from './shared/tcp-proxy-node';
 
@@ -35,7 +35,7 @@ const HOST = process.env.HOST ?? '0.0.0.0';
 
 // Honour HTTP_PROXY / HTTPS_PROXY / NO_PROXY for upstream fetches. Handler
 // upstream calls go through `nodeFetch` (below), which builds its own
-// EnvHttpProxyAgent-backed dispatchers when a proxy is configured: proxied
+// dispatchers when a proxy is configured: proxied
 // destinations go to the operator's proxy, `NO_PROXY` ones are dialed directly
 // and pinned to the SSRF-validated address. The global dispatcher covers any
 // remaining global `fetch` (e.g. the Cloudflare Access key fetch). The
@@ -48,7 +48,7 @@ const hasEnvProxy = Boolean(
     process.env.https_proxy
 );
 if (hasEnvProxy) {
-  setGlobalDispatcher(new EnvHttpProxyAgent({ ...UPSTREAM_IDLE_TIMEOUTS }));
+  setGlobalDispatcher(envProxyDispatcher({ ...UPSTREAM_IDLE_TIMEOUTS }));
 }
 
 // DNS-pinned upstream fetch shared by every HTTP-shaped route (proxy, gRPC,

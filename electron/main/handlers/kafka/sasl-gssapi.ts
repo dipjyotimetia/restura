@@ -44,11 +44,11 @@ export const GSSAPI_EXCHANGE_TIMEOUT_MS = 30_000;
 const KERBEROS_MODULE_ID = 'kerberos';
 
 export const GSSAPI_UNAVAILABLE_MESSAGE =
-  'Kafka GSSAPI (Kerberos) requires the native "kerberos" module, which is not bundled with this build of Restura.';
+  'Kafka GSSAPI (Kerberos) requires the native "kerberos" module, which could not be loaded on this computer.';
 
-export function loadKerberosModule(): KerberosModuleLike {
+export function loadKerberosModule(load: (id: string) => unknown = require): KerberosModuleLike {
   try {
-    return require(KERBEROS_MODULE_ID) as KerberosModuleLike;
+    return load(KERBEROS_MODULE_ID) as KerberosModuleLike;
   } catch {
     throw new Error(GSSAPI_UNAVAILABLE_MESSAGE);
   }

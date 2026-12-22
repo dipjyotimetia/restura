@@ -13,11 +13,15 @@
  *     `example.com` matches `example.com` and any subdomain. IPv4 ranges
  *     (`10.0.0.0/8`) and IPv6 literals match too.
  *
+ * `RESTURA_PROXY_AUTH` (`basic`, `ntlm` or `negotiate`) names the sign-in method,
+ * which a proxy URL has no place for.
+ *
  * Caveat: GUI-launched desktop apps on macOS/Windows do NOT inherit shell env
  * vars, so this mainly helps terminal- or MDM-launched instances. The explicit
  * in-app proxy config always takes precedence over these vars.
  */
 
+import { PROXY_AUTH_SCHEMES, type ProxyAuthScheme } from '../types/security';
 import { matchesIpv4Cidr } from './proxy-bypass';
 import { isLoopbackAddress } from './url-validation';
 
@@ -27,7 +31,7 @@ export interface EnvProxy {
   type: 'http' | 'https';
   host: string;
   port: number;
-  auth?: { username: string; password: string };
+  auth?: { username: string; password: string; scheme?: ProxyAuthScheme | undefined };
 }
 
 /**
@@ -86,11 +90,21 @@ export function resolveEnvProxy(target: URL, env: ProxyEnv): EnvProxy | undefine
     return undefined;
   }
 
-  return parseProxyUrl(raw, isHttps ? 'HTTPS_PROXY' : 'HTTP_PROXY');
+  return parseProxyUrl(raw, isHttps ? 'HTTPS_PROXY' : 'HTTP_PROXY', env);
+}
+
+/** The sign-in method `RESTURA_PROXY_AUTH` asks for. */
+export function proxyAuthScheme(env: ProxyEnv): ProxyAuthScheme {
+  const value = env.RESTURA_PROXY_AUTH?.trim().toLowerCase() || 'basic';
+  const scheme = PROXY_AUTH_SCHEMES.find((name) => name === value);
+  if (!scheme) {
+    throw new Error(`RESTURA_PROXY_AUTH must be one of ${PROXY_AUTH_SCHEMES.join(', ')}`);
+  }
+  return scheme;
 }
 
 /** `source` names where the URL came from; a malformed URL gives `undefined`. */
-export function parseProxyUrl(raw: string, source: string): EnvProxy | undefined {
+export function parseProxyUrl(raw: string, source: string, env: ProxyEnv): EnvProxy | undefined {
   let proxyUrl: URL;
   try {
     proxyUrl = new URL(raw.includes('://') ? raw : `http://${raw}`);
@@ -121,6 +135,10 @@ export function parseProxyUrl(raw: string, source: string): EnvProxy | undefined
       password: decodeCredential(proxyUrl.password),
     };
   }
+  const scheme = proxyAuthScheme(env);
+  if (scheme !== 'basic') {
+    result.auth = { ...(result.auth ?? { username: '', password: '' }), scheme };
+  }
   return result;
 }
 
@@ -130,12 +148,13 @@ export function parseProxyUrl(raw: string, source: string): EnvProxy | undefined
  */
 export function nodeProxyEnv(
   env: ProxyEnv
-): Record<'HTTP_PROXY' | 'HTTPS_PROXY' | 'NO_PROXY', string | undefined> {
+): Record<'HTTP_PROXY' | 'HTTPS_PROXY' | 'NO_PROXY' | 'RESTURA_PROXY_AUTH', string | undefined> {
   const httpProxy = env.http_proxy || env.HTTP_PROXY;
   return {
     HTTP_PROXY: httpProxy,
     HTTPS_PROXY: env.https_proxy || env.HTTPS_PROXY || httpProxy,
     NO_PROXY: env.no_proxy || env.NO_PROXY,
+    RESTURA_PROXY_AUTH: env.RESTURA_PROXY_AUTH,
   };
 }
 

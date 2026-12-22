@@ -1,5 +1,6 @@
 // HTTP request/response IPC types (`window.electron.http`).
 
+import type { ProxyAuthScheme } from '@shared/types/security';
 import type { ProtocolSecretValue } from './shared';
 
 export interface ElectronHttpProxyConfig {
@@ -11,6 +12,7 @@ export interface ElectronHttpProxyConfig {
     username: string;
     // SecretValue (ADR-0007) — resolved to plaintext in the main process.
     password: ProtocolSecretValue;
+    scheme?: ProxyAuthScheme | undefined;
   };
   /** The proxy's bypass list; main re-evaluates it on every redirect hop. */
   bypassList?: string[];

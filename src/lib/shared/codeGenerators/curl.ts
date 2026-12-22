@@ -3,6 +3,7 @@ import {
   type GenerateOptions,
   proxyUrlOf,
   shellMethodWord,
+  snippetProxy,
   urlWithParams,
 } from './types';
 
@@ -38,9 +39,14 @@ export const generateCurl = (options: GenerateOptions): string => {
     curl += ` \\\n  --data-raw ${escapeShell(request.body.raw)}`;
   }
 
-  const proxyConfig = settings?.proxy;
-  if (proxyConfig?.enabled && proxyConfig.host) {
+  const proxyConfig = snippetProxy(settings?.proxy);
+  if (proxyConfig) {
     curl += ` \\\n  --proxy ${escapeShell(proxyUrlOf(proxyConfig))}`;
+    if (proxyConfig.auth?.scheme === 'ntlm') curl += ` \\\n  --proxy-ntlm`;
+    // curl takes the ticket only when a user name is given, even an empty one.
+    if (proxyConfig.auth?.scheme === 'negotiate') {
+      curl += ` \\\n  --proxy-negotiate --proxy-user ':'`;
+    }
   }
 
   if (settings?.timeout) {
