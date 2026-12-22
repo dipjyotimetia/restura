@@ -14,6 +14,11 @@ import type { ClientCert } from '@/types';
 interface CertificateOverrideProps {
   clientCert: ClientCert | undefined;
   onCertChange: (cert: ClientCert | undefined) => void;
+  /**
+   * Set where an absent certificate closes this editor (a request's Settings
+   * tab): switching format then keeps an empty certificate of that format.
+   */
+  keepOpenOnFormatChange?: boolean;
 }
 
 /**
@@ -51,7 +56,11 @@ function ClientCertUnavailableNotice({ clientCert, onCertChange }: CertificateOv
   );
 }
 
-function CertificateOverrideEditor({ clientCert, onCertChange }: CertificateOverrideProps) {
+function CertificateOverrideEditor({
+  clientCert,
+  onCertChange,
+  keepOpenOnFormatChange = false,
+}: CertificateOverrideProps) {
   const uid = useId();
   const [certFormat, setCertFormat] = useState<'pfx' | 'pem'>(clientCert?.format ?? 'pfx');
   const [pfxFileName, setPfxFileName] = useState('');
@@ -148,9 +157,9 @@ function CertificateOverrideEditor({ clientCert, onCertChange }: CertificateOver
     }
   };
 
-  const handleClearCert = () => {
+  const resetCert = (next: ClientCert | undefined) => {
     clearGeneration.current += 1;
-    commitCert(undefined);
+    commitCert(next);
     setPfxFileName('');
     setPemCertFileName('');
     setPemKeyFileName('');
@@ -158,7 +167,7 @@ function CertificateOverrideEditor({ clientCert, onCertChange }: CertificateOver
 
   const handleCertFormatSwitch = (fmt: 'pfx' | 'pem') => {
     setCertFormat(fmt);
-    handleClearCert();
+    resetCert(keepOpenOnFormatChange ? { format: fmt } : undefined);
   };
 
   return (
@@ -304,7 +313,7 @@ function CertificateOverrideEditor({ clientCert, onCertChange }: CertificateOver
         variant="outline"
         size="sm"
         className="font-mono text-xs gap-1.5 text-destructive border-destructive/30 hover:bg-destructive/10"
-        onClick={handleClearCert}
+        onClick={() => resetCert(undefined)}
       >
         <X className="h-3 w-3" />
         Clear Certificate

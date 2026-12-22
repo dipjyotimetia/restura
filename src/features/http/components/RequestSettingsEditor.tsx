@@ -578,6 +578,7 @@ export default function RequestSettingsEditor({
 
               {settings?.clientCert && (
                 <CertificateOverride
+                  keepOpenOnFormatChange
                   clientCert={settings.clientCert}
                   onCertChange={(cert) =>
                     // EOPT(maintainability): cert can be undefined to clear the

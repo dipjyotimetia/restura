@@ -64,7 +64,7 @@ test.describe('Desktop TLS — custom CA + mTLS', () => {
       // Trust the server's private-CA leaf AND present a client cert (PEM).
       const drawer = await openCertificates(page);
       await drawer.locator('#ca-pem-paste').fill(tls.certs.caPem.toString());
-      await drawer.getByRole('button', { name: 'PEM', exact: true }).click();
+      await drawer.getByRole('radio', { name: 'PEM', exact: true }).click();
       await drawer
         .locator('input[type="file"][accept=".pem,.crt"]')
         .setInputFiles(tls.certs.clientCertPath);
@@ -92,6 +92,43 @@ test.describe('Desktop TLS — custom CA + mTLS', () => {
       await drawer.getByRole('button', { name: 'Clear Certificate' }).click();
       await drawer.locator('#ca-pem-paste').fill('');
       await page.getByRole('button', { name: 'Close settings' }).click();
+    }
+  });
+
+  test('an mTLS upstream accepts certificates attached to one request', async ({
+    app: page,
+    tls,
+  }) => {
+    await switchMode(page, 'http');
+    await setUrl(page, `${tls.mtls.url}/mtls/whoami`);
+    await page.getByRole('tab', { name: /^Settings/ }).click();
+    const override = page.getByRole('switch', { name: 'Toggle settings override' });
+    await override.click();
+    try {
+      await page.getByRole('switch', { name: 'Toggle custom client certificate' }).click();
+      await page.getByRole('radio', { name: 'PEM', exact: true }).click();
+      await page
+        .locator('input[type="file"][accept=".pem,.crt"]')
+        .setInputFiles(tls.certs.clientCertPath);
+      await page
+        .locator('input[type="file"][accept=".pem,.key"]')
+        .setInputFiles(tls.certs.clientKeyPath);
+      await expect(page.getByText(path.basename(tls.certs.clientCertPath))).toBeVisible();
+      await expect(page.getByText(path.basename(tls.certs.clientKeyPath))).toBeVisible();
+      await page.getByRole('switch', { name: 'Toggle custom CA certificate' }).click();
+      await page
+        .getByPlaceholder(/BEGIN CERTIFICATE/)
+        .last()
+        .fill(tls.certs.caPem.toString());
+
+      // Neither certificate is in the global settings, so the handshake only
+      // completes when the request's own two reach the wire.
+      const before = tls.mtls.requestCount();
+      await sendButton(page).click();
+      await expect.poll(() => tls.mtls.requestCount()).toBeGreaterThan(before);
+      await expect(page.getByText(/restura-client/).first()).toBeVisible();
+    } finally {
+      await override.click();
     }
   });
 

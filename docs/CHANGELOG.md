@@ -126,7 +126,8 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 - **Per-request certificates are saved.** The client certificate and CA
   certificate switches in a request's Settings tab were dropped on every edit,
-  so they never reached the request. The CLI dropped them from legacy
+  so they never reached the request, and choosing the PEM format turned the
+  client certificate off again. The CLI dropped them from legacy
   collections too. History, sync and redacted exports leave out the
   private key, `.pfx` bundle and inline passphrase.
 - UI/UX and correctness fixes from a multi-area review (#1422).
