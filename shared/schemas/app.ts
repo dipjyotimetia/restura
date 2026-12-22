@@ -68,12 +68,26 @@ export const minTlsVersionSchema = z.enum(['TLSv1', 'TLSv1.1', 'TLSv1.2', 'TLSv1
 // shared/types/http.ts. Desktop-only at the wire.
 export const httpVersionPreferenceSchema = z.enum(HTTP_VERSION_PREFERENCES);
 
+// Certificate material (desktop-only at the wire). Which parts may be stored is
+// decided per platform in src/store/lib/clientCertPersistence.ts, not here.
+export const clientCertSchema = z.object({
+  format: z.enum(['pfx', 'pem']),
+  pfx: z.string().optional(),
+  cert: z.string().optional(),
+  key: z.string().optional(),
+  passphrase: secretValueSchema.optional(),
+});
+
+export const caCertSchema = z.object({ pem: z.string() });
+
 export const requestSettingsSchema = z.object({
   timeout: z.number(),
   followRedirects: z.boolean(),
   maxRedirects: z.number(),
   verifySsl: z.boolean(),
   proxy: proxyConfigSchema.optional(),
+  clientCert: clientCertSchema.optional(),
+  caCert: caCertSchema.optional(),
   // Redirect policy
   followOriginalMethod: z.boolean().optional(),
   followAuthHeader: z.boolean().optional(),
@@ -139,6 +153,7 @@ export const httpRequestSchema = z.object({
   description: z.string().optional(),
   // Partial: omitted fields follow the workspace defaults (RequestSettingsOverride).
   settings: requestSettingsSchema.partial().optional(),
+  contractRef: z.object({ operationId: z.string() }).optional(),
   graphqlSchema: graphqlImportedSchemaSchema.optional(),
   graphqlSubscriptionProtocol: graphqlSubscriptionProtocolSchema.optional(),
 });

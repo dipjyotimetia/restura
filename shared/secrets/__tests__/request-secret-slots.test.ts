@@ -47,6 +47,21 @@ const SAMPLES: Record<string, { request: Record<string, unknown>; secrets: numbe
     request: { type: 'http', auth: { type: 'bearer', bearer: { token: 'PLAIN' } } },
     secrets: 1,
   },
+  clientCert: {
+    request: {
+      type: 'http',
+      settings: {
+        clientCert: {
+          format: 'pem',
+          cert: 'public',
+          key: 'PLAIN',
+          pfx: 'PLAIN',
+          passphrase: 'PLAIN',
+        },
+      },
+    },
+    secrets: 3,
+  },
   stdioEnv: {
     request: { type: 'mcp', stdio: { env: [row('API_TOKEN', 'PLAIN')] } },
     secrets: 1,
