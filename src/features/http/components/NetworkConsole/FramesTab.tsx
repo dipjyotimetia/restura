@@ -166,9 +166,9 @@ export default function FramesTab() {
   };
 
   return (
-    <div className="flex h-full">
+    <div className="flex h-full max-sm:flex-col">
       {/* List */}
-      <div className="w-[320px] border-r border-border flex-shrink-0 flex flex-col">
+      <div className="w-[320px] border-r border-border flex-shrink-0 max-sm:h-1/2 max-sm:w-full max-sm:border-r-0 max-sm:border-b flex flex-col">
         <div className="p-2 border-b border-border space-y-2">
           <div className="relative">
             <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />

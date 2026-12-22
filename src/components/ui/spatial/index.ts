@@ -23,7 +23,7 @@ export { Kbd } from './Kbd';
 export type { MethodBadge, MethodChipProps } from './MethodChip';
 export { MethodChip, methodLabel } from './MethodChip';
 export type { ParamRowData, ParamRowProps } from './ParamRow';
-export { PARAM_GRID, ParamRow } from './ParamRow';
+export { PARAM_DESCRIPTION_CELL, PARAM_GRID, ParamRow } from './ParamRow';
 export type { PrimaryActionProps, PrimaryActionState } from './PrimaryAction';
 export { PrimaryAction } from './PrimaryAction';
 export type { ProtoChipProps, ProtocolName } from './ProtoChip';

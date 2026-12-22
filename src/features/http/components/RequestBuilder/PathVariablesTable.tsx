@@ -2,7 +2,13 @@ import { syncPathVariableRows } from '@shared/protocol/path-variables';
 import { useMemo } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { toParamRow } from '@/components/shared/ParamHeaderTable';
-import { PARAM_GRID, ParamRow, type VariableStatus } from '@/components/ui/spatial';
+import {
+  PARAM_DESCRIPTION_CELL,
+  PARAM_GRID,
+  ParamRow,
+  type VariableStatus,
+} from '@/components/ui/spatial';
+import { cn } from '@/lib/shared/utils';
 import type { KeyValue } from '@/types';
 
 interface PathVariablesTableProps {
@@ -39,12 +45,17 @@ export function PathVariablesTable({ rows, onChange, getStatus }: PathVariablesT
     <section aria-label="Path variables" className="flex flex-col border-t border-sp-line">
       <h3 className="sp-label text-sp-11 px-3 pt-3 pb-1.5 text-sp-dim">Path variables</h3>
       <div
-        className="grid items-center border-y border-sp-line bg-sp-surface-lo/30"
-        style={{ gridTemplateColumns: PARAM_GRID }}
+        className={cn('grid items-center border-y border-sp-line bg-sp-surface-lo/30', PARAM_GRID)}
       >
         <span aria-hidden="true" />
         {COLUMN_LABELS.map((col) => (
-          <span key={col} className="sp-label text-sp-11 px-2 py-2 border-l border-sp-line/40">
+          <span
+            key={col}
+            className={cn(
+              'sp-label text-sp-11 px-2 py-2 border-l border-sp-line/40',
+              col === 'DESCRIPTION' && PARAM_DESCRIPTION_CELL
+            )}
+          >
             {col}
           </span>
         ))}

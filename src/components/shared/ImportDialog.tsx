@@ -501,7 +501,7 @@ export default function ImportDialog({
           aria-label="Import collection"
           className={cn(
             'fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2',
-            'w-[860px] max-w-[calc(100vw-32px)] max-h-[calc(100vh-32px)]',
+            'w-[860px] max-w-[calc(100vw-32px)] max-h-[calc(100dvh-32px)]',
             'flex flex-col rounded-sp-window border border-sp-line-strong shadow-overlay outline-none',
             'data-[state=open]:animate-in data-[state=closed]:animate-out',
             'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
@@ -643,7 +643,7 @@ export default function ImportDialog({
             {/* Format grid */}
             <section>
               <div className="sp-label mb-2">Choose a source</div>
-              <div className="grid grid-cols-3 gap-2.5">
+              <div className="grid grid-cols-3 max-sm:grid-cols-2 gap-2.5">
                 {FORMATS.map((f) => (
                   <ImportFormatCard
                     key={f.id}
@@ -731,7 +731,7 @@ export default function ImportDialog({
             <section>
               <div className="sp-label mb-2">What gets imported</div>
               <Floater radius="panel" elevation="inset" className="p-4">
-                <ul className="grid grid-cols-2 gap-x-5 gap-y-2">
+                <ul className="grid grid-cols-2 max-sm:grid-cols-1 gap-x-5 gap-y-2">
                   {features.map((feature) => (
                     <li key={feature} className="flex items-start gap-2 text-sp-12-5 text-sp-text">
                       <span

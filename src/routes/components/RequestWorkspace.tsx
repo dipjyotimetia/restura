@@ -1,9 +1,11 @@
 import { type ReactNode, useMemo } from 'react';
 import { ErrorBoundary, TabErrorScopeContext } from '@/components/shared/ErrorBoundary';
+import { PaneSwitch } from '@/components/shared/PaneSwitch';
 import ResizableLayout from '@/components/shared/ResizableLayout';
 import ResponseViewer from '@/components/shared/ResponseViewer';
 import { TargetBarHost } from '@/components/shared/TargetBarSlot';
 import RequestBuilder from '@/features/http/components/RequestBuilder';
+import { usePhoneWorkspace } from '@/hooks/useNarrowWorkspace';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { cn } from '@/lib/shared/utils';
 import { useRequestStore } from '@/store/useRequestStore';
@@ -88,47 +90,66 @@ function ResponsePane({
   children: ReactNode;
 }) {
   return (
-    <div className={cn('h-full min-h-0 pb-3 pr-3', orientation === 'horizontal' ? 'pt-3' : 'pl-3')}>
+    <div
+      className={cn(
+        'h-full min-h-0 pb-3 pr-3 max-sm:pt-2.5 short:pt-2.5',
+        orientation === 'horizontal' ? 'pt-3' : 'pl-3'
+      )}
+    >
       {children}
     </div>
   );
 }
 
+/** Side by side or stacked; on a phone, one pane at a time. */
+function WorkspacePanes({
+  children,
+  ...split
+}: Omit<RequestWorkspaceProps, 'mode'> & { children: [ReactNode, ReactNode] }) {
+  const isPhone = usePhoneWorkspace();
+  if (isPhone) return <PaneSwitch>{children}</PaneSwitch>;
+  return (
+    <ResizableLayout {...split} gutter>
+      {children}
+    </ResizableLayout>
+  );
+}
+
 function WorkspaceForMode({ mode, orientation, split, onSplitChange }: RequestWorkspaceProps) {
-  const splitProps = { orientation, split, onSplitChange, gutter: true };
+  const splitProps = { orientation, split, onSplitChange };
 
   switch (mode) {
     case 'http':
       return (
         <TargetBarHost>
-          <ResizableLayout {...splitProps}>
+          <WorkspacePanes {...splitProps}>
             <RequestBuilder />
             <ResponsePane orientation={orientation}>
               <ResponseViewer />
             </ResponsePane>
-          </ResizableLayout>
+          </WorkspacePanes>
         </TargetBarHost>
       );
     case 'grpc':
       return (
         <TargetBarHost>
-          <ResizableLayout {...splitProps}>
+          <WorkspacePanes {...splitProps}>
             <GrpcRequestBuilder />
             <ResponsePane orientation={orientation}>
               <GrpcResponsePanel />
             </ResponsePane>
-          </ResizableLayout>
+          </WorkspacePanes>
         </TargetBarHost>
       );
     case 'graphql':
       return (
         <TargetBarHost>
-          <ResizableLayout {...splitProps}>
+          <WorkspacePanes {...splitProps}>
             <GraphQLRequestBuilder />
             <ResponsePane orientation={orientation}>
               <ResponseViewer protocol="graphql" />
             </ResponsePane>
-          </ResizableLayout>
+          </WorkspacePanes>
         </TargetBarHost>
       );
     case 'websocket':
@@ -140,12 +161,12 @@ function WorkspaceForMode({ mode, orientation, split, onSplitChange }: RequestWo
     case 'mcp':
       return (
         <TargetBarHost>
-          <ResizableLayout {...splitProps}>
+          <WorkspacePanes {...splitProps}>
             <McpRequestBuilder />
             <ResponsePane orientation={orientation}>
               <McpResultPanel />
             </ResponsePane>
-          </ResizableLayout>
+          </WorkspacePanes>
         </TargetBarHost>
       );
     case 'kafka':

@@ -1,8 +1,9 @@
 import { validateToolOutput } from '@shared/protocol/mcp-output-schema';
 import { classifyMcpOutcome, type McpOutcomeKind } from '@shared/protocol/mcp-result';
 import { Wrench } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { JsonBodyView } from '@/components/shared/JsonBodyView';
+import { useShowResponsePane } from '@/components/shared/PaneSwitch';
 import { ResponseEmptyState } from '@/components/shared/ResponseEmptyState';
 import { Floater, Stat } from '@/components/ui/spatial';
 import { type McpInvocationLog, useMcpStore } from '@/features/mcp/store/useMcpStore';
@@ -149,6 +150,15 @@ function McpResult({ entry }: { entry: McpInvocationLog }) {
 export default function McpResultPanel() {
   const active = useMcpStore((s) => s.getActive());
   const entry = active && active.log.length > 0 ? (active.log[0] ?? null) : null;
+
+  // A new result comes forward on a phone; showing another connection's doesn't.
+  const showResponse = useShowResponsePane();
+  const seen = useRef({ connection: active?.id, entry: entry?.id });
+  useEffect(() => {
+    const last = seen.current;
+    seen.current = { connection: active?.id, entry: entry?.id };
+    if (entry && active?.id === last.connection && entry.id !== last.entry) showResponse();
+  });
 
   if (!entry) {
     return (

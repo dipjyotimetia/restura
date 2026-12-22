@@ -16,6 +16,8 @@ interface SidebarProps {
    * first-run welcome shows its own sample card, so the action isn't duplicated.
    */
   offerSample?: boolean;
+  /** A request was opened from the list, e.g. to close the overlay covering it. */
+  onItemOpened?: (() => void) | undefined;
 }
 
 /**
@@ -34,7 +36,12 @@ interface SidebarProps {
  * Doing it this way avoids re-wiring the heavy collection logic just to
  * restyle the frame — and keeps the diff scoped to one file.
  */
-export default function Sidebar({ activePanel, onOpenImport, offerSample = true }: SidebarProps) {
+export default function Sidebar({
+  activePanel,
+  onOpenImport,
+  offerSample = true,
+  onItemOpened,
+}: SidebarProps) {
   return (
     <Floater
       radius="panel"
@@ -66,7 +73,7 @@ export default function Sidebar({ activePanel, onOpenImport, offerSample = true 
                   onClick={onOpenImport}
                   aria-label="Import collection"
                   className={cn(
-                    'inline-flex items-center justify-center size-7 rounded-sp-btn shrink-0',
+                    'inline-flex items-center justify-center size-7 pointer-coarse:size-9 rounded-sp-btn shrink-0',
                     'text-sp-muted hover:text-sp-text hover:bg-sp-hover transition-colors',
                     'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
                   )}
@@ -88,6 +95,7 @@ export default function Sidebar({ activePanel, onOpenImport, offerSample = true 
         <CollectionsSidebar
           {...(activePanel !== undefined && { activePanel })}
           offerSample={offerSample}
+          onItemOpened={onItemOpened}
         />
       </div>
     </Floater>

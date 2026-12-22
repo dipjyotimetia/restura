@@ -59,6 +59,8 @@ interface SidebarProps {
   activePanel?: ActivePanel | null;
   /** Offer "Try sample collection" in the empty list (off during first-run welcome). */
   offerSample?: boolean;
+  /** A request was opened from the list, e.g. to close the overlay covering it. */
+  onItemOpened?: (() => void) | undefined;
 }
 
 const HISTORY_PAGE_SIZE = 20;
@@ -100,7 +102,7 @@ const SEARCH_SCOPE_LABEL: Record<string, string> = {
   history: 'history',
   workflows: 'workflows',
 };
-function Sidebar({ activePanel, offerSample = true }: SidebarProps) {
+function Sidebar({ activePanel, offerSample = true, onItemOpened }: SidebarProps) {
   const activeItemId = useActiveTabField((tab) => tab?.savedRequestId);
   const { collections, addItemToCollection, moveCollectionItem } = useCollectionStore(
     useShallow((s) => ({
@@ -251,13 +253,18 @@ function Sidebar({ activePanel, offerSample = true }: SidebarProps) {
       if (!item) return;
       // History entries aren't saved requests: always an unlinked, fresh tab.
       void openHistoryEntry(item);
+      onItemOpened?.();
     },
-    [getHistoryById]
+    [getHistoryById, onItemOpened]
   );
 
-  const handleOpenCollectionItem = useCallback((item: CollectionItem) => {
-    openCollectionItem(item);
-  }, []);
+  const handleOpenCollectionItem = useCallback(
+    (item: CollectionItem) => {
+      openCollectionItem(item);
+      onItemOpened?.();
+    },
+    [onItemOpened]
+  );
 
   const handleAddFolder = useCallback(
     (collectionId: string, parentId?: string) => {

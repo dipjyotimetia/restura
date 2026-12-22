@@ -6,6 +6,9 @@ import type { SocketIOEvent } from '@/features/socketio/store/useSocketIOStore';
 import { formatClockTime } from '@/lib/shared/console-format';
 import { cn } from '@/lib/shared/utils';
 
+/** Shared with the column header; a phone keeps only what fits a glance. */
+export const EVENT_GRID = 'grid-cols-[52px_88px_120px_64px_1fr] max-sm:grid-cols-[52px_96px_1fr]';
+
 export const SocketIOEventRow = memo(function SocketIOEventRow({
   item: event,
   selected,
@@ -18,18 +21,18 @@ export const SocketIOEventRow = memo(function SocketIOEventRow({
       onClick={() => onSelect(event.id)}
       className={cn(
         'grid w-full items-center gap-3 px-3 py-1.5 text-left border-l-2 transition-colors sp-stream-row',
+        EVENT_GRID,
         selected ? 'bg-sp-active border-sp-accent' : 'border-transparent hover:bg-sp-hover'
       )}
-      style={{ gridTemplateColumns: '52px 88px 120px 64px 1fr' }}
     >
       <DirTag direction={event.direction} />
-      <span className="text-sp-dim text-sp-11 tabular-nums">
+      <span className="text-sp-dim text-sp-11 tabular-nums max-sm:hidden">
         {formatClockTime(event.timestamp)}
       </span>
       <span className="truncate font-mono font-medium text-sp-12 text-sp-text">
         {event.eventName}
       </span>
-      <span className="text-sp-dim text-sp-11">{argsSize(event.args)}</span>
+      <span className="text-sp-dim text-sp-11 max-sm:hidden">{argsSize(event.args)}</span>
       <span className="flex min-w-0 items-center text-sp-12 text-sp-text">
         <span className="truncate">
           {event.serverAckId && (

@@ -47,6 +47,7 @@ import {
   webSocketOptionsCount,
 } from '@/features/websocket/components/WebSocketConnectionOptions';
 import {
+  MESSAGE_GRID,
   previewContent,
   WebSocketMessageRow,
 } from '@/features/websocket/components/WebSocketMessageRow';
@@ -83,7 +84,7 @@ import {
 } from '@/lib/shared/streaming/messageTemplates';
 import { useComposerDraftSync } from '@/lib/shared/streaming/useComposerDraftSync';
 import { useRapidAppendFlag } from '@/lib/shared/useRapidAppendFlag';
-import { formatUptime } from '@/lib/shared/utils';
+import { cn, formatUptime } from '@/lib/shared/utils';
 import { useActiveTabField, useActiveTabId } from '@/store/selectors';
 
 type SendFormat = WebSocketSendFormat;
@@ -326,7 +327,7 @@ function WebSocketClient() {
       {/* Two columns; below ~1100px of available width (the sidebar takes
           space, so a container query, not the viewport) the log stacks above
           the detail + compose column. */}
-      <div className="flex flex-1 min-h-0 flex-col gap-2.5 @min-[1100px]:flex-row">
+      <div className="flex flex-1 min-h-0 flex-col gap-2.5 short:min-h-[420px] short:shrink-0 @min-[1100px]:flex-row">
         {/* Event log (flex: 1.4) */}
         <Floater
           radius="panel"
@@ -392,12 +393,14 @@ function WebSocketClient() {
 
           {/* Column header strip */}
           <div
-            className="grid items-center gap-3 px-3 h-7 border-b border-sp-line shrink-0 sp-label"
-            style={{ gridTemplateColumns: '52px 88px 64px 1fr' }}
+            className={cn(
+              'grid items-center gap-3 px-3 h-7 border-b border-sp-line shrink-0 sp-label',
+              MESSAGE_GRID
+            )}
           >
             <span>DIR</span>
-            <span>TIME</span>
-            <span>SIZE</span>
+            <span className="max-sm:hidden">TIME</span>
+            <span className="max-sm:hidden">SIZE</span>
             <span>PREVIEW</span>
           </div>
 
@@ -440,7 +443,14 @@ function WebSocketClient() {
         {/* Right column */}
         <div className="flex flex-col gap-2.5 min-h-0 @max-[1099px]:flex-row" style={{ flex: 1 }}>
           {/* Selected message */}
-          <Floater radius="panel" className="flex flex-1 flex-col min-h-0 overflow-hidden">
+          <Floater
+            radius="panel"
+            className={cn(
+              'flex flex-1 flex-col min-h-0 overflow-hidden',
+              // A phone has room for one card: details replace compose until closed.
+              !selectedMessage && 'max-sm:hidden'
+            )}
+          >
             <div className="flex items-center gap-2 px-3 h-10 border-b border-sp-line shrink-0">
               <span className="text-sp-13 font-medium text-sp-text">Selected message</span>
               {selectedMessage && (
@@ -477,7 +487,13 @@ function WebSocketClient() {
           </Floater>
 
           {/* Compose */}
-          <Floater radius="panel" className="flex flex-1 flex-col min-h-0 overflow-hidden">
+          <Floater
+            radius="panel"
+            className={cn(
+              'flex flex-1 flex-col min-h-0 overflow-hidden',
+              selectedMessage && 'max-sm:hidden'
+            )}
+          >
             <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 min-h-10 border-b border-sp-line shrink-0">
               <span className="text-sp-13 font-medium text-sp-text">Compose</span>
               <CountToggle
@@ -567,17 +583,17 @@ function WebSocketClient() {
   );
 
   return (
-    <div className="flex flex-1 flex-col gap-2.5 bg-transparent p-3 overflow-hidden">
+    <div className="flex flex-1 flex-col gap-2.5 bg-transparent p-3 overflow-hidden short:overflow-y-auto">
       <cleartextGuard.Dialog />
       {/* Connection bar */}
-      <Floater radius="pill" className="flex items-center gap-2 px-3 h-12 shrink-0">
+      <Floater radius="pill" className="sp-target-bar flex items-center gap-2 px-3 h-12 shrink-0">
         <ProtoChip protocol="WS" />
         <span className="text-sp-dim font-mono text-sp-13 select-none" aria-hidden="true">
           ›
         </span>
-        <div className="flex-1 flex items-center gap-2 min-w-0">
+        <div className="sp-target-url flex-1 flex items-center gap-2 min-w-0">
           {isConnected || isConnecting ? (
-            <span className="font-mono text-sp-13 text-sp-text truncate">
+            <span className="font-mono text-sp-13 text-sp-text truncate max-sm:px-1.5">
               <VariableText text={connection.url} />
             </span>
           ) : (

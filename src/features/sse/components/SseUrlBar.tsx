@@ -48,7 +48,7 @@ export function SseUrlBar({
     <Floater
       radius="pill"
       elevation="float"
-      className="flex items-center gap-2 px-3 h-12 shrink-0 min-w-0 bg-sp-surface focus-within:ring-1 focus-within:ring-sp-accent/40"
+      className="sp-target-bar flex items-center gap-2 px-3 h-12 shrink-0 min-w-0 bg-sp-surface focus-within:ring-1 focus-within:ring-sp-accent/40"
     >
       <ProtoChip protocol="SSE" />
       <span className="text-sp-dim font-mono text-sp-13 select-none shrink-0" aria-hidden="true">
@@ -62,7 +62,7 @@ export function SseUrlBar({
         placeholder={ECHO_URLS.sse}
         disabled={showStop}
         aria-label="SSE endpoint URL"
-        className="flex-1 h-7"
+        className="sp-target-url flex-1 h-7"
         textClassName="px-1.5 text-sp-13 placeholder:italic disabled:cursor-not-allowed disabled:opacity-50"
       />
 

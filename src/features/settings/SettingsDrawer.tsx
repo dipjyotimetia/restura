@@ -74,7 +74,7 @@ export default function SettingsDrawer({
           aria-label="Settings"
           className={cn(
             'fixed top-0 right-0 z-50 flex flex-col',
-            'h-screen w-[760px] max-w-[100vw]',
+            'h-dvh w-[760px] max-w-[100vw]',
             'border-l border-sp-line-strong shadow-overlay',
             'outline-none'
           )}
