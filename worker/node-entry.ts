@@ -10,7 +10,6 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from '@hono/node-server';
 import { getConnInfo } from '@hono/node-server/conninfo';
-import { serveStatic } from '@hono/node-server/serve-static';
 import { createNodeWebSocket } from '@hono/node-ws';
 import { UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/proxy-limits';
 import { Hono } from 'hono';
@@ -21,6 +20,7 @@ import type { Env } from './env';
 import { capRelayClientFrames, createNodeWebsocketHandler } from './handlers/websocket-node';
 import { socketClientIpMiddleware } from './middleware/rateLimiter';
 import { parseHeadersFile, securityHeadersMiddleware } from './middleware/securityHeaders';
+import { REVALIDATE, serveSpaFiles } from './middleware/staticCache';
 import { MIN_PROXY_TOKEN_LENGTH, nodeDnsGuardOptions } from './shared/env';
 import { createNodeGuardedFetch } from './shared/guarded-fetch-node';
 import { FsShareStore } from './shared/share-store-fs';
@@ -182,19 +182,14 @@ createApp(
 );
 
 // SPA fallback. Mount AFTER createApp so `/api/*` and `/health` take priority.
-app.use(
-  '/*',
-  serveStatic({
-    root: path.relative(process.cwd(), STATIC_ROOT) || '.',
-  })
-);
+app.use('/*', ...serveSpaFiles(path.relative(process.cwd(), STATIC_ROOT) || '.'));
 // SPA hash-routing means unknown paths still need to serve index.html. The
 // SPA renders the right route from the URL hash; the server just needs to
 // hand the shell back.
 app.get('*', async (c) => {
   try {
     const html = await fs.readFile(path.join(STATIC_ROOT, 'index.html'), 'utf-8');
-    return c.html(html);
+    return c.html(html, 200, { 'Cache-Control': REVALIDATE });
   } catch {
     return c.text('SPA bundle not found — did the build stage run?', 500);
   }

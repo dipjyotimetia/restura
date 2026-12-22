@@ -4,6 +4,7 @@
  * the composer lets the user type them as Text, JSON, Hex or Base64.
  */
 
+import { bytesToBase64 } from '@shared/protocol/base64';
 import type { MqttBinaryEncoding } from '../../../../electron/types/electron-api';
 
 export type MqttPayloadFormat = 'text' | 'json' | 'hex' | 'base64';
@@ -14,14 +15,6 @@ export const MQTT_PAYLOAD_FORMATS: ReadonlyArray<{ value: MqttPayloadFormat; lab
   { value: 'hex', label: 'Hex' },
   { value: 'base64', label: 'Base64' },
 ];
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-  return btoa(binary);
-}
 
 function base64ToBytes(b64: string): Uint8Array {
   const binary = atob(b64);

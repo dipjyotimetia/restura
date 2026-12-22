@@ -6,6 +6,8 @@
  * Workers and Node.
  */
 
+import { bytesToBase64 } from './protocol/base64';
+
 /**
  * Largest incoming event payload forwarded to the event log (bytes). Matches
  * the WebSocket handler's `maxPayload`. Larger events are replaced by a
@@ -30,15 +32,6 @@ function toBytes(value: ArrayBuffer | ArrayBufferView): Uint8Array {
   return value instanceof ArrayBuffer
     ? new Uint8Array(value)
     : new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-}
-
-function bytesToBase64(bytes: Uint8Array): string {
-  let bin = '';
-  const CHUNK = 0x8000;
-  for (let i = 0; i < bytes.length; i += CHUNK) {
-    bin += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
-  }
-  return btoa(bin);
 }
 
 function base64ToBytes(b64: string): Uint8Array {

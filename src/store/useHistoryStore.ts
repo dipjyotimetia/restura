@@ -10,6 +10,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { buildSavedRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
 import { redactSetCookie } from '@/lib/shared/console-sanitization';
+import { debouncedStorage } from '@/lib/shared/debouncedStorage';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { createRewriteAfterHydrate } from '@/lib/shared/persistence/rewriteAfterHydrate';
 import {
@@ -544,6 +545,9 @@ export const useHistoryStore = create<HistoryState>()(
       persistName: 'history-storage',
       version: HISTORY_STORE_VERSION,
       steps: historyMigrationSteps,
+      // The row holds the whole history (up to several MB), so a burst of sends
+      // becomes one write. The wrapper flushes when the page is hidden or closed.
+      wrapStorage: (storage) => debouncedStorage(storage, 400, 2000),
       // Runs on every rehydrate (after `migrate` when the version changed), like
       // the collection / request-tab / settings stores.
       merge: (persistedState, currentState) => {
