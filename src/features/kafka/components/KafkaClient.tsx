@@ -388,7 +388,7 @@ export function KafkaClient() {
     consumeMode === 'from-timestamp' && Number.isNaN(new Date(timestampDraft).getTime());
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden gap-2.5 p-3">
+    <div className="flex flex-1 flex-col overflow-hidden gap-pane px-pane pb-pane pt-1">
       <Floater radius="pill" className="flex flex-wrap items-center gap-2 px-3 py-2 shrink-0">
         <ProtoChip protocol="KAFKA" />
         <span className="text-sp-dim font-mono text-sp-12 select-none">›</span>
@@ -473,7 +473,7 @@ export function KafkaClient() {
         <Tabs
           value={activeTab}
           onValueChange={setActiveTab}
-          className="flex min-h-0 flex-1 flex-col gap-2.5"
+          className="flex min-h-0 flex-1 flex-col gap-pane"
         >
           <Floater radius="pill" className="w-fit max-w-full shrink-0 p-0.5">
             <TabsList className="bg-transparent">

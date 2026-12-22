@@ -1,7 +1,14 @@
+import { useSettingsStore } from '@/store/useSettingsStore';
 import { useMediaQuery } from './useMediaQuery';
 
 /** Below this width the request/response split is forced to stacked. */
-export const NARROW_WORKSPACE_QUERY = '(max-width: 1279px)';
+export const NARROW_WORKSPACE_QUERY = '(max-width: 999px)';
+
+/**
+ * The band where a docked sidebar leaves too little for two panes. Below it the
+ * sidebar is an overlay ({@link SIDEBAR_OVERLAY_QUERY}) and takes no width.
+ */
+export const DOCKED_SIDEBAR_NARROW_QUERY = '(min-width: 1100px) and (max-width: 1199px)';
 
 /** Why the side-by-side layout setting is currently overridden. */
 export const NARROW_LAYOUT_REASON = 'Window too narrow for side-by-side';
@@ -12,7 +19,10 @@ export const NARROW_LAYOUT_REASON = 'Window too narrow for side-by-side';
  * `layoutOrientation`, so controls that write it should say so.
  */
 export function useNarrowWorkspace(): boolean {
-  return useMediaQuery(NARROW_WORKSPACE_QUERY);
+  const sidebarDocked = useSettingsStore((s) => s.settings.sidebarCollapsed !== true);
+  const narrow = useMediaQuery(NARROW_WORKSPACE_QUERY);
+  const narrowWhenDocked = useMediaQuery(DOCKED_SIDEBAR_NARROW_QUERY);
+  return narrow || (sidebarDocked && narrowWhenDocked);
 }
 
 /** Phones, upright or on their side. The `short` CSS variant is the same height. */
@@ -26,9 +36,9 @@ export function usePhoneWorkspace(): boolean {
 /**
  * Below this width the 268px sidebar would take ~30% of the window, so it
  * becomes an overlay: hidden by default and opened over the workspace by the
- * sidebar toggle. Wider than the welcome-screen breakpoint and narrower than
- * {@link NARROW_WORKSPACE_QUERY}, so the stages are: stacked split (<1280),
- * overlay sidebar (<1100). The persisted `sidebarCollapsed` is never written.
+ * sidebar toggle. The freed width keeps the panes side by side on a tablet on
+ * its side; the split only stacks below {@link NARROW_WORKSPACE_QUERY}. The
+ * persisted `sidebarCollapsed` is never written.
  */
 export const SIDEBAR_OVERLAY_QUERY = '(max-width: 1099px)';
 

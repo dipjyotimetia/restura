@@ -16,6 +16,8 @@ export interface SubTab<T extends string> {
   /** Shown as a pill only when greater than 0. */
   count?: number;
   badge?: string;
+  /** The badge only repeats what the panel shows: drop it when the pane is narrow. */
+  badgeOptional?: boolean;
   /** Native tooltip, e.g. a keyboard-shortcut hint ("Alt+1"). */
   title?: string;
 }
@@ -135,7 +137,7 @@ export function SubTabBar<T extends string>({
     <div
       ref={rowRef}
       className={cn(
-        'flex items-center gap-x-3 border-b border-sp-line px-3',
+        'flex items-center gap-x-2 border-b border-sp-line px-2',
         stacked && 'flex-wrap',
         className
       )}
@@ -144,7 +146,7 @@ export function SubTabBar<T extends string>({
         role="tablist"
         ref={tabsCallbackRef}
         className={cn(
-          'flex h-10 flex-1 min-w-0 items-center gap-0.5 px-1 -mx-1',
+          'flex h-9 flex-1 min-w-0 items-center gap-0.5 px-1 -mx-1',
           // tabs scroll horizontally when the row overflows; scrollbar hidden —
           // overflow is signalled by the sp-scroll-fade edge masks. overflow-y-hidden
           // stops the lozenge shadow from spawning a vertical scrollbar.
@@ -163,7 +165,7 @@ export function SubTabBar<T extends string>({
               title={t.title}
               onClick={() => onChange(t.value)}
               className={cn(
-                'group sp-tab relative inline-flex shrink-0 items-center gap-1.5 h-7 px-2.5 text-sp-13 font-medium transition-colors',
+                'group sp-tab relative inline-flex shrink-0 items-center gap-1.5 h-7 px-2 text-sp-13 font-medium transition-colors',
                 'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent/40 rounded-sp-btn',
                 selected ? 'text-sp-text' : 'text-sp-muted hover:text-sp-text hover:bg-sp-hover'
               )}
@@ -186,6 +188,7 @@ export function SubTabBar<T extends string>({
                 <span
                   className={cn(
                     'inline-flex items-center h-4 px-1.5 rounded-sp-chip text-sp-10 font-mono font-semibold transition-colors',
+                    t.badgeOptional && '@max-[540px]:hidden',
                     selected
                       ? 'bg-[var(--sp-accent-glow-15)]'
                       : 'bg-sp-surface-lo text-sp-dim group-hover:text-sp-muted'
@@ -203,7 +206,7 @@ export function SubTabBar<T extends string>({
         <div
           className={cn(
             'flex shrink-0 items-center gap-2',
-            stacked && 'w-full justify-end border-t border-sp-line/50 py-1.5'
+            stacked && 'w-full justify-end border-t border-sp-line/50 py-1'
           )}
         >
           <div ref={rightRef} className="inline-flex items-center gap-2">

@@ -444,7 +444,7 @@ export default function Home() {
 
   return (
     <div className="flex flex-col h-full min-h-0 flex-1 overflow-hidden">
-      {/* WindowChrome — fixed 44px top bar. The Sidebar lives below it so
+      {/* WindowChrome — fixed 40px top bar. The Sidebar lives below it so
           the chrome spans the full window width per design §3. */}
       <TopBar
         onOpenImport={openImportDialog}
@@ -459,7 +459,7 @@ export default function Home() {
       />
       {!showWelcome && <WebNativeDownloadBanner />}
 
-      <div className="relative flex flex-1 overflow-hidden min-h-0 pl-2 max-sm:pl-0">
+      <div className="relative flex flex-1 overflow-hidden min-h-0 pl-pane max-sm:pl-0">
         {isSidebarOverlay && overlayOpen && (
           <button
             type="button"
@@ -565,6 +565,7 @@ export default function Home() {
       <StatusBar
         onOpenEnvironments={openEnvironmentManager}
         onOpenCommandPalette={() => setPaletteOpen(true)}
+        showConsole={!showWelcome}
       />
 
       {paletteOpen && (

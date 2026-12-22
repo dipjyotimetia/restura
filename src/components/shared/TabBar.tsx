@@ -221,7 +221,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
         <Floater
           radius="panel"
           elevation="none"
-          className="flex min-w-0 flex-1 items-center gap-1 pl-3 pr-2 py-1"
+          className="flex min-w-0 flex-1 items-center gap-1 pl-pane pr-1 pt-0.5 pb-1"
         >
           {/*
             tablist wraps the request tabs. New-request stays a sibling (not a

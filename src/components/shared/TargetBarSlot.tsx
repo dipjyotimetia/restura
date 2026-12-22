@@ -38,7 +38,7 @@ export function TargetBarHost({
         <div
           ref={setSlot}
           data-testid="target-bar-slot"
-          className="shrink-0 px-3 pt-3 empty:hidden"
+          className="shrink-0 px-pane pt-1 empty:hidden"
         />
         <div className="flex-1 min-h-0 flex flex-col">{children}</div>
       </div>

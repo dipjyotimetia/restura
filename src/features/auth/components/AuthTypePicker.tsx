@@ -23,10 +23,13 @@ interface AuthTypePickerProps {
 export function AuthTypePicker({ request, groups, onChange, ariaLabel }: AuthTypePickerProps) {
   const inheritedAuth = useInheritedAuth(request);
   return (
-    <fieldset aria-label={ariaLabel} className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+    <fieldset
+      aria-label={ariaLabel}
+      className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0 max-sm:flex-row max-sm:flex-wrap max-sm:gap-x-0.5 max-sm:gap-y-0.5"
+    >
       {groups.map((group) => (
-        <div key={group.label} className="flex flex-col gap-0.5">
-          <span className="sp-label px-2 py-1">{group.label}</span>
+        <div key={group.label} className="flex flex-col gap-0.5 max-sm:contents">
+          <span className="sp-label px-2 py-1 max-sm:sr-only">{group.label}</span>
           {group.options.map((opt) => {
             const selected = request.auth.type === opt.value;
             return (

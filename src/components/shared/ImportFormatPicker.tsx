@@ -78,7 +78,7 @@ export function ImportDropZone({ format, onFileUpload, onDrop }: DropZoneProps) 
         setIsDragging(false);
       }}
       className={cn(
-        'relative rounded-sp-card border border-dashed p-8',
+        'relative rounded-sp-card border border-dashed px-4 py-3',
         'transition-colors',
         isDragging
           ? 'border-sp-accent bg-sp-active'
@@ -95,16 +95,16 @@ export function ImportDropZone({ format, onFileUpload, onDrop }: DropZoneProps) 
       />
       <label
         htmlFor={`file-upload-${format.id}`}
-        className="relative flex flex-col items-center gap-3 cursor-pointer text-center"
+        className="relative flex cursor-pointer flex-wrap items-center gap-3"
       >
-        <div className="flex items-center justify-center size-10 rounded-full border border-sp-line bg-sp-surface">
+        <div className="flex size-9 shrink-0 items-center justify-center rounded-full border border-sp-line bg-sp-surface">
           <Download
             size={18}
             className={cn('transition-colors', isDragging ? 'text-sp-accent' : 'text-sp-muted')}
           />
         </div>
-        <div>
-          <p className="text-sp-14 font-semibold text-sp-text">
+        <div className="min-w-0 flex-1 basis-48">
+          <p className="text-sp-13 font-semibold text-sp-text">
             {isDragging ? `Release to import ${format.name}` : `Drop your ${format.name} file here`}
           </p>
           <p className="text-sp-12 text-sp-muted mt-0.5">

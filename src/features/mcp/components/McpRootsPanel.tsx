@@ -51,7 +51,7 @@ export function McpRootsPanel({ roots, onSave }: McpRootsPanelProps) {
   };
 
   return (
-    <div className="px-3 pb-2.5 shrink-0">
+    <div className="px-pane pb-pane shrink-0">
       <Floater radius="panel" elevation="float" className="overflow-hidden">
         <button
           type="button"

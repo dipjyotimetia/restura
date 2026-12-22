@@ -172,16 +172,16 @@ export function MqttMessagesPanel({
     appendedVersion(visibleMessages.length, connection.droppedCount)
   );
   return (
-    <TabsContent value="messages" className="m-0 flex min-h-0 flex-1 flex-col gap-2.5">
+    <TabsContent value="messages" className="m-0 flex min-h-0 flex-1 flex-col gap-pane">
       <StreamStats>
-        <Stat label="Subscriptions" value={connection.subscriptions.length || '—'} />
-        <Stat label="Client ID" value={connection.clientId || '—'} />
-        <Stat label="Messages" value={connection.messages.length} />
-        <Stat label="Msg/Sec" value={msgPerSec.toFixed(1)} />
-        <Stat label="Keepalive" value={`${connection.keepalive}s`} />
+        <Stat inline label="Subscriptions" value={connection.subscriptions.length || '—'} />
+        <Stat inline label="Client ID" value={connection.clientId || '—'} />
+        <Stat inline label="Messages" value={connection.messages.length} />
+        <Stat inline label="Msg/Sec" value={msgPerSec.toFixed(1)} />
+        <Stat inline label="Keepalive" value={`${connection.keepalive}s`} />
       </StreamStats>
 
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-pane xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Floater radius="panel" className="flex flex-col min-h-0 overflow-hidden">
           <div className="flex items-center gap-2 px-3 py-2 border-b border-sp-line shrink-0">
             <select

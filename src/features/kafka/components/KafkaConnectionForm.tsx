@@ -69,28 +69,32 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
 
   return (
     <TabsContent value="connection" className="m-0 flex min-h-0 flex-1 flex-col">
-      <Floater radius="panel" className="relative min-h-0 overflow-auto p-3 space-y-4">
-        <div className="space-y-2">
-          <Label htmlFor={fid('name')} className="text-xs sp-label">
-            Connection name
-          </Label>
-          <Input
-            id={fid('name')}
-            value={connection.name}
-            onChange={(event) => updateConnection(connection.id, { name: event.target.value })}
-            className="h-8 text-xs"
-          />
-        </div>
-        <div className="space-y-2">
-          <Label htmlFor={fid('client-id')} className="text-xs sp-label">
-            Client ID
-          </Label>
-          <Input
-            id={fid('client-id')}
-            value={connection.clientId}
-            onChange={(event) => updateConnection(connection.id, { clientId: event.target.value })}
-            className="h-8 text-xs"
-          />
+      <Floater radius="panel" className="relative min-h-0 overflow-auto p-3 space-y-3">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,180px),1fr))] gap-3">
+          <div className="space-y-1.5">
+            <Label htmlFor={fid('name')} className="text-xs sp-label">
+              Connection name
+            </Label>
+            <Input
+              id={fid('name')}
+              value={connection.name}
+              onChange={(event) => updateConnection(connection.id, { name: event.target.value })}
+              className="h-8 text-xs"
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor={fid('client-id')} className="text-xs sp-label">
+              Client ID
+            </Label>
+            <Input
+              id={fid('client-id')}
+              value={connection.clientId}
+              onChange={(event) =>
+                updateConnection(connection.id, { clientId: event.target.value })
+              }
+              className="h-8 text-xs"
+            />
+          </div>
         </div>
 
         <div className="space-y-2">

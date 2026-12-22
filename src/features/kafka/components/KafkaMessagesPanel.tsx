@@ -155,10 +155,11 @@ export function KafkaMessagesPanel({
   );
 
   return (
-    <TabsContent value="messages" className="m-0 flex min-h-0 flex-1 flex-col gap-2.5">
+    <TabsContent value="messages" className="m-0 flex min-h-0 flex-1 flex-col gap-pane">
       <StreamStats>
-        <Stat label="Partitions" value={partitionCounts.length || '—'} />
+        <Stat inline label="Partitions" value={partitionCounts.length || '—'} />
         <Stat
+          inline
           label="Consumer ID"
           value={
             isKafkaBrowse(connection.consumer)
@@ -167,11 +168,12 @@ export function KafkaMessagesPanel({
           }
         />
         <Stat
+          inline
           label="Lag"
           value={<span>{connection.consumer.lag ? totalLag.toString() : '—'}</span>}
         />
-        <Stat label="Offset Reset" value={connection.consumer.mode} />
-        <Stat label="Msg/Sec" value={msgPerSec.toFixed(1)} />
+        <Stat inline label="Offset Reset" value={connection.consumer.mode} />
+        <Stat inline label="Msg/Sec" value={msgPerSec.toFixed(1)} />
         {partitionCounts.length > 0 && (
           <>
             <span className="h-7 w-px bg-sp-line" />
@@ -183,7 +185,7 @@ export function KafkaMessagesPanel({
           </>
         )}
       </StreamStats>
-      <div className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-pane xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Floater radius="panel" className="flex flex-col min-h-0 overflow-hidden">
           <div className="flex items-center gap-2 px-3 py-2 border-b border-sp-line shrink-0">
             <select

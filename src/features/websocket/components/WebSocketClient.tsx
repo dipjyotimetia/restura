@@ -98,7 +98,7 @@ function UptimeStat({ connectedAt, isConnected }: { connectedAt?: number; isConn
     return () => clearInterval(id);
   }, [isConnected]);
   const duration = isConnected && connectedAt ? now - connectedAt : 0;
-  return <Stat label="Uptime" value={duration > 0 ? formatUptime(duration) : '—'} />;
+  return <Stat inline label="Uptime" value={duration > 0 ? formatUptime(duration) : '—'} />;
 }
 
 function WebSocketClient() {
@@ -285,23 +285,27 @@ function WebSocketClient() {
   const sendDisabled = !isConnected || !message.trim();
 
   const logPanel = (
-    <div className="@container flex min-h-0 flex-1 flex-col gap-2.5 h-full">
+    <div className="@container flex min-h-0 flex-1 flex-col gap-pane h-full">
       {/* Stats row */}
       <StreamStats>
         <UptimeStat connectedAt={connection.lastConnectedAt} isConnected={isConnected} />
         <Stat
+          inline
           label="↑ Messages"
           value={<span style={{ color: 'var(--color-proto-ws)' }}>{counts.sent}</span>}
         />
         <Stat
+          inline
           label="↓ Messages"
           value={<span style={{ color: 'var(--color-success)' }}>{counts.received}</span>}
         />
         <Stat
+          inline
           label="Latency"
           value={connection.lastPingRttMs !== undefined ? `${connection.lastPingRttMs} ms` : '—'}
         />
         <Stat
+          inline
           label="Protocol"
           value={
             negotiated
@@ -311,7 +315,9 @@ function WebSocketClient() {
                 : 'default'
           }
         />
-        {negotiated?.extensions ? <Stat label="Extensions" value={negotiated.extensions} /> : null}
+        {negotiated?.extensions ? (
+          <Stat inline label="Extensions" value={negotiated.extensions} />
+        ) : null}
         <div className="flex-1" />
         <div className="flex items-center gap-2">
           <span className="sp-label">Auto-reconnect</span>
@@ -328,7 +334,7 @@ function WebSocketClient() {
       {/* Two columns; below ~1100px of available width (the sidebar takes
           space, so a container query, not the viewport) the log stacks above
           the detail + compose column. */}
-      <div className="flex flex-1 min-h-0 flex-col gap-2.5 short:min-h-[420px] short:shrink-0 @min-[1100px]:flex-row">
+      <div className="flex flex-1 min-h-0 flex-col gap-pane short:min-h-[420px] short:shrink-0 @min-[1100px]:flex-row">
         {/* Event log (flex: 1.4) */}
         <Floater
           radius="panel"
@@ -336,7 +342,7 @@ function WebSocketClient() {
           style={{ flex: 1.4 }}
         >
           {/* Header */}
-          <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 min-h-10 border-b border-sp-line shrink-0">
+          <div className="flex flex-wrap items-center gap-2 px-3 py-1 min-h-9 border-b border-sp-line shrink-0">
             <span className="text-sp-13 font-medium text-sp-text">Messages</span>
             <span className="text-sp-11 text-sp-dim font-mono">({connection.messages.length})</span>
             <div className="flex-1" />
@@ -443,17 +449,18 @@ function WebSocketClient() {
         </Floater>
 
         {/* Right column */}
-        <div className="flex flex-col gap-2.5 min-h-0 @max-[1099px]:flex-row" style={{ flex: 1 }}>
+        <div className="flex flex-col gap-pane min-h-0 @max-[1099px]:flex-row" style={{ flex: 1 }}>
           {/* Selected message */}
           <Floater
             radius="panel"
             className={cn(
               'flex flex-1 flex-col min-h-0 overflow-hidden',
-              // A phone has room for one card: details replace compose until closed.
-              !selectedMessage && 'max-sm:hidden'
+              // Beside compose it takes no room until something is selected. A phone has
+              // room for one card: details replace compose until closed.
+              !selectedMessage && '@max-[1099px]:hidden'
             )}
           >
-            <div className="flex items-center gap-2 px-3 h-10 border-b border-sp-line shrink-0">
+            <div className="flex items-center gap-2 px-3 h-9 border-b border-sp-line shrink-0">
               <span className="text-sp-13 font-medium text-sp-text">Selected message</span>
               {selectedMessage && (
                 <span className="text-sp-11 text-sp-dim font-mono">
@@ -494,7 +501,7 @@ function WebSocketClient() {
               selectedMessage && 'max-sm:hidden'
             )}
           >
-            <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 min-h-10 border-b border-sp-line shrink-0">
+            <div className="flex flex-wrap items-center gap-2 px-3 py-1 min-h-9 border-b border-sp-line shrink-0">
               <span className="text-sp-13 font-medium text-sp-text">Compose</span>
               <CountToggle
                 label="Saved"
@@ -565,7 +572,7 @@ function WebSocketClient() {
                 />
               </CodeEditorFrame>
             </div>
-            <div className="flex items-center gap-2 px-3 h-10 border-t border-sp-line shrink-0">
+            <div className="flex items-center gap-2 px-3 h-9 border-t border-sp-line shrink-0">
               <Button
                 variant="outline"
                 size="sm"
@@ -586,11 +593,11 @@ function WebSocketClient() {
   );
 
   return (
-    <div className="flex flex-1 flex-col gap-2.5 bg-transparent p-3 overflow-hidden short:overflow-y-auto">
+    <div className="flex flex-1 flex-col gap-pane bg-transparent px-pane pb-pane pt-1 overflow-hidden short:overflow-y-auto">
       <cleartextGuard.Dialog />
       {/* Connection bar */}
-      <Floater radius="pill" className="sp-target-bar flex items-center gap-2 px-3 h-12 shrink-0">
-        <ProtoChip protocol="WS" />
+      <Floater radius="pill" className="sp-target-bar flex items-center gap-2 px-2 h-11 shrink-0">
+        <ProtoChip protocol="WS" className="max-sm:hidden" />
         <span className="text-sp-dim font-mono text-sp-13 select-none" aria-hidden="true">
           ›
         </span>
@@ -659,14 +666,14 @@ function WebSocketClient() {
       {configOpen && !isConnected && !isConnecting ? (
         <StreamSplit
           config={
-            <div className="h-full pb-2.5">
+            <div className="h-full pb-1">
               <WebSocketConnectionOptions
                 connectionId={activeConnectionId}
                 savedRequestId={savedRequestId}
               />
             </div>
           }
-          log={<div className="h-full pt-2.5">{logPanel}</div>}
+          log={<div className="h-full pt-1">{logPanel}</div>}
         />
       ) : (
         logPanel

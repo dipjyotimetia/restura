@@ -144,8 +144,8 @@ export default function ResizableLayout({
             : 'h-px cursor-row-resize before:inset-x-0 before:-inset-y-2 before:cursor-row-resize',
           gutter &&
             (isHorizontal
-              ? 'after:top-1/2 after:-left-[7px] after:h-8 after:w-[3px] after:-translate-y-1/2'
-              : 'after:left-1/2 after:-top-[7px] after:h-[3px] after:w-8 after:-translate-x-1/2')
+              ? 'after:top-1/2 after:-left-[5px] after:h-8 after:w-[3px] after:-translate-y-1/2'
+              : 'after:left-1/2 after:-top-[5px] after:h-[3px] after:w-8 after:-translate-x-1/2')
         )}
         onPointerDown={handleResizeStart}
         onDoubleClick={() => commitSplit(defaultSplit)}

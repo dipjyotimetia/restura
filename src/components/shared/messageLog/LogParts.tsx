@@ -7,7 +7,7 @@ export function StreamStats({ children }: { children: ReactNode }) {
   return (
     <Floater
       radius="pill"
-      className="flex shrink-0 flex-wrap items-center gap-x-6 gap-y-1.5 px-3 py-2"
+      className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-1 min-h-9 px-3 py-1.5"
     >
       {children}
     </Floater>

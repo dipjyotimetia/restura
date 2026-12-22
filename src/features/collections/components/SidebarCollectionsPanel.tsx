@@ -33,6 +33,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Stagger, StaggerItem } from '@/components/ui/motion';
 import { TabsContent } from '@/components/ui/tabs';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { ShareCollectionMenuItem } from '@/features/share/components/ShareLinkEntryPoints';
 import { BucketSyncMenuItem, PullFromBucketButton } from '@/features/sync/BucketSyncMenu';
 import { S3SyncDialogHost } from '@/features/sync/S3SyncDialogHost';
@@ -98,6 +99,8 @@ interface SidebarCollectionsPanelProps {
   onToggleCollectionCollapse: (collectionId: string) => void;
   onToggleMock: (collectionId: string) => void;
   onNewCollection: () => void;
+  /** Opens the Import dialog (Postman, Insomnia, OpenCollection, …). */
+  onOpenImport?: (() => void) | undefined;
   onCancelCollectionRename: () => void;
   onSetDropTarget: (id: string | null) => void;
 }
@@ -147,6 +150,7 @@ export function SidebarCollectionsPanel({
   onToggleCollectionCollapse,
   onToggleMock,
   onNewCollection,
+  onOpenImport,
   onCancelCollectionRename,
   onSetDropTarget,
 }: SidebarCollectionsPanelProps) {
@@ -161,7 +165,10 @@ export function SidebarCollectionsPanel({
   });
   useRevealActiveCollection(treeRef, makeCollectionTabStop);
   return (
-    <TabsContent value="collections" className="flex-1 overflow-auto px-1 pt-2 pb-1 mt-0 min-h-0">
+    <TabsContent
+      value="collections"
+      className="flex-1 overflow-auto px-0.5 pt-1.5 pb-1 mt-0 min-h-0"
+    >
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center gap-1">
           <Button
@@ -172,6 +179,24 @@ export function SidebarCollectionsPanel({
           >
             <FolderPlus className="h-3.5 w-3.5" /> New collection
           </Button>
+          {onOpenImport && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  onClick={onOpenImport}
+                  aria-label="Import collection"
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                >
+                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                Import collection (Postman / Insomnia / OpenCollection)
+              </TooltipContent>
+            </Tooltip>
+          )}
           {collections.length > 0 && (
             <>
               <Button

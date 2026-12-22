@@ -564,13 +564,13 @@ export default function McpRequestBuilder() {
       />
 
       {active.status === 'connected' && (
-        <Floater className="mx-3 mb-2.5 flex h-10 shrink-0 items-center gap-3 px-3">
+        <Floater className="mx-pane mb-pane flex h-9 shrink-0 items-center gap-3 px-3">
           <McpPingButton onPing={handlePing} />
           {supportsLogging && <McpLogLevelPicker onSetLevel={handleSetLogLevel} />}
         </Floater>
       )}
 
-      <div className="flex-1 flex max-sm:flex-col gap-2.5 px-3 pb-3 overflow-hidden max-sm:overflow-y-auto min-h-0">
+      <div className="flex-1 flex max-sm:flex-col gap-pane px-pane pb-pane overflow-hidden max-sm:overflow-y-auto min-h-0">
         {showCatalog && (
           <McpDiscoveryPanel
             connected={active.status === 'connected'}

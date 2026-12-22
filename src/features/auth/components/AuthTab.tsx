@@ -79,11 +79,11 @@ export function AuthTab({
   return (
     <div
       className={cn(
-        'grid grid-cols-[190px_1fr] min-h-full max-sm:grid-cols-1 max-sm:grid-rows-[auto_1fr]',
+        'grid grid-cols-[150px_1fr] min-h-full max-sm:grid-cols-1 max-sm:grid-rows-[auto_1fr]',
         className
       )}
     >
-      <div className="border-r border-sp-line p-2 overflow-y-auto max-sm:max-h-44 max-sm:border-r-0 max-sm:border-b">
+      <div className="border-r border-sp-line p-1.5 overflow-y-auto max-sm:border-r-0 max-sm:border-b">
         <AuthTypePicker
           request={request}
           groups={groups}

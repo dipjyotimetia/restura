@@ -74,7 +74,7 @@ export function KeychainStatusBanner(): ReactElement | null {
       // right of the traffic lights.
       className={`pr-2 pt-2 text-sp-13 text-sp-text ${platform === 'darwin' ? 'pl-20' : 'pl-2'}`}
     >
-      <div className="sp-floater flex flex-wrap items-start gap-x-2 gap-y-2 rounded-sp-panel py-2.5 pl-3.5 pr-2.5">
+      <div className="sp-floater flex flex-wrap items-start gap-x-2 gap-y-1.5 rounded-sp-panel py-1.5 pl-3 pr-1.5">
         <ShieldOff className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
         <div className="min-w-56 flex-1 pl-1">
           <div className="font-medium">
@@ -82,17 +82,15 @@ export function KeychainStatusBanner(): ReactElement | null {
               ? 'Encrypted storage is unavailable: the keychain could not unlock its key'
               : 'Secrets are stored without OS-keychain protection'}
           </div>
-          <p className="mt-1 text-sp-12 text-sp-muted">
+          <p className="text-sp-12 text-sp-muted">
             {reasonText} {installHint(platform)}
+            {status.plaintextStores.length > 0 && (
+              <> Affected: {status.plaintextStores.join(', ')}</>
+            )}
           </p>
           {notice && (
             <p className="mt-1 text-sp-12 text-sp-text" role="status">
               {notice}
-            </p>
-          )}
-          {status.plaintextStores.length > 0 && (
-            <p className="mt-1 text-sp-12 text-sp-muted">
-              Affected: {status.plaintextStores.join(', ')}
             </p>
           )}
         </div>

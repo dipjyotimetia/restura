@@ -104,7 +104,7 @@ export function SseEventTimeline({
       style={{ flex: 1.4, minWidth: 0 }}
     >
       {/* Header: title + filters */}
-      <div className="@container flex flex-wrap items-center gap-2 px-3 py-1.5 min-h-10 border-b border-sp-line shrink-0 min-w-0">
+      <div className="@container flex flex-wrap items-center gap-2 px-3 py-1.5 min-h-9 border-b border-sp-line shrink-0 min-w-0">
         <span className="text-sp-13 font-medium text-sp-text shrink-0">Event timeline</span>
         <div className="ml-auto flex min-w-0 items-center gap-2">
           <TextField

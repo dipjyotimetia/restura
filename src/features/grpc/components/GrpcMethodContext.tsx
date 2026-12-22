@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { Floater } from '@/components/ui/spatial';
 import { formatMessageSchemaForDisplay } from '@/features/grpc/lib/grpcReflection';
 import type { GrpcMethodType, ReflectionMethodInfo } from '@/types';
@@ -15,6 +16,8 @@ export interface GrpcMethodContextProps {
   selectedMethod: ReflectionMethodInfo | null;
   showSchema: boolean;
   onToggleSchema: () => void;
+  /** Per-call controls at the end of the line (the deadline). */
+  children?: ReactNode;
 }
 
 function shortType(name: string | undefined): string {
@@ -34,6 +37,7 @@ export function GrpcMethodContext({
   selectedMethod,
   showSchema,
   onToggleSchema,
+  children,
 }: GrpcMethodContextProps) {
   const displayName = methodName || selectedMethod?.name;
   const inputType = shortType(selectedMethod?.inputType);
@@ -41,26 +45,23 @@ export function GrpcMethodContext({
   const description = METHOD_TYPE_DESC[methodType];
 
   return (
-    <Floater className="shrink-0 px-3 py-2.5">
-      <div className="flex flex-wrap items-baseline gap-x-2 mb-1.5">
+    <Floater className="shrink-0 px-3 py-1.5">
+      <div className="flex min-h-5 flex-wrap items-center gap-x-3 gap-y-0.5">
         {displayName ? (
           <span className="font-mono font-semibold text-sp-13 text-sp-text">{displayName}</span>
         ) : (
           <span className="text-sp-13 text-sp-muted">No method selected</span>
         )}
-        <span className="text-sp-11 text-sp-muted">· {description}</span>
-      </div>
-
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-sp-11-5">
-        <span>
-          <span className="text-sp-dim">in </span>
-          <span style={{ color: 'var(--color-proto-ws)' }}>{inputType}</span>
-        </span>
-        <span className="text-sp-dim">→</span>
-        <span>
-          <span className="text-sp-dim">out </span>
-          <span style={{ color: 'var(--color-proto-ws)' }}>{outputType}</span>
-        </span>
+        <span className="text-sp-11 text-sp-muted">{description}</span>
+        {selectedMethod && (
+          <span className="font-mono text-sp-11-5">
+            <span className="text-sp-dim">in </span>
+            <span style={{ color: 'var(--color-proto-ws)' }}>{inputType}</span>
+            <span className="text-sp-dim"> → </span>
+            <span className="text-sp-dim">out </span>
+            <span style={{ color: 'var(--color-proto-ws)' }}>{outputType}</span>
+          </span>
+        )}
         <div className="flex-1" />
         {selectedMethod?.inputMessageSchema && (
           <button
@@ -72,6 +73,7 @@ export function GrpcMethodContext({
             {showSchema ? 'Hide schema' : 'Show schema'}
           </button>
         )}
+        {children}
       </div>
 
       {showSchema && selectedMethod?.inputMessageSchema && (

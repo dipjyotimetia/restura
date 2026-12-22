@@ -360,7 +360,7 @@ export function createMainWindow(isDev: boolean): BrowserWindow {
     show: false,
     backgroundColor: '#0a0a0a',
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
-    trafficLightPosition: { x: 15, y: 15 },
+    trafficLightPosition: { x: 15, y: 13 },
   });
 
   if (windowState.isMaximized) {

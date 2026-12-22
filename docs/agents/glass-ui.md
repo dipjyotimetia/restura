@@ -6,6 +6,8 @@ Rules for styling the renderer. Tokens live in `src/styles/globals.css`.
 - Menus, dialogs, drawers and tooltips use `.sp-overlay` or `.sp-menu`, the only surfaces with `backdrop-filter`. Don't add blur elsewhere.
 - `bg-sp-surface`, `-hi` and `-lo` are see-through tints. Anything that content scrolls or sits under (sticky headers, hover actions) needs `bg-sp-solid`.
 - On the bare canvas use `text-sp-text` or `text-sp-muted` only; coloured text needs a pane behind it (`glassContrast.test.ts`).
+- The space around and between panes is the `pane` spacing token (`gap-pane`, `p-pane`): 8px, 6px in compact density. Don't hand-pick another gap for it.
+- Keep pane chrome to one row where it fits: the window is often only 650px tall. A pane narrows by hiding labels with container queries, and an icon-only control keeps its accessible name.
 - Selected tabs and segments use `.sp-tab` / `.sp-lozenge`, keyed to `aria-selected`, not an underline.
 - Text fields are filled with `bg-sp-field`; `bg-sp-surface-lo` is for recessed areas that are not editable.
 - The backdrop is one plain blue gradient, `src/assets/glass-app-*.webp`. The homepage (`site/assets/glass-*.webp`) and docs (`docs-site/src/assets/glass-*.webp`) use identical files, so change all three. If you replace it, update `WORST` in `glassContrast.test.ts`.

@@ -98,7 +98,7 @@ function UptimeStat({ connectedAt, isConnected }: { connectedAt?: number; isConn
     return () => clearInterval(id);
   }, [isConnected]);
   const duration = isConnected && connectedAt ? now - connectedAt : 0;
-  return <Stat label="Uptime" value={duration > 0 ? formatUptime(duration) : '—'} />;
+  return <Stat inline label="Uptime" value={duration > 0 ? formatUptime(duration) : '—'} />;
 }
 
 function SocketIOClient() {
@@ -271,14 +271,14 @@ function SocketIOClient() {
     connection.transports.length > 0 ? connection.transports.join('+') : 'auto';
 
   return (
-    <div className="@container flex flex-1 flex-col gap-2.5 bg-transparent p-3 overflow-hidden short:overflow-y-auto">
+    <div className="@container flex flex-1 flex-col gap-pane bg-transparent px-pane pb-pane pt-1 overflow-hidden short:overflow-y-auto">
       <cleartextGuard.Dialog />
       {/* Connection bar */}
       <Floater
         radius="pill"
-        className="sp-target-bar sp-target-bar-dense flex items-center gap-2 px-3 h-12 shrink-0"
+        className="sp-target-bar sp-target-bar-dense flex items-center gap-2 px-2 h-11 shrink-0"
       >
-        <ProtoChip protocol="SOCKETIO" />
+        <ProtoChip protocol="SOCKETIO" className="max-sm:hidden" />
         <span className="text-sp-dim font-mono text-sp-13 select-none" aria-hidden="true">
           ›
         </span>
@@ -357,14 +357,16 @@ function SocketIOClient() {
       <StreamStats>
         <UptimeStat connectedAt={connection.lastConnectedAt} isConnected={isConnected} />
         <Stat
+          inline
           label="↑ Events"
           value={<span style={{ color: 'var(--color-proto-ws)' }}>{counts.sent}</span>}
         />
         <Stat
+          inline
           label="↓ Events"
           value={<span style={{ color: 'var(--color-success)' }}>{counts.received}</span>}
         />
-        <Stat label="Transport" value={transportLabel} />
+        <Stat inline label="Transport" value={transportLabel} />
         <div className="flex-1" />
         <div className="flex items-center gap-2">
           <span className="sp-label">Auto-reconnect</span>
@@ -381,14 +383,14 @@ function SocketIOClient() {
 
       {/* Two columns; below ~1100px of available width (a container query,
           since the sidebar takes space) the log stacks above detail + compose. */}
-      <div className="flex flex-1 min-h-0 flex-col gap-2.5 short:min-h-[420px] short:shrink-0 @min-[1100px]:flex-row">
+      <div className="flex flex-1 min-h-0 flex-col gap-pane short:min-h-[420px] short:shrink-0 @min-[1100px]:flex-row">
         {/* Event log */}
         <Floater
           radius="panel"
           className="relative flex flex-col min-h-0 overflow-hidden"
           style={{ flex: 1.4 }}
         >
-          <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 min-h-10 border-b border-sp-line shrink-0">
+          <div className="flex flex-wrap items-center gap-2 px-3 py-1 min-h-9 border-b border-sp-line shrink-0">
             <span className="text-sp-13 font-medium text-sp-text">Events</span>
             <span className="text-sp-11 text-sp-dim font-mono">({connection.events.length})</span>
             <div className="flex-1" />
@@ -492,17 +494,18 @@ function SocketIOClient() {
         </Floater>
 
         {/* Right column */}
-        <div className="flex flex-col gap-2.5 min-h-0 @max-[1099px]:flex-row" style={{ flex: 1 }}>
+        <div className="flex flex-col gap-pane min-h-0 @max-[1099px]:flex-row" style={{ flex: 1 }}>
           {/* Selected event */}
           <Floater
             radius="panel"
             className={cn(
               'flex flex-1 flex-col min-h-0 overflow-hidden',
-              // A phone has room for one card: details replace compose until closed.
-              !selectedEvent && 'max-sm:hidden'
+              // Beside compose it takes no room until something is selected. A phone has
+              // room for one card: details replace compose until closed.
+              !selectedEvent && '@max-[1099px]:hidden'
             )}
           >
-            <div className="flex items-center gap-2 px-3 h-10 border-b border-sp-line shrink-0">
+            <div className="flex items-center gap-2 px-3 h-9 border-b border-sp-line shrink-0">
               <span className="text-sp-13 font-medium text-sp-text">Selected event</span>
               {selectedEvent && (
                 <span className="text-sp-11 text-sp-dim font-mono">
@@ -551,7 +554,7 @@ function SocketIOClient() {
               selectedEvent && 'max-sm:hidden'
             )}
           >
-            <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 min-h-10 border-b border-sp-line shrink-0">
+            <div className="flex flex-wrap items-center gap-2 px-3 py-1 min-h-9 border-b border-sp-line shrink-0">
               <span className="text-sp-13 font-medium text-sp-text">Compose</span>
               <CountToggle
                 label="Saved"
@@ -587,45 +590,48 @@ function SocketIOClient() {
                 />
               </div>
             )}
-            <div className="px-2 pt-2 shrink-0">
-              <TextField
-                size="sm"
-                mono
-                value={emitEventName}
-                onChange={(e) => setEmitEventName(e.target.value)}
-                placeholder="event name"
-                disabled={!isConnected}
-                aria-label="Event name"
-                className="w-full"
-              />
-            </div>
-            <div className="flex-1 min-h-0 overflow-hidden p-2">
-              <CodeEditorFrame
-                gutter={false}
-                className="h-full has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-sp-accent"
-              >
-                <textarea
-                  value={emitArgsText}
-                  onChange={(e) => setEmitArgsText(e.target.value)}
-                  placeholder='JSON value or array, e.g. "hello" or [{"id":1},"text"]'
-                  aria-label="Emit arguments (JSON)"
+            {/* Beside the log-width compose card, name and arguments share a row. */}
+            <div className="flex min-h-0 flex-1 flex-col sm:@max-[1099px]:flex-row">
+              <div className="shrink-0 px-2 pt-2 sm:@max-[1099px]:w-56 sm:@max-[1099px]:pr-0">
+                <TextField
+                  size="sm"
+                  mono
+                  value={emitEventName}
+                  onChange={(e) => setEmitEventName(e.target.value)}
+                  placeholder="event name"
                   disabled={!isConnected}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-                      e.preventDefault();
-                      handleEmit();
-                    }
-                  }}
-                  className="block h-full w-full resize-none bg-transparent text-sp-text font-mono text-sp-12 focus-visible:outline-none! placeholder:text-sp-dim disabled:opacity-50"
+                  aria-label="Event name"
+                  className="w-full"
                 />
-              </CodeEditorFrame>
-              {emitError && (
-                <p className="mt-1 font-mono text-sp-11" style={{ color: 'var(--color-danger)' }}>
-                  JSON error: {emitError}
-                </p>
-              )}
+              </div>
+              <div className="flex-1 min-h-0 overflow-hidden p-2">
+                <CodeEditorFrame
+                  gutter={false}
+                  className="h-full has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-sp-accent"
+                >
+                  <textarea
+                    value={emitArgsText}
+                    onChange={(e) => setEmitArgsText(e.target.value)}
+                    placeholder='JSON value or array, e.g. "hello" or [{"id":1},"text"]'
+                    aria-label="Emit arguments (JSON)"
+                    disabled={!isConnected}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+                        e.preventDefault();
+                        handleEmit();
+                      }
+                    }}
+                    className="block h-full w-full resize-none bg-transparent text-sp-text font-mono text-sp-12 focus-visible:outline-none! placeholder:text-sp-dim disabled:opacity-50"
+                  />
+                </CodeEditorFrame>
+                {emitError && (
+                  <p className="mt-1 font-mono text-sp-11" style={{ color: 'var(--color-danger)' }}>
+                    JSON error: {emitError}
+                  </p>
+                )}
+              </div>
             </div>
-            <div className="flex items-center gap-2 px-3 h-10 border-t border-sp-line shrink-0">
+            <div className="flex items-center gap-2 px-3 h-9 border-t border-sp-line shrink-0">
               <Button
                 variant="outline"
                 size="sm"

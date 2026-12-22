@@ -109,7 +109,7 @@ export default function AiLabWorkspace() {
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden text-sp-text">
       <header
-        style={{ ...region('drag'), height: 44 }}
+        style={{ ...region('drag'), height: 40 }}
         className="flex shrink-0 select-none items-center gap-3 px-3.5"
       >
         {showTrafficLights && <span className="block w-14 shrink-0" aria-hidden />}
@@ -158,7 +158,7 @@ export default function AiLabWorkspace() {
       {!hasCapability('aiLab.basic') ? (
         <DesktopOnly />
       ) : (
-        <div className="flex min-h-0 flex-1 gap-3 px-2 pb-2">
+        <div className="flex min-h-0 flex-1 gap-pane px-pane pb-pane">
           <nav
             aria-label="AI Lab sections"
             className="sp-floater relative flex w-52 shrink-0 flex-col overflow-y-auto rounded-sp-panel p-2 max-[1000px]:w-14"
@@ -196,7 +196,7 @@ export default function AiLabWorkspace() {
                     <Icon className={cn('h-4 w-4 shrink-0', active && 'text-sp-accent')} />
                     <span className="min-w-0 flex-1 max-[1000px]:hidden">
                       <span className="block truncate text-sp-12 font-medium">{item.label}</span>
-                      <span className="block truncate text-sp-11 text-sp-dim">
+                      <span className="block truncate text-sp-11 text-sp-dim [@media(max-height:760px)]:hidden">
                         {item.description}
                       </span>
                     </span>
@@ -222,7 +222,7 @@ export default function AiLabWorkspace() {
               />
             </div>
 
-            <div className="mt-auto border-t border-sp-line px-2 pt-2 max-[1000px]:hidden">
+            <div className="mt-auto border-t border-sp-line px-2 pt-2 max-[1000px]:hidden [@media(max-height:760px)]:hidden">
               <div className="text-sp-11 font-semibold text-sp-dim">Now viewing</div>
               <div className="mt-1 text-sp-11 font-medium text-sp-text">{current.label}</div>
               <div className="text-sp-11 text-sp-muted">{current.description}</div>

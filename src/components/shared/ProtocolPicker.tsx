@@ -209,11 +209,11 @@ export function ProtocolButtonList({ onSelect, compact, className }: ProtocolBut
             >
               <ProtoGlyph protocol={o.chip} />
               {o.label}
-              {reason && <DesktopOnlyBadge title={reason} className="ml-0" />}
+              {reason && <DesktopOnlyBadge title={reason} className="ml-0 @max-[160px]:hidden" />}
             </Button>
           );
           return (
-            <li key={o.mode}>
+            <li key={o.mode} className="@container">
               {reason ? (
                 <Tooltip>
                   <TooltipTrigger asChild>{button}</TooltipTrigger>

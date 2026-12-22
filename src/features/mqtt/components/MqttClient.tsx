@@ -365,7 +365,7 @@ function MqttClient() {
   };
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden gap-2.5 p-3">
+    <div className="flex flex-1 flex-col overflow-hidden gap-pane px-pane pb-pane pt-1">
       <Floater radius="pill" className="flex flex-wrap items-center gap-2 px-3 py-2 shrink-0">
         <ProtoChip protocol="MQTT" />
         <span className="text-sp-dim font-mono text-sp-12 select-none">›</span>
@@ -434,7 +434,7 @@ function MqttClient() {
         <Tabs
           value={activeTab}
           onValueChange={setActiveTab}
-          className="flex min-h-0 flex-1 flex-col gap-2.5"
+          className="flex min-h-0 flex-1 flex-col gap-pane"
         >
           <MqttTabStrip
             messages={connection.messages.length}
@@ -461,7 +461,7 @@ function MqttClient() {
             visibleMessages={visibleMessages}
           />
 
-          <TabsContent value="publish" className="m-0 flex min-h-0 flex-1 flex-col gap-2.5">
+          <TabsContent value="publish" className="m-0 flex min-h-0 flex-1 flex-col gap-pane">
             <Floater radius="panel" className="relative max-h-[40%] shrink-0 overflow-auto p-3">
               <MessageTemplateList<MqttPublishTemplate>
                 templates={templates}
