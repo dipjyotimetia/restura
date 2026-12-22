@@ -1,9 +1,10 @@
 'use client';
 
 import { ArrowDownLeft, ArrowUpRight, Cable, Copy, Info, Layers, Search, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
+import { type LogRowProps, LogRows } from '@/components/shared/messageLog/LogRows';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -46,6 +47,49 @@ function directionColor(direction: ConsoleFrame['direction']) {
   if (direction === 'out') return 'text-info';
   return 'text-muted-foreground';
 }
+
+// Row reused by both the flat list and the grouped buckets. System frames
+// (connect / disconnect / errors) get a subtle background tint so lifecycle
+// events are scannable amid normal traffic.
+const FrameRow = memo(function FrameRow({
+  item: frame,
+  selected,
+  onSelect,
+}: LogRowProps<ConsoleFrame>) {
+  const isSystem = frame.direction === 'system';
+  const preview = frame.payload.length > 80 ? `${frame.payload.slice(0, 80)}…` : frame.payload;
+  return (
+    <button
+      type="button"
+      onClick={() => onSelect(frame.id)}
+      aria-pressed={selected}
+      aria-label={`${frame.direction} ${frame.protocol} frame${frame.label ? `: ${frame.label}` : ''}`}
+      className={cn(
+        'w-full text-left px-3 py-1.5 border-b border-border/50 hover:bg-accent/50 transition-colors',
+        selected && 'bg-accent',
+        isSystem && !selected && 'bg-muted/40'
+      )}
+    >
+      <div className="flex items-center gap-2 mb-0.5">
+        {directionIcon(frame.direction)}
+        <Badge variant="outline" className="text-sp-11 px-1 py-0 uppercase">
+          {PROTOCOL_BADGES[frame.protocol] ?? frame.protocol.toUpperCase()}
+        </Badge>
+        {frame.label && (
+          <span className="text-sp-11 font-mono text-sp-muted truncate max-w-[120px]">
+            {frame.label}
+          </span>
+        )}
+        <span className="text-sp-11 text-muted-foreground ml-auto tabular-nums">
+          {formatClockTime(frame.timestamp)}
+        </span>
+      </div>
+      <div className={cn('text-sp-11 font-mono truncate', directionColor(frame.direction))}>
+        {preview || <span className="text-muted-foreground">(empty)</span>}
+      </div>
+    </button>
+  );
+});
 
 export default function FramesTab() {
   // Scoped subscription — keeps entry-list churn (and search-filter keystrokes
@@ -98,47 +142,6 @@ export default function FramesTab() {
   }, [filtered, groupByConnection]);
 
   const selectedFrame = selectedId ? frames.find((f) => f.id === selectedId) : undefined;
-
-  // Row render reused by both the flat list and the grouped buckets. System
-  // frames (connect / disconnect / errors) get a subtle background tint so
-  // lifecycle events are scannable amid normal traffic.
-  const renderFrameRow = (frame: ConsoleFrame) => {
-    const isSelected = frame.id === selectedId;
-    const isSystem = frame.direction === 'system';
-    const preview = frame.payload.length > 80 ? `${frame.payload.slice(0, 80)}…` : frame.payload;
-    return (
-      <button
-        key={frame.id}
-        type="button"
-        onClick={() => setSelectedId(frame.id)}
-        aria-pressed={isSelected}
-        aria-label={`${frame.direction} ${frame.protocol} frame${frame.label ? `: ${frame.label}` : ''}`}
-        className={cn(
-          'w-full text-left px-3 py-1.5 border-b border-border/50 hover:bg-accent/50 transition-colors',
-          isSelected && 'bg-accent',
-          isSystem && !isSelected && 'bg-muted/40'
-        )}
-      >
-        <div className="flex items-center gap-2 mb-0.5">
-          {directionIcon(frame.direction)}
-          <Badge variant="outline" className="text-sp-11 px-1 py-0 uppercase">
-            {PROTOCOL_BADGES[frame.protocol] ?? frame.protocol.toUpperCase()}
-          </Badge>
-          {frame.label && (
-            <span className="text-sp-11 font-mono text-sp-muted truncate max-w-[120px]">
-              {frame.label}
-            </span>
-          )}
-          <span className="text-sp-11 text-muted-foreground ml-auto tabular-nums">
-            {formatClockTime(frame.timestamp)}
-          </span>
-        </div>
-        <div className={cn('text-sp-11 font-mono truncate', directionColor(frame.direction))}>
-          {preview || <span className="text-muted-foreground">(empty)</span>}
-        </div>
-      </button>
-    );
-  };
 
   if (frames.length === 0) {
     return (
@@ -264,11 +267,23 @@ export default function FramesTab() {
                     {group.items.length}
                   </Badge>
                 </div>
-                {group.items.map(renderFrameRow)}
+                <LogRows
+                  items={group.items}
+                  Row={FrameRow}
+                  rowHeight={48}
+                  selectedId={selectedId}
+                  onSelect={setSelectedId}
+                />
               </div>
             ))
           ) : (
-            filtered.map(renderFrameRow)
+            <LogRows
+              items={filtered}
+              Row={FrameRow}
+              rowHeight={48}
+              selectedId={selectedId}
+              onSelect={setSelectedId}
+            />
           )}
         </ScrollArea>
       </div>

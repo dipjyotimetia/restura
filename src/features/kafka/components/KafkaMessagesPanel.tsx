@@ -1,9 +1,9 @@
 import { reformatJsonLossless } from '@shared/text/lossless-json';
-import { Activity, Search, Trash2 } from 'lucide-react';
+import { Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
+import { LogRows } from '@/components/shared/messageLog/LogRows';
 import {
-  MessageAssertionBadge,
   MessageAssertionButton,
   MessageAssertionDetails,
 } from '@/components/shared/messageLog/MessageAssertionControls';
@@ -24,12 +24,11 @@ import { isKafkaBrowse } from '@/features/kafka/lib/kafkaBrowse';
 import { kafkaToLogEntries } from '@/features/kafka/lib/kafkaLogExport';
 import { useKafkaStore } from '@/features/kafka/store/useKafkaStore';
 import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
-import { formatClockTime } from '@/lib/shared/console-format';
 import { filteredEmptyText } from '@/lib/shared/messageLog';
 import { getElectronAPI } from '@/lib/shared/platform';
 import { useRapidAppendFlag } from '@/lib/shared/useRapidAppendFlag';
-import { cn } from '@/lib/shared/utils';
 import type { KafkaConnection } from '../store/useKafkaStore';
+import { KafkaMessageRow, PartitionMiniPill } from './KafkaMessageRow';
 import { KAFKA_PINK, partitionColor, schemaLabel } from './shared';
 
 function PartitionPill({ partition, count }: { partition: number; count?: number }) {
@@ -47,22 +46,6 @@ function PartitionPill({ partition, count }: { partition: number; count?: number
       {count !== undefined && (
         <span className="font-normal opacity-80">{count.toLocaleString()}</span>
       )}
-    </span>
-  );
-}
-
-function PartitionMiniPill({ partition }: { partition: number }) {
-  const color = partitionColor(partition);
-  return (
-    <span
-      className="inline-flex items-center justify-center h-5 w-8 font-mono font-bold text-sp-9 rounded-sp-chip"
-      style={{
-        color,
-        background: `color-mix(in srgb, ${color} 15%, transparent)`,
-        border: `1px solid color-mix(in srgb, ${color} 25%, transparent)`,
-      }}
-    >
-      P{partition}
     </span>
   );
 }
@@ -269,101 +252,29 @@ export function KafkaMessagesPanel({
           />
           <div className="relative flex-1 min-h-0">
             <div ref={stick.ref} onScroll={stick.onScroll} className="h-full overflow-auto">
-              <ul
+              <div
                 role="log"
                 aria-live="off"
                 aria-label="Kafka messages"
                 className="text-xs"
                 data-stream-rapid={rapidStream || undefined}
               >
-                {visibleMessages.map((message) => {
-                  const selected = message.id === selectedMessageId;
-                  if (message.direction === 'system') {
-                    return (
-                      <li key={message.id}>
-                        <button
-                          type="button"
-                          aria-label={`Activity: ${message.value}`}
-                          aria-pressed={selected}
-                          onClick={() => setSelectedMessageId(message.id)}
-                          className={cn(
-                            'flex w-full items-center gap-2 border-l-2 px-3 py-2 text-left font-mono transition-colors sp-stream-row',
-                            selected
-                              ? 'bg-sp-active border-l-sp-accent'
-                              : 'border-l-transparent hover:bg-sp-hover'
-                          )}
-                        >
-                          <Activity
-                            className="h-3.5 w-3.5 shrink-0 text-sp-muted"
-                            aria-hidden="true"
-                          />
-                          <Badge variant="outline" className="shrink-0 text-sp-9">
-                            Activity
-                          </Badge>
-                          <span className="truncate text-sp-text">{message.value}</span>
-                          <time className="ml-auto shrink-0 text-sp-dim tabular-nums">
-                            {formatClockTime(message.timestamp)}
-                          </time>
-                        </button>
-                      </li>
-                    );
-                  }
-                  return (
-                    <li key={message.id}>
-                      <button
-                        type="button"
-                        aria-label={`Kafka record in ${message.topic}, partition ${
-                          message.partition ?? 'unknown'
-                        }, offset ${message.offset ?? 'unknown'}`}
-                        aria-pressed={selected}
-                        onClick={() => setSelectedMessageId(message.id)}
-                        className={cn(
-                          'grid w-full items-center gap-2 px-3 py-1.5 text-left font-mono border-l-2 transition-colors sp-stream-row',
-                          selected
-                            ? 'bg-sp-active border-l-sp-accent'
-                            : 'border-l-transparent hover:bg-sp-hover'
-                        )}
-                        style={{ gridTemplateColumns: '40px 80px 110px 130px 1fr auto' }}
-                      >
-                        <div>
-                          {message.partition !== undefined ? (
-                            <PartitionMiniPill partition={message.partition} />
-                          ) : (
-                            <span className="text-sp-dim">—</span>
-                          )}
-                        </div>
-                        <span className="text-sp-muted tabular-nums truncate">
-                          {message.offset ?? '—'}
-                        </span>
-                        <span className="text-sp-dim tabular-nums">
-                          {formatClockTime(message.timestamp)}
-                        </span>
-                        <span className="text-sp-muted truncate" title={message.key ?? ''}>
-                          {message.key ?? <span className="text-sp-dim">—</span>}
-                        </span>
-                        <span
-                          className={cn('truncate', message.error ? 'text-danger' : 'text-sp-text')}
-                          title={message.tombstone ? '<tombstone>' : message.value}
-                        >
-                          {message.error
-                            ? message.error
-                            : message.tombstone
-                              ? '<tombstone>'
-                              : message.value}
-                        </span>
-                        <MessageAssertionBadge result={message.assertion} />
-                      </button>
-                    </li>
-                  );
-                })}
+                <LogRows
+                  items={visibleMessages}
+                  Row={KafkaMessageRow}
+                  rowHeight={32}
+                  selectedId={selectedMessageId}
+                  onSelect={setSelectedMessageId}
+                  as="ul"
+                />
                 {visibleMessages.length === 0 && (
-                  <li className="px-3 py-8 text-center text-sp-muted">
+                  <div className="px-3 py-8 text-center text-sp-muted">
                     {connection.messages.length === 0
                       ? 'No messages yet.'
                       : filteredEmptyText('message', newCount)}
-                  </li>
+                  </div>
                 )}
-              </ul>
+              </div>
             </div>
             <JumpToLatestPill visible={stick.showJump} onClick={stick.jumpToLatest} />
           </div>

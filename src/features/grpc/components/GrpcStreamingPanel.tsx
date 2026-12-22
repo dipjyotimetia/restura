@@ -1,7 +1,8 @@
 import { parseGrpcMessageJson } from '@shared/protocol/grpc-json';
 import { ArrowDown, ArrowUp, Play, Send, Square, StopCircle } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
+import { type LogRowProps, LogRows } from '@/components/shared/messageLog/LogRows';
 import {
   JumpToLatestPill,
   MessageLogToolbar,
@@ -403,41 +404,7 @@ export function GrpcStreamingPanel({
                 : 'No messages yet. Click Start.'}
             </div>
           )}
-          {visibleFrames.map((frame) => {
-            const outbound = frame.direction === 'out';
-            return (
-              <div
-                key={frame.id}
-                className={[
-                  'border-b border-border/30 pb-2 last:border-b-0',
-                  outbound ? 'pl-2 border-l-2 border-l-info/50' : '',
-                ].join(' ')}
-                data-direction={frame.direction}
-                data-testid={`grpc-frame-${frame.direction}`}
-              >
-                <div className="text-muted-foreground text-sp-11 mb-1 flex items-center gap-1">
-                  {outbound ? (
-                    <>
-                      <ArrowUp className="size-2.5" />
-                      <span>Sent #{frame.seq}</span>
-                    </>
-                  ) : (
-                    <>
-                      <ArrowDown className="size-2.5" />
-                      <span>Received #{frame.seq}</span>
-                    </>
-                  )}
-                  <time
-                    dateTime={new Date(frame.timestamp).toISOString()}
-                    className="ml-auto tabular-nums"
-                  >
-                    {formatClockTime(frame.timestamp)}
-                  </time>
-                </div>
-                <FrameBody body={frame.body} />
-              </div>
-            );
-          })}
+          <LogRows items={visibleFrames} Row={GrpcFrameRow} rowHeight={80} className="space-y-2" />
           {error && (
             <div role="alert" className="text-danger border-l-2 border-danger pl-2 py-1">
               {error}
@@ -449,6 +416,38 @@ export function GrpcStreamingPanel({
     </div>
   );
 }
+
+const GrpcFrameRow = memo(function GrpcFrameRow({ item: frame }: LogRowProps<FrameEntry>) {
+  const outbound = frame.direction === 'out';
+  return (
+    <div
+      className={[
+        'border-b border-border/30 pb-2 [[data-log-chunk]:last-child>&]:last:border-b-0',
+        outbound ? 'pl-2 border-l-2 border-l-info/50' : '',
+      ].join(' ')}
+      data-direction={frame.direction}
+      data-testid={`grpc-frame-${frame.direction}`}
+    >
+      <div className="text-muted-foreground text-sp-11 mb-1 flex items-center gap-1">
+        {outbound ? (
+          <>
+            <ArrowUp className="size-2.5" />
+            <span>Sent #{frame.seq}</span>
+          </>
+        ) : (
+          <>
+            <ArrowDown className="size-2.5" />
+            <span>Received #{frame.seq}</span>
+          </>
+        )}
+        <time dateTime={new Date(frame.timestamp).toISOString()} className="ml-auto tabular-nums">
+          {formatClockTime(frame.timestamp)}
+        </time>
+      </div>
+      <FrameBody body={frame.body} />
+    </div>
+  );
+});
 
 /** Bodies longer than this many lines start collapsed. */
 const COLLAPSE_LINES = 12;

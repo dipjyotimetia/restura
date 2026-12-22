@@ -45,7 +45,7 @@ describe('GraphQLSubscriptionLog', () => {
     expect(container.querySelector('pre')?.textContent).toBe('{"n":1}');
     expect(screen.getByText('boom')).toBeInTheDocument();
     expect(screen.getByText('complete')).toBeInTheDocument();
-    const cards = container.querySelectorAll('.space-y-2 > div');
+    const cards = container.querySelectorAll('[data-log-chunk] > div');
     expect(cards).toHaveLength(4);
     expect(cards[0]?.className).toContain('bg-info/5');
     expect(cards[1]?.className).toContain('bg-success/5');
@@ -57,11 +57,11 @@ describe('GraphQLSubscriptionLog', () => {
     const { container } = renderLog();
     const filter = screen.getByRole('combobox', { name: 'Filter messages' });
     fireEvent.change(filter, { target: { value: 'error' } });
-    expect(container.querySelectorAll('.space-y-2 > div')).toHaveLength(1);
+    expect(container.querySelectorAll('[data-log-chunk] > div')).toHaveLength(1);
     expect(screen.getByText('boom')).toBeInTheDocument();
 
     fireEvent.change(filter, { target: { value: 'system' } });
-    expect(container.querySelectorAll('.space-y-2 > div')).toHaveLength(2);
+    expect(container.querySelectorAll('[data-log-chunk] > div')).toHaveLength(2);
 
     fireEvent.change(filter, { target: { value: 'all' } });
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search messages' }), {
@@ -90,9 +90,9 @@ describe('GraphQLSubscriptionLog', () => {
         onClear={onClear}
       />
     );
-    expect(container.querySelectorAll('.space-y-2 > div')).toHaveLength(2);
+    expect(container.querySelectorAll('[data-log-chunk] > div')).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'Resume live messages' }));
-    expect(container.querySelectorAll('.space-y-2 > div')).toHaveLength(3);
+    expect(container.querySelectorAll('[data-log-chunk] > div')).toHaveLength(3);
   });
 
   it('shows message times in the shared 24h clock format with milliseconds', () => {

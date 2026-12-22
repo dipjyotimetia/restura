@@ -2,6 +2,7 @@ import { jsonLosesPrecision } from '@shared/text/lossless-json';
 import { Search, Trash2 } from 'lucide-react';
 import { memo, type ReactNode, useState } from 'react';
 import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
+import { type LogRowProps, LogRows } from '@/components/shared/messageLog/LogRows';
 import {
   MessageAssertionBadge,
   MessageAssertionButton,
@@ -73,14 +74,10 @@ function formatJson(value: string): string {
  * messages, and MqttClient provides a stable selection callback.
  */
 const MessageRow = memo(function MessageRow({
-  message,
+  item: message,
   selected,
   onSelect,
-}: {
-  message: MqttMessage;
-  selected: boolean;
-  onSelect: (id: string) => void;
-}) {
+}: LogRowProps<MqttMessage>) {
   const label = message.error
     ? `MQTT message error: ${message.error}`
     : `MQTT message on ${message.topic || 'unknown topic'}`;
@@ -252,29 +249,29 @@ export function MqttMessagesPanel({
           />
           <div className="relative flex-1 min-h-0">
             <div ref={stick.ref} onScroll={stick.onScroll} className="h-full overflow-auto">
-              <ul
+              <div
                 role="log"
                 aria-live="off"
                 aria-label="MQTT messages"
                 className="text-xs"
                 data-stream-rapid={rapidStream || undefined}
               >
-                {visibleMessages.map((message) => (
-                  <MessageRow
-                    key={message.id}
-                    message={message}
-                    selected={message.id === selectedMessageId}
-                    onSelect={onSelectMessage}
-                  />
-                ))}
+                <LogRows
+                  items={visibleMessages}
+                  Row={MessageRow}
+                  rowHeight={32}
+                  selectedId={selectedMessageId}
+                  onSelect={onSelectMessage}
+                  as="ul"
+                />
                 {visibleMessages.length === 0 && (
-                  <li className="px-3 py-8 text-center text-sp-muted">
+                  <div className="px-3 py-8 text-center text-sp-muted">
                     {connection.messages.length === 0
                       ? 'No messages yet.'
                       : filteredEmptyText('message', newCount)}
-                  </li>
+                  </div>
                 )}
-              </ul>
+              </div>
             </div>
             <JumpToLatestPill visible={stick.showJump} onClick={stick.jumpToLatest} />
           </div>

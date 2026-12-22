@@ -4,10 +4,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
-import {
-  MessageAssertionBadge,
-  MessageAssertionDetails,
-} from '@/components/shared/messageLog/MessageAssertionControls';
+import { LogRows } from '@/components/shared/messageLog/LogRows';
+import { MessageAssertionDetails } from '@/components/shared/messageLog/MessageAssertionControls';
 import {
   DroppedNotice,
   FreezeToggle,
@@ -49,12 +47,10 @@ import {
   SocketIOConnectionOptions,
 } from '@/features/socketio/components/SocketIOConnectionOptions';
 import {
-  argsSize,
-  DirTag,
   formatArgs,
-  previewArgs,
   SocketIOEventAssertionButton,
 } from '@/features/socketio/components/SocketIOEventParts';
+import { SocketIOEventRow } from '@/features/socketio/components/SocketIOEventRow';
 import { connectWithVariables } from '@/features/socketio/lib/connectWithVariables';
 import { type EmitInput, emitWithVariables } from '@/features/socketio/lib/emitWithVariables';
 import { startEventAssertionWatcher } from '@/features/socketio/lib/eventAssertions';
@@ -90,7 +86,7 @@ import {
 } from '@/lib/shared/streaming/messageVariables';
 import { useComposerDraftSync } from '@/lib/shared/streaming/useComposerDraftSync';
 import { useRapidAppendFlag } from '@/lib/shared/useRapidAppendFlag';
-import { cn, formatUptime, keyValuePairsToRecord } from '@/lib/shared/utils';
+import { formatUptime, keyValuePairsToRecord } from '@/lib/shared/utils';
 import { useActiveTabId } from '@/store/selectors';
 
 function UptimeStat({ connectedAt, isConnected }: { connectedAt?: number; isConnected: boolean }) {
@@ -476,50 +472,13 @@ function SocketIOClient() {
                   : filteredEmptyText('event', newCount)}
               </div>
             ) : (
-              visibleEvents.map((event) => {
-                const selected = event.id === selectedEventId;
-                return (
-                  <button
-                    key={event.id}
-                    type="button"
-                    data-testid="socketio-event-row"
-                    onClick={() => setSelectedEventId(event.id)}
-                    className={cn(
-                      'grid w-full items-center gap-3 px-3 py-1.5 text-left border-l-2 transition-colors sp-stream-row',
-                      selected
-                        ? 'bg-sp-active border-sp-accent'
-                        : 'border-transparent hover:bg-sp-hover'
-                    )}
-                    style={{ gridTemplateColumns: '52px 88px 120px 64px 1fr' }}
-                  >
-                    <DirTag direction={event.direction} />
-                    <span className="text-sp-dim text-sp-11 tabular-nums">
-                      {formatClockTime(event.timestamp)}
-                    </span>
-                    <span className="truncate font-mono font-medium text-sp-12 text-sp-text">
-                      {event.eventName}
-                    </span>
-                    <span className="text-sp-dim text-sp-11">{argsSize(event.args)}</span>
-                    <span className="flex min-w-0 items-center text-sp-12 text-sp-text">
-                      <span className="truncate">
-                        {event.serverAckId && (
-                          <span
-                            className="mr-1.5 font-bold text-sp-11"
-                            style={{ color: 'var(--color-warning)' }}
-                            title="The server requested an acknowledgement"
-                          >
-                            {event.serverAckReplied ? 'ACKED' : 'ACK?'}
-                          </span>
-                        )}
-                        {event.ackId
-                          ? `ack:${event.ackStatus ?? 'pending'} ${previewArgs(event.args)}`
-                          : previewArgs(event.args)}
-                      </span>
-                      <MessageAssertionBadge result={event.assertion} />
-                    </span>
-                  </button>
-                );
-              })
+              <LogRows
+                items={visibleEvents}
+                Row={SocketIOEventRow}
+                rowHeight={32}
+                selectedId={selectedEventId}
+                onSelect={setSelectedEventId}
+              />
             )}
           </div>
           <JumpToLatestPill visible={stick.showJump} onClick={stick.jumpToLatest} />

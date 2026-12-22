@@ -32,6 +32,7 @@ import {
   resetCachedEncryptionKey,
   signalKeyUnavailable,
 } from './persistence/storageKey';
+import { createUnchangedWrites } from './persistence/unchangedWrites';
 import { getPersistedStoreVersions } from './persistence/versionRegistry';
 import {
   broadcastWrite,
@@ -338,6 +339,7 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
     }
   };
 
+  const unchanged = createUnchangedWrites(() => getTable(tableName));
   const write = async (
     name: string,
     value: StorageValue<T>,
@@ -346,13 +348,12 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
   ): Promise<void> => {
     try {
       const jsonString = JSON.stringify(value);
+      if (await unchanged.alreadyStored(name, jsonString)) return;
       let dataToStore = jsonString;
 
-      // Encrypt if configured AND the active provider actually encrypts.
-      // PlaintextKeyProvider returns isEncrypted() === false so we skip
-      // the round-trip and store JSON as-is. The getItem path already
-      // tolerates this because it gates decryption on the "ENC:" prefix
-      // (see encryption.ts isEncrypted()) — plaintext flows through.
+      // Encrypt only if configured AND the active provider actually encrypts
+      // (PlaintextKeyProvider does not). getItem tolerates plaintext rows: it
+      // gates decryption on the "ENC:" prefix (encryption.ts isEncrypted()).
       const provider = activeKeyProvider();
       if (encrypt && provider?.isEncrypted() !== false) {
         const encryptionKey = await getEncryptionKey();
@@ -368,9 +369,8 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
       ) {
         return;
       }
-      const table = getTable(tableName);
-      const record = createStorageRecord(name, dataToStore);
-      await table.put(record);
+      await getTable(tableName).put(createStorageRecord(name, dataToStore));
+      unchanged.remember(name, jsonString, dataToStore);
       broadcastWrite(tableName, name, echo);
     } catch (error) {
       // Log and swallow — persistence is best-effort. Re-throwing escapes

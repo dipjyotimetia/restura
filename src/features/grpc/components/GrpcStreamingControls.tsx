@@ -2,14 +2,20 @@
 
 import type { DescMessage } from '@bufbuild/protobuf';
 import { parseGrpcMessageJson } from '@shared/protocol/grpc-json';
-import { useId, useMemo, useRef, useState } from 'react';
+import { memo, useId, useMemo, useRef, useState } from 'react';
+import { type LogRowProps, LogRows } from '@/components/shared/messageLog/LogRows';
 import {
   MessageLogToolbar,
   useFrozenView,
 } from '@/components/shared/messageLog/MessageLogControls';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
-import { filteredEmptyText, filterLog, type LogDirection } from '@/lib/shared/messageLog';
+import {
+  filteredEmptyText,
+  filterLog,
+  type LogDirection,
+  type LogEntry,
+} from '@/lib/shared/messageLog';
 import type { GrpcMethodType } from '@/types';
 
 interface StreamControl {
@@ -130,6 +136,19 @@ export default function GrpcStreamingControls({
 
 const RECEIVED_ONLY: ReadonlyArray<LogDirection> = ['in'];
 
+interface ReceivedMessage extends LogEntry {
+  position: number;
+}
+
+const GrpcMessageRow = memo(function GrpcMessageRow({ item }: LogRowProps<ReceivedMessage>) {
+  return (
+    <div className="bg-muted p-2 rounded border border-border">
+      <div className="text-xs font-medium mb-1">Message {item.position}</div>
+      <pre className="text-xs whitespace-pre-wrap">{item.body}</pre>
+    </div>
+  );
+});
+
 export function GrpcStreamingMessages({
   messages,
   dropped = 0,
@@ -151,25 +170,25 @@ export function GrpcStreamingMessages({
   const [direction, setDirection] = useState<LogDirection | 'all'>('all');
   const [frozen, setFrozen] = useState(false);
   // The log carries no receipt times; stamp each position when first seen so
-  // the freeze cutoff (a wall-clock time) works.
-  const seenAt = useRef(new Map<number, number>());
+  // the freeze cutoff (a wall-clock time) works. Reusing the entry also lets
+  // unchanged rows skip rendering.
+  const seen = useRef(new Map<number, ReceivedMessage>());
   const entries = useMemo(() => {
     // A new invocation restarts numbering at 1 — forget the old stamps.
-    if (messages.length === 0) seenAt.current.clear();
+    if (messages.length === 0) seen.current.clear();
     return messages.map((body, index) => {
       const position = positions?.[index] ?? dropped + index + 1;
-      let timestamp = seenAt.current.get(position);
-      if (timestamp === undefined) {
-        timestamp = Date.now();
-        seenAt.current.set(position, timestamp);
-      }
-      return {
+      const known = seen.current.get(position);
+      if (known?.body === body) return known;
+      const entry: ReceivedMessage = {
         id: String(position),
         position,
-        timestamp,
-        direction: 'in' as const,
+        timestamp: known?.timestamp ?? Date.now(),
+        direction: 'in',
         body,
       };
+      seen.current.set(position, entry);
+      return entry;
     });
   }, [messages, positions, dropped]);
   const filtered = useMemo(
@@ -208,12 +227,7 @@ export function GrpcStreamingMessages({
             {filteredEmptyText('message', newCount)}
           </div>
         )}
-        {visible.map((entry) => (
-          <div key={entry.position} className="bg-muted p-2 rounded border border-border">
-            <div className="text-xs font-medium mb-1">Message {entry.position}</div>
-            <pre className="text-xs whitespace-pre-wrap">{entry.body}</pre>
-          </div>
-        ))}
+        <LogRows items={visible} Row={GrpcMessageRow} rowHeight={80} className="space-y-2" />
       </div>
     </div>
   );
