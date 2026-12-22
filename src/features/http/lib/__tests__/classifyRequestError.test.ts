@@ -114,8 +114,17 @@ describe('classifyRequestError', () => {
     expect(classifyRequestError(fail(body), false)).toEqual({
       title: 'Request failed',
       raw: body,
-      hint: 'Open the Network console for details.',
     });
+  });
+
+  it('names an unset variable and a lookup failure from the Worker runtime', () => {
+    expect(classifyRequestError(fail('Unresolved variable {{host}} in the URL.'), false)).toEqual({
+      title: 'Variable not set',
+      raw: 'Unresolved variable {{host}} in the URL.',
+    });
+    const lookup =
+      'Proxy request failed: failed to lookup address information: Name or service not known';
+    expect(classifyRequestError(fail(lookup), false)?.title).toBe('Couldn’t resolve the host');
   });
 
   it('falls back to the raw message without inventing advice', () => {
@@ -123,7 +132,6 @@ describe('classifyRequestError', () => {
     expect(info).toEqual({
       title: 'Request failed',
       raw: 'something unforeseen',
-      hint: 'Open the Network console for details.',
     });
   });
 

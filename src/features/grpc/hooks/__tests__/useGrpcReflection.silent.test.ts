@@ -245,7 +245,7 @@ describe('useGrpcReflection selection restore', () => {
     const chosen = method('Pick');
     act(() => result.current.selectMethod(chosen));
     expect(result.current.selectedMethod).toBe(chosen);
-    expect(onMethodSelected).toHaveBeenCalledWith(chosen);
+    expect(onMethodSelected).toHaveBeenCalledWith(chosen, false);
   });
 });
 

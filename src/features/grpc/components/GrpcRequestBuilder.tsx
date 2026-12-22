@@ -15,11 +15,7 @@ import { useGrpcSchemaDrift } from '@/features/grpc/hooks/useGrpcSchemaDrift';
 import { useStreamMessageLog } from '@/features/grpc/hooks/useStreamMessageLog';
 import { useTabStreamControls } from '@/features/grpc/hooks/useTabStreamControls';
 import { describeGrpcAuthMetadata } from '@/features/grpc/lib/grpcAuth';
-import {
-  createErrorResponse,
-  GrpcClientError,
-  getMethodTypeDescription,
-} from '@/features/grpc/lib/grpcClient';
+import { createErrorResponse, GrpcClientError } from '@/features/grpc/lib/grpcClient';
 import { mirrorGrpcCallToConsole } from '@/features/grpc/lib/grpcConsoleMirror';
 import { grpcDeadlineMs } from '@/features/grpc/lib/grpcDeadline';
 import {
@@ -40,6 +36,7 @@ import {
 import { useSubTabWithViolationJump } from '@/features/grpc/lib/grpcViolationFocus';
 import { canUseDescriptorSnapshot } from '@/features/grpc/lib/grpcWebClient';
 import { uploadedDescriptors } from '@/features/grpc/lib/protoUpload';
+import { autoWriteOptions, reflectServiceForCall } from '@/features/grpc/lib/reflectService';
 import {
   grpcMethodType,
   mergeMethodPicker,
@@ -149,12 +146,13 @@ function GrpcRequestBuilder() {
   // selection — push to the request store and re-run validators. Writes target
   // the tab this callback was created for, never whichever tab is active now.
   const handleReflectionServiceSelected = useCallback(
-    (service: ReflectionServiceInfo) => {
+    (service: ReflectionServiceInfo, auto = false) => {
       if (!activeTabId) return;
-      updateRequestForTab(activeTabId, { service: service.fullName });
+      const options = autoWriteOptions(activeTabId, auto, { service: service.fullName });
+      updateRequestForTab(activeTabId, { service: service.fullName }, options);
       validateService(service.fullName);
       // Snapshot the reflected descriptors (#871); a changed schema is held as drift (#937).
-      schemaDrift.onServiceReflected(service);
+      schemaDrift.onServiceReflected(service, options);
     },
     [activeTabId, updateRequestForTab, validateService, schemaDrift.onServiceReflected]
   );
@@ -162,7 +160,7 @@ function GrpcRequestBuilder() {
   // Reflection method picked: write name/methodType, template the request and
   // re-validate (here, not in the hook: we own validateMessage + the store).
   const handleReflectionMethodSelected = useCallback(
-    (method: ReflectionMethodInfo) => {
+    (method: ReflectionMethodInfo, auto = false) => {
       // Snapshot the request *before* writing — the same-method check below
       // must see the previous selection, not the one written just after.
       if (!activeTabId) return;
@@ -171,9 +169,10 @@ function GrpcRequestBuilder() {
         .tabs.find((t) => t.id === activeTabId)?.request;
       const prevMethod = prevRequest?.type === 'grpc' ? prevRequest.method : undefined;
       const prevMessage = prevRequest?.type === 'grpc' ? prevRequest.message.trim() : '';
-      updateRequestForTab(activeTabId, { method: method.name });
+      const picked = { method: method.name, methodType: grpcMethodType(method) };
+      const options = autoWriteOptions(activeTabId, auto, picked);
+      updateRequestForTab(activeTabId, picked, options);
       validateMethod(method.name);
-      updateRequestForTab(activeTabId, { methodType: grpcMethodType(method) });
       if (method.inputMessageSchema && method.inputMessageSchema.fields.length > 0) {
         // Auto-discovery re-selects the current method after every remount
         // (tab switches included). Only regenerate the template when the
@@ -183,7 +182,7 @@ function GrpcRequestBuilder() {
           validateMessage(prevMessage);
         } else {
           const template = generateRequestTemplate(method.inputMessageSchema);
-          updateRequestForTab(activeTabId, { message: template });
+          updateRequestForTab(activeTabId, { message: template }, options);
           validateMessage(template);
         }
       }
@@ -415,11 +414,18 @@ function GrpcRequestBuilder() {
         protoContent = '';
         protoFileName = 'snapshot.proto';
       } else {
-        toast.error('Proto file or reflection required', {
-          description: 'Please upload a .proto file or use a server with gRPC reflection enabled.',
-        });
-        setLoading(false, originTabId);
-        return;
+        // Invoke pressed before auto-discovery ran: look the service up now.
+        const reflected = await reflectServiceForCall(grpcRequest, () =>
+          cancelledRunsRef.current.has(runId)
+        );
+        if (!reflected) {
+          toast.error('Proto file or reflection required', {
+            description: 'Upload a .proto file, or use a server with gRPC reflection.',
+          });
+          setLoading(false, originTabId);
+          return;
+        }
+        ({ descriptors, protoContent, protoFileName } = reflected);
       }
 
       // Every call type runs through the registry runner. The gRPC protocol
@@ -560,7 +566,7 @@ function GrpcRequestBuilder() {
       : null;
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 p-2.5 gap-2.5">
+    <div className="flex-1 flex flex-col min-h-0 p-3 gap-2.5">
       {/* Target bar: full width above the request/response split (RequestWorkspace hosts it). */}
       <TargetBarPortal>
         <GrpcInvocationBar
@@ -612,11 +618,8 @@ function GrpcRequestBuilder() {
             }
           />
 
-          {/* Inline service/method picker — kept available so users can edit
-                service/method names directly. Reflection drives the dropdown,
-                free-text takes over when reflection is unavailable. */}
-          {/* flex-wrap: in a narrow request pane Discover / Upload drop to a second
-              line instead of being clipped at the pane edge. */}
+          {/* Service/method picker: a dropdown with reflection, free text without.
+              Wraps in a narrow pane instead of clipping Discover / Upload. */}
           <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-sp-line">
             <GrpcMethodSelector
               services={picker.services}
@@ -661,10 +664,6 @@ function GrpcRequestBuilder() {
           )}
 
           <GrpcSchemaDriftBanner drift={schemaDrift} />
-
-          <div className="text-sp-11 font-mono text-sp-muted px-3 py-1.5 border-b border-sp-line">
-            {getMethodTypeDescription(grpcRequest.methodType)}
-          </div>
 
           <SubTabPanel
             tabKey={activeTab}

@@ -22,6 +22,16 @@ describe('ResizableLayout', () => {
     expect(screen.getByRole('separator')).toHaveAttribute('aria-valuenow', '50');
   });
 
+  it.each(['horizontal', 'vertical'] as const)(
+    'shows a grip instead of a full line between %s cards',
+    (orientation) => {
+      renderLayout({ gutter: true, orientation });
+      const handle = screen.getByRole('separator');
+      expect(handle).not.toHaveClass('bg-sp-line');
+      expect(handle).toHaveClass(orientation === 'horizontal' ? 'after:h-8' : 'after:w-8');
+    }
+  );
+
   describe('uncontrolled keyboard resize', () => {
     it('steps the split by 5% on arrow keys', () => {
       renderLayout();

@@ -18,7 +18,7 @@ export interface UseGrpcSchemaDrift {
   /** Pending drift for the active tab, or null. */
   drift: GrpcSchemaDriftState | null;
   /** Feed a reflected service selection (writes, keeps, or raises drift). */
-  onServiceReflected: (service: ReflectionServiceInfo) => void;
+  onServiceReflected: (service: ReflectionServiceInfo, options?: { keepClean: boolean }) => void;
   /** Persist an uploaded schema (`.proto`, multi-file or descriptor set) as the stamped snapshot. */
   saveUpload: (schema: GrpcSchemaSnapshot) => void;
   /** Remove the uploaded schema; `reflected` services stay selectable (see uploadClearPatch). */
@@ -54,7 +54,7 @@ export function useGrpcSchemaDrift(): UseGrpcSchemaDrift {
   }, []);
 
   const onServiceReflected = useCallback(
-    (service: ReflectionServiceInfo) => {
+    (service: ReflectionServiceInfo, options?: { keepClean: boolean }) => {
       const state = useRequestStore.getState();
       const tab = state.tabs.find((t) => t.id === state.activeTabId);
       const decision = reflectionSnapshotDecision(service, tab?.request);
@@ -66,10 +66,12 @@ export function useGrpcSchemaDrift(): UseGrpcSchemaDrift {
         }));
         return;
       }
-      if (decision.action === 'write') updateRequest({ schema: decision.snapshot });
+      if (decision.action === 'write' && tab) {
+        state.updateRequestForTab(tab.id, { schema: decision.snapshot }, options);
+      }
       clearTab(tab?.id);
     },
-    [updateRequest, clearTab]
+    [clearTab]
   );
 
   const saveUpload = useCallback(

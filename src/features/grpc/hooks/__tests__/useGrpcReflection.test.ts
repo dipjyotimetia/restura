@@ -413,7 +413,8 @@ describe('useGrpcReflection stale results', () => {
 
     expect(onServiceSelected).toHaveBeenCalledTimes(1);
     expect(onServiceSelected).toHaveBeenLastCalledWith(
-      expect.objectContaining({ fullName: 'new.New' })
+      expect.objectContaining({ fullName: 'new.New' }),
+      true
     );
     expect(result.current.result?.services[0]?.fullName).toBe('new.New');
     expect(result.current.loading).toBe(false);
@@ -472,7 +473,8 @@ describe('useGrpcReflection stale results', () => {
     expect(result.current.result?.success).toBe(true);
     expect(onServiceSelected).toHaveBeenCalledTimes(1);
     expect(onServiceSelected).toHaveBeenLastCalledWith(
-      expect.objectContaining({ fullName: 'greet.v1.GreetService' })
+      expect.objectContaining({ fullName: 'greet.v1.GreetService' }),
+      true
     );
     vi.useRealTimers();
   });

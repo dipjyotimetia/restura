@@ -186,7 +186,7 @@ export function UrlBar({
           aria-describedby={urlError ? 'url-error' : undefined}
           invalid={!!urlError}
           className="flex-1 h-7"
-          textClassName="text-sp-13"
+          textClassName="px-1.5 text-sp-13"
         />
 
         <UnresolvedVariablesChip names={unresolvedVariables} />

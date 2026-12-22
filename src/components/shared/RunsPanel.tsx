@@ -29,7 +29,7 @@ function SectionHeader({
 }) {
   return (
     <div className="flex items-center justify-between mb-2">
-      <div className="flex items-center gap-1.5 text-sp-11 font-mono font-semibold text-muted-foreground">
+      <div className="flex items-center gap-1.5 text-sp-11 font-semibold text-muted-foreground">
         {icon}
         {title}
       </div>
@@ -131,7 +131,7 @@ export function RunsPanel() {
           }
         />
         {!isElectron() ? (
-          <p className="text-sp-11 text-sp-muted font-mono">Desktop-only feature.</p>
+          <p className="text-sp-11 text-sp-muted">Desktop-only feature.</p>
         ) : mockStatus.running ? (
           <div className="space-y-2">
             <button
@@ -163,7 +163,7 @@ export function RunsPanel() {
             </div>
           </div>
         ) : (
-          <p className="text-sp-11 text-sp-muted font-mono leading-relaxed">
+          <p className="text-sp-11 text-sp-muted leading-relaxed">
             Not running. Start one from a collection&rsquo;s ⋯ menu &rarr; &ldquo;Start mock
             server&rdquo;.
           </p>
@@ -188,7 +188,7 @@ export function RunsPanel() {
           }
         />
         {collectionRuns.length === 0 ? (
-          <p className="text-sp-11 text-sp-muted font-mono leading-relaxed">
+          <p className="text-sp-11 text-sp-muted leading-relaxed">
             No runs yet. Run a collection or folder from its context menu.
           </p>
         ) : (
@@ -305,7 +305,7 @@ export function RunsPanel() {
           }
         />
         {runs.length === 0 ? (
-          <p className="text-sp-11 text-sp-muted font-mono leading-relaxed">
+          <p className="text-sp-11 text-sp-muted leading-relaxed">
             No runs yet. Run one from an HTTP request ({modLabel('K')} &rarr; &ldquo;Run load
             test&rdquo;).
           </p>
