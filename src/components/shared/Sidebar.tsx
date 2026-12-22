@@ -51,7 +51,7 @@ export default function Sidebar({
         // Width is owned by the animated wrapper in routes/index.tsx (268px
         // per design). Padding lives on the floater so the inner sidebar can
         // still scroll edge-to-edge of the visible frame.
-        'p-2 gap-2 sp-chrome text-sp-text'
+        'p-2 gap-2 text-sp-text'
       )}
     >
       {/* Org header — gradient + glow shadow anchor the panel visually. The

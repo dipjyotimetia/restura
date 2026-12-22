@@ -32,7 +32,7 @@ function RequestRow({ r, onRerun }: { r: CollectionRequestResult; onRerun?: () =
         {r.httpStatus != null && (
           <span
             className={cn(
-              'font-mono text-sp-11 font-bold px-1 py-0.5 rounded',
+              'font-mono text-sp-11 font-bold px-1 py-0.5 rounded-sp-chip',
               r.status === 'success' ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'
             )}
           >
@@ -72,7 +72,7 @@ function RequestRow({ r, onRerun }: { r: CollectionRequestResult; onRerun?: () =
               : `${r.evidence.contentType || 'text'} · ${r.evidence.sizeBytes} bytes${r.evidence.truncated ? ' · excerpt truncated' : ''}${r.evidence.redacted ? ' · redacted' : ''}`}
           </p>
           {r.evidence.excerpt !== undefined && (
-            <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded bg-muted/60 p-2 font-mono">
+            <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded-sp-btn bg-sp-surface-lo p-2 font-mono">
               {r.evidence.excerpt}
             </pre>
           )}
@@ -80,7 +80,7 @@ function RequestRow({ r, onRerun }: { r: CollectionRequestResult; onRerun?: () =
       )}
       {onRerun && (
         <Button variant="ghost" size="sm" className="ml-6 h-6 text-sp-11" onClick={onRerun}>
-          <Play className="mr-1 h-3 w-3" /> Run request
+          <Play className="h-3 w-3" /> Run request
         </Button>
       )}
     </div>
@@ -146,7 +146,7 @@ export function CollectionRunDetail({
               }
               disabled={run.summary.failed === 0}
             >
-              <Play className="mr-1 h-3 w-3" /> Rerun failed
+              <Play className="h-3 w-3" /> Rerun failed
             </Button>
             <Button
               variant="outline"
@@ -156,7 +156,7 @@ export function CollectionRunDetail({
                 downloadBlob(renderCollectionRunJson(run), `restura-run-${run.id}.json`)
               }
             >
-              <Download className="mr-1 h-3 w-3" /> JSON
+              <Download className="h-3 w-3" /> JSON
             </Button>
             <Button
               variant="outline"
@@ -170,7 +170,7 @@ export function CollectionRunDetail({
                 )
               }
             >
-              <Download className="mr-1 h-3 w-3" /> JUnit
+              <Download className="h-3 w-3" /> JUnit
             </Button>
             <Button
               variant="outline"
@@ -184,7 +184,7 @@ export function CollectionRunDetail({
                 )
               }
             >
-              <Download className="mr-1 h-3 w-3" /> HTML
+              <Download className="h-3 w-3" /> HTML
             </Button>
           </div>
           {comparisonRun && (
@@ -197,11 +197,11 @@ export function CollectionRunDetail({
             <RunDiffSummary run={run} comparisonRun={comparisonRun} />
           )}
         </DialogHeader>
-        <ScrollArea className="flex-1 border rounded-md">
+        <ScrollArea className="flex-1 border border-sp-line rounded-sp-card">
           {iterations.map((iter) => (
             <div key={iter}>
               {showIterationHeaders && (
-                <div className="sticky top-0 bg-muted px-3 py-1 text-sp-11 font-mono font-semibold text-muted-foreground">
+                <div className="sticky top-0 bg-sp-solid px-3 py-1 text-sp-11 font-mono font-semibold text-muted-foreground">
                   Iteration {iter + 1}
                 </div>
               )}
@@ -257,7 +257,7 @@ function RunDiffSummary({
   return (
     <section
       aria-label="What changed between the runs"
-      className="rounded-md border border-border/60 bg-muted/20 p-2 text-sp-11"
+      className="rounded-sp-btn border border-border/60 bg-sp-surface-lo p-2 text-sp-11"
     >
       <p className="font-medium text-foreground">{diff.headline}</p>
       {diff.setup.length > 0 && (

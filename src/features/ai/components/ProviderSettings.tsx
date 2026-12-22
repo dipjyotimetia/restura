@@ -269,7 +269,7 @@ export function ProviderSettings() {
         const cfg = providerConfigs[provider];
         const providerModule = getProviderModule(provider);
         return (
-          <div key={provider} className="sp-floater rounded-lg p-3 space-y-3">
+          <div key={provider} className="sp-floater space-y-3 rounded-sp-card p-3">
             <div className="flex items-center justify-between">
               <h3 className="text-sm font-medium">{PROVIDER_LABELS[provider]}</h3>
               {cfg && (
@@ -341,7 +341,8 @@ export function ProviderSettings() {
                     }
                   />
                   <Button
-                    size="sm"
+                    variant="outline"
+                    className="h-9"
                     aria-label={`Save ${PROVIDER_LABELS[provider]} key`}
                     onClick={() => void saveKey(provider)}
                   >
@@ -372,7 +373,7 @@ export function ProviderSettings() {
       })}
 
       {/* Local OpenAI-compatible provider — base URL + model, no API key. */}
-      <div className="sp-floater rounded-lg p-3 space-y-3">
+      <div className="sp-floater space-y-3 rounded-sp-card p-3">
         <h3 className="text-sm font-medium">{PROVIDER_LABELS['openai-compatible']}</h3>
         <div className="space-y-1">
           <Label htmlFor="ai-local-baseurl" className="text-xs">
@@ -398,6 +399,7 @@ export function ProviderSettings() {
         </div>
         <Button
           size="sm"
+          variant="outline"
           aria-label="Save local provider"
           onClick={saveLocal}
           disabled={!localBaseUrl.trim() || !localModel.trim()}
@@ -411,7 +413,7 @@ export function ProviderSettings() {
         )}
       </div>
 
-      <div className="border-t border-border/40 pt-3 space-y-3">
+      <div className="border-t border-sp-line pt-4 space-y-3">
         <div role="group" aria-labelledby={`${idBase}-history`}>
           <h3 id={`${idBase}-history`} className="text-sm font-medium">
             Conversation history
@@ -449,7 +451,7 @@ function SharedProviderNotice() {
   return (
     <div
       role="status"
-      className="flex items-center justify-between gap-3 rounded-md border border-sp-line p-3 text-sp-12"
+      className="flex items-center justify-between gap-3 rounded-sp-card border border-sp-line bg-sp-surface p-3 text-sp-12"
     >
       <span>
         The assistant uses <strong>{shared.label}</strong> · {shared.model} from AI Lab. The

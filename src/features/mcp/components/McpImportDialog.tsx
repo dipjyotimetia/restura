@@ -218,7 +218,7 @@ export function McpImportDialog() {
           variant="ghost"
           size="sm"
           title="Import servers from Claude Desktop, Cursor or VS Code"
-          className="h-9 px-3 text-sp-12 rounded-sp-panel shrink-0 bg-sp-surface border border-sp-line"
+          className="h-7 px-2.5 text-sp-12 shrink-0"
         >
           <Import className="h-3.5 w-3.5" />
           Import

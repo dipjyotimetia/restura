@@ -66,7 +66,7 @@ export function KafkaGroupInspector({
   const tone = group ? stateTone(group.state) : 'muted';
 
   return (
-    <div className="space-y-3 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
+    <div className="space-y-3 rounded-sp-card border border-sp-line bg-sp-surface p-3">
       <div className="flex items-center gap-2">
         <p className="text-xs sp-label">Group</p>
         <span className="font-mono text-sp-12 text-sp-text truncate" title={groupId}>
@@ -91,7 +91,7 @@ export function KafkaGroupInspector({
           disabled={busy}
           className="ml-auto"
         >
-          <RefreshCw className="h-3.5 w-3.5 mr-1.5" /> Refresh
+          <RefreshCw className="h-3.5 w-3.5" /> Refresh
         </Button>
         <Button
           size="sm"
@@ -213,7 +213,7 @@ export function KafkaGroupInspector({
         {deleteConfirm ? (
           <>
             <Button size="sm" variant="destructive" onClick={handleDelete} disabled={busy}>
-              <Trash2 className="h-3.5 w-3.5 mr-1.5" /> Confirm delete
+              <Trash2 className="h-3.5 w-3.5" /> Confirm delete
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setDeleteConfirm(false)}>
               Cancel
@@ -227,7 +227,7 @@ export function KafkaGroupInspector({
             disabled={busy}
             className="text-danger hover:text-danger/80"
           >
-            <Trash2 className="h-3.5 w-3.5 mr-1.5" /> Delete group
+            <Trash2 className="h-3.5 w-3.5" /> Delete group
           </Button>
         )}
         <span className="text-sp-11 text-sp-dim">Group must be empty to delete.</span>

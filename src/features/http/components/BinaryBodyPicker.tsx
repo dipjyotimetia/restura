@@ -57,7 +57,7 @@ export default function BinaryBodyPicker({
 
   return (
     <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
-      <div className="inline-flex items-center justify-center h-10 w-10 rounded-full bg-sp-surface-lo text-sp-dim">
+      <div className="inline-flex items-center justify-center h-10 w-10 rounded-full bg-sp-hover text-sp-dim">
         <Paperclip size={18} />
       </div>
       {base64 ? (

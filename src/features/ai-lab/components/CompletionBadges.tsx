@@ -28,7 +28,7 @@ export function CompletionBadges({
     <span className={cn('inline-flex flex-wrap items-center gap-1', className)}>
       {incomplete && stopReason ? (
         <span
-          className="shrink-0 rounded bg-warning/15 px-1.5 py-0.5 text-sp-11 text-warning"
+          className="shrink-0 rounded-sp-chip bg-warning/15 px-1.5 py-0.5 text-sp-11 text-warning"
           title={stopReasonLabel(stopReason)}
         >
           {SHORT_LABEL[stopReason] ?? stopReasonLabel(stopReason)}
@@ -36,7 +36,7 @@ export function CompletionBadges({
       ) : null}
       {cached ? (
         <span
-          className="shrink-0 rounded bg-sp-hover px-1.5 py-0.5 text-sp-11 text-sp-muted"
+          className="shrink-0 rounded-sp-chip bg-sp-hover px-1.5 py-0.5 text-sp-11 text-sp-muted"
           title={`${cacheReadTokens.toLocaleString()} prompt tokens were read from the provider cache`}
         >
           {formatCached(cacheReadTokens)} cached

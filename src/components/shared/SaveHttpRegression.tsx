@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { ActiveCompareWithPrevious } from '@/components/shared/CompareWithPrevious';
+import { Button } from '@/components/ui/button';
+import { TextField } from '@/components/ui/spatial';
 import { inFlightSends } from '@/features/http/hooks/inFlightSends';
 import { getRegressionCapture } from '@/features/http/lib/regressionCapture';
 import { useActiveTabField } from '@/store/selectors';
@@ -39,7 +41,7 @@ export function SaveHttpRegression({ tabId, responseId }: Props) {
   if (!capture || !folder || !saveCase) return null;
   if (capture.requestPath === 'ambiguous') {
     return (
-      <p>
+      <p className="max-w-64 text-sp-11 text-sp-dim">
         Another request in this collection has the same folder and name. Rename one to save it as a
         regression.
       </p>
@@ -89,35 +91,54 @@ export function SaveHttpRegression({ tabId, responseId }: Props) {
 
   if (!preview) {
     return (
-      <button type="button" onClick={() => setPreview(true)}>
+      <Button type="button" variant="outline" size="sm" onClick={() => setPreview(true)}>
         Save as Regression
-      </button>
+      </Button>
     );
   }
   return (
-    <fieldset aria-label="Regression preview">
-      <p>Request: {requestPath.join(' / ')}</p>
+    <fieldset
+      aria-label="Regression preview"
+      // Anchored to the response pane: the toolbar row is too short to hold it.
+      className="absolute right-3 top-36 z-30 w-80 max-w-[calc(100%-1.5rem)] space-y-3 rounded-sp-card sp-overlay p-3 text-sp-12 text-sp-muted"
+    >
+      <p className="font-medium text-sp-text break-words">Request: {requestPath.join(' / ')}</p>
       <p>Observed HTTP status: {capture.status}. No URL, headers or body will be saved.</p>
       <p>
         Destination: a restura-regressions folder beside this collection, inside its Git repository.
         You confirm the folder and the exact file before anything is written. Restura will not stage
         or commit the file.
       </p>
-      <label>
+      <label
+        htmlFor="regression-expected-status"
+        className="flex items-center justify-between gap-3 text-sp-text"
+      >
         Expected HTTP status
-        <input
+        <TextField
+          id="regression-expected-status"
+          mono
+          size="sm"
+          className="w-20"
           inputMode="numeric"
           maxLength={3}
           value={expected}
           onChange={(e) => setExpected(e.target.value)}
         />
       </label>
-      <button type="button" disabled={saving} onClick={() => setPreview(false)}>
-        Cancel
-      </button>
-      <button type="button" disabled={!valid || saving} onClick={() => void save()}>
-        Write regression case
-      </button>
+      <div className="flex justify-end gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={saving}
+          onClick={() => setPreview(false)}
+        >
+          Cancel
+        </Button>
+        <Button type="button" size="sm" disabled={!valid || saving} onClick={() => void save()}>
+          Write regression case
+        </Button>
+      </div>
     </fieldset>
   );
 }

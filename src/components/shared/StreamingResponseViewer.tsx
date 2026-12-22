@@ -3,10 +3,12 @@
 import { X } from 'lucide-react';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
+import { LogEmpty } from '@/components/shared/messageLog/LogParts';
 import {
   JumpToLatestPill,
   MessageLogToolbar,
 } from '@/components/shared/messageLog/MessageLogControls';
+import { ConnectionBadge, type ConnectionTone } from '@/components/ui/spatial';
 import type { HttpStreamEvent } from '@/features/http/lib/streamingResponseReader';
 import { formatBytes, formatClockTime } from '@/lib/shared/console-format';
 import {
@@ -90,6 +92,13 @@ const STATUS_LABEL: Record<ShownStatus, string> = {
   closed: 'Ended',
   stopped: 'Stopped',
   error: 'Error',
+};
+
+const STATUS_TONE: Record<ShownStatus, ConnectionTone> = {
+  streaming: 'success',
+  closed: 'neutral',
+  stopped: 'warning',
+  error: 'danger',
 };
 
 export function StreamingResponseViewer(props: StreamingResponseViewerProps) {
@@ -249,29 +258,8 @@ export function StreamingResponseViewer(props: StreamingResponseViewerProps) {
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center gap-3 border-b border-sp-line px-3 py-2 text-sm">
-        <span
-          role="status"
-          className={cn(
-            'flex items-center gap-1.5',
-            shown === 'streaming' && 'text-success',
-            shown === 'error' && 'text-danger',
-            shown === 'stopped' && 'text-warning',
-            shown === 'closed' && 'text-sp-muted'
-          )}
-        >
-          <span
-            aria-hidden="true"
-            className={cn(
-              'inline-block size-2 rounded-full',
-              shown === 'streaming' && 'bg-success animate-pulse',
-              shown === 'error' && 'bg-danger',
-              shown === 'stopped' && 'bg-warning',
-              shown === 'closed' && 'bg-sp-muted'
-            )}
-          />
-          {STATUS_LABEL[shown]}
-        </span>
+      <div className="flex min-h-10 items-center gap-3 border-b border-sp-line px-3 text-sp-12">
+        <ConnectionBadge role="status" tone={STATUS_TONE[shown]} label={STATUS_LABEL[shown]} />
         <span className="text-sp-muted tabular-nums">
           {totalCount.toLocaleString()} {totalCount === 1 ? 'event' : 'events'}
         </span>
@@ -302,9 +290,7 @@ export function StreamingResponseViewer(props: StreamingResponseViewerProps) {
         aria-label="Stream events"
       >
         {rendered.length > 0 && visible.length === 0 ? (
-          <p className="px-3 py-2 text-sp-12 italic text-sp-muted">
-            {filteredEmptyText('event', bufferedCount)}
-          </p>
+          <LogEmpty>{filteredEmptyText('event', bufferedCount)}</LogEmpty>
         ) : (
           <WindowedList<StreamRow>
             ref={listRef}
@@ -329,7 +315,7 @@ export function StreamingResponseViewer(props: StreamingResponseViewerProps) {
       {errorMessage && (
         <div
           role="alert"
-          className="border-t border-sp-line px-3 py-2 text-sm text-danger"
+          className="border-t border-sp-line px-3 py-2 text-sp-12 text-danger"
           style={{ background: 'color-mix(in oklch, var(--color-danger) 10%, transparent)' }}
         >
           {errorMessage}
@@ -350,8 +336,8 @@ function HttpStreamEventRow({
 }) {
   if (row.event.type === 'end') {
     return (
-      <div className="flex h-full items-center gap-2 border-b border-sp-line px-3 text-xs italic text-sp-muted">
-        <span className="font-mono tabular-nums not-italic text-sp-dim">
+      <div className="flex h-full items-center gap-2 px-3 text-sp-12 text-sp-muted">
+        <span className="font-mono text-sp-11 tabular-nums text-sp-dim">
           {formatClockTime(row.timestamp)}
         </span>
         <span className="truncate">▾ {row.body}</span>
@@ -366,8 +352,8 @@ function HttpStreamEventRow({
       aria-pressed={selected}
       title="Show the full event"
       className={cn(
-        'flex h-full w-full items-center gap-2 border-b border-sp-line px-3 text-left font-mono text-xs hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent',
-        selected && 'bg-sp-hover'
+        'flex h-full w-full items-center gap-2 rounded-sp-btn px-3 text-left font-mono text-sp-12 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent',
+        selected ? 'bg-sp-active' : 'hover:bg-sp-hover'
       )}
     >
       <span className="shrink-0 tabular-nums text-sp-dim">{formatClockTime(row.timestamp)}</span>
@@ -407,7 +393,7 @@ function StreamEventDetail({ row, onClose }: { row: StreamRow; onClose: () => vo
           <X className="h-3.5 w-3.5" />
         </button>
       </div>
-      <pre className="flex-1 overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-xs text-sp-text">
+      <pre className="flex-1 overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-sp-12 text-sp-text">
         {pretty}
       </pre>
     </section>

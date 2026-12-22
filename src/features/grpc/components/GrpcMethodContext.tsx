@@ -41,17 +41,17 @@ export function GrpcMethodContext({
   const description = METHOD_TYPE_DESC[methodType];
 
   return (
-    <Floater radius="btn" className="px-3.5 py-2.5" style={{ background: 'var(--sp-surface)' }}>
-      <div className="flex items-baseline gap-2 mb-1.5">
+    <Floater className="shrink-0 px-3 py-2.5">
+      <div className="flex flex-wrap items-baseline gap-x-2 mb-1.5">
         {displayName ? (
-          <span className="font-mono font-bold text-sp-13 text-sp-accent-ink">{displayName}</span>
+          <span className="font-mono font-semibold text-sp-13 text-sp-text">{displayName}</span>
         ) : (
           <span className="text-sp-13 text-sp-muted">No method selected</span>
         )}
         <span className="text-sp-11 text-sp-muted">· {description}</span>
       </div>
 
-      <div className="flex items-center gap-4 font-mono text-sp-11-5">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-sp-11-5">
         <span>
           <span className="text-sp-dim">in </span>
           <span style={{ color: 'var(--color-proto-ws)' }}>{inputType}</span>
@@ -66,13 +66,7 @@ export function GrpcMethodContext({
           <button
             type="button"
             onClick={onToggleSchema}
-            className="text-sp-11-5 font-mono cursor-pointer transition-colors"
-            style={{
-              color: 'var(--sp-accent)',
-              textDecoration: 'underline',
-              textDecorationStyle: 'dotted',
-              textUnderlineOffset: 3,
-            }}
+            className="rounded-sp-chip px-1 font-sans text-sp-12 text-sp-accent hover:underline"
             aria-expanded={showSchema}
           >
             {showSchema ? 'Hide schema' : 'Show schema'}
@@ -81,14 +75,7 @@ export function GrpcMethodContext({
       </div>
 
       {showSchema && selectedMethod?.inputMessageSchema && (
-        <pre
-          className="mt-2.5 p-2.5 rounded-md font-mono text-sp-11 overflow-x-auto"
-          style={{
-            background: 'var(--sp-code)',
-            border: '1px solid var(--sp-line)',
-            color: 'var(--sp-text)',
-          }}
-        >
+        <pre className="mt-2.5 max-h-60 overflow-auto rounded-sp-card border border-sp-line bg-sp-code p-2.5 font-mono text-sp-11 text-sp-text">
           {formatMessageSchemaForDisplay(selectedMethod.inputMessageSchema)}
         </pre>
       )}

@@ -80,7 +80,7 @@ export function McpApprovalDialog() {
         </DialogHeader>
 
         {current.details.length > 0 && (
-          <ul className="mt-2 max-h-80 space-y-1 overflow-y-auto whitespace-pre-wrap rounded-md border border-sp-line bg-sp-surface-lo p-3 text-sp-12 font-mono text-sp-text break-all">
+          <ul className="mt-2 max-h-80 space-y-1 overflow-y-auto whitespace-pre-wrap rounded-sp-btn border border-sp-line bg-sp-surface-lo p-3 text-sp-12 font-mono text-sp-text break-all">
             {current.details.map((line) => (
               <li key={line}>{line}</li>
             ))}
@@ -109,7 +109,7 @@ export function McpApprovalDialog() {
           <div
             role="alert"
             data-testid="mcp-approval-unredacted-warning"
-            className="mt-2 flex items-start gap-1.5 rounded-md border border-warning/40 bg-warning/10 p-2 text-sp-12 font-medium text-warning"
+            className="mt-2 flex items-start gap-1.5 rounded-sp-btn border border-warning/40 bg-warning/10 p-2 text-sp-12 font-medium text-warning"
           >
             <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span>

@@ -166,12 +166,11 @@ export function EnvDetailHeader({
             align="end"
             sideOffset={6}
             className={cn(
-              'z-[60] min-w-[180px] rounded-sp-panel border border-sp-line-strong p-1',
-              'sp-floater-lg outline-none',
+              'z-[60] min-w-[180px] rounded-sp-card border border-sp-line-strong p-1 shadow-elevation-3',
+              'sp-menu outline-none',
               'data-[state=open]:animate-in data-[state=closed]:animate-out',
               'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
             )}
-            style={{ background: 'var(--sp-surface-hi)' }}
           >
             <DropdownItem onSelect={() => setEditing(true)} icon={PencilLine}>
               Rename

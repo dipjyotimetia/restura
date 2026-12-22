@@ -49,7 +49,7 @@ export function GraphQLErrorsPanel({
   if (items.length === 0) {
     return (
       <div className="flex h-full items-center justify-center">
-        <p className="text-sp-12 text-sp-dim font-mono">No GraphQL errors</p>
+        <p className="text-sp-12 text-sp-muted">No GraphQL errors</p>
       </div>
     );
   }

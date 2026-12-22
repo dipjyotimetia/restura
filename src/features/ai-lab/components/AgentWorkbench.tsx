@@ -11,8 +11,11 @@ import { Bot, Download, Play, Plus, Save, Square, Trash2, Upload } from 'lucide-
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { useMcpStore } from '@/features/mcp/store/useMcpStore';
 import { downloadBlob } from '@/lib/shared/file-utils';
+import { cn } from '@/lib/shared/utils';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import {
   cancelAgentRun,
@@ -258,8 +261,8 @@ export function AgentWorkbench() {
   }
 
   return (
-    <div className="grid h-full grid-cols-[220px_minmax(0,1fr)] bg-sp-bg">
-      <aside className="border-r border-sp-line bg-sp-surface-lo p-3">
+    <div className="grid h-full min-h-0 grid-cols-[220px_minmax(0,1fr)] gap-3">
+      <aside className="sp-floater relative min-h-0 overflow-auto rounded-sp-panel p-3">
         <div className="mb-3 flex items-center justify-between">
           <div>
             <h2 className="text-sp-12 font-semibold">Agent suites</h2>
@@ -284,7 +287,10 @@ export function AgentWorkbench() {
               key={suite.id}
               type="button"
               onClick={() => select(suite.id)}
-              className="w-full rounded-sp-btn px-2 py-2 text-left text-sp-11 hover:bg-sp-hover"
+              className={cn(
+                'w-full rounded-sp-btn px-2 py-2 text-left text-sp-11 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent',
+                suite.id === activeId ? 'bg-sp-active' : 'hover:bg-sp-hover'
+              )}
             >
               <span className="block truncate font-medium">{suite.name}</span>
               <span className="text-sp-11 text-sp-muted">
@@ -294,10 +300,10 @@ export function AgentWorkbench() {
           ))}
         </div>
       </aside>
-      <section className="flex min-w-0 flex-col p-4">
-        <div className="mb-3 flex items-center gap-2">
+      <section className="sp-floater relative flex min-h-0 min-w-0 flex-col gap-3 overflow-auto rounded-sp-panel p-4">
+        <div className="flex flex-wrap items-center gap-2">
           <Bot className="h-4 w-4 text-sp-accent" />
-          <div className="mr-auto">
+          <div className="mr-auto min-w-0">
             <h2 className="text-sp-14 font-semibold">Agent Workbench</h2>
             <p className="text-sp-11 text-sp-muted">
               Models, MCP/tools, budgets, trials, graders and approvals in one versioned suite.
@@ -316,11 +322,11 @@ export function AgentWorkbench() {
             }}
           />
           <Button size="sm" variant="outline" onClick={() => fileRef.current?.click()}>
-            <Upload className="mr-1.5 h-3.5 w-3.5" />
+            <Upload className="h-3.5 w-3.5" />
             Import
           </Button>
           <Button size="sm" variant="outline" onClick={exportSuite}>
-            <Download className="mr-1.5 h-3.5 w-3.5" />
+            <Download className="h-3.5 w-3.5" />
             Export
           </Button>
           {activeId && (
@@ -345,7 +351,7 @@ export function AgentWorkbench() {
                 cancelAgentRun();
               }}
             >
-              <Square className="mr-1.5 h-3.5 w-3.5" />
+              <Square className="h-3.5 w-3.5" />
               Cancel
             </Button>
           ) : (
@@ -360,29 +366,29 @@ export function AgentWorkbench() {
                 </span>
               )}
               <Button size="sm" variant="outline" onClick={run}>
-                <Play className="mr-1.5 h-3.5 w-3.5" />
+                <Play className="h-3.5 w-3.5" />
                 Run
               </Button>
             </>
           )}
           <Button size="sm" onClick={save}>
-            <Save className="mr-1.5 h-3.5 w-3.5" />
+            <Save className="h-3.5 w-3.5" />
             Save suite
           </Button>
         </div>
-        <div className="mb-3 rounded-sp-card border border-sp-line bg-sp-surface-lo p-3">
+        <div className="rounded-sp-card border border-sp-line bg-sp-surface p-3">
           <div className="flex flex-wrap gap-1" role="tablist" aria-label="Guided suite builder">
             {BUILDER_STEPS.map((step) => (
-              <Button
+              <button
                 key={step.id}
-                size="sm"
-                variant={builderStep === step.id ? 'default' : 'ghost'}
+                type="button"
+                className="sp-tab h-7 rounded-sp-btn px-2.5 text-sp-12 font-medium text-sp-muted transition-colors hover:text-sp-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent aria-selected:text-sp-text"
                 role="tab"
                 aria-selected={builderStep === step.id}
                 onClick={() => setBuilderStep(step.id)}
               >
                 {step.label}
-              </Button>
+              </button>
             ))}
           </div>
           {guidedSuite && guidedPayload ? (
@@ -403,7 +409,7 @@ export function AgentWorkbench() {
             </p>
           )}
         </div>
-        <details className="min-h-0 flex-1 rounded-sp-card border border-sp-line bg-sp-surface-lo">
+        <details className="shrink-0 rounded-sp-card border border-sp-line bg-sp-surface">
           <summary className="cursor-pointer px-3 py-2 text-sp-11 font-medium text-sp-muted">
             Advanced JSON · schema-validated portable suite
           </summary>
@@ -412,10 +418,10 @@ export function AgentWorkbench() {
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             spellCheck={false}
-            className="min-h-[18rem] w-full resize-y border-t border-sp-line bg-sp-surface-lo p-4 font-mono text-sp-11 leading-5 text-sp-text outline-none focus:border-sp-accent"
+            className="min-h-[18rem] w-full resize-y rounded-b-sp-card border-t border-sp-line bg-sp-field p-4 font-mono text-sp-11 leading-5 text-sp-text outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent"
           />
         </details>
-        <div className="mt-3 rounded-sp-card border border-sp-line bg-sp-surface-lo p-3">
+        <div className="rounded-sp-card border border-sp-line bg-sp-surface p-3">
           <div className="mb-2 flex items-baseline justify-between gap-3">
             <div>
               <h3 className="text-sp-11 font-semibold">Selected grounding</h3>
@@ -431,7 +437,11 @@ export function AgentWorkbench() {
               <Button
                 key={collection.id}
                 size="sm"
-                variant={selectedGrounding.has(collection.id) ? 'default' : 'outline'}
+                variant="outline"
+                className={cn(
+                  selectedGrounding.has(collection.id) && 'border-sp-accent/50 bg-sp-active'
+                )}
+                aria-pressed={selectedGrounding.has(collection.id)}
                 onClick={() => toggleGrounding(collection.id)}
               >
                 Collection · {collection.name}
@@ -441,7 +451,11 @@ export function AgentWorkbench() {
               <Button
                 key={connection.id}
                 size="sm"
-                variant={selectedGrounding.has(connection.id) ? 'default' : 'outline'}
+                variant="outline"
+                className={cn(
+                  selectedGrounding.has(connection.id) && 'border-sp-accent/50 bg-sp-active'
+                )}
+                aria-pressed={selectedGrounding.has(connection.id)}
                 onClick={() => toggleGrounding(connection.id)}
               >
                 MCP · {(connection.capabilities?.serverName ?? connection.url) || connection.id}
@@ -454,7 +468,7 @@ export function AgentWorkbench() {
             )}
           </div>
         </div>
-        <div className="mt-2 truncate text-sp-11 text-sp-muted" role="status">
+        <div className="shrink-0 truncate text-sp-11 text-sp-muted" role="status">
           {running || completedReport || runStatus !== 'Ready' ? runStatus : message}
           {telemetryStatus ? ` · ${telemetryStatus}` : ''}
           {persistenceError ? ` · ${persistenceError}` : ''}
@@ -523,16 +537,16 @@ function GuidedStep({
       <div className="mt-3 grid gap-3 md:grid-cols-2">
         <label className="text-sp-11 text-sp-muted">
           Suite name
-          <input
+          <Input
             aria-label="Suite name"
             value={suite.name}
             onChange={(event) => onChange((current) => ({ ...current, name: event.target.value }))}
-            className="mt-1 w-full rounded-sp-btn border border-sp-line bg-sp-bg px-2 py-1.5 text-sp-11 text-sp-text"
+            className="mt-1 h-8 text-xs text-sp-text"
           />
         </label>
         <label className="text-sp-11 text-sp-muted">
           Agent instructions
-          <textarea
+          <Textarea
             aria-label="Agent instructions"
             value={agent.instructions}
             onChange={(event) =>
@@ -543,7 +557,7 @@ function GuidedStep({
                 ),
               }))
             }
-            className="mt-1 min-h-16 w-full rounded-sp-btn border border-sp-line bg-sp-bg px-2 py-1.5 text-sp-11 text-sp-text"
+            className="mt-1 min-h-16 text-xs text-sp-text md:text-xs"
           />
         </label>
       </div>

@@ -239,7 +239,7 @@ function StructuredConflictEditor({
         onChange={(event) => setContent(event.target.value)}
         aria-label="Resolved file content"
         rows={9}
-        className="w-full resize-y rounded-sp-btn border border-sp-line bg-sp-surface-lo p-2 font-mono text-sp-11-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
+        className="w-full resize-y rounded-sp-btn border border-sp-line bg-sp-field p-2 font-mono text-sp-11-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
       />
       <Button
         variant="outline"
@@ -283,7 +283,7 @@ function TextConflictEditor({
         value={content}
         onChange={(event) => setContent(event.target.value)}
         rows={10}
-        className="w-full resize-y rounded-sp-btn border border-sp-line bg-sp-surface-lo p-2 font-mono text-sp-11-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
+        className="w-full resize-y rounded-sp-btn border border-sp-line bg-sp-field p-2 font-mono text-sp-11-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
       />
       <Button
         variant="outline"

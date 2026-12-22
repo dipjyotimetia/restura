@@ -220,8 +220,8 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
       <div className="shrink-0 flex items-center gap-1">
         <Floater
           radius="panel"
-          elevation="float"
-          className="sp-chrome flex min-w-0 flex-1 items-center gap-0.5 p-1"
+          elevation="none"
+          className="flex min-w-0 flex-1 items-center gap-1 pl-3 pr-2 py-1"
         >
           {/*
             tablist wraps the request tabs. New-request stays a sibling (not a
@@ -233,7 +233,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
             role="tablist"
             aria-label="Request tabs"
             className={cn(
-              'flex min-w-0 flex-1 items-center gap-0.5',
+              'flex min-w-0 flex-1 items-center gap-1 p-px',
               // Horizontal scroll fallback when many tabs are open. We
               // intentionally hide the scrollbar — overflow is signalled by
               // the sp-scroll-fade edge masks on the cropped side.
@@ -304,9 +304,8 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                         'group relative inline-flex items-center gap-1.5 shrink-0',
                         'rounded-sp-btn px-2.5 py-1.5 transition-colors border border-transparent',
                         isActive
-                          ? // Active: surface + inset 2px accent bar, as in the sub-tab bars.
-                            "text-sp-text bg-sp-surface after:absolute after:bottom-0 after:left-2 after:right-2 after:h-0.5 after:rounded-full after:bg-sp-accent after:content-['']"
-                          : 'text-sp-muted hover:text-sp-text hover:bg-sp-hover'
+                          ? 'sp-lozenge text-sp-text'
+                          : 'bg-sp-pane text-sp-muted hover:text-sp-text hover:bg-sp-solid'
                       )}
                     >
                       {isRenaming ? (
@@ -321,7 +320,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                             if (isKeyPress(e, 'Escape')) cancelRename();
                           }}
                           className={cn(
-                            'bg-transparent outline-none border-b border-sp-accent',
+                            'h-5 rounded-sp-chip bg-sp-field px-1 outline-none! ring-1 ring-sp-accent',
                             'text-sp-text text-sp-12 font-sans',
                             'min-w-[8ch] max-w-[130px]'
                           )}
@@ -457,8 +456,8 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                             isActive
                               ? '-mr-1 opacity-70 hover:opacity-100 hover:bg-sp-hover'
                               : // Inactive: overlaid (width never changes on hover); opaque
-                                // chrome + hover tint as inset shadow hides the title beneath.
-                                'absolute right-1 top-1/2 -translate-y-1/2 bg-[var(--sp-chrome)] shadow-[inset_0_0_0_1rem_var(--sp-hover-bg)] hover:shadow-[inset_0_0_0_1rem_var(--sp-hover-bg),inset_0_0_0_1rem_var(--sp-hover-bg)] opacity-0 pointer-coarse:hidden pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto'
+                                // fill hides the title beneath.
+                                'absolute right-1 top-1/2 -translate-y-1/2 bg-sp-solid hover:shadow-[inset_0_0_0_1rem_var(--sp-hover-bg)] opacity-0 pointer-coarse:hidden pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto'
                           )}
                         >
                           <X className="size-3" aria-hidden="true" />
@@ -686,7 +685,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
               )}
             <AlertDialogAction
               onClick={() => pendingTab && closeTab(pendingTab.id)}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              variant="destructive"
             >
               {pendingTab?.isDirty ? 'Discard' : 'Disconnect & close'}
             </AlertDialogAction>
@@ -732,7 +731,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
             <AlertDialogCancel>Keep open</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => pendingBulkClose && runBulkClose(pendingBulkClose)}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              variant="destructive"
             >
               {bulkDirtyTabs.length > 0 ? 'Discard & close' : 'Disconnect & close'}
             </AlertDialogAction>

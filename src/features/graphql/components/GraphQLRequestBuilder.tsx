@@ -597,7 +597,7 @@ function GraphQLRequestBuilder() {
       </TargetBarPortal>
 
       {/* Body: schema (toggleable) + editor */}
-      <div className="flex-1 flex gap-2.5 p-3 min-h-0 overflow-hidden">
+      <div className="flex-1 flex max-sm:flex-col gap-2.5 p-3 min-h-0 overflow-hidden max-sm:overflow-y-auto">
         {showSchema && (
           <SchemaExplorer
             schema={schemaResult?.schema ?? null}
@@ -616,8 +616,7 @@ function GraphQLRequestBuilder() {
         <Floater
           radius="panel"
           elevation="float"
-          className="flex-1 flex flex-col min-w-0 overflow-hidden"
-          style={{ background: 'var(--sp-code)' }}
+          className="flex-1 flex flex-col min-w-0 min-h-0 max-sm:min-h-100 overflow-hidden"
         >
           <SubTabBar<TabValue>
             tabs={tabs}
@@ -643,7 +642,7 @@ function GraphQLRequestBuilder() {
           />
 
           {/* Tab content */}
-          <SubTabPanel tabKey={activeTab} className="flex-1 min-h-0 overflow-hidden">
+          <SubTabPanel tabKey={activeTab} className="flex flex-1 min-h-0 flex-col overflow-hidden">
             {activeTab === 'query' && !executableSchema && !schemaLoading && (
               <GraphQLSchemaHint
                 failed={Boolean(schemaResult && !schemaResult.success)}
@@ -670,7 +669,7 @@ function GraphQLRequestBuilder() {
             {activeTab === 'variables' && (
               <div className="p-3 h-full">
                 <div
-                  className="rounded-sp-panel border border-sp-line overflow-hidden h-full"
+                  className="rounded-sp-card border border-sp-line overflow-hidden h-full"
                   style={{ background: 'var(--sp-code)' }}
                 >
                   <CodeEditor
@@ -692,7 +691,7 @@ function GraphQLRequestBuilder() {
 
             {activeTab === 'headers' && (
               <div className="p-3 overflow-auto h-full">
-                <p className="text-sp-11 text-sp-muted font-mono mb-3">
+                <p className="text-sp-12 text-sp-muted mb-3">
                   Content-Type: application/json (POST) and a GraphQL-over-HTTP Accept header are
                   set automatically unless you add your own. Auth header is injected from the Auth
                   tab.

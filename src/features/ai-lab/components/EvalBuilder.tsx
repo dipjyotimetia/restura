@@ -19,6 +19,7 @@ import { useAiLabStore } from '../store/useAiLabStore';
 import { useAiLabUiStore } from '../store/useAiLabUiStore';
 import type { EvalCellResult, EvalConfig, ModelRef, ScorerConfig } from '../types';
 import { BatchModeToggle } from './BatchModeToggle';
+import { EmptyState } from './EmptyState';
 import { EvalDraftEditor } from './EvalDraftEditor';
 import { EvalRunControls } from './EvalRunControls';
 import { EvalToolsEditor } from './EvalToolsEditor';
@@ -273,8 +274,8 @@ export function EvalBuilder() {
 
   return (
     <>
-      <ResizableLayout defaultSplit={34} minSplit={24} maxSplit={55}>
-        <div className="flex-1 overflow-auto p-4">
+      <ResizableLayout defaultSplit={34} minSplit={24} maxSplit={55} gutter>
+        <Floater className="relative mr-3 min-h-0 flex-1 overflow-auto p-4">
           <EvalDraftEditor
             draft={draft}
             savedConfig={savedConfig}
@@ -308,8 +309,8 @@ export function EvalBuilder() {
             onRetrySave={() => void retrySave()}
             onOpenReport={openReport}
           />
-        </div>
-        <div className="flex flex-1 flex-col overflow-auto p-4">
+        </Floater>
+        <Floater className="relative flex min-h-0 flex-1 flex-col overflow-auto p-4 [&>*]:shrink-0">
           <ScorerEditor
             scorers={scorers}
             modelOptions={modelOptions}
@@ -356,15 +357,9 @@ export function EvalBuilder() {
             </div>
           )}
           {!progress && (
-            <Floater
-              radius="panel"
-              elevation="inset"
-              className="mt-4 px-3 py-6 text-center text-sp-12 text-sp-muted"
-            >
-              Configure the eval on the left and run it to watch results stream in here.
-            </Floater>
+            <EmptyState message="Configure the eval on the left and run it to watch results stream in here." />
           )}
-        </div>
+        </Floater>
       </ResizableLayout>
       <DeleteConfigDialog />
     </>
@@ -385,13 +380,13 @@ const LiveCellCard = memo(function LiveCellCard({
   label: string;
 }) {
   return (
-    <Floater radius="panel" elevation="inset" className="flex flex-col gap-2 p-3">
+    <Floater className="flex flex-col gap-2 p-3">
       <div className="flex items-center justify-between gap-2">
         <span className="truncate text-sp-12 font-medium text-sp-text">{label}</span>
         <VerdictChip passed={cell.passed} notEvaluated={cell.notEvaluated} />
       </div>
       <div className="text-sp-11 text-sp-muted tabular-nums">{Math.round(cell.latencyMs)}ms</div>
-      <div className="max-h-28 overflow-auto whitespace-pre-wrap rounded bg-sp-bg p-2 text-sp-11 text-sp-text">
+      <div className="max-h-28 overflow-auto whitespace-pre-wrap rounded-sp-btn bg-sp-surface-lo p-2 text-sp-11 text-sp-text">
         {cell.error ? (
           <span className="text-destructive">{cell.error}</span>
         ) : (

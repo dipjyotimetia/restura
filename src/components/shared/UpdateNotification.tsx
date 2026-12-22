@@ -9,13 +9,17 @@ import {
 } from 'lucide-react';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { buttonVariants } from '@/components/ui/button';
 import { getElectronAPI, getPlatform, isElectron } from '@/lib/shared/platform';
+import { cn } from '@/lib/shared/utils';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { DEFAULT_AUTO_UPDATE_SETTINGS } from '@/types';
 import type { UpdaterStatus } from '../../../electron/types/electron-api';
 import { updateDismissKey } from './lib/updateDismissal';
 
 const MANUAL_DOWNLOAD_URL = 'https://github.com/dipjyotimetia/restura/releases/latest';
+const OUTLINE_BUTTON = buttonVariants({ variant: 'outline', size: 'sm' });
+const GHOST_BUTTON = buttonVariants({ variant: 'ghost', size: 'sm' });
 
 function updaterErrorTitle(status: UpdaterStatus): string {
   switch (status.phase) {
@@ -118,7 +122,6 @@ export function UpdateNotification(): ReactElement | null {
 
   const visibleError = status.state === 'error' && status.phase && status.phase !== 'check';
   const isMacDesktop = getPlatform() === 'darwin';
-  const isDownloaded = status.state === 'downloaded';
 
   // Background checks remain transient and silent. Download, validation, and
   // installation failures stay visible because the user must be able to
@@ -141,15 +144,11 @@ export function UpdateNotification(): ReactElement | null {
     <div
       role={visibleError ? 'alert' : 'status'}
       aria-live="polite"
-      className={`border-b py-2 text-sm ${isMacDesktop ? 'pl-20 pr-4' : 'px-4'} ${
-        visibleError
-          ? 'border-danger/40 bg-danger/10 text-sp-text'
-          : isDownloaded
-            ? 'border-success/40 bg-success/10 text-sp-text'
-            : 'border-info/40 bg-info/10 text-sp-text'
-      }`}
+      // A pane like the others; the icon carries the state. On macOS it starts
+      // right of the traffic lights.
+      className={`pr-2 pt-2 text-sp-13 text-sp-text ${isMacDesktop ? 'pl-20' : 'pl-2'}`}
     >
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
+      <div className="sp-floater flex min-h-11 flex-wrap items-center gap-3 rounded-sp-panel py-2 pl-3.5 pr-2">
         {status.state === 'available' && (
           <>
             <Download className="h-4 w-4 shrink-0 text-info" aria-hidden />
@@ -157,7 +156,7 @@ export function UpdateNotification(): ReactElement | null {
               <span className="font-medium">Update available</span>
               {status.version && <span className="ml-1 text-sp-muted">v{status.version}</span>}
               {autoUpdate.autoDownload && (
-                <span className="ml-2 text-xs text-sp-muted">Preparing download…</span>
+                <span className="ml-2 text-sp-12 text-sp-muted">Preparing download…</span>
               )}
             </div>
             <div className="ml-auto flex shrink-0 items-center gap-1">
@@ -165,7 +164,7 @@ export function UpdateNotification(): ReactElement | null {
                 <button
                   type="button"
                   onClick={() => void api.updater.download()}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-info/40 px-2.5 py-1 text-xs font-medium text-sp-muted transition hover:bg-info/10"
+                  className={OUTLINE_BUTTON}
                 >
                   <Download className="h-3 w-3" aria-hidden />
                   Download
@@ -174,15 +173,11 @@ export function UpdateNotification(): ReactElement | null {
               <button
                 type="button"
                 onClick={() => window.dispatchEvent(new Event('restura:open-release-notes'))}
-                className="rounded-md px-2.5 py-1 text-xs font-medium text-sp-muted transition hover:bg-info/10"
+                className={GHOST_BUTTON}
               >
                 What's new
               </button>
-              <button
-                type="button"
-                onClick={dismiss}
-                className="rounded-md px-2.5 py-1 text-xs font-medium text-sp-muted transition hover:bg-info/10"
-              >
+              <button type="button" onClick={dismiss} className={GHOST_BUTTON}>
                 Later
               </button>
             </div>
@@ -197,7 +192,7 @@ export function UpdateNotification(): ReactElement | null {
                 <span className="font-medium">
                   Downloading update{status.version ? ` v${status.version}` : ''}
                 </span>
-                <span className="text-xs tabular-nums text-sp-muted">
+                <span className="text-sp-12 tabular-nums text-sp-muted">
                   {Math.round(status.percent ?? 0)}%
                 </span>
               </div>
@@ -212,7 +207,7 @@ export function UpdateNotification(): ReactElement | null {
               <button
                 type="button"
                 onClick={() => void api.updater.cancel()}
-                className="inline-flex items-center gap-1.5 rounded-md border border-info/40 px-2.5 py-1 text-xs font-medium text-sp-muted transition hover:bg-info/10"
+                className={OUTLINE_BUTTON}
               >
                 Cancel
               </button>
@@ -225,7 +220,7 @@ export function UpdateNotification(): ReactElement | null {
             <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-info" aria-hidden />
             <div className="min-w-56 flex-1">
               <span className="font-medium">Verifying update…</span>
-              <span className="ml-2 text-xs text-sp-muted">
+              <span className="ml-2 text-sp-12 text-sp-muted">
                 Checking the downloaded app before restart.
               </span>
             </div>
@@ -239,7 +234,7 @@ export function UpdateNotification(): ReactElement | null {
               <span className="font-medium">
                 Version{status.version ? ` v${status.version}` : ''} is ready to install.
               </span>
-              <span className="ml-2 text-xs text-sp-muted">
+              <span className="ml-2 text-sp-12 text-sp-muted">
                 Your open tabs reopen after restart.
               </span>
             </div>
@@ -247,21 +242,17 @@ export function UpdateNotification(): ReactElement | null {
               <button
                 type="button"
                 onClick={() => window.dispatchEvent(new Event('restura:open-release-notes'))}
-                className="rounded-md px-2.5 py-1 text-xs font-medium text-sp-muted transition hover:bg-success/10"
+                className={GHOST_BUTTON}
               >
                 What's new
               </button>
-              <button
-                type="button"
-                onClick={dismiss}
-                className="rounded-md px-2.5 py-1 text-xs font-medium text-sp-muted transition hover:bg-success/10"
-              >
+              <button type="button" onClick={dismiss} className={GHOST_BUTTON}>
                 Not now
               </button>
               <button
                 type="button"
                 onClick={() => void api.updater.restart()}
-                className="inline-flex items-center gap-1.5 rounded-md border border-success/50 bg-success/15 px-2.5 py-1 text-xs font-semibold text-sp-text transition hover:bg-success/25"
+                className={OUTLINE_BUTTON}
               >
                 <RotateCw className="h-3 w-3" aria-hidden />
                 Restart to update
@@ -275,7 +266,7 @@ export function UpdateNotification(): ReactElement | null {
             <RotateCw className="h-4 w-4 shrink-0 animate-spin text-success" aria-hidden />
             <div className="min-w-56 flex-1">
               <span className="font-medium">Restarting to install…</span>
-              <span className="ml-2 text-xs text-sp-muted">Restura will reopen shortly.</span>
+              <span className="ml-2 text-sp-12 text-sp-muted">Restura will reopen shortly.</span>
             </div>
           </>
         )}
@@ -285,13 +276,13 @@ export function UpdateNotification(): ReactElement | null {
             <AlertTriangle className="h-4 w-4 shrink-0 text-danger" aria-hidden />
             <div className="min-w-56 flex-1">
               <div className="font-medium">{updaterErrorTitle(status)}</div>
-              <div className="text-xs text-sp-muted">{status.message}</div>
+              <div className="text-sp-12 text-sp-muted">{status.message}</div>
             </div>
             <div className="ml-auto flex shrink-0 items-center gap-1">
               <button
                 type="button"
                 onClick={() => void api.updater.check()}
-                className="inline-flex items-center gap-1.5 rounded-md border border-danger/40 px-2.5 py-1 text-xs font-medium transition hover:bg-danger/10"
+                className={OUTLINE_BUTTON}
               >
                 <RefreshCw className="h-3 w-3" aria-hidden />
                 Retry
@@ -299,7 +290,7 @@ export function UpdateNotification(): ReactElement | null {
               <button
                 type="button"
                 onClick={() => void api.shell.openExternal(MANUAL_DOWNLOAD_URL)}
-                className="inline-flex items-center gap-1.5 rounded-md border border-danger/40 px-2.5 py-1 text-xs font-medium transition hover:bg-danger/10"
+                className={OUTLINE_BUTTON}
               >
                 <ExternalLink className="h-3 w-3" aria-hidden />
                 Manual download
@@ -308,7 +299,10 @@ export function UpdateNotification(): ReactElement | null {
                 type="button"
                 onClick={dismiss}
                 aria-label="Dismiss update error"
-                className="rounded-md p-1 text-sp-muted transition hover:bg-danger/10"
+                className={cn(
+                  buttonVariants({ variant: 'ghost', size: 'icon-sm' }),
+                  'text-sp-muted'
+                )}
               >
                 <X className="h-3.5 w-3.5" aria-hidden />
               </button>

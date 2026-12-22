@@ -41,10 +41,11 @@ function MessageImpl({ message, onRetry }: Props) {
     <div className={cn('flex flex-col gap-1 px-3 py-2', isUser ? 'items-end' : 'items-start')}>
       <div
         className={cn(
-          'max-w-[85%] rounded-lg border px-3 py-2 text-sm break-words',
+          'text-sp-13 break-words',
           !asMarkdown && 'whitespace-pre-wrap',
-          isUser ? 'bg-accent/10 border-accent/20' : 'bg-sp-surface border-sp-line',
-          message.status === 'error' && 'border-destructive/40'
+          isUser ? 'max-w-[85%] rounded-sp-card bg-sp-active px-3 py-2' : 'w-full',
+          message.status === 'error' &&
+            'rounded-sp-card border border-destructive/40 bg-destructive/10 px-3 py-2'
         )}
       >
         {asMarkdown ? (
@@ -59,7 +60,9 @@ function MessageImpl({ message, onRetry }: Props) {
           ) : null)
         )}
         {message.status === 'error' && message.errorMessage && (
-          <div className="mt-2 text-xs text-destructive">{message.errorMessage}</div>
+          <div className="text-xs text-destructive [&:not(:first-child)]:mt-2">
+            {message.errorMessage}
+          </div>
         )}
         {message.status === 'done' && incomplete && (
           <div role="note" className="mt-2 text-xs text-warning">
@@ -78,7 +81,7 @@ function MessageImpl({ message, onRetry }: Props) {
               onClick={copy}
               aria-label="Copy reply"
               title="Copy reply"
-              className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-sp-11 text-sp-muted hover:bg-sp-hover hover:text-sp-text"
+              className="inline-flex items-center gap-1 rounded-sp-chip px-1 py-0.5 text-sp-11 text-sp-muted hover:bg-sp-hover hover:text-sp-text"
             >
               {copied ? (
                 <Check className="h-3 w-3" aria-hidden="true" />
@@ -94,7 +97,7 @@ function MessageImpl({ message, onRetry }: Props) {
               onClick={onRetry}
               aria-label="Retry"
               title="Regenerate this reply"
-              className="inline-flex items-center gap-1 rounded px-1 py-0.5 text-sp-11 text-sp-muted hover:bg-sp-hover hover:text-sp-text"
+              className="inline-flex items-center gap-1 rounded-sp-chip px-1 py-0.5 text-sp-11 text-sp-muted hover:bg-sp-hover hover:text-sp-text"
             >
               <RotateCcw className="h-3 w-3" aria-hidden="true" /> Retry
             </button>

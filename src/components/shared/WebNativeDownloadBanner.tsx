@@ -50,7 +50,7 @@ export function WebNativeDownloadBanner(): ReactElement | null {
     <aside
       aria-label="Native app download"
       // Chrome, not a callout: one quiet 28px line in the chrome material, no tint.
-      className="max-sm:hidden short:hidden sp-chrome shrink-0 border-b border-sp-line px-4 py-1 text-sp-11-5 text-sp-muted"
+      className="max-sm:hidden short:hidden shrink-0 px-4 py-1 text-sp-11-5 text-sp-muted"
     >
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
         <Download className="size-3.5 shrink-0 text-sp-muted" aria-hidden="true" />
@@ -71,7 +71,7 @@ export function WebNativeDownloadBanner(): ReactElement | null {
               aria-hidden="true"
             />
           </summary>
-          <div className="sp-floater-lg absolute right-0 z-50 mt-1.5 grid min-w-45 gap-0.5 rounded-sp-card p-1">
+          <div className="sp-menu absolute right-0 z-50 mt-1.5 grid min-w-45 whitespace-nowrap border border-sp-line shadow-elevation-3 gap-0.5 rounded-sp-card p-1">
             {platforms.map(({ label, icon: Icon }) => (
               <a
                 key={label}

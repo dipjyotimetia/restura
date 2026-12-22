@@ -91,7 +91,7 @@ export function ReportMatrix({
                 key={caseId}
                 className={cn(
                   'cursor-pointer border-t border-sp-line transition-colors hover:bg-sp-hover',
-                  drillCaseId === caseId && 'bg-[var(--sp-accent-glow-15)]'
+                  drillCaseId === caseId && 'bg-sp-active'
                 )}
                 onClick={() => onDrillCaseChange(drillCaseId === caseId ? null : caseId)}
               >
@@ -104,7 +104,7 @@ export function ReportMatrix({
                       event.stopPropagation();
                       onDrillCaseChange(drillCaseId === caseId ? null : caseId);
                     }}
-                    className="max-w-full truncate text-left"
+                    className="max-w-full truncate rounded-sp-chip text-left"
                   >
                     {caseLabel(caseId, index)}
                   </button>
@@ -149,12 +149,7 @@ export function ReportMatrix({
           {drillCells.map((cell) => {
             const key = modelKey(cell.modelRef);
             return (
-              <Floater
-                key={`${cell.caseId}:${key}`}
-                radius="panel"
-                elevation="inset"
-                className="flex flex-col gap-2 p-3"
-              >
+              <Floater key={`${cell.caseId}:${key}`} className="flex flex-col gap-2 p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="truncate text-sp-12 font-medium text-sp-text">
                     {labelForModel(run, key)}
@@ -170,7 +165,7 @@ export function ReportMatrix({
                     HTTP {cell.executed.status} · {Math.round(cell.executed.latencyMs)}ms
                   </div>
                 )}
-                <div className="max-h-40 overflow-auto whitespace-pre-wrap rounded bg-sp-bg p-2 text-sp-11 text-sp-text">
+                <div className="max-h-40 overflow-auto whitespace-pre-wrap rounded-sp-btn bg-sp-surface-lo p-2 text-sp-11 text-sp-text">
                   {cell.error ? (
                     <>
                       <span className="text-destructive">{cell.error}</span>

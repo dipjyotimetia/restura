@@ -120,7 +120,7 @@ export function OpenApiGenDialog({ onCreated }: { onCreated?: (datasetId: string
     >
       <DialogTrigger asChild>
         <Button size="sm" variant="outline" className="w-full">
-          <Sparkles className="mr-2 h-3.5 w-3.5" /> From OpenAPI
+          <Sparkles className="h-3.5 w-3.5" /> From OpenAPI
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-2xl">

@@ -26,7 +26,7 @@ export function SidebarWorkflowsPanel({
   onToggleGroup,
 }: SidebarWorkflowsPanelProps) {
   return (
-    <TabsContent value="workflows" className="flex-1 overflow-auto p-3 mt-0">
+    <TabsContent value="workflows" className="flex-1 overflow-auto px-1 pt-2 pb-1 mt-0">
       {collections.length === 0 ? (
         <SidebarEmptyState
           icon={GitBranch}
@@ -47,7 +47,7 @@ export function SidebarWorkflowsPanel({
                   aria-expanded={!isGroupCollapsed}
                   aria-label={`${isGroupCollapsed ? 'Expand' : 'Collapse'} workflows for ${collection.name}`}
                   onClick={() => onToggleGroup(collection.id)}
-                  className="flex w-full items-center gap-1.5 mb-2 px-1 rounded text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  className="flex w-full items-center gap-1.5 mb-2 px-1 rounded-sp-btn text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                 >
                   {isGroupCollapsed ? (
                     <ChevronRight className="h-3 w-3 shrink-0 text-sp-muted" aria-hidden="true" />

@@ -83,7 +83,7 @@ export function AuthTab({
         className
       )}
     >
-      <div className="border-r border-sp-line p-2 bg-sp-surface-lo/40 overflow-y-auto max-sm:max-h-44 max-sm:border-r-0 max-sm:border-b">
+      <div className="border-r border-sp-line p-2 overflow-y-auto max-sm:max-h-44 max-sm:border-r-0 max-sm:border-b">
         <AuthTypePicker
           request={request}
           groups={groups}
@@ -91,7 +91,7 @@ export function AuthTab({
           ariaLabel={ariaLabel}
         />
       </div>
-      <div className="p-5 max-sm:p-3 space-y-3 min-w-0 overflow-auto">
+      <div className="p-4 max-sm:p-3 space-y-3 min-w-0 overflow-auto">
         {notices}
         {protocol !== 'http' && <UnsupportedAuthNotice protocol={protocol} request={request} />}
         {showInheritedHint && <InheritedAuthHint request={request} />}

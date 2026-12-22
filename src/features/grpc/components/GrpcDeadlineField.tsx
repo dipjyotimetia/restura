@@ -35,7 +35,7 @@ export function GrpcDeadlineField({ request, onChange }: GrpcDeadlineFieldProps)
     onChange(Math.max(MIN_GRPC_DEADLINE_MS, parseInt(draft, 10) || DEFAULT_GRPC_DEADLINE_MS));
   };
   return (
-    <div className="flex items-center gap-2 py-1.5">
+    <div className="flex items-center gap-2">
       <span className="sp-label">Timeout (ms)</span>
       <TextField
         mono
@@ -52,7 +52,7 @@ export function GrpcDeadlineField({ request, onChange }: GrpcDeadlineFieldProps)
         min={MIN_GRPC_DEADLINE_MS}
         step={1000}
         aria-label="gRPC request timeout in milliseconds"
-        className="w-24"
+        className="w-20"
       />
       {streaming && (
         <label

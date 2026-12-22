@@ -237,7 +237,7 @@ export default function GraphQLBodyEditor({
   const variablesValid = isVariablesValid(variables);
 
   return (
-    <div className="flex flex-col h-full">
+    <div className="flex h-full min-h-0 flex-1 flex-col">
       {/* Validation errors banner */}
       {validationErrors.length > 0 && (
         <div
@@ -274,10 +274,11 @@ export default function GraphQLBodyEditor({
       {/* Query editor — rendered inside a CodeEditorFrame-like dark surface */}
       <div className="flex-1 min-h-0 px-3 pt-2 pb-2">
         <div
-          className="rounded-sp-panel border border-sp-line overflow-hidden h-full"
+          className="rounded-sp-card border border-sp-line overflow-hidden h-full"
           style={{ background: 'var(--sp-code)' }}
         >
           <CodeEditor
+            frameless
             value={query}
             onChange={onQueryChange}
             language="graphql"
@@ -328,10 +329,11 @@ export default function GraphQLBodyEditor({
         {showVariables && (
           <div className="px-3 pb-3">
             <div
-              className="rounded-sp-panel border border-sp-line overflow-hidden"
+              className="rounded-sp-card border border-sp-line overflow-hidden"
               style={{ background: 'var(--sp-code)' }}
             >
               <CodeEditor
+                frameless
                 value={variables || '{}'}
                 onChange={handleUserVariablesChange}
                 language="json"

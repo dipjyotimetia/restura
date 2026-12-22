@@ -32,7 +32,7 @@ export function RequestErrorCard({ info, url }: { info: RequestErrorInfo; url: s
   return (
     <div role="alert" className="h-full overflow-auto p-4 space-y-3">
       <p className="text-sp-13 font-medium text-sp-text">{info.title}</p>
-      {info.hint && <p className="text-sp-12 text-sp-dim">{info.hint}</p>}
+      {info.hint && <p className="text-sp-12 text-sp-muted">{info.hint}</p>}
       {/* A send refused for this reason already says so in its own message. */}
       {unresolved.length > 0 && !info.raw.startsWith('Unresolved variable') && (
         <p className="text-sp-12 text-sp-dim">
@@ -43,7 +43,7 @@ export function RequestErrorCard({ info, url }: { info: RequestErrorInfo; url: s
           . Check the selected environment.
         </p>
       )}
-      <pre className="whitespace-pre-wrap break-words rounded-sp-btn border border-sp-line bg-sp-surface-lo p-2 font-mono text-sp-11 text-sp-dim">
+      <pre className="whitespace-pre-wrap break-words rounded-sp-card border border-sp-line bg-sp-surface p-3 font-mono text-sp-12 text-sp-muted">
         {info.raw}
       </pre>
       <div className="flex flex-wrap gap-2">
@@ -77,7 +77,7 @@ export function LargeBodyNotice({ size, onFormat }: { size: number; onFormat: ()
       <button
         type="button"
         onClick={onFormat}
-        className="rounded-sp-btn border border-sp-line px-2 py-0.5 font-mono text-sp-text hover:bg-sp-hover transition-colors"
+        className="inline-flex h-6 shrink-0 items-center rounded-sp-btn border border-sp-line-strong bg-sp-surface px-2 text-sp-text hover:bg-sp-hover transition-colors"
       >
         Format anyway
       </button>

@@ -26,12 +26,6 @@ export function RailPin({
         selected ? 'bg-sp-active' : 'hover:bg-sp-hover'
       )}
     >
-      {selected && (
-        <span
-          aria-hidden="true"
-          className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full bg-sp-accent"
-        />
-      )}
       <Icon className="h-3.5 w-3.5 shrink-0 text-sp-muted" aria-hidden="true" />
       <span className="min-w-0 flex-1">
         <span

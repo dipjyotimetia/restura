@@ -113,7 +113,7 @@ export function GrpcInvocationBar({
       <Floater
         radius="pill"
         elevation="float"
-        className="sp-target-bar sp-target-bar-dense flex items-center gap-2 px-3 h-12 min-w-0 bg-sp-surface focus-within:ring-1 focus-within:ring-sp-accent/40"
+        className="sp-target-bar sp-target-bar-dense flex items-center gap-2 px-3 h-12 min-w-0"
       >
         <ProtoChip protocol="gRPC" />
         <Segmented<GrpcMethodType>
@@ -162,11 +162,7 @@ export function GrpcInvocationBar({
       </Floater>
 
       {streamControl && GRPC_DESKTOP_ONLY_TYPES.has(methodType) && (
-        <Floater
-          radius="btn"
-          className="flex items-center gap-2 px-3 py-1.5"
-          style={{ background: 'var(--sp-surface-lo)' }}
-        >
+        <Floater radius="pill" className="flex flex-wrap items-center gap-2 px-3 py-1.5">
           <span className="sp-label">Stream</span>
           <GrpcStreamingControls
             streamControl={streamControl}
@@ -178,21 +174,25 @@ export function GrpcInvocationBar({
       )}
 
       {web && GRPC_DESKTOP_ONLY_TYPES.has(methodType) && (
-        <div role="note" className="flex items-center gap-1.5 text-sp-11 font-mono text-warning">
-          <Laptop className="h-3 w-3 shrink-0" />
+        <Floater
+          radius="pill"
+          role="note"
+          className="flex items-center gap-2 px-3 py-2 text-sp-12 text-sp-text"
+        >
+          <Laptop className="h-3.5 w-3.5 shrink-0 text-warning" />
           {GRPC_DESKTOP_ONLY_HINT}
-        </div>
+        </Floater>
       )}
 
       {!isUrlValid && urlError && (
-        <div
-          className="flex items-center gap-1.5 text-sp-11 font-mono"
+        <Floater
+          radius="pill"
           role="alert"
-          style={{ color: 'var(--color-danger)' }}
+          className="flex items-center gap-2 px-3 py-2 text-sp-12 text-sp-text"
         >
-          <AlertCircle className="h-3 w-3" />
+          <AlertCircle className="h-3.5 w-3.5 shrink-0 text-danger" />
           {urlError}
-        </div>
+        </Floater>
       )}
     </div>
   );

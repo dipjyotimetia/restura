@@ -1,6 +1,6 @@
 :root {
   color-scheme: light;
-  /* The docs' glass (custom.css): panes over the nine-cable picture. */
+  /* The docs' glass (custom.css): panes over the blue gradient. */
   --bg: #f7faff;
   --surface: #f8faff;
   --ink: #0c1428;
@@ -54,7 +54,7 @@ body::before {
   position: fixed;
   inset: 0;
   z-index: -1;
-  background: var(--backdrop) 72% 50% / cover;
+  background: var(--backdrop) center / cover;
 }
 button,
 input {

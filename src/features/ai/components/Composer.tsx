@@ -31,7 +31,7 @@ export function Composer({ disabled, streaming, onSend, onStop }: Props) {
   };
 
   return (
-    <div className="bg-sp-surface border-sp-line m-2 rounded-lg border p-2 focus-within:border-sp-accent/50 focus-within:ring-1 focus-within:ring-sp-accent/30">
+    <div className="m-2 rounded-sp-card border border-sp-line bg-sp-field p-2.5 transition-colors has-[textarea:focus-visible]:border-sp-accent/60 has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-sp-accent">
       <textarea
         aria-label="Chat message"
         value={text}
@@ -44,7 +44,7 @@ export function Composer({ disabled, streaming, onSend, onStop }: Props) {
             : 'Ask about the active request or response…'
         }
         rows={3}
-        className="w-full resize-none bg-transparent text-sm placeholder:text-muted-foreground focus:outline-none"
+        className="block w-full resize-none bg-transparent text-sp-13 placeholder:text-sp-dim focus-visible:outline-none!"
       />
       <div className="mt-2 flex items-center justify-between gap-2">
         <label

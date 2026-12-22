@@ -257,14 +257,14 @@ export default function NetworkConsole({
     <TooltipProvider delayDuration={300}>
       <div
         ref={containerRef}
-        className="flex flex-col bg-sp-surface relative z-10"
+        className="flex flex-col relative z-10"
         style={{ height: isExpanded ? expandedHeight : 28 }}
       >
         {/* Resize handle — wider hit zone, visible grip. The padding is what
             makes the handle easy to grab; the visible thumb is purely cosmetic. */}
         {isExpanded && !isPhone && (
           <div
-            className="absolute -top-2 left-0 right-0 h-4 cursor-row-resize z-20 flex items-center justify-center group focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="absolute top-0 left-0 right-0 h-1.5 cursor-row-resize z-20 flex items-center justify-center group focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             onMouseDown={handleResizeStart}
             onKeyDown={(e) => {
               const step = 20;
@@ -284,58 +284,58 @@ export default function NetworkConsole({
             aria-valuemax={Math.round(maxConsoleHeight())}
             tabIndex={0}
           >
-            <div className="h-1 w-10 rounded-full bg-sp-line group-hover:bg-sp-accent/60 group-focus-visible:bg-sp-accent/60 transition-colors" />
+            <div className="h-[3px] w-10 rounded-full bg-sp-line-strong group-hover:bg-sp-accent/60 group-focus-visible:bg-sp-accent/60 transition-colors" />
           </div>
         )}
 
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-3 h-7 pointer-coarse:h-9 shrink-0 max-sm:overflow-x-auto no-scrollbar">
+        <div className="flex items-center justify-between gap-3 px-3 h-10 border-b border-sp-line shrink-0 max-sm:overflow-x-auto no-scrollbar">
           <div className="flex items-center gap-3">
-            <span className="text-sp-11 font-mono text-sp-dim select-none">Console</span>
+            <span className="sp-label select-none">Console</span>
             {isExpanded && (
               <Tabs
                 value={activeTab === 'disk' && !showDiskTab ? 'network' : activeTab}
                 onValueChange={(v) => setActiveTab(v as ConsoleTabId)}
               >
-                <TabsList className="h-7 px-0 border-none bg-transparent gap-0">
-                  <TabsTrigger value="network" className="text-sp-11 h-7 px-2 font-medium">
-                    <Network className="h-3 w-3 mr-1.5" />
+                <TabsList className="h-8 rounded-sp-btn p-0.5">
+                  <TabsTrigger value="network" className="text-sp-11 px-2 rounded-sp-chip">
+                    <Network className="h-3 w-3" />
                     Network
                     {entries.length > 0 && (
-                      <Badge variant="secondary" className="ml-1.5 text-sp-11 h-4 px-1">
+                      <Badge variant="secondary" className="text-sp-11 h-4 px-1">
                         {entries.length}
                       </Badge>
                     )}
                   </TabsTrigger>
-                  <TabsTrigger value="frames" className="text-sp-11 h-7 px-2 font-medium">
-                    <Cable className="h-3 w-3 mr-1.5" />
+                  <TabsTrigger value="frames" className="text-sp-11 px-2 rounded-sp-chip">
+                    <Cable className="h-3 w-3" />
                     Frames
                     {framesCount > 0 && (
-                      <Badge variant="secondary" className="ml-1.5 text-sp-11 h-4 px-1">
+                      <Badge variant="secondary" className="text-sp-11 h-4 px-1">
                         {framesCount}
                       </Badge>
                     )}
                   </TabsTrigger>
-                  <TabsTrigger value="timeline" className="text-sp-11 h-7 px-2 font-medium">
-                    <Waypoints className="h-3 w-3 mr-1.5" />
+                  <TabsTrigger value="timeline" className="text-sp-11 px-2 rounded-sp-chip">
+                    <Waypoints className="h-3 w-3" />
                     Timeline
                     {timelineCount > 0 && (
-                      <Badge variant="secondary" className="ml-1.5 text-sp-11 h-4 px-1">
+                      <Badge variant="secondary" className="text-sp-11 h-4 px-1">
                         {timelineCount}
                       </Badge>
                     )}
                   </TabsTrigger>
                   {showDiskTab && (
-                    <TabsTrigger value="disk" className="text-sp-11 h-7 px-2 font-medium">
-                      <HardDrive className="h-3 w-3 mr-1.5" />
+                    <TabsTrigger value="disk" className="text-sp-11 px-2 rounded-sp-chip">
+                      <HardDrive className="h-3 w-3" />
                       Disk
                     </TabsTrigger>
                   )}
-                  <TabsTrigger value="scripts" className="text-sp-11 h-7 px-2 font-medium">
-                    <Terminal className="h-3 w-3 mr-1.5" />
+                  <TabsTrigger value="scripts" className="text-sp-11 px-2 rounded-sp-chip">
+                    <Terminal className="h-3 w-3" />
                     Scripts
                     {(scriptLogs.length > 0 || (tests && tests.length > 0)) && (
-                      <span className="ml-1.5 flex items-center gap-1">
+                      <span className="flex items-center gap-1">
                         {scriptLogs.length > 0 && (
                           <Badge variant="secondary" className="text-sp-11 h-4 px-1">
                             {scriptLogs.length}
@@ -362,7 +362,7 @@ export default function NetworkConsole({
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1">
             {!captureEnabled && (
               <Badge
                 variant="outline"
@@ -376,9 +376,9 @@ export default function NetworkConsole({
                 <TooltipTrigger asChild>
                   <Button
                     variant="ghost"
-                    size="icon"
+                    size="icon-sm"
                     onClick={() => setCaptureEnabled(!captureEnabled)}
-                    className={cn('h-5 w-5', !captureEnabled && 'text-warning')}
+                    className={cn(!captureEnabled && 'text-warning')}
                     aria-label={captureEnabled ? 'Pause capture' : 'Resume capture'}
                     aria-pressed={!captureEnabled}
                   >
@@ -400,13 +400,13 @@ export default function NetworkConsole({
                 <TooltipTrigger asChild>
                   <label
                     htmlFor="network-console-preserve-log"
-                    className="flex items-center gap-1.5 text-sp-11 text-muted-foreground cursor-pointer select-none"
+                    className="flex items-center gap-1 px-1 text-sp-11 text-muted-foreground cursor-pointer whitespace-nowrap select-none"
                   >
                     <Switch
                       id="network-console-preserve-log"
                       checked={preserveOnSend}
                       onCheckedChange={setPreserveOnSend}
-                      className="h-3.5 w-7 data-[state=checked]:bg-primary/80"
+                      className="scale-75"
                       aria-label="Preserve log across requests"
                     />
                     <span>Preserve log</span>
@@ -423,9 +423,8 @@ export default function NetworkConsole({
                 <DropdownMenuTrigger asChild>
                   <Button
                     variant="ghost"
-                    size="icon"
+                    size="icon-sm"
                     disabled={entries.length === 0}
-                    className="h-5 w-5"
                     aria-label="Export entries"
                     title="Export entries"
                   >
@@ -481,10 +480,9 @@ export default function NetworkConsole({
                 <TooltipTrigger asChild>
                   <Button
                     variant="ghost"
-                    size="icon"
+                    size="icon-sm"
                     onClick={handleClear}
                     disabled={clearDisabled}
-                    className="h-5 w-5"
                     aria-label={`Clear ${CLEAR_LABELS[activeTab]}`}
                   >
                     <Trash2 className="h-3 w-3" />
@@ -500,9 +498,8 @@ export default function NetworkConsole({
               <TooltipTrigger asChild>
                 <Button
                   variant="ghost"
-                  size="icon"
+                  size="icon-sm"
                   onClick={() => setExpanded(!isExpanded)}
-                  className="h-5 w-5"
                   aria-label={`${isExpanded ? 'Collapse' : 'Expand'} console`}
                   aria-expanded={isExpanded}
                 >

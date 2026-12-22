@@ -260,11 +260,12 @@ export function EvalDraftEditor({
       <div className="flex items-start gap-2">
         <Checkbox
           id="eval-send-unredacted"
+          className="mt-px"
           checked={draft.sendUnredactedToCloud === true}
           onCheckedChange={(checked) => onPatchDraft({ sendUnredactedToCloud: checked === true })}
         />
         <div className="space-y-0.5">
-          <Label htmlFor="eval-send-unredacted" className="text-sp-12 text-sp-text">
+          <Label htmlFor="eval-send-unredacted" className="block leading-4 text-sp-12 text-sp-text">
             Send unredacted to cloud providers
           </Label>
           <p className="text-sp-11 text-sp-dim">
@@ -281,7 +282,7 @@ function HttpExecutionWarning() {
   return (
     <div
       role="alert"
-      className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sp-11 text-sp-text"
+      className="flex items-start gap-2 rounded-sp-btn border border-warning/40 bg-warning/10 px-3 py-2 text-sp-11 text-sp-text"
     >
       <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden />
       <p>

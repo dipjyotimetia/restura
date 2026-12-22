@@ -120,3 +120,25 @@ describe('CertificateOverride on web (no mTLS)', () => {
     expect(onChange).toHaveBeenCalledWith(undefined);
   });
 });
+
+describe('CertificateOverride format switch', () => {
+  beforeEach(() => {
+    platform.electron = true;
+  });
+
+  it.each([
+    ['clears the certificate', false, undefined],
+    ['keeps an empty certificate of the new format when asked', true, { format: 'pem' }],
+  ] as const)('%s', (_label, keepOpenOnFormatChange, expected) => {
+    const onCertChange = vi.fn();
+    render(
+      <CertificateOverride
+        clientCert={{ format: 'pfx', pfx: 'cGZ4', passphrase: 'secret' }}
+        onCertChange={onCertChange}
+        keepOpenOnFormatChange={keepOpenOnFormatChange}
+      />
+    );
+    fireEvent.click(screen.getByRole('radio', { name: 'PEM' }));
+    expect(onCertChange).toHaveBeenLastCalledWith(expected);
+  });
+});

@@ -105,9 +105,9 @@ export function WindowChrome({
       aria-label={`Switch environment (current: ${envName})`}
       className={cn(
         'inline-flex items-center gap-2 h-7 px-2.5 rounded-sp-pill',
-        'bg-sp-surface-lo border border-sp-line',
+        'bg-sp-pane border border-sp-pane-line',
         'text-sp-11-5 text-sp-muted',
-        'hover:bg-sp-hover hover:text-sp-text transition-colors',
+        'hover:bg-sp-solid hover:text-sp-text transition-colors',
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
       )}
     >
@@ -115,21 +115,17 @@ export function WindowChrome({
       {envHost && (
         <>
           {/* Hidden on narrow windows so the centred pill can't run into the right cluster. */}
-          <span className="text-sp-text/80 truncate max-w-[220px] max-[820px]:hidden">
-            {envHost}
-          </span>
+          <span className="text-sp-text truncate max-w-[220px] max-[820px]:hidden">{envHost}</span>
           <span className="text-sp-dim max-[820px]:hidden" aria-hidden="true">
             ·
           </span>
         </>
       )}
-      <span
-        className="inline-flex items-center gap-1.5"
-        style={{ color: activeEnv ? envColor : 'var(--sp-text-muted)' }}
-      >
+      {/* Only the dot is coloured: env colours are too light for text on a light pane. */}
+      <span className={cn('inline-flex items-center gap-1.5', activeEnv && 'text-sp-text')}>
         <span
           className="block size-1.5 rounded-full"
-          style={{ background: 'currentColor' }}
+          style={{ background: activeEnv ? envColor : 'currentColor' }}
           aria-hidden="true"
         />
         {/* Truncated at phone width so the centred pill can't overlap Search. */}
@@ -143,10 +139,7 @@ export function WindowChrome({
       role="banner"
       aria-label="Application chrome"
       style={{ ...region('drag'), height: 44, padding: '0 14px' }}
-      className={cn(
-        'relative flex items-center shrink-0 select-none',
-        'sp-chrome border-b border-sp-line text-sp-text'
-      )}
+      className={cn('relative flex items-center shrink-0 select-none', 'text-sp-text')}
     >
       {/* Left: reserved slot for the OS-drawn traffic lights. On macOS
           Electron (`titleBarStyle: 'hiddenInset'`) the system paints the real
@@ -201,9 +194,9 @@ export function WindowChrome({
             className={cn(
               'inline-flex items-center gap-2 h-7 pl-2.5 pr-1.5 rounded-sp-pill',
               'max-sm:size-9 max-sm:justify-center max-sm:border-transparent max-sm:bg-transparent max-sm:p-0',
-              'bg-sp-surface-lo border border-sp-line',
+              'bg-sp-pane border border-sp-pane-line',
               'text-sp-11-5 text-sp-muted',
-              'hover:bg-sp-hover hover:text-sp-text transition-colors',
+              'hover:bg-sp-solid hover:text-sp-text transition-colors',
               'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
             )}
           >

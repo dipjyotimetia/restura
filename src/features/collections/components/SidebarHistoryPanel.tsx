@@ -65,7 +65,7 @@ export function SidebarHistoryPanel({
 }: SidebarHistoryPanelProps) {
   const [confirmClear, setConfirmClear] = useState(false);
   return (
-    <TabsContent value="history" className="flex-1 overflow-auto p-3 mt-0">
+    <TabsContent value="history" className="flex-1 overflow-auto px-1 pt-2 pb-1 mt-0">
       {totalHistoryCount > 0 && (
         <div className="flex flex-wrap items-center gap-0.5 mb-1">
           <Button
@@ -120,7 +120,7 @@ export function SidebarHistoryPanel({
             className="h-6 px-1.5 text-sp-11 text-sp-dim hover:text-danger"
             onClick={() => setConfirmClear(true)}
           >
-            <Trash2 className="h-3 w-3 mr-1" aria-hidden="true" />
+            <Trash2 className="h-3 w-3" aria-hidden="true" />
             Clear history
           </Button>
         </div>
@@ -161,7 +161,7 @@ export function SidebarHistoryPanel({
               {group.items.map((item) => (
                 <StaggerItem
                   key={item.id}
-                  className="group relative px-1.5 py-1.5 rounded hover:bg-accent transition-colors focus-within:bg-accent"
+                  className="group relative px-1.5 py-1.5 rounded-sp-btn hover:bg-sp-hover transition-colors focus-within:bg-sp-hover"
                 >
                   {/* Full-row button underneath the content, so the row is
                       keyboard-reachable without nesting the favorite button
@@ -174,7 +174,7 @@ export function SidebarHistoryPanel({
                         ? item.request.method
                         : protocolLabel(item.request.type)
                     } ${historyTarget(item)}`}
-                    className="absolute inset-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+                    className="absolute inset-0 rounded-sp-btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
                   />
                   <div className="pointer-events-none relative flex items-center gap-1.5 mb-1">
                     <Button
@@ -208,7 +208,7 @@ export function SidebarHistoryPanel({
                         return (
                           <span
                             className={cn(
-                              'text-sp-11 font-mono font-semibold px-1.5 py-0.5 rounded tabular-nums',
+                              'text-sp-11 font-mono font-semibold px-1.5 py-0.5 rounded-sp-chip tabular-nums',
                               status >= 200 && status < 300
                                 ? 'bg-success/10 text-success'
                                 : status >= 400 || status === 0

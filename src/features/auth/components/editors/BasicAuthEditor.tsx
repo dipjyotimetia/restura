@@ -19,7 +19,6 @@ export function BasicAuthEditor({ auth, onChange }: AuthEditorProps) {
             onChange({ ...auth, basic: { ...basic, username: event.target.value } })
           }
           placeholder="Enter username"
-          className="bg-background border-border"
         />
       </div>
       <div>

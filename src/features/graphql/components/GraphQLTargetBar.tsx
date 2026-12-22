@@ -60,7 +60,7 @@ export function GraphQLTargetBar({
     <Floater
       radius="pill"
       elevation="float"
-      className="sp-target-bar flex items-center gap-2 px-3 h-12 min-w-0 bg-sp-surface shrink-0"
+      className="sp-target-bar flex items-center gap-2 px-3 h-12 min-w-0  shrink-0"
     >
       <ProtoChip protocol="GraphQL" />
       {methodToggle}

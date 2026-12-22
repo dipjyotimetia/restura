@@ -57,8 +57,8 @@ export function MqttSubscriptionsPanel({
   const uid = useId();
   const fid = (name: string) => `${uid}-${name}`;
   return (
-    <TabsContent value="subscribe" className="flex-1 overflow-auto m-0">
-      <Floater radius="panel" className="p-3 space-y-3">
+    <TabsContent value="subscribe" className="m-0 flex min-h-0 flex-1 flex-col">
+      <Floater radius="panel" className="relative min-h-0 overflow-auto p-3 space-y-3">
         <div className="grid gap-2" style={{ gridTemplateColumns: '1fr 120px auto' }}>
           <div className="space-y-2">
             <Label htmlFor="mqtt-sub-topic" className="text-xs sp-label">
@@ -86,7 +86,7 @@ export function MqttSubscriptionsPanel({
         </div>
 
         {isV5 && onSubOptionsChange && (
-          <div className="flex flex-wrap items-end gap-4 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
+          <div className="flex flex-wrap items-end gap-4 rounded-sp-card border border-sp-line bg-sp-surface p-3">
             <div className="flex items-center gap-2 h-8">
               <Switch
                 id={fid('no-local')}
@@ -191,7 +191,7 @@ export function MqttSubscriptionsPanel({
                   </Badge>
                   <button
                     type="button"
-                    className="ml-auto text-sp-dim hover:text-danger"
+                    className="ml-auto inline-flex size-control-sm items-center justify-center rounded-sp-btn text-sp-dim hover:bg-sp-hover hover:text-danger focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
                     onClick={() => onUnsubscribe(subscription.topicFilter)}
                     aria-label={`Unsubscribe ${subscription.topicFilter}`}
                   >

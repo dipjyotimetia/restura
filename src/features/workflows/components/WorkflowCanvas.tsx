@@ -307,8 +307,8 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
   };
 
   return (
-    <div className="workflow-canvas grid h-full min-h-[420px] min-w-0 grid-cols-[250px_minmax(0,1fr)_290px] overflow-hidden rounded-lg border">
-      <aside className="workflow-canvas__palette border-r p-3">
+    <div className="workflow-canvas grid h-full min-h-[420px] min-w-0 grid-cols-[250px_minmax(0,1fr)_290px] overflow-hidden rounded-sp-card border max-lg:grid-cols-[200px_minmax(0,1fr)_220px] max-md:grid-cols-1 max-md:grid-rows-[170px_minmax(240px,1fr)_auto]">
+      <aside className="workflow-canvas__palette border-r p-3 max-md:border-r-0 max-md:border-b">
         <p className="workflow-canvas__section-label">Add block</p>
         <div className="workflow-canvas__palette-group">
           {(
@@ -492,7 +492,7 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
           <MiniMap pannable zoomable />
         </ReactFlow>
       </main>
-      <aside className="workflow-canvas__inspector border-l p-4">
+      <aside className="workflow-canvas__inspector border-l p-4 max-md:max-h-[220px] max-md:border-l-0 max-md:border-t">
         <p className="workflow-canvas__section-label">Inspector</p>
         {selected ? (
           <div className="mt-4 space-y-4">
@@ -504,7 +504,7 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
               onClick={deleteSelected}
               title="Delete block (Delete / Backspace)"
             >
-              <Trash2 className="mr-1.5 h-3.5 w-3.5" />
+              <Trash2 className="h-3.5 w-3.5" />
               Delete block
             </Button>
             <div>

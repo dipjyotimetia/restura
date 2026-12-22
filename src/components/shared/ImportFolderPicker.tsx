@@ -27,7 +27,7 @@ export function ImportFolderPicker({ onFolderPicked }: ImportFolderPickerProps) 
       <button
         type="button"
         onClick={() => inputRef.current?.click()}
-        className="inline-flex items-center gap-1.5 h-8 px-3 rounded-sp-btn bg-sp-surface border border-sp-line text-sp-text text-sp-12 font-medium hover:bg-sp-hover transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+        className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap h-8 px-3 rounded-sp-btn bg-sp-surface border border-sp-line text-sp-text text-sp-12 font-medium hover:bg-sp-hover transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
       >
         <FolderOpen size={12} aria-hidden="true" />
         Import folder

@@ -47,9 +47,9 @@ function McpResult({ entry }: { entry: McpInvocationLog }) {
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex items-center justify-between gap-3 px-3 h-10 border-b border-sp-line shrink-0">
+      <div className="flex items-center justify-between gap-3 px-3 min-h-10 py-1.5 border-b border-sp-line shrink-0">
         <div className="flex items-center gap-2 min-w-0">
-          <span className="sp-label">Result</span>
+          <span className="text-sp-13 font-medium text-sp-text">Result</span>
           <span
             className="inline-flex items-center gap-1 px-1.5 h-5 rounded-sp-chip font-mono font-bold text-sp-9"
             style={{
@@ -130,7 +130,7 @@ function McpResult({ entry }: { entry: McpInvocationLog }) {
           structuredContent matches outputSchema
         </div>
       )}
-      <div className="flex-1 min-h-0">
+      <div className="flex-1 min-h-0 bg-sp-code">
         <JsonBodyView
           text={json}
           downloadName={`mcp-${entry.method.replace(/\//g, '-')}-result`}
@@ -173,8 +173,7 @@ export default function McpResultPanel() {
     <Floater
       radius="panel"
       elevation="float-lg"
-      className="border border-sp-line flex flex-col overflow-hidden h-full min-h-0"
-      style={{ background: 'var(--sp-code)' }}
+      className="flex flex-col overflow-hidden h-full min-h-0"
     >
       <McpResult key={entry.id} entry={entry} />
     </Floater>

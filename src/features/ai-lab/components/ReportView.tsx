@@ -98,7 +98,7 @@ function AgentReportDetail({
   };
 
   return (
-    <Floater radius="panel" elevation="float" className="space-y-4 bg-sp-surface p-4">
+    <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h2 className="truncate text-sp-13 font-semibold text-sp-text">{report.name}</h2>
@@ -172,12 +172,7 @@ function AgentReportDetail({
         {payload.summary.reliabilityByCase.map((reliability) => {
           const task = taskById.get(reliability.taskId);
           return (
-            <Floater
-              key={`${reliability.agentId}:${reliability.taskId}`}
-              radius="panel"
-              elevation="inset"
-              className="space-y-2 p-3"
-            >
+            <Floater key={`${reliability.agentId}:${reliability.taskId}`} className="space-y-2 p-3">
               <div className="flex items-center justify-between gap-2 text-sp-12">
                 <span className="font-medium text-sp-text">
                   {reliability.taskId} · {reliability.agentId}
@@ -215,8 +210,6 @@ function AgentReportDetail({
         {payload.results.map((result) => (
           <Floater
             key={`${result.agentId}:${result.taskId}:${result.trial}`}
-            radius="panel"
-            elevation="inset"
             className="space-y-2 p-3"
           >
             <div className="flex items-center justify-between text-sp-12">
@@ -242,7 +235,7 @@ function AgentReportDetail({
                 <StatusChip state={result.status} />
               </div>
             </div>
-            <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded bg-sp-bg p-2 text-sp-11 text-sp-text">
+            <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded-sp-btn bg-sp-surface-lo p-2 text-sp-11 text-sp-text">
               {serializeContentBlocks(result.output) || '(empty output)'}
             </pre>
             {result.error && <div className="text-sp-11 text-destructive">{result.error}</div>}
@@ -269,7 +262,7 @@ function AgentReportDetail({
             ))}
             <details>
               <summary className="cursor-pointer text-sp-11 text-sp-muted">Trace events</summary>
-              <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-sp-bg p-2 text-sp-11 text-sp-text">
+              <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded-sp-btn bg-sp-surface-lo p-2 text-sp-11 text-sp-text">
                 {result.trace.events
                   .map((event) => `${event.timestamp} · ${event.type} · ${JSON.stringify(event)}`)
                   .join('\n')}
@@ -278,7 +271,7 @@ function AgentReportDetail({
           </Floater>
         ))}
       </div>
-    </Floater>
+    </div>
   );
 }
 
@@ -298,7 +291,7 @@ function ArenaReportDetail({
   };
 
   return (
-    <Floater radius="panel" elevation="float" className="space-y-4 bg-sp-surface p-4">
+    <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h2 className="truncate text-sp-13 font-semibold text-sp-text">{report.name}</h2>
@@ -355,7 +348,7 @@ function ArenaReportDetail({
           ))}
         </div>
       )}
-    </Floater>
+    </div>
   );
 }
 
@@ -464,26 +457,28 @@ export function ReportView() {
 
   if (sorted.length === 0) {
     return (
-      <EmptyState
-        fill
-        icon={BarChart3}
-        message="No reports yet. Run an eval to create the first comparison report."
-        action={
-          <Button variant="outline" size="sm" onClick={() => setTab('evals')}>
-            Configure an eval
-          </Button>
-        }
-      />
+      <Floater className="h-full">
+        <EmptyState
+          fill
+          icon={BarChart3}
+          message="No reports yet. Run an eval to create the first comparison report."
+          action={
+            <Button variant="outline" size="sm" onClick={() => setTab('evals')}>
+              Configure an eval
+            </Button>
+          }
+        />
+      </Floater>
     );
   }
 
   return (
     <>
-      <ResizableLayout defaultSplit={24} minSplit={18} maxSplit={45}>
+      <ResizableLayout defaultSplit={24} minSplit={18} maxSplit={45} gutter>
         <ReportRunList reports={sorted} selectedId={selected?.id} onSelect={setActiveId} />
 
         {/* Report — detail pane, fills the window. */}
-        <div className="flex-1 overflow-auto p-4">
+        <Floater className="relative min-h-0 flex-1 overflow-auto p-4">
           {selected?.kind === 'agent-suite' ? (
             <AgentReportDetail
               report={selected}
@@ -516,7 +511,7 @@ export function ReportView() {
           ) : (
             <EmptyState fill message="Select a run to view its report." />
           )}
-        </div>
+        </Floater>
       </ResizableLayout>
 
       <DeleteRunDialog />

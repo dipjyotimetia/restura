@@ -4,6 +4,7 @@ import { useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { Segmented } from '@/components/ui/spatial';
 import SecretInput from '@/features/auth/components/SecretInput';
 import { readFileAsBase64, readFileAsText } from '@/lib/shared/file-utils';
 import { looksLikePemCertificate, looksLikePemPrivateKey } from '@/lib/shared/pemValidation';
@@ -13,6 +14,11 @@ import type { ClientCert } from '@/types';
 interface CertificateOverrideProps {
   clientCert: ClientCert | undefined;
   onCertChange: (cert: ClientCert | undefined) => void;
+  /**
+   * Set where an absent certificate closes this editor (a request's Settings
+   * tab): switching format then keeps an empty certificate of that format.
+   */
+  keepOpenOnFormatChange?: boolean;
 }
 
 /**
@@ -32,7 +38,7 @@ function ClientCertUnavailableNotice({ clientCert, onCertChange }: CertificateOv
   return (
     <div
       role="note"
-      className="mt-2 flex items-start gap-2 rounded border border-warning/30 bg-warning/10 p-3 text-xs text-muted-foreground"
+      className="mt-2 flex items-start gap-2 rounded-sp-card border border-warning/30 bg-warning/10 p-3 text-xs text-muted-foreground"
     >
       <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
       <div className="space-y-2">
@@ -50,7 +56,11 @@ function ClientCertUnavailableNotice({ clientCert, onCertChange }: CertificateOv
   );
 }
 
-function CertificateOverrideEditor({ clientCert, onCertChange }: CertificateOverrideProps) {
+function CertificateOverrideEditor({
+  clientCert,
+  onCertChange,
+  keepOpenOnFormatChange = false,
+}: CertificateOverrideProps) {
   const uid = useId();
   const [certFormat, setCertFormat] = useState<'pfx' | 'pem'>(clientCert?.format ?? 'pfx');
   const [pfxFileName, setPfxFileName] = useState('');
@@ -147,9 +157,9 @@ function CertificateOverrideEditor({ clientCert, onCertChange }: CertificateOver
     }
   };
 
-  const handleClearCert = () => {
+  const resetCert = (next: ClientCert | undefined) => {
     clearGeneration.current += 1;
-    commitCert(undefined);
+    commitCert(next);
     setPfxFileName('');
     setPemCertFileName('');
     setPemKeyFileName('');
@@ -157,36 +167,22 @@ function CertificateOverrideEditor({ clientCert, onCertChange }: CertificateOver
 
   const handleCertFormatSwitch = (fmt: 'pfx' | 'pem') => {
     setCertFormat(fmt);
-    handleClearCert();
+    resetCert(keepOpenOnFormatChange ? { format: fmt } : undefined);
   };
 
   return (
     <div className="space-y-4 mt-2">
       {/* Format selector */}
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => handleCertFormatSwitch('pfx')}
-          className={`px-3 py-1 rounded text-xs font-mono border transition-colors ${
-            certFormat === 'pfx'
-              ? 'bg-primary/10 text-primary border-primary/30'
-              : 'text-muted-foreground border-border hover:text-foreground'
-          }`}
-        >
-          PFX / P12
-        </button>
-        <button
-          type="button"
-          onClick={() => handleCertFormatSwitch('pem')}
-          className={`px-3 py-1 rounded text-xs font-mono border transition-colors ${
-            certFormat === 'pem'
-              ? 'bg-primary/10 text-primary border-primary/30'
-              : 'text-muted-foreground border-border hover:text-foreground'
-          }`}
-        >
-          PEM
-        </button>
-      </div>
+      <Segmented<'pfx' | 'pem'>
+        options={[
+          { value: 'pfx', label: 'PFX / P12' },
+          { value: 'pem', label: 'PEM' },
+        ]}
+        value={certFormat}
+        onChange={handleCertFormatSwitch}
+        size="sm"
+        ariaLabel="Certificate format"
+      />
 
       {certFormat === 'pfx' ? (
         <div className="space-y-3">
@@ -317,7 +313,7 @@ function CertificateOverrideEditor({ clientCert, onCertChange }: CertificateOver
         variant="outline"
         size="sm"
         className="font-mono text-xs gap-1.5 text-destructive border-destructive/30 hover:bg-destructive/10"
-        onClick={handleClearCert}
+        onClick={() => resetCert(undefined)}
       >
         <X className="h-3 w-3" />
         Clear Certificate

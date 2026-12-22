@@ -229,17 +229,17 @@ function htmlParamTable(rows: DocParam[]): string {
 
 const HTML_STYLES = `
 :root { color-scheme: light dark; }
-body { font: 15px/1.6 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; margin: 0; padding: 2rem; max-width: 920px; margin-inline: auto; color: #1a1a1a; background: #fff; }
-@media (prefers-color-scheme: dark) { body { color: #e6e6e6; background: #121212; } code, pre { background: #1e1e1e !important; } th { background: #1e1e1e !important; } }
+body { font: 15px/1.6 -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; margin: 0; padding: 2rem; max-width: 920px; margin-inline: auto; color: #10162a; background: #f7f9fe; }
+@media (prefers-color-scheme: dark) { body { color: #eceff8; background: #141a2b; } code, pre, th { background: #0d1220 !important; } pre code { background: none !important; } .path { color: #a3abc0; } }
 h1 { font-size: 1.8rem; } h3 { margin-top: 2.2rem; border-top: 1px solid #8884; padding-top: 1.2rem; }
-code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; background: #f0f0f0; padding: 0.1em 0.35em; border-radius: 4px; font-size: 0.9em; }
-pre { background: #f6f6f6; padding: 0.9rem 1rem; border-radius: 8px; overflow-x: auto; }
+code { font-family: ui-monospace, 'SF Mono', Menlo, monospace; background: #e9eef8; padding: 0.1em 0.35em; border-radius: 4px; font-size: 0.9em; }
+pre { background: #eef2fa; padding: 0.9rem 1rem; border-radius: 8px; overflow-x: auto; }
 pre code { background: none; padding: 0; }
 table { border-collapse: collapse; width: 100%; margin: 0.6rem 0; font-size: 0.92em; }
 th, td { text-align: left; padding: 0.4rem 0.6rem; border: 1px solid #8883; vertical-align: top; }
-th { background: #f0f0f0; }
+th { background: #eef2fa; }
 .method { font-weight: 700; font-family: ui-monospace, monospace; }
-.path { color: #888; font-weight: 400; }
+.path { color: #5a637a; font-weight: 400; }
 .toc a { display: block; padding: 0.15rem 0; text-decoration: none; color: inherit; }
 .toc a:hover { text-decoration: underline; }
 `;

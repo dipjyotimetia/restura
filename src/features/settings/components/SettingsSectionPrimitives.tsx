@@ -1,6 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Floater } from '@/components/ui/spatial';
+import { cn } from '@/lib/shared/utils';
 
 interface SectionHeaderProps {
   /**
@@ -49,16 +50,23 @@ interface FieldRowProps {
   label: ReactNode;
   hint?: ReactNode;
   control: ReactNode;
+  /** Put a wide control under its label instead of squeezing the label. */
+  stacked?: boolean;
 }
 
-export function FieldRow({ label, hint, control }: FieldRowProps) {
+export function FieldRow({ label, hint, control, stacked }: FieldRowProps) {
   return (
-    <div className="flex items-center gap-4 py-3 max-sm:flex-wrap max-sm:gap-y-2">
-      <div className="min-w-0 flex-1 max-sm:basis-[200px]">
+    <div
+      className={cn(
+        'py-3',
+        stacked ? 'space-y-2.5' : 'flex items-center gap-4 max-sm:flex-wrap max-sm:gap-y-2'
+      )}
+    >
+      <div className={cn('min-w-0', !stacked && 'flex-1 max-sm:basis-[200px]')}>
         <div className="text-sp-13 font-medium text-sp-text">{label}</div>
         {hint && <div className="text-sp-11-5 text-sp-muted mt-0.5">{hint}</div>}
       </div>
-      <div className="ml-auto">{control}</div>
+      <div className={stacked ? 'max-w-full overflow-x-auto' : 'ml-auto'}>{control}</div>
     </div>
   );
 }

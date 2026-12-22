@@ -22,7 +22,7 @@ export function InFlightBar() {
 
   if (!visible || !inFlight) return null;
   return (
-    <div className="flex items-center gap-3 px-4 py-2 border-b border-sp-line bg-sp-surface text-sp-12">
+    <div className="flex items-center gap-3 px-3 py-2 border-b border-sp-line text-sp-12">
       <Loader2 className="h-3.5 w-3.5 animate-spin text-sp-accent" aria-hidden="true" />
       <span className="text-sp-muted">
         Waiting for response…{' '}
@@ -33,7 +33,7 @@ export function InFlightBar() {
       <button
         type="button"
         onClick={inFlight.cancel}
-        className="ml-auto rounded-sp-btn border border-sp-line px-2.5 py-1 text-sp-12 text-sp-text hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+        className="ml-auto inline-flex h-7 items-center rounded-sp-btn border border-sp-line-strong bg-sp-surface px-2.5 text-sp-12 text-sp-text hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
       >
         Cancel
       </button>

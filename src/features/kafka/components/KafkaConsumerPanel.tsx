@@ -134,8 +134,8 @@ export function KafkaConsumerPanel({
           : 'Idle';
 
   return (
-    <TabsContent value="consume" className="flex-1 overflow-auto m-0">
-      <Floater radius="panel" className="p-3 space-y-3">
+    <TabsContent value="consume" className="m-0 flex min-h-0 flex-1 flex-col">
+      <Floater radius="panel" className="relative min-h-0 overflow-auto p-3 space-y-3">
         <div className="space-y-2">
           {/* A disabled fieldset locks the toggle while a consumer is running. */}
           <fieldset
@@ -313,7 +313,7 @@ export function KafkaConsumerPanel({
         </div>
         <section
           aria-labelledby="kafka-consumer-delivery"
-          className="space-y-3 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo"
+          className="space-y-3 rounded-sp-card border border-sp-line bg-sp-surface p-3"
         >
           <h3 id="kafka-consumer-delivery" className="text-xs font-medium">
             Delivery
@@ -386,7 +386,7 @@ export function KafkaConsumerPanel({
             )}
           </div>
         </section>
-        <details className="rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
+        <details className="rounded-sp-card border border-sp-line bg-sp-surface p-3">
           <summary className="cursor-pointer text-xs font-medium">Performance tuning</summary>
           <div className="grid grid-cols-1 gap-3 pt-3 md:grid-cols-2">
             {!browse && (

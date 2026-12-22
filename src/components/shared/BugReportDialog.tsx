@@ -95,7 +95,7 @@ export function BugReportDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl max-h-[90vh] overflow-y-auto">
+      <DialogContent className="flex max-w-2xl flex-col overflow-hidden max-sm:p-4">
         <DialogHeader icon={Bug} tone="warning">
           <DialogTitle>Report a bug</DialogTitle>
           <DialogDescription>
@@ -103,8 +103,9 @@ export function BugReportDialog({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="space-y-4">
-          <div className="rounded-sp-btn border border-warning/30 bg-warning/10 px-3 py-2.5 text-xs text-sp-muted">
+        {/* Only the form scrolls, so the submit row never drops below the fold. */}
+        <div className="-mx-2 min-h-0 flex-1 space-y-4 overflow-y-auto px-2 py-1">
+          <div className="rounded-sp-card bg-warning/10 px-3 py-2.5 text-sp-12 text-sp-muted">
             <div className="flex gap-2">
               <ShieldAlert className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden="true" />
               <p>
@@ -143,7 +144,7 @@ export function BugReportDialog({
                 value={steps}
                 onChange={(event) => setSteps(event.target.value)}
                 placeholder="1. …"
-                className="min-h-24 text-sm"
+                className="min-h-24"
               />
             </div>
             <div className="grid gap-1.5">
@@ -153,7 +154,7 @@ export function BugReportDialog({
                 value={expected}
                 onChange={(event) => setExpected(event.target.value)}
                 placeholder="What should happen?"
-                className="min-h-24 text-sm"
+                className="min-h-24"
               />
             </div>
             <div className="grid gap-1.5">
@@ -163,83 +164,85 @@ export function BugReportDialog({
                 value={actual}
                 onChange={(event) => setActual(event.target.value)}
                 placeholder="What happened instead?"
-                className="min-h-24 text-sm"
+                className="min-h-24"
               />
             </div>
           </div>
 
-          <div className="rounded-sp-btn border border-sp-line bg-sp-surface-lo p-3 space-y-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <Label htmlFor="include-screenshot" className="text-sm text-sp-text">
-                  Include screenshot
-                </Label>
-                <p className="mt-1 text-xs text-sp-muted">
-                  {screenshot
-                    ? 'It will be copied to your clipboard so you can paste it into GitHub.'
-                    : captureError || 'No screenshot was captured.'}
-                </p>
+          <div className="divide-y divide-sp-line rounded-sp-card border border-sp-line bg-sp-surface px-3">
+            <div className="space-y-3 py-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <Label htmlFor="include-screenshot" className="text-sp-13 text-sp-text">
+                    Include screenshot
+                  </Label>
+                  <p className="mt-1 text-sp-12 text-sp-muted">
+                    {screenshot
+                      ? 'It will be copied to your clipboard so you can paste it into GitHub.'
+                      : captureError || 'No screenshot was captured.'}
+                  </p>
+                </div>
+                <Checkbox
+                  id="include-screenshot"
+                  checked={includeScreenshot}
+                  onCheckedChange={(checked) => setIncludeScreenshot(checked === true)}
+                  disabled={!screenshot}
+                  aria-label="Include screenshot"
+                />
               </div>
-              <Checkbox
-                id="include-screenshot"
-                checked={includeScreenshot}
-                onCheckedChange={(checked) => setIncludeScreenshot(checked === true)}
-                disabled={!screenshot}
-                aria-label="Include screenshot"
-              />
+              {includeScreenshot && screenshot && (
+                <img
+                  src={screenshot.imageDataUrl}
+                  alt="Captured bug report screenshot"
+                  className="max-h-44 w-full rounded-sp-btn border border-sp-line object-contain bg-black"
+                />
+              )}
             </div>
-            {includeScreenshot && screenshot && (
-              <img
-                src={screenshot.imageDataUrl}
-                alt="Captured bug report screenshot"
-                className="max-h-44 w-full rounded border border-sp-line object-contain bg-black"
-              />
-            )}
-          </div>
 
-          <div className="rounded-sp-btn border border-sp-line bg-sp-surface-lo p-3">
-            <div className="flex items-center justify-between gap-3">
-              <div className="min-w-0">
-                <Label htmlFor="include-diagnostics" className="text-sm text-sp-text">
-                  Include redacted diagnostics
-                </Label>
-                <p className="mt-1 text-xs text-sp-muted">
-                  {diagnostics
-                    ? `${diagnostics.runtimeErrors.length} recent runtime error${diagnostics.runtimeErrors.length === 1 ? '' : 's'}${diagnostics.requestLogs?.length ? ` and ${diagnostics.requestLogs.length} request records` : ''}.`
-                    : diagnosticsError || 'Diagnostics were unavailable.'}
-                </p>
+            <div className="py-3">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <Label htmlFor="include-diagnostics" className="text-sp-13 text-sp-text">
+                    Include redacted diagnostics
+                  </Label>
+                  <p className="mt-1 text-sp-12 text-sp-muted">
+                    {diagnostics
+                      ? `${diagnostics.runtimeErrors.length} recent runtime error${diagnostics.runtimeErrors.length === 1 ? '' : 's'}${diagnostics.requestLogs?.length ? ` and ${diagnostics.requestLogs.length} request records` : ''}.`
+                      : diagnosticsError || 'Diagnostics were unavailable.'}
+                  </p>
+                </div>
+                <Checkbox
+                  id="include-diagnostics"
+                  checked={includeDiagnostics}
+                  onCheckedChange={(checked) => setIncludeDiagnostics(checked === true)}
+                  disabled={!diagnostics}
+                  aria-label="Include diagnostics"
+                />
               </div>
-              <Checkbox
-                id="include-diagnostics"
-                checked={includeDiagnostics}
-                onCheckedChange={(checked) => setIncludeDiagnostics(checked === true)}
-                disabled={!diagnostics}
-                aria-label="Include diagnostics"
-              />
+              {diagnostics && (
+                <details className="mt-2">
+                  <summary className="cursor-pointer text-xs font-medium text-sp-text">
+                    Preview diagnostics
+                  </summary>
+                  <pre className="mt-2 max-h-40 overflow-auto rounded-sp-btn bg-sp-surface-lo p-2.5 whitespace-pre-wrap break-words text-sp-11 leading-relaxed text-sp-muted">
+                    {buildBugReportMarkdown({ title: '', description: '', diagnostics })
+                      .split('## 🚨 Error Logs')[1]
+                      ?.split('## 📝 Additional Context')[0]
+                      ?.trim()}
+                  </pre>
+                </details>
+              )}
             </div>
-            {diagnostics && (
-              <details className="mt-3 rounded border border-sp-line bg-sp-surface-hi px-2.5 py-2">
-                <summary className="cursor-pointer text-xs font-medium text-sp-text">
-                  Preview diagnostics
-                </summary>
-                <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words text-sp-11 leading-relaxed text-sp-muted">
-                  {buildBugReportMarkdown({ title: '', description: '', diagnostics })
-                    .split('## 🚨 Error Logs')[1]
-                    ?.split('## 📝 Additional Context')[0]
-                    ?.trim()}
-                </pre>
-              </details>
-            )}
           </div>
           {validationError && (
-            <p className="text-sm text-destructive" role="alert">
+            <p className="text-sp-12-5 text-danger" role="alert">
               {validationError}
             </p>
           )}
         </div>
 
         <DialogFooter className="items-center sm:justify-between">
-          <p className="flex items-center gap-1.5 text-xs text-sp-muted">
+          <p className="flex items-center gap-1.5 text-sp-12 text-sp-muted">
             <ClipboardCheck className="size-3.5" aria-hidden="true" />
             GitHub opens a draft; you review and submit it.
           </p>

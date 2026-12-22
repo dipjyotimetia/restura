@@ -8,6 +8,7 @@ import { CaptureBridgeCard } from '@/components/shared/CaptureBridgeCard';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Logo } from '@/components/shared/Logo';
 import { DESKTOP_RELEASES_URL } from '@/components/shared/WebNativeDownloadBanner';
+import { Floater } from '@/components/ui/spatial';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { isElectron, isMac } from '@/lib/shared/platform';
@@ -73,13 +74,11 @@ export default function SettingsDrawer({
         <DialogPrimitive.Content
           aria-label="Settings"
           className={cn(
-            'fixed top-0 right-0 z-50 flex flex-col',
-            'h-dvh w-[760px] max-w-[100vw]',
-            'border-l border-sp-line-strong shadow-overlay',
+            'fixed inset-y-2 right-2 z-50 flex flex-col overflow-hidden',
+            'w-[760px] max-w-[calc(100vw-16px)] rounded-sp-window sp-overlay',
             'outline-none'
           )}
           style={{
-            background: 'var(--sp-surface-hi)',
             animation: open ? 'sp-drawer-in .2s cubic-bezier(.2,.7,.3,1)' : undefined,
           }}
           // Land on the settings filter (or the narrow-screen section picker),
@@ -97,7 +96,7 @@ export default function SettingsDrawer({
           </DialogPrimitive.Description>
 
           {/* Header */}
-          <div className="flex items-center justify-between px-5 h-14 border-b border-sp-line shrink-0">
+          <div className="flex items-center justify-between px-5 h-14 short:h-11 max-sm:px-4 border-b border-sp-line shrink-0">
             <div className="flex items-center gap-2.5">
               <Logo size={22} />
               <span className="text-sp-16 font-semibold text-sp-text">Settings</span>
@@ -140,7 +139,7 @@ export default function SettingsDrawer({
             />
 
             {/* Section content */}
-            <div className="flex-1 overflow-y-auto px-7 py-6">
+            <div className="flex-1 overflow-y-auto px-7 py-6 max-sm:px-4 max-sm:py-5">
               {activeSection === 'general' && <GeneralSection />}
               {activeSection === 'appearance' && <AppearanceSection />}
               {activeSection === 'requests' && <RequestsSection />}
@@ -155,7 +154,7 @@ export default function SettingsDrawer({
                 </>
               )}
               {activeSection === 'ai' && !hasCapability('ai.basic') && (
-                <div className="text-sm text-muted-foreground">
+                <Floater radius="window" className="p-4 text-sp-12-5 text-sp-muted">
                   AI features are available in the desktop app only.{' '}
                   <a
                     href={DESKTOP_RELEASES_URL}
@@ -165,7 +164,7 @@ export default function SettingsDrawer({
                   >
                     Download the desktop app
                   </a>
-                </div>
+                </Floater>
               )}
               {activeSection === 'mcp' && <McpServerSection />}
               {activeSection === 'data' && (

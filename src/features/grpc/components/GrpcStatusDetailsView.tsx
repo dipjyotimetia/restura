@@ -33,14 +33,14 @@ export function GrpcStatusDetailsView({ details, onJumpToViolation }: GrpcStatus
   return (
     <div>
       {violations.length > 0 && (
-        <section className="px-3.5 pt-3 font-mono text-sp-11-5" aria-label="Field violations">
+        <section className="px-3 pt-3 font-mono text-sp-11-5" aria-label="Field violations">
           <p className="text-sp-muted pb-1">Field violations — click to jump to the field</p>
           <ul className="flex flex-col">
             {violations.map((v, i) => (
               <li key={`${v.field}-${i}`}>
                 <button
                   type="button"
-                  className="flex w-full items-baseline gap-2 rounded px-2 py-1 text-left hover:bg-sp-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
+                  className="flex w-full items-baseline gap-2 rounded-sp-chip px-2 py-1 text-left hover:bg-sp-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-default"
                   onClick={() => onJumpToViolation?.(i)}
                   disabled={!onJumpToViolation}
                   title={onJumpToViolation ? 'Show this field in the request message' : undefined}
@@ -55,12 +55,11 @@ export function GrpcStatusDetailsView({ details, onJumpToViolation }: GrpcStatus
           </ul>
         </section>
       )}
-      <ul className="flex flex-col gap-2 px-3.5 py-3" aria-label="Error details">
+      <ul className="flex flex-col gap-2 px-3 py-3" aria-label="Error details">
         {details.map((d, i) => (
           <li
             key={`${d.type}-${i}`}
-            className="rounded-sp-panel border font-mono text-sp-11-5"
-            style={{ borderColor: 'var(--sp-line)' }}
+            className="overflow-hidden rounded-sp-card border border-sp-line bg-sp-surface font-mono text-sp-11-5"
           >
             <div className="flex items-baseline gap-2 px-3 py-1.5 border-b border-sp-line">
               <span className="text-sp-text font-semibold">{shortTypeName(d.type)}</span>

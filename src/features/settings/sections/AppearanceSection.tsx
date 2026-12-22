@@ -52,7 +52,7 @@ export function AppearanceSection() {
                     background: preset,
                     // Selected: a 2px ring in the swatch colour, offset by the panel.
                     boxShadow: isActive
-                      ? `0 0 0 2px var(--sp-surface), 0 0 0 4px ${preset}`
+                      ? `0 0 0 2px var(--sp-solid), 0 0 0 4px ${preset}`
                       : 'inset 0 0 0 1px var(--sp-line)',
                   }}
                 />

@@ -1,8 +1,8 @@
 import { isDestructiveTool, mcpToolDisplayName } from '@shared/protocol/mcp-tool-descriptor';
-import { MousePointerClick, Play, Sparkles, X } from 'lucide-react';
+import { MousePointerClick, Play, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
-import { ResponseEmptyState } from '@/components/shared/ResponseEmptyState';
+import { LogEmpty } from '@/components/shared/messageLog/LogParts';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { CodeEditorFrame } from '@/components/ui/spatial';
@@ -420,7 +420,7 @@ function InvokeToolForm({
                     const parsed = parseRawArguments(event.target.value);
                     if (parsed.ok) onArgumentsChange?.(parsed.value);
                   }}
-                  className="w-full h-full min-h-[100px] bg-transparent outline-none resize-y font-mono text-sp-12 text-sp-text"
+                  className="w-full h-full min-h-[100px] bg-transparent focus-visible:outline-none! resize-y font-mono text-sp-12 text-sp-text"
                 />
               </CodeEditorFrame>
               {rawError && (
@@ -430,7 +430,7 @@ function InvokeToolForm({
               )}
             </div>
           ) : fields.length === 0 ? (
-            <div className="text-sp-12 text-sp-dim italic">This tool takes no arguments.</div>
+            <div className="text-sp-12 text-sp-muted">This tool takes no arguments.</div>
           ) : (
             fields.map((field) => (
               <McpArgumentField
@@ -529,7 +529,7 @@ function InvokePromptForm({
         <div className="p-3 space-y-3">
           {prompt.description && <p className="text-sp-12 text-sp-muted">{prompt.description}</p>}
           {fields.length === 0 ? (
-            <div className="text-sp-12 text-sp-dim italic">This prompt takes no arguments.</div>
+            <div className="text-sp-12 text-sp-muted">This prompt takes no arguments.</div>
           ) : (
             fields.map((argument) => (
               <div key={argument.name} className="space-y-1.5">
@@ -618,13 +618,7 @@ function InvokeActions({
 function InvokeTitle({ name }: { name: string }) {
   return (
     <div className="min-w-0 flex items-center gap-2">
-      <Sparkles className="h-3.5 w-3.5 shrink-0" style={{ color: 'var(--color-warning)' }} />
-      <span
-        className="font-mono font-bold text-sp-13 truncate"
-        style={{ color: 'var(--sp-accent)' }}
-      >
-        {name}
-      </span>
+      <span className="font-mono font-semibold text-sp-13 text-sp-text truncate">{name}</span>
     </div>
   );
 }
@@ -641,9 +635,8 @@ function EmptyMcpInvokeForm({ tab }: { tab: McpInvokeTab }) {
             ? 'Server notifications stream into the Events list'
             : 'Choose a tool or prompt from the catalog';
   return (
-    <ResponseEmptyState
-      icon={<MousePointerClick className="h-4 w-4 text-sp-muted" aria-hidden="true" />}
-      message={hint}
-    />
+    <LogEmpty icon={<MousePointerClick className="h-4 w-4 text-sp-muted" aria-hidden="true" />}>
+      {hint}
+    </LogEmpty>
   );
 }

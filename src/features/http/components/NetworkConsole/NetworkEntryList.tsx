@@ -127,7 +127,7 @@ export default function NetworkEntryList({
   }, [selectedEntryId]);
 
   return (
-    <div className="w-[280px] border-r border-border flex-shrink-0 max-sm:h-1/2 max-sm:w-full max-sm:border-r-0 max-sm:border-b flex flex-col">
+    <div className="w-[320px] border-r border-border flex-shrink-0 max-sm:h-1/2 max-sm:w-full max-sm:border-r-0 max-sm:border-b flex flex-col">
       <div className="p-2 border-b border-border space-y-2">
         <div className="flex items-center gap-1">
           <div className="relative flex-1">
@@ -227,11 +227,11 @@ export default function NetworkEntryList({
                 type="button"
                 onClick={() => setStatusFilter(filter.value)}
                 className={cn(
-                  'inline-flex items-center gap-1 text-sp-11 font-mono px-1.5 py-0.5 rounded border transition-colors',
+                  'inline-flex items-center gap-1 text-sp-11 font-mono h-6 pointer-coarse:h-8 px-1.5 rounded-sp-chip border transition-colors',
                   statusFilter === filter.value
-                    ? 'bg-primary/15 border-primary/40 text-primary'
-                    : 'bg-muted/30 border-transparent text-muted-foreground hover:bg-muted/60',
-                  filter.value !== 'all' && count === 0 && 'opacity-50'
+                    ? 'sp-lozenge border-transparent text-sp-text'
+                    : 'border-transparent text-muted-foreground hover:bg-sp-hover hover:text-foreground',
+                  filter.value !== 'all' && count === 0 && 'text-sp-dim'
                 )}
                 aria-pressed={statusFilter === filter.value}
               >
@@ -239,8 +239,8 @@ export default function NetworkEntryList({
                 {count > 0 && (
                   <span
                     className={cn(
-                      'text-sp-11 tabular-nums px-1 rounded-sm',
-                      statusFilter === filter.value ? 'bg-primary/20' : 'bg-muted-foreground/15'
+                      'text-sp-11 tabular-nums px-1 rounded-sp-chip',
+                      statusFilter === filter.value ? 'bg-sp-active' : 'bg-sp-surface-lo'
                     )}
                   >
                     {count}
@@ -257,10 +257,10 @@ export default function NetworkEntryList({
               type="button"
               onClick={() => setRunFilter('all')}
               className={cn(
-                'text-sp-11 font-mono px-1.5 py-0.5 rounded border transition-colors',
+                'text-sp-11 font-mono h-6 pointer-coarse:h-8 px-1.5 rounded-sp-chip border transition-colors',
                 runFilter === 'all'
-                  ? 'bg-primary/15 border-primary/40 text-primary'
-                  : 'bg-muted/30 border-transparent text-muted-foreground hover:bg-muted/60'
+                  ? 'sp-lozenge border-transparent text-sp-text'
+                  : 'border-transparent text-muted-foreground hover:bg-sp-hover hover:text-foreground'
               )}
             >
               All
@@ -272,10 +272,10 @@ export default function NetworkEntryList({
                 onClick={() => setRunFilter(run.id)}
                 title={run.label}
                 className={cn(
-                  'text-sp-11 font-mono px-1.5 py-0.5 rounded border transition-colors max-w-[90px] truncate',
+                  'text-sp-11 font-mono h-6 pointer-coarse:h-8 px-1.5 rounded-sp-chip border transition-colors max-w-[90px] truncate',
                   runFilter === run.id
-                    ? 'bg-primary/15 border-primary/40 text-primary'
-                    : 'bg-muted/30 border-transparent text-muted-foreground hover:bg-muted/60'
+                    ? 'sp-lozenge border-transparent text-sp-text'
+                    : 'border-transparent text-muted-foreground hover:bg-sp-hover hover:text-foreground'
                 )}
               >
                 {run.label}
@@ -292,11 +292,11 @@ export default function NetworkEntryList({
           aria-label="Request log"
           aria-activedescendant={selectedEntryId ? `entry-${selectedEntryId}` : undefined}
           onKeyDown={handleListKeyDown}
-          className="outline-none focus-visible:ring-1 focus-visible:ring-ring"
+          className="space-y-0.5 p-1 outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring"
         >
           {filteredEntries.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-8 text-muted-foreground px-4 text-center">
-              <Search className="h-6 w-6 mb-2 opacity-30" />
+              <Search className="h-6 w-6 mb-2 text-sp-dim" />
               <p className="text-xs">
                 {filtersActive ? 'No matching requests' : 'No requests yet'}
               </p>

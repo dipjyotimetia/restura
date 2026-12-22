@@ -1,5 +1,6 @@
 import { Activity } from 'lucide-react';
 import { memo } from 'react';
+import { logRowClass } from '@/components/shared/messageLog/LogParts';
 import type { LogRowProps } from '@/components/shared/messageLog/LogRows';
 import { MessageAssertionBadge } from '@/components/shared/messageLog/MessageAssertionControls';
 import { Badge } from '@/components/ui/badge';
@@ -12,7 +13,7 @@ export function PartitionMiniPill({ partition }: { partition: number }) {
   const color = partitionColor(partition);
   return (
     <span
-      className="inline-flex items-center justify-center h-5 w-8 font-mono font-bold text-sp-9 rounded-sp-chip"
+      className="inline-flex items-center justify-center h-5 w-8 font-mono font-bold text-sp-10 rounded-sp-chip"
       style={{
         color,
         background: `color-mix(in srgb, ${color} 15%, transparent)`,
@@ -37,13 +38,10 @@ export const KafkaMessageRow = memo(function KafkaMessageRow({
           aria-label={`Activity: ${message.value}`}
           aria-pressed={selected}
           onClick={() => onSelect(message.id)}
-          className={cn(
-            'flex w-full items-center gap-2 border-l-2 px-3 py-2 text-left font-mono transition-colors sp-stream-row',
-            selected ? 'bg-sp-active border-l-sp-accent' : 'border-l-transparent hover:bg-sp-hover'
-          )}
+          className={cn(logRowClass(selected), 'flex gap-2 font-mono')}
         >
           <Activity className="h-3.5 w-3.5 shrink-0 text-sp-muted" aria-hidden="true" />
-          <Badge variant="outline" className="shrink-0 text-sp-9">
+          <Badge variant="outline" className="shrink-0 text-sp-10">
             Activity
           </Badge>
           <span className="truncate text-sp-text">{message.value}</span>
@@ -63,10 +61,7 @@ export const KafkaMessageRow = memo(function KafkaMessageRow({
         }, offset ${message.offset ?? 'unknown'}`}
         aria-pressed={selected}
         onClick={() => onSelect(message.id)}
-        className={cn(
-          'grid w-full items-center gap-2 px-3 py-1.5 text-left font-mono border-l-2 transition-colors sp-stream-row',
-          selected ? 'bg-sp-active border-l-sp-accent' : 'border-l-transparent hover:bg-sp-hover'
-        )}
+        className={cn(logRowClass(selected), 'gap-2 font-mono')}
         style={{ gridTemplateColumns: '40px 80px 110px 130px 1fr auto' }}
       >
         <div>

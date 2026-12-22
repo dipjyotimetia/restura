@@ -24,7 +24,7 @@ export function ImportFormatCard({ format, active, onClick }: FormatCardProps) {
       onClick={onClick}
       aria-pressed={active}
       className={cn(
-        'relative flex items-center gap-2.5 p-3 rounded-sp-btn text-left',
+        'relative flex items-center gap-2.5 p-3 max-sm:gap-2 max-sm:p-2 rounded-sp-card text-left',
         'border transition-colors',
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
         active
@@ -41,7 +41,9 @@ export function ImportFormatCard({ format, active, onClick }: FormatCardProps) {
         {format.initials}
       </span>
       <span className="flex flex-col min-w-0 flex-1">
-        <span className="text-sp-13 font-semibold text-sp-text leading-tight">{format.name}</span>
+        <span className="truncate text-sp-13 font-semibold text-sp-text leading-tight">
+          {format.name}
+        </span>
         <span className="text-sp-11 text-sp-muted leading-tight mt-0.5 truncate">
           {format.tagline}
         </span>

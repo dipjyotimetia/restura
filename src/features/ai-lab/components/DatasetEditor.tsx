@@ -290,11 +290,11 @@ export function DatasetEditor() {
 
   return (
     <>
-      <ResizableLayout defaultSplit={24} minSplit={18} maxSplit={45}>
+      <ResizableLayout defaultSplit={24} minSplit={18} maxSplit={45} gutter>
         {/* Dataset list — master pane. */}
-        <div className="flex flex-1 flex-col gap-2 overflow-auto p-3">
+        <Floater className="relative mr-3 flex min-h-0 flex-1 flex-col gap-2 overflow-auto [&>*]:shrink-0 p-3">
           <Button variant="secondary" size="sm" onClick={() => void createNew()} className="w-full">
-            <Plus className="mr-2 h-3.5 w-3.5" /> New dataset
+            <Plus className="h-3.5 w-3.5" /> New dataset
           </Button>
           {/* Generated/imported datasets route through switchTo so the dirty
               guard covers them too — a raw setActiveId would silently reload
@@ -302,16 +302,16 @@ export function DatasetEditor() {
           <OpenApiGenDialog onCreated={(id) => void switchTo(id)} />
           <RedteamGenDialog onCreated={(id) => void switchTo(id)} />
           <ImportFromHistoryDialog onCreated={(id) => void switchTo(id)} />
+          {datasetList.length > 0 && <div className="mt-1 border-t border-sp-line" />}
           {datasetList.map((d) => (
             <button
               type="button"
               key={d.id}
               onClick={() => void switchTo(d.id)}
               className={cn(
-                'flex w-full items-center justify-between gap-2 rounded-sp-btn border px-3 py-2.5 text-left text-sp-13 transition-colors',
-                activeId === d.id
-                  ? 'border-sp-accent bg-[var(--sp-accent-glow-15)] text-sp-text'
-                  : 'border-sp-line text-sp-text hover:bg-sp-hover'
+                'flex w-full items-center justify-between gap-2 rounded-sp-btn px-2.5 py-2 text-left text-sp-13 text-sp-text transition-colors',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent',
+                activeId === d.id ? 'bg-sp-active' : 'hover:bg-sp-hover'
               )}
             >
               <span className="truncate">
@@ -328,16 +328,12 @@ export function DatasetEditor() {
               </span>
             </button>
           ))}
-        </div>
+        </Floater>
 
         {/* Editor — detail pane, fills the window. */}
-        <div className="flex-1 overflow-auto p-4">
+        <Floater className="relative min-h-0 flex-1 overflow-auto p-4">
           {active && draft && draft.datasetId === active.id ? (
-            <Floater
-              radius="panel"
-              elevation="float"
-              className="flex flex-col gap-3 bg-sp-surface p-4"
-            >
+            <div className="flex flex-col gap-3">
               <div className="flex items-end gap-2">
                 <div className="flex-1 space-y-1.5">
                   <Label htmlFor="dataset-name" className="sp-label">
@@ -415,7 +411,7 @@ export function DatasetEditor() {
                       />
                     ))}
                     <Button variant="secondary" size="sm" onClick={addCase}>
-                      <Plus className="mr-1.5 h-3.5 w-3.5" /> Add case
+                      <Plus className="h-3.5 w-3.5" /> Add case
                     </Button>
                   </div>
                 ) : (
@@ -450,16 +446,16 @@ export function DatasetEditor() {
                   }}
                 />
                 <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
-                  <Upload className="mr-1.5 h-3.5 w-3.5" /> Import file
+                  <Upload className="h-3.5 w-3.5" /> Import file
                 </Button>
                 <Button variant="outline" size="sm" onClick={() => exportCases('jsonl')}>
-                  <Download className="mr-1.5 h-3.5 w-3.5" /> JSONL
+                  <Download className="h-3.5 w-3.5" /> JSONL
                 </Button>
                 <Button variant="outline" size="sm" onClick={() => exportCases('csv')}>
-                  <Download className="mr-1.5 h-3.5 w-3.5" /> CSV
+                  <Download className="h-3.5 w-3.5" /> CSV
                 </Button>
               </div>
-            </Floater>
+            </div>
           ) : (
             <EmptyState
               fill
@@ -467,7 +463,7 @@ export function DatasetEditor() {
               message="Select or create a dataset to edit its cases."
             />
           )}
-        </div>
+        </Floater>
       </ResizableLayout>
 
       <DeleteDatasetDialog />
@@ -512,7 +508,7 @@ const CaseRow = memo(function CaseRow({
 
   if (!isOpen) {
     return (
-      <Floater radius="panel" elevation="inset" className="flex items-center gap-2 px-3 py-2">
+      <Floater className="flex items-center gap-2 px-3 py-2">
         <button
           type="button"
           onClick={() => onToggle(c._key)}
@@ -537,7 +533,7 @@ const CaseRow = memo(function CaseRow({
   const dupKeys = [...keyCounts.entries()].filter(([k, n]) => k && n > 1).map(([k]) => k);
 
   return (
-    <Floater radius="panel" elevation="inset" className="space-y-2.5 p-3">
+    <Floater className="space-y-2.5 p-3">
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
@@ -592,7 +588,7 @@ const CaseRow = memo(function CaseRow({
           </p>
         )}
         <Button variant="ghost" size="sm" onClick={() => setVars([...entries, ['', '']])}>
-          <Plus className="mr-1.5 h-3.5 w-3.5" /> Add variable
+          <Plus className="h-3.5 w-3.5" /> Add variable
         </Button>
       </div>
       <div className="space-y-1.5">
@@ -617,7 +613,7 @@ const CaseRow = memo(function CaseRow({
         />
       </div>
       <div className="space-y-1.5">
-        <span className="sp-label">Split</span>
+        <span className="sp-label block">Split</span>
         <Segmented<'train' | 'test' | 'untagged'>
           size="sm"
           ariaLabel={`Case ${index + 1} split`}

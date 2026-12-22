@@ -18,7 +18,7 @@ export interface SseAssembledOutputProps {
 
 /**
  * Right column top — typed assembled text with blinking accent cursor.
- * Progress bar uses the accent → violet gradient. Phase list below.
+ * Progress bar and phase list below.
  */
 export function SseAssembledOutput({
   text,
@@ -33,22 +33,18 @@ export function SseAssembledOutput({
       elevation="float"
       className="flex flex-col overflow-hidden flex-1 min-h-0"
     >
-      <div className="flex items-center justify-between px-4 h-11 border-b border-sp-line shrink-0">
-        <span className="sp-label">Assembled output</span>
-        <span className="font-mono text-sp-9 text-sp-dim tabular-nums">{text.length} chars</span>
+      <div className="flex items-center justify-between px-3 h-10 border-b border-sp-line shrink-0">
+        <span className="text-sp-13 font-medium text-sp-text">Assembled output</span>
+        <span className="font-mono text-sp-11 text-sp-dim tabular-nums">{text.length} chars</span>
       </div>
 
       {/* Body */}
-      <div className="px-4 py-3 flex flex-col gap-2.5 flex-1 min-h-0">
+      <div className="p-3 flex flex-col gap-2.5 flex-1 min-h-0">
         <div
           className={cn(
-            'rounded-sp-btn p-3 font-mono text-sp-12 text-sp-text whitespace-pre-wrap break-words',
+            'rounded-sp-card border border-sp-line bg-sp-code px-3 py-2 font-mono text-sp-12 text-sp-text whitespace-pre-wrap break-words',
             'flex-1 min-h-[120px] overflow-y-auto'
           )}
-          style={{
-            background: 'var(--sp-surface-lo)',
-            border: '1px solid var(--sp-line)',
-          }}
           aria-live="polite"
           aria-atomic="false"
         >
@@ -63,7 +59,7 @@ export function SseAssembledOutput({
                 height: '1em',
                 background: 'var(--sp-accent-glow-33)',
                 borderRight: '2px solid var(--sp-accent)',
-                animation: 'blink 1s infinite',
+                animation: 'sp-blink 1s steps(2, start) infinite',
               }}
             />
           )}
@@ -73,16 +69,12 @@ export function SseAssembledOutput({
         <div className="flex flex-col gap-1">
           <div className="flex items-center justify-between">
             <span className="sp-label">Progress</span>
-            <span className="font-mono text-sp-9 text-sp-dim tabular-nums">
+            <span className="font-mono text-sp-11 text-sp-dim tabular-nums">
               {pct == null ? '—' : `${pct.toFixed(0)}%`}
             </span>
           </div>
           <div
-            className="relative h-1.5 rounded-full overflow-hidden"
-            style={{
-              background: 'var(--sp-surface-lo)',
-              border: '1px solid var(--sp-line)',
-            }}
+            className="relative h-1.5 overflow-hidden rounded-full bg-sp-hover"
             role="progressbar"
             aria-label="Stream progress"
             aria-valuemin={0}

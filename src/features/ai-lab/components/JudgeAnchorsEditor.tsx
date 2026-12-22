@@ -22,7 +22,7 @@ export function JudgeAnchorsEditor({ anchors, onChange }: JudgeAnchorsEditorProp
     <div className="space-y-2" data-testid="judge-anchors-editor">
       <span className="sp-label">Calibration anchors</span>
       {list.map((anchor, index) => (
-        <div key={index} className="space-y-1.5 border-l-2 border-sp-line pl-3">
+        <div key={index} className="space-y-1.5 border-l border-sp-line pl-3">
           <div className="flex items-center gap-2">
             <Input
               className="w-20"

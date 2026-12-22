@@ -75,6 +75,9 @@ const GHOST_FIELDS = [
   { label: 'Description', field: 'desc' as const, extraClass: 'text-sp-11-5 text-sp-muted' },
 ] as const;
 
+/** Side padding for every row, and no rules between the cells: hover and the header carry the columns. */
+export const PARAM_ROW = 'px-1.5 [&>*]:border-l-0';
+
 const COLUMN_LABELS = ['KEY', 'VALUE', 'DESCRIPTION'] as const;
 /** How long a held Cmd/Ctrl+Enter waits for its committed row before it is dropped. */
 const PENDING_SEND_TTL_MS = 1000;
@@ -203,17 +206,14 @@ export function ParamHeaderTable({
     <div className={cn('relative flex flex-col', fill && 'h-full min-h-0')}>
       {/* Column header — pinned */}
       <div
-        className={cn(
-          'grid items-center border-b border-sp-line bg-sp-surface-lo/30 flex-none',
-          PARAM_GRID
-        )}
+        className={cn('grid items-center border-b border-sp-line flex-none', PARAM_GRID, PARAM_ROW)}
       >
         <span aria-hidden="true" />
         {COLUMN_LABELS.map((col) => (
           <span
             key={col}
             className={cn(
-              'sp-label text-sp-11 px-2 py-2 border-l border-sp-line/40',
+              'sp-label text-sp-11 text-sp-dim px-2 py-2 lowercase first-letter:uppercase',
               col === 'DESCRIPTION' && PARAM_DESCRIPTION_CELL
             )}
           >
@@ -228,8 +228,9 @@ export function ParamHeaderTable({
       <div
         className={cn(
           fill && 'flex-1 overflow-auto min-h-0',
-          // Auto layout has no overlay: the bulk textarea replaces the rows.
-          !fill && bulkText !== null && 'hidden'
+          // The bulk textarea takes the rows' place; panes are see-through, so
+          // rows under it would show.
+          bulkText !== null && (fill ? 'invisible' : 'hidden')
         )}
       >
         <div data-testid="param-rows">
@@ -238,6 +239,7 @@ export function ParamHeaderTable({
               key={row.id}
               row={row}
               position={i + 1}
+              className={PARAM_ROW}
               onChange={onRowChange}
               onRemove={onRowRemove}
               itemLabel={itemLabel}
@@ -259,10 +261,7 @@ export function ParamHeaderTable({
         */}
         {/* container delegates blur/keydown from the nested ghost-row inputs */}
         <div
-          className={cn(
-            'grid items-stretch border-b border-sp-line/50 opacity-70 focus-within:opacity-100 transition-opacity',
-            PARAM_GRID
-          )}
+          className={cn('grid items-stretch border-b border-sp-line', PARAM_GRID, PARAM_ROW)}
           onBlur={handleGhostBlur}
           onKeyDown={handleGhostKeyDown}
         >
@@ -279,10 +278,7 @@ export function ParamHeaderTable({
             return (
               <div
                 key={field}
-                className={cn(
-                  'border-l border-sp-line/40 min-w-0',
-                  field === 'desc' && PARAM_DESCRIPTION_CELL
-                )}
+                className={cn('min-w-0', field === 'desc' && PARAM_DESCRIPTION_CELL)}
               >
                 {suggestions && suggestions.length > 0 ? (
                   <ComboboxInput
@@ -312,7 +308,7 @@ export function ParamHeaderTable({
       {bulkText !== null && (
         <div
           className={cn(
-            'flex flex-col bg-sp-surface p-2',
+            'flex flex-col p-3',
             fill ? 'absolute inset-0 top-9 bottom-10 z-10' : 'border-t border-sp-line/50'
           )}
         >
@@ -330,7 +326,7 @@ export function ParamHeaderTable({
             spellCheck={false}
             placeholder={'key: value\n//disabled-key: value'}
             rows={fill ? undefined : 6}
-            className="flex-1 resize-none rounded-sp-btn border border-sp-line bg-sp-code p-2 font-mono text-sp-12 text-sp-text outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+            className="flex-1 resize-none rounded-sp-card border border-sp-line bg-sp-code p-2 font-mono text-sp-12 text-sp-text outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
           />
           <p className="mt-1 text-sp-11 text-sp-dim">
             One <code className="font-mono">key: value</code> per line; prefix with{' '}
@@ -340,7 +336,7 @@ export function ParamHeaderTable({
       )}
 
       {/* Footer — pinned */}
-      <div className="flex items-center justify-between px-3 py-2 border-t border-sp-line/50 flex-none">
+      <div className="flex items-center justify-between px-3 py-2 border-t border-sp-line flex-none">
         {bulkText !== null ? (
           <div className="flex items-center gap-2">
             <Button size="sm" className="h-7" onClick={applyBulk}>

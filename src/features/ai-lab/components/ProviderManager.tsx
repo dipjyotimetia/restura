@@ -206,8 +206,8 @@ export function ProviderManager() {
   };
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-[minmax(300px,360px)_minmax(0,1fr)] max-[1000px]:grid-cols-[300px_minmax(0,1fr)]">
-      <aside className="min-h-0 overflow-auto border-r border-sp-line bg-sp-surface-lo p-3">
+    <div className="grid h-full min-h-0 gap-3 grid-cols-[minmax(300px,360px)_minmax(0,1fr)] max-[1000px]:grid-cols-[300px_minmax(0,1fr)]">
+      <aside className="sp-floater relative min-h-0 overflow-auto rounded-sp-panel p-3">
         <div className="mb-3 flex items-center justify-between gap-2">
           <div>
             <h2 className="text-sp-13 font-semibold text-sp-text">Connections</h2>
@@ -238,8 +238,8 @@ export function ProviderManager() {
         />
       </aside>
 
-      <section className="flex min-h-0 min-w-0 flex-col bg-sp-bg">
-        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-sp-line px-4 py-3">
+      <section className="sp-floater relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-sp-panel">
+        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 pt-3 pb-1">
           <div>
             <h2 className="text-sp-13 font-semibold text-sp-text">Model catalog</h2>
             <p className="mt-0.5 text-sp-11 text-sp-muted">

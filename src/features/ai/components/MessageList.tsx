@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { LogEmpty } from '@/components/shared/messageLog/LogParts';
 import type { ChatMessage } from '@/features/ai/store';
 import { Message } from './Message';
 
@@ -21,16 +22,14 @@ export function MessageList({ messages, onRetry }: Props) {
     // role="log" + polite: screen readers announce new replies without
     // interrupting; aria-relevant keeps it to additions.
     <div
-      className="flex-1 overflow-y-auto"
+      className="min-h-0 flex-1 overflow-y-auto py-1"
       role="log"
       aria-live="polite"
       aria-relevant="additions"
       aria-label="AI chat messages"
     >
       {messages.length === 0 ? (
-        <div className="px-4 py-8 text-center text-sm text-muted-foreground">
-          Ask about the request or response in the active tab.
-        </div>
+        <LogEmpty>Ask about the request or response in the active tab.</LogEmpty>
       ) : (
         messages.map((m) => (
           <Message key={m.id} message={m} {...(m.id === retryId && onRetry ? { onRetry } : {})} />

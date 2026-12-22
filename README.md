@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src=".github/assets/banner.svg" alt="Restura — a private, multi-protocol API client" width="100%">
+<img src=".github/assets/banner.webp" alt="Restura — a private, multi-protocol API client" width="100%">
 
 # Restura
 
@@ -24,7 +24,7 @@ One open-source client for HTTP, GraphQL, gRPC, WebSocket, Kafka, MQTT and MCP. 
 </div>
 
 <p align="center">
-  <img src=".github/assets/restura-demo.gif" alt="Importing a Postman collection, sending an HTTP POST and invoking a gRPC method in the Restura web app" width="100%">
+  <img src=".github/assets/restura-demo.gif" alt="Opening the sample collection, sending an HTTP POST, invoking a gRPC method and reading a live SSE stream in the Restura web app" width="100%">
 </p>
 
 Restura lets you debug an HTTP API, inspect a gRPC service, keep a WebSocket transcript, and work with Kafka or MQTT without switching tools—or surrendering your collections to a hosted account. Run it in your browser, as a native desktop app for macOS, Windows, and Linux, or self-host it in Docker behind your firewall.

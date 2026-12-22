@@ -149,9 +149,9 @@ export default function RequestEntryItem({
       <ContextMenuTrigger asChild>
         <div
           className={cn(
-            'group/entry flex items-start gap-2 px-3 py-2 border-b border-border/50 hover:bg-accent/50 transition-colors',
-            isSelected && 'bg-accent',
-            entry.pinned && 'bg-primary/[0.04]'
+            'group/entry flex items-start gap-2 rounded-sp-btn px-2 py-2 hover:bg-sp-hover transition-colors',
+            entry.pinned && 'bg-sp-surface',
+            isSelected && 'bg-sp-active hover:bg-sp-active'
           )}
         >
           {onToggleCompare && (
@@ -199,7 +199,7 @@ export default function RequestEntryItem({
             <div className="text-xs text-sp-muted truncate font-mono">{displayUrl}</div>
             {/* Waterfall bar — duration relative to the slowest entry in view. */}
             {barPct > 0 && (
-              <div className="mt-1 h-1 rounded-full bg-muted overflow-hidden">
+              <div className="mt-1 h-1 rounded-full bg-sp-line overflow-hidden">
                 <div
                   className={cn(
                     'h-full rounded-full',
@@ -230,7 +230,7 @@ export default function RequestEntryItem({
               )}
               {entry.runLabel && (
                 <span
-                  className="ml-auto truncate max-w-[90px] text-primary/70"
+                  className="ml-auto truncate max-w-[90px] text-sp-accent"
                   title={`Run: ${entry.runLabel}`}
                 >
                   ⚡ {entry.runLabel}
@@ -242,7 +242,7 @@ export default function RequestEntryItem({
             <button
               type="button"
               onClick={() => togglePin(entry.id)}
-              className="opacity-0 pointer-coarse:opacity-100 group-hover/entry:opacity-100 p-0.5 rounded text-muted-foreground hover:text-foreground transition-opacity focus-visible:opacity-100"
+              className="opacity-0 pointer-coarse:opacity-100 group-hover/entry:opacity-100 p-0.5 rounded-sp-chip text-muted-foreground hover:text-foreground transition-opacity focus-visible:opacity-100"
               aria-label={entry.pinned ? 'Unpin entry' : 'Pin entry'}
               title={entry.pinned ? 'Unpin' : 'Pin (keeps across clears)'}
             >
@@ -255,7 +255,7 @@ export default function RequestEntryItem({
             <button
               type="button"
               onClick={() => removeEntry(entry.id)}
-              className="opacity-0 pointer-coarse:opacity-100 group-hover/entry:opacity-100 p-0.5 rounded text-muted-foreground hover:text-danger transition-opacity focus-visible:opacity-100"
+              className="opacity-0 pointer-coarse:opacity-100 group-hover/entry:opacity-100 p-0.5 rounded-sp-chip text-muted-foreground hover:text-danger transition-opacity focus-visible:opacity-100"
               aria-label="Remove entry"
               title="Remove"
             >

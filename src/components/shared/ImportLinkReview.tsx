@@ -24,7 +24,7 @@ export function ImportLinkReview({
       <button
         type="button"
         onClick={() => void onConfirm()}
-        className="mt-3 rounded-sp-btn bg-sp-accent px-3 py-2 text-sp-12 font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+        className="mt-3 rounded-sp-btn sp-cta px-3 py-2 text-sp-12 font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
       >
         {action}
       </button>
@@ -61,7 +61,7 @@ export function ImportRemoteUrlPanel({
           type="button"
           onClick={() => void onFetch(remoteUrl)}
           disabled={!remoteUrl.trim()}
-          className="inline-flex items-center gap-1.5 rounded-sp-btn bg-sp-accent px-3 text-sp-12 font-semibold text-white disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-sp-btn sp-cta px-3 text-sp-12 font-semibold text-white disabled:opacity-50"
         >
           <Link size={12} aria-hidden="true" /> Fetch preview
         </button>

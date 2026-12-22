@@ -194,7 +194,7 @@ export function ImportFromHistoryDialog({
     >
       <DialogTrigger asChild>
         <Button size="sm" variant="outline" className="w-full">
-          <Import className="mr-2 h-3.5 w-3.5" /> From history
+          <Import className="h-3.5 w-3.5" /> From history
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-2xl">
@@ -216,7 +216,10 @@ export function ImportFromHistoryDialog({
             {changes
               .filter((c) => c.diff.length > 0)
               .map((c) => (
-                <div key={c.label} className="space-y-1 rounded-md border border-sp-line p-2">
+                <div
+                  key={c.label}
+                  className="space-y-1 rounded-sp-card border border-sp-line p-2.5"
+                >
                   <p className="truncate text-sp-12 font-medium text-sp-text">{c.label}</p>
                   {c.diff.map((d) => (
                     <div key={d.field} className="space-y-0.5 text-sp-11">
@@ -242,7 +245,7 @@ export function ImportFromHistoryDialog({
                 onChange={(e) => setName(e.target.value)}
               />
             </div>
-            <div className="max-h-[20rem] space-y-1 overflow-auto rounded-md border border-sp-line p-2">
+            <div className="max-h-[20rem] space-y-1 overflow-auto rounded-sp-card border border-sp-line p-1.5">
               {candidates.length === 0 ? (
                 <p className="px-2 py-6 text-center text-sp-12 text-sp-muted">
                   No saved HTTP requests found in history or collections.
@@ -251,7 +254,7 @@ export function ImportFromHistoryDialog({
                 candidates.map((c) => (
                   <label
                     key={c.key}
-                    className="flex cursor-pointer items-center gap-2 rounded px-2 py-1.5 text-sp-12 hover:bg-sp-surface"
+                    className="flex cursor-pointer items-center gap-2 rounded-sp-btn px-2 py-1.5 text-sp-12 hover:bg-sp-hover"
                   >
                     <Checkbox checked={picked.has(c.key)} onCheckedChange={() => toggle(c.key)} />
                     <span className="truncate text-sp-text">{c.label}</span>

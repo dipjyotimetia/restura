@@ -101,17 +101,19 @@ monaco.editor.defineTheme('restura-dark', {
   inherit: true,
   rules: [],
   colors: {
-    // Aligned to the Spatial Depth dark palette (--sp-code / --sp-surface).
-    'editor.background': '#0c0e13',
-    'editorGutter.background': '#0c0e13',
-    'minimap.background': '#0c0e13',
+    // Transparent, so the editor sits in the pane's --sp-code well. Anything the
+    // code scrolls under stays opaque (--sp-solid).
+    'editor.background': '#00000000',
+    'editorGutter.background': '#00000000',
+    'minimap.background': '#00000000',
+    'editorStickyScroll.background': '#141a2b',
     'editor.lineHighlightBackground': '#ffffff08',
     'editorLineNumber.foreground': '#eef1f98c', // 4.5:1 on the editor background
     'editorLineNumber.activeForeground': '#eef1f9cc',
     'editor.selectionBackground': '#2e91ff33',
-    'editorWidget.background': '#14171e',
-    'editorSuggestWidget.background': '#14171e',
-    'input.background': '#14171e',
+    'editorWidget.background': '#141a2b',
+    'editorSuggestWidget.background': '#141a2b',
+    'input.background': '#141a2b',
   },
 });
 
@@ -120,9 +122,12 @@ monaco.editor.defineTheme('restura-light', {
   inherit: true,
   rules: [],
   colors: {
-    'editor.background': '#f6f8fc',
-    'editorGutter.background': '#f6f8fc',
-    'minimap.background': '#f6f8fc',
+    'editor.background': '#00000000',
+    'editorGutter.background': '#00000000',
+    'minimap.background': '#00000000',
+    'editorStickyScroll.background': '#f7f9fe',
+    'editorWidget.background': '#f7f9fe',
+    'editorSuggestWidget.background': '#f7f9fe',
     'editor.lineHighlightBackground': '#0e132008',
     'editorLineNumber.foreground': '#0e132099', // 4.5:1 on the editor background
     'editorLineNumber.activeForeground': '#0e1320cc',

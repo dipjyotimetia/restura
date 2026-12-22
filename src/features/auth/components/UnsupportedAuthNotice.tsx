@@ -23,7 +23,7 @@ export function UnsupportedAuthNotice({
   return (
     <p
       role="alert"
-      className="p-3 rounded bg-warning/10 border border-warning/20 text-xs text-warning flex items-center gap-2"
+      className="p-3 rounded-sp-card bg-warning/10 border border-warning/20 text-xs text-warning flex items-center gap-2"
       data-testid={`${protocol}-auth-unsupported-warning`}
     >
       <AlertTriangle className="h-3.5 w-3.5 shrink-0" />

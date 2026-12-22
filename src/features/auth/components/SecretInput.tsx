@@ -183,7 +183,7 @@ export default function SecretInput({
 
   function renderExternalReferenceForm() {
     return (
-      <div className="flex flex-wrap items-center gap-2 w-full rounded-md border p-2">
+      <div className="flex flex-wrap items-center gap-2 w-full rounded-sp-card border border-sp-line bg-sp-surface p-2">
         <Select
           value={profileId}
           onOpenChange={(open) => {

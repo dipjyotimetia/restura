@@ -28,7 +28,7 @@ export const DropdownMenuSubTrigger = ({
 }) => (
   <DropdownMenuPrimitive.SubTrigger
     className={cn(
-      'flex cursor-pointer select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none transition-colors duration-150 hover:bg-sp-active focus:bg-sp-active data-[highlighted]:bg-sp-active data-[state=open]:bg-sp-active',
+      'flex cursor-pointer select-none items-center rounded-sp-chip px-2 py-1.5 text-sm outline-none transition-colors duration-150 hover:bg-sp-active focus:bg-sp-active data-[highlighted]:bg-sp-active data-[state=open]:bg-sp-active',
       inset && 'pl-8',
       className
     )}
@@ -45,7 +45,7 @@ export const DropdownMenuSubContent = ({
 }: ComponentProps<typeof DropdownMenuPrimitive.SubContent>) => (
   <DropdownMenuPrimitive.SubContent
     className={cn(
-      'z-50 min-w-[8rem] overflow-hidden rounded-md border border-sp-line-strong sp-menu p-1 text-popover-foreground shadow-elevation-3 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',
+      'z-50 min-w-[8rem] overflow-hidden rounded-sp-card border border-sp-line-strong sp-menu p-1 text-popover-foreground shadow-elevation-3 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',
       className
     )}
     {...props}
@@ -61,7 +61,7 @@ export const DropdownMenuContent = ({
     <DropdownMenuPrimitive.Content
       sideOffset={sideOffset}
       className={cn(
-        'z-50 min-w-[8rem] overflow-hidden rounded-md border border-sp-line-strong sp-menu p-1 text-popover-foreground shadow-elevation-3',
+        'z-50 min-w-[8rem] overflow-hidden rounded-sp-card border border-sp-line-strong sp-menu p-1 text-popover-foreground shadow-elevation-3',
         'data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[side=bottom]:slide-in-from-top-2 data-[side=left]:slide-in-from-right-2 data-[side=right]:slide-in-from-left-2 data-[side=top]:slide-in-from-bottom-2',
         className
       )}
@@ -79,7 +79,7 @@ export const DropdownMenuItem = ({
 }) => (
   <DropdownMenuPrimitive.Item
     className={cn(
-      'relative flex cursor-pointer select-none items-center rounded-sm px-2 py-1.5 text-sm outline-none transition-all duration-150 hover:bg-sp-active hover:text-accent-foreground hover:translate-x-0.5 focus:bg-sp-active focus:text-accent-foreground data-[highlighted]:bg-sp-active data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[disabled]:cursor-not-allowed',
+      'relative flex cursor-pointer select-none items-center rounded-sp-chip px-2 py-1.5 text-sm outline-none transition-all duration-150 hover:bg-sp-active hover:text-accent-foreground focus:bg-sp-active focus:text-accent-foreground data-[highlighted]:bg-sp-active data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[disabled]:cursor-not-allowed',
       inset && 'pl-8',
       className
     )}
@@ -94,7 +94,7 @@ export const DropdownMenuCheckboxItem = ({
 }: ComponentProps<typeof DropdownMenuPrimitive.CheckboxItem>) => (
   <DropdownMenuPrimitive.CheckboxItem
     className={cn(
-      'relative flex cursor-pointer select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none transition-all duration-150 hover:bg-sp-active hover:text-accent-foreground hover:translate-x-0.5 focus:bg-sp-active focus:text-accent-foreground data-[highlighted]:bg-sp-active data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[disabled]:cursor-not-allowed',
+      'relative flex cursor-pointer select-none items-center rounded-sp-chip py-1.5 pl-8 pr-2 text-sm outline-none transition-all duration-150 hover:bg-sp-active hover:text-accent-foreground focus:bg-sp-active focus:text-accent-foreground data-[highlighted]:bg-sp-active data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[disabled]:cursor-not-allowed',
       className
     )}
     {...props}
@@ -115,7 +115,7 @@ export const DropdownMenuRadioItem = ({
 }: ComponentProps<typeof DropdownMenuPrimitive.RadioItem>) => (
   <DropdownMenuPrimitive.RadioItem
     className={cn(
-      'relative flex cursor-pointer select-none items-center rounded-sm py-1.5 pl-8 pr-2 text-sm outline-none transition-all duration-150 hover:bg-sp-active hover:text-accent-foreground hover:translate-x-0.5 focus:bg-sp-active focus:text-accent-foreground data-[highlighted]:bg-sp-active data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[disabled]:cursor-not-allowed',
+      'relative flex cursor-pointer select-none items-center rounded-sp-chip py-1.5 pl-8 pr-2 text-sm outline-none transition-all duration-150 hover:bg-sp-active hover:text-accent-foreground focus:bg-sp-active focus:text-accent-foreground data-[highlighted]:bg-sp-active data-[highlighted]:text-accent-foreground data-[disabled]:pointer-events-none data-[disabled]:opacity-50 data-[disabled]:cursor-not-allowed',
       className
     )}
     {...props}

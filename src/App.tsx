@@ -78,9 +78,15 @@ const router = createHashRouter([
 // useTheme(); App itself is the provider's parent and cannot. Keeps toasts in
 // the active palette instead of being hardcoded to dark.
 const TOASTER_SURFACE = {
-  '--normal-bg': 'var(--sp-surface-hi)',
+  '--normal-bg': 'var(--sp-overlay)',
   '--normal-border': 'var(--sp-line-strong)',
   '--normal-text': 'var(--sp-text)',
+  '--border-radius': 'var(--radius-sp-panel)',
+  '--width': '380px',
+  // Close button inside the frosted card, not hanging off its corner.
+  '--toast-close-button-start': 'unset',
+  '--toast-close-button-end': '8px',
+  '--toast-close-button-transform': 'none',
 } as CSSProperties;
 
 function ThemedToaster() {
@@ -88,14 +94,22 @@ function ThemedToaster() {
   return (
     <Toaster
       position="bottom-right"
+      // Clear of the console header and status bar.
+      offset={{ bottom: 72, right: 16 }}
+      mobileOffset={{ bottom: 76, left: 12, right: 12 }}
       closeButton
       theme={(resolvedTheme ?? 'dark') as 'light' | 'dark'}
-      // No richColors: every toast is the same neutral surface; the icon alone
+      // No richColors: every toast is the same frosted overlay; the icon alone
       // carries success/error colour. Sonner's own (unlayered) styles read these
       // variables, so set them here rather than with utility classes.
       style={TOASTER_SURFACE}
       toastOptions={{
-        className: 'bg-sp-surface-hi border border-sp-line-strong',
+        className: 'sp-overlay',
+        classNames: {
+          toast: 'pr-9!',
+          closeButton: 'top-2! border-0! bg-transparent! text-sp-muted! hover:bg-sp-hover!',
+          actionButton: 'rounded-sp-chip!',
+        },
         style: {
           color: 'var(--sp-text)',
         },
@@ -171,35 +185,38 @@ export default function App() {
       // anyway on client render).
       scriptProps={{ type: 'application/json' }}
     >
-      <ErrorBoundary>
-        <MotionProvider>
-          <AccentProvider>
-            <AriaLiveAnnouncerProvider>
-              <PlatformProvider>
-                <StorageKeyUnavailableNotice />
-                <CaptureImportListener />
-                <SyncBootstrap />
-                {isElectronEnvironment() && <McpControlBridge />}
-                <DeepLinkCoordinator />
-                {/* Banners share one viewport-height column with the app so
+      {/* Full height, so the crash screen is centred and the backdrop fills. */}
+      <div className="flex min-h-dvh flex-col">
+        <ErrorBoundary>
+          <MotionProvider>
+            <AccentProvider>
+              <AriaLiveAnnouncerProvider>
+                <PlatformProvider>
+                  <StorageKeyUnavailableNotice />
+                  <CaptureImportListener />
+                  <SyncBootstrap />
+                  {isElectronEnvironment() && <McpControlBridge />}
+                  <DeepLinkCoordinator />
+                  {/* Banners share one viewport-height column with the app so
                     they take layout space instead of overflowing the page. */}
-                <AppFrame
-                  banners={
-                    isElectronEnvironment() ? (
-                      <>
-                        <UpdateNotification />
-                        <KeychainStatusBanner />
-                      </>
-                    ) : null
-                  }
-                >
-                  <RouterProvider router={router} />
-                </AppFrame>
-              </PlatformProvider>
-            </AriaLiveAnnouncerProvider>
-          </AccentProvider>
-        </MotionProvider>
-      </ErrorBoundary>
+                  <AppFrame
+                    banners={
+                      isElectronEnvironment() ? (
+                        <>
+                          <UpdateNotification />
+                          <KeychainStatusBanner />
+                        </>
+                      ) : null
+                    }
+                  >
+                    <RouterProvider router={router} />
+                  </AppFrame>
+                </PlatformProvider>
+              </AriaLiveAnnouncerProvider>
+            </AccentProvider>
+          </MotionProvider>
+        </ErrorBoundary>
+      </div>
       <ThemedToaster />
     </ThemeProvider>
   );

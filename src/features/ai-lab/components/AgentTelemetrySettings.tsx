@@ -1,6 +1,7 @@
 import { AgentTelemetryConfigSchema } from '@shared/agent-lab/telemetry-config';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { useAiLabStore } from '../store/useAiLabStore';
 
 /** Opt-in metadata-only agent telemetry configuration. Credentials are stored
@@ -95,7 +96,7 @@ export function AgentTelemetrySettings() {
   };
 
   return (
-    <details className="mt-3 rounded-sp-card border border-sp-line bg-sp-surface-lo p-3">
+    <details className="rounded-sp-card border border-sp-line bg-sp-surface p-3">
       <summary className="cursor-pointer text-sp-11 font-semibold">Agent telemetry</summary>
       <p className="mt-1 text-sp-11 text-sp-muted">
         Model/tool metadata and aggregate scores only. Prompts, responses, URLs, bodies, headers and
@@ -107,7 +108,7 @@ export function AgentTelemetrySettings() {
           <select
             value={target}
             onChange={(event) => changeTarget(event.target.value as 'langfuse' | 'otlp')}
-            className="mt-1 w-full rounded border border-sp-line bg-sp-bg p-1.5 text-sp-11 text-sp-text"
+            className="mt-1 h-8 text-xs"
           >
             <option value="langfuse">Langfuse</option>
             <option value="otlp">Generic OTLP/HTTP</option>
@@ -115,46 +116,46 @@ export function AgentTelemetrySettings() {
         </label>
         <label className="text-sp-11 text-sp-muted">
           Environment
-          <input
+          <Input
             value={environment}
             onChange={(event) => setEnvironment(event.target.value)}
-            className="mt-1 w-full rounded border border-sp-line bg-sp-bg p-1.5 text-sp-11 text-sp-text"
+            className="mt-1 h-8 text-xs"
           />
         </label>
         <label className="text-sp-11 text-sp-muted">
           {target === 'langfuse' ? 'Langfuse base URL' : 'OTLP traces endpoint'}
-          <input
+          <Input
             value={endpoint}
             onChange={(event) => setEndpoint(event.target.value)}
-            className="mt-1 w-full rounded border border-sp-line bg-sp-bg p-1.5 text-sp-11 text-sp-text"
+            className="mt-1 h-8 text-xs"
           />
         </label>
         <label className="text-sp-11 text-sp-muted">
           Sample rate (0–1)
-          <input
+          <Input
             value={sampleRate}
             onChange={(event) => setSampleRate(event.target.value)}
             inputMode="decimal"
-            className="mt-1 w-full rounded border border-sp-line bg-sp-bg p-1.5 text-sp-11 text-sp-text"
+            className="mt-1 h-8 text-xs"
           />
         </label>
         {target === 'langfuse' && (
           <label className="text-sp-11 text-sp-muted">
             Public key
-            <input
+            <Input
               value={publicKey}
               onChange={(event) => setPublicKey(event.target.value)}
-              className="mt-1 w-full rounded border border-sp-line bg-sp-bg p-1.5 text-sp-11 text-sp-text"
+              className="mt-1 h-8 text-xs"
             />
           </label>
         )}
         <label className="text-sp-11 text-sp-muted">
           {target === 'langfuse' ? 'Secret key' : 'Bearer token (optional)'}
-          <input
+          <Input
             value={secret}
             onChange={(event) => setSecret(event.target.value)}
             type="password"
-            className="mt-1 w-full rounded border border-sp-line bg-sp-bg p-1.5 text-sp-11 text-sp-text"
+            className="mt-1 h-8 text-xs"
           />
         </label>
       </div>

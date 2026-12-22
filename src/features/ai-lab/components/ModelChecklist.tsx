@@ -122,7 +122,7 @@ export const ModelChecklist = memo(function ModelChecklist({
           />
         </div>
       )}
-      <Floater radius="btn" elevation="inset" className="max-h-72 space-y-0.5 overflow-auto p-1.5">
+      <Floater radius="btn" elevation="inset" className="max-h-72 overflow-auto px-1.5 pb-1.5">
         {filtered.length === 0 && (
           <p className="px-2 py-3 text-center text-sp-12 text-sp-muted">
             No models match “{filter.trim()}”.
@@ -131,7 +131,7 @@ export const ModelChecklist = memo(function ModelChecklist({
         {groups.map((group) => (
           <div key={group.name || '__ungrouped'}>
             {group.name && (
-              <div className="sticky top-0 z-10 -mx-1.5 bg-sp-surface-hi px-3 py-1 text-sp-11 font-semibold text-sp-muted">
+              <div className="sticky top-0 z-10 -mx-1.5 bg-sp-solid px-3.5 py-1.5 text-sp-11 font-semibold text-sp-muted">
                 {group.name}
               </div>
             )}

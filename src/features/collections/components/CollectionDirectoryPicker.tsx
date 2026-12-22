@@ -281,7 +281,7 @@ export function CollectionDirectoryPicker({
           )}
 
           {mode === 'save' && collectionId && (
-            <div className="p-3 rounded-md bg-muted text-sm">
+            <div className="p-3 rounded-sp-btn bg-sp-surface-lo text-sm">
               Saving: <span className="font-medium">{getCollectionById(collectionId)?.name}</span>
             </div>
           )}
@@ -299,7 +299,7 @@ export function CollectionDirectoryPicker({
           </Button>
           {mode === 'open' && !directoryPath && (
             <Button onClick={handleCreateNew} disabled={isLoading || !collectionName.trim()}>
-              <FolderPlus className="h-4 w-4 mr-2" />
+              <FolderPlus className="h-4 w-4" />
               Create new
             </Button>
           )}

@@ -227,7 +227,7 @@ function RenameInput({ actions, collectionId, itemId, value, ariaLabel }: Rename
         if (isKeyPress(e, 'Escape')) actions.cancelRename();
       }}
       onClick={(e) => e.stopPropagation()}
-      className="flex-1 bg-transparent border-b border-primary outline-none text-sp-11 text-foreground"
+      className="min-w-0 flex-1 rounded-sp-chip border border-sp-line-strong bg-sp-field px-1 -ml-1 outline-none focus-visible:ring-1 focus-visible:ring-sp-accent text-sp-11 text-foreground"
       aria-label={ariaLabel}
     />
   );
@@ -463,8 +463,8 @@ const FolderRow = memo(function FolderRow({
         }}
         onDrop={(e) => actions.dropIntoFolder(e, collectionId, item.id)}
         className={cn(
-          'group flex items-center gap-1.5 min-w-0 rounded px-1.5 py-1 pr-6 text-sp-11 text-muted-foreground hover:bg-accent cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-          isDropTarget && 'ring-1 ring-primary bg-primary/5',
+          'group flex items-center gap-1.5 min-w-0 rounded-sp-btn px-1.5 py-1 pointer-coarse:py-2.5 pr-6 pointer-coarse:pr-9 text-sp-11-5 text-muted-foreground hover:bg-sp-hover cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring',
+          isDropTarget && 'ring-1 ring-inset ring-primary bg-primary/5',
           isSelected && 'bg-primary/10 text-foreground'
         )}
         style={{ ...contextMenu.rowStyle, marginLeft: indent }}
@@ -628,12 +628,18 @@ const RequestRow = memo(function RequestRow({
         }}
         onDrop={(e) => actions.dropBeforeItem(e, collectionId, item.id)}
         className={cn(
-          'flex w-full items-center gap-1.5 rounded px-1.5 py-1 pr-6 pointer-coarse:py-2.5 pointer-coarse:pr-9 text-left text-sp-11 hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-grab active:cursor-grabbing',
+          'flex items-center gap-1.5 rounded-sp-btn px-1.5 py-1 pr-6 pointer-coarse:py-2.5 pointer-coarse:pr-9 text-left text-sp-11-5 hover:bg-sp-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring cursor-grab active:cursor-grabbing',
           isDropTarget && 'border-t-2 border-primary',
           isActive && 'bg-sp-active font-medium',
           isSelected && 'bg-primary/10'
         )}
-        style={{ ...contextMenu.rowStyle, marginLeft: indent }}
+        // Explicit width: the row's paint containment would clip a full-width,
+        // indented button and square off its right corners.
+        style={{
+          ...contextMenu.rowStyle,
+          marginLeft: indent,
+          width: `calc(100% - ${indent}px)`,
+        }}
         onClick={handleClick}
       >
         <RequestChip {...requestChipProps(request)} />
@@ -701,10 +707,10 @@ export function CollectionTreeItems({
         if (item.type === 'folder') {
           const isCollapsed = state.collapsedFolders.has(item.id);
           return (
-            <div key={item.id} className="space-y-1">
+            <div key={item.id} className="space-y-0.5">
               <FolderRow {...common} isCollapsed={isCollapsed} />
               {!isCollapsed && item.items && item.items.length > 0 && (
-                <div role="group" aria-label={`${item.name} items`} className="space-y-1">
+                <div role="group" aria-label={`${item.name} items`} className="space-y-0.5">
                   <CollectionTreeItems
                     collectionId={collectionId}
                     items={item.items}

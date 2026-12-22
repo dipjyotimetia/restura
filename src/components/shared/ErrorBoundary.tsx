@@ -85,42 +85,42 @@ export class ErrorBoundary extends Component<Props, State> {
       }
 
       return (
-        <div className="flex min-h-[400px] flex-col items-center justify-center p-8">
-          <div className="max-w-md space-y-6 text-center">
+        <div className="flex min-h-full flex-1 flex-col items-center justify-center p-4">
+          <div className="sp-floater w-full max-w-md space-y-5 rounded-sp-window p-8 text-center">
             <div className="flex justify-center">
-              <div className="rounded-full bg-destructive/10 p-4">
-                <AlertTriangle className="h-12 w-12 text-destructive" />
+              <div className="rounded-sp-panel bg-danger/10 p-3">
+                <AlertTriangle className="size-6 text-danger" />
               </div>
             </div>
 
-            <div className="space-y-2">
-              <h2 className="text-2xl font-semibold tracking-tight">Something went wrong</h2>
-              <p className="text-muted-foreground">
+            <div className="space-y-1.5">
+              <h2 className="text-sp-16 font-semibold">Something went wrong</h2>
+              <p className="text-sp-13 text-sp-muted">
                 An unexpected error occurred. Please try again or refresh the page.
               </p>
             </div>
 
             {process.env.NODE_ENV === 'development' && this.state.error && (
-              <div className="rounded-lg bg-muted p-4 text-left">
-                <p className="mb-2 font-mono text-sm font-semibold text-destructive">
+              <div className="rounded-sp-card bg-sp-surface-lo p-3 text-left">
+                <p className="mb-2 break-words font-mono text-sp-12 font-semibold text-danger">
                   {this.state.error.name}: {this.state.error.message}
                 </p>
                 {this.state.errorInfo && (
-                  <pre className="max-h-40 overflow-auto text-xs text-muted-foreground">
+                  <pre className="max-h-40 overflow-auto text-sp-11 text-sp-muted">
                     {this.state.errorInfo.componentStack}
                   </pre>
                 )}
               </div>
             )}
 
-            <div className="flex justify-center gap-3">
+            <div className="flex justify-center gap-2">
               <Button onClick={this.handleReset} variant="default">
-                <RefreshCw className="mr-2 h-4 w-4" />
+                <RefreshCw className="size-4" />
                 Try Again
               </Button>
               {this.props.onCloseTab ? (
                 <Button onClick={this.props.onCloseTab} variant="outline">
-                  <X className="mr-2 h-4 w-4" />
+                  <X className="size-4" />
                   Close this tab
                 </Button>
               ) : (

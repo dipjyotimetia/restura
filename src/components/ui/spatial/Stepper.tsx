@@ -27,7 +27,7 @@ export function Stepper({
   return (
     <div
       className={cn(
-        'inline-flex items-center h-7 rounded-sp-btn bg-sp-surface-lo border border-sp-line focus-within:border-sp-accent/60 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-sp-accent',
+        'inline-flex items-center h-7 rounded-sp-btn bg-sp-field border border-sp-line focus-within:border-sp-accent/60 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-sp-accent',
         className
       )}
       aria-label={ariaLabel}

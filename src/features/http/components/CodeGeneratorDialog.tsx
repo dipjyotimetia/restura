@@ -74,46 +74,46 @@ export default function CodeGeneratorDialog({
           onValueChange={(v) => updateSettings({ codegenLanguage: v })}
           className="flex-1 flex flex-col overflow-hidden"
         >
-          <TabsList className="grid grid-cols-7 w-full">
+          <TabsList className="flex w-full shrink-0">
             {Object.entries(codeGenerators).map(([key, { name }]) => (
-              <TabsTrigger key={key} value={key}>
+              <TabsTrigger key={key} value={key} className="flex-1">
                 {name}
               </TabsTrigger>
             ))}
           </TabsList>
 
-          <div className="flex-1 overflow-hidden mt-4 relative">
-            <div className="absolute top-2 right-2 z-10 flex items-center gap-3">
-              <label className="flex items-center gap-2 text-sp-12 text-sp-muted">
-                <Switch
-                  checked={maskSecrets}
-                  onCheckedChange={setMaskSecrets}
-                  aria-label="Mask secrets"
-                />
-                Mask secrets
-              </label>
-              <Button variant="outline" size="sm" onClick={handleCopy} className="gap-2">
-                {copied ? (
-                  <>
-                    <Check className="h-4 w-4" />
-                    Copied!
-                  </>
-                ) : (
-                  <>
-                    <Copy className="h-4 w-4" />
-                    Copy
-                  </>
-                )}
-              </Button>
-            </div>
+          <div className="flex items-center justify-between gap-3 py-3">
+            <label className="flex items-center gap-2 text-sp-12 text-sp-muted">
+              <Switch
+                checked={maskSecrets}
+                onCheckedChange={setMaskSecrets}
+                aria-label="Mask secrets"
+              />
+              Mask secrets
+            </label>
+            <Button variant="outline" size="sm" onClick={handleCopy} className="gap-2">
+              {copied ? (
+                <>
+                  <Check className="h-4 w-4" />
+                  Copied!
+                </>
+              ) : (
+                <>
+                  <Copy className="h-4 w-4" />
+                  Copy
+                </>
+              )}
+            </Button>
+          </div>
 
+          <div className="flex-1 min-h-0 overflow-hidden">
             {Object.keys(codeGenerators).map((lang) => (
               <TabsContent
                 key={lang}
                 value={lang}
                 className="h-full m-0 data-[state=active]:flex flex-col"
               >
-                <pre className="flex-1 overflow-auto p-4 bg-muted rounded-lg font-mono text-sm">
+                <pre className="flex-1 overflow-auto p-3 rounded-sp-card border border-sp-line bg-sp-code font-mono text-sp-13">
                   <code>{generatedCode}</code>
                 </pre>
               </TabsContent>

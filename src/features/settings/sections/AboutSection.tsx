@@ -28,14 +28,13 @@ export function AboutSection() {
             <p className="text-sp-13 text-sp-muted mt-1.5">
               A modern multi-protocol API client for HTTP, GraphQL, gRPC, WebSocket, and more.
             </p>
-            <p className="text-sp-11 text-sp-dim mt-1">Spatial Depth design system</p>
           </div>
         </div>
       </Floater>
 
       <section className="mt-5">
         <SectionLabel>Resources</SectionLabel>
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="grid gap-2 sm:grid-cols-2">
           <LinkCard
             icon={<GithubMark size={16} />}
             label="GitHub repository"
@@ -74,16 +73,16 @@ function LinkCard({ icon, label, hint, href }: LinkCardProps) {
       target="_blank"
       rel="noreferrer noopener"
       className={cn(
-        'group flex items-center gap-3 p-3 rounded-sp-btn',
-        'bg-sp-surface-lo border border-sp-line',
-        'hover:border-sp-accent hover:bg-sp-hover transition-colors',
+        'group flex items-center gap-3 p-3 rounded-sp-card',
+        'bg-sp-surface border border-sp-line',
+        'hover:border-sp-line-strong hover:bg-sp-surface-hi transition-colors',
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
       )}
     >
       <div
         aria-hidden="true"
-        className="flex items-center justify-center size-9 rounded-sp-btn shrink-0 text-sp-muted group-hover:text-sp-accent transition-colors"
-        style={{ background: 'var(--sp-surface)' }}
+        className="flex items-center justify-center size-9 rounded-sp-btn shrink-0 text-sp-muted group-hover:text-sp-text transition-colors"
+        style={{ background: 'var(--sp-surface-lo)' }}
       >
         {icon}
       </div>

@@ -303,6 +303,7 @@ export function ProxySection() {
           }
         />
         <FieldRow
+          stacked
           label="Type"
           hint="System follows your computer's proxy setting; PAC runs a proxy script. Both choose per address."
           control={
@@ -318,6 +319,7 @@ export function ProxySection() {
               value={settings.proxy.type === 'none' ? 'http' : settings.proxy.type}
               onChange={(type) => updateProxy({ type })}
               size="sm"
+              className="max-sm:flex-wrap"
               ariaLabel="Proxy type"
             />
           }

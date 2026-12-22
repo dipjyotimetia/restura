@@ -37,7 +37,7 @@ export function ModelCatalog({
 
   if (options.length === 0) {
     return (
-      <div className="flex min-h-72 flex-col items-center justify-center gap-2 border border-dashed border-sp-line p-8 text-center">
+      <div className="flex min-h-72 flex-col items-center justify-center flex-1 gap-2 p-8 text-center">
         <Box className="h-8 w-8 text-sp-dim" />
         <h3 className="text-sp-13 font-medium text-sp-text">No models discovered</h3>
         <p className="max-w-sm text-sp-12 text-sp-muted">
@@ -50,7 +50,7 @@ export function ModelCatalog({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex shrink-0 items-center gap-2 border-b border-sp-line px-3 py-2.5">
+      <div className="flex shrink-0 items-center gap-3 border-b border-sp-line px-4 py-2.5">
         <div className="relative min-w-0 flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sp-muted" />
           <Input
@@ -73,13 +73,13 @@ export function ModelCatalog({
             No models match “{query.trim()}”.
           </div>
         ) : (
-          <div className="divide-y divide-sp-line">
+          <div className="p-1.5">
             {filtered.map((option) => {
               const favorite = favoriteKeys.has(option.key);
               return (
                 <article
                   key={option.key}
-                  className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-3 py-2.5 hover:bg-sp-hover"
+                  className="group grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-sp-btn px-2.5 py-2 transition-colors hover:bg-sp-hover"
                 >
                   <div className="min-w-0">
                     <div className="flex min-w-0 items-center gap-2">
@@ -121,7 +121,7 @@ export function ModelCatalog({
                     <Star
                       className={cn(
                         'h-3.5 w-3.5',
-                        favorite ? 'fill-amber-400 text-amber-400' : 'text-sp-muted'
+                        favorite ? 'fill-warning text-warning' : 'text-sp-muted'
                       )}
                     />
                   </Button>

@@ -100,6 +100,26 @@ describe('runCollection — per-request settings', () => {
     }
   });
 
+  it('keeps the certificates a saved request carries, so an unusable one is reported', async () => {
+    const dir = makeCollection('mTLS', '/fast', {
+      caCert: { pem: 'CA PEM' },
+      clientCert: { format: 'pem', cert: 'PUBLIC PEM' },
+    });
+    const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      const result = await runCollection(dir, RUN_OPTS, new NoopReporter());
+      const settings = (result.requests[0]?.request.request as { settings?: unknown }).settings;
+      expect(settings).toEqual({
+        caCert: { pem: 'CA PEM' },
+        clientCert: { format: 'pem', cert: 'PUBLIC PEM' },
+      });
+      const output = write.mock.calls.map((c) => String(c[0])).join('');
+      expect(output).toMatch(/saved client certificate on request "mTLS" has no private key/);
+    } finally {
+      write.mockRestore();
+    }
+  });
+
   it('does not warn when every request is on auto', async () => {
     const dir = makeCollection('Auto', '/fast', { httpVersion: 'auto' });
     const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);

@@ -108,7 +108,7 @@ export function HarImportReview({
         type="button"
         onClick={onConfirm}
         disabled={selectedEntries.size === 0}
-        className="rounded-sp-btn bg-sp-accent px-4 py-2 text-sp-12 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+        className="rounded-sp-btn sp-cta px-4 py-2 text-sp-12 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
       >
         Import selected requests
       </button>

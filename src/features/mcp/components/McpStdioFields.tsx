@@ -3,6 +3,7 @@ import { toast } from 'sonner';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Floater } from '@/components/ui/spatial';
 import { Textarea } from '@/components/ui/textarea';
 import { getElectronAPI } from '@/lib/shared/platform';
 import type { KeyValue, McpStdioConfig, McpStdioEnvVar } from '@/types';
@@ -122,7 +123,7 @@ interface McpStderrPanelProps {
 /** Bounded stderr of the running stdio server (the store keeps the last 64 KB). */
 export function McpStderrPanel({ stderr, onClear }: McpStderrPanelProps) {
   return (
-    <div className="mt-2 rounded-sp-panel border border-sp-line bg-sp-surface overflow-hidden">
+    <Floater className="mt-2.5 overflow-hidden">
       <div className="flex items-center justify-between px-3 h-8 border-b border-sp-line">
         <span className="sp-label flex items-center gap-1.5">
           <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
@@ -145,6 +146,6 @@ export function McpStderrPanel({ stderr, onClear }: McpStderrPanelProps) {
       >
         {stderr}
       </pre>
-    </div>
+    </Floater>
   );
 }

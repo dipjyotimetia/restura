@@ -55,7 +55,7 @@ export function JsonPathQuery({ body, onClose }: JsonPathQueryProps) {
 
   return (
     <div className="h-full flex flex-col">
-      <div className="shrink-0 flex items-center gap-2 px-3 py-2 border-b border-sp-line bg-sp-surface">
+      <div className="shrink-0 flex items-center gap-2 px-3 py-2 border-b border-sp-line">
         <span className="text-sp-10-5 text-sp-dim font-mono select-none">JSONPath</span>
         <input
           value={path}
@@ -63,7 +63,7 @@ export function JsonPathQuery({ body, onClose }: JsonPathQueryProps) {
           spellCheck={false}
           placeholder="$.data[*].id"
           aria-label="JSONPath expression"
-          className="flex-1 h-7 px-2 rounded-sp-btn bg-sp-surface-lo border border-sp-line text-sp-12 font-mono outline-none focus:border-sp-line-strong focus-visible:ring-2 focus-visible:ring-sp-accent"
+          className="flex-1 min-w-0 h-7 px-2 rounded-sp-btn bg-sp-surface border border-sp-line text-sp-12 font-mono outline-none focus:border-sp-line-strong focus-visible:ring-2 focus-visible:ring-sp-accent"
         />
         <span className="text-sp-10-5 text-sp-dim font-mono tabular-nums min-w-12 text-right">
           {outcome.error ? '—' : `${outcome.count} match${outcome.count === 1 ? '' : 'es'}`}

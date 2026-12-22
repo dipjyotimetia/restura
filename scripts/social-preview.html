@@ -2,175 +2,152 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <!-- Mirrors .github/assets/banner.svg design tokens exactly, at 1280x640. -->
+    <!-- One source for the README banner, the Open Graph card and the GitHub social preview.
+         `?card=banner|og|social` picks the size; scripts/render-social-preview.mjs renders all
+         three. The picture and fonts are the ones restura.dev uses. -->
     <style>
+      @font-face {
+        font-family: 'Geist Variable';
+        src: url('../site/assets/geist-latin.woff2') format('woff2');
+        font-weight: 100 900;
+      }
       * {
         margin: 0;
         padding: 0;
         box-sizing: border-box;
       }
-      html,
       body {
-        width: 1280px;
-        height: 640px;
+        --w: 1280px;
+        --h: 640px;
+        --pad: 56px;
+        --title: 72px;
+        --tagline: 28px;
+        --mark: 84px;
+        --shot-left: 712px;
+        --shot-width: 960px;
+        width: var(--w);
+        height: var(--h);
         overflow: hidden;
-      }
-      body {
-        font-family:
-          -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-        background: linear-gradient(135deg, #0a0a12 0%, #14121f 100%);
         position: relative;
+        font-family: 'Geist Variable', sans-serif;
+        color: #f4f6fb;
+        background: #05070d url('../site/assets/glass-dark.webp') center / cover;
       }
-      .frame {
-        position: absolute;
-        inset: 0;
-        border-radius: 20px;
-        overflow: hidden;
+      body[data-card='og'] {
+        --w: 1200px;
+        --h: 630px;
+        --shot-left: 700px;
       }
-      .glow-a {
-        position: absolute;
-        right: -260px;
-        top: -260px;
-        width: 680px;
-        height: 680px;
-        border-radius: 50%;
-        background: radial-gradient(closest-side, rgba(58, 126, 224, 0.45), rgba(58, 126, 224, 0));
+      body[data-card='banner'] {
+        --h: 360px;
+        --pad: 32px;
+        --title: 60px;
+        --tagline: 24px;
+        --mark: 68px;
+        --shot-left: 780px;
+        --shot-width: 800px;
       }
-      .glow-b {
+      .shot {
         position: absolute;
-        left: -130px;
-        bottom: -180px;
-        width: 520px;
-        height: 520px;
-        border-radius: 50%;
-        background: radial-gradient(closest-side, rgba(58, 126, 224, 0.45), rgba(58, 126, 224, 0));
-        opacity: 0.5;
+        left: var(--shot-left);
+        top: var(--pad);
+        width: var(--shot-width);
+        border-radius: 16px;
+        border: 1px solid rgb(255 255 255 / 0.22);
+        box-shadow: 0 30px 70px rgb(0 0 0 / 0.55);
       }
-      .content {
+      .pane {
         position: absolute;
-        inset: 0;
-        padding: 124px 96px 96px;
+        left: var(--pad);
+        top: var(--pad);
+        bottom: var(--pad);
+        width: calc(var(--shot-left) - var(--pad) - 24px);
+        padding: calc(var(--pad) * 0.72);
         display: flex;
         flex-direction: column;
+        justify-content: center;
+        border-radius: 24px;
+        border: 1px solid rgb(255 255 255 / 0.2);
+        background: linear-gradient(160deg, rgb(30 40 68 / 0.5), rgb(8 12 24 / 0.66));
+        backdrop-filter: blur(26px) saturate(1.5);
+        box-shadow:
+          inset 0 1px 0 rgb(255 255 255 / 0.28),
+          0 24px 60px rgb(0 0 0 / 0.45);
       }
       .brand {
         display: flex;
         align-items: center;
-        gap: 32px;
+        gap: 22px;
       }
-      .logo {
-        width: 96px;
-        height: 96px;
-        flex: 0 0 96px;
+      .brand img {
+        width: var(--mark);
+        height: var(--mark);
       }
-      .wordmark {
-        font-size: 76px;
-        font-weight: 800;
-        letter-spacing: -2px;
+      .brand span {
+        font-size: var(--title);
+        font-weight: 650;
+        letter-spacing: -0.035em;
         line-height: 1;
-        background: linear-gradient(90deg, #ffffff 0%, #c7deff 100%);
-        -webkit-background-clip: text;
-        background-clip: text;
-        color: transparent;
       }
       .tagline {
-        margin-top: 24px;
-        font-size: 27px;
+        margin-top: 22px;
+        font-size: var(--tagline);
         font-weight: 500;
-        color: #9ca3c4;
+        letter-spacing: -0.01em;
+        line-height: 1.25;
       }
       .chips {
-        margin-top: 56px;
+        margin-top: 26px;
         display: flex;
         flex-wrap: wrap;
-        gap: 14px;
+        gap: 10px;
       }
-      .chip {
-        display: inline-flex;
-        align-items: center;
-        height: 40px;
-        padding: 0 20px;
-        background: #1c1b2e;
-        border: 1px solid #34324e;
-        border-radius: 20px;
-        font-size: 19px;
-        font-weight: 600;
-        color: #c7deff;
+      .chips span {
+        padding: 7px 15px;
+        border-radius: 10px;
+        border: 1px solid rgb(255 255 255 / 0.16);
+        background: rgb(255 255 255 / 0.09);
+        font-size: 20px;
+        font-weight: 550;
       }
       .footer {
-        margin-top: auto;
-        font-size: 22px;
-        font-weight: 500;
-        color: #6b6e86;
+        margin-top: 30px;
+        font-size: 21px;
+        color: #b9c2d8;
+      }
+      [data-card='banner'] .tagline {
+        margin-top: 16px;
+      }
+      [data-card='banner'] .chips {
+        margin-top: 20px;
+        gap: 8px;
+        max-width: 560px;
+      }
+      [data-card='banner'] .chips span {
+        padding: 5px 12px;
+        font-size: 17px;
+      }
+      [data-card='banner'] .footer {
+        display: none;
       }
     </style>
   </head>
   <body>
-    <div class="frame">
-      <div class="glow-a"></div>
-      <div class="glow-b"></div>
-      <div class="content">
-        <div class="brand">
-          <svg class="logo" viewBox="0 0 96 96" role="img" aria-label="Restura">
-            <defs>
-              <linearGradient id="mark" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stop-color="#3a7ee0" />
-                <stop offset="100%" stop-color="#184cc0" />
-              </linearGradient>
-            </defs>
-            <rect width="96" height="96" rx="22.08" fill="url(#mark)" />
-            <rect
-              x="1"
-              y="1"
-              width="94"
-              height="94"
-              rx="21.08"
-              fill="none"
-              stroke="rgba(255,255,255,0.1)"
-              stroke-width="1.5"
-            />
-            <path
-              d="M34 23 V73"
-              fill="none"
-              stroke="#ffffff"
-              stroke-width="11"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-            <path
-              d="M34 23 H49 a14 14 0 0 1 0 28 H34"
-              fill="none"
-              stroke="#ffffff"
-              stroke-width="11"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-            <path
-              d="M45 51 L64 73"
-              fill="none"
-              stroke="#ffffff"
-              stroke-width="11"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            />
-            <circle cx="65" cy="74" r="2.6" fill="#ffffff" />
-          </svg>
-          <div class="wordmark">Restura</div>
-        </div>
-        <div class="tagline">The API client that speaks every protocol.</div>
-        <div class="chips">
-          <span class="chip">HTTP</span>
-          <span class="chip">GraphQL</span>
-          <span class="chip">gRPC</span>
-          <span class="chip">WebSocket</span>
-          <span class="chip">Socket.IO</span>
-          <span class="chip">SSE</span>
-          <span class="chip">Kafka</span>
-          <span class="chip">MQTT</span>
-          <span class="chip">MCP</span>
-        </div>
-        <div class="footer">Web · Desktop · Self-hosted — docs.restura.dev</div>
+    <img class="shot" src="../docs-site/src/assets/screenshots/app-http.webp" alt="" />
+    <main class="pane">
+      <div class="brand">
+        <img src="../public/icon.svg" alt="" />
+        <span>Restura</span>
       </div>
-    </div>
+      <p class="tagline">The API client that speaks every protocol.</p>
+      <div class="chips">
+        <span>HTTP</span><span>GraphQL</span><span>gRPC</span><span>WebSocket</span
+        ><span>Socket.IO</span><span>SSE</span><span>Kafka</span><span>MQTT</span><span>MCP</span>
+      </div>
+      <p class="footer">Web, desktop and self-hosted. No account needed.</p>
+    </main>
+    <script>
+      document.body.dataset.card = new URLSearchParams(location.search).get('card') ?? 'social';
+    </script>
   </body>
 </html>

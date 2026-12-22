@@ -211,7 +211,7 @@ export default function NetworkTab() {
   if (entries.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-full text-muted-foreground py-8">
-        <Network className="h-10 w-10 mb-3 opacity-30" />
+        <Network className="h-6 w-6 mb-2.5 text-sp-dim" />
         <p className="font-medium text-sm">No requests yet</p>
         <p className="text-xs mt-1">Send a request to see it here</p>
       </div>

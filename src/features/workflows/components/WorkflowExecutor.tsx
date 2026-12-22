@@ -62,15 +62,17 @@ export function WorkflowExecutor({ workflow, open, onOpenChange }: WorkflowExecu
           Bound calls resolve only to saved HTTP or GraphQL resources and run through the normal
           policy-enforced protocol adapter.
         </p>
-        <ScrollArea className="h-[390px] rounded border p-3">
+        <ScrollArea className="h-[390px]">
           <ol className="space-y-2 text-sm">
-            <li className="rounded bg-muted px-3 py-2 font-medium">Start (visual only)</li>
+            <li className="rounded-sp-btn bg-sp-surface-lo px-3 py-2 font-medium">
+              Start (visual only)
+            </li>
             {graphPaths.map((taskPath) => {
               const step = steps.find((candidate) => candidate.taskPath === taskPath);
               return (
                 <li
                   key={taskPath}
-                  className="flex items-center justify-between rounded border px-3 py-2"
+                  className="flex items-center justify-between rounded-sp-btn border border-sp-line bg-sp-surface px-3 py-2"
                 >
                   <code className="text-xs">{taskPath}</code>
                   <span
@@ -87,11 +89,13 @@ export function WorkflowExecutor({ workflow, open, onOpenChange }: WorkflowExecu
                 </li>
               );
             })}
-            <li className="rounded bg-muted px-3 py-2 font-medium">End (visual only)</li>
+            <li className="rounded-sp-btn bg-sp-surface-lo px-3 py-2 font-medium">
+              End (visual only)
+            </li>
           </ol>
         </ScrollArea>
         {result?.output !== undefined && (
-          <pre className="max-h-36 overflow-auto rounded border bg-muted/50 p-3 text-xs">
+          <pre className="max-h-36 overflow-auto rounded-sp-btn bg-sp-surface-lo p-3 text-xs">
             {JSON.stringify(result.output, null, 2)}
           </pre>
         )}
@@ -101,7 +105,7 @@ export function WorkflowExecutor({ workflow, open, onOpenChange }: WorkflowExecu
           </p>
         )}
         {awaitingMutationConfirmation && (
-          <div className="rounded border border-warning/50 bg-warning/10 p-3 text-sm">
+          <div className="rounded-sp-btn border border-warning/50 bg-warning/10 p-3 text-sm">
             <p className="font-medium">This workflow will run GraphQL mutations.</p>
             <ul className="mt-1 list-inside list-disc text-muted-foreground">
               {getMutationSteps(workflow).map((mutation) => (
@@ -116,7 +120,7 @@ export function WorkflowExecutor({ workflow, open, onOpenChange }: WorkflowExecu
           </Button>
           {isRunning ? (
             <Button variant="destructive" onClick={stop}>
-              <Square className="mr-2 h-4 w-4" />
+              <Square className="h-4 w-4" />
               Stop
             </Button>
           ) : (
@@ -140,7 +144,7 @@ export function WorkflowExecutor({ workflow, open, onOpenChange }: WorkflowExecu
                   void run(workflow).catch(() => undefined);
                 }}
               >
-                <Play className="mr-2 h-4 w-4" />
+                <Play className="h-4 w-4" />
                 {awaitingMutationConfirmation ? 'Confirm & run' : 'Run workflow'}
               </Button>
             </>

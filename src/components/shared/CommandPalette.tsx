@@ -653,15 +653,15 @@ export default function CommandPalette({
             className={cn(
               'fixed left-1/2 z-50 -translate-x-1/2',
               'w-[640px] max-w-[calc(100vw-32px)]',
-              'rounded-sp-window border border-sp-line-strong shadow-overlay',
+              'rounded-sp-window sp-overlay',
               'flex flex-col overflow-hidden',
               'data-[state=open]:animate-in data-[state=closed]:animate-out',
               'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
             )}
             style={{
-              top: 100,
-              maxHeight: 480,
-              background: 'var(--sp-surface-hi)',
+              // Phones on their side are 390px tall: keep the footer on screen.
+              top: 'min(100px, 12dvh)',
+              maxHeight: 'min(480px, 80dvh)',
             }}
           >
             <DialogPrimitive.Title className="sr-only">Command palette</DialogPrimitive.Title>

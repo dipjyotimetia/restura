@@ -1,4 +1,4 @@
-import { X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
@@ -523,10 +523,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened }: SidebarProps
 
   return (
     <TooltipProvider delayDuration={300}>
-      <aside
-        aria-label="Collections, history, and workflows"
-        className="sp-chrome flex flex-col h-full"
-      >
+      <aside aria-label="Collections, history, and workflows" className="flex flex-col h-full">
         <Tabs
           value={activeTab}
           onValueChange={setActiveTab}
@@ -546,11 +543,12 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened }: SidebarProps
 
           {/* The Runs tab has no searchable list. */}
           {SEARCH_SCOPE_LABEL[activeTab] && (
-            <div className="relative">
+            <div className="relative mt-2 shrink-0">
+              <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-sp-dim" />
               <Input
                 type="search"
                 aria-label={`Search ${SEARCH_SCOPE_LABEL[activeTab]}`}
-                className="h-7 bg-transparent border-0 border-b border-border rounded-none pl-3 pr-7 text-xs placeholder:text-sp-dim focus-visible:shadow-none focus-visible:border-primary [&::-webkit-search-cancel-button]:hidden"
+                className="h-8 pointer-coarse:h-9 rounded-sp-btn pl-8 pr-7 text-xs [&::-webkit-search-cancel-button]:hidden"
                 placeholder={`Search ${SEARCH_SCOPE_LABEL[activeTab]}…`}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
@@ -669,7 +667,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened }: SidebarProps
             onToggleGroup={toggleWorkflowGroup}
           />
 
-          <TabsContent value="runs" className="flex-1 overflow-auto p-3 mt-0 min-h-0">
+          <TabsContent value="runs" className="flex-1 overflow-auto px-2 py-3 mt-0 min-h-0">
             <RunsPanel />
           </TabsContent>
         </Tabs>

@@ -10,7 +10,7 @@
     <style>
       :root {
         color-scheme: light dark;
-        --page: linear-gradient(105deg, #e6eefd 45%, #bcd0ff);
+        --page: linear-gradient(120deg, #cddcfb, #e6eefd 45%, #bcd0fb);
         --text: #0c1428;
         --muted: #414c64;
         --link: #1746bf;
@@ -19,7 +19,7 @@
       }
       @media (prefers-color-scheme: dark) {
         :root {
-          --page: linear-gradient(105deg, #080d1c 45%, #17327e);
+          --page: linear-gradient(120deg, #11234f, #080d1c 45%, #132d6d);
           --text: #eef2fb;
           --muted: #b3bdd3;
           --link: #8db7ff;
@@ -38,16 +38,6 @@
         padding: clamp(16px, 8vw, 120px);
         box-sizing: border-box;
         overflow-x: clip;
-      }
-      /* The same nine cables as the homepage, one per protocol. */
-      svg {
-        position: fixed;
-        inset: 0;
-        z-index: -1;
-        width: 100%;
-        height: 100%;
-        fill: none;
-        stroke-width: 15;
       }
       main {
         display: flex;
@@ -96,17 +86,6 @@
     </style>
   </head>
   <body>
-    <svg viewBox="0 0 1440 900" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
-      <path stroke="#4aa0f5" d="M1500 -68C1090 -158 1302 384 1026 960" />
-      <path stroke="#e67cab" d="M1500 -36C1080 -106 1274 408 982 960" />
-      <path stroke="#48bd82" d="M1500 -4C1070 -54 1246 432 938 960" />
-      <path stroke="#4f7cff" d="M1500 28C1060 -2 1218 456 894 960" />
-      <path stroke="#a294ec" d="M1500 60C1050 50 1190 480 850 960" />
-      <path stroke="#41b8d0" d="M1500 92C1040 102 1162 504 806 960" />
-      <path stroke="#ec7a6a" d="M1500 124C1030 154 1134 528 762 960" />
-      <path stroke="#c0bd55" d="M1500 156C1020 206 1106 552 718 960" />
-      <path stroke="#eba650" d="M1500 188C1010 258 1078 576 674 960" />
-    </svg>
     <main>
       <h1>Page not found</h1>
       <p>That page doesn’t exist. The app lives at /app/, and the docs at docs.restura.dev.</p>

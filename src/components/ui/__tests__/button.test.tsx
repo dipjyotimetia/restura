@@ -155,7 +155,7 @@ describe('Button', () => {
   describe('buttonVariants', () => {
     it('returns correct classes for default variant', () => {
       const classes = buttonVariants({ variant: 'default', size: 'default' });
-      expect(classes).toContain('bg-sp-accent-fill');
+      expect(classes).toContain('sp-cta');
     });
 
     it('returns correct classes for destructive variant', () => {

@@ -79,7 +79,7 @@ export default function ScriptsTab({ logs, tests }: ScriptsTabProps) {
     const hasSelection = Boolean(selectedEntryId);
     return (
       <div className="flex flex-col items-center justify-center h-full text-muted-foreground py-8">
-        <Terminal className="h-10 w-10 mb-3 opacity-30" />
+        <Terminal className="h-6 w-6 mb-2.5 text-sp-dim" />
         <p className="font-medium text-sm">
           {hasSelection ? 'No script output for this request' : 'No console output'}
         </p>
@@ -113,7 +113,7 @@ export default function ScriptsTab({ logs, tests }: ScriptsTabProps) {
               {effectiveTests.map((test, index) => (
                 <StaggerItem
                   key={index}
-                  className={`flex items-start gap-3 p-3 rounded-lg border transition-all ${
+                  className={`flex items-start gap-2.5 px-3 py-2 rounded-sp-card border transition-all ${
                     test.passed
                       ? 'bg-success/5 border-success/20 hover:bg-success/10'
                       : 'bg-danger/5 border-danger/20 hover:bg-danger/10'
@@ -128,11 +128,7 @@ export default function ScriptsTab({ logs, tests }: ScriptsTabProps) {
                     <div className={`font-medium ${test.passed ? 'text-success' : 'text-danger'}`}>
                       {test.name}
                     </div>
-                    {test.error && (
-                      <div className="text-danger text-xs mt-1.5 pl-2 border-l-2 border-danger/30">
-                        {test.error}
-                      </div>
-                    )}
+                    {test.error && <div className="text-danger text-xs mt-1">{test.error}</div>}
                   </div>
                 </StaggerItem>
               ))}
@@ -145,10 +141,10 @@ export default function ScriptsTab({ logs, tests }: ScriptsTabProps) {
           {effectiveLogs.map((log, index) => (
             <StaggerItem
               key={index}
-              className="flex items-start gap-3 p-2.5 rounded-lg hover:bg-primary/5 transition-all border border-transparent hover:border-primary/10"
+              className="flex items-start gap-2.5 px-2.5 py-1.5 rounded-sp-btn hover:bg-sp-hover transition-colors"
             >
               {getLogIcon(log.type)}
-              <span className="text-muted-foreground text-sp-11 font-medium shrink-0 mt-0.5 px-2 py-0.5 rounded bg-muted/50">
+              <span className="text-muted-foreground text-sp-11 font-medium shrink-0 mt-0.5 px-2 py-0.5 rounded-sp-chip bg-sp-surface-lo">
                 {formatTime(log.timestamp)}
               </span>
               <pre

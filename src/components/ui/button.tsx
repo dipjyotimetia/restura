@@ -11,18 +11,17 @@ export const buttonVariants = cva(
   {
     variants: {
       variant: {
-        default:
-          'bg-sp-accent-fill text-primary-foreground hover:bg-sp-accent-fill/90 border border-transparent',
+        default: 'sp-cta text-white hover:brightness-110',
         destructive:
           'bg-destructive-fill text-destructive-foreground hover:bg-destructive-fill/90 border border-transparent',
         outline:
-          'border border-sp-line bg-sp-surface text-foreground hover:bg-sp-surface-hi hover:border-sp-line-strong',
+          'border border-sp-line-strong bg-sp-surface text-foreground shadow-[inset_0_1px_0_var(--sp-rim)] hover:bg-sp-surface-hi',
         secondary:
           'border border-sp-line bg-sp-surface-hi text-secondary-foreground hover:bg-sp-surface-lo',
         ghost: 'hover:bg-sp-hover hover:text-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
-        // Canonical primary action (Send / Invoke / Connect / Stream) — flat
-        // solid accent, white label, the one saturated element. Pair size="cta".
+        // Canonical primary action (Send / Invoke / Connect / Stream) —
+        // accent-filled glass, white label, the one saturated element. Pair size="cta".
         cta: 'sp-cta text-white hover:brightness-110 disabled:opacity-50',
       },
       size: {
@@ -31,7 +30,7 @@ export const buttonVariants = cva(
         lg: 'h-9 rounded-sp-btn px-4 text-sm [&_svg]:size-5',
         icon: 'h-8 w-8 rounded-sp-btn [&_svg]:size-4',
         'icon-sm': 'h-7 w-7 rounded-sp-btn [&_svg]:size-3.5',
-        // Canonical primary-action size — h-8/32px, 4px radius like every other
+        // Canonical primary-action size — h-8/32px, same radius family as every other
         // button, used with variant="cta".
         // text-[13px] (not text-sp-13) so tailwind-merge keeps it as font-size and
         // does NOT drop the variant's text-white (custom text-sp-* classes collide

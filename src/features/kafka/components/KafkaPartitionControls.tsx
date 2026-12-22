@@ -128,7 +128,7 @@ export function KafkaPartitionControls({ connection }: { connection: KafkaConnec
   return (
     <section
       aria-labelledby={`${ids}-heading`}
-      className="space-y-3 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo"
+      className="space-y-3 rounded-sp-card border border-sp-line bg-sp-surface p-3"
     >
       <h3 id={`${ids}-heading`} className="text-xs font-medium">
         Partitions

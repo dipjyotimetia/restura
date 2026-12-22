@@ -47,13 +47,13 @@ const MOD = isMac() ? '⌘' : 'Ctrl';
 
 const onboardingSteps: OnboardingStep[] = [
   {
-    icon: <Send className="h-7 w-7 text-primary" />,
+    icon: <Send className="size-5 text-sp-accent" />,
     title: 'Send your first request',
     description: 'Enter a URL in the request builder and click Send to make your first API call.',
     tip: `Press ${MOD}+↵ to quickly send a request`,
   },
   {
-    icon: <Network className="h-7 w-7 text-info" />,
+    icon: <Network className="size-5 text-sp-accent" />,
     title: 'One client, every protocol',
     description:
       'Restura is more than REST — test gRPC, GraphQL, WebSocket, Socket.IO, SSE, and MCP, plus Kafka and MQTT on desktop.',
@@ -61,41 +61,41 @@ const onboardingSteps: OnboardingStep[] = [
   },
   {
     desktopOnly: true,
-    icon: <Sparkles className="h-7 w-7 text-fuchsia-400" />,
+    icon: <Sparkles className="size-5 text-sp-accent" />,
     title: 'Ask the AI assistant',
     description:
       'Chat with an AI that can read your current request and response to help debug failures, explain errors, and draft payloads.',
     tip: 'Your context is redacted — secrets and credentials are scrubbed before anything is sent',
   },
   {
-    icon: <Globe className="h-7 w-7 text-success" />,
+    icon: <Globe className="size-5 text-sp-accent" />,
     title: 'Manage environments',
     description:
       'Create different environments (dev, staging, prod) and switch between them easily.',
     tip: 'Use {{variableName}} syntax in URLs to reference environment variables',
   },
   {
-    icon: <FolderOpen className="h-7 w-7 text-warning" />,
+    icon: <FolderOpen className="size-5 text-sp-accent" />,
     title: 'Organize with collections',
     description: 'Save your requests into collections for easy access and sharing with your team.',
     tip: 'Import from Postman, Insomnia, OpenAPI or Bruno with the import button at the top of the sidebar',
   },
   {
-    icon: <Code2 className="h-7 w-7 text-primary" />,
+    icon: <Code2 className="size-5 text-sp-accent" />,
     title: 'Generate code snippets',
     description:
       'Convert any request into code in multiple languages (cURL, Python, JavaScript, Go, and more).',
     tip: `Click the </> icon next to Send, or run "Generate code" from ${MOD}+K`,
   },
   {
-    icon: <Keyboard className="h-7 w-7 text-cyan-400" />,
+    icon: <Keyboard className="size-5 text-sp-accent" />,
     title: 'Master keyboard shortcuts',
     description: `Work faster with keyboard shortcuts. Press ${MOD}+/ to see all available shortcuts.`,
     tip: `Use ${MOD}+K to open the command palette for quick actions`,
   },
   {
     kind: 'privacy',
-    icon: <ShieldCheck className="h-7 w-7 text-success" />,
+    icon: <ShieldCheck className="size-5 text-sp-accent" />,
     title: 'Help improve Restura',
     description:
       'Crash & error reports help us fix bugs. Only the error message, stack, app version, and browser/OS info are sent — never your requests, URLs, headers, or response bodies. On desktop this also sends session health with a random install ID, so we can count active installs.',
@@ -189,24 +189,24 @@ export default function WelcomeOnboarding({
       <DialogContent className="max-w-md">
         <DialogHeader icon={Rocket}>
           <DialogTitle>Welcome to Restura</DialogTitle>
-          <DialogDescription className="font-mono text-xs">
+          <DialogDescription>
             Your modern API testing companion. Let&apos;s get you started.
           </DialogDescription>
         </DialogHeader>
 
-        <div className="py-4">
+        <div className="py-1">
           {/* Progress dots */}
-          <div className="flex items-center justify-center gap-1.5 mb-6">
+          <div className="mb-5 flex items-center justify-center gap-1.5">
             {steps.map((_, idx) => (
               <div
                 key={idx}
                 className={cn(
                   'h-1.5 rounded-full transition-all duration-300',
                   idx === currentStep
-                    ? 'w-6 bg-primary'
+                    ? 'w-6 bg-sp-accent'
                     : idx < currentStep
-                      ? 'w-1.5 bg-success'
-                      : 'w-1.5 bg-border'
+                      ? 'w-1.5 bg-sp-muted'
+                      : 'w-1.5 bg-sp-line-strong'
                 )}
                 aria-hidden="true"
               />
@@ -215,18 +215,18 @@ export default function WelcomeOnboarding({
 
           {/* Step content */}
           <div className="text-center space-y-3">
-            <div className="flex justify-center p-3 rounded-lg bg-sp-surface-hi border border-sp-line w-16 h-16 items-center mx-auto">
+            <div className="mx-auto flex size-11 items-center justify-center rounded-sp-card border border-sp-line bg-sp-surface-hi">
               {currentStepData.icon}
             </div>
-            <h3 className="text-sm font-medium">{currentStepData.title}</h3>
-            <p className="text-xs text-muted-foreground leading-relaxed">
+            <h3 className="text-sp-14 font-semibold text-sp-text">{currentStepData.title}</h3>
+            <p className="text-sp-13 leading-relaxed text-sp-muted">
               {currentStepData.description}
             </p>
 
             {/* Inline telemetry opt-out (privacy step only) */}
             {currentStepData.kind === 'privacy' && (
-              <div className="flex items-center justify-between gap-3 rounded border border-border bg-muted/30 p-3 mt-3 text-left">
-                <span className="text-xs">Send crash &amp; error reports</span>
+              <div className="flex items-center justify-between gap-3 rounded-sp-card border border-sp-line bg-sp-surface p-3 text-left">
+                <span className="text-sp-12-5 text-sp-text">Send crash &amp; error reports</span>
                 <ToggleField
                   checked={telemetryEnabled}
                   onChange={(v) => updateSettings({ telemetry: { errorsEnabled: v } })}
@@ -236,9 +236,9 @@ export default function WelcomeOnboarding({
             )}
 
             {/* Tip box */}
-            <div className="bg-primary/5 border border-primary/20 rounded p-3 mt-3 text-left">
-              <p className="text-xs text-primary flex items-start gap-2">
-                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 mt-0.5" />
+            <div className="rounded-sp-card bg-sp-surface-lo p-3 text-left">
+              <p className="flex items-start gap-2 text-sp-12 text-sp-muted">
+                <CheckCircle2 className="mt-px size-3.5 shrink-0 text-sp-accent" />
                 {currentStepData.tip}
               </p>
             </div>
@@ -249,26 +249,16 @@ export default function WelcomeOnboarding({
           {isLastStep ? (
             <span />
           ) : (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={handleSkip}
-              className="text-muted-foreground text-xs"
-            >
+            <Button variant="ghost" size="sm" onClick={handleSkip} className="text-sp-muted">
               Skip Tour
             </Button>
           )}
           <div className="flex items-center gap-2">
-            <span className="text-[10px] text-muted-foreground">
+            <span className="text-sp-11 tabular-nums text-sp-dim">
               {currentStep + 1}/{steps.length}
             </span>
             {currentStep > 0 && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => setCurrentStep(currentStep - 1)}
-                className="font-mono text-xs"
-              >
+              <Button variant="ghost" size="sm" onClick={() => setCurrentStep(currentStep - 1)}>
                 Back
               </Button>
             )}

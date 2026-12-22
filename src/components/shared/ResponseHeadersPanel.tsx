@@ -33,20 +33,20 @@ export function ResponseHeadersPanel({ entries }: { entries: HeaderEntry[] }) {
   };
 
   return (
-    <div className="h-full overflow-auto">
-      <div className="sticky top-0 z-10 flex items-center gap-2 px-4 pt-3 pb-2 bg-sp-surface border-b border-sp-line">
+    <div className="h-full flex flex-col">
+      <div className="shrink-0 flex items-center gap-2 px-3 py-2 border-b border-sp-line">
         <input
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
           placeholder={`Filter ${entries.length} headers by name or value…`}
           aria-label="Filter response headers"
-          className="flex-1 h-7 px-2 rounded-sp-btn bg-sp-surface-lo border border-sp-line text-sp-12 font-mono outline-none focus:border-sp-line-strong"
+          className="flex-1 min-w-0 h-7 px-2 rounded-sp-btn bg-sp-field border border-sp-line text-sp-12 font-mono placeholder:text-sp-dim outline-none focus:border-sp-line-strong focus-visible:ring-2 focus-visible:ring-sp-accent"
         />
         <button
           type="button"
           onClick={() => void copy('*', headersToText(visible), 'Headers')}
           disabled={visible.length === 0}
-          className="inline-flex h-7 items-center gap-1.5 rounded-sp-btn px-2 text-sp-12 text-sp-muted hover:text-sp-text hover:bg-sp-hover disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+          className="inline-flex shrink-0 h-7 items-center gap-1.5 rounded-sp-btn px-2 text-sp-12 text-sp-muted hover:text-sp-text hover:bg-sp-hover disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
         >
           {copied === '*' ? (
             <Check className="h-3 w-3 text-success" />
@@ -57,18 +57,18 @@ export function ResponseHeadersPanel({ entries }: { entries: HeaderEntry[] }) {
         </button>
       </div>
       {visible.length === 0 && (
-        <p className="px-4 py-6 text-center text-sp-12 text-sp-dim">No headers match “{filter}”.</p>
+        <p className="px-3 py-6 text-center text-sp-12 text-sp-dim">No headers match “{filter}”.</p>
       )}
-      <div className="px-3 py-1">
+      <div className="flex-1 min-h-0 overflow-auto">
         {visible.map(([key, value], index) => {
           // Repeated names (one row per Set-Cookie) need a per-row identity.
           const rowId = `${key}#${index}`;
           return (
             <div
               key={rowId}
-              className="group grid grid-cols-[200px_1fr_auto] gap-3 py-1.5 border-b border-sp-line items-start"
+              className="group grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)_auto] gap-3 px-3 py-1.5 border-b border-sp-line items-start hover:bg-sp-hover transition-colors"
             >
-              <span className="font-mono text-sp-12 text-sp-muted truncate">{key}</span>
+              <span className="font-mono text-sp-12 text-sp-muted wrap-anywhere">{key}</span>
               <span className="font-mono text-sp-12 text-sp-text break-all">
                 {Array.isArray(value) ? value.join(', ') : value}
               </span>

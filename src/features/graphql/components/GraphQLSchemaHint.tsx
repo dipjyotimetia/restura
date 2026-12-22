@@ -19,13 +19,17 @@ export function GraphQLSchemaHint({
   return (
     <div
       role="status"
-      className="flex items-center gap-2 px-3 h-7 border-b border-sp-line text-sp-11 text-sp-muted"
+      className="flex items-center gap-2 px-3 h-8 shrink-0 border-b border-sp-line text-sp-11 text-sp-muted"
     >
       <span className="truncate">
         {failed ? 'Introspection failed — autocomplete off' : 'No schema — autocomplete off'}
       </span>
       {failed && (
-        <button type="button" onClick={onShowDetails} className="underline hover:text-sp-text">
+        <button
+          type="button"
+          onClick={onShowDetails}
+          className="rounded-sp-chip px-1 font-medium text-sp-text hover:bg-sp-hover"
+        >
           Details
         </button>
       )}
@@ -34,7 +38,7 @@ export function GraphQLSchemaHint({
         onClick={onIntrospect}
         disabled={!canIntrospect}
         aria-label="Introspect schema"
-        className="ml-auto underline hover:text-sp-text disabled:opacity-50 disabled:no-underline"
+        className="ml-auto rounded-sp-chip px-1 font-medium text-sp-text hover:bg-sp-hover disabled:opacity-50"
       >
         Introspect
       </button>
@@ -42,7 +46,7 @@ export function GraphQLSchemaHint({
         type="button"
         onClick={onLoadFile}
         aria-label="Load schema file"
-        className="underline hover:text-sp-text"
+        className="rounded-sp-chip px-1 font-medium text-sp-text hover:bg-sp-hover"
       >
         Load file
       </button>

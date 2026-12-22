@@ -26,13 +26,10 @@ export function GraphQLMethodToggle({
   onChange,
 }: GraphQLMethodToggleProps) {
   const base =
-    'flex items-center justify-center px-2 h-7 w-20 font-mono text-sp-11 font-bold rounded shrink-0 border';
+    'inline-flex items-center justify-center px-3 h-7 font-mono text-sp-12 font-bold tabular-nums rounded-sp-btn shrink-0';
   if (isSubscription) {
     return (
-      <div
-        className={cn(base, 'bg-info/10 border-info/25 text-info')}
-        aria-label="GraphQL subscription"
-      >
+      <div className={cn(base, 'bg-info/15 text-info')} aria-label="GraphQL subscription">
         SUB
       </div>
     );
@@ -55,10 +52,10 @@ export function GraphQLMethodToggle({
         base,
         'transition-colors',
         refusal
-          ? 'bg-destructive/10 border-destructive/40 text-destructive'
+          ? 'bg-destructive/15 text-destructive'
           : method === 'GET'
-            ? 'bg-success/[0.12] border-success/25 text-success hover:bg-success/20'
-            : 'bg-warning/[0.12] border-warning/25 text-warning hover:bg-warning/20'
+            ? 'bg-method-get/15 text-method-get hover:bg-method-get/20'
+            : 'bg-method-post/15 text-method-post hover:bg-method-post/20'
       )}
     >
       {method}

@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { registerGraphQLLanguage } from '@/features/graphql/lib/monacoGraphql';
 import { jsonDefaults } from '@/lib/shared/monaco-setup';
 import { retainMonacoModel } from '@/lib/shared/monacoModelLifecycle';
+import { cn } from '@/lib/shared/utils';
 import { findVariableTokens, tokenDisplayStatus } from '@/lib/shared/variableTokens';
 
 interface CodeEditorProps {
@@ -21,6 +22,8 @@ interface CodeEditorProps {
   height?: string | number;
   minimap?: boolean;
   showCopyButton?: boolean;
+  /** No border, radius or tint: the parent already draws the well around the editor. */
+  frameless?: boolean;
   onEditorMount?: (
     editor: Monaco.editor.IStandaloneCodeEditor,
     monaco: typeof Monaco,
@@ -62,6 +65,7 @@ export default function CodeEditor({
   height = '400px',
   minimap = false,
   showCopyButton = true,
+  frameless = false,
   onEditorMount,
   onModelChange,
   ariaLabel: ariaLabelProp,
@@ -294,13 +298,16 @@ export default function CodeEditor({
   return (
     <div
       ref={containerRef}
-      className="relative border border-border rounded-lg overflow-hidden group h-full bg-background"
+      className={cn(
+        'relative overflow-hidden group h-full',
+        !frameless && 'rounded-sp-card border border-sp-line bg-sp-code'
+      )}
     >
       {showCopyButton && value && (
         <Button
           variant="ghost"
           size="icon"
-          className="absolute top-2 right-2 z-10 h-8 w-8 opacity-0 pointer-coarse:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity bg-background border border-border hover:bg-accent shadow-md"
+          className="absolute top-2 right-2 z-10 h-8 w-8 opacity-0 pointer-coarse:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity bg-sp-solid border border-sp-line hover:bg-sp-solid"
           onClick={handleCopy}
           title="Copy to clipboard"
           aria-label={copied ? 'Copied to clipboard' : 'Copy to clipboard'}

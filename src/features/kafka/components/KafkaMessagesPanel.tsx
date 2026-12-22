@@ -2,6 +2,7 @@ import { reformatJsonLossless } from '@shared/text/lossless-json';
 import { Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
+import { LOG_CHUNK_INSET, LogEmpty, StreamStats } from '@/components/shared/messageLog/LogParts';
 import { LogRows } from '@/components/shared/messageLog/LogRows';
 import {
   MessageAssertionButton,
@@ -154,11 +155,8 @@ export function KafkaMessagesPanel({
   );
 
   return (
-    <TabsContent value="messages" className="flex-1 flex flex-col min-h-0 gap-3 m-0">
-      <Floater
-        radius="panel"
-        className="flex flex-wrap items-center gap-x-8 gap-y-3 px-4 py-3 shrink-0"
-      >
+    <TabsContent value="messages" className="m-0 flex min-h-0 flex-1 flex-col gap-2.5">
+      <StreamStats>
         <Stat label="Partitions" value={partitionCounts.length || '—'} />
         <Stat
           label="Consumer ID"
@@ -184,7 +182,7 @@ export function KafkaMessagesPanel({
             </div>
           </>
         )}
-      </Floater>
+      </StreamStats>
       <div className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Floater radius="panel" className="flex flex-col min-h-0 overflow-hidden">
           <div className="flex items-center gap-2 px-3 py-2 border-b border-sp-line shrink-0">
@@ -194,7 +192,7 @@ export function KafkaMessagesPanel({
                 setMessageFilter(event.target.value as 'sent' | 'received' | 'system' | 'all')
               }
               aria-label="Filter messages"
-              className="h-7 w-28 rounded-sp-btn border border-sp-line bg-sp-surface-lo px-1.5 text-xs text-sp-text outline-none focus-visible:border-sp-accent focus-visible:ring-1 focus-visible:ring-sp-accent"
+              className="h-7 w-28 rounded-sp-btn border border-sp-line bg-sp-field px-1.5 text-xs text-sp-text outline-none focus-visible:border-sp-accent focus-visible:ring-1 focus-visible:ring-sp-accent"
             >
               <option value="all">All</option>
               <option value="sent">Sent</option>
@@ -263,16 +261,17 @@ export function KafkaMessagesPanel({
                   items={visibleMessages}
                   Row={KafkaMessageRow}
                   rowHeight={32}
+                  className={LOG_CHUNK_INSET}
                   selectedId={selectedMessageId}
                   onSelect={setSelectedMessageId}
                   as="ul"
                 />
                 {visibleMessages.length === 0 && (
-                  <div className="px-3 py-8 text-center text-sp-muted">
+                  <LogEmpty>
                     {connection.messages.length === 0
                       ? 'No messages yet.'
                       : filteredEmptyText('message', newCount)}
-                  </div>
+                  </LogEmpty>
                 )}
               </div>
             </div>
@@ -408,9 +407,7 @@ export function KafkaMessagesPanel({
               </ScrollArea>
             </>
           ) : (
-            <div className="flex flex-1 items-center justify-center text-sm text-sp-muted">
-              Select a message to inspect.
-            </div>
+            <LogEmpty>Select a message to inspect.</LogEmpty>
           )}
         </Floater>
       </div>

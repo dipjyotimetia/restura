@@ -42,7 +42,7 @@ export function ImagePreview({ base64, contentType, size }: ImagePreviewProps) {
             }
             onError={() => setErrored(true)}
             className={cn(
-              'rounded-sp-chip shadow-lg',
+              'rounded-sp-chip',
               actualSize ? 'max-w-none' : 'max-w-full max-h-full object-contain'
             )}
           />

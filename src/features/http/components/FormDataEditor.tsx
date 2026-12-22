@@ -73,17 +73,17 @@ export default function FormDataEditor({ items, onChange, onItemPatch }: FormDat
   };
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 p-2">
       {items.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-8 gap-2 text-sp-dim sp-inset rounded-xl mx-1">
-          <ListPlus className="h-5 w-5 text-primary/40" />
+        <div className="flex flex-col items-center justify-center py-8 gap-2 text-sp-dim">
+          <ListPlus className="h-5 w-5" />
           <p className="text-sp-11 font-mono">No fields added</p>
         </div>
       )}
       {items.map((item) => (
         <div
           key={item.id}
-          className="flex items-center gap-2 group py-1.5 px-2 rounded border border-transparent hover:bg-foreground/5 transition-colors"
+          className="flex items-center gap-2 group p-1.5 rounded-sp-btn hover:bg-sp-hover transition-colors"
         >
           <Switch
             checked={item.enabled}

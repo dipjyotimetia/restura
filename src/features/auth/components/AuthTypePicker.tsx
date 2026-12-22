@@ -35,21 +35,14 @@ export function AuthTypePicker({ request, groups, onChange, ariaLabel }: AuthTyp
                 type="button"
                 onClick={() => onChange({ ...request.auth, type: opt.value })}
                 className={cn(
-                  'relative text-left px-3 py-1.5 rounded-sp-btn text-sp-12 transition-colors',
-                  'hover:bg-sp-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent/40',
+                  'text-left px-2 py-1.5 rounded-sp-btn text-sp-12 transition-colors',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent/40',
                   selected
-                    ? 'bg-sp-active text-sp-text font-semibold'
-                    : 'text-sp-muted hover:text-sp-text'
+                    ? 'sp-lozenge text-sp-text font-medium'
+                    : 'text-sp-muted hover:text-sp-text hover:bg-sp-hover'
                 )}
                 aria-pressed={selected}
               >
-                {selected && (
-                  <span
-                    aria-hidden="true"
-                    className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r-full"
-                    style={{ background: 'var(--sp-accent)' }}
-                  />
-                )}
                 {/* 'No Auth' means "inherit" when a parent defines auth. */}
                 {opt.value === 'none' && inheritedAuth
                   ? `Inherit (${authTypeLabel(inheritedAuth.auth.type)})`

@@ -12,7 +12,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Stepper } from '@/components/ui/spatial';
+import { Floater, Stepper } from '@/components/ui/spatial';
 import { Textarea } from '@/components/ui/textarea';
 import { formatRelativeTime } from '@/lib/shared/console-format';
 import { useArenaRun } from '../hooks/useArenaRun';
@@ -190,9 +190,9 @@ export function Arena() {
 
   return (
     <>
-      <ResizableLayout defaultSplit={34} minSplit={24} maxSplit={55}>
+      <ResizableLayout defaultSplit={34} minSplit={24} maxSplit={55} gutter>
         {/* Config pane. */}
-        <div className="flex flex-1 flex-col gap-4 overflow-auto p-4">
+        <Floater className="relative mr-3 flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4 [&>*]:shrink-0">
           <div className="space-y-1.5">
             <Label htmlFor="arena-dataset" className="sp-label">
               Dataset
@@ -285,12 +285,16 @@ export function Arena() {
           <div className="flex items-start gap-2">
             <Checkbox
               id="arena-send-unredacted"
+              className="mt-px"
               data-testid="arena-send-unredacted"
               checked={draft.sendUnredactedToCloud === true}
               onCheckedChange={(checked) => patchDraft({ sendUnredactedToCloud: checked === true })}
             />
             <div className="space-y-0.5">
-              <Label htmlFor="arena-send-unredacted" className="text-sp-12 text-sp-text">
+              <Label
+                htmlFor="arena-send-unredacted"
+                className="block leading-4 text-sp-12 text-sp-text"
+              >
                 Send unredacted to cloud providers
               </Label>
               <p className="text-sp-11 text-sp-dim">
@@ -301,7 +305,7 @@ export function Arena() {
             </div>
           </div>
           {estimatedMatches > 0 && (
-            <div className="flex items-center justify-between rounded-sp-btn border border-sp-line bg-sp-surface-lo px-3 py-2 text-sp-11">
+            <div className="flex items-center justify-between rounded-sp-btn bg-sp-surface-lo px-3 py-2 text-sp-11">
               <span
                 className="text-sp-muted"
                 title="Every contestant is compared with every other contestant on each case"
@@ -363,10 +367,10 @@ export function Arena() {
               </Button>
             </div>
           )}
-        </div>
+        </Floater>
 
         {/* Leaderboard + matrix. */}
-        <div className="flex-1 overflow-auto p-4">
+        <Floater className="relative min-h-0 flex-1 overflow-auto p-4">
           {sortedRuns.length > 0 && (
             <div className="mb-4 flex items-center gap-1.5">
               <Select value={activeRun?.id ?? ''} onValueChange={(id) => setArenaRunId(id || null)}>
@@ -470,7 +474,7 @@ export function Arena() {
                 <div>
                   <h3 className="sp-label mb-2">Win-rate (row vs column)</h3>
                   <div className="overflow-auto">
-                    <table className="text-sp-11">
+                    <table className="border-separate border-spacing-0.5 text-sp-11">
                       <thead>
                         <tr>
                           <th className="p-1.5" aria-label="Model" />
@@ -493,7 +497,7 @@ export function Arena() {
                               return (
                                 <td
                                   key={c}
-                                  className="p-1.5 text-center tabular-nums"
+                                  className="rounded-sp-chip px-2.5 py-1.5 text-center tabular-nums"
                                   style={
                                     r !== c && rate !== null && rate !== undefined
                                       ? { backgroundColor: winRateTint(rate) }
@@ -525,7 +529,7 @@ export function Arena() {
               message="Pick a dataset, two or more contestant models, and a judge, then run a round-robin to rank them with a 95% range for each rating."
             />
           )}
-        </div>
+        </Floater>
       </ResizableLayout>
 
       <DeleteRunDialog />
@@ -545,7 +549,7 @@ function UnsettledHint({
   return (
     <div
       role="note"
-      className="mt-2 rounded-sp-btn border border-sp-line bg-sp-surface-lo px-3 py-2 text-sp-12 text-sp-muted"
+      className="mt-2 rounded-sp-btn bg-sp-surface-lo px-3 py-2 text-sp-12 text-sp-muted"
     >
       <p className="font-medium text-sp-text">Needs more matches</p>
       <ul className="mt-1 list-disc pl-4">

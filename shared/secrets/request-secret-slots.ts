@@ -184,6 +184,44 @@ const AUTH_SLOT: SecretSlot = {
     'auth' in request ? countAuthInlineSecrets(request.auth as AuthConfig | undefined) : 0,
 };
 
+type Fields = Record<string, unknown>;
+
+function clientCertOf(
+  request: CollectionRequest
+): { settings: object; clientCert: Fields } | undefined {
+  const settings = readKey(request, 'settings');
+  if (typeof settings !== 'object' || settings === null) return undefined;
+  const clientCert = readKey(settings, 'clientCert');
+  if (typeof clientCert !== 'object' || clientCert === null) return undefined;
+  return { settings, clientCert: clientCert as Fields };
+}
+
+/**
+ * Private parts of a per-request client certificate: the PEM key, the `.pfx`
+ * bundle (it contains the key) and the passphrase. The PEM certificate itself
+ * is public and stays.
+ */
+const CLIENT_CERT_SLOT: SecretSlot = {
+  name: 'clientCert',
+  blank(request) {
+    const found = clientCertOf(request);
+    if (!found) return request;
+    const { pfx: _pfx, key: _key, passphrase, ...kept } = found.clientCert;
+    const clientCert = {
+      ...kept,
+      ...(passphrase !== undefined && { passphrase: redactSecret(passphrase as SecretValue) }),
+    };
+    return withKey(request, 'settings', { ...found.settings, clientCert });
+  },
+  count(request) {
+    const cert = clientCertOf(request)?.clientCert;
+    if (!cert) return 0;
+    return [cert.pfx, cert.key, cert.passphrase].filter((value) =>
+      isInlineWithValue(value as SecretValue | undefined)
+    ).length;
+  },
+};
+
 /** MCP stdio launch env (credential-named values, inline SecretRefs). */
 const STDIO_ENV_SLOT: SecretSlot = {
   name: 'stdioEnv',
@@ -205,6 +243,7 @@ export const REQUEST_SECRET_SLOTS: readonly SecretSlot[] = [
   rowListSlot('metadata'),
   FORM_BODY_SLOT,
   AUTH_SLOT,
+  CLIENT_CERT_SLOT,
   STDIO_ENV_SLOT,
   ...BROKER_PRESET_SLOTS,
   ...STREAM_PRESET_SLOTS,

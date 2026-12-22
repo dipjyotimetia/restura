@@ -30,7 +30,7 @@ interface EntryCompareDialogProps {
 
 const CodeEditor = lazyComponent(
   () => import('@/components/shared/CodeEditor'),
-  <div className="h-[200px] bg-muted/50 rounded-lg animate-pulse" />
+  <div className="h-[200px] bg-sp-surface-lo rounded-sp-card animate-pulse" />
 );
 
 interface HeaderDiffRow {
@@ -98,16 +98,19 @@ export default function EntryCompareDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="!max-w-[min(96vw,1400px)] !w-[min(96vw,1400px)] max-h-[90vh] flex flex-col p-0 gap-0">
-        <DialogHeader className="px-6 py-3 border-b border-border">
+        <DialogHeader className="py-3 pl-4 pr-14 border-b border-sp-line">
           <DialogTitle className="text-sm">Compare entries</DialogTitle>
           <DialogDescription className="sr-only">
             Side-by-side view of two captured entries; header differences are highlighted, and
             bodies are shown as a unified line diff below.
           </DialogDescription>
         </DialogHeader>
-        <div className="grid grid-cols-2 gap-px bg-border overflow-auto flex-1 content-start">
+        <div className="grid grid-cols-2 max-sm:grid-cols-1 divide-x max-sm:divide-x-0 max-sm:divide-y divide-sp-line overflow-auto flex-1 content-start">
           {[left, right].map((entry, idx) => (
-            <div key={idx} className="bg-background overflow-auto p-4 space-y-4 text-xs">
+            <div
+              key={idx}
+              className="min-w-0 overflow-auto max-sm:overflow-visible p-4 space-y-4 text-xs"
+            >
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
                   <Badge variant="outline" className="text-sp-11 px-1.5 py-0 font-semibold">
@@ -126,7 +129,7 @@ export default function EntryCompareDialog({
                     {formatLongTimestamp(entry.timestamp)}
                   </span>
                 </div>
-                <div className="font-mono break-all bg-muted/40 rounded p-2">
+                <div className="font-mono break-all bg-sp-surface-lo rounded-sp-btn p-2">
                   {entry.resolvedUrl ?? entry.request.url}
                 </div>
                 <div className="text-muted-foreground">
@@ -138,7 +141,7 @@ export default function EntryCompareDialog({
                 <h4 className="text-xs font-semibold text-muted-foreground mb-1">
                   Request headers
                 </h4>
-                <div className="bg-muted/30 rounded p-2 font-mono text-sp-11 space-y-0.5">
+                <div className="bg-sp-surface-lo rounded-sp-btn p-2 font-mono text-sp-11 space-y-0.5">
                   {requestHeaderDiff.length === 0 ? (
                     <span className="text-muted-foreground">No headers</span>
                   ) : (
@@ -149,10 +152,10 @@ export default function EntryCompareDialog({
                           key={row.key}
                           className={cn(
                             'flex gap-2',
-                            row.changed && 'bg-warning/10 -mx-2 px-2 rounded'
+                            row.changed && 'bg-warning/10 -mx-2 px-2 rounded-sp-chip'
                           )}
                         >
-                          <span className="text-primary/80 min-w-[120px]">{row.key}:</span>
+                          <span className="text-sp-accent min-w-[120px]">{row.key}:</span>
                           <span
                             className={cn(
                               'break-all',
@@ -171,7 +174,7 @@ export default function EntryCompareDialog({
               {entry.request.body && (
                 <div>
                   <h4 className="text-xs font-semibold text-muted-foreground mb-1">Request body</h4>
-                  <div className="rounded-lg overflow-hidden border border-border">
+                  <div className="rounded-sp-card overflow-hidden border border-border">
                     <CodeEditor
                       value={entry.request.body}
                       language={detectLanguage(entry.request.body)}
@@ -188,7 +191,7 @@ export default function EntryCompareDialog({
                 <h4 className="text-xs font-semibold text-muted-foreground mb-1">
                   Response headers
                 </h4>
-                <div className="bg-muted/30 rounded p-2 font-mono text-sp-11 space-y-0.5">
+                <div className="bg-sp-surface-lo rounded-sp-btn p-2 font-mono text-sp-11 space-y-0.5">
                   {responseHeaderDiff.length === 0 ? (
                     <span className="text-muted-foreground">No headers</span>
                   ) : (
@@ -199,10 +202,10 @@ export default function EntryCompareDialog({
                           key={row.key}
                           className={cn(
                             'flex gap-2',
-                            row.changed && 'bg-warning/10 -mx-2 px-2 rounded'
+                            row.changed && 'bg-warning/10 -mx-2 px-2 rounded-sp-chip'
                           )}
                         >
-                          <span className="text-primary/80 min-w-[120px]">{row.key}:</span>
+                          <span className="text-sp-accent min-w-[120px]">{row.key}:</span>
                           <span
                             className={cn(
                               'break-all',
@@ -223,7 +226,7 @@ export default function EntryCompareDialog({
                   <h4 className="text-xs font-semibold text-muted-foreground mb-1">
                     Response body
                   </h4>
-                  <div className="rounded-lg overflow-hidden border border-border">
+                  <div className="rounded-sp-card overflow-hidden border border-border">
                     <CodeEditor
                       value={entry.response.body.substring(0, 10000)}
                       language={detectLanguage(entry.response.body, entry.response.headers)}
@@ -243,7 +246,7 @@ export default function EntryCompareDialog({
             side-by-side view because for bodies a unified diff is far more
             scannable than two columns. Headers stay side-by-side above. */}
         {(requestBodyDiff.length > 0 || responseBodyDiff.length > 0) && (
-          <div className="border-t border-border bg-muted/10 max-h-[40vh] overflow-auto">
+          <div className="border-t border-sp-line max-h-[40vh] overflow-auto">
             {requestBodyDiff.length > 0 && (
               <DiffSection title="Request body — inline diff" entries={requestBodyDiff} />
             )}
@@ -253,7 +256,7 @@ export default function EntryCompareDialog({
           </div>
         )}
 
-        <div className="px-6 py-2 border-t border-border text-sp-11 text-muted-foreground bg-muted/30">
+        <div className="px-4 py-2 border-t border-sp-line text-sp-11 text-muted-foreground">
           Highlighted rows show changed headers (side-by-side). Body changes are shown as a unified
           line diff below.
         </div>
@@ -272,7 +275,7 @@ function DiffSection({ title, entries }: { title: string; entries: LineDiffEntry
       {allEqual ? (
         <p className="text-sp-11 text-muted-foreground italic">No differences.</p>
       ) : (
-        <div className="font-mono text-sp-11 leading-relaxed rounded border border-border/60 bg-background/50 overflow-hidden">
+        <div className="font-mono text-sp-11 leading-relaxed rounded-sp-btn border border-sp-line bg-sp-surface-lo overflow-hidden">
           {entries.map((e, i) => (
             <div
               key={i}

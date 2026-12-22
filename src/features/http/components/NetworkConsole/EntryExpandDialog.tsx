@@ -26,7 +26,7 @@ import type { ConsoleEntry } from '@/store/useConsoleStore';
 
 const CodeEditor = lazyComponent(
   () => import('@/components/shared/CodeEditor'),
-  <div className="h-[300px] bg-muted/50 rounded-lg animate-pulse" />
+  <div className="h-[300px] bg-sp-surface-lo rounded-sp-card animate-pulse" />
 );
 
 interface EntryExpandDialogProps {
@@ -58,7 +58,7 @@ export default function EntryExpandDialog({ open, onOpenChange, entry }: EntryEx
       <DialogContent className="!max-w-[min(96vw,1400px)] !w-[min(96vw,1400px)] max-h-[92vh] flex flex-col p-0 gap-0">
         {/* pr-14 reserves the top-right corner for DialogContent's absolute close button */}
         <DialogHeader className="py-3 pl-6 pr-14 border-b border-border">
-          <DialogTitle className="text-sm flex items-center gap-3">
+          <DialogTitle className="text-sm flex items-center gap-x-3 gap-y-1.5 whitespace-nowrap max-sm:flex-wrap">
             <MethodChip method={entry.request.method} size="sm" />
             <Badge
               variant="outline"
@@ -69,7 +69,7 @@ export default function EntryExpandDialog({ open, onOpenChange, entry }: EntryEx
             >
               {displayStatus || 'ERR'} {entry.response.statusText}
             </Badge>
-            <span className="font-mono text-xs text-muted-foreground truncate flex-1">
+            <span className="font-mono text-xs text-muted-foreground truncate flex-1 max-sm:order-last max-sm:basis-full">
               {entry.resolvedUrl ?? entry.request.url}
             </span>
             <span className="flex items-center gap-1 text-xs text-muted-foreground tabular-nums">
@@ -89,9 +89,9 @@ export default function EntryExpandDialog({ open, onOpenChange, entry }: EntryEx
           </DialogDescription>
         </DialogHeader>
         <ScrollArea className="flex-1">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-px bg-border">
+          <div className="grid grid-cols-1 lg:grid-cols-2 divide-sp-line max-lg:divide-y lg:divide-x">
             {/* Request column */}
-            <div className="bg-background p-5 space-y-4">
+            <div className="min-w-0 p-5 space-y-4">
               <h3 className="text-xs font-semibold text-muted-foreground">Request</h3>
               <HeaderBlock
                 title="Headers"
@@ -116,7 +116,7 @@ export default function EntryExpandDialog({ open, onOpenChange, entry }: EntryEx
             </div>
 
             {/* Response column */}
-            <div className="bg-background p-5 space-y-4">
+            <div className="min-w-0 p-5 space-y-4">
               <h3 className="text-xs font-semibold text-muted-foreground">Response</h3>
               <HeaderBlock title="Headers" headers={entry.response.headers} />
               {resCookies.length > 0 && (
@@ -128,13 +128,11 @@ export default function EntryExpandDialog({ open, onOpenChange, entry }: EntryEx
                       {resCookies.length}
                     </Badge>
                   </h4>
-                  <div className="bg-muted/40 rounded-lg p-3 space-y-2 text-xs font-mono">
+                  <div className="bg-sp-surface-lo rounded-sp-card p-3 space-y-2 text-xs font-mono">
                     {resCookies.map((c, i) => (
                       <div key={`${c.name}-${i}`} className="space-y-0.5">
                         <div className="flex">
-                          <span className="text-primary/80 font-medium min-w-[140px]">
-                            {c.name}
-                          </span>
+                          <span className="text-sp-accent font-medium min-w-[140px]">{c.name}</span>
                           <span className="text-sp-muted break-all ml-2">{c.value}</span>
                         </div>
                         <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-sp-11 text-muted-foreground pl-[140px] ml-2">
@@ -203,13 +201,13 @@ function HeaderBlock({
           {entries.length}
         </Badge>
       </h4>
-      <div className="bg-muted/40 rounded-lg p-3 space-y-1 text-xs font-mono">
+      <div className="bg-sp-surface-lo rounded-sp-card p-3 space-y-1 text-xs font-mono">
         {entries.length === 0 ? (
           <span className="text-muted-foreground">No headers</span>
         ) : (
           entries.map(([key, value]) => (
             <div key={key} className="flex">
-              <span className="text-primary/80 font-medium min-w-[140px]">{key}:</span>
+              <span className="text-sp-accent font-medium min-w-[140px]">{key}:</span>
               <span className="text-sp-muted break-all ml-2">
                 {Array.isArray(value) ? value.join(', ') : value}
               </span>
@@ -237,10 +235,10 @@ function CookieList({
           {rows.length}
         </Badge>
       </h4>
-      <div className="bg-muted/40 rounded-lg p-3 space-y-1 text-xs font-mono">
+      <div className="bg-sp-surface-lo rounded-sp-card p-3 space-y-1 text-xs font-mono">
         {rows.map((c) => (
           <div key={c.name} className="flex">
-            <span className="text-primary/80 font-medium min-w-[140px]">{c.name}</span>
+            <span className="text-sp-accent font-medium min-w-[140px]">{c.name}</span>
             <span className="text-sp-muted break-all ml-2">{c.value}</span>
           </div>
         ))}
@@ -263,7 +261,7 @@ function BodyBlock({
   return (
     <div className="space-y-1.5">
       <h4 className="text-xs font-semibold text-muted-foreground">{label}</h4>
-      <div className="rounded-lg overflow-hidden border border-border">
+      <div className="rounded-sp-card overflow-hidden border border-border">
         <CodeEditor
           value={value.substring(0, 100_000)}
           language={detectLanguage(value, headers)}

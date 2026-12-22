@@ -1,5 +1,6 @@
 import { REASONING_EFFORTS } from '@shared/protocol/ai/types';
 import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
 import { type EffortChoice, isEffortChoice } from '../lib/generationOptions';
 
 const EFFORT_HELP =
@@ -31,7 +32,7 @@ export function GenerationOptions({
         <Label htmlFor={`${idPrefix}-schema`} className="sp-label">
           Reply must match JSON Schema (optional)
         </Label>
-        <textarea
+        <Textarea
           id={`${idPrefix}-schema`}
           value={schemaText}
           onChange={(event) => onSchemaTextChange(event.target.value)}
@@ -39,7 +40,7 @@ export function GenerationOptions({
           spellCheck={false}
           placeholder='{"type":"object","properties":{"status":{"type":"integer"}},"required":["status"],"additionalProperties":false}'
           aria-invalid={schemaError ? true : undefined}
-          className="w-full rounded border border-sp-line bg-sp-bg p-1.5 font-mono text-sp-11 text-sp-text"
+          className="font-mono text-xs md:text-xs"
         />
         {schemaError ? (
           <p className="text-sp-11 text-destructive">Invalid schema: {schemaError}</p>
@@ -77,7 +78,7 @@ export function EffortSelect({
           const value = event.target.value;
           if (isEffortChoice(value)) onChange(value);
         }}
-        className="w-40 rounded border border-sp-line bg-sp-bg p-1.5 text-sp-12 text-sp-text"
+        className="block h-8 w-40 rounded-sp-btn border border-sp-line bg-sp-field px-2 text-sp-12 text-sp-text outline-none focus-visible:border-sp-accent focus-visible:ring-1 focus-visible:ring-sp-accent"
       >
         <option value="">Provider default</option>
         {REASONING_EFFORTS.map((level) => (

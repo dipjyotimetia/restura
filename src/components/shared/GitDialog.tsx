@@ -281,7 +281,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                         onChange={(event) => setMergeMessage(event.target.value)}
                         aria-label="Merge commit message"
                         rows={2}
-                        className="w-full resize-none rounded-sp-btn border border-sp-line bg-sp-surface-lo px-2.5 py-2 font-mono text-sp-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
+                        className="w-full resize-none rounded-sp-btn border border-sp-line bg-sp-field px-2.5 py-2 font-mono text-sp-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
                       />
                       <Button
                         variant="outline"
@@ -380,7 +380,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                       aria-label="Commit message"
                       placeholder="Commit message"
                       rows={2}
-                      className="w-full px-2.5 py-2 rounded-sp-btn bg-sp-surface-lo border border-sp-line text-sp-12 font-mono focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong resize-none"
+                      className="w-full px-2.5 py-2 rounded-sp-btn bg-sp-field border border-sp-line text-sp-12 font-mono focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong resize-none"
                     />
                     <Button
                       variant="outline"
@@ -407,7 +407,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
               {/* Branches */}
               <section className="space-y-2">
                 <div className="sp-label">Branches</div>
-                <div className="rounded-sp-btn border border-sp-line divide-y divide-sp-line max-h-40 overflow-auto">
+                <div className="rounded-sp-btn border border-sp-line max-h-40 overflow-auto p-1">
                   {localBranches.map((b) => (
                     <Button
                       key={b.name}
@@ -415,7 +415,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                       size="sm"
                       disabled={busy || mergeActive || b.isCurrent}
                       onClick={() => handleCheckout(b.name)}
-                      className="h-auto w-full justify-start gap-2 rounded-none px-2.5 py-1.5 disabled:cursor-default disabled:opacity-100"
+                      className="h-auto w-full justify-start gap-2 px-2 py-1.5 disabled:cursor-default disabled:opacity-100"
                     >
                       {b.isCurrent ? (
                         <Check className="h-3.5 w-3.5 text-sp-accent shrink-0" />
@@ -441,7 +441,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                     disabled={
                       busy || mergeActive || mergeState?.phase === 'blocked' || !status?.clean
                     }
-                    className="h-7 min-w-0 flex-1 rounded-sp-btn border border-sp-line bg-sp-surface-lo px-2 font-mono text-sp-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong disabled:opacity-50"
+                    className="h-7 min-w-0 flex-1 rounded-sp-btn border border-sp-line bg-sp-field px-2 font-mono text-sp-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong disabled:opacity-50"
                   >
                     <option value="">Select branch to merge</option>
                     {mergeBranches.map((branch) => (
@@ -472,7 +472,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                     onChange={(e) => setNewBranch(e.target.value)}
                     aria-label="New branch name"
                     placeholder="new-branch-name"
-                    className="flex-1 h-7 px-2 rounded-sp-btn bg-sp-surface-lo border border-sp-line text-sp-12 font-mono focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
+                    className="flex-1 h-7 px-2 rounded-sp-btn bg-sp-field border border-sp-line text-sp-12 font-mono focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
                   />
                   <Button
                     variant="ghost"

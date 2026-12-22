@@ -21,7 +21,8 @@ describe('TabsTrigger', () => {
     const tab = screen.getByRole('tab', { name: 'A' });
     expect(tab).toHaveAttribute('data-state', 'closed');
     expect(tab).toHaveAttribute('aria-selected', 'true');
-    expect(tab.className).toContain('aria-selected:after:bg-sp-accent');
+    // .sp-tab draws the lozenge from [aria-selected="true"] in globals.css.
+    expect(tab).toHaveClass('sp-tab');
     expect(tab.className).not.toContain('data-[state=active]');
   });
 });

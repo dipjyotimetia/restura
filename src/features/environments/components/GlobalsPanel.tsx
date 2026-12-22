@@ -54,7 +54,7 @@ const sameVars = (a: Record<string, string>, b: Record<string, string>) => {
 };
 
 const inputClass =
-  'h-7 w-full min-w-0 rounded-sp-btn border border-sp-line bg-sp-surface-lo px-2 font-mono text-sp-12 text-sp-text placeholder:text-sp-dim focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent';
+  'h-7 w-full min-w-0 rounded-sp-btn border border-sp-line bg-sp-field px-2 font-mono text-sp-12 text-sp-text placeholder:text-sp-dim focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent';
 
 /**
  * Workspace globals (`pm.globals`) — resolved after the active environment,

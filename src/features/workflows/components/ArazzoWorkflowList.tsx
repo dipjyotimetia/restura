@@ -92,7 +92,7 @@ function IssuesDialog({ stored, onClose }: { stored: ArazzoStoredDocument; onClo
           <ul className="max-h-96 space-y-2 overflow-auto text-sm" aria-label="Arazzo issues">
             {occurrenceKeys(issues, (issue) => `${issue.code}|${issue.path}`).map(
               ([key, issue]) => (
-                <li key={key} className="rounded border p-2">
+                <li key={key} className="rounded-sp-btn border p-2">
                   <div
                     className={
                       issue.severity === 'error' ? 'font-medium text-destructive' : 'font-medium'
@@ -162,7 +162,7 @@ function RunDialog({ stored, onClose }: { stored: ArazzoStoredDocument; onClose:
           <label className="block">
             <span className="mb-1 block font-medium">Workflow</span>
             <select
-              className="w-full rounded border bg-background p-1.5"
+              className="w-full rounded-sp-btn border border-sp-line bg-sp-field focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent px-2.5 py-1.5 text-sp-12"
               value={workflowId}
               onChange={(event) => setWorkflowId(event.target.value)}
             >
@@ -176,7 +176,7 @@ function RunDialog({ stored, onClose }: { stored: ArazzoStoredDocument; onClose:
           <label className="block">
             <span className="mb-1 block font-medium">Inputs (JSON)</span>
             <textarea
-              className="h-24 w-full rounded border bg-background p-1.5 font-mono text-xs"
+              className="h-24 w-full rounded-sp-btn border border-sp-line bg-sp-field focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent px-2.5 py-1.5 text-sp-12 font-mono text-xs"
               value={inputs}
               onChange={(event) => setInputs(event.target.value)}
             />
@@ -186,7 +186,7 @@ function RunDialog({ stored, onClose }: { stored: ArazzoStoredDocument; onClose:
               Server overrides (one source=url per line)
             </span>
             <textarea
-              className="h-16 w-full rounded border bg-background p-1.5 font-mono text-xs"
+              className="h-16 w-full rounded-sp-btn border border-sp-line bg-sp-field focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent px-2.5 py-1.5 text-sp-12 font-mono text-xs"
               placeholder="petstore=https://staging.example.com/v3"
               value={servers}
               onChange={(event) => setServers(event.target.value)}
@@ -198,11 +198,11 @@ function RunDialog({ stored, onClose }: { stored: ArazzoStoredDocument; onClose:
         <DialogFooter>
           {isRunning ? (
             <Button variant="outline" onClick={stop}>
-              <Square className="mr-2 h-4 w-4" /> Stop
+              <Square className="h-4 w-4" /> Stop
             </Button>
           ) : null}
           <Button disabled={isRunning || !workflowId} onClick={() => void start()}>
-            <Play className="mr-2 h-4 w-4" /> Run
+            <Play className="h-4 w-4" /> Run
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -230,7 +230,7 @@ function RunResult({ result }: { result: ArazzoExecutionResult }) {
         )}
       </ul>
       {Object.keys(result.outputs).length > 0 ? (
-        <pre className="max-h-32 overflow-auto rounded bg-muted p-2 text-xs">
+        <pre className="max-h-32 overflow-auto rounded-sp-btn bg-sp-surface-lo p-2 text-xs">
           {JSON.stringify(result.outputs, null, 2)}
         </pre>
       ) : null}
@@ -263,7 +263,7 @@ export function ArazzoWorkflowList({ collectionId }: { collectionId: string }) {
         return (
           <div
             key={stored.id}
-            className="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted/50"
+            className="group flex items-center gap-2 rounded-sp-btn px-2 py-1.5 hover:bg-sp-hover"
           >
             <FileCode2 className="h-4 w-4 shrink-0 text-muted-foreground" />
             <div className="min-w-0 flex-1">

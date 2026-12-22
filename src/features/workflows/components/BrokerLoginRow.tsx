@@ -31,7 +31,8 @@ const TLS_FILES = [
 
 type TlsField = (typeof TLS_FILES)[number]['field'];
 
-const INPUT = 'w-full rounded border bg-background p-1.5';
+const INPUT =
+  'w-full rounded-sp-btn border border-sp-line bg-sp-field focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent px-2.5 py-1.5 text-sp-12';
 
 function initialMechanism(saved: ArazzoStoredBrokerLogin | undefined): string {
   if (!saved) return 'PLAIN';
@@ -114,7 +115,7 @@ export function BrokerLoginRow({
   };
 
   return (
-    <li className="space-y-2 rounded border p-3">
+    <li className="space-y-2 rounded-sp-card border border-sp-line bg-sp-surface p-3">
       <div className="flex items-baseline justify-between gap-2">
         <span className="font-medium">{server.key}</span>
         <span className="text-xs text-muted-foreground">
@@ -123,7 +124,7 @@ export function BrokerLoginRow({
           {saved ? ` · saved${saved.hasPassword ? ' with password' : ''}` : ''}
         </span>
       </div>
-      <div className="grid grid-cols-3 gap-2">
+      <div className="grid grid-cols-3 max-sm:grid-cols-1 gap-2">
         {kafka ? (
           <Field id={`${id}-mechanism`} label="SASL mechanism">
             <select

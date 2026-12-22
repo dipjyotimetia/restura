@@ -26,7 +26,7 @@ export function OAuth1AuthEditor({ auth, onChange }: AuthEditorProps) {
           value={oauth1?.consumerKey ?? ''}
           onChange={(event) => withOAuth1({ ...base(), consumerKey: event.target.value })}
           placeholder="Enter consumer key"
-          className="font-mono bg-background border-border"
+          className="font-mono"
         />
       </div>
       <div>
@@ -78,7 +78,7 @@ export function OAuth1AuthEditor({ auth, onChange }: AuthEditorProps) {
           }
           value={signatureMethod}
         >
-          <SelectTrigger id="auth-oauth1-signature-method" className="bg-background border-border">
+          <SelectTrigger id="auth-oauth1-signature-method">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -97,7 +97,6 @@ export function OAuth1AuthEditor({ auth, onChange }: AuthEditorProps) {
           value={oauth1?.realm ?? ''}
           onChange={(event) => withOAuth1({ ...base(), realm: event.target.value })}
           placeholder="Enter realm"
-          className="bg-background border-border"
         />
       </div>
       <p className="text-xs text-muted-foreground">

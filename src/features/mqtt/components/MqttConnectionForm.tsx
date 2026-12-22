@@ -23,7 +23,7 @@ import type {
   MqttWillProperties,
 } from '@/features/mqtt/store/useMqttStore';
 import { MQTT_SECRET_SENTINEL } from '@/features/mqtt/store/useMqttStore';
-import { QosSelect } from './mqttUi';
+import { FIELDSET_CARD, FIELDSET_LEGEND, QosSelect } from './mqttUi';
 
 type ConnectionPatch = Partial<
   Omit<MqttConnection, 'id' | 'createdAt' | 'messages' | 'subscriptions'>
@@ -163,8 +163,8 @@ export function MqttConnectionForm({
   };
 
   return (
-    <TabsContent value="connection" className="flex-1 overflow-auto m-0">
-      <Floater radius="panel" className="p-3 space-y-4">
+    <TabsContent value="connection" className="m-0 flex min-h-0 flex-1 flex-col">
+      <Floater radius="panel" className="relative min-h-0 overflow-auto p-3 space-y-4">
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
             <Label htmlFor={fid('name')} className="text-xs sp-label">
@@ -311,8 +311,8 @@ export function MqttConnectionForm({
           </div>
         </div>
 
-        <fieldset className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
-          <legend className="text-xs sp-label">Credentials</legend>
+        <fieldset className={FIELDSET_CARD}>
+          <legend className={FIELDSET_LEGEND}>Credentials</legend>
           <Input
             aria-label="Username"
             value={connection.username ?? ''}
@@ -335,8 +335,8 @@ export function MqttConnectionForm({
         </fieldset>
 
         {isV5 && (
-          <fieldset className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
-            <legend className="text-xs sp-label">CONNECT properties (v5)</legend>
+          <fieldset className={FIELDSET_CARD}>
+            <legend className={FIELDSET_LEGEND}>CONNECT properties (v5)</legend>
             <div className="grid grid-cols-3 gap-2">
               <NumberField
                 label="Receive maximum"
@@ -437,8 +437,8 @@ export function MqttConnectionForm({
         )}
 
         {isTls && (
-          <fieldset className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
-            <legend className="text-xs sp-label">TLS (mqtts / wss)</legend>
+          <fieldset className={FIELDSET_CARD}>
+            <legend className={FIELDSET_LEGEND}>TLS (mqtts / wss)</legend>
             <p className="text-sp-11 text-sp-dim">
               Files are read by the desktop app at connect time — key material never enters the UI.
             </p>
@@ -483,7 +483,7 @@ export function MqttConnectionForm({
           </fieldset>
         )}
 
-        <div className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
+        <div className="space-y-2 rounded-sp-card border border-sp-line bg-sp-surface p-3">
           <div className="flex items-center gap-2">
             <Switch
               id={fid('lwt')}

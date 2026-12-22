@@ -54,7 +54,7 @@ export function DisconnectedBindingsCleanup() {
   }
   return (
     <fieldset
-      className="grid gap-1 rounded border p-2 text-xs"
+      className="grid gap-1 rounded-sp-btn border p-2 text-xs"
       aria-label="Disconnected sync bindings"
     >
       <p>

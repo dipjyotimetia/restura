@@ -60,7 +60,10 @@ export function EffortSweepChart({ sweep }: { sweep: EffortSweep }) {
   const axisLabel = sweep.axis === 'cost' ? 'Cost of the run (USD)' : 'Output tokens';
 
   return (
-    <section className="mt-4 rounded-sp-btn border border-sp-line p-3" aria-labelledby={titleId}>
+    <section
+      className="mt-4 rounded-sp-card border border-sp-line bg-sp-surface p-3"
+      aria-labelledby={titleId}
+    >
       <h3 id={titleId} className="sp-label mb-1">
         Effort sweep: quality against {sweep.axis === 'cost' ? 'cost' : 'output tokens'}
       </h3>
@@ -73,7 +76,7 @@ export function EffortSweepChart({ sweep }: { sweep: EffortSweep }) {
           <span key={key} className="inline-flex items-center gap-1">
             <span
               aria-hidden
-              className="inline-block h-2 w-3 rounded-sm"
+              className="inline-block h-2 w-3 rounded-full"
               style={{ background: SERIES[i] }}
             />
             {pts[0]?.label ?? key}
@@ -102,7 +105,7 @@ export function EffortSweepChart({ sweep }: { sweep: EffortSweep }) {
                 y={sy(r) + 4}
                 textAnchor="end"
                 fontSize={10}
-                fill="var(--sp-muted)"
+                fill="var(--sp-text-muted)"
               >
                 {Math.round(r * 100)}%
               </text>
@@ -115,12 +118,12 @@ export function EffortSweepChart({ sweep }: { sweep: EffortSweep }) {
               y={H - PAD.bottom + 14}
               textAnchor="middle"
               fontSize={10}
-              fill="var(--sp-muted)"
+              fill="var(--sp-text-muted)"
             >
               {formatX(sweep.axis, t)}
             </text>
           ))}
-          <text x={W / 2} y={H - 4} textAnchor="middle" fontSize={10} fill="var(--sp-muted)">
+          <text x={W / 2} y={H - 4} textAnchor="middle" fontSize={10} fill="var(--sp-text-muted)">
             {axisLabel}
           </text>
           {series.map(([key, pts], i) => (
@@ -145,7 +148,7 @@ export function EffortSweepChart({ sweep }: { sweep: EffortSweep }) {
                     cy={sy(p.passRate)}
                     r={4}
                     fill={SERIES[i]}
-                    stroke="var(--sp-surface)"
+                    stroke="var(--sp-solid)"
                     strokeWidth={2}
                   />
                 </g>

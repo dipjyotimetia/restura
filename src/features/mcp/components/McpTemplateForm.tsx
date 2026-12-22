@@ -75,10 +75,7 @@ export function McpTemplateForm({ template, onRead, onComplete }: McpTemplateFor
   return (
     <div className="flex flex-col h-full min-h-0">
       <div className="flex items-center justify-between gap-2 px-3 h-10 border-b border-sp-line shrink-0">
-        <span
-          className="font-mono font-bold text-sp-13 truncate"
-          style={{ color: 'var(--sp-accent)' }}
-        >
+        <span className="font-mono font-semibold text-sp-13 text-sp-text truncate">
           {template.name}
         </span>
         <Button
@@ -107,7 +104,7 @@ export function McpTemplateForm({ template, onRead, onComplete }: McpTemplateFor
             </code>
           </div>
           {names.length === 0 ? (
-            <div className="text-sp-12 text-sp-dim italic">This template has no parameters.</div>
+            <div className="text-sp-12 text-sp-muted">This template has no parameters.</div>
           ) : (
             names.map((name) => (
               <McpArgumentField

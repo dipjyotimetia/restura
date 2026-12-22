@@ -50,7 +50,7 @@ export function ScriptsDrawer({
   };
 
   return (
-    <div className="shrink-0 border-t border-sp-line bg-sp-surface-lo">
+    <div className="shrink-0 border-t border-sp-line">
       <div className="flex items-center gap-2 px-3 h-9">
         <button
           type="button"

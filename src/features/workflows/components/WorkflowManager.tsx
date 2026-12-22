@@ -204,7 +204,7 @@ export function WorkflowManager({
           {workflows.map((workflow) => (
             <div
               key={workflow.id}
-              className="group flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-muted/50"
+              className="group flex items-center gap-2 rounded-sp-btn px-2 py-1.5 hover:bg-sp-hover"
             >
               <button
                 type="button"

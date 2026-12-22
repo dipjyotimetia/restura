@@ -439,7 +439,7 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
         {tokenLoading ? 'Getting Token...' : 'Get New Access Token'}
       </Button>
       {deviceCodeInfo && (
-        <div className="p-3 rounded bg-warning/10 border border-warning/20 text-xs space-y-1">
+        <div className="p-3 rounded-sp-card bg-warning/10 border border-warning/20 text-xs space-y-1">
           <p className="font-medium">Device Authorization Required</p>
           <p>
             Go to <span className="font-mono text-primary">{deviceCodeInfo.verificationUri}</span>

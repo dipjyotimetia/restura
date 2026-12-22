@@ -144,10 +144,10 @@ export function SubTabBar<T extends string>({
         role="tablist"
         ref={tabsCallbackRef}
         className={cn(
-          'flex flex-1 min-w-0 items-stretch gap-0',
+          'flex h-10 flex-1 min-w-0 items-center gap-0.5 px-1 -mx-1',
           // tabs scroll horizontally when the row overflows; scrollbar hidden —
           // overflow is signalled by the sp-scroll-fade edge masks. overflow-y-hidden
-          // keeps the active underline (bottom-0) from spawning a vertical scrollbar.
+          // stops the lozenge shadow from spawning a vertical scrollbar.
           'overflow-x-auto overflow-y-hidden no-scrollbar sp-scroll-fade'
         )}
       >
@@ -163,11 +163,9 @@ export function SubTabBar<T extends string>({
               title={t.title}
               onClick={() => onChange(t.value)}
               className={cn(
-                'group relative inline-flex shrink-0 items-center gap-1.5 h-9 px-3 text-sp-13 transition-colors',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent/40 rounded-t-sp-btn',
-                selected
-                  ? 'text-sp-text font-semibold'
-                  : 'text-sp-muted hover:text-sp-text font-medium'
+                'group sp-tab relative inline-flex shrink-0 items-center gap-1.5 h-7 px-2.5 text-sp-13 font-medium transition-colors',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent/40 rounded-sp-btn',
+                selected ? 'text-sp-text' : 'text-sp-muted hover:text-sp-text hover:bg-sp-hover'
               )}
             >
               <span>{t.label}</span>
@@ -197,17 +195,6 @@ export function SubTabBar<T extends string>({
                   {t.badge}
                 </span>
               )}
-              <span
-                aria-hidden="true"
-                className={cn(
-                  'absolute left-2 right-2 bottom-0 h-0.5 rounded-full transition-all duration-200',
-                  selected ? 'opacity-100 scale-x-100' : 'opacity-0 scale-x-0'
-                )}
-                style={{
-                  background: 'var(--sp-accent)',
-                  transformOrigin: 'center',
-                }}
-              />
             </button>
           );
         })}

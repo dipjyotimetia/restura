@@ -1,5 +1,6 @@
 /** Presentational pieces of the Socket.IO event log (split out of SocketIOClient). */
 
+import { LogTag } from '@/components/shared/messageLog/LogParts';
 import { MessageAssertionButton } from '@/components/shared/messageLog/MessageAssertionControls';
 import {
   type SocketIOConnection,
@@ -72,54 +73,8 @@ export function argsSize(args: unknown[]): string {
 }
 
 export function DirTag({ direction }: { direction: SocketIOEventDirection }) {
-  if (direction === 'sent') {
-    return (
-      <span
-        className="inline-flex items-center gap-1 rounded-sp-chip px-1.5 h-5 font-mono font-bold text-sp-9"
-        style={{
-          color: 'var(--color-proto-ws)',
-          background: 'color-mix(in srgb, var(--color-proto-ws) 16%, transparent)',
-        }}
-      >
-        → tx
-      </span>
-    );
-  }
-  if (direction === 'received') {
-    return (
-      <span
-        className="inline-flex items-center gap-1 rounded-sp-chip px-1.5 h-5 font-mono font-bold text-sp-9"
-        style={{
-          color: 'var(--color-success)',
-          background: 'color-mix(in srgb, var(--color-success) 16%, transparent)',
-        }}
-      >
-        ← rx
-      </span>
-    );
-  }
-  if (direction === 'ack') {
-    return (
-      <span
-        className="inline-flex items-center gap-1 rounded-sp-chip px-1.5 h-5 font-mono font-bold text-sp-9"
-        style={{
-          color: 'var(--color-warning)',
-          background: 'color-mix(in srgb, var(--color-warning) 16%, transparent)',
-        }}
-      >
-        ack
-      </span>
-    );
-  }
-  return (
-    <span
-      className="inline-flex items-center gap-1 rounded-sp-chip px-1.5 h-5 font-mono font-bold text-sp-9"
-      style={{
-        color: 'var(--color-neutral)',
-        background: 'color-mix(in srgb, var(--color-neutral) 14%, transparent)',
-      }}
-    >
-      sys
-    </span>
-  );
+  if (direction === 'sent') return <LogTag color="var(--color-proto-ws)">→ tx</LogTag>;
+  if (direction === 'received') return <LogTag color="var(--color-success)">← rx</LogTag>;
+  if (direction === 'ack') return <LogTag color="var(--color-warning)">ack</LogTag>;
+  return <LogTag color="var(--color-neutral)">sys</LogTag>;
 }

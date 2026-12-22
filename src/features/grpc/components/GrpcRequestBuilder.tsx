@@ -597,7 +597,6 @@ function GrpcRequestBuilder() {
           radius="panel"
           elevation="float"
           className="flex-1 flex flex-col min-h-0 overflow-hidden"
-          style={{ background: 'var(--sp-surface)' }}
         >
           <SubTabBar<GrpcSubTab>
             tabs={subTabs}
@@ -690,7 +689,7 @@ function GrpcRequestBuilder() {
                   resolvesVariables="request"
                 />
                 {grpcRequest.auth.type !== 'none' && (
-                  <div className="p-3 rounded-sp-btn border border-sp-line bg-sp-surface-lo">
+                  <div className="p-3 rounded-sp-card bg-sp-surface-lo">
                     <div className="sp-label mb-1">Auth metadata (auto-injected)</div>
                     <pre className="text-sp-11 text-sp-muted whitespace-pre-wrap font-mono">
                       {describeGrpcAuthMetadata(grpcRequest.auth)}

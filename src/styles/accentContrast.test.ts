@@ -8,7 +8,7 @@ import { SPATIAL_ACCENT_PRESETS } from '@/types';
  * WCAG contrast guard for the light-theme accent. `--sp-accent` is painted as
  * text (`text-sp-accent`, `text-primary`) and as the fill behind white CTA
  * labels (`.sp-cta`), so its light-mode "ink" must reach 4.5:1 against both
- * white and the raised light surface — for the default and every preset the
+ * white and the worst-case light pane — for the default and every preset the
  * AccentProvider can write at runtime.
  */
 
@@ -99,7 +99,8 @@ function lightBranch(token: string): string {
 }
 
 const WHITE: Oklch = { l: 1, c: 0, h: 0 };
-const surfaceHi = parseOklch(lightBranch('--sp-surface-hi'));
+/** The light pane over the darkest pixel of the backdrop (see glassContrast.test.ts). */
+const PANE = hexToOklch('#ecf0fa');
 
 /** The lightness ceiling `--sp-accent-ink` clamps the light-mode accent to. */
 function inkLightnessCeiling(): number {
@@ -122,16 +123,16 @@ describe('light-theme accent contrast (WCAG 1.4.3)', () => {
     expect(hexToOklch('#ffffff').l).toBeCloseTo(1, 3);
   });
 
-  it('the static default light accent ink passes on white and on surface-hi', () => {
+  it('the static default light accent ink passes on white and on the pane', () => {
     const ink = lightInk(parseOklch(lightBranch('--sp-accent')));
     expect(contrast(ink, WHITE)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(ink, surfaceHi)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(ink, PANE)).toBeGreaterThanOrEqual(4.5);
   });
 
   it.each(SPATIAL_ACCENT_PRESETS)('runtime accent preset %s passes once clamped', (hex) => {
     const ink = lightInk(hexToOklch(hex));
     expect(contrast(ink, WHITE)).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(ink, surfaceHi)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(ink, PANE)).toBeGreaterThanOrEqual(4.5);
   });
 
   it.each(Object.entries(PROTOCOL_ACCENTS))(
@@ -139,7 +140,7 @@ describe('light-theme accent contrast (WCAG 1.4.3)', () => {
     (_mode, hex) => {
       const ink = lightInk(hexToOklch(hex));
       expect(contrast(ink, WHITE)).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(ink, surfaceHi)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(ink, PANE)).toBeGreaterThanOrEqual(4.5);
     }
   );
 
@@ -211,8 +212,9 @@ describe('white labels on accent and destructive fills (WCAG 1.4.3)', () => {
   it('default and destructive Button/Badge fills use the white-label-safe tokens', () => {
     const button = readFileSync(resolve(__dirname, '../components/ui/button.tsx'), 'utf8');
     const badge = readFileSync(resolve(__dirname, '../components/ui/badge.tsx'), 'utf8');
+    expect(button).toMatch(/default:\s*'[^']*\bsp-cta text-white/);
+    expect(badge).toMatch(/default:\s*'[^']*\bbg-sp-accent-fill text-primary-foreground/);
     for (const src of [button, badge]) {
-      expect(src).toMatch(/default:\s*'[^']*\bbg-sp-accent-fill text-primary-foreground/);
       expect(src).toMatch(/destructive:\s*'[^']*\bbg-destructive-fill text-destructive-foreground/);
     }
   });

@@ -312,7 +312,7 @@ export function KafkaOffsetResetPanel({
         {confirm === 'delete' ? (
           <>
             <Button size="sm" variant="destructive" onClick={submitDelete} disabled={busy}>
-              <Eraser className="h-3.5 w-3.5 mr-1.5" /> Confirm delete offsets ({scopeLabel})
+              <Eraser className="h-3.5 w-3.5" /> Confirm delete offsets ({scopeLabel})
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setConfirm(null)}>
               Cancel
@@ -326,7 +326,7 @@ export function KafkaOffsetResetPanel({
             disabled={busy || !scope}
             className="text-danger hover:text-danger/80"
           >
-            <Eraser className="h-3.5 w-3.5 mr-1.5" /> Delete offsets
+            <Eraser className="h-3.5 w-3.5" /> Delete offsets
           </Button>
         )}
         {deletedNote && <span className="text-sp-11 text-sp-muted">{deletedNote}</span>}

@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
+import { LOG_CHUNK_INSET, LogEmpty, StreamStats } from '@/components/shared/messageLog/LogParts';
 import { LogRows } from '@/components/shared/messageLog/LogRows';
 import { MessageAssertionDetails } from '@/components/shared/messageLog/MessageAssertionControls';
 import {
@@ -353,7 +354,7 @@ function SocketIOClient() {
       )}
 
       {/* Stats row */}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-1 px-1 shrink-0">
+      <StreamStats>
         <UptimeStat connectedAt={connection.lastConnectedAt} isConnected={isConnected} />
         <Stat
           label="↑ Events"
@@ -376,7 +377,7 @@ function SocketIOClient() {
             size="sm"
           />
         </div>
-      </div>
+      </StreamStats>
 
       {/* Two columns; below ~1100px of available width (a container query,
           since the sidebar takes space) the log stacks above detail + compose. */}
@@ -471,16 +472,17 @@ function SocketIOClient() {
             data-stream-rapid={rapidStream || undefined}
           >
             {visibleEvents.length === 0 ? (
-              <div className="py-10 text-center text-sp-dim text-sp-12">
+              <LogEmpty>
                 {connection.events.length === 0
                   ? 'No events yet. Connect to start sending and receiving events.'
                   : filteredEmptyText('event', newCount)}
-              </div>
+              </LogEmpty>
             ) : (
               <LogRows
                 items={visibleEvents}
                 Row={SocketIOEventRow}
                 rowHeight={32}
+                className={LOG_CHUNK_INSET}
                 selectedId={selectedEventId}
                 onSelect={setSelectedEventId}
               />
@@ -528,9 +530,7 @@ function SocketIOClient() {
                   </pre>
                 </CodeEditorFrame>
               ) : (
-                <div className="flex h-full items-center justify-center text-sp-dim text-sp-12">
-                  Select an event to inspect it.
-                </div>
+                <LogEmpty>Select an event to inspect it.</LogEmpty>
               )}
             </div>
             {selectedEvent?.serverAckId && (
@@ -600,7 +600,10 @@ function SocketIOClient() {
               />
             </div>
             <div className="flex-1 min-h-0 overflow-hidden p-2">
-              <CodeEditorFrame gutter={false} className="h-full">
+              <CodeEditorFrame
+                gutter={false}
+                className="h-full has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-sp-accent"
+              >
                 <textarea
                   value={emitArgsText}
                   onChange={(e) => setEmitArgsText(e.target.value)}
@@ -613,7 +616,7 @@ function SocketIOClient() {
                       handleEmit();
                     }
                   }}
-                  className="block h-full w-full resize-none bg-transparent text-sp-text font-mono text-sp-12 outline-none placeholder:text-sp-dim disabled:opacity-50"
+                  className="block h-full w-full resize-none bg-transparent text-sp-text font-mono text-sp-12 focus-visible:outline-none! placeholder:text-sp-dim disabled:opacity-50"
                 />
               </CodeEditorFrame>
               {emitError && (

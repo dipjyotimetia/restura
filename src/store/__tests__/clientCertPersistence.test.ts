@@ -134,3 +134,61 @@ describe('per-request client-cert key material (ADR-0007, http.mtls)', () => {
     }
   });
 });
+
+describe('per-request certificates survive an edit and a reload', () => {
+  const settings = {
+    timeout: 30_000,
+    followRedirects: true,
+    maxRedirects: 10,
+    verifySsl: true,
+    clientCert: { format: 'pem' as const, cert: CERT, key: KEY, passphrase: 'inline-pass' },
+    caCert: { pem: CERT },
+  };
+  const activeRequest = () => {
+    const { tabs, activeTabId } = useRequestStore.getState();
+    return tabs.find((tab) => tab.id === activeTabId)?.request as HttpRequest;
+  };
+
+  beforeEach(() => {
+    platform.electron = true;
+    const tab = { ...createTabFromRequest(defaultRequestForType('http')), id: 't1' };
+    useRequestStore.setState({ tabs: [tab], activeTabId: 't1' });
+  });
+
+  it('desktop: updateRequest keeps both certificates, and so does the next unrelated edit', () => {
+    expect(useRequestStore.getState().updateRequest({ settings })).toBe(true);
+    expect(activeRequest().settings).toEqual(settings);
+
+    useRequestStore.getState().updateRequest({ url: 'https://mtls.example.test' });
+    expect(activeRequest().settings).toEqual(settings);
+  });
+
+  it('desktop: they come back from storage', () => {
+    useRequestStore.getState().updateRequest({ settings });
+    const options = useRequestStore.persist.getOptions();
+    const stored = JSON.parse(
+      JSON.stringify((options.partialize as Partialize)(useRequestStore.getState()))
+    );
+    const loaded = (options.merge as Merge)(stored, useRequestStore.getInitialState()) as {
+      tabs: RequestTab[];
+    };
+    expect((loaded.tabs[0]?.request as HttpRequest).settings).toEqual(settings);
+  });
+
+  it('desktop: a passphrase kept in the keychain stays a handle', () => {
+    const passphrase = { kind: 'handle' as const, id: 'cert-pass' };
+    const clientCert = { format: 'pfx' as const, pfx: 'cGZ4', passphrase };
+    expect(useRequestStore.getState().updateRequest({ settings: { clientCert } })).toBe(true);
+    expect(activeRequest().settings?.clientCert).toEqual(clientCert);
+  });
+
+  it('web: storage gets the public certificates but no private key', () => {
+    platform.electron = false;
+    useRequestStore.getState().updateRequest({ settings });
+    const options = useRequestStore.persist.getOptions();
+    const stored = JSON.stringify((options.partialize as Partialize)(useRequestStore.getState()));
+    expect(stored).not.toContain('per-request-secret');
+    expect(stored).not.toContain('inline-pass');
+    expect(stored).toContain('BEGIN CERTIFICATE');
+  });
+});

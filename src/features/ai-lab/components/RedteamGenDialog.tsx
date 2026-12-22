@@ -115,7 +115,7 @@ export function RedteamGenDialog({ onCreated }: { onCreated?: (datasetId: string
     >
       <DialogTrigger asChild>
         <Button size="sm" variant="outline" className="w-full">
-          <ShieldAlert className="mr-2 h-3.5 w-3.5" /> Red-team
+          <ShieldAlert className="h-3.5 w-3.5" /> Red-team
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-2xl">

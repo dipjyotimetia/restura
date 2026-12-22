@@ -116,7 +116,7 @@ export function GrpcResponsePanel() {
       className="flex flex-col overflow-hidden h-full relative z-20"
     >
       {/* Status row — same anatomy as the HTTP viewer's. */}
-      <div className="flex items-center gap-3 px-4 py-3 border-b border-sp-line">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2.5 border-b border-sp-line">
         <StatusPill status={pillStatus} text={pillText} />
         <Stat label="Time" value={formatTime(response.time)} />
         <Stat label="Size" value={formatBytes(response.size)} />
@@ -151,7 +151,7 @@ export function GrpcResponsePanel() {
                 editorPath={activeTabId ? `tab-${activeTabId}-grpc-response` : undefined}
               />
             ) : (
-              <p className="px-3.5 py-3 font-mono text-sp-12-5 text-sp-dim">(empty body)</p>
+              <p className="px-3 py-3 font-mono text-sp-12-5 text-sp-dim">(empty body)</p>
             )
           ) : shownTab === 'metadata' ? (
             // The headers panel's copy button carries a tooltip.
@@ -160,7 +160,7 @@ export function GrpcResponsePanel() {
             </TooltipProvider>
           ) : (
             <div
-              className="grid font-mono text-sp-11-5 px-3.5 py-3"
+              className="grid font-mono text-sp-11-5 px-3 py-3"
               style={{
                 gridTemplateColumns: 'auto 1fr',
                 columnGap: 14,
