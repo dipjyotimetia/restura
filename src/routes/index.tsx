@@ -5,6 +5,7 @@ import type { BugReportScreenshot, BugReportSubmission } from '@/components/shar
 import ClientHydration from '@/components/shared/ClientHydration';
 import ConsoleDrawer from '@/components/shared/ConsoleDrawer';
 import { SaveToCollectionDialog } from '@/components/shared/LazySaveToCollectionDialog';
+import { openBlankTab } from '@/components/shared/lib/openBlankTab';
 import { REPLAY_ONBOARDING_EVENT } from '@/components/shared/onboardingState';
 import type { SectionId } from '@/components/shared/SettingsDrawer';
 import Sidebar from '@/components/shared/Sidebar';
@@ -38,7 +39,6 @@ import {
   copyBugReportScreenshot,
 } from '@/lib/shared/bug-report-client';
 import { hasCapability } from '@/lib/shared/capabilityHere';
-import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { LazyDialogFallback, lazyComponent } from '@/lib/shared/lazyComponent';
 import { isModalOpen } from '@/lib/shared/modal';
 import { isElectron, onMenuEvent, openExternalUrl } from '@/lib/shared/platform';
@@ -47,7 +47,6 @@ import { readPristineHttpTabId, useActiveTabField } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { ActivePanel, RequestMode } from '@/types';
-import { isConnectionMode } from '@/types';
 import { DEMO_REQUEST_URL, FirstRunWelcome } from './components/FirstRunWelcome';
 import { NoOpenTabs } from './components/NoOpenTabs';
 import { RequestWorkspace } from './components/RequestWorkspace';
@@ -124,8 +123,6 @@ export default function Home() {
   const hasActiveTab = useActiveTabField((tab) => tab !== null);
   const scriptResult = useActiveTabField((tab) => tab?.scriptResult ?? null);
   const setScriptResult = useRequestStore((s) => s.setScriptResult);
-  const createNewRequest = useRequestStore((s) => s.createNewRequest);
-  const openTabWithMode = useRequestStore((s) => s.openTabWithMode);
   const settings = useSettingsStore((s) => s.settings);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
 
@@ -155,25 +152,7 @@ export default function Home() {
     (tab) => tab?.modeOverride ?? tab?.request.type ?? 'http'
   );
 
-  const handleRequestModeChange = useCallback(
-    (mode: RequestMode) => {
-      if (isConnectionMode(mode)) {
-        const tabId = openTabWithMode(mode);
-        if (mode === 'graphql') {
-          // Seed the URL only when the placeholder still holds the default.
-          const state = useRequestStore.getState();
-          const current = state.tabs.find((t) => t.id === tabId);
-          if (current && (current.request.url === '' || current.request.url === ECHO_URLS.http)) {
-            state.updateRequest({ url: ECHO_URLS.graphql });
-          }
-        }
-        return;
-      }
-      // Real RequestType — open a fresh tab of that type.
-      createNewRequest(mode);
-    },
-    [createNewRequest, openTabWithMode]
-  );
+  const handleRequestModeChange = useCallback((mode: RequestMode) => void openBlankTab(mode), []);
 
   const effectiveLayout = isNarrowWorkspace ? 'vertical' : settings.layoutOrientation;
 
@@ -301,9 +280,7 @@ export default function Home() {
     );
     // File > New Request / Import (and the tray equivalents) had no renderer
     // subscriber, so their menu clicks did nothing.
-    const offNew = onMenuEvent('menu:new-request', () =>
-      useRequestStore.getState().createNewRequest('http')
-    );
+    const offNew = onMenuEvent('menu:new-request', () => openBlankTab('http'));
     const offImport = onMenuEvent('menu:import', openImportDialog);
     return () => {
       offClose();
@@ -700,7 +677,7 @@ function buildTabShortcuts(electron: boolean): Keybinding[] {
     ...bind('next-tab', () => cycleTab(1)),
     ...(electron ? [] : bind('close-tab', closeActiveTab)),
     ...(electron ? [] : bind('reopen-tab', () => useRequestStore.getState().reopenClosedTab())),
-    ...(electron ? [] : bind('new-tab', () => useRequestStore.getState().createNewRequest('http'))),
+    ...(electron ? [] : bind('new-tab', () => openBlankTab('http'))),
     // Keyboard alternative to dragging a tab.
     ...bind('move-tab-left', () => moveActiveTab(-1)),
     ...bind('move-tab-right', () => moveActiveTab(1)),

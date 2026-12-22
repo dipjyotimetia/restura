@@ -35,7 +35,7 @@ export function GrpcMethodContext({
   showSchema,
   onToggleSchema,
 }: GrpcMethodContextProps) {
-  const displayName = methodName || selectedMethod?.name || 'method';
+  const displayName = methodName || selectedMethod?.name;
   const inputType = shortType(selectedMethod?.inputType);
   const outputType = shortType(selectedMethod?.outputType);
   const description = METHOD_TYPE_DESC[methodType];
@@ -43,12 +43,11 @@ export function GrpcMethodContext({
   return (
     <Floater radius="btn" className="px-3.5 py-2.5" style={{ background: 'var(--sp-surface)' }}>
       <div className="flex items-baseline gap-2 mb-1.5">
-        <span
-          className="font-mono font-bold text-sp-text"
-          style={{ fontSize: 14, color: 'var(--sp-accent)' }}
-        >
-          {displayName}
-        </span>
+        {displayName ? (
+          <span className="font-mono font-bold text-sp-13 text-sp-accent-ink">{displayName}</span>
+        ) : (
+          <span className="text-sp-13 text-sp-muted">No method selected</span>
+        )}
         <span className="text-sp-11 text-sp-muted">· {description}</span>
       </div>
 

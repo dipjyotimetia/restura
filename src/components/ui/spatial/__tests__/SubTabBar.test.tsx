@@ -27,4 +27,24 @@ describe('SubTabBar', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Params/ }));
     expect(onChange).toHaveBeenCalledWith('params');
   });
+
+  it('gives late right-hand controls their own row when both do not fit', () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200);
+    const tab = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(80);
+    const controls = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(100);
+    const tabs = [
+      { value: 'body', label: 'Body' },
+      { value: 'headers', label: 'Headers' },
+    ];
+    const bar = (right?: React.ReactNode) => (
+      <SubTabBar tabs={tabs} value="body" onChange={vi.fn()} right={right} />
+    );
+    const { container, rerender } = render(bar());
+    expect(container.firstChild).not.toHaveClass('flex-wrap');
+    rerender(bar(<button type="button">Raw</button>));
+    expect(container.firstChild).toHaveClass('flex-wrap');
+    rerender(bar());
+    expect(container.firstChild).not.toHaveClass('flex-wrap');
+    for (const spy of [width, tab, controls]) spy.mockRestore();
+  });
 });

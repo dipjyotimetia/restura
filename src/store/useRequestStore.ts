@@ -84,7 +84,12 @@ interface RequestState {
   // Returns true when the update was validated and applied, false when it was
   // rejected (no active tab, or the merged request failed validation).
   updateRequest: (updates: Partial<Request>) => boolean;
-  updateRequestForTab: (tabId: string, updates: Partial<Request>) => boolean;
+  /** `keepClean`: the app filled this in, so it doesn't count as an unsaved edit. */
+  updateRequestForTab: (
+    tabId: string,
+    updates: Partial<Request>,
+    options?: { keepClean?: boolean }
+  ) => boolean;
   setCurrentResponse: (response: Response | null) => void;
   setCurrentResponseForTab: (tabId: string, response: Response | null) => void;
   setScriptResult: (result: ScriptResults | null) => void;
@@ -145,7 +150,7 @@ export const DEFAULT_REQUEST_NAMES: ReadonlySet<string> = new Set([
 // request types pre-fill a non-empty echo URL rather than starting blank.
 export const DEFAULT_REQUEST_URLS: ReadonlyMap<string, string> = new Map([
   ['New Request', ECHO_URLS.http],
-  ['New GraphQL Request', ''],
+  ['New GraphQL Request', ECHO_URLS.graphql],
   ['New gRPC Request', ECHO_URLS.grpc],
   ['New SSE Request', ECHO_URLS.sse],
   ['New MCP Request', ''],
@@ -479,26 +484,11 @@ export const useRequestStore = create<RequestState>()(
         },
 
         updateRequest: (updates) => {
-          const state = get();
-          if (!state.activeTabId) return false;
-          const active = state.tabs.find((t) => t.id === state.activeTabId);
-          if (!active) return false;
-          let next: Request;
-          try {
-            next = validateRequestUpdate(active.request, updates);
-          } catch (error) {
-            const msg = error instanceof Error ? error.message : 'Invalid request update';
-            console.warn('Request update rejected:', msg, Object.keys(updates));
-            toast.error('Invalid input', { description: msg });
-            return false; // do NOT apply
-          }
-          set((s) => ({
-            tabs: patchActiveTab(s, (t) => ({ ...t, request: next, isDirty: true })),
-          }));
-          return true;
+          const { activeTabId, updateRequestForTab } = get();
+          return activeTabId ? updateRequestForTab(activeTabId, updates) : false;
         },
 
-        updateRequestForTab: (tabId, updates) => {
+        updateRequestForTab: (tabId, updates, options) => {
           const tab = get().tabs.find((candidate) => candidate.id === tabId);
           if (!tab) return false;
           let next: Request;
@@ -514,7 +504,7 @@ export const useRequestStore = create<RequestState>()(
             tabs: patchTab(s.tabs, tabId, (target) => ({
               ...target,
               request: next,
-              isDirty: true,
+              isDirty: options?.keepClean ? target.isDirty : true,
             })),
           }));
           return true;

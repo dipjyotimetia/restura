@@ -1,18 +1,17 @@
-import { Activity, Folder, History, Workflow as WorkflowIcon, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import RunsPanel from '@/components/shared/RunsPanel';
-import { ShortcutTooltip } from '@/components/shared/TopBar';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ShareLinkDialogHost } from '@/features/share/components/ShareLinkEntryPoints';
 import { useElectronMenuExport } from '@/hooks/useElectronMenu';
 import { redactCollectionSecrets } from '@/lib/shared/collection-secret-redaction';
-import { selectFavoriteIds, selectHistoryCount } from '@/store/selectors';
+import { selectFavoriteIds, selectHistoryCount, useActiveTabField } from '@/store/selectors';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { isElectronEnvironment, useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
@@ -85,6 +84,13 @@ const siblingNames = (collectionId: string, parentId?: string) => {
   return collection ? siblingNamesForParent(collection, parentId) : [];
 };
 
+const SIDEBAR_TABS = [
+  { value: 'collections', label: 'Collections' },
+  { value: 'history', label: 'History' },
+  { value: 'workflows', label: 'Workflows' },
+  { value: 'runs', label: 'Runs' },
+] as const;
+
 /** What the shared search box filters, per sidebar tab (for its label/placeholder). */
 const SEARCH_SCOPE_LABEL: Record<string, string> = {
   collections: 'collections',
@@ -92,6 +98,7 @@ const SEARCH_SCOPE_LABEL: Record<string, string> = {
   workflows: 'workflows',
 };
 function Sidebar({ activePanel, offerSample = true }: SidebarProps) {
+  const activeItemId = useActiveTabField((tab) => tab?.savedRequestId);
   const { collections, addItemToCollection, moveCollectionItem } = useCollectionStore(
     useShallow((s) => ({
       collections: s.collections,
@@ -491,6 +498,7 @@ function Sidebar({ activePanel, offerSample = true }: SidebarProps) {
 
   // Volatile tree state, fanned out to per-row booleans inside the tree.
   const treeState: TreeState = {
+    activeItemId,
     renamingItemId: commands.renamingItemId,
     renameValue: commands.itemRenameValue,
     dropTargetId,
@@ -504,70 +512,52 @@ function Sidebar({ activePanel, offerSample = true }: SidebarProps) {
         aria-label="Collections, history, and workflows"
         className="sp-chrome flex flex-col h-full"
       >
-        {/* Search Input */}
-        <div className="relative">
-          <Input
-            type="search"
-            aria-label={`Search ${SEARCH_SCOPE_LABEL[activeTab] ?? 'sidebar'}`}
-            // The Runs tab has no searchable list.
-            disabled={!SEARCH_SCOPE_LABEL[activeTab]}
-            className="h-7 bg-transparent border-0 border-b border-border rounded-none pl-3 pr-7 text-xs placeholder:text-sp-dim focus-visible:shadow-none focus-visible:border-primary [&::-webkit-search-cancel-button]:hidden"
-            placeholder={
-              SEARCH_SCOPE_LABEL[activeTab] ? `Search ${SEARCH_SCOPE_LABEL[activeTab]}…` : ''
-            }
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Escape' && searchQuery) {
-                e.stopPropagation();
-                setSearchQuery('');
-              }
-            }}
-          />
-          {searchQuery && (
-            <button
-              type="button"
-              aria-label="Clear search"
-              onClick={() => setSearchQuery('')}
-              className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex size-5 items-center justify-center rounded-sp-btn text-sp-dim hover:text-sp-text hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
-            >
-              <X className="h-3 w-3" aria-hidden="true" />
-            </button>
-          )}
-        </div>
-
         <Tabs
           value={activeTab}
           onValueChange={setActiveTab}
           className="flex-1 flex flex-col overflow-hidden"
         >
-          <div className="px-3 py-2 border-b border-border/40">
-            {/* Icon tabs — four text labels crowd the 268px rail, so the row is
-                icon-only with tooltips; the panel header above names the active
-                one. */}
-            <TabsList className="w-full grid grid-cols-4">
-              <ShortcutTooltip label="Collections">
-                <TabsTrigger value="collections" aria-label="Collections">
-                  <Folder className="h-4 w-4" />
-                </TabsTrigger>
-              </ShortcutTooltip>
-              <ShortcutTooltip label="History">
-                <TabsTrigger value="history" aria-label="History">
-                  <History className="h-4 w-4" />
-                </TabsTrigger>
-              </ShortcutTooltip>
-              <ShortcutTooltip label="Workflows">
-                <TabsTrigger value="workflows" aria-label="Workflows">
-                  <WorkflowIcon className="h-4 w-4" />
-                </TabsTrigger>
-              </ShortcutTooltip>
-              <ShortcutTooltip label="Runs">
-                <TabsTrigger value="runs" aria-label="Runs">
-                  <Activity className="h-4 w-4" />
-                </TabsTrigger>
-              </ShortcutTooltip>
-            </TabsList>
-          </div>
+          <TabsList className="@container w-full shrink-0 justify-between px-1.5">
+            {SIDEBAR_TABS.map(({ value, label }) => (
+              <TabsTrigger
+                key={value}
+                value={value}
+                className="px-1.5 text-sp-11 @[250px]:text-sp-12"
+              >
+                {label}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+
+          {/* The Runs tab has no searchable list. */}
+          {SEARCH_SCOPE_LABEL[activeTab] && (
+            <div className="relative">
+              <Input
+                type="search"
+                aria-label={`Search ${SEARCH_SCOPE_LABEL[activeTab]}`}
+                className="h-7 bg-transparent border-0 border-b border-border rounded-none pl-3 pr-7 text-xs placeholder:text-sp-dim focus-visible:shadow-none focus-visible:border-primary [&::-webkit-search-cancel-button]:hidden"
+                placeholder={`Search ${SEARCH_SCOPE_LABEL[activeTab]}…`}
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && searchQuery) {
+                    e.stopPropagation();
+                    setSearchQuery('');
+                  }
+                }}
+              />
+              {searchQuery && (
+                <button
+                  type="button"
+                  aria-label="Clear search"
+                  onClick={() => setSearchQuery('')}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex size-5 items-center justify-center rounded-sp-btn text-sp-dim hover:text-sp-text hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+                >
+                  <X className="h-3 w-3" aria-hidden="true" />
+                </button>
+              )}
+            </div>
+          )}
 
           <SidebarCollectionsPanel
             offerSample={offerSample}

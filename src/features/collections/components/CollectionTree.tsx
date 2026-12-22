@@ -49,6 +49,7 @@ import { isKeyPress } from '@/lib/shared/ime';
 import { cn } from '@/lib/shared/utils';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import type { CollectionItem } from '@/types';
+import { flatFolders } from '../lib/flatFolders';
 
 /**
  * Collection tree rows, extracted from the Sidebar monolith so each row is a
@@ -58,12 +59,6 @@ import type { CollectionItem } from '@/types';
  * collection. The `actions` object is identity-stable (one `useMemo` in the
  * Sidebar), so it never breaks memoization.
  */
-
-export interface FolderEntry {
-  id: string;
-  name: string;
-  depth: number;
-}
 
 /** Stable callback bundle owned by the Sidebar. */
 export interface TreeActions {
@@ -101,6 +96,8 @@ export interface TreeState {
   renameValue: string;
   dropTargetId: string | null;
   collapsedFolders: Set<string>;
+  /** Saved request open in the active tab: its row reads as "you are here". */
+  activeItemId?: string | undefined;
   /** Selection keys are `${collectionId}:${itemId}`. */
   selectedKeys: Set<string>;
 }
@@ -517,14 +514,6 @@ const FolderRow = memo(function FolderRow({
   );
 });
 
-function flatFolderItems(items: CollectionItem[], depth = 0): FolderEntry[] {
-  return items.flatMap((i) =>
-    i.type === 'folder'
-      ? [{ id: i.id, name: i.name, depth }, ...flatFolderItems(i.items ?? [], depth + 1)]
-      : []
-  );
-}
-
 // Combines the sub-menu trigger + content so it can return null when the
 // collection has no folders, avoiding a dead-end "Move to folder" option.
 function MoveToFolderMenu({
@@ -544,7 +533,7 @@ function MoveToFolderMenu({
   const collectionItems = useCollectionStore(
     useShallow((s) => s.collections.find((c) => c.id === collectionId)?.items ?? [])
   );
-  const folders = useMemo(() => flatFolderItems(collectionItems), [collectionItems]);
+  const folders = useMemo(() => flatFolders(collectionItems), [collectionItems]);
 
   if (folders.length === 0) return null;
 
@@ -578,6 +567,7 @@ interface RequestRowProps {
   isRenaming: boolean;
   renameValue: string;
   isDropTarget: boolean;
+  isActive: boolean;
   isSelected: boolean;
   selectedCount: number;
   actions: TreeActions;
@@ -590,6 +580,7 @@ const RequestRow = memo(function RequestRow({
   isRenaming,
   renameValue,
   isDropTarget,
+  isActive,
   isSelected,
   selectedCount,
   actions,
@@ -632,6 +623,7 @@ const RequestRow = memo(function RequestRow({
             role="treeitem"
             aria-level={depth + 2}
             aria-selected={isSelected}
+            aria-current={isActive || undefined}
             draggable={!isRenaming}
             onDragStart={(e) => actions.dragStart(e, collectionId, item.id)}
             onDragEnd={actions.dragEnd}
@@ -650,6 +642,7 @@ const RequestRow = memo(function RequestRow({
             className={cn(
               'flex w-full items-center gap-1.5 rounded px-1.5 py-1 pr-6 text-left text-sp-11 hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-grab active:cursor-grabbing',
               isDropTarget && 'border-t-2 border-primary',
+              isActive && 'bg-sp-active font-medium',
               isSelected && 'bg-primary/10'
             )}
             style={{ marginLeft: indent }}
@@ -741,7 +734,7 @@ export function CollectionTreeItems({
           );
         }
 
-        return <RequestRow key={item.id} {...common} />;
+        return <RequestRow key={item.id} {...common} isActive={item.id === state.activeItemId} />;
       })}
     </>
   );

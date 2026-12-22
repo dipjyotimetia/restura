@@ -74,7 +74,7 @@ export function GraphQLTargetBar({
         placeholder={ECHO_URLS.graphql}
         aria-label="GraphQL endpoint URL"
         className="flex-1 h-7"
-        textClassName="px-1 text-sp-13"
+        textClassName="px-1.5 text-sp-13"
       />
       <UnresolvedVariablesChip names={unresolvedVariables} />
       <button

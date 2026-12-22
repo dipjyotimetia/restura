@@ -111,6 +111,7 @@ describe('SidebarHistoryPanel', () => {
       httpHistory('success', 'GET', 204, 'https://resolved.test/success'),
       httpHistory('redirect', 'POST', 302),
       httpHistory('failure', 'DELETE', 500),
+      httpHistory('unreachable', 'PUT', 0),
       httpHistory('pending', 'PATCH'),
       {
         id: 'grpc',
@@ -166,12 +167,16 @@ describe('SidebarHistoryPanel', () => {
     expect(screen.getByText('204')).toBeInTheDocument();
     expect(screen.getByText('302')).toBeInTheDocument();
     expect(screen.getByText('500')).toBeInTheDocument();
+    // No response at all is an error, but gRPC's status 0 means OK.
+    expect(screen.getAllByText('ERR')).toHaveLength(1);
+    expect(screen.getByText('200')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'DELETE' })).toHaveTextContent('DEL');
     fireEvent.click(screen.getByRole('button', { name: 'Remove from favorites' }));
     fireEvent.click(screen.getByRole('button', { name: /^Open .*template\.test\/redirect$/ }));
     fireEvent.click(screen.getByRole('button', { name: 'GET' }));
     fireEvent.click(screen.getByRole('button', { name: 'POST' }));
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Load More (3 remaining)' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Load More (2 remaining)' }));
 
     expect(onToggleFavorite).toHaveBeenCalledWith('success');
     expect(onLoadHistoryItem).toHaveBeenCalledWith('redirect');
@@ -207,6 +212,7 @@ describe('SidebarHistoryPanel', () => {
       </Tabs>
     );
 
+    expect(screen.getByText('2 requests')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'gRPC' }));
     expect(onMethodFilterChange).toHaveBeenCalledWith('protocol:grpc');
 

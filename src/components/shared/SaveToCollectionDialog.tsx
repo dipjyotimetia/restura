@@ -25,33 +25,27 @@ import {
   USERINFO_STRIPPED_WARNING,
 } from '@/features/collections/lib/brokerPresets';
 import { saveToCollectionBlockedReason } from '@/features/collections/lib/collectable';
+import { flatFolders } from '@/features/collections/lib/flatFolders';
 import { isNameTaken, siblingNamesForParent } from '@/features/collections/lib/names';
 import { snapshotStreamTab } from '@/features/collections/lib/streamPresets';
 import { isKeyPress } from '@/lib/shared/ime';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useRequestStore } from '@/store/useRequestStore';
-import type { CollectionItem } from '@/types';
 import { isBrokerMode, isStreamPresetMode } from '@/types';
-
-interface FolderEntry {
-  id: string;
-  name: string;
-  depth: number;
-}
-
-function flatFolders(items: CollectionItem[], depth = 0): FolderEntry[] {
-  return items.flatMap((i) =>
-    i.type === 'folder'
-      ? [{ id: i.id, name: i.name, depth }, ...flatFolders(i.items ?? [], depth + 1)]
-      : []
-  );
-}
+import { tabDisplayName } from './lib/tabStrip';
 
 interface SaveToCollectionDialogProps {
   tabId: string;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }
+
+/** With one collection there is nothing to choose, so it starts selected. */
+const onlyId = (collections: { id: string }[]) =>
+  collections.length === 1 ? (collections[0]?.id ?? '') : '';
+
+const startMode = (collections: unknown[]): 'existing' | 'new' =>
+  collections.length > 0 ? 'existing' : 'new';
 
 export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToCollectionDialogProps) {
   const tab = useRequestStore((s) => s.tabs.find((t) => t.id === tabId));
@@ -71,22 +65,24 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
       }))
     );
 
-  const [selectedCollectionId, setSelectedCollectionId] = useState('');
+  // The name the tab shows: a default-named tab reads as its host + path.
+  const suggestedName = tab ? tabDisplayName(tab) : 'New Request';
+  const [selectedCollectionId, setSelectedCollectionId] = useState(() => onlyId(collections));
   const [selectedFolderId, setSelectedFolderId] = useState('');
   const [newCollectionName, setNewCollectionName] = useState('');
-  const [requestName, setRequestName] = useState(tab?.request.name ?? 'New Request');
-  const [mode, setMode] = useState<'existing' | 'new'>(collections.length > 0 ? 'existing' : 'new');
+  const [requestName, setRequestName] = useState(suggestedName);
+  const [mode, setMode] = useState(() => startMode(collections));
 
   // Reset form state each time the dialog opens
   useEffect(() => {
     if (open) {
-      setRequestName(tab?.request.name ?? 'New Request');
-      setMode(collections.length > 0 ? 'existing' : 'new');
-      setSelectedCollectionId('');
+      setRequestName(suggestedName);
+      setMode(startMode(collections));
+      setSelectedCollectionId(onlyId(collections));
       setSelectedFolderId('');
       setNewCollectionName('');
     }
-    // collections.length intentionally omitted — only re-run when open changes
+    // collections intentionally omitted — only re-run when open changes
   }, [open]);
 
   // Reset folder selection when collection changes
@@ -107,7 +103,7 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
   // names among their target siblings (chosen folder or collection root).
   // Validate the name that will actually be saved — an empty field falls
   // back to the tab's request name.
-  const effectiveRequestName = requestName.trim() || tab.request.name;
+  const effectiveRequestName = requestName.trim() || suggestedName;
   const collectionNameTaken =
     effectiveMode === 'new' &&
     isNameTaken(
@@ -217,6 +213,9 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
               onChange={(e) => setRequestName(e.target.value)}
               className="h-8 text-sm"
               placeholder="Request name"
+              onKeyDown={(e) => {
+                if (isKeyPress(e, 'Enter') && canSave) handleSave();
+              }}
               autoFocus
             />
             {requestNameTaken && (

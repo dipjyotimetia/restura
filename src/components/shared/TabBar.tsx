@@ -1,5 +1,5 @@
 import { ChevronDown, Pin, PinOff, Plus, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -43,7 +43,9 @@ import { useRequestStore } from '@/store/useRequestStore';
 import type { RequestMode, RequestTab, TabModeOverride } from '@/types';
 import { isConnectionMode } from '@/types';
 import { SaveToCollectionDialog } from './LazySaveToCollectionDialog';
+import { keepChipInView } from './lib/keepInView';
 import { carriesUrl, seedUrl, sourceUrlOf, tabMode } from './lib/openAs';
+import { openBlankTab } from './lib/openBlankTab';
 import {
   type BulkClose,
   CLOSE_ACTIVE_TAB_EVENT,
@@ -100,17 +102,13 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
   const closeTabsToRight = useRequestStore((s) => s.closeTabsToRight);
   const togglePinTab = useRequestStore((s) => s.togglePinTab);
   const duplicateTab = useRequestStore((s) => s.duplicateTab);
-  const createNewRequest = useRequestStore((s) => s.createNewRequest);
   const reorderTabs = useRequestStore((s) => s.reorderTabs);
   const renameTab = useRequestStore((s) => s.renameTab);
   const clearTabDirty = useRequestStore((s) => s.clearTabDirty);
 
   const handleNewTab = (mode: NewRequestMode) => {
-    if (isConnectionMode(mode)) {
-      onChangeMode?.(mode);
-      return;
-    }
-    createNewRequest(mode);
+    if (isConnectionMode(mode)) onChangeMode?.(mode);
+    else openBlankTab(mode);
   };
 
   // Open the tab's target in a new tab of another protocol, carrying its URL
@@ -134,6 +132,10 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
   const [pendingBulkClose, setPendingBulkClose] = useState<BulkClose | null>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const activeTabRef = useRef<HTMLButtonElement>(null);
+  const activeRef = useCallback((node: HTMLButtonElement | null) => {
+    activeTabRef.current = node;
+    return keepChipInView(node);
+  }, []);
   const focusActiveOnSwitch = useRef(false);
   const fadeRef = useOverflowFade<HTMLDivElement>();
   // Track overflow so the "all tabs" dropdown only appears when tabs are cropped.
@@ -146,14 +148,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
     if (renamingTabId) renameInputRef.current?.select();
   }, [renamingTabId]);
 
-  // Keep the active tab visible when the strip overflows — otherwise a freshly
-  // selected/created tab can land off-screen behind the cropped edge with no
-  // affordance. `inline: 'nearest'` avoids jumping when it's already visible.
   useEffect(() => {
-    // `scrollIntoView` is absent under jsdom — guard so test renders don't throw.
-    if (typeof activeTabRef.current?.scrollIntoView === 'function') {
-      activeTabRef.current.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }
     // Arrow-key navigation moves focus with the selection (roving tabindex).
     if (focusActiveOnSwitch.current) {
       focusActiveOnSwitch.current = false;
@@ -242,7 +237,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
               // Horizontal scroll fallback when many tabs are open. We
               // intentionally hide the scrollbar — overflow is signalled by
               // the sp-scroll-fade edge masks on the cropped side.
-              'overflow-x-auto overflow-y-hidden no-scrollbar sp-scroll-fade'
+              'overflow-x-auto overflow-y-hidden no-scrollbar sp-scroll-fade scroll-px-7'
             )}
             // Mouse wheels only scroll vertically; map that onto the strip's
             // horizontal overflow so cropped tabs are reachable without a trackpad.
@@ -333,7 +328,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                         />
                       ) : (
                         <button
-                          ref={isActive ? activeTabRef : undefined}
+                          ref={isActive ? activeRef : undefined}
                           type="button"
                           role="tab"
                           aria-selected={isActive}

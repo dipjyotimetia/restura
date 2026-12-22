@@ -34,8 +34,10 @@ const TabsTrigger = forwardRef<
     className={cn(
       'relative inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap h-9 px-3 text-sp-13 font-medium text-sp-muted rounded-t-sp-btn transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent/40 disabled:pointer-events-none disabled:opacity-50',
       'hover:text-sp-text',
-      'data-[state=active]:text-sp-text data-[state=active]:font-semibold',
-      "data-[state=active]:after:absolute data-[state=active]:after:bottom-0 data-[state=active]:after:left-2 data-[state=active]:after:right-2 data-[state=active]:after:h-0.5 data-[state=active]:after:bg-sp-accent data-[state=active]:after:rounded-full data-[state=active]:after:content-['']",
+      // aria-selected, not data-state: an asChild wrapper (tooltip, menu) puts
+      // its own data-state on the trigger and would hide the active style.
+      'aria-selected:text-sp-text aria-selected:font-semibold',
+      "aria-selected:after:absolute aria-selected:after:bottom-0 aria-selected:after:left-2 aria-selected:after:right-2 aria-selected:after:h-0.5 aria-selected:after:bg-sp-accent aria-selected:after:rounded-full aria-selected:after:content-['']",
       className
     )}
     {...props}
