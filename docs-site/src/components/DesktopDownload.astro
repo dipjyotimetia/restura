@@ -8,7 +8,7 @@ const RELEASES = 'https://github.com/dipjyotimetia/restura/releases/latest';
 const INSTALL = '/overview/install/';
 ---
 
-<section class="desktop-download not-content" aria-label="Download the desktop app">
+<section class="desktop-download glass not-content" aria-label="Download the desktop app">
   <div class="dd-copy">
     <h2 class="dd-title">Get the desktop app</h2>
     <p class="dd-sub">
@@ -75,14 +75,10 @@ const INSTALL = '/overview/install/';
     align-items: center;
     justify-content: space-between;
     gap: 1.25rem 2rem;
-    margin: 5rem 0;
+    --pane-tint: var(--glass-smoke);
+    margin: 1rem 0;
     padding: clamp(1.5rem, 4vw, 3rem);
-    border-radius: 1rem;
-    background: #0a1022;
-    border: 1px solid #27314d;
     color: #eef2fb;
-    position: relative;
-    overflow: hidden;
   }
   .dd-copy,
   .dd-actions {
@@ -103,7 +99,7 @@ const INSTALL = '/overview/install/';
     margin: 0;
     max-inline-size: 38rem;
     line-height: 1.6;
-    color: #a9b4cf;
+    color: #c3ccdf;
   }
   .dd-actions {
     display: flex;
@@ -115,7 +111,7 @@ const INSTALL = '/overview/install/';
     display: inline-flex;
     align-items: center;
     gap: 0.5rem;
-    border-radius: 0.5rem;
+    border-radius: 0.75rem;
     font-weight: 600;
     font-size: 0.95rem;
     padding: 0.6rem 1.15rem;
@@ -139,7 +135,7 @@ const INSTALL = '/overview/install/';
     align-items: center;
     gap: 0.35rem 0.55rem;
     font-size: 0.82rem;
-    color: #a9b4cf;
+    color: #c3ccdf;
   }
   .dd-os a {
     color: #eef2fb;

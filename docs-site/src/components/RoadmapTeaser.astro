@@ -8,7 +8,7 @@ const now = features
   .sort((left, right) => (progress(right) ?? 0) - (progress(left) ?? 0));
 ---
 
-<section class="roadmap-teaser not-content" aria-labelledby="roadmap-teaser-title">
+<section class="roadmap-teaser glass not-content" aria-labelledby="roadmap-teaser-title">
   <div class="rt-intro">
     <h2 id="roadmap-teaser-title">Where Restura is going</h2>
     <p>
@@ -50,7 +50,8 @@ const now = features
     display: grid;
     grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
     gap: 2rem 4rem;
-    margin: 5rem 0;
+    margin: 1rem 0 4rem;
+    padding: clamp(1.5rem, 4vw, 3rem);
   }
   .sr-only {
     position: absolute;
@@ -112,7 +113,7 @@ const now = features
     align-items: center;
     gap: 0.4rem;
     padding: 0.55rem 1rem;
-    border-radius: 0.5rem;
+    border-radius: 0.75rem;
     font-weight: 600;
     font-size: var(--sl-text-sm);
     text-decoration: none;
@@ -124,16 +125,18 @@ const now = features
   }
   .rt-primary:hover { background: var(--docs-action-bg-hover); }
   .rt-secondary {
-    border: 1px solid var(--sl-color-gray-4);
+    border: 1px solid var(--line-strong);
+    background: var(--surface-raised);
     color: var(--sl-color-white);
   }
-  .rt-secondary:hover { background: var(--sl-color-gray-6); }
+  .rt-secondary:hover { border-color: var(--sl-color-accent); }
   .rt-now {
     align-self: center;
     padding: 1rem 1.1rem;
-    border: 1px solid var(--sl-color-gray-5);
-    border-radius: 0.75rem;
-    background: var(--sl-color-bg-nav);
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: var(--surface-raised);
+    box-shadow: var(--glass-inset);
   }
   .rt-now-label {
     margin: 0 0 0.5rem;

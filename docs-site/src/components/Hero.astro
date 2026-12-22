@@ -25,7 +25,7 @@ const protocols = Object.keys(wireTraces) as WireProtocol[];
         {actions.map((action) => <a href={action.link}>{action.text}</a>)}
       </div>
     </div>
-    <nav class="home-lines" aria-label="Protocol guides">
+    <nav class="home-lines glass" aria-label="Protocol guides">
       {protocols.map((protocol) => (
         <a href={`/protocols/${protocol}/`}>
           <span>{wireTraces[protocol].label}</span>
@@ -48,21 +48,14 @@ const protocols = Object.keys(wireTraces) as WireProtocol[];
 
 <style>
   .home-hero {
-    --wire-rail: rgb(255 255 255 / 0.28);
-    --wire-sent: rgb(255 255 255 / 0.6);
-    --wire-received: #ffffff;
-    margin-block-start: calc(-1.5rem - var(--sl-main-pad-top, 0px));
-    margin-inline: calc(50% - 50vw);
-    padding-inline: max(var(--sl-nav-pad-x), calc(50vw - var(--sl-content-width) / 2));
-    background: var(--cobalt);
-    color: #ffffff;
+    color: var(--sl-color-white);
   }
   .home-hero-inner {
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
     align-items: center;
     gap: 3rem clamp(3rem, 8vw, 8rem);
-    padding-block: clamp(3rem, 6vw, 5.5rem);
+    padding-block: clamp(1.5rem, 5vw, 4.5rem);
   }
   h1 {
     font-size: clamp(2.75rem, 1.6rem + 4vw, 4.75rem);
@@ -74,7 +67,7 @@ const protocols = Object.keys(wireTraces) as WireProtocol[];
   .home-copy > p {
     margin-block-start: 1.4rem;
     max-inline-size: 32rem;
-    color: #e3ebff;
+    color: var(--sl-color-gray-2);
     font-size: 1.15rem;
     line-height: 1.55;
   }
@@ -87,17 +80,18 @@ const protocols = Object.keys(wireTraces) as WireProtocol[];
     min-block-size: 3.5rem;
     margin-block-start: 2rem;
     padding-inline: 1.15rem;
-    border: 0;
-    border-radius: 0.625rem;
-    background: #ffffff;
-    color: #3d4860;
+    border: 1px solid var(--line);
+    border-radius: 1rem;
+    background: color-mix(in srgb, var(--surface-solid) 82%, transparent);
+    box-shadow: var(--glass-inset), var(--glass-shadow);
+    color: var(--sl-color-gray-2);
     font: inherit;
     font-size: 1.05rem;
     text-align: start;
     cursor: pointer;
   }
   .home-search:hover {
-    background: #e8efff;
+    border-color: var(--sl-color-accent);
   }
   .home-actions {
     display: flex;
@@ -106,9 +100,12 @@ const protocols = Object.keys(wireTraces) as WireProtocol[];
     margin-block-start: 1.25rem;
   }
   .home-actions a {
-    color: #ffffff;
+    color: var(--docs-link);
     font-weight: 600;
     text-underline-offset: 0.25em;
+  }
+  .home-lines {
+    padding: 0.9rem;
   }
   .home-lines a {
     display: grid;
@@ -116,25 +113,22 @@ const protocols = Object.keys(wireTraces) as WireProtocol[];
     align-items: center;
     gap: 1rem;
     padding: 0.42rem 0.75rem;
-    border-radius: 0.5rem;
-    color: #ffffff;
+    border-radius: 0.75rem;
+    color: var(--sl-color-white);
     font-weight: 500;
     line-height: 1.3;
     text-decoration: none;
   }
   .home-lines a:hover {
-    background: rgb(255 255 255 / 0.13);
+    background: color-mix(in srgb, var(--sl-color-accent) 12%, transparent);
   }
   .home-hero :is(a, button):focus-visible {
-    outline: 3px solid #ffffff;
+    outline: 3px solid var(--docs-link);
     outline-offset: 3px;
   }
   @media (max-width: 56rem) {
     .home-hero-inner {
       grid-template-columns: minmax(0, 1fr);
-    }
-    .home-lines {
-      margin-inline: -0.75rem;
     }
   }
   @media (max-width: 30rem) {

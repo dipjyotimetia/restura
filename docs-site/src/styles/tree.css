@@ -1,12 +1,19 @@
 :root {
   color-scheme: light;
-  --bg: #f0f4fa;
-  --surface: #ffffff;
-  --ink: #182840;
-  --muted: #586981;
-  --line: #cbd7e8;
-  --accent: #1665be;
-  --cobalt: #2e91ff;
+  /* The docs' glass (custom.css): panes over the nine-cable picture. */
+  --bg: #f7faff;
+  --surface: #f8faff;
+  --ink: #0c1428;
+  --muted: #4a5670;
+  --line: rgb(20 40 90 / 0.15);
+  --accent: #1746bf;
+  --cobalt: #2f6bff;
+  --page: #e9effb;
+  --pane: rgb(252 253 255 / 0.72);
+  --pane-edge: rgb(255 255 255 / 0.95);
+  --pane-shadow: 0 1px 1px rgb(20 45 110 / 0.06), 0 26px 50px -26px rgb(20 45 110 / 0.38);
+  --frost: blur(22px) saturate(1.5);
+  --backdrop: url("../assets/glass-light.webp");
   --shipped: #17785e;
   --in-progress: #94610a;
   --planned: #2167b9;
@@ -16,12 +23,17 @@
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #141a25;
-  --surface: #1c2534;
-  --ink: #e5ecf8;
-  --muted: #a0b0c8;
-  --line: #34465e;
-  --accent: #82baff;
+  --bg: #10172b;
+  --surface: #18213a;
+  --ink: #eef2fb;
+  --muted: #a9b4cc;
+  --line: rgb(190 210 255 / 0.17);
+  --accent: #8db7ff;
+  --page: #080d1c;
+  --pane: rgb(14 20 38 / 0.78);
+  --pane-edge: rgb(255 255 255 / 0.18);
+  --pane-shadow: 0 30px 60px -28px rgb(0 0 0 / 0.8);
+  --backdrop: url("../assets/glass-dark.webp");
   --shipped: #69cdb0;
   --in-progress: #efbc62;
   --planned: #82baff;
@@ -30,10 +42,19 @@
 * {
   box-sizing: border-box;
 }
+html {
+  background: var(--page);
+}
 body {
   margin: 0;
-  background: var(--bg);
   color: var(--ink);
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--backdrop) 72% 50% / cover;
 }
 button,
 input {
@@ -97,6 +118,9 @@ html:not(.tree-ready) .enhanced {
   min-height: var(--header-height);
   padding: 10px 24px;
   border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
   gap: 24px;
 }
 .brand {
@@ -189,9 +213,13 @@ main {
   display: flex;
   flex: 1;
   flex-direction: column;
-  margin: 12px 16px 16px;
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  margin: 12px 12px 16px;
+  border: 1px solid var(--pane-edge);
+  border-radius: 21px;
+  background: var(--pane);
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
+  box-shadow: var(--pane-shadow);
   overflow: hidden;
 }
 .toolbar {
@@ -201,7 +229,6 @@ main {
   gap: 8px 14px;
   align-items: center;
   border-bottom: 1px solid var(--line);
-  background: var(--surface);
 }
 .status-filters {
   display: flex;
@@ -223,7 +250,7 @@ main {
   font-size: 12px;
 }
 .filter[aria-pressed="true"] {
-  background: var(--bg);
+  background: var(--surface);
   border-color: var(--line);
 }
 html:not(.tree-ready) .filter {
@@ -243,7 +270,7 @@ html:not(.tree-ready) .filter {
   font-size: 13px;
 }
 .view-switch button[aria-pressed="true"] {
-  background: var(--bg);
+  background: var(--surface);
   color: var(--accent);
 }
 .status-dot {
@@ -338,8 +365,6 @@ html:not(.tree-ready) .filter {
   overflow: hidden;
   cursor: grab;
   touch-action: none;
-  background-image: radial-gradient(var(--line) 0.8px, transparent 0.8px);
-  background-size: 24px 24px;
 }
 .tree-viewport.dragging {
   cursor: grabbing;
@@ -531,7 +556,13 @@ html:not(.tree-ready) .filter {
   color: var(--muted);
 }
 footer {
-  padding: 24px 4vw 32px;
+  margin: 0 12px 16px;
+  border: 1px solid var(--pane-edge);
+  border-radius: 21px;
+  background: var(--pane);
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
+  padding: 18px 24px;
   display: flex;
   justify-content: space-between;
   gap: 24px;
@@ -796,9 +827,6 @@ h1 {
 }
 .branch-muted {
   opacity: 0.2;
-}
-.tree-viewport {
-  background-size: 32px 32px;
 }
 .root-link {
   stroke-width: 2;
@@ -1199,7 +1227,8 @@ h1 {
 /* Phones get the tree too: controls collapse into swipeable rows so the map
  * keeps most of the screen. */
 @media (max-width: 760px) {
-  .roadmap {
+  .roadmap,
+  footer {
     margin: 8px;
   }
   .toolbar {
@@ -1368,10 +1397,6 @@ h1 {
   outline: 3px solid var(--cobalt);
   outline-offset: 4px;
 }
-/* The map background is a dotted ground, matching the page colour the halos use. */
-.tree-viewport {
-  background-color: var(--bg);
-}
 
 /* Details float beside the selected node instead of pushing the map apart. */
 .map-stage > .inline-feature-detail {
@@ -1447,4 +1472,18 @@ h1 {
 }
 .connections .edge.dimmed {
   opacity: 0.14;
+}
+
+/* Solid panes for readers who ask for less transparency or more contrast. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root,
+  :root[data-theme="dark"] {
+    --pane: var(--surface);
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root,
+  :root[data-theme="dark"] {
+    --pane: color-mix(in srgb, var(--surface) 96%, transparent);
+  }
 }

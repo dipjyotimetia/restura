@@ -5,6 +5,7 @@ import mermaid from 'astro-mermaid';
 import starlightLinksValidator from 'starlight-links-validator';
 import starlightLlmsTxt from 'starlight-llms-txt';
 import scrollTables from './src/rehype/scroll-tables.mjs';
+import statusMarks from './src/rehype/status-marks.mjs';
 
 export default defineConfig({
   site: 'https://docs.restura.dev',
@@ -13,7 +14,7 @@ export default defineConfig({
   // ```mermaid code blocks into rendered diagrams, so opt back into the unified
   // pipeline — astro-mermaid detects this processor and injects its plugins.
   markdown: {
-    processor: unified({ rehypePlugins: [scrollTables] }),
+    processor: unified({ rehypePlugins: [scrollTables, statusMarks] }),
   },
   integrations: [
     mermaid({

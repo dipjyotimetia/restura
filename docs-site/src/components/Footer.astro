@@ -1,10 +1,13 @@
 ---
 import Default from '@astrojs/starlight/components/Footer.astro';
+
+// The docs home has no article pane around its footer, so it gets its own.
+const isHome = Boolean(Astro.locals.starlightRoute.entry.data.hero);
 ---
 
 <Default><slot /></Default>
 
-<div class="restura-footer">
+<div class:list={["restura-footer", { glass: isHome }]}>
   <div class="restura-footer-inner">
     <div class="restura-footer-brand">
       <a href="https://restura.dev/" class="restura-brand">Restura</a>
@@ -68,6 +71,10 @@ import Default from '@astrojs/starlight/components/Footer.astro';
     margin-top: 3rem;
     padding-top: 1.5rem;
     border-top: 1px solid var(--line);
+  }
+  :global(:root[data-has-hero]) .restura-footer {
+    padding: 1.5rem clamp(1.25rem, 3vw, 2rem);
+    border: 0;
   }
   .restura-footer-inner {
     display: flex;
