@@ -1,0 +1,64 @@
+---
+/**
+ * Starlight PageTitle override: names the sidebar section above the title, and
+ * draws the protocol's message pattern beside it on the protocol pages.
+ */
+import { isWireProtocol } from '../data/wire-traces';
+import WireTrace from './WireTrace.astro';
+
+const { entry, sidebar } = Astro.locals.starlightRoute;
+type Entry = (typeof sidebar)[number];
+const holdsCurrentPage = (item: Entry): boolean =>
+  item.type === 'link' ? item.isCurrent : item.entries.some(holdsCurrentPage);
+const section = sidebar.find((item) => item.type === 'group' && holdsCurrentPage(item))?.label;
+
+const [folder, page = ''] = entry.id.split('/');
+const protocol = folder === 'protocols' && isWireProtocol(page) ? page : undefined;
+---
+
+<div class="page-title">
+  <div>
+    {section && <p class="page-section">{section}</p>}
+    <h1 id="_top">{entry.data.title}</h1>
+  </div>
+  {protocol && <div class="page-trace"><WireTrace protocol={protocol} /></div>}
+</div>
+
+<style>
+  .page-title {
+    display: flex;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1.5rem 3rem;
+    margin-top: 1rem;
+  }
+  .page-section {
+    margin: 0 0 0.6rem;
+    color: var(--docs-link);
+    font-size: var(--sl-text-sm);
+    font-weight: 600;
+  }
+  h1 {
+    color: var(--sl-color-white);
+    font-size: clamp(2.25rem, 1.6rem + 2.4vw, 3.25rem);
+    font-weight: 600;
+    letter-spacing: -0.035em;
+    line-height: 1.05;
+    text-wrap: balance;
+  }
+  .page-trace {
+    flex: 0 1 16rem;
+    min-inline-size: 9rem;
+    padding-block-end: 0.35rem;
+  }
+  @media (max-width: 40rem) {
+    .page-title {
+      flex-direction: column;
+      align-items: stretch;
+    }
+    .page-trace {
+      flex-basis: auto;
+      max-inline-size: 16rem;
+    }
+  }
+</style>

@@ -39,6 +39,7 @@ const current = currentSection(Astro.url.pathname);
         </nav>
       </details>
     )}
+    <a class="open-app" href="https://restura.dev/app/">Open the app</a>
     <div class="sl-hidden md:sl-flex right-extras">
       <div class="sl-flex social-icons"><SocialIcons /></div>
       <ThemeSelect />
@@ -135,6 +136,28 @@ const current = currentSection(Astro.url.pathname);
     }
     .site-nav-menu {
       display: none;
+    }
+  }
+
+  .open-app {
+    display: none;
+    align-items: center;
+    min-block-size: 2.5rem;
+    padding-inline: 0.95rem;
+    border-radius: 0.5rem;
+    background: var(--header-action-bg, var(--docs-action-bg));
+    color: var(--header-action-text, #ffffff);
+    font-size: var(--sl-text-sm);
+    font-weight: 600;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+  .open-app:hover {
+    background: var(--header-action-hover, var(--docs-action-bg-hover));
+  }
+  @media (min-width: 76rem) {
+    .open-app {
+      display: inline-flex;
     }
   }
 

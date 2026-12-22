@@ -22,7 +22,7 @@ const now = features
       <li class="exploring"><strong>{count('exploring')}</strong> exploring</li>
     </ul>
     <div class="rt-actions">
-      <a class="rt-primary" href="/roadmap/">Explore the roadmap <span aria-hidden="true">→</span></a>
+      <a class="rt-primary" href="/roadmap/">Explore the roadmap</a>
       <a class="rt-secondary" href="/overview/delivery-plan/">See the delivery plan</a>
     </div>
   </div>
@@ -49,12 +49,8 @@ const now = features
   .roadmap-teaser {
     display: grid;
     grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
-    gap: 1.5rem;
-    margin: 3rem 0 1rem;
-    padding: 1.75rem;
-    border: 1px solid var(--line);
-    border-radius: 0.75rem;
-    background: var(--surface-raised);
+    gap: 2rem 4rem;
+    margin: 5rem 0;
   }
   .sr-only {
     position: absolute;
@@ -67,6 +63,8 @@ const now = features
   h2 {
     margin: 0;
     font-size: var(--sl-text-h2);
+    font-weight: 600;
+    letter-spacing: -0.03em;
     color: var(--sl-color-white);
   }
   .rt-intro p {
@@ -114,17 +112,17 @@ const now = features
     align-items: center;
     gap: 0.4rem;
     padding: 0.55rem 1rem;
-    border-radius: 999px;
+    border-radius: 0.5rem;
     font-weight: 600;
     font-size: var(--sl-text-sm);
     text-decoration: none;
-    transition: transform 180ms ease, background-color 160ms ease;
+    transition: background-color 160ms ease;
   }
   .rt-primary {
-    background: var(--sl-color-accent);
-    color: var(--sl-color-black);
+    background: var(--docs-action-bg);
+    color: #ffffff;
   }
-  .rt-primary:hover { transform: translateX(2px); }
+  .rt-primary:hover { background: var(--docs-action-bg-hover); }
   .rt-secondary {
     border: 1px solid var(--sl-color-gray-4);
     color: var(--sl-color-white);
@@ -141,8 +139,6 @@ const now = features
     margin: 0 0 0.5rem;
     font-size: var(--sl-text-xs);
     font-weight: 600;
-    letter-spacing: 0.05em;
-    text-transform: uppercase;
     color: var(--sl-color-gray-3);
   }
   .rt-now ul {
@@ -191,6 +187,6 @@ const now = features
     .rt-actions a { transition: none; }
   }
   @media (max-width: 50rem) {
-    .roadmap-teaser { grid-template-columns: 1fr; padding: 1.25rem; }
+    .roadmap-teaser { grid-template-columns: 1fr; }
   }
 </style>

@@ -11,8 +11,10 @@
     />
     <meta name="author" content="Restura" />
     <meta name="robots" content="index, follow" />
-    <meta name="theme-color" content="#0b0d10" />
-    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#1b4fd1" />
+    <meta name="color-scheme" content="light dark" />
+    <link rel="preload" href="./assets/geist-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <script src="./assets/home.js" defer></script>
     <link rel="canonical" href="https://restura.dev/" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg?v=20260716" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png?v=20260716" />
@@ -120,684 +122,134 @@
       }
     </script>
     <style>
-      :root {
-        --bg: #0b0d10;
-        --band: #0e1014;
-        --surface: #12151a;
-        --line: #1d2128;
-        --line-strong: #2a3039;
-        --text: #e6e9ee;
-        --muted: #9aa3ae;
-        --dim: #8a939e;
-        --code: #c9d1db;
-        --accent: #2e91ff;
-        --accent-ink: #04101f;
-        --link: #6db4ff;
-        --link-hi: #a8d2ff;
-        --green: #4ade80;
-        --amber: #fbbf24;
-        --violet: #c084fc;
-        --pink: #f472b6;
-        --cyan: #22d3ee;
-        --magenta: #e879f9;
-        --teal: #2dd4bf;
-        --sans: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-        --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      @font-face {
+        font-family: 'Geist Variable';
+        src: url('./assets/geist-latin.woff2') format('woff2');
+        font-weight: 100 900;
+        font-display: swap;
       }
-      * {
+      @font-face {
+        font-family: 'JetBrains Mono';
+        src: url('./assets/jetbrains-mono-latin.woff2') format('woff2');
+        font-weight: 400 600;
+        font-display: swap;
+      }
+      /* Two fixed fields (cobalt, ink) and one page surface that follows the
+         system theme. The cobalt is the app icon's. */
+      :root {
+        color-scheme: light dark;
+        --cobalt: #1b4fd1;
+        --cobalt-deep: #123a9f;
+        --ink: #0a1022;
+        --ink-raised: #121a31;
+        --ink-line: #27314d;
+        --on-ink: #eef2fb;
+        --on-ink-muted: #a9b4cf;
+        --page: #f6f8fc;
+        --raised: #ffffff;
+        --text: #0c1428;
+        --muted: #4c576f;
+        --line: #d8deea;
+        --link: #1b4fd1;
+        --yes: #12784a;
+        --partial: #b06f0b;
+        --http: #2f8be6;
+        --graphql: #dd5f95;
+        --grpc: #2ba866;
+        --websocket: #8a7ae0;
+        --socketio: #b06ad6;
+        --sse: #22a3bd;
+        --kafka: #e0604f;
+        --mqtt: #9a9a2c;
+        --mcp: #dd8f2a;
+        --sans: 'Geist Variable', Geist, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', sans-serif;
+        --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+        --gutter: clamp(20px, 4vw, 48px);
+      }
+      @media (prefers-color-scheme: dark) {
+        :root {
+          --page: #0d111b;
+          --raised: #141a28;
+          --text: #eef2fb;
+          --muted: #a4aec4;
+          --line: #262f42;
+          --link: #8db7ff;
+          --yes: #5fd39a;
+          --partial: #f0b557;
+        }
+      }
+      *,
+      *::before,
+      *::after {
         box-sizing: border-box;
       }
       html {
         scroll-behavior: smooth;
+        -webkit-text-size-adjust: 100%;
       }
       body {
         margin: 0;
-        background: var(--bg);
+        background: var(--page);
         color: var(--text);
-        font-family: var(--sans);
+        font: 400 17px/1.6 var(--sans);
         -webkit-font-smoothing: antialiased;
       }
-      a {
-        color: var(--link);
-      }
-      a:hover {
-        color: var(--link-hi);
-      }
-      :focus-visible {
-        outline: 2px solid var(--link);
-        outline-offset: 2px;
-      }
-      .wrap {
-        max-width: 1200px;
-        margin: 0 auto;
-        padding: 0 24px;
-      }
-      .band {
-        background: var(--band);
-        border-top: 1px solid var(--line);
-        border-bottom: 1px solid var(--line);
-      }
-      .mono {
-        font-family: var(--mono);
-      }
-      .eyebrow {
-        font-family: var(--mono);
-        font-size: 12px;
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        color: var(--link);
+      h1,
+      h2,
+      h3,
+      p,
+      ul,
+      ol,
+      dl,
+      dd,
+      figure,
+      blockquote {
         margin: 0;
+      }
+      ul,
+      ol {
+        padding: 0;
+        list-style: none;
       }
       h1,
       h2,
       h3 {
-        margin: 0;
-        letter-spacing: -0.02em;
+        font-weight: 600;
+        text-wrap: balance;
       }
       h2 {
-        font-size: clamp(26px, 3.2vw, 34px);
-        line-height: 1.15;
+        font-size: clamp(32px, 4.2vw, 54px);
+        line-height: 1.05;
+        letter-spacing: -0.035em;
       }
-      p {
-        margin: 0;
+      h3 {
+        font-size: 20px;
+        line-height: 1.3;
+        letter-spacing: -0.015em;
       }
-      .lede {
-        font-size: 16px;
-        line-height: 1.6;
-        color: var(--muted);
+      a {
+        color: var(--link);
+        text-underline-offset: 0.2em;
       }
-      .btn {
-        display: inline-flex;
-        align-items: center;
-        gap: 8px;
-        min-height: 48px;
-        padding: 0 22px;
-        border-radius: 10px;
-        font-size: 15px;
-        font-weight: 600;
-        text-decoration: none;
-      }
-      .btn-primary {
-        background: var(--accent);
-        color: var(--accent-ink);
-      }
-      .btn-primary:hover {
-        background: #5aa8ff;
-        color: var(--accent-ink);
-      }
-      .btn-secondary {
-        border: 1px solid #2f3640;
-        color: var(--text);
-      }
-      .btn-secondary:hover {
-        border-color: #4a5260;
-        color: var(--text);
-      }
-
-      /* Nav */
-      .nav {
-        position: sticky;
-        top: 0;
-        z-index: 10;
-        border-bottom: 1px solid var(--line);
-        background: var(--bg);
-      }
-      @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
-        .nav {
-          background: rgba(11, 13, 16, 0.72);
-          -webkit-backdrop-filter: saturate(140%) blur(14px);
-          backdrop-filter: saturate(140%) blur(14px);
-        }
+      :focus-visible {
+        outline: 3px solid var(--link);
+        outline-offset: 3px;
+        border-radius: 4px;
       }
       [id] {
-        scroll-margin-top: 84px;
+        scroll-margin-top: 88px;
       }
-      .nav .wrap {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 12px 24px;
-        padding-top: 14px;
-        padding-bottom: 14px;
-      }
-      .brand {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        color: var(--text);
-        text-decoration: none;
-        font-size: 17px;
-        font-weight: 700;
-      }
-      .brand img {
-        width: 30px;
-        height: 30px;
-      }
-      .nav-links {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 8px 24px;
-        font-size: 14px;
-      }
-      .nav-links a:not(.btn) {
-        display: inline-flex;
-        align-items: center;
-        min-height: 44px;
-        color: var(--muted);
-        text-decoration: none;
-      }
-      .nav-links a:not(.btn):hover {
-        color: var(--text);
-      }
-      .nav-links .btn {
-        min-height: 40px;
-        padding: 0 16px;
-        font-size: 14px;
-      }
-
-      /* Hero */
-      .hero {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        gap: 56px;
-        padding-top: 88px;
-        padding-bottom: 72px;
-      }
-      .hero-copy {
-        flex: 1 1 440px;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 22px;
-      }
-      .hero h1 {
-        font-size: clamp(38px, 5vw, 58px);
-        line-height: 1.04;
-        font-weight: 800;
-        letter-spacing: -0.03em;
-      }
-      .hero .lede {
-        font-size: 18px;
-        max-width: 540px;
-      }
-      .ctas {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 12px;
-      }
-      .platforms {
-        font-size: 13px;
-        color: var(--dim);
-      }
-
-      /* Product preview */
-      .preview {
-        flex: 1 1 520px;
-        min-width: 0;
-        background: var(--surface);
-        border: 1px solid #232830;
-        border-radius: 16px;
-        overflow: hidden;
-        box-shadow: 0 30px 80px rgba(0, 0, 0, 0.45);
-      }
-      .preview-bar {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        padding: 10px 12px;
-        border-bottom: 1px solid var(--line);
-      }
-      .dot {
-        width: 10px;
-        height: 10px;
-        border-radius: 50%;
-        background: var(--line-strong);
-      }
-      .preview-tabs {
-        display: flex;
-        gap: 4px;
-        margin-left: 12px;
+      code,
+      .mono {
         font-family: var(--mono);
-        font-size: 11px;
+        font-size: 0.88em;
       }
-      .preview-tabs span {
-        padding: 4px 9px;
-        border-radius: 6px;
-        color: var(--dim);
-      }
-      .preview-tabs .on {
-        background: var(--bg);
-        color: var(--link);
-      }
-      .preview-body {
-        padding: 14px;
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-      }
-      .urlbar {
-        display: flex;
-        gap: 8px;
-        align-items: center;
-      }
-      .url {
-        flex: 1;
-        min-width: 0;
-        display: flex;
-        gap: 10px;
-        background: var(--bg);
-        border: 1px solid #232830;
-        border-radius: 9px;
-        padding: 9px 11px;
-        font-family: var(--mono);
-        font-size: 12px;
-      }
-      .url span:last-child {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .send {
-        padding: 9px 14px;
-        border-radius: 9px;
-        background: var(--accent);
-        color: var(--accent-ink);
-        font-size: 12px;
-        font-weight: 600;
-      }
-      .panes {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 12px;
-      }
-      .pane {
-        flex: 1 1 200px;
-        min-width: 0;
-        background: var(--bg);
-        border: 1px solid var(--line);
-        border-radius: 9px;
-        padding: 12px;
-        font-family: var(--mono);
-        font-size: 11.5px;
-        line-height: 1.7;
-        color: var(--code);
-        white-space: pre;
-        overflow-x: auto;
-      }
-      .pane-head {
-        color: var(--dim);
-        margin-bottom: 4px;
-        display: block;
-      }
-      .k {
-        color: var(--link);
-      }
-      .s {
-        color: var(--amber);
-      }
-      .kw {
-        color: var(--violet);
-      }
-      .ok {
-        color: var(--green);
-      }
-      .checks {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        font-size: 12px;
-      }
-      .checks span {
-        padding: 5px 10px;
-        border-radius: 999px;
-        background: rgba(74, 222, 128, 0.12);
-        color: var(--green);
-      }
-
-      /* Sections */
-      .section > * {
-        min-width: 0;
-      }
-      .section {
-        padding-top: 80px;
-        padding-bottom: 80px;
-        display: flex;
-        flex-direction: column;
-        gap: 32px;
-      }
-      .section-head {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-        max-width: 660px;
-      }
-      .grid {
-        display: grid;
-        gap: 12px;
-        grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr));
-      }
-      .proto {
-        text-decoration: none;
-        color: var(--text);
-        background: var(--surface);
-        border: 1px solid #232830;
-        border-radius: 12px;
-        padding: 18px;
-        display: flex;
-        flex-direction: column;
-        gap: 6px;
-        transition: border-color 0.15s;
-      }
-      .proto:hover {
-        color: var(--text);
-        border-color: #3a4250;
-      }
-      .proto .tag {
-        font-family: var(--mono);
-        font-size: 12px;
-        font-weight: 500;
-      }
-      .proto .name {
-        font-size: 16px;
-        font-weight: 600;
-      }
-      .proto .desc {
-        font-size: 13px;
-        line-height: 1.5;
-        color: var(--muted);
-      }
-      .why {
-        display: grid;
-        gap: 32px;
-        grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-      }
-      .why div {
-        display: flex;
-        flex-direction: column;
-        gap: 10px;
-      }
-      .more {
-        display: inline-flex;
-        align-items: center;
-        min-height: 44px;
-        font-size: 14px;
-        font-weight: 600;
-        text-decoration: none;
-      }
-      .more::after {
-        content: ' →';
-        white-space: pre;
-      }
-      .why h3 {
-        font-size: 18px;
-      }
-      .why p {
-        font-size: 15px;
-        line-height: 1.6;
-        color: var(--muted);
-      }
-      .targets {
-        display: grid;
-        gap: 14px;
-        grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
-      }
-      .target {
-        background: var(--surface);
-        border: 1px solid #232830;
-        border-radius: 14px;
-        padding: 24px;
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-      }
-      .target.featured {
-        border-color: var(--accent);
-      }
-      .target .label {
-        font-family: var(--mono);
-        font-size: 12px;
-        color: var(--link);
-      }
-      .target .title {
-        font-size: 20px;
-        font-weight: 600;
-      }
-      .target p {
-        font-size: 14px;
-        line-height: 1.6;
-        color: var(--muted);
-      }
-      .target p a.inline {
-        display: inline;
-        min-height: 0;
-        margin: 0;
-        font-size: inherit;
-        font-weight: 400;
-        text-decoration: underline;
-      }
-      .target a {
-        display: inline-flex;
-        align-items: center;
-        min-height: 44px;
-        margin-top: auto;
-        font-size: 14px;
-        font-weight: 600;
-        text-decoration: none;
-      }
-      .quote {
-        max-width: 900px;
+      .wrap {
+        max-width: calc(1240px + 2 * var(--gutter));
         margin: 0 auto;
-        padding: 80px 24px;
-        display: flex;
-        flex-direction: column;
-        gap: 18px;
+        padding-inline: var(--gutter);
       }
-      .quote blockquote {
-        margin: 0;
-        font-size: clamp(18px, 2.2vw, 22px);
-        line-height: 1.55;
-      }
-      .quote cite {
-        font-style: normal;
-        font-size: 14px;
-        color: var(--muted);
-      }
-      .import {
-        display: flex;
-        flex-wrap: wrap;
-        align-items: center;
-        justify-content: space-between;
-        gap: 24px;
-        padding-top: 56px;
-        padding-bottom: 56px;
-      }
-      .import > div:first-child {
-        flex: 1 1 420px;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-      }
-      .import h2 {
-        font-size: 28px;
-      }
-      .chips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
-        font-family: var(--mono);
-        font-size: 12px;
-      }
-      .chips span {
-        padding: 8px 12px;
-        border: 1px solid var(--line-strong);
-        border-radius: 8px;
-        color: var(--code);
-      }
-      .band-top {
-        border-top: 1px solid var(--line);
-      }
-      .final {
-        padding-top: 88px;
-        padding-bottom: 88px;
-        display: flex;
-        flex-direction: column;
-        align-items: center;
-        gap: 22px;
-        text-align: center;
-      }
-      .final h2 {
-        font-size: clamp(30px, 4vw, 44px);
-        font-weight: 800;
-        letter-spacing: -0.03em;
-      }
-      .final .ctas {
-        justify-content: center;
-      }
-      footer .wrap {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 12px 24px;
-        justify-content: space-between;
-        padding-top: 28px;
-        padding-bottom: 28px;
-        font-size: 13px;
-        color: var(--muted);
-      }
-      .footer-nav {
-        display: grid;
-        gap: 8px 40px;
-        grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
-        flex: 1 1 560px;
-      }
-      .footer-nav div {
-        display: flex;
-        flex-direction: column;
-      }
-      .footer-nav h2 {
-        font-size: 12px;
-        font-family: var(--mono);
-        letter-spacing: 0.08em;
-        text-transform: uppercase;
-        color: var(--dim);
-        font-weight: 500;
-        margin-bottom: 4px;
-      }
-      footer a {
-        display: inline-flex;
-        align-items: center;
-        min-height: 40px;
-        color: var(--muted);
-        text-decoration: none;
-      }
-      footer a:hover {
-        color: var(--text);
-        text-decoration: underline;
-      }
-      .table-wrap {
-        /* Scroll inside the column on phones instead of widening the page;
-           relative so the absolutely-positioned .sr-only labels are clipped
-           by this box rather than widening the document. */
-        position: relative;
-        width: 100%;
-        max-width: 100%;
-        min-width: 0;
-        overflow-x: auto;
-        border: 1px solid #232830;
-        border-radius: 14px;
-        background: var(--surface);
-        -webkit-overflow-scrolling: touch;
-      }
-      table {
-        width: 100%;
-        min-width: 640px;
-        border-collapse: collapse;
-        font-size: 14px;
-      }
-      caption {
-        text-align: left;
-        padding: 14px 18px;
-        color: var(--dim);
-        font-size: 13px;
-        caption-side: bottom;
-        border-top: 1px solid var(--line);
-      }
-      th,
-      td {
-        padding: 12px 18px;
-        border-bottom: 1px solid var(--line);
-        text-align: center;
-        vertical-align: middle;
-      }
-      thead th {
-        font-size: 13px;
-        color: var(--muted);
-        font-weight: 600;
-        background: var(--band);
-      }
-      tbody th {
-        text-align: left;
-        font-weight: 500;
-        color: var(--text);
-        position: sticky;
-        left: 0;
-        background: var(--surface);
-      }
-      thead th:first-child {
-        position: sticky;
-        left: 0;
-        z-index: 1;
-      }
-      th.us,
-      td.us {
-        background: rgba(46, 145, 255, 0.08);
-      }
-      thead th.us {
-        color: var(--link);
-      }
-      .y,
-      .n,
-      .p {
-        font-size: 17px;
-        line-height: 1;
-      }
-      .y {
-        color: var(--green);
-      }
-      .n {
-        color: var(--dim);
-      }
-      .p {
-        /* Drawn, not a glyph: ◐ is missing from many system fonts. */
-        display: inline-block;
-        width: 13px;
-        height: 13px;
-        border-radius: 50%;
-        border: 2px solid var(--amber);
-        background: linear-gradient(90deg, var(--amber) 50%, transparent 50%);
-        vertical-align: -2px;
-      }
-      td small {
-        display: block;
-        color: var(--dim);
-        font-size: 12px;
-        margin-top: 2px;
-      }
-      .faq {
-        display: grid;
-        gap: 28px 48px;
-        grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr));
-      }
-      .faq h3 {
-        font-size: 17px;
-        line-height: 1.4;
-        margin-bottom: 8px;
-      }
-      .faq p {
-        font-size: 15px;
-        line-height: 1.65;
+      .muted {
         color: var(--muted);
       }
       .sr-only {
@@ -808,203 +260,1152 @@
         padding: 0;
         border: 0;
         overflow: hidden;
-        clip: rect(0 0 0 0);
+        clip-path: inset(50%);
         white-space: nowrap;
       }
-      @media (max-width: 640px) {
-        .nav-links a.secondary {
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        min-height: 52px;
+        padding: 0 24px;
+        border: 1.5px solid transparent;
+        border-radius: 10px;
+        font-size: 16px;
+        font-weight: 600;
+        text-decoration: none;
+        transition: background-color 0.15s;
+      }
+      .cobalt,
+      .ink {
+        --link: #ffffff;
+        color: #ffffff;
+      }
+      .cobalt {
+        background: var(--cobalt);
+      }
+      .ink {
+        --muted: var(--on-ink-muted);
+        --line: var(--ink-line);
+        background: var(--ink);
+        color: var(--on-ink);
+      }
+      .btn-solid {
+        background: #ffffff;
+        color: var(--cobalt-deep);
+      }
+      .btn-solid:hover {
+        background: #dfe9ff;
+      }
+      .btn-line {
+        border-color: rgb(255 255 255 / 0.55);
+        color: #ffffff;
+      }
+      .btn-line:hover {
+        background: rgb(255 255 255 / 0.14);
+      }
+
+      /* Nav */
+      .nav {
+        position: sticky;
+        top: 0;
+        z-index: 20;
+      }
+      .nav .wrap {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 24px;
+        min-height: 72px;
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 19px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        text-decoration: none;
+      }
+      .brand svg {
+        width: 30px;
+        height: 30px;
+      }
+      .nav-links {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        font-size: 15px;
+        font-weight: 500;
+      }
+      .nav-links a:not(.btn) {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        padding: 0 13px;
+        border-radius: 8px;
+        text-decoration: none;
+      }
+      .nav-links a:not(.btn):hover {
+        background: rgb(255 255 255 / 0.14);
+      }
+      .nav-links .btn {
+        min-height: 44px;
+        margin-left: 10px;
+        padding: 0 18px;
+        font-size: 15px;
+      }
+
+      /* Hero: every protocol is a line that ends at its tab in the app window. */
+      .hero {
+        position: relative;
+        overflow: clip;
+        padding-bottom: 36px;
+        background: linear-gradient(var(--cobalt) calc(100% - 260px), var(--page) calc(100% - 260px));
+      }
+      .hero-copy {
+        max-width: 640px;
+        padding-block: clamp(40px, 5.5vw, 76px) clamp(100px, 7vw, 104px);
+      }
+      .hero h1 {
+        font-size: clamp(42px, 5vw, 66px);
+        line-height: 1.02;
+        letter-spacing: -0.038em;
+      }
+      .hero-copy > p {
+        margin-top: 26px;
+        max-width: 34em;
+        color: #e3ebff;
+        font-size: 18px;
+      }
+      .ctas {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 12px;
+        margin-top: 32px;
+      }
+      .hero-copy .small {
+        margin-top: 20px;
+        font-size: 15px;
+      }
+      .stage {
+        position: relative;
+      }
+      .window {
+        position: relative;
+        z-index: 1;
+        border-radius: 14px;
+        background: var(--ink);
+        box-shadow: 0 36px 70px -34px rgb(5 14 45 / 0.75);
+      }
+      .window-bar {
+        display: flex;
+        align-items: stretch;
+        justify-content: space-between;
+        min-height: 52px;
+      }
+      .window-url {
+        align-self: center;
+        padding-left: 22px;
+        color: var(--on-ink-muted);
+        font: 500 13px var(--mono);
+      }
+      .tabs {
+        display: flex;
+        padding-right: 12px;
+      }
+      .tabs label {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 80px;
+        color: var(--on-ink-muted);
+        font-size: 13.5px;
+        font-weight: 500;
+        cursor: pointer;
+      }
+      .tabs label:hover {
+        color: #ffffff;
+      }
+      .tabs label::after {
+        content: '';
+        position: absolute;
+        inset: auto 10px 0;
+        height: 3px;
+        background: var(--c);
+        transform: scaleX(0);
+        transition: transform 0.2s;
+      }
+      .tabs label:has(:checked) {
+        color: #ffffff;
+      }
+      .tabs label:has(:checked)::after {
+        transform: none;
+      }
+      .tabs label:has(:focus-visible) {
+        outline: 3px solid #ffffff;
+        outline-offset: -4px;
+        border-radius: 8px;
+      }
+      .tabs .short {
+        display: none;
+      }
+      .shot {
+        display: none;
+      }
+      .shot img {
+        display: block;
+        width: 100%;
+        height: auto;
+        border-radius: 0 0 14px 14px;
+      }
+      .lines {
+        position: absolute;
+        right: 12px;
+        bottom: calc(100% - 1px);
+        width: 560px;
+        height: 560px;
+        overflow: visible;
+        pointer-events: none;
+      }
+      .lines path {
+        fill: none;
+        stroke: rgb(255 255 255 / 0.34);
+        stroke-width: 1.5;
+        transition: stroke 0.25s;
+      }
+      .lines circle {
+        fill: #ffffff;
+      }
+      .hero:has(#tab-http:checked) .shot-http {
+        display: block;
+      }
+      .hero:has(#tab-graphql:checked) .shot-graphql {
+        display: block;
+      }
+      .hero:has(#tab-grpc:checked) .shot-grpc {
+        display: block;
+      }
+      .hero:has(#tab-websocket:checked) .shot-websocket {
+        display: block;
+      }
+      .hero:has(#tab-socketio:checked) .shot-socketio {
+        display: block;
+      }
+      .hero:has(#tab-sse:checked) .shot-sse {
+        display: block;
+      }
+      .hero:has(#tab-mcp:checked) .shot-mcp {
+        display: block;
+      }
+      .hero:has(#tab-http:checked) .line-http,
+      .hero:has(#tab-graphql:checked) .line-graphql,
+      .hero:has(#tab-grpc:checked) .line-grpc,
+      .hero:has(#tab-websocket:checked) .line-websocket,
+      .hero:has(#tab-socketio:checked) .line-socketio,
+      .hero:has(#tab-sse:checked) .line-sse,
+      .hero:has(#tab-mcp:checked) .line-mcp {
+        stroke: #ffffff;
+        stroke-width: 3;
+      }
+      .caption {
+        padding: 18px 2px 0;
+        color: var(--muted);
+        font-size: 15px;
+      }
+      .caption a {
+        color: light-dark(#1b4fd1, #8db7ff);
+      }
+
+      /* Sections */
+      .section {
+        padding-block: clamp(72px, 9vw, 128px);
+      }
+      .head {
+        max-width: 780px;
+      }
+      .head p {
+        margin-top: 18px;
+        max-width: 38em;
+        color: var(--muted);
+        font-size: 18px;
+      }
+
+      /* Protocol timing drawings */
+      .protocols {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 56px clamp(32px, 5vw, 72px);
+        margin-top: 60px;
+      }
+      .protocols a {
+        display: block;
+        color: var(--text);
+        text-decoration: none;
+      }
+      .protocols h3 {
+        margin-top: 20px;
+        font-size: 22px;
+      }
+      .protocols a:hover h3 {
+        color: var(--link);
+      }
+      .protocols p {
+        margin-top: 6px;
+        color: var(--muted);
+        font-size: 16px;
+        line-height: 1.5;
+      }
+      .wire {
+        display: block;
+        width: 100%;
+        height: auto;
+        overflow: visible;
+      }
+      .wire .rail {
+        stroke: var(--line);
+        stroke-width: 1.5;
+      }
+      .wire .out,
+      .wire .in {
+        fill: none;
+        stroke-width: 2.25;
+        stroke-linecap: round;
+      }
+      .wire .out {
+        stroke: var(--text);
+      }
+      .wire .in {
+        stroke: var(--c);
+      }
+      .protocols a:hover .wire :is(.out, .in) {
+        stroke-dasharray: 52;
+        animation: travel 0.9s ease-out both;
+      }
+      @keyframes travel {
+        from {
+          stroke-dashoffset: 52;
+        }
+        to {
+          stroke-dashoffset: 0;
+        }
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 28px;
+        margin-top: 48px;
+        color: var(--muted);
+        font-size: 15px;
+      }
+      .legend svg {
+        display: inline-block;
+        width: 22px;
+        height: 14px;
+        margin-right: 8px;
+        vertical-align: -1px;
+      }
+
+      /* Agents */
+      .split {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: 48px clamp(40px, 7vw, 112px);
+        align-items: start;
+      }
+      .split p + p,
+      .split h2 + p {
+        margin-top: 20px;
+      }
+      .split .body {
+        color: var(--muted);
+        font-size: 18px;
+      }
+      .more {
+        display: inline-flex;
+        align-items: center;
+        min-height: 44px;
+        margin-top: 16px;
+        font-weight: 600;
+      }
+      .access {
+        border-top: 1px solid var(--line);
+      }
+      .access li {
+        display: grid;
+        grid-template-columns: 72px 150px minmax(0, 1fr);
+        gap: 20px;
+        align-items: center;
+        padding: 20px 0;
+        border-bottom: 1px solid var(--line);
+      }
+      .access strong {
+        font-size: 18px;
+        font-weight: 600;
+      }
+      .access span {
+        color: var(--muted);
+        font-size: 16px;
+        line-height: 1.45;
+      }
+      .meter {
+        display: flex;
+        gap: 5px;
+      }
+      .meter i {
+        width: 18px;
+        height: 18px;
+        border: 1.5px solid #5b6a92;
+        border-radius: 4px;
+      }
+      .meter i.on {
+        border-color: var(--mcp);
+        background: var(--mcp);
+      }
+      .access-note {
+        margin-top: 18px;
+        color: var(--muted);
+        font-size: 15px;
+      }
+      .command {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        margin-top: 56px;
+        padding: 14px 14px 14px 22px;
+        border: 1px solid var(--line);
+        border-radius: 12px;
+        background: var(--ink-raised);
+        color: var(--on-ink);
+      }
+      .command code {
+        flex: 1;
+        min-width: 0;
+        padding-block: 8px;
+        font-size: 14px;
+        overflow-wrap: anywhere;
+      }
+      .command button {
+        min-width: 84px;
+        min-height: 40px;
+        padding: 0 14px;
+        border: 1px solid #4b5a83;
+        border-radius: 8px;
+        background: transparent;
+        color: inherit;
+        font: 600 14px var(--sans);
+        cursor: pointer;
+      }
+      .command button:hover {
+        background: #24304f;
+      }
+      .command-label {
+        margin-top: 12px;
+        color: var(--muted);
+        font-size: 15px;
+      }
+
+      /* Local, scripts, workflows */
+      .reasons {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 40px clamp(28px, 4vw, 64px);
+        margin-top: 56px;
+      }
+      .reasons h3 {
+        font-size: 22px;
+      }
+      .reasons p {
+        margin-top: 12px;
+        color: var(--muted);
+      }
+
+      /* CI terminal */
+      .ci {
+        padding-top: 0;
+      }
+      .ci .split {
+        align-items: center;
+      }
+      .terminal {
+        overflow-x: auto;
+        padding: 24px 28px 28px;
+        border: 1px solid var(--ink-line);
+        border-radius: 14px;
+        background: var(--ink);
+        color: #cfd8ee;
+        font: 500 14px/1.9 var(--mono);
+        white-space: pre;
+      }
+      .terminal b {
+        color: #ffffff;
+        font-weight: 500;
+      }
+      .terminal .ok {
+        color: #6fd69f;
+      }
+      .terminal .bad {
+        color: #ff8f86;
+      }
+      .terminal .dim {
+        color: #8d9abb;
+      }
+
+      /* Where it runs */
+      .targets {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        margin-top: 56px;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: var(--raised);
+      }
+      .targets > div {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        padding: 34px 32px 26px;
+      }
+      .targets > div + div {
+        border-left: 1px solid var(--line);
+      }
+      .targets h3 {
+        font-size: 26px;
+        letter-spacing: -0.025em;
+      }
+      .targets p {
+        margin: 12px 0 18px;
+        color: var(--muted);
+      }
+      .targets .more {
+        margin-top: auto;
+      }
+      .quote {
+        padding-bottom: clamp(72px, 9vw, 128px);
+      }
+      .quote blockquote {
+        max-width: 1000px;
+        font-size: clamp(23px, 2.7vw, 34px);
+        font-weight: 500;
+        line-height: 1.35;
+        letter-spacing: -0.02em;
+      }
+      .quote figcaption {
+        margin-top: 24px;
+        color: var(--muted);
+      }
+
+      /* Comparison */
+      .compare {
+        border-top: 1px solid var(--line);
+      }
+      .table-wrap {
+        position: relative;
+        margin-top: 48px;
+        overflow-x: auto;
+      }
+      table {
+        width: 100%;
+        min-width: 680px;
+        border-collapse: collapse;
+        font-size: 16px;
+      }
+      caption {
+        caption-side: bottom;
+        padding-top: 20px;
+        color: var(--muted);
+        font-size: 15px;
+        text-align: left;
+      }
+      caption span:not(.p) {
+        display: block;
+        max-width: min(100%, calc(100vw - 2 * var(--gutter)));
+      }
+      th,
+      td {
+        padding: 14px 18px;
+        border-bottom: 1px solid var(--line);
+        text-align: center;
+      }
+      thead th {
+        padding-block: 18px;
+        font-size: 17px;
+        font-weight: 600;
+      }
+      tbody th {
+        font-weight: 500;
+      }
+      th:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 1;
+        padding-left: 0;
+        background: var(--page);
+        text-align: left;
+      }
+      td.us {
+        background: color-mix(in srgb, var(--cobalt) 9%, transparent);
+      }
+      thead th.us {
+        border-radius: 10px 10px 0 0;
+        background: var(--cobalt);
+        color: #ffffff;
+      }
+      .y {
+        color: var(--yes);
+        font-weight: 700;
+      }
+      .n {
+        color: var(--muted);
+      }
+      .p {
+        /* Drawn, not a glyph: a half circle is missing from many system fonts. */
+        display: inline-block;
+        width: 13px;
+        height: 13px;
+        border: 2px solid var(--partial);
+        border-radius: 50%;
+        background: linear-gradient(90deg, var(--partial) 50%, transparent 50%);
+        vertical-align: -2px;
+      }
+      td small {
+        display: block;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      /* Import and FAQ */
+      .import {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 32px 64px;
+      }
+      .import h2 {
+        font-size: clamp(28px, 3.2vw, 40px);
+      }
+      .import .head p {
+        margin-top: 14px;
+      }
+      .sources {
+        display: grid;
+        grid-template-columns: auto auto;
+        gap: 6px 40px;
+        font-size: 22px;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+      .faq-layout {
+        display: grid;
+        grid-template-columns: minmax(0, 5fr) minmax(0, 8fr);
+        gap: 40px clamp(40px, 6vw, 96px);
+      }
+      .faq > div {
+        padding: 26px 0;
+        border-top: 1px solid var(--line);
+      }
+      .faq p {
+        margin-top: 10px;
+        color: var(--muted);
+      }
+
+      /* Close and footer */
+      .final h2 {
+        max-width: 12em;
+        font-size: clamp(42px, 6.4vw, 88px);
+        line-height: 0.98;
+        letter-spacing: -0.045em;
+      }
+      .final p {
+        margin-top: 24px;
+        color: #e3ebff;
+        font-size: 18px;
+      }
+      footer {
+        padding-block: 56px;
+        font-size: 15px;
+      }
+      footer .wrap {
+        display: grid;
+        grid-template-columns: minmax(0, 1.4fr) repeat(4, minmax(0, 1fr));
+        gap: 32px;
+      }
+      footer nav {
+        display: contents;
+      }
+      footer h2 {
+        margin-bottom: 8px;
+        font-size: 15px;
+        letter-spacing: 0;
+        line-height: 1.6;
+      }
+      footer a:not(.brand) {
+        display: flex;
+        align-items: center;
+        min-height: 36px;
+        color: var(--muted);
+        text-decoration: none;
+      }
+      footer a:not(.brand):hover {
+        color: #ffffff;
+        text-decoration: underline;
+      }
+      footer .brand + p {
+        margin-top: 14px;
+        color: var(--muted);
+      }
+
+      @media (max-width: 1119px) {
+        .hero-copy {
+          max-width: 720px;
+        }
+        .lines {
           display: none;
         }
-        .nav-links {
-          gap: 4px 16px;
+        /* The lines come straight down when there is no room beside the copy. */
+        .tabs label::before {
+          content: '';
+          position: absolute;
+          bottom: 100%;
+          left: calc(50% - 1px);
+          width: 2px;
+          height: 60px;
+          background: rgb(255 255 255 / 0.4);
+        }
+        .tabs label:has(:checked)::before {
+          background: #ffffff;
+        }
+        .nav-links a.secondary:not(.btn) {
+          display: none;
+        }
+      }
+      @media (max-width: 860px) {
+        .protocols {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 40px 24px;
+          margin-top: 40px;
+        }
+        .split,
+        .reasons,
+        .targets,
+        .faq-layout {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .targets > div + div {
+          border-top: 1px solid var(--line);
+          border-left: 0;
+        }
+        footer .wrap {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+        footer .wrap > div:first-child {
+          grid-column: 1 / -1;
+        }
+        .window-url {
+          display: none;
+        }
+        .tabs {
+          flex: 1;
+          padding: 0 4px;
+        }
+        .tabs label {
+          flex: 1;
+          width: auto;
+          min-width: 0;
+        }
+      }
+      @media (max-width: 600px) {
+        body {
+          font-size: 16px;
         }
         .hero {
-          padding-top: 48px;
-          gap: 40px;
+          background: linear-gradient(var(--cobalt) calc(100% - 190px), var(--page) calc(100% - 190px));
         }
-        .section,
-        .final {
-          padding-top: 56px;
-          padding-bottom: 56px;
+        .tabs label {
+          font-size: 13px;
+        }
+        .tabs label::after {
+          inset-inline: 5px;
+        }
+        .tabs .long {
+          display: none;
+        }
+        .tabs .short {
+          display: inline;
+        }
+        /* Zoom into the working area of the app: at full width a phone would
+           shrink the interface until nothing in it can be read. */
+        .shot a {
+          display: block;
+          overflow: hidden;
+          border-radius: 0 0 14px 14px;
+        }
+        .shot img {
+          width: 100%;
+          aspect-ratio: 1 / 1;
+          object-fit: cover;
+          object-position: 100% 0;
+        }
+        .access li {
+          grid-template-columns: 72px minmax(0, 1fr);
+          gap: 4px 16px;
+        }
+        .access li > span:last-child {
+          grid-column: 2;
+        }
+        .protocols h3 {
+          font-size: 19px;
+        }
+        .protocols p {
+          font-size: 15px;
+        }
+        .terminal {
+          margin-inline: calc(-1 * var(--gutter));
+          border-radius: 0;
+          padding-inline: var(--gutter);
+          font-size: 13px;
+        }
+        .nav-links .btn {
+          margin-left: 4px;
         }
       }
       @media (prefers-reduced-motion: reduce) {
         html {
           scroll-behavior: auto;
         }
+        .lines circle {
+          display: none;
+        }
+        .protocols a:hover .wire :is(.out, .in) {
+          animation: none;
+        }
+        .tabs label::after,
+        .lines path {
+          transition: none;
+        }
       }
     </style>
   </head>
   <body>
-    <header class="nav">
+    <header class="nav cobalt">
       <nav class="wrap" aria-label="Main">
-        <a class="brand" href="/?home"><img src="/icon.svg?v=20260716" alt="" />Restura</a>
+        <a class="brand" href="/?home"><svg viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="22" fill="#fff" /><g fill="none" stroke="#1b4fd1" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"><path d="M34 23V73M34 23H49a14 14 0 0 1 0 28H34M45 51 64 73" /></g></svg>Restura</a>
         <div class="nav-links">
           <a class="secondary" href="#protocols">Protocols</a>
-          <a class="secondary" href="#why">Why Restura</a>
+          <a class="secondary" href="#agents">Agents</a>
           <a class="secondary" href="#compare">Compare</a>
           <a href="https://docs.restura.dev/">Docs</a>
           <a class="secondary" href="https://docs.restura.dev/roadmap/">Roadmap</a>
           <a class="secondary" href="https://github.com/dipjyotimetia/restura">GitHub</a>
-          <a class="btn btn-primary" href="/app/">Open the app</a>
+          <a class="btn btn-solid" href="/app/">Open the app</a>
         </div>
       </nav>
     </header>
 
     <main>
-      <section class="wrap hero">
-        <div class="hero-copy">
-          <p class="eyebrow">Open-source Postman alternative · No account</p>
-          <h1>The local-first API client your AI agents can use safely.</h1>
-          <p class="lede">
-            REST, GraphQL, gRPC, WebSocket, Socket.IO, SSE, Kafka, MQTT and MCP in one client. Let
-            Claude Code or Codex build and run your collections, and approve every edit and send
-            first. Runs in your browser, on your desktop or on your own server, and nothing syncs
-            anywhere.
-          </p>
-          <div class="ctas">
-            <a class="btn btn-primary" href="/app/"
-              >Open in browser
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14" /><path d="M13 6l6 6-6 6" /></svg>
-            </a>
-            <a class="btn btn-secondary" href="https://github.com/dipjyotimetia/restura/releases/latest"
-              >Download desktop</a
-            >
+      <section class="hero">
+        <div class="wrap">
+          <div class="hero-copy cobalt">
+            <h1>The local-first API client your AI agents can use safely.</h1>
+            <p>
+              One client for REST, GraphQL, gRPC, WebSocket, Socket.IO, SSE, Kafka, MQTT and MCP. Let
+              Claude Code or Codex build and run your collections, and approve every edit and send
+              first. Nothing syncs anywhere.
+            </p>
+            <div class="ctas">
+              <a class="btn btn-solid" href="/app/">Open in browser</a>
+              <a class="btn btn-line" href="https://github.com/dipjyotimetia/restura/releases/latest">Download for desktop</a>
+            </div>
+            <p class="small">
+              Free and open source, with no account. New here?
+              <a href="https://docs.restura.dev/overview/quick-start/">Read the quick start</a>
+            </p>
           </div>
-          <p class="platforms">
-            macOS · Windows · Linux · or <a href="https://docs.restura.dev/self-hosting/docker/">self-host with Docker</a>.
-            New here? <a href="https://docs.restura.dev/overview/quick-start/">Read the quick start</a>.
-          </p>
-        </div>
 
-        <div class="preview" role="img" aria-label="Restura sending a POST request with a sandboxed pre-request script, a 201 response and two passing tests">
-          <div class="preview-bar" aria-hidden="true">
-            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-            <div class="preview-tabs">
-              <span class="on">HTTP</span><span>gRPC</span><span>WS</span><span>MCP</span>
-            </div>
+          <div class="stage">
+            <!-- One line per protocol. Dots leaving the window are requests, dots arriving are replies. -->
+            <svg class="lines" viewBox="0 0 560 560" aria-hidden="true">
+            <path id="line-http" class="line-http" d="M1800 14H70Q40 14 40 44V560" />
+            <path id="line-graphql" class="line-graphql" d="M1800 52H150Q120 52 120 82V560" />
+            <path id="line-grpc" class="line-grpc" d="M1800 90H230Q200 90 200 120V560" />
+            <path id="line-websocket" class="line-websocket" d="M1800 128H310Q280 128 280 158V560" />
+            <path id="line-socketio" class="line-socketio" d="M1800 166H390Q360 166 360 196V560" />
+            <path id="line-sse" class="line-sse" d="M1800 204H470Q440 204 440 234V560" />
+            <path id="line-mcp" class="line-mcp" d="M1800 242H550Q520 242 520 272V560" />
+            <circle r="4.5"><animateMotion dur="6s" begin="0s" repeatCount="indefinite" calcMode="linear" keyPoints="1;0" keyTimes="0;1"><mpath href="#line-http" /></animateMotion></circle>
+            <circle r="4.5"><animateMotion dur="6s" begin="-3s" repeatCount="indefinite" calcMode="linear"><mpath href="#line-http" /></animateMotion></circle>
+            <circle r="4.5"><animateMotion dur="7s" begin="-1s" repeatCount="indefinite" calcMode="linear" keyPoints="1;0" keyTimes="0;1"><mpath href="#line-graphql" /></animateMotion></circle>
+            <circle r="4.5"><animateMotion dur="7s" begin="-4.5s" repeatCount="indefinite" calcMode="linear"><mpath href="#line-graphql" /></animateMotion></circle>
+            <circle r="4.5"><animateMotion dur="6s" begin="-0.4s" repeatCount="indefinite" calcMode="linear" keyPoints="1;0" keyTimes="0;1"><mpath href="#line-grpc" /></animateMotion></circle>
+            <circle r="4.5"><animateMotion dur="6s" begin="-1s" repeatCount="indefinite" calcMode="linear" keyPoints="1;0" keyTimes="0;1"><mpath href="#line-grpc" /></animateMotion></circle>
+            <circle r="4.5"><animateMotion dur="6s" begin="-3.2s" repeatCount="indefinite" calcMode="linear"><mpath href="#line-grpc" /></animateMotion></circle>
+            <circle r="4.5"><animateMotion dur="6s" begin="-3.8s" repeatCount="indefinite" calcMode="linear"><mpath href="#line-grpc" /></animateMotion></circle>
+            <circle r="4.5"><animateMotion dur="5s" begin="-2s" repeatCount="indefinite" calcMode="linear" keyPoints="1;0" keyTimes="0;1"><mpath href="#line-websocket" /></animateMotion></circle>
+            <circle r="4.5"><animateMotion dur="5s" begin="-4s" repeatCount="indefinite" calcMode="linear"><mpath href="#line-websocket" /></animateMotion></circle>
+            <circle r="4.5"><animateMotion dur="5s" begin="-0.6s" repeatCount="indefinite" calcMode="linear"><mpath href="#line-websocket" /></animateMotion></circle>
+            <circle r="4.5"><animateMotion dur="6.5s" begin="-1.4s" repeatCount="indefinite" calcMode="linear" keyPoints="1;0" keyTimes="0;1"><mpath href="#line-socketio" /></animateMotion></circle>
+            <circle r="4.5"><animateMotion dur="6.5s" begin="-4.2s" repeatCount="indefinite" calcMode="linear"><mpath href="#line-socketio" /></animateMotion></circle>
+            <circle r="4.5"><animateMotion dur="6s" begin="0s" repeatCount="indefinite" calcMode="linear"><mpath href="#line-sse" /></animateMotion></circle>
+            <circle r="4.5"><animateMotion dur="6s" begin="-1s" repeatCount="indefinite" calcMode="linear"><mpath href="#line-sse" /></animateMotion></circle>
+            <circle r="4.5"><animateMotion dur="6s" begin="-2s" repeatCount="indefinite" calcMode="linear"><mpath href="#line-sse" /></animateMotion></circle>
+            <circle r="4.5"><animateMotion dur="6s" begin="-3s" repeatCount="indefinite" calcMode="linear"><mpath href="#line-sse" /></animateMotion></circle>
+            <circle r="4.5"><animateMotion dur="6s" begin="-4s" repeatCount="indefinite" calcMode="linear"><mpath href="#line-sse" /></animateMotion></circle>
+            <circle r="4.5"><animateMotion dur="6s" begin="-5s" repeatCount="indefinite" calcMode="linear"><mpath href="#line-sse" /></animateMotion></circle>
+            <circle r="4.5"><animateMotion dur="7s" begin="-2s" repeatCount="indefinite" calcMode="linear" keyPoints="1;0" keyTimes="0;1"><mpath href="#line-mcp" /></animateMotion></circle>
+            <circle r="4.5"><animateMotion dur="7s" begin="-5s" repeatCount="indefinite" calcMode="linear"><mpath href="#line-mcp" /></animateMotion></circle>
+            </svg>
+            <div class="window">
+              <div class="window-bar">
+                <span class="window-url" aria-hidden="true">restura.dev/app</span>
+                <div class="tabs" role="radiogroup" aria-label="Choose a protocol to see in the app">
+              <label style="--c: var(--http)"><input class="sr-only" type="radio" name="shot" id="tab-http" checked /><span>HTTP</span></label>
+              <label style="--c: var(--graphql)"><input class="sr-only" type="radio" name="shot" id="tab-graphql" aria-label="GraphQL" /><span class="long">GraphQL</span><span class="short" aria-hidden="true">GQL</span></label>
+              <label style="--c: var(--grpc)"><input class="sr-only" type="radio" name="shot" id="tab-grpc" /><span>gRPC</span></label>
+              <label style="--c: var(--websocket)"><input class="sr-only" type="radio" name="shot" id="tab-websocket" aria-label="WebSocket" /><span class="long">WebSocket</span><span class="short" aria-hidden="true">WS</span></label>
+              <label style="--c: var(--socketio)"><input class="sr-only" type="radio" name="shot" id="tab-socketio" aria-label="Socket.IO" /><span class="long">Socket.IO</span><span class="short" aria-hidden="true">IO</span></label>
+              <label style="--c: var(--sse)"><input class="sr-only" type="radio" name="shot" id="tab-sse" /><span>SSE</span></label>
+              <label style="--c: var(--mcp)"><input class="sr-only" type="radio" name="shot" id="tab-mcp" /><span>MCP</span></label>
+                </div>
+              </div>
+          <div class="shot shot-http">
+            <a href="https://docs.restura.dev/protocols/http/" aria-label="HTTP guide"><img src="./assets/app-http-1920.webp" srcset="./assets/app-http-960.webp 960w, ./assets/app-http-1920.webp 1920w" sizes="(max-width: 600px) 180vw, (max-width: 1336px) 94vw, 1240px" width="1920" height="1140" alt="A JSON POST in the Restura web app with the 200 OK echo response beside it" fetchpriority="high" /></a>
           </div>
-          <div class="preview-body" aria-hidden="true">
-            <div class="urlbar">
-              <div class="url"><span class="s">POST</span><span>{{baseUrl}}/v1/orders</span></div>
-              <span class="send">Send</span>
+          <div class="shot shot-graphql">
+            <a href="https://docs.restura.dev/protocols/graphql/" aria-label="GraphQL guide"><img src="./assets/app-graphql-1920.webp" srcset="./assets/app-graphql-960.webp 960w, ./assets/app-graphql-1920.webp 1920w" sizes="(max-width: 600px) 180vw, (max-width: 1336px) 94vw, 1240px" width="1920" height="1140" alt="A GraphQL query with a valid variables panel and its JSON response in Restura" loading="lazy" /></a>
+          </div>
+          <div class="shot shot-grpc">
+            <a href="https://docs.restura.dev/protocols/grpc/" aria-label="gRPC guide"><img src="./assets/app-grpc-1920.webp" srcset="./assets/app-grpc-960.webp 960w, ./assets/app-grpc-1920.webp 1920w" sizes="(max-width: 600px) 180vw, (max-width: 1336px) 94vw, 1240px" width="1920" height="1140" alt="A unary gRPC call to echo.v1.EchoService, found by server reflection, with its response in Restura" loading="lazy" /></a>
+          </div>
+          <div class="shot shot-websocket">
+            <a href="https://docs.restura.dev/protocols/websocket/" aria-label="WebSocket guide"><img src="./assets/app-websocket-1920.webp" srcset="./assets/app-websocket-960.webp 960w, ./assets/app-websocket-1920.webp 1920w" sizes="(max-width: 600px) 180vw, (max-width: 1336px) 94vw, 1240px" width="1920" height="1140" alt="A WebSocket session in Restura listing sent and received messages, with one message open" loading="lazy" /></a>
+          </div>
+          <div class="shot shot-socketio">
+            <a href="https://docs.restura.dev/protocols/socket-io/" aria-label="Socket.IO guide"><img src="./assets/app-socketio-1920.webp" srcset="./assets/app-socketio-960.webp 960w, ./assets/app-socketio-1920.webp 1920w" sizes="(max-width: 600px) 180vw, (max-width: 1336px) 94vw, 1240px" width="1920" height="1140" alt="A Socket.IO session in Restura listing emitted and received events, with one event open" loading="lazy" /></a>
+          </div>
+          <div class="shot shot-sse">
+            <a href="https://docs.restura.dev/protocols/sse/" aria-label="SSE guide"><img src="./assets/app-sse-1920.webp" srcset="./assets/app-sse-960.webp 960w, ./assets/app-sse-1920.webp 1920w" sizes="(max-width: 600px) 180vw, (max-width: 1336px) 94vw, 1240px" width="1920" height="1140" alt="A live Server-Sent Events stream in Restura with its event timeline and counters" loading="lazy" /></a>
+          </div>
+          <div class="shot shot-mcp">
+            <a href="https://docs.restura.dev/protocols/mcp/" aria-label="MCP guide"><img src="./assets/app-mcp-1920.webp" srcset="./assets/app-mcp-960.webp 960w, ./assets/app-mcp-1920.webp 1920w" sizes="(max-width: 600px) 180vw, (max-width: 1336px) 94vw, 1240px" width="1920" height="1140" alt="An MCP server in Restura: its tool list, a call to the echo tool and the result" loading="lazy" /></a>
+          </div>
             </div>
-            <div class="panes">
-<div class="pane"><span class="pane-head">Pre-request · sandboxed</span><span class="kw">const</span> id = pm.variables
-  .get(<span class="s">"customer"</span>);
-pm.request.headers.add({
-  key: <span class="s">"X-Trace"</span>, value: id });</div>
-<div class="pane"><span class="pane-head"><span class="ok">201 Created</span> · 88 ms</span>{
-  <span class="k">"id"</span>: <span class="s">"ord_7f2c"</span>,
-  <span class="k">"status"</span>: <span class="s">"pending"</span>
-}</div>
-            </div>
-            <div class="checks"><span>✓ status is 201</span><span>✓ body has id</span></div>
+        <p class="caption shot shot-http">Send a JSON POST and read the response, timing and headers side by side. <a href="https://docs.restura.dev/protocols/http/">HTTP guide</a></p>
+        <p class="caption shot shot-graphql">Edit a query and its variables, then read the response with the same tools as any HTTP request. <a href="https://docs.restura.dev/protocols/graphql/">GraphQL guide</a></p>
+        <p class="caption shot shot-grpc">Server reflection finds the service and method, so there is no .proto file to upload. <a href="https://docs.restura.dev/protocols/grpc/">gRPC guide</a></p>
+        <p class="caption shot shot-websocket">Every frame in both directions, with the selected message formatted below. <a href="https://docs.restura.dev/protocols/websocket/">WebSocket guide</a></p>
+        <p class="caption shot shot-socketio">Emit events and see each reply in one transcript. <a href="https://docs.restura.dev/protocols/socket-io/">Socket.IO guide</a></p>
+        <p class="caption shot shot-sse">Watch events arrive with their IDs, gaps and reconnects. <a href="https://docs.restura.dev/protocols/sse/">SSE guide</a></p>
+        <p class="caption shot shot-mcp">List a server’s tools, call one and read exactly what came back. <a href="https://docs.restura.dev/protocols/mcp/">MCP guide</a></p>
           </div>
         </div>
       </section>
 
-      <section id="protocols" class="band">
+      <section id="protocols" class="wrap section">
+        <div class="head">
+          <h2>Stop switching tools per protocol.</h2>
+          <p>
+            Each protocol has its own rhythm of requests and replies. Restura handles all nine in one
+            window, with one set of environments and collections.
+          </p>
+        </div>
+        <ul class="protocols">
+            <li>
+              <a href="https://docs.restura.dev/protocols/http/" style="--c: var(--http)">
+                <svg class="wire" viewBox="0 0 300 64" aria-hidden="true"><path class="rail" d="M0 6H300M0 58H300" /><path class="out" d="M20 6l16 52M190 6l16 52" /><path class="in" d="M84 58l16-52M262 58l16-52" /></svg>
+                <h3>HTTP and REST</h3>
+                <p>Every method and body type, cookies and code generation.</p>
+              </a>
+            </li>
+            <li>
+              <a href="https://docs.restura.dev/protocols/graphql/" style="--c: var(--graphql)">
+                <svg class="wire" viewBox="0 0 300 64" aria-hidden="true"><path class="rail" d="M0 6H300M0 58H300" /><path class="out" d="M20 6l16 52M130 6l16 52" /><path class="in" d="M78 58l16-52M180 58l16-52M222 58l16-52M264 58l16-52" /></svg>
+                <h3>GraphQL</h3>
+                <p>A query builder, schema introspection and subscriptions.</p>
+              </a>
+            </li>
+            <li>
+              <a href="https://docs.restura.dev/protocols/grpc/" style="--c: var(--grpc)">
+                <svg class="wire" viewBox="0 0 300 64" aria-hidden="true"><path class="rail" d="M0 6H300M0 58H300" /><path class="out" d="M20 6l16 52M46 6l16 52M104 6l16 52M176 6l16 52M202 6l16 52" /><path class="in" d="M74 58l16-52M128 58l16-52M152 58l16-52M232 58l16-52M262 58l16-52" /></svg>
+                <h3>gRPC</h3>
+                <p>Unary and server streaming with reflection. Client and bidirectional streams on desktop.</p>
+              </a>
+            </li>
+            <li>
+              <a href="https://docs.restura.dev/protocols/websocket/" style="--c: var(--websocket)">
+                <svg class="wire" viewBox="0 0 300 64" aria-hidden="true"><path class="rail" d="M0 6H300M0 58H300" /><path class="out" d="M20 6l16 52M44 6l16 52M150 6l16 52M250 6l16 52" /><path class="in" d="M84 58l16-52M100 58l16-52M186 58l16-52M204 58l16-52M222 58l16-52" /></svg>
+                <h3>WebSocket</h3>
+                <p>Connect, send and receive, with the full history kept.</p>
+              </a>
+            </li>
+            <li>
+              <a href="https://docs.restura.dev/protocols/socket-io/" style="--c: var(--socketio)">
+                <svg class="wire" viewBox="0 0 300 64" aria-hidden="true"><path class="rail" d="M0 6H300M0 58H300" /><path class="out" d="M20 6l16 52M140 6l16 52M220 6l16 52" /><path class="in" d="M60 58l16-52M102 58l16-52M178 58l16-52M262 58l16-52" /></svg>
+                <h3>Socket.IO</h3>
+                <p>Emit, listen and acknowledge, in one transcript.</p>
+              </a>
+            </li>
+            <li>
+              <a href="https://docs.restura.dev/protocols/sse/" style="--c: var(--sse)">
+                <svg class="wire" viewBox="0 0 300 64" aria-hidden="true"><path class="rail" d="M0 6H300M0 58H300" /><path class="out" d="M20 6l16 52" /><path class="in" d="M66 58l16-52M99 58l16-52M132 58l16-52M165 58l16-52M198 58l16-52M231 58l16-52M264 58l16-52" /></svg>
+                <h3>Server-Sent Events</h3>
+                <p>A live stream viewer that handles reconnection.</p>
+              </a>
+            </li>
+            <li>
+              <a href="https://docs.restura.dev/protocols/kafka/" style="--c: var(--kafka)">
+                <svg class="wire" viewBox="0 0 300 64" aria-hidden="true"><path class="rail" d="M0 6H300M0 58H300" /><path class="out" d="M20 6l16 52M34 6l16 52M48 6l16 52M62 6l16 52" /><path class="in" d="M176 58l16-52M190 58l16-52M204 58l16-52M218 58l16-52" /></svg>
+                <h3>Kafka</h3>
+                <p>Produce to a topic and consume from it. Desktop app.</p>
+              </a>
+            </li>
+            <li>
+              <a href="https://docs.restura.dev/protocols/mqtt/" style="--c: var(--mqtt)">
+                <svg class="wire" viewBox="0 0 300 64" aria-hidden="true"><path class="rail" d="M0 6H300M0 58H300" /><path class="out" d="M20 6l16 52" /><path class="in" d="M70 58l16-52M150 58l16-52M238 58l16-52" /></svg>
+                <h3>MQTT</h3>
+                <p>Publish and subscribe with QoS and TLS. Desktop app.</p>
+              </a>
+            </li>
+            <li>
+              <a href="https://docs.restura.dev/protocols/mcp/" style="--c: var(--mcp)">
+                <svg class="wire" viewBox="0 0 300 64" aria-hidden="true"><path class="rail" d="M0 6H300M0 58H300" /><path class="out" d="M20 6l16 52M100 6l16 52M180 6l16 52" /><path class="in" d="M52 58l16-52M132 58l16-52M264 58l16-52" /></svg>
+                <h3>Model Context Protocol</h3>
+                <p>See any MCP server’s tools, resources and messages.</p>
+              </a>
+            </li>
+        </ul>
+        <p class="legend" aria-hidden="true">
+          <span><svg class="wire" viewBox="0 0 22 14" aria-hidden="true"><path class="out" d="M3 2l14 10" /></svg>You send</span>
+          <span style="--c: var(--http)"><svg class="wire" viewBox="0 0 22 14" aria-hidden="true"><path class="in" d="M3 12l14-10" /></svg>You receive</span>
+        </p>
+      </section>
+
+      <section id="agents" class="ink">
         <div class="wrap section">
-          <div class="section-head">
-            <h2>Stop switching tools per protocol.</h2>
-            <p class="lede">One window, one set of environments and collections, for every protocol below.</p>
+          <div class="split">
+            <div>
+              <h2>Agents ask before they act.</h2>
+              <p class="body">
+                Restura’s desktop app is an MCP server for Claude Code, Codex and Claude Desktop. You
+                choose what an agent can see, one collection at a time.
+              </p>
+              <p class="body">
+                By default, every edit, delete and send waits for your approval. Secrets never reach
+                the agent.
+              </p>
+              <a class="more" href="https://docs.restura.dev/guides/mcp-server-mode/">Set up MCP server mode</a>
+            </div>
+            <div>
+              <ul class="access" aria-label="Access levels for a collection">
+              <li><span class="meter" aria-hidden="true"><i></i><i></i><i></i></span><strong>Hidden</strong><span>The agent cannot tell the collection exists.</span></li>
+              <li><span class="meter" aria-hidden="true"><i class="on"></i><i></i><i></i></span><strong>Read</strong><span>It can list and read requests. Credentials are redacted.</span></li>
+              <li><span class="meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i></i></span><strong>Read and edit</strong><span>It can also create, change, move and delete requests.</span></li>
+              <li><span class="meter" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i></span><strong>Full</strong><span>It can also send requests and run the collection.</span></li>
+              </ul>
+              <p class="access-note">Everything starts hidden.</p>
+            </div>
           </div>
-          <div class="grid">
-            <a class="proto" href="https://docs.restura.dev/protocols/http/"><span class="tag" style="color: var(--link)">HTTP</span><span class="name">REST / HTTP</span><span class="desc">All methods and body types, cookies, code generation.</span></a>
-            <a class="proto" href="https://docs.restura.dev/protocols/graphql/"><span class="tag" style="color: var(--pink)">GQL</span><span class="name">GraphQL</span><span class="desc">Query builder, introspection, subscriptions.</span></a>
-            <a class="proto" href="https://docs.restura.dev/protocols/grpc/"><span class="tag" style="color: var(--green)">RPC</span><span class="name">gRPC</span><span class="desc">Unary and server streaming with reflection. Client and bidi streams on desktop.</span></a>
-            <a class="proto" href="https://docs.restura.dev/protocols/websocket/"><span class="tag" style="color: var(--violet)">WS</span><span class="name">WebSocket</span><span class="desc">Connect, send, receive, full history.</span></a>
-            <a class="proto" href="https://docs.restura.dev/protocols/socket-io/"><span class="tag" style="color: var(--violet)">IO</span><span class="name">Socket.IO</span><span class="desc">Emit, listen, ack, with a full transcript.</span></a>
-            <a class="proto" href="https://docs.restura.dev/protocols/sse/"><span class="tag" style="color: var(--cyan)">SSE</span><span class="name">Server-Sent Events</span><span class="desc">Live stream viewer with reconnection.</span></a>
-            <a class="proto" href="https://docs.restura.dev/protocols/kafka/"><span class="tag" style="color: var(--magenta)">KFK</span><span class="name">Kafka</span><span class="desc">Produce and consume. Desktop.</span></a>
-            <a class="proto" href="https://docs.restura.dev/protocols/mqtt/"><span class="tag" style="color: var(--teal)">MQTT</span><span class="name">MQTT</span><span class="desc">Publish and subscribe, QoS, TLS. Desktop.</span></a>
-            <a class="proto" href="https://docs.restura.dev/protocols/mcp/"><span class="tag" style="color: var(--amber)">MCP</span><span class="name">Model Context Protocol</span><span class="desc">Inspect any MCP server’s tools, resources and messages.</span></a>
+          <div class="command">
+            <code id="connect-command">claude mcp add restura -- /Applications/Restura.app/Contents/MacOS/Restura --mcp-server</code>
+            <button type="button" data-copy="connect-command" hidden>Copy</button>
           </div>
+          <p class="command-label">
+            Connects Claude Code on macOS. Restura’s settings show the exact command for your system.
+          </p>
         </div>
       </section>
 
       <section id="why" class="wrap section">
-        <h2 style="max-width: 660px">Built for people who don’t want their tokens on someone else’s server.</h2>
-        <div class="why">
+        <h2 class="head">Built for people who don’t want their tokens on someone else’s server.</h2>
+        <div class="reasons">
           <div>
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fbbf24" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 12l2 2 4-4" /><rect x="3" y="4" width="18" height="16" rx="2" /></svg>
-            <h3>Agents ask before they act</h3>
-            <p>Restura’s desktop app is an MCP server for Claude Code, Codex and Claude Desktop. You choose which collections an agent can see, and every edit, delete or send waits for your approval. Secrets never reach the agent.</p>
-            <a class="more" href="https://docs.restura.dev/guides/mcp-server-mode/">MCP server mode</a>
-          </div>
-          <div>
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#4ade80" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V7a4 4 0 0 1 8 0v4" /></svg>
-            <h3>Nothing leaves your machine</h3>
-            <p>No account. Collections, history and environments live in IndexedDB or your OS keychain. Crash reports are opt-out and scrubbed of request content.</p>
+            <h3>Your data stays with you</h3>
+            <p>There is no account. Collections, history and environments live in your browser’s IndexedDB, and the desktop app keeps secrets in your OS keychain. Crash reports are opt-out and leave out request content.</p>
             <a class="more" href="https://docs.restura.dev/guides/secrets/">How secrets are stored</a>
           </div>
           <div>
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#c084fc" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4v5c0 5-3.5 8-8 9-4.5-1-8-4-8-9V7z" /></svg>
-            <h3>Scripts that can’t escape</h3>
-            <p>Pre-request and test scripts run in a QuickJS WebAssembly sandbox — no DOM, filesystem or network, with memory and time caps. Postman’s <span class="mono">pm.*</span> API works.</p>
+            <h3>Scripts run in a sandbox</h3>
+            <p>Pre-request and test scripts run in a QuickJS WebAssembly sandbox with no DOM, filesystem or raw network access, and with memory and time caps. Postman-style <code>pm.*</code> scripts run there too.</p>
             <a class="more" href="https://docs.restura.dev/guides/scripts/">Scripting guide</a>
           </div>
           <div>
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#6db4ff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="6" r="2.5" /><circle cx="18" cy="12" r="2.5" /><circle cx="6" cy="18" r="2.5" /><path d="M8.5 6h3a4 4 0 0 1 4 4" /><path d="M8.5 18h3a4 4 0 0 0 4-4" /></svg>
-            <h3>Chain requests into workflows</h3>
-            <p>Typed bindings, guards, loops and try/catch. Run them in the app, or in CI with <span class="mono">restura workflow run</span>.</p>
+            <h3>Requests chain into workflows</h3>
+            <p>Pass values from one request to the next with typed bindings, guards, loops and try/catch. Run a workflow in the app, or in CI with <code>restura workflow run</code>.</p>
             <a class="more" href="https://docs.restura.dev/guides/workflows/">Workflows guide</a>
           </div>
         </div>
       </section>
 
-      <section class="band">
-        <div class="wrap section">
-          <h2>Web, desktop or your own server.</h2>
-          <div class="targets">
-            <div class="target">
-              <span class="label">WEB</span>
-              <span class="title">In your browser</span>
-              <p>Open it and start. HTTP, GraphQL, gRPC, WebSocket, Socket.IO, SSE and MCP. See <a class="inline" href="https://docs.restura.dev/reference/capability-matrix/">what works on web vs desktop</a>.</p>
-              <a href="/app/">Open the app →</a>
-            </div>
-            <div class="target featured">
-              <span class="label">DESKTOP</span>
-              <span class="title">macOS, Windows, Linux</span>
-              <p>Adds Kafka, MQTT, mTLS, SOCKS and PAC proxies, custom CAs, file-backed collections, OS-keychain secrets and the AI assistant.</p>
-              <a href="https://docs.restura.dev/overview/install/">Download and install →</a>
-            </div>
-            <div class="target">
-              <span class="label">SELF-HOSTED</span>
-              <span class="title">On your own server</span>
-              <p>One Docker container serves the same app and its proxy, on infrastructure you control.</p>
-              <a href="https://docs.restura.dev/self-hosting/docker/">Self-hosting guide →</a>
-            </div>
+      <section class="wrap section ci">
+        <div class="split">
+          <div class="terminal" role="img" aria-label="Terminal dashboard of restura run: four of six requests finished, three passed and one failed with a 500"><span class="dim">$</span> <b>npx restura-cli run ./users-api</b>
+
+<b>Users API</b>
+<span class="ok">✓</span> <span class="dim">GET </span>  List users         <span class="ok">200</span>  <span class="dim"> 41ms</span>
+<span class="ok">✓</span> <span class="dim">POST</span>  Create user        <span class="ok">201</span>  <span class="dim"> 88ms</span>
+<span class="ok">✓</span> <span class="dim">GET </span>  Get user by id     <span class="ok">200</span>  <span class="dim"> 33ms</span>
+<span class="bad">✗</span> <span class="dim">PUT </span>  Update user        <span class="bad">500</span>  <span class="dim">120ms</span>
+<span class="dim">⠙ GET   Get user’s posts     …</span>
+
+4/6  67%   <span class="ok">✓ 3</span>  <span class="bad">✗ 1</span></div>
+          <div>
+            <h2>The same collection runs in CI.</h2>
+            <p class="body">
+              The CLI uses the same protocol code as the app. It reports as JUnit, HTML or JSON, and
+              exits with an error code when a check fails, so the build stops.
+            </p>
+            <a class="more" href="https://docs.restura.dev/reference/cli/">CLI reference</a>
           </div>
         </div>
       </section>
 
-      <section class="quote">
+      <section class="wrap section ci">
+        <h2>Web, desktop or your own server.</h2>
+        <div class="targets">
+          <div>
+            <h3>In your browser</h3>
+            <p>Open it and start. HTTP, GraphQL, gRPC, WebSocket, Socket.IO, SSE and MCP all work here. See <a href="https://docs.restura.dev/reference/capability-matrix/">what differs from desktop</a>.</p>
+            <a class="more" href="/app/">Open the app</a>
+          </div>
+          <div>
+            <h3>macOS, Windows, Linux</h3>
+            <p>Adds Kafka, MQTT, mTLS, SOCKS and PAC proxies, custom CAs, file-backed collections, OS-keychain secrets and the AI assistant.</p>
+            <a class="more" href="https://docs.restura.dev/overview/install/">Download and install</a>
+          </div>
+          <div>
+            <h3>On your own server</h3>
+            <p>One Docker container serves the same app and its proxy, on infrastructure you control.</p>
+            <a class="more" href="https://docs.restura.dev/self-hosting/docker/">Self-hosting guide</a>
+          </div>
+        </div>
+      </section>
+
+      <figure class="wrap quote">
         <blockquote>
           I got tired of opening a different tool for every protocol. Then I realised my request
           history — including auth tokens and internal endpoints — was syncing to someone else’s
           server. Restura is what I wanted instead: one client that speaks every protocol I actually
           use, with everything staying on my machine.
         </blockquote>
-        <cite>— the maintainer</cite>
-      </section>
+        <figcaption>The maintainer</figcaption>
+      </figure>
 
-      <section id="compare" class="wrap section">
-        <div class="section-head">
-          <h2>Restura vs Postman, Hoppscotch and Insomnia</h2>
-          <p class="lede">
-            Free tiers, compared honestly — including where the others are the better pick.
-            <a href="https://docs.restura.dev/overview/comparison/">Full comparison with Bruno, Yaak and more</a>.
-          </p>
-        </div>
-        <div class="table-wrap" role="region" aria-label="Feature comparison" tabindex="0">
+      <section id="compare" class="compare">
+        <div class="wrap section">
+          <div class="head">
+            <h2>Restura vs Postman, Hoppscotch and Insomnia</h2>
+            <p>
+              This compares the free tiers, including where the others are the better pick. There is
+              also a <a href="https://docs.restura.dev/overview/comparison/">full comparison with Bruno, Yaak and more</a>.
+            </p>
+          </div>
+          <div class="table-wrap" role="region" aria-label="Feature comparison" tabindex="0">
           <table>
-            <caption>
-              Free / open-source tiers as of late 2026. ✓ yes · <span class="p" aria-hidden="true"></span> partial, paid or limited · ✗ no.
+            <caption><span>Free / open-source tiers as of late 2026. ✓ yes · <span class="p" aria-hidden="true"></span> partial, paid or limited · ✗ no.
               Spotted something out of date?
-              <a href="https://github.com/dipjyotimetia/restura/issues">Open an issue</a>.
-            </caption>
+              <a href="https://github.com/dipjyotimetia/restura/issues">Open an issue</a>.</span></caption>
             <thead>
               <tr>
                 <th scope="col">Feature</th>
@@ -1034,25 +1435,26 @@ pm.request.headers.add({
                 <tr><th scope="row">Hosted mock servers</th><td class="us"><span class="p" aria-hidden="true"></span><span class="sr-only">Partial</span><small>local only, desktop</small></td><td><span class="y" aria-hidden="true">✓</span><span class="sr-only">Yes</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr-only">Yes</span></td><td><span class="y" aria-hidden="true">✓</span><span class="sr-only">Yes</span></td></tr>
             </tbody>
           </table>
+          </div>
         </div>
       </section>
 
-      <section class="band">
-        <div class="wrap import">
-          <div>
-            <h2>Coming from Postman or Insomnia?</h2>
-            <p class="lede">
-              Import Postman, Insomnia, OpenAPI and Bruno collections in one step — see the
-              <a href="https://docs.restura.dev/guides/import-export/">import guide</a> and
-              <a href="https://docs.restura.dev/reference/postman-compat/">Postman compatibility notes</a>.
+      <section class="ink">
+        <div class="wrap section import">
+          <div class="head">
+            <h2>Bring your collections with you.</h2>
+            <p>
+              Import them in one step. The <a href="https://docs.restura.dev/guides/import-export/">import guide</a> covers
+              each format, and the <a href="https://docs.restura.dev/reference/postman-compat/">Postman compatibility notes</a>
+              list what carries over.
             </p>
           </div>
-          <div class="chips"><span>Postman</span><span>Insomnia</span><span>OpenAPI</span><span>Bruno</span></div>
+          <ul class="sources" aria-label="Import sources"><li>Postman</li><li>Insomnia</li><li>OpenAPI</li><li>Bruno</li><li>Hoppscotch</li><li>HAR</li></ul>
         </div>
       </section>
 
-      <section id="faq" class="wrap section">
-        <h2>Frequently asked questions</h2>
+      <section id="faq" class="wrap section faq-layout">
+        <h2>Questions people ask</h2>
         <div class="faq">
             <div>
               <h3>Is Restura a free alternative to Postman?</h3>
@@ -1089,20 +1491,25 @@ pm.request.headers.add({
         </div>
       </section>
 
-      <section class="wrap final band-top">
-        <h2>Send your first request now.</h2>
-        <p class="lede">No sign-up. Close the tab and your data is still here next time.</p>
-        <div class="ctas">
-          <a class="btn btn-primary" href="/app/">Open in browser</a>
-          <a class="btn btn-secondary" href="https://github.com/dipjyotimetia/restura">Star on GitHub</a>
+      <section class="cobalt final">
+        <div class="wrap section">
+          <h2>Send your first request now.</h2>
+          <p>No sign-up. Close the tab and your data is still here next time.</p>
+          <div class="ctas">
+            <a class="btn btn-solid" href="/app/">Open in browser</a>
+            <a class="btn btn-line" href="https://github.com/dipjyotimetia/restura">Star on GitHub</a>
+          </div>
         </div>
       </section>
     </main>
 
-    <footer class="band">
+    <footer class="ink">
       <div class="wrap">
-        <span>Restura · MIT licensed</span>
-        <nav aria-label="Footer" class="footer-nav">
+        <div>
+          <a class="brand" href="/?home"><svg viewBox="0 0 96 96" aria-hidden="true"><rect width="96" height="96" rx="22" fill="#fff" /><g fill="none" stroke="#1b4fd1" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"><path d="M34 23V73M34 23H49a14 14 0 0 1 0 28H34M45 51 64 73" /></g></svg>Restura</a>
+          <p>Free and MIT licensed.</p>
+        </div>
+        <nav aria-label="Footer">
           <div>
             <h2>Product</h2>
             <a href="/app/">Web app</a>

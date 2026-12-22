@@ -1,0 +1,52 @@
+---
+/**
+ * A protocol's message pattern: the top line is the client, the bottom line is
+ * the server, and each stroke is one message. Decorative, so it is hidden from
+ * assistive technology; the page text describes the protocol.
+ */
+import { type WireProtocol, wireTraces } from '../data/wire-traces';
+
+interface Props {
+  protocol: WireProtocol;
+  /** Drawing height in viewBox units. Lower values give a flatter strip. */
+  height?: number;
+}
+
+const { protocol, height = 64 } = Astro.props;
+const trace = wireTraces[protocol];
+const top = 3;
+const drop = height - 2 * top;
+const slant = Math.round(drop * 0.3);
+const sent = trace.sent.map((x) => `M${x} ${top}l${slant} ${drop}`).join('');
+const received = trace.received.map((x) => `M${x} ${top + drop}l${slant}-${drop}`).join('');
+---
+
+<svg class="wire" viewBox={`0 0 300 ${height}`} style={`--wire: ${trace.color}`} aria-hidden="true">
+  <path class="wire-rail" d={`M0 ${top}H300M0 ${top + drop}H300`}></path>
+  <path class="wire-sent" d={sent}></path>
+  <path class="wire-received" d={received}></path>
+</svg>
+
+<style>
+  .wire {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+    overflow: visible;
+  }
+  .wire path {
+    fill: none;
+    stroke-width: 2.25;
+    stroke-linecap: round;
+  }
+  .wire .wire-rail {
+    stroke: var(--wire-rail, var(--line-strong));
+    stroke-width: 1.5;
+  }
+  .wire .wire-sent {
+    stroke: var(--wire-sent, var(--sl-color-white));
+  }
+  .wire .wire-received {
+    stroke: var(--wire-received, var(--wire));
+  }
+</style>

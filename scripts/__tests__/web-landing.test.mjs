@@ -79,6 +79,32 @@ test('fails when the landing page stops loading its script the expected way', ()
   assert.throws(() => layoutWebSite(out, site), /must load the script/);
 });
 
+test('hashes the assets the landing page references and rewrites the references', () => {
+  const { out, site } = fixture();
+  mkdirSync(path.join(site, 'assets'));
+  writeFileSync(path.join(site, 'assets', 'shot.webp'), 'IMAGE');
+  writeFileSync(
+    path.join(site, 'index.html'),
+    '<script src="./landing.js"></script><img src="./assets/shot.webp" srcset="./assets/shot.webp 1x" />'
+  );
+  layoutWebSite(out, site);
+
+  const [file, ...rest] = readdirSync(path.join(out, 'landing'));
+  assert.match(file, /^shot-[0-9a-f]{10}\.webp$/);
+  assert.deepEqual(rest, []);
+  const landing = readFileSync(path.join(out, 'index.html'), 'utf8');
+  assert.ok(landing.includes(`src="/landing/${file}" srcset="/landing/${file} 1x"`));
+});
+
+test('fails when the landing page references an asset that does not exist', () => {
+  const { out, site } = fixture();
+  writeFileSync(
+    path.join(site, 'index.html'),
+    '<script src="./landing.js"></script><img src="./assets/gone.webp" />'
+  );
+  assert.throws(() => layoutWebSite(out, site), /missing asset: gone\.webp/);
+});
+
 test('the shipped landing FAQ structured data matches the visible FAQ', () => {
   // Google requires FAQPage answers to match the on-page text exactly.
   const html = readFileSync(new URL('../../site/index.html', import.meta.url), 'utf8');
