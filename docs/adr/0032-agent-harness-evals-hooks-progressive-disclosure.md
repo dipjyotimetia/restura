@@ -83,8 +83,14 @@ could be reviewed twice, and that a model reviewer could run on unfinished work.
   ask for a `Harness problems` section (in the dependabot job, a `Harness problems:` line in its
   summary) when the environment blocked work. The security review posts
   whenever it was blocked, so no comment means a complete review that found nothing.
-- **Ablation runner removed (2026-12-22).** The script behind the 2026-12-04 instruction ablation was
-  used once and is gone. Its pre-registrations and results stay in `evals/ablation/`.
+- **Cost in the ablation.** The ablation runner reports median cost per arm, and flags task
+  families whose arms tie. A prereg may set `pruneRule.maxCostRatio`.
+
+### Amendment 2026-12-22: ablation runner removed
+
+The script behind the 2026-12-04 instruction ablation (`ablation-eval`) had been used once and is gone.
+Its pre-registrations and results stay in `evals/ablation/`; git history has the script if another
+ablation is planned.
 
 ## References
 

@@ -369,12 +369,7 @@ git tag chrome-vX.Y.Z && git push origin chrome-vX.Y.Z
 
 ### Retry a failed release
 
-| Situation | Action |
-| --- | --- |
-| Transient (notarization timeout, runner flake) before anything public | **Re-run failed jobs** on the same run |
-| Needs a code fix; only a draft and tag exist | Merge fix to `main` (no version bump), wait for CI, then `gh workflow run release.yml --ref main -f release_bump=retry`. Refuses if the release is already public or `restura-cli@X.Y.Z` is on npm |
-| npm / Docker / Cloudflare failed after desktop succeeded | **Re-run failed jobs** (same commit); npm publish is idempotent |
-| Partly public and not recoverable by re-run | Cut a **new patch** release |
+See [`CI_CD.md` → Recovery after a failed run](./CI_CD.md#recovery-after-a-failed-run).
 
 ### Roll back / yank a bad public release
 

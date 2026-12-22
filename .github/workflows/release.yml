@@ -17,10 +17,11 @@ name: Release
 #   publish-release-feed — refresh the in-app release notes
 #
 # If a run fails:
-#   - Flake or outage: "Re-run failed jobs" on the same run.
-#   - Needs a code fix, nothing public yet: merge the fix, wait for CI, then run
-#     with `release_bump=retry`. That releases the version already in
-#     package.json from the new main HEAD, replacing the failed draft and tag.
+#   - Flake or outage after the draft release exists: "Re-run failed jobs".
+#   - Needs a code fix, or failed in `version` or `release` after the version
+#     was bumped: get main green, then run with `release_bump=retry` (and
+#     publish_docker again if it was ticked). That releases the version already
+#     in package.json from main HEAD, replacing the failed draft and tag.
 #   - restura-cli is already on npm, or the release is public: cut a new patch.
 #
 # Supply-chain rules (docs/SUPPLY_CHAIN_HARDENING.md), enforced by
@@ -99,8 +100,9 @@ jobs:
             fi
           fi
 
-      # CI on main runs everything `npm run validate` covers, plus the browser
-      # and packaged-app suites, so a green run replaces validating again here.
+      # CI runs everything `npm run validate` covers on every push to main, so a
+      # green run replaces validating again here. The browser and packaged-app
+      # suites run too, but only when that push touched app paths.
       - name: Require green CI on this commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -245,12 +247,14 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.release-pr-token.outputs.token }}
           PR_URL: ${{ steps.create-release-pr.outputs.pull-request-url }}
+          HEAD_SHA: ${{ steps.create-release-pr.outputs.pull-request-head-sha }}
         run: |
           set -euo pipefail
-          gh pr merge --squash --admin "$PR_URL"
+          # Merge exactly the bump commit made above, not a later push to the branch.
+          gh pr merge --squash --admin --match-head-commit "${HEAD_SHA:?the bump commit is not known}" "$PR_URL"
           SHA=''
           for _ in 1 2 3 4 5; do
-            SHA="$(gh pr view "$PR_URL" --json mergeCommit --jq '.mergeCommit.oid // ""')"
+            SHA="$(gh pr view "$PR_URL" --json mergeCommit --jq '.mergeCommit.oid // ""' || true)"
             if [ -n "$SHA" ]; then break; fi
             sleep 3
           done
@@ -377,13 +381,14 @@ jobs:
             exit 1
           fi
 
-      - name: Tag and push
+      # git-cliff needs the tag locally. It is pushed after the last step that can
+      # flake, so a re-run of this job doesn't trip over its own tag.
+      - name: Create tag
         run: |
           set -euo pipefail
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git tag -a "${ACTUAL_TAG}" -m "${ACTUAL_TAG}"
-          git push origin "${ACTUAL_TAG}"
 
       - name: Compute changelog range
         id: range
@@ -430,6 +435,9 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release-sbom
+
+      - name: Push tag
+        run: git push origin "${ACTUAL_TAG}"
 
       - name: Create GitHub release
         uses: softprops/action-gh-release@8a0cd651e5b2365bd640854a3fa5dfc70e4875f3 # v3.0.4

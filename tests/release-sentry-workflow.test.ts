@@ -31,7 +31,9 @@ describe('release workflow Sentry guardrails', () => {
     expect(version).toContain(
       'add-paths: |\n            package.json\n            package-lock.json\n            cli/package.json\n            extension/vscode/package.json'
     );
-    expect(version).toContain('gh pr merge --squash --admin "$PR_URL"');
+    expect(version).toMatch(
+      /gh pr merge --squash --admin --match-head-commit "\$\{HEAD_SHA:\?.*"\$PR_URL"/
+    );
     expect(workflow).not.toContain('gh pr merge --auto');
     expect(workflow).not.toContain('git push origin HEAD:main');
   });
@@ -208,6 +210,14 @@ describe('release workflow Sentry guardrails', () => {
     // take a release run's place in the queue.
     expect(group).toBe('release-main');
     expect(workflow).toMatch(/^ {2}cancel-in-progress: false$/m);
+  });
+
+  it('pushes the tag only after the release notes are ready', () => {
+    // A flake before the push leaves nothing behind, so the job can be re-run.
+    const release = jobBlock('release');
+    const push = release.indexOf('git push origin "${ACTUAL_TAG}"');
+    expect(push).toBeGreaterThan(release.indexOf('orhun/git-cliff-action@'));
+    expect(push).toBeLessThan(release.indexOf('softprops/action-gh-release@'));
   });
 
   it('retries only unpublished stable releases from main HEAD', () => {

@@ -255,7 +255,7 @@ macOS, and Linux manifests against the tag before the GitHub release is made pub
 
 1. Confirm `main` and required CI gates are green.
 2. Dispatch `.github/workflows/release.yml` with the intended version bump.
-3. Monitor the preparation run, merged release candidate, and publication run.
+3. Monitor the run. It bumps the version on `main`, builds, then publishes.
 4. Confirm the macOS log shows Developer ID signing and packaged ZIP
    verification rather than a signing skip.
 5. Verify public `latest*.yml` filenames, versions, sizes, and SHA-512 values

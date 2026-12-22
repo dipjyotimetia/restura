@@ -599,7 +599,7 @@ That is the whole procedure. The one run does this:
 
 | Job | What it does |
 | --- | --- |
-| `preflight` | Checks the inputs, that every release secret is set, and that CI passed on this commit. It does not run `npm run validate` again. |
+| `preflight` | Checks the inputs, that the required secrets are set (stable only), and that CI passed on this commit. It does not run `npm run validate` again. |
 | `version` | Stable: restura-bot opens and merges the `chore(release): vX.Y.Z` PR (root, `cli`, `extension/vscode` and the lockfile). Beta: leaves `main` alone. Versions come from `package.json` (`scripts/release-version.mjs`), not from tags. |
 | `sbom`, `release` | SBOM, tag, release notes and a **draft** GitHub release. |
 | `desktop` | Builds, signs and attests the installers and uploads them to the draft. |
@@ -611,7 +611,8 @@ That is the whole procedure. The one run does this:
 - Later merges to `main` are never included. If one lands while the version PR
   is being merged, the run stops before tagging: wait for CI, then use
   `release_bump=retry`.
-- Provenance records the commit the run was dispatched on. For a stable release
+- Provenance, and the Docker image's revision label, record the commit the run
+  was dispatched on. For a stable release
   that is the parent of the tagged commit; the two differ only by the version
   fields.
 - The stable macOS leg fails unless the app is signed for `APPLE_TEAM_ID`, uses
@@ -629,8 +630,8 @@ That is the whole procedure. The one run does this:
 
 | What happened | What to do |
 | --- | --- |
-| Flake or outage (notarization timeout, npm, Docker, Cloudflare) | **Re-run failed jobs** on the same run. Every target ships from the same commit, and the npm step skips a version it already published. |
-| Needs a code fix, and nothing is public yet | Merge the fix to `main` without bumping the version, wait for CI, then run `gh workflow run release.yml --ref main -f release_bump=retry`. It releases the version already in `package.json` from the new `main`, replacing the failed draft and tag. It refuses if the release is public or `restura-cli` has that version on npm. |
+| Flake or outage after the draft release exists (notarization timeout, npm, Docker, Cloudflare) | **Re-run failed jobs** on the same run. Every target ships from the same commit, and the npm step skips a version it already published. |
+| Needs a code fix, or the run stopped after bumping the version but before the draft, and nothing is public yet | Merge any fix to `main` without bumping the version, wait for CI, then run `gh workflow run release.yml --ref main -f release_bump=retry`. Add `-f publish_docker=true` again if the failed run had it. It releases the version already in `package.json` from the new `main`, replacing the failed draft and tag. It refuses if the release is public or `restura-cli` has that version on npm. |
 | A failed beta | Release the next identifier (`beta.2`). |
 | Partly public and a re-run can't finish it | Cut a new patch release. |
 
