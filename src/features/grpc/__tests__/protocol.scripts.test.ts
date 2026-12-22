@@ -88,10 +88,13 @@ describe.each([
   it('keeps the pre-request output on the error of a call that fails to open', async () => {
     call().mockRejectedValue(new Error('refused'));
     const failure: unknown = await run(
-      grpcReq({ preRequestScript: "console.log('before the call')" })
+      grpcReq({
+        preRequestScript: "console.log('before the call'); pm.environment.set('token', 't1')",
+      })
     ).catch((err: unknown) => err);
     const logs = scriptOutcomeOf(failure)?.scriptResult?.preRequest?.logs;
     expect(logs?.[0]?.message).toContain('before the call');
+    expect(scriptOutcomeOf(failure)?.environmentMutations).toEqual({ token: 't1' });
   });
 
   it('test scripts see response metadata and trailers', async () => {

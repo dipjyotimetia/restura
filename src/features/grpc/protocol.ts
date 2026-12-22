@@ -35,7 +35,11 @@ import {
 } from '@shared/scripts/grpc-script-metadata';
 import { runScriptPhase } from '@shared/scripts/script-phase';
 import { SecretVariableReferenceError } from '@shared/variables/secret-variable-token';
-import { attachScriptOutcome, newScriptMutations } from '@/features/http/lib/requestScriptPhases';
+import {
+  absorbMutations,
+  attachScriptOutcome,
+  newScriptMutations,
+} from '@/features/http/lib/requestScriptPhases';
 import type { ProtocolModule, RunContext } from '@/features/registry/types';
 import type { PmRunContextOptions } from '@/features/scripts/lib/pmRunContextOptions';
 import {
@@ -140,7 +144,8 @@ async function runGrpcPreRequestScript(
   request: GrpcRequest,
   variables: Record<string, string>,
   opts: GrpcProtocolOptions,
-  secretNames: readonly string[] | undefined
+  secretNames: readonly string[] | undefined,
+  onResult: (result: ScriptResult) => void
 ): Promise<{
   request: GrpcRequest;
   scriptEnvVars: Record<string, string>;
@@ -173,6 +178,7 @@ async function runGrpcPreRequestScript(
     }),
     absorb: { into: scriptEnvVars, variables: 'always' },
   });
+  onResult(preRequestResult); // before the refusal below, which must not lose it
   const skipping = opts.honorSkipRequest && preRequestResult.execution?.skipRequested;
   if (preRequestResult.requestMetadata && !skipping) {
     const written = findScriptWrittenToken(
@@ -281,10 +287,15 @@ async function runGrpcRequest(
 
   // Pre-request script — populated env vars merge into the script-side
   // sandbox only (we don't mutate the parent caller's `variables` map).
-  const pre = await runGrpcPreRequestScript(request, variables, opts, ctx.secretNames);
+  const pre = await runGrpcPreRequestScript(
+    request,
+    variables,
+    opts,
+    ctx.secretNames,
+    onPreRequest
+  );
   const { scriptEnvVars, scriptInfo, preRequestResult } = pre;
   request = pre.request;
-  if (preRequestResult) onPreRequest(preRequestResult);
 
   // `pm.execution.skipRequest()` in a Collection run: nothing is sent and no
   // test script runs.
@@ -418,8 +429,10 @@ export const grpcProtocol: ProtocolModule = {
         preRequest = result;
       });
     } catch (err) {
-      // The script's output survives a call that never opened, as for HTTP.
-      attachScriptOutcome(err, preRequest, newScriptMutations());
+      // The script's output and writes survive a call that never opened, as for HTTP.
+      const mutations = newScriptMutations();
+      if (preRequest) absorbMutations(mutations, preRequest);
+      attachScriptOutcome(err, preRequest, mutations);
       throw err;
     }
   },

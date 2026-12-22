@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { sanitizeConsoleText } from '@/lib/shared/console-sanitization';
 import {
   type ConsoleEntry,
   type ConsoleLog,
@@ -20,10 +21,12 @@ export interface ShownScriptOutput extends ScriptOutput {
 /** The live output is already on a captured request: a send stores both. */
 export function isCapturedOn(entry: ConsoleEntry | undefined, live: ScriptOutput): boolean {
   if (!entry) return false;
+  // Captured text went through the console's redaction; the live text did not.
+  const clean = (text = '') => sanitizeConsoleText(text);
   const key = ({ logs, tests }: ScriptOutput) =>
     JSON.stringify([
       logs.map((log) => log.timestamp),
-      tests.map((t) => [t.name, t.passed, t.error]),
+      tests.map((t) => [clean(t.name), t.passed, clean(t.error)]),
     ]);
   return key({ logs: entry.scriptLogs ?? [], tests: entry.tests ?? [] }) === key(live);
 }

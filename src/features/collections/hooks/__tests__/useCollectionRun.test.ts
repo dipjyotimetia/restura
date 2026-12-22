@@ -384,8 +384,12 @@ describe('useCollectionRun lifecycle', () => {
     });
 
     it('keeps GraphQL variables that are JSON only after substitution', () => {
-      const entry = record({ request: graphql({ graphqlVariables: '{"n": {{n}}}' }) });
-      expect(entry.request.body).toContain('"variables":{"n": {{n}}}');
+      const entry = record({
+        request: graphql({ graphqlVariables: '{"n": {{n}}}', graphqlOperationName: 'Me' }),
+      });
+      expect(entry.request.body).toBe(
+        '{"query":"query Me { me }","operationName":"Me","variables":{"n": {{n}}}}'
+      );
       expect(entry.nativeDraft.variables).toBe('{"n": {{n}}}');
     });
   });

@@ -138,7 +138,8 @@ function typedGraphQL(request: HttpRequest) {
     // `{"limit": {{limit}}}` is JSON only once its variables are filled in.
     envelope = graphqlEnvelopeFromBody({ ...request.body, graphqlVariables: '' });
     variables = text;
-    body = `{"query":${JSON.stringify(envelope.query)},"variables":${text}}`;
+    const rest = JSON.stringify({ ...envelope, variables: undefined });
+    body = `${rest.slice(0, -1)},"variables":${text}}`;
   }
   const wire = buildGraphQLWireRequest(request, envelope);
   return {

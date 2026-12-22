@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   sanitizeConsoleEntry,
   sanitizeConsoleHeaders,
+  sanitizeConsoleText,
   sanitizeConsoleUrl,
 } from '../console-sanitization';
 
@@ -98,5 +99,18 @@ describe('console sanitization edge cases', () => {
 
     expect(http.nativeDraft).toMatchObject({ body: '' });
     expect(graphql.nativeDraft).toMatchObject({ operationName: 'Viewer' });
+  });
+});
+
+describe('text that is almost JSON', () => {
+  it('redacts secret-named fields when a {{variable}} keeps it from parsing', () => {
+    const text = '{"password":"hun\\"ter2", "token": {{t}}, "limit": {{limit}}}';
+    expect(sanitizeConsoleText(text)).toBe(
+      '{"password":"[REDACTED]", "token": "[REDACTED]", "limit": {{limit}}}'
+    );
+  });
+
+  it('redacts a value cut off by the size limit', () => {
+    expect(sanitizeConsoleText('{"password":"hunter2')).not.toContain('hunter2');
   });
 });

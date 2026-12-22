@@ -14,10 +14,17 @@ import {
 } from '@/store/useConsoleStore';
 import type { Response as ApiResponse, HttpRequest, RequestBody } from '@/types';
 
-/** Form encoding turns the braces of a `{{variable}}` into %7B%7B…%7D%7D: show it as typed. */
+/**
+ * Form encoding turns the braces of a `{{variable}}` into %7B%7B…%7D%7D: show it
+ * as typed. Only for text built from form rows, where every escape is valid.
+ */
 const keepVariables = (text: string): string =>
-  text.replace(/%7B%7B(.+?)%7D%7D/gi, (_, name: string) => {
-    return `{{${decodeURIComponent(name.replaceAll('+', ' '))}}}`;
+  text.replace(/%7B%7B([^&=]+?)%7D%7D/gi, (encoded, name: string) => {
+    try {
+      return `{{${decodeURIComponent(name.replaceAll('+', ' '))}}}`;
+    } catch {
+      return encoded;
+    }
   });
 
 /**
@@ -51,10 +58,13 @@ export function captureRequestBody(body: RequestBody, method = 'POST'): Captured
       return { type: 'binary', contentType: 'application/octet-stream' };
     default: {
       const { body: text, contentType } = buildRequestBody(built);
+      const fromRows = body.type === 'x-www-form-urlencoded' && Boolean(body.formData?.length);
       const header = contentType ?? applyBodyDefaultHeaders(body.type, {})['Content-Type'];
       return {
         type: body.type,
-        ...(typeof text === 'string' && text !== '' ? { text: keepVariables(text) } : {}),
+        ...(typeof text === 'string' && text !== ''
+          ? { text: fromRows ? keepVariables(text) : text }
+          : {}),
         ...(header ? { contentType: header } : {}),
       };
     }

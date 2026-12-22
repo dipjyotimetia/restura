@@ -116,4 +116,16 @@ describe('buildRequestEvidence', () => {
     });
     expect(url).toBe('https://api.test/[REDACTED]/[REDACTED]');
   });
+
+  it('masks a secret used as a parameter or header name', () => {
+    const { url, headers } = build({
+      queryRows: [row('sas-token-1', '')],
+      queryPairs: [['sas-token-1', '']],
+      headers: { 'sas-token-1': 'x' },
+      secretNames: ['sas'],
+      variables: { sas: 'sas-token-1' },
+    });
+    expect(url).not.toContain('sas-token-1');
+    expect(Object.keys(headers)).toEqual(['[REDACTED]']);
+  });
 });

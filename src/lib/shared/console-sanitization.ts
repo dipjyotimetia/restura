@@ -5,6 +5,7 @@ import { isSecretFieldName } from '@shared/secrets/key-value-redaction';
 import type { ConsoleEntry, ConsoleFrame, ConsoleNativeDraft } from '@/store/useConsoleStore';
 
 export const CONSOLE_REDACTED = '[REDACTED]';
+const ENCODED_REDACTED = encodeURIComponent(CONSOLE_REDACTED);
 
 const credentialHeaders = new Set(CREDENTIAL_HEADER_NAMES);
 const headerPatterns = headerDenylistRegex();
@@ -41,6 +42,20 @@ function redactJson(value: unknown): unknown {
   );
 }
 
+/** `"password": "x"` pairs in text that does not parse as JSON. */
+function redactJsonLikeFields(text: string): string {
+  return text.replace(
+    /"([^"\\\n]+)"(\s*:\s*)(?:"(?:[^"\\]|\\.)*(?:"|$)|\{\{[^{}]*\}\}|[^\s,{}[\]"]+)/g,
+    (pair, name: string, colon: string) =>
+      isSecretFieldName(name) ? `"${name}"${colon}"${CONSOLE_REDACTED}"` : pair
+  );
+}
+
+/** A value holding the mask is never sent: rows built from it start switched off. */
+export function isConsoleMasked(value: string): boolean {
+  return value.includes(CONSOLE_REDACTED) || value.includes(ENCODED_REDACTED);
+}
+
 /** Redact recognisable credentials from diagnostic text without changing safe text. */
 export function sanitizeConsoleText(value: string): string {
   let text = value;
@@ -52,7 +67,8 @@ export function sanitizeConsoleText(value: string): string {
       const indent = /\n([\t ]+)"/.exec(text)?.[1];
       text = JSON.stringify(redactJson(JSON.parse(text)), null, indent);
     } catch {
-      // Keep arbitrary diagnostic text readable; token patterns below still apply.
+      // Not quite JSON (`{"limit": {{limit}}}`, a cut-off body): go by the field names.
+      text = redactJsonLikeFields(text);
     }
   }
   for (const pattern of bodyTokenPatterns()) text = text.replace(pattern, CONSOLE_REDACTED);
@@ -62,8 +78,6 @@ export function sanitizeConsoleText(value: string): string {
     (match) => `${match.split('=', 1)[0]}=${CONSOLE_REDACTED}`
   );
 }
-
-const ENCODED_REDACTED = encodeURIComponent(CONSOLE_REDACTED);
 
 /** `a=1&password=x` → secret-looking fields masked, every other byte as captured. */
 function sanitizeFormText(value: string): string {

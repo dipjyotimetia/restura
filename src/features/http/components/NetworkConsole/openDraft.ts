@@ -1,15 +1,12 @@
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import { applyUrlInput } from '@/features/http/lib/urlQuery';
-import { CONSOLE_REDACTED } from '@/lib/shared/console-sanitization';
+import { isConsoleMasked } from '@/lib/shared/console-sanitization';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { HttpRequest } from '@/types';
 
 /** Shown with every opened draft: the console never stored the credentials. */
 export const DRAFT_CREDENTIALS_NOTE = 'Credentials are left out. Add them again before sending.';
-
-const isMasked = (value: string): boolean =>
-  value.includes(CONSOLE_REDACTED) || value.includes(encodeURIComponent(CONSOLE_REDACTED));
 
 /**
  * Open a captured HTTP request in the editor. A new tab is the default, so a
@@ -23,7 +20,7 @@ export function openHttpDraft(
   // The editor keeps query parameters as rows, not in the URL.
   const { url, params: rows } = applyUrlInput(request.url, request.params, uuidv4);
   // A masked value stays visible but switched off, so `[REDACTED]` is never sent.
-  const params = rows.map((row) => (isMasked(row.value) ? { ...row, enabled: false } : row));
+  const params = rows.map((row) => (isConsoleMasked(row.value) ? { ...row, enabled: false } : row));
   const draft: HttpRequest = { ...request, url, params };
 
   // Read at click time: subscribing to the active tab would re-render every

@@ -8,7 +8,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useMcpStore } from '@/features/mcp/store/useMcpStore';
 import { type CodeGeneratorType, codeGenerators } from '@/lib/shared/codeGenerators';
 import { FORM_DATA_LANGUAGES } from '@/lib/shared/codeGenerators/prepare';
-import { CONSOLE_REDACTED } from '@/lib/shared/console-sanitization';
+import { isConsoleMasked } from '@/lib/shared/console-sanitization';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import {
   entryToCodeForm,
@@ -166,7 +166,7 @@ export default function NetworkTab() {
         id: uuidv4(),
         key,
         value,
-        enabled: !value.includes(CONSOLE_REDACTED),
+        enabled: !isConsoleMasked(value),
       }))
     );
     if (draft.method) {
@@ -187,7 +187,7 @@ export default function NetworkTab() {
         id: uuidv4(),
         key,
         value,
-        enabled: !value.includes(CONSOLE_REDACTED),
+        enabled: !isConsoleMasked(value),
       })),
       auth: { type: 'none' },
     };

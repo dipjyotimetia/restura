@@ -56,6 +56,7 @@ import {
 } from '@/features/graphql/store/useGraphQLErrorStore';
 import type { RequestEvidence } from '@/features/http/lib/requestEvidence';
 import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
+import { buildDisplayUrl } from '@/features/http/lib/urlQuery';
 import type { ProtocolScriptResult } from '@/features/registry/types';
 import { useRequestRunner } from '@/features/registry/useRequestRunner';
 import ScriptsEditor from '@/features/scripts/components/ScriptsEditor';
@@ -145,15 +146,17 @@ function GraphQLRequestBuilder() {
   const [isSubscribed, setIsSubscribed] = useState(false);
   const subscriptionClientRef = useRef<GraphQLSubscriptionClient | null>(null);
   const recordCancelRef = useRef<(() => void) | null>(null);
-  // The subscription belongs to the tab that opened it: tear it down (and drop
-  // its log) when the active tab changes and when the builder unmounts.
+  const endSubscription = () => {
+    if (subscriptionClientRef.current) recordCancelRef.current?.();
+    subscriptionClientRef.current?.disconnect();
+    subscriptionClientRef.current = null;
+    setIsSubscribed(false);
+  };
+  // It belongs to the tab that opened it: end it (and drop its log) on tab switch and unmount.
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-run (tear down) on every tab switch.
   useLayoutEffect(
     () => () => {
-      if (subscriptionClientRef.current) recordCancelRef.current?.();
-      subscriptionClientRef.current?.disconnect();
-      subscriptionClientRef.current = null;
-      setIsSubscribed(false);
+      endSubscription();
       setSubscriptionLog(emptySubscriptionLog);
     },
     [activeTabId]
@@ -295,10 +298,7 @@ function GraphQLRequestBuilder() {
   };
 
   const handleUnsubscribe = () => {
-    if (subscriptionClientRef.current) recordCancelRef.current?.();
-    subscriptionClientRef.current?.disconnect();
-    subscriptionClientRef.current = null;
-    setIsSubscribed(false);
+    endSubscription();
     toast.info('Subscription cancelled');
   };
 
@@ -332,6 +332,7 @@ function GraphQLRequestBuilder() {
     const recordCall = (response: ApiResponse, scripts?: ProtocolScriptResult) =>
       mirrorGraphQLCallToConsole({
         request: wireRequest,
+        typedUrl: buildDisplayUrl(httpRequest.url, httpRequest.params),
         body: JSON.stringify(envelope),
         query,
         variables: JSON.stringify(parsedVariables),

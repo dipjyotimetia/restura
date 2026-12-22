@@ -143,4 +143,15 @@ describe('httpConsoleEntry', () => {
     expect(drafted()).toEqual([]);
     expect(drafted({ Host: 'virtual.test' })?.[0]?.value).toBe('virtual.test');
   });
+
+  it('leaves escapes in a raw body alone, malformed ones included', () => {
+    const raw = '{"u":"%7B%7B50%-off%7D%7D"}';
+    expect(entryFor({ type: 'json', raw }).request.body).toBe(raw);
+  });
+
+  it('reads form fields one at a time when it restores variables', () => {
+    const formData = [field('a', '{{x'), field('b', 'y}}'), field('c', '{{ my var }}')];
+    const text = entryFor({ type: 'x-www-form-urlencoded', formData }).request.body;
+    expect(text).toBe('a=%7B%7Bx&b=y%7D%7D&c={{ my var }}');
+  });
 });

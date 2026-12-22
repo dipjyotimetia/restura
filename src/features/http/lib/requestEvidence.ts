@@ -99,15 +99,11 @@ export function buildRequestEvidence(input: RequestEvidenceInput): RequestEviden
     const secret = holdsSecret(sentRows[index]);
     // Replaced by the API key, or sent from `params`: added once below.
     if ((secret || key === apiKeyParam) && Object.hasOwn(input.params, key)) return;
-    pairs.push(
-      secret
-        ? [key, CONSOLE_REDACTED, true]
-        : pair[2]
-          ? [key, mask(pair[1]), true]
-          : [key, mask(pair[1])]
-    );
+    const name = mask(key); // `?{{sasToken}}` is a row whose name is the secret
+    if (secret) pairs.push([name, CONSOLE_REDACTED, true]);
+    else pairs.push(pair[2] ? [name, mask(pair[1]), true] : [name, mask(pair[1])]);
   });
-  for (const key of Object.keys(input.params)) pairs.push([key, CONSOLE_REDACTED, true]);
+  for (const key of Object.keys(input.params)) pairs.push([mask(key), CONSOLE_REDACTED, true]);
 
   const maskedHeaders = new Set(
     [
@@ -119,7 +115,7 @@ export function buildRequestEvidence(input: RequestEvidenceInput): RequestEviden
     url: appendQueryPairs(mask(input.url), pairs, { encode: input.encode }),
     headers: Object.fromEntries(
       Object.entries(input.headers).map(([name, value]) => [
-        name,
+        mask(name),
         maskedHeaders.has(name.toLowerCase()) ? CONSOLE_REDACTED : mask(value),
       ])
     ),
