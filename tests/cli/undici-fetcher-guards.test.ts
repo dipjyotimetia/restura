@@ -161,7 +161,7 @@ describe('guardedDefaultDispatcher / guardedUndiciFetcher memoisation', () => {
     vi.stubEnv('https_proxy', 'http://proxy.guard.test:3128');
     // (true, true) is a key no other test in this file builds.
     const dispatcher = guardedDefaultDispatcher(true, true);
-    expect(dispatcher.constructor.name).toBe('EnvHttpProxyAgent');
+    expect(dispatcher.constructor.name).toBe('EnvProxyDispatcher');
     expect(guardedDefaultDispatcher(true, true)).toBe(dispatcher);
   });
 

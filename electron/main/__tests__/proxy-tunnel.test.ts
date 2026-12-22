@@ -99,9 +99,22 @@ describe('a target that sends its last bytes and hangs up', () => {
   rmSync(dir, { recursive: true, force: true });
   const identity = { key: certs.serverKey, cert: certs.serverCert };
 
+  /** A plain or TLS proxy that calls `reply` once a client has spoken. */
+  async function listen(reply: (socket: Duplex) => void, secureProxy: boolean): Promise<number> {
+    const server = secureProxy ? tls.createServer(identity) : createServer();
+    server.on(secureProxy ? 'secureConnection' : 'connection', (socket: Socket) => {
+      sockets.push(socket);
+      socket.on('error', () => {});
+      socket.once('data', () => reply(socket));
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    return (server.address() as { port: number }).port;
+  }
+
   /** The proxy plays the target too. */
   const proxyPort = (secureTarget: boolean, secureProxy = false) =>
-    proxyAnswering((socket) => {
+    listen((socket) => {
       socket.write('HTTP/1.1 200 OK\r\n\r\n');
       const target = secureTarget
         ? new tls.TLSSocket(socket, { ...identity, isServer: true })
@@ -156,22 +169,6 @@ describe('a target that sends its last bytes and hangs up', () => {
       : tunnel;
     expect(await drain(stream)).toBe(SIZE);
   });
-
-  /** `proxyAnswering` for TLS clients is a front that ends TLS and forwards. */
-  async function proxyAnswering(
-    reply: (socket: Duplex) => void,
-    secureProxy: boolean
-  ): Promise<number> {
-    const server = secureProxy ? tls.createServer(identity) : createServer();
-    server.on(secureProxy ? 'secureConnection' : 'connection', (socket: Socket) => {
-      sockets.push(socket);
-      socket.on('error', () => {});
-      socket.once('data', () => reply(socket));
-    });
-    servers.push(server);
-    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
-    return (server.address() as { port: number }).port;
-  }
 });
 
 describe('explainProxiedFetchError', () => {
