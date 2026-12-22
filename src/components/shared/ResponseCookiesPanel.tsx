@@ -89,7 +89,7 @@ export function ResponseCookiesPanel({ setCookies }: { setCookies: readonly stri
             type="button"
             onClick={() => void copy(i, `${c.name}=${c.value}`)}
             aria-label={`Copy cookie ${c.name}`}
-            className="self-start rounded-sp-btn p-1 text-sp-muted opacity-0 transition group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 hover:text-sp-text hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+            className="self-start rounded-sp-btn p-1 text-sp-muted opacity-0 pointer-coarse:opacity-100 transition group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 hover:text-sp-text hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
           >
             {copied === i ? (
               <Check className="h-3 w-3 text-success" aria-hidden />

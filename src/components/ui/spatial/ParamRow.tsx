@@ -61,7 +61,10 @@ export interface ParamRowProps {
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
-export const PARAM_GRID = '26px 1fr 1fr 1fr 26px';
+/** Shared by the header, rows and ghost row. A phone drops the description column. */
+export const PARAM_GRID = 'grid-cols-[26px_1fr_1fr_1fr_26px] max-sm:grid-cols-[36px_2fr_3fr_36px]';
+/** On every cell of the description column. */
+export const PARAM_DESCRIPTION_CELL = 'max-sm:hidden';
 
 /** "Remove header Accept" — names the row so screen-reader users know which one goes. */
 function removeLabelFor(key: string, itemLabel: string | undefined): string {
@@ -182,12 +185,12 @@ export function ParamRow({
   return (
     <div
       className={cn(
+        PARAM_GRID,
         'group grid items-stretch border-b border-sp-line transition-colors',
         'hover:bg-sp-hover',
         !row.enabled && 'opacity-55',
         className
       )}
-      style={{ gridTemplateColumns: PARAM_GRID }}
     >
       <div className="flex items-center justify-center py-0.5">
         <ToggleField
@@ -220,7 +223,12 @@ export function ParamRow({
           </div>
         )}
       </div>
-      <div className="border-l border-sp-line/40 flex items-center min-w-0">
+      <div
+        className={cn(
+          'border-l border-sp-line/40 flex items-center min-w-0',
+          PARAM_DESCRIPTION_CELL
+        )}
+      >
         <input
           aria-label={`Description${rowSuffix}`}
           value={row.description ?? ''}
@@ -234,7 +242,7 @@ export function ParamRow({
           <button
             type="button"
             onClick={() => onRemove?.(row.id)}
-            className="text-sp-dim opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-sp-text p-0.5 rounded-sp-chip hover:bg-sp-line-strong transition-opacity focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent/40"
+            className="text-sp-dim opacity-0 pointer-coarse:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 hover:text-sp-text p-0.5 pointer-coarse:p-2 rounded-sp-chip hover:bg-sp-line-strong transition-opacity focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent/40"
             aria-label={removeLabel}
           >
             <X size={12} />

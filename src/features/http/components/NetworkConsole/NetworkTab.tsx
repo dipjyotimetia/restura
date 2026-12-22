@@ -219,7 +219,7 @@ export default function NetworkTab() {
   }
 
   return (
-    <div className="flex h-full">
+    <div className="flex h-full max-sm:flex-col">
       <NetworkEntryList
         {...filters}
         compareIds={compareIds}
@@ -237,7 +237,7 @@ export default function NetworkTab() {
         toggleCompare={toggleCompare}
         togglePin={togglePin}
       />
-      <div className="flex-1 min-w-0">
+      <div className="flex-1 min-w-0 min-h-0">
         <NetworkEntryDetail
           compareCount={compareEntries.length}
           entry={selectedEntry}

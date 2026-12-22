@@ -39,7 +39,7 @@ export function RailPin({
         >
           {label}
         </span>
-        <span className="block truncate text-sp-11 text-sp-dim">{hint}</span>
+        <span className="block truncate text-sp-11 text-sp-dim max-sm:hidden">{hint}</span>
       </span>
     </button>
   );

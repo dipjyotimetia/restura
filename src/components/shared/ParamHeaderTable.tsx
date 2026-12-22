@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import {
   ComboboxInput,
   type ComboboxSuggestion,
+  PARAM_DESCRIPTION_CELL,
   PARAM_GRID,
   ParamRow,
   type ParamRowData,
@@ -202,12 +203,20 @@ export function ParamHeaderTable({
     <div className={cn('relative flex flex-col', fill && 'h-full min-h-0')}>
       {/* Column header — pinned */}
       <div
-        className="grid items-center border-b border-sp-line bg-sp-surface-lo/30 flex-none"
-        style={{ gridTemplateColumns: PARAM_GRID }}
+        className={cn(
+          'grid items-center border-b border-sp-line bg-sp-surface-lo/30 flex-none',
+          PARAM_GRID
+        )}
       >
         <span aria-hidden="true" />
         {COLUMN_LABELS.map((col) => (
-          <span key={col} className="sp-label text-sp-11 px-2 py-2 border-l border-sp-line/40">
+          <span
+            key={col}
+            className={cn(
+              'sp-label text-sp-11 px-2 py-2 border-l border-sp-line/40',
+              col === 'DESCRIPTION' && PARAM_DESCRIPTION_CELL
+            )}
+          >
             {col}
           </span>
         ))}
@@ -250,8 +259,10 @@ export function ParamHeaderTable({
         */}
         {/* container delegates blur/keydown from the nested ghost-row inputs */}
         <div
-          className="grid items-stretch border-b border-sp-line/50 opacity-70 focus-within:opacity-100 transition-opacity"
-          style={{ gridTemplateColumns: PARAM_GRID }}
+          className={cn(
+            'grid items-stretch border-b border-sp-line/50 opacity-70 focus-within:opacity-100 transition-opacity',
+            PARAM_GRID
+          )}
           onBlur={handleGhostBlur}
           onKeyDown={handleGhostKeyDown}
         >
@@ -266,7 +277,13 @@ export function ParamHeaderTable({
                   ? valueSuggestionsFor?.(draft.key)?.map((v) => ({ value: v }))
                   : undefined;
             return (
-              <div key={field} className="border-l border-sp-line/40 min-w-0">
+              <div
+                key={field}
+                className={cn(
+                  'border-l border-sp-line/40 min-w-0',
+                  field === 'desc' && PARAM_DESCRIPTION_CELL
+                )}
+              >
                 {suggestions && suggestions.length > 0 ? (
                   <ComboboxInput
                     value={draft[field]}

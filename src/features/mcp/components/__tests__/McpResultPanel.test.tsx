@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { PaneSwitch } from '@/components/shared/PaneSwitch';
 import { useMcpStore } from '@/features/mcp/store/useMcpStore';
 import McpResultPanel from '../McpResultPanel';
 
@@ -30,6 +31,35 @@ describe('McpResultPanel', () => {
     expect(await screen.findByTestId('editor')).toHaveTextContent('"text": "hello"');
     expect(screen.getByText('isError: false')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Download result' })).toBeInTheDocument();
+  });
+
+  it('comes forward on a phone when a result arrives, not when the connection changes', () => {
+    const log = (id: string) => {
+      act(() => {
+        useMcpStore.getState().appendLog(id, { method: 'tools/call', result: {}, durationMs: 1 });
+      });
+    };
+    const show = (id: string) => {
+      act(() => {
+        useMcpStore.setState({ activeConnectionId: id });
+      });
+    };
+    const first = useMcpStore.getState().createConnection('https://one.example.test');
+    const second = useMcpStore.getState().createConnection('https://two.example.test');
+    log(second);
+    show(first);
+    render(
+      <PaneSwitch>
+        <div>builder</div>
+        <McpResultPanel />
+      </PaneSwitch>
+    );
+    const response = screen.getByRole('radio', { name: 'Response' });
+
+    show(second);
+    expect(response).not.toBeChecked();
+    log(second);
+    expect(response).toBeChecked();
   });
 
   it('labels a JSON-RPC/transport failure as a PROTOCOL ERROR', async () => {

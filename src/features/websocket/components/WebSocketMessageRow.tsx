@@ -82,6 +82,9 @@ function DirTag({ type }: { type: WebSocketMessageType }) {
   );
 }
 
+/** Shared with the column header; a phone keeps only what fits a glance. */
+export const MESSAGE_GRID = 'grid-cols-[52px_88px_64px_1fr] max-sm:grid-cols-[52px_1fr]';
+
 export const WebSocketMessageRow = memo(function WebSocketMessageRow({
   item: msg,
   selected,
@@ -94,13 +97,15 @@ export const WebSocketMessageRow = memo(function WebSocketMessageRow({
       onClick={() => onSelect(msg.id)}
       className={cn(
         'grid w-full items-center gap-3 px-3 py-1.5 text-left border-l-2 transition-colors sp-stream-row',
+        MESSAGE_GRID,
         selected ? 'bg-sp-active border-sp-accent' : 'border-transparent hover:bg-sp-hover'
       )}
-      style={{ gridTemplateColumns: '52px 88px 64px 1fr' }}
     >
       <DirTag type={msg.type} />
-      <span className="text-sp-dim text-sp-11 tabular-nums">{formatClockTime(msg.timestamp)}</span>
-      <span className="text-sp-dim text-sp-11">{summary.size}</span>
+      <span className="text-sp-dim text-sp-11 tabular-nums max-sm:hidden">
+        {formatClockTime(msg.timestamp)}
+      </span>
+      <span className="text-sp-dim text-sp-11 max-sm:hidden">{summary.size}</span>
       <span className="flex min-w-0 items-center text-sp-12 text-sp-text">
         <span className="truncate">{summary.preview}</span>
         <MessageAssertionBadge result={msg.assertion} />

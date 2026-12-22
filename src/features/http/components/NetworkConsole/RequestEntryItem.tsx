@@ -242,7 +242,7 @@ export default function RequestEntryItem({
             <button
               type="button"
               onClick={() => togglePin(entry.id)}
-              className="opacity-0 group-hover/entry:opacity-100 p-0.5 rounded text-muted-foreground hover:text-foreground transition-opacity focus-visible:opacity-100"
+              className="opacity-0 pointer-coarse:opacity-100 group-hover/entry:opacity-100 p-0.5 rounded text-muted-foreground hover:text-foreground transition-opacity focus-visible:opacity-100"
               aria-label={entry.pinned ? 'Unpin entry' : 'Pin entry'}
               title={entry.pinned ? 'Unpin' : 'Pin (keeps across clears)'}
             >
@@ -255,7 +255,7 @@ export default function RequestEntryItem({
             <button
               type="button"
               onClick={() => removeEntry(entry.id)}
-              className="opacity-0 group-hover/entry:opacity-100 p-0.5 rounded text-muted-foreground hover:text-danger transition-opacity focus-visible:opacity-100"
+              className="opacity-0 pointer-coarse:opacity-100 group-hover/entry:opacity-100 p-0.5 rounded text-muted-foreground hover:text-danger transition-opacity focus-visible:opacity-100"
               aria-label="Remove entry"
               title="Remove"
             >

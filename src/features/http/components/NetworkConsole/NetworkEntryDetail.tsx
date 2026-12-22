@@ -67,7 +67,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
     <Button
       variant="ghost"
       size="icon"
-      className="h-5 w-5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
+      className="h-5 w-5 opacity-0 pointer-coarse:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
       onClick={handleCopy}
       aria-label={`Copy ${label}`}
     >
@@ -118,7 +118,7 @@ export default function NetworkEntryDetail({
 
   return (
     <Tabs defaultValue="response" className="h-full flex flex-col">
-      <div className="px-4 pt-2 border-b border-border flex items-center justify-between gap-2">
+      <div className="px-4 max-sm:px-2 pt-2 border-b border-border flex flex-wrap items-center justify-between gap-2">
         <TabsList className="h-8">
           <TabsTrigger value="request" className="text-xs h-7">
             <FileText className="h-3 w-3 mr-1.5" />

@@ -190,7 +190,7 @@ export function SseEventTimeline({
       style={{ flex: 1.4, minWidth: 0 }}
     >
       {/* Header: title + legend + filters */}
-      <div className="@container flex items-center gap-3 px-4 h-11 border-b border-sp-line shrink-0 min-w-0">
+      <div className="@container flex items-center gap-3 px-4 h-11 max-sm:h-auto max-sm:flex-wrap max-sm:py-2 border-b border-sp-line shrink-0 min-w-0">
         <span className="sp-label shrink-0">Event timeline</span>
         <div className="hidden @3xl:flex items-center gap-3 ml-2">
           <LegendDot name="message" />

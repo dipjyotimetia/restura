@@ -27,6 +27,7 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { usePhoneWorkspace } from '@/hooks/useNarrowWorkspace';
 import { buildExportFile, downloadExportFile } from '@/lib/shared/console-export';
 import { filterEntries } from '@/lib/shared/console-filter';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
@@ -71,6 +72,8 @@ const TimelineTab = lazyComponent(
 // nothing because the editor had collapsed to a few pixels.
 const WORKSPACE_RESERVE_PX = 500;
 const CONSOLE_MIN_PX = 120;
+// A phone has no room to share: the open console leaves only the target bar showing.
+const PHONE_HEIGHT = 'calc(100dvh - min(250px, 40dvh))';
 
 function maxConsoleHeight(): number {
   return Math.max(CONSOLE_MIN_PX, window.innerHeight - WORKSPACE_RESERVE_PX);
@@ -134,6 +137,8 @@ export default function NetworkConsole({
     }))
   );
 
+  const isPhone = usePhoneWorkspace();
+  const expandedHeight = isPhone ? PHONE_HEIGHT : panelHeight;
   const containerRef = useRef<HTMLDivElement>(null);
   // Ends an in-progress drag; also run on unmount so window listeners and the
   // body cursor never outlive the console (layout switch mid-drag).
@@ -253,11 +258,11 @@ export default function NetworkConsole({
       <div
         ref={containerRef}
         className="flex flex-col bg-sp-surface relative z-10"
-        style={{ height: isExpanded ? panelHeight : 28 }}
+        style={{ height: isExpanded ? expandedHeight : 28 }}
       >
         {/* Resize handle — wider hit zone, visible grip. The padding is what
             makes the handle easy to grab; the visible thumb is purely cosmetic. */}
-        {isExpanded && (
+        {isExpanded && !isPhone && (
           <div
             className="absolute -top-2 left-0 right-0 h-4 cursor-row-resize z-20 flex items-center justify-center group focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
             onMouseDown={handleResizeStart}
@@ -284,7 +289,7 @@ export default function NetworkConsole({
         )}
 
         {/* Header */}
-        <div className="flex items-center justify-between px-3 h-7 shrink-0">
+        <div className="flex items-center justify-between gap-3 px-3 h-7 pointer-coarse:h-9 shrink-0 max-sm:overflow-x-auto no-scrollbar">
           <div className="flex items-center gap-3">
             <span className="text-sp-11 font-mono text-sp-dim select-none">Console</span>
             {isExpanded && (

@@ -127,7 +127,7 @@ export default function NetworkEntryList({
   }, [selectedEntryId]);
 
   return (
-    <div className="w-[280px] border-r border-border flex-shrink-0 flex flex-col">
+    <div className="w-[280px] border-r border-border flex-shrink-0 max-sm:h-1/2 max-sm:w-full max-sm:border-r-0 max-sm:border-b flex flex-col">
       <div className="p-2 border-b border-border space-y-2">
         <div className="flex items-center gap-1">
           <div className="relative flex-1">

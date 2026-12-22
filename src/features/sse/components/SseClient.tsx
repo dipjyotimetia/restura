@@ -248,7 +248,7 @@ export default function SseClient() {
         reconnects={active.reconnectAttempts}
       />
 
-      <div className="flex-1 min-h-0 grid gap-2.5 p-3" style={{ gridTemplateColumns: '1.4fr 1fr' }}>
+      <div className="flex-1 min-h-0 grid gap-2.5 p-3 grid-cols-[1.4fr_1fr] max-sm:grid-cols-1 max-sm:auto-rows-[minmax(260px,1fr)] max-sm:overflow-y-auto short:auto-rows-[minmax(260px,1fr)] short:overflow-y-auto">
         <SseEventTimeline
           log={filtered}
           searchQuery={searchQuery}
@@ -262,7 +262,7 @@ export default function SseClient() {
           exportName={sseExportName(request.url)}
           droppedCount={active.droppedCount}
         />
-        <div className="flex flex-col gap-2.5 min-h-0">
+        <div className="flex flex-col gap-2.5 min-h-0 max-sm:min-h-[420px] short:min-h-[420px]">
           <SseAssembledOutput
             text={derived.assembledText}
             progress={derived.progress}

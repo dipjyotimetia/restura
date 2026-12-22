@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PHONE_QUERY } from '@/hooks/useNarrowWorkspace';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { RequestMode } from '@/types';
 
@@ -46,6 +47,8 @@ beforeEach(() => {
   useRequestStore.setState((s) => ({ ...s, tabs: [], activeTabId: null }));
 });
 
+afterEach(() => vi.restoreAllMocks());
+
 describe('RequestWorkspace mode routing', () => {
   it.each([
     ['http', ['http builder', 'response viewer http'], true],
@@ -65,6 +68,21 @@ describe('RequestWorkspace mode routing', () => {
     } else {
       expect(screen.queryByTestId('split')).toBeNull();
     }
+  });
+
+  it('shows one pane at a time on a phone instead of a split', async () => {
+    vi.spyOn(window, 'matchMedia').mockImplementation(
+      (media) =>
+        ({
+          matches: media === PHONE_QUERY,
+          media,
+          addEventListener: () => {},
+          removeEventListener: () => {},
+        }) as unknown as MediaQueryList
+    );
+    renderMode('http');
+    expect(await screen.findByRole('radiogroup', { name: 'Visible pane' })).toBeInTheDocument();
+    expect(screen.queryByTestId('split')).toBeNull();
   });
 
   it('renders nothing for an unknown persisted mode', () => {

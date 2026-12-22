@@ -41,7 +41,7 @@ export function SendPromptState() {
       message="Send a request to see the response"
       hint={
         <div className="flex flex-col items-center gap-1.5 text-sp-11 text-sp-dim">
-          <div className="flex items-center justify-center gap-1.5">
+          <div className="flex items-center justify-center gap-1.5 pointer-coarse:hidden">
             <Kbd size="sm">{isMac() ? '⌘' : 'Ctrl'}</Kbd>
             <Kbd size="sm">↵</Kbd>
             <span className="font-mono">to send</span>

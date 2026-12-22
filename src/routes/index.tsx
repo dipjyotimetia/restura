@@ -183,6 +183,7 @@ export default function Home() {
   useEffect(() => {
     if (!isSidebarOverlay) setOverlayOpen(false);
   }, [isSidebarOverlay]);
+  const closeOverlay = useCallback(() => setOverlayOpen(false), []);
   const sidebarHidden = isSidebarOverlay ? !overlayOpen : sidebarCollapsed;
   // Persisted column width; `liveSidebarWidth` tracks an in-progress drag.
   const savedSidebarWidth = clampSidebarWidth(settings.sidebarWidth);
@@ -496,6 +497,7 @@ export default function Home() {
               activePanel={ACTIVE_PANEL}
               onOpenImport={openImportDialog}
               offerSample={!showWelcome}
+              onItemOpened={closeOverlay}
             />
             {!isSidebarOverlay && !sidebarHidden && (
               <SidebarResizeHandle
@@ -507,7 +509,7 @@ export default function Home() {
           </motion.div>
         </ClientHydration>
 
-        <div className="flex flex-1 flex-col min-w-0 overflow-hidden">
+        <div className="isolate flex flex-1 flex-col min-w-0 overflow-hidden">
           {showWelcome ? (
             <main
               id={MAIN_CONTENT_ID}

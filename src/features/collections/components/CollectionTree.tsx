@@ -362,7 +362,7 @@ function RowOptionsMenu(
     <LazyDropdownButton
       variant="ghost"
       size="icon"
-      className="absolute right-0.5 top-1/2 h-5 w-5 -translate-y-1/2 opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+      className="absolute right-0.5 top-1/2 size-5 -translate-y-1/2 opacity-0 pointer-coarse:size-8 pointer-coarse:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
       aria-label={`${props.item.type === 'folder' ? 'Folder' : 'Request'} options`}
       renderItems={() => <MenuItems {...itemProps} kit={DROPDOWN_KIT} />}
     >
@@ -628,7 +628,7 @@ const RequestRow = memo(function RequestRow({
         }}
         onDrop={(e) => actions.dropBeforeItem(e, collectionId, item.id)}
         className={cn(
-          'flex w-full items-center gap-1.5 rounded px-1.5 py-1 pr-6 text-left text-sp-11 hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-grab active:cursor-grabbing',
+          'flex w-full items-center gap-1.5 rounded px-1.5 py-1 pr-6 pointer-coarse:py-2.5 pointer-coarse:pr-9 text-left text-sp-11 hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-grab active:cursor-grabbing',
           isDropTarget && 'border-t-2 border-primary',
           isActive && 'bg-sp-active font-medium',
           isSelected && 'bg-primary/10'

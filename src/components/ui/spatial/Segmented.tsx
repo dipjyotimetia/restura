@@ -119,9 +119,11 @@ export function Segmented<T extends string>({
             className={cn(
               // Inner radius sits inside the 4px track, never rounder than it.
               'inline-flex items-center justify-center gap-1.5 border transition-colors',
-              'font-medium rounded-sp-chip',
+              'font-medium rounded-sp-chip whitespace-nowrap',
               'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
-              size === 'sm' ? 'h-6 px-2 text-sp-11' : 'h-7 px-3 text-sp-12',
+              size === 'sm'
+                ? 'h-6 px-2 text-sp-11 pointer-coarse:h-8'
+                : 'h-7 px-3 text-sp-12 pointer-coarse:h-9',
               fullWidth && 'flex-1',
               selected
                 ? // A hairline, not a shadow: shadows vanish on the dark surface.

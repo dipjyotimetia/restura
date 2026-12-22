@@ -12,6 +12,8 @@
 /* Tailwind v4 CSS-first theme (replaces tailwind.config.mts). darkMode:'class'
    is re-expressed as the dark custom variant so next-themes' .dark class works. */
 @custom-variant dark (&:is(.dark *));
+/* A phone on its side. Same height as PHONE_QUERY in hooks/useNarrowWorkspace. */
+@custom-variant short (@media (max-height: 499px));
 
 @theme {
   /* Fonts */
@@ -841,4 +843,64 @@ h3 {
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border-width: 0;
+}
+
+/* A protocol's target bar on a phone: the address gets a row of its own, the
+   method, tools and primary action share the row below. Unlayered, so it beats
+   the bar's own single-row utilities. */
+@media (max-width: 639px) {
+  .sp-target-bar {
+    flex-wrap: wrap;
+    height: auto;
+    min-height: 0;
+    padding: 8px;
+  }
+  .sp-target-bar > .sp-target-url {
+    order: -1;
+    flex: 1 0 100%;
+    height: 40px;
+  }
+  .sp-target-bar > .sp-target-url,
+  .sp-target-url > .relative {
+    background: var(--sp-surface-lo);
+    border-radius: var(--radius-sp-btn);
+  }
+  /* The chevron that leads into an address on the same row. */
+  .sp-target-bar > span[aria-hidden="true"] {
+    display: none;
+  }
+  .sp-target-bar > :last-child,
+  .sp-target-bar button:is([data-state="idle"], [data-state="busy"], [data-state="live"]) {
+    margin-left: auto;
+  }
+}
+
+/* Bars with several controls beside the address need the same on a tablet. */
+@media (min-width: 640px) and (max-width: 899px) and (min-height: 500px) {
+  .sp-target-bar.sp-target-bar-dense {
+    flex-wrap: wrap;
+    height: auto;
+    padding-block: 8px;
+  }
+  .sp-target-bar-dense > .sp-target-url {
+    order: -1;
+    flex: 1 0 100%;
+  }
+  .sp-target-bar-dense > span[aria-hidden="true"] {
+    display: none;
+  }
+  .sp-target-bar-dense button:is([data-state="idle"], [data-state="busy"], [data-state="live"]) {
+    margin-left: auto;
+  }
+}
+
+/* iOS zooms the page into any field under 16px and doesn't zoom back out.
+   VariableUrlInput draws its text twice, so its overlay follows the input. */
+@media (max-width: 639px) and (pointer: coarse) {
+  input:not([type="checkbox"], [type="radio"], [type="range"]),
+  select,
+  textarea:not(.inputarea),
+  .sp-target-url [aria-hidden="true"] * {
+    font-size: 16px;
+  }
 }

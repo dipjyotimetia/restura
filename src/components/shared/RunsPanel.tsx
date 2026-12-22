@@ -143,7 +143,7 @@ export function RunsPanel() {
               <span className="font-mono text-sp-11 text-foreground truncate flex-1">
                 {mockStatus.baseUrl}
               </span>
-              <Copy className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
+              <Copy className="h-3 w-3 text-muted-foreground opacity-0 pointer-coarse:opacity-100 group-hover:opacity-100 transition-opacity" />
             </button>
             <div className="text-sp-11 text-muted-foreground font-mono">
               {mockRoutes.length} route{mockRoutes.length === 1 ? '' : 's'}
