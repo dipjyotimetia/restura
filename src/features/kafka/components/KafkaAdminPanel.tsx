@@ -1,5 +1,5 @@
 import { Plus, RefreshCw, Search, Trash2, Users } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -15,7 +15,10 @@ import { KafkaGroupInspector } from './KafkaGroupInspector';
 import { KafkaTopicInspector } from './KafkaTopicInspector';
 import { KAFKA_PINK } from './shared';
 
-/** Topic and consumer-group administration with connection-scoped transient state. */
+/**
+ * Topic and consumer-group administration. All state is transient and belongs to
+ * one cluster: mount it under a key per connection.
+ */
 export function KafkaAdminPanel({ connection }: { connection: KafkaConnection }) {
   const [topics, setTopics] = useState<string[] | null>(null);
   const [groups, setGroups] = useState<KafkaGroupInfo[] | null>(null);
@@ -29,18 +32,6 @@ export function KafkaAdminPanel({ connection }: { connection: KafkaConnection })
   const [inspectTopicName, setInspectTopicName] = useState<string | null>(null);
   const [inspectGroupId, setInspectGroupId] = useState<string | null>(null);
   const [pendingTopicDelete, setPendingTopicDelete] = useState<string | null>(null);
-
-  useEffect(() => {
-    setTopics(null);
-    setGroups(null);
-    setError(null);
-    setLoadingResource(null);
-    setNewTopicName('');
-    setTopicFilter('');
-    setInspectTopicName(null);
-    setInspectGroupId(null);
-    setPendingTopicDelete(null);
-  }, [connection.id]);
 
   const refreshTopics = async (): Promise<void> => {
     setBusy(true);
@@ -266,6 +257,7 @@ export function KafkaAdminPanel({ connection }: { connection: KafkaConnection })
           )}
           {inspectTopicName !== null && (
             <KafkaTopicInspector
+              key={inspectTopicName}
               connectionId={connection.id}
               topic={inspectTopicName}
               onClose={() => setInspectTopicName(null)}
@@ -336,6 +328,7 @@ export function KafkaAdminPanel({ connection }: { connection: KafkaConnection })
           )}
           {inspectGroupId !== null && (
             <KafkaGroupInspector
+              key={inspectGroupId}
               connectionId={connection.id}
               groupId={inspectGroupId}
               onClose={() => setInspectGroupId(null)}

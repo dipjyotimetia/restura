@@ -168,14 +168,15 @@ export function KafkaClient() {
   // Mirror the produce draft so Save to Collection can capture it (#984). The
   // first commit after a connection switch still holds the previous
   // connection's draft, so it is skipped rather than written under the new id.
+  const connectionId = connection?.id;
   const mirroredFor = useRef<string | null>(null);
   useEffect(() => {
-    if (!connection) return;
-    if (mirroredFor.current !== connection.id) {
-      mirroredFor.current = connection.id;
+    if (!connectionId) return;
+    if (mirroredFor.current !== connectionId) {
+      mirroredFor.current = connectionId;
       return;
     }
-    setKafkaProduceDraft(connection.id, {
+    setKafkaProduceDraft(connectionId, {
       key: produceKey,
       keyEncoding: produceKeyEncoding,
       value: produceValue,
@@ -184,7 +185,7 @@ export function KafkaClient() {
       partition: producePartition,
     });
   }, [
-    connection?.id,
+    connectionId,
     produceKey,
     produceKeyEncoding,
     produceValue,
@@ -193,14 +194,19 @@ export function KafkaClient() {
     producePartition,
   ]);
 
+  // `connectionId` is a trigger: two connections can share a mode, and the reset
+  // above has just put the picker back to 'committed'.
+  const consumerMode = connection?.consumer.mode;
   useEffect(() => {
-    if (connection) {
-      const mode = connection.consumer.mode;
-      setConsumeMode(
-        mode === 'manual' ? 'from-offset' : mode === 'timestamp' ? 'from-timestamp' : mode
-      );
-    }
-  }, [connection?.id, connection?.consumer.mode]);
+    if (!connectionId || !consumerMode) return;
+    setConsumeMode(
+      consumerMode === 'manual'
+        ? 'from-offset'
+        : consumerMode === 'timestamp'
+          ? 'from-timestamp'
+          : consumerMode
+    );
+  }, [connectionId, consumerMode]);
 
   if (!isDesktop) return <DesktopOnlyPanel />;
 
@@ -558,7 +564,7 @@ export function KafkaClient() {
             }}
             consumerPaused={consumerPaused}
           />
-          <KafkaAdminPanel connection={connection} />
+          <KafkaAdminPanel key={connection.id} connection={connection} />
         </Tabs>
       )}
     </div>

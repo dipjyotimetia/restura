@@ -81,10 +81,10 @@ describe('KafkaProducerPanel', () => {
     } = {}
   ) => {
     const noop = vi.fn();
-    return render(
+    const panel = (target: KafkaConnection) => (
       <Tabs value="produce">
         <KafkaProducerPanel
-          connection={overrides.connection ?? connection}
+          connection={target}
           updateConnection={noop}
           produceKey=""
           setProduceKey={noop}
@@ -113,6 +113,8 @@ describe('KafkaProducerPanel', () => {
         />
       </Tabs>
     );
+    const view = render(panel(overrides.connection ?? connection));
+    return { ...view, switchTo: (target: KafkaConnection) => view.rerender(panel(target)) };
   };
 
   it('produces with Ctrl/Cmd+Enter from the value field only when it can (S10)', () => {
@@ -333,5 +335,27 @@ describe('KafkaProducerPanel', () => {
       'monaco'
     );
     expect(screen.getByLabelText('Kafka message value')).toHaveAttribute('data-language', 'json');
+  });
+
+  it('keeps an open transaction with its own connection across tab switches', async () => {
+    api.beginTransaction.mockResolvedValue({ success: true });
+    api.endTransaction.mockClear().mockResolvedValue({ success: true });
+    const user = userEvent.setup();
+    const { switchTo } = renderPanel();
+    await user.click(screen.getByRole('tab', { name: /transaction/i }));
+    await user.click(screen.getByRole('button', { name: 'Begin transaction' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Commit' })).toBeEnabled());
+
+    switchTo({ ...connection, id: 'connection-2' });
+    expect(screen.getByRole('button', { name: 'Commit' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Begin transaction' })).toBeEnabled();
+    expect(screen.queryByRole('status')).toBeNull();
+
+    switchTo(connection);
+    await user.click(screen.getByRole('button', { name: 'Commit' }));
+    expect(api.endTransaction).toHaveBeenCalledWith({
+      connectionId: connection.id,
+      action: 'commit',
+    });
   });
 });

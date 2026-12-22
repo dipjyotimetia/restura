@@ -10,6 +10,8 @@ const manager = vi.hoisted(() => ({
   listGroups: vi.fn(),
   createTopic: vi.fn(),
   deleteTopic: vi.fn(),
+  inspectGroup: vi.fn(),
+  deleteGroup: vi.fn(),
 }));
 
 vi.mock('@/features/kafka/lib/kafkaManager', () => ({
@@ -164,5 +166,31 @@ describe('KafkaAdminPanel', () => {
     expect(await screen.findByText('topic lookup failed')).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'List groups' }));
     expect(await screen.findByText('group lookup failed')).toBeVisible();
+  });
+
+  it('disarms a pending group delete when another group is inspected', async () => {
+    manager.listGroups.mockResolvedValue({
+      ok: true,
+      groups: ['alpha', 'beta'].map((id) => ({ id, state: 'EMPTY', protocolType: 'consumer' })),
+    });
+    manager.inspectGroup.mockImplementation(async (_connectionId: string, groupId: string) => ({
+      ok: true,
+      group: { groupId, state: 'EMPTY', protocolType: '', protocol: '', members: [] },
+      offsets: [],
+    }));
+    const user = userEvent.setup();
+    render(
+      <Tabs value="admin">
+        <KafkaAdminPanel connection={connection} />
+      </Tabs>
+    );
+    await user.click(screen.getByRole('button', { name: 'List groups' }));
+    await user.click(await screen.findByRole('button', { name: 'Inspect group alpha' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete group' }));
+    expect(screen.getByRole('button', { name: 'Confirm delete' })).toBeVisible();
+
+    await user.click(screen.getByRole('button', { name: 'Inspect group beta' }));
+    expect(screen.queryByRole('button', { name: 'Confirm delete' })).toBeNull();
+    expect(manager.deleteGroup).not.toHaveBeenCalled();
   });
 });
