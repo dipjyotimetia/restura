@@ -7,8 +7,8 @@
  * an image), the proxy now detects binary content types, reads the raw stream,
  * and base64-encodes it — tagging the response with `bodyEncoding: 'base64'`.
  *
- * Kept backend-agnostic (no Node/Worker-specific APIs): `btoa` and the Web
- * Streams API are available in both the Cloudflare runtime and Electron main.
+ * Kept backend-agnostic (no Node/Worker-specific APIs): the Web
+ * Streams API is available in both the Cloudflare runtime and Electron main.
  */
 
 /**
@@ -62,19 +62,7 @@ export function isBinaryContentType(contentType: string | null | undefined): boo
   return !TEXT_CONTENT_TYPE_RE.test(essence);
 }
 
-/**
- * Base64-encode bytes without blowing the call stack on large buffers.
- * `String.fromCharCode(...bytes)` overflows the argument limit for big arrays,
- * so we chunk. `btoa` exists in both target runtimes.
- */
-export function bytesToBase64(bytes: Uint8Array): string {
-  const CHUNK = 0x8000; // 32k — comfortably under the spread-arg limit
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += CHUNK) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
-  }
-  return btoa(binary);
-}
+export { bytesToBase64 } from './base64';
 
 /**
  * Drain a Web ReadableStream into a single Uint8Array, enforcing a byte cap.

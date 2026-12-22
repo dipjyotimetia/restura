@@ -47,14 +47,7 @@ export function concatBytes(...arrs: Uint8Array[]): Uint8Array {
   return out;
 }
 
-export function bytesToBase64(b: Uint8Array): string {
-  if (typeof btoa === 'function') {
-    let s = '';
-    for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]!);
-    return btoa(s);
-  }
-  return nodeBuffer().from(b).toString('base64');
-}
+export { bytesToBase64 } from './base64';
 
 export function base64ToBytes(b64: string): Uint8Array {
   if (typeof atob === 'function') {

@@ -151,14 +151,7 @@ export function decodeGrpcMessage(value: string): string {
 // base64 helpers (btoa/atob exist in Workers, Node >= 16 and browsers)
 // ---------------------------------------------------------------------------
 
-export function bytesToBase64(bytes: Uint8Array): string {
-  let binary = '';
-  const CHUNK = 0x8000;
-  for (let i = 0; i < bytes.length; i += CHUNK) {
-    binary += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
-  }
-  return btoa(binary);
-}
+export { bytesToBase64 } from './base64';
 
 export function base64ToBytes(b64: string): Uint8Array {
   const binary = atob(b64);
