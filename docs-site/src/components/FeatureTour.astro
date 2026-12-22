@@ -52,10 +52,9 @@ const groups = [
 ---
 
 <section class="feature-tour not-content" aria-labelledby="feature-tour-title">
-  <h2 id="feature-tour-title">Everything around the request</h2>
+  <h2 id="feature-tour-title">Browse the guides</h2>
   <p class="ft-lede">
-    Protocols are the start. These are the tools that make Restura a daily driver, each with its
-    own guide.
+    Guides for everything you do before and after you press Send.
   </p>
   <div class="ft-grid">
     {
@@ -78,13 +77,13 @@ const groups = [
 
 <style>
   .feature-tour {
-    margin-block: 3rem 1rem;
+    margin-block: 5rem 1rem;
   }
 
   .feature-tour h2 {
     font-size: var(--sl-text-h2);
-    font-weight: 700;
-    letter-spacing: -0.02em;
+    font-weight: 600;
+    letter-spacing: -0.03em;
     color: var(--sl-color-white);
   }
 
@@ -97,16 +96,13 @@ const groups = [
   .ft-grid {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
-    gap: 1rem;
-    margin-top: 1.25rem;
+    gap: 2.5rem 2rem;
+    margin-top: 2rem;
   }
 
   .ft-group {
-    padding: 1.1rem 1.15rem 0.9rem;
-    border: 1px solid var(--glass-border-subtle);
-    border-radius: 1rem;
-    background: var(--glass-2-bg);
-    box-shadow: var(--glass-shadow);
+    padding-block-start: 1.1rem;
+    border-block-start: 2px solid var(--sl-color-white);
   }
 
   .ft-group h3 {
@@ -142,20 +138,8 @@ const groups = [
     text-decoration: none;
   }
 
-  .ft-group a::after {
-    content: ' →';
-    color: var(--docs-link);
-    opacity: 0;
-    transition: opacity 0.15s ease;
-  }
-
   .ft-group a:hover,
   .ft-group a:focus-visible {
     color: var(--docs-link);
-  }
-
-  .ft-group a:hover::after,
-  .ft-group a:focus-visible::after {
-    opacity: 1;
   }
 </style>

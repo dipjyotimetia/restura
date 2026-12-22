@@ -3,7 +3,8 @@ title: Restura
 description: Free, open-source, privacy-first API client for HTTP, GraphQL, gRPC, WebSocket, Kafka, MQTT, and MCP. Web, desktop, or self-hosted. No account, no Restura-hosted sync.
 template: splash
 hero:
-  tagline: Send a request, inspect a stream, or run a collection in CI. Open source and local-first, with no Restura account.
+  title: Restura docs
+  tagline: Learn how to send requests, inspect streams, and run collections in CI. Every protocol has its own guide with an example you can run.
   actions:
     - text: Send your first request
       link: /overview/quick-start/
@@ -15,87 +16,38 @@ hero:
       variant: secondary
 ---
 
-import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
+import { CardGrid, LinkCard } from '@astrojs/starlight/components';
 import DesktopDownload from '../../components/DesktopDownload.astro';
 import FeatureTour from '../../components/FeatureTour.astro';
 import ProductShowcase from '../../components/ProductShowcase.astro';
 import RoadmapTeaser from '../../components/RoadmapTeaser.astro';
 
-<ProductShowcase />
-
 ## Pick a starting point
 
 <div class="docs-start">
   <a href="/overview/install/">
-    <span class="docs-start-label">01 / Setup</span>
-    <strong>Choose where to run</strong>
-    <span>Compare web, Desktop, and self-hosted Docker before installing.</span>
+    <strong>Choose where to run it</strong>
+    <span>Compare the web app, Desktop, and self-hosted Docker before you install.</span>
   </a>
-  <a href="#speaks-every-protocol">
-    <span class="docs-start-label">02 / Protocols</span>
-    <strong>Find your protocol</strong>
-    <span>Jump to examples for all nine protocols, from HTTP to MCP.</span>
+  <a href="/overview/switch-from-postman/">
+    <strong>Move from Postman</strong>
+    <span>Import your collections and environments, and check what carries over.</span>
   </a>
-  <a href="/architecture/learning/">
-    <span class="docs-start-label">03 / Internals</span>
-    <strong>Trace the request</strong>
-    <span>Follow real code and run the Quint models behind the learning guide.</span>
+  <a href="/reference/cli/">
+    <strong>Run collections in CI</strong>
+    <span>Use the CLI with JUnit, HTML, or JSON reports.</span>
   </a>
-  <a href="/reference/agents/">
-    <span class="docs-start-label">04 / Automation</span>
-    <strong>Build with agents</strong>
-    <span>Find the CLI, MCP server, and plain-text documentation.</span>
+  <a href="/guides/mcp-server-mode/">
+    <strong>Connect an AI agent</strong>
+    <span>Let Claude Code or Codex use your collections, with your approval.</span>
   </a>
 </div>
 
-<span id="speaks-every-protocol"></span>
-
-## Protocols
-
-<div class="protocol-grid">
-  <a href="/protocols/http/" data-color="blue"><div class="label" aria-hidden="true">HTTP</div><div class="name">REST / HTTP</div><div class="desc">HTTP methods, body types, cookies, and code generation.</div></a>
-  <a href="/protocols/graphql/" data-color="pink"><div class="label" aria-hidden="true">GQL</div><div class="name">GraphQL</div><div class="desc">Query builder, introspection, subscriptions.</div></a>
-  <a href="/protocols/grpc/" data-color="green"><div class="label" aria-hidden="true">RPC</div><div class="name">gRPC</div><div class="desc">Reflection, .proto upload, all four call types; client and bidi streams on desktop and CLI.</div></a>
-  <a href="/protocols/websocket/" data-color="violet" data-live><div class="label" aria-hidden="true">WS</div><div class="name">WebSocket</div><div class="desc">Connect, send, receive, full history.</div></a>
-  <a href="/protocols/socket-io/" data-color="violet" data-live><div class="label" aria-hidden="true">IO</div><div class="name">Socket.IO</div><div class="desc">Emit, listen, and ack, with the full transcript.</div></a>
-  <a href="/protocols/sse/" data-color="cyan" data-live><div class="label" aria-hidden="true">SSE</div><div class="name">Server-Sent Events</div><div class="desc">Live stream viewer with reconnection.</div></a>
-  <a href="/protocols/kafka/" data-color="magenta"><div class="label" aria-hidden="true">KFK</div><div class="name">Kafka</div><div class="desc">Produce and consume. Desktop only.</div></a>
-  <a href="/protocols/mqtt/" data-color="teal" data-live><div class="label" aria-hidden="true">MQTT</div><div class="name">MQTT</div><div class="desc">Publish and subscribe with QoS and TLS. Desktop only.</div></a>
-  <a href="/protocols/mcp/" data-color="amber"><div class="label" aria-hidden="true">MCP</div><div class="name">Model Context Protocol</div><div class="desc">Inspect any MCP server’s tools, resources, and messages.</div></a>
-</div>
-
-<DesktopDownload />
-
-## Why Restura
-
-<CardGrid>
-  <Card title="Web, desktop, or self-hosted" icon="laptop">
-    Runs as a web app on Cloudflare, a native desktop app for macOS / Windows / Linux, or a Docker container behind your own firewall. All three share one renderer and one protocol core. Features that need native networking stay on desktop on purpose.
-  </Card>
-  <Card title="Local storage by default" icon="seti:lock">
-    Collections, history, and environments are stored locally in IndexedDB on the web or encrypted storage on Desktop. [Bucket sync](/guides/s3-bucket-sync/) is opt-in and uses your own storage. Requests go to the selected endpoint; AI features send context to the provider you configure.
-  </Card>
-  <Card title="Bounded script execution" icon="seti:code-search">
-    Pre-request and test scripts run in a QuickJS WASM sandbox. No DOM, no filesystem, no raw `fetch`. `pm.sendRequest` goes out through the same SSRF-guarded proxy as a normal send. Memory and execution time are capped. Postman `pm.*` scripts mostly run; the gaps are listed in the scripts guide.
-  </Card>
-  <Card title="Chain requests together" icon="seti:plan">
-    Sequence saved HTTP and GraphQL requests as portable OWS workflows with typed bindings, guards, loops, `try`/`catch` recovery, and cancellation. Run them in the app or in CI with `restura workflow run`.
-  </Card>
-  <Card title="Run it headless in CI" icon="seti:shell">
-    `restura run` executes a collection with the same protocol code as the app, including gRPC client and bidi streams over Connect, and reports as JUnit, HTML, JSON or a live terminal dashboard. Exit codes are CI-friendly, and `--fail-on-schema-drift` catches a changed gRPC schema. [CLI reference](/reference/cli/).
-  </Card>
-  <Card title="Ask an AI about your request" icon="seti:notebook">
-    In the desktop app, the AI assistant sees the current request and response, so it can explain an error, write test assertions, or draft a follow-up request. It redacts sensitive fields, but the provider still receives the hostname and ordinary path segments. [Read what leaves the app](/guides/ai-assistant/) before using it on a private endpoint.
-  </Card>
-  <Card title="Debug MCP servers" icon="puzzle">
-    Connect to any MCP server as a client and see what goes over the wire in each direction. Restura can also run as a local [MCP server](/guides/mcp-server-mode/) that agents such as Claude Code and Codex use to build and run your collections. They only see what you share, and each change needs your approval.
-  </Card>
-  <Card title="Tested on every change" icon="approve-check">
-    Every change runs unit, integration, security, and end-to-end tests across the web, desktop, and self-hosted builds. Contract tests also run the shared protocol core against both a Worker-style and a Node-style fetcher, which is where the backends used to drift apart. [See how it's tested](/testing/overview/).
-  </Card>
-</CardGrid>
+<ProductShowcase />
 
 <FeatureTour />
+
+<DesktopDownload />
 
 <RoadmapTeaser />
 
@@ -116,6 +68,16 @@ import RoadmapTeaser from '../../components/RoadmapTeaser.astro';
     title="vs other API clients"
     description="How Restura differs from Postman, Hoppscotch, Bruno, Insomnia, and others."
     href="/overview/comparison/"
+  />
+  <LinkCard
+    title="Learn with state machines"
+    description="Follow a request through real code and run the Quint models behind it."
+    href="/architecture/learning/"
+  />
+  <LinkCard
+    title="Docs for agents"
+    description="The CLI, MCP server, and plain-text documentation."
+    href="/reference/agents/"
   />
   <LinkCard
     title="Contributing"

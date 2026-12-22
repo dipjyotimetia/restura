@@ -1,0 +1,145 @@
+---
+/**
+ * Starlight Hero override for the docs home page: search first, with a line to
+ * each protocol guide. The title, tagline and actions come from the page's
+ * frontmatter.
+ */
+import { type WireProtocol, wireTraces } from '../data/wire-traces';
+import WireTrace from './WireTrace.astro';
+
+const { data } = Astro.locals.starlightRoute.entry;
+const { title = data.title, tagline, actions = [] } = data.hero ?? {};
+const protocols = Object.keys(wireTraces) as WireProtocol[];
+---
+
+<div class="home-hero">
+  <div class="home-hero-inner">
+    <div class="home-copy">
+      <h1 id="_top" data-page-title>{title}</h1>
+      {tagline && <p>{tagline}</p>}
+      <button type="button" class="home-search" data-home-search>
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-4-4"></path></svg>
+        Search the docs
+      </button>
+      <div class="home-actions">
+        {actions.map((action) => <a href={action.link}>{action.text}</a>)}
+      </div>
+    </div>
+    <nav class="home-lines" aria-label="Protocol guides">
+      {protocols.map((protocol) => (
+        <a href={`/protocols/${protocol}/`}>
+          <span>{wireTraces[protocol].label}</span>
+          <WireTrace protocol={protocol} height={24} />
+        </a>
+      ))}
+    </nav>
+  </div>
+</div>
+
+<script>
+  // Opens the same search dialog as the header button. Starlight closes the
+  // dialog on any click that reaches the window from outside it, so this click
+  // must not bubble.
+  document.querySelector('[data-home-search]')?.addEventListener('click', (event) => {
+    event.stopPropagation();
+    document.querySelector<HTMLButtonElement>('site-search button[data-open-modal]')?.click();
+  });
+</script>
+
+<style>
+  .home-hero {
+    --wire-rail: rgb(255 255 255 / 0.28);
+    --wire-sent: rgb(255 255 255 / 0.6);
+    --wire-received: #ffffff;
+    margin-block-start: calc(-1.5rem - var(--sl-main-pad-top, 0px));
+    margin-inline: calc(50% - 50vw);
+    padding-inline: max(var(--sl-nav-pad-x), calc(50vw - var(--sl-content-width) / 2));
+    background: var(--cobalt);
+    color: #ffffff;
+  }
+  .home-hero-inner {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    align-items: center;
+    gap: 3rem clamp(3rem, 8vw, 8rem);
+    padding-block: clamp(3rem, 6vw, 5.5rem);
+  }
+  h1 {
+    font-size: clamp(2.75rem, 1.6rem + 4vw, 4.75rem);
+    font-weight: 600;
+    letter-spacing: -0.045em;
+    line-height: 1;
+    text-wrap: balance;
+  }
+  .home-copy > p {
+    margin-block-start: 1.4rem;
+    max-inline-size: 32rem;
+    color: #e3ebff;
+    font-size: 1.15rem;
+    line-height: 1.55;
+  }
+  .home-search {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    inline-size: 100%;
+    max-inline-size: 30rem;
+    min-block-size: 3.5rem;
+    margin-block-start: 2rem;
+    padding-inline: 1.15rem;
+    border: 0;
+    border-radius: 0.625rem;
+    background: #ffffff;
+    color: #3d4860;
+    font: inherit;
+    font-size: 1.05rem;
+    text-align: start;
+    cursor: pointer;
+  }
+  .home-search:hover {
+    background: #e8efff;
+  }
+  .home-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.75rem;
+    margin-block-start: 1.25rem;
+  }
+  .home-actions a {
+    color: #ffffff;
+    font-weight: 600;
+    text-underline-offset: 0.25em;
+  }
+  .home-lines a {
+    display: grid;
+    grid-template-columns: 10.5rem minmax(0, 1fr);
+    align-items: center;
+    gap: 1rem;
+    padding: 0.42rem 0.75rem;
+    border-radius: 0.5rem;
+    color: #ffffff;
+    font-weight: 500;
+    line-height: 1.3;
+    text-decoration: none;
+  }
+  .home-lines a:hover {
+    background: rgb(255 255 255 / 0.13);
+  }
+  .home-hero :is(a, button):focus-visible {
+    outline: 3px solid #ffffff;
+    outline-offset: 3px;
+  }
+  @media (max-width: 56rem) {
+    .home-hero-inner {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .home-lines {
+      margin-inline: -0.75rem;
+    }
+  }
+  @media (max-width: 30rem) {
+    .home-lines a {
+      grid-template-columns: 9.5rem minmax(0, 1fr);
+    }
+  }
+</style>

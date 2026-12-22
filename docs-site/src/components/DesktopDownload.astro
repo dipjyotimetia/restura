@@ -8,12 +8,12 @@ const RELEASES = 'https://github.com/dipjyotimetia/restura/releases/latest';
 const INSTALL = '/overview/install/';
 ---
 
-<section class="desktop-download" aria-label="Download the desktop app">
+<section class="desktop-download not-content" aria-label="Download the desktop app">
   <div class="dd-copy">
     <h2 class="dd-title">Get the desktop app</h2>
     <p class="dd-sub">
-      Native builds for macOS, Windows &amp; Linux — unlocking Kafka, mTLS, SOCKS proxies,
-      filesystem-backed collections, and OS-keychain secrets. Auto-updates itself.
+      Builds for macOS, Windows, and Linux add Kafka, MQTT, mTLS, SOCKS proxies, file-backed
+      collections, and OS-keychain secrets. The app updates itself.
     </p>
   </div>
 
@@ -75,11 +75,12 @@ const INSTALL = '/overview/install/';
     align-items: center;
     justify-content: space-between;
     gap: 1.25rem 2rem;
-    margin: 2.5rem 0;
-    padding: 1.5rem 1.75rem;
-    border-radius: 0.75rem;
-    background: var(--surface-raised);
-    border: 1px solid var(--line);
+    margin: 5rem 0;
+    padding: clamp(1.5rem, 4vw, 3rem);
+    border-radius: 1rem;
+    background: #0a1022;
+    border: 1px solid #27314d;
+    color: #eef2fb;
     position: relative;
     overflow: hidden;
   }
@@ -92,16 +93,17 @@ const INSTALL = '/overview/install/';
     flex: 1 1 18rem;
   }
   .dd-title {
-    font-size: 1.35rem;
-    font-weight: 700;
-    letter-spacing: -0.02em;
-    margin: 0 0 0.35rem;
+    color: #ffffff;
+    font-size: var(--sl-text-h2);
+    font-weight: 600;
+    letter-spacing: -0.03em;
+    margin: 0 0 0.6rem;
   }
   .dd-sub {
     margin: 0;
-    font-size: 0.9rem;
-    line-height: 1.55;
-    color: var(--sl-color-gray-3);
+    max-inline-size: 38rem;
+    line-height: 1.6;
+    color: #a9b4cf;
   }
   .dd-actions {
     display: flex;
@@ -121,12 +123,12 @@ const INSTALL = '/overview/install/';
     transition: background-color 0.15s ease;
   }
   .dd-primary {
-    color: #fff;
-    background: var(--docs-action-bg);
-    border: 1px solid var(--docs-action-bg);
+    color: #123a9f;
+    background: #ffffff;
+    border: 1px solid #ffffff;
   }
   .dd-primary:hover {
-    background: var(--docs-action-bg-hover);
+    background: #dfe9ff;
   }
   .dd-icon {
     flex-shrink: 0;
@@ -137,19 +139,16 @@ const INSTALL = '/overview/install/';
     align-items: center;
     gap: 0.35rem 0.55rem;
     font-size: 0.82rem;
-    color: var(--sl-color-gray-4, var(--sl-color-gray-3));
+    color: #a9b4cf;
   }
   .dd-os a {
-    color: var(--sl-color-gray-2);
+    color: #eef2fb;
     text-decoration: none;
     font-weight: 500;
     transition: color 0.15s ease;
   }
   .dd-os a:hover {
-    color: rgb(var(--restura-cobalt));
-  }
-  :root[data-theme='dark'] .dd-os a:hover {
-    color: rgb(120 180 255);
+    text-decoration: underline;
   }
 
   @media (max-width: 30rem) {
