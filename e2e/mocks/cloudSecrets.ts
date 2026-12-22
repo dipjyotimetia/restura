@@ -93,7 +93,8 @@ export async function startMockCloud(tls: { key: Buffer; cert: Buffer }): Promis
     const host = String(req.headers.host).split(':')[0] ?? '';
     requests.push({ host, path: req.url ?? '', headers: req.headers });
     req.resume().on('end', () => {
-      const reply = routes.get(host)?.(req) ?? { status: 404, body: {} };
+      const route = routes.get(host);
+      const reply = typeof route === 'function' ? route(req) : { status: 404, body: {} };
       res.writeHead(reply.status ?? 200, {
         'content-type': reply.type ?? 'application/json',
         ...reply.headers,
