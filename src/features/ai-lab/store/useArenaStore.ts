@@ -90,10 +90,10 @@ export const useArenaStore = create<ArenaState>()(
         );
         if (Object.keys(invalid).length > 0) {
           void quarantineInvalid('arenaRuns', 'arena-runs-store', 'arena run', { runs: invalid });
-          useArenaStore.setState({ runs: valid as Record<string, ArenaRun> });
+          useArenaStore.setState({ runs: valid });
         }
         // A run still 'running' at hydrate was interrupted by a reload.
-        const runs = { ...(valid as Record<string, ArenaRun>) };
+        const runs = { ...valid };
         let touched = false;
         for (const [id, run] of Object.entries(runs)) {
           if (run.status === 'running') {

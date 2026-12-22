@@ -92,7 +92,7 @@ function importInsomniaV4(
 
   const workspaces = insomniaData.resources.filter((r) => r._type === 'workspace');
   const requests = insomniaV4Requests(insomniaData.resources); // + gRPC / WS / Socket.IO (#909)
-  const streamParts = insomniaV4StreamParts(insomniaData.resources as unknown as RawNode[]);
+  const streamParts = insomniaV4StreamParts(insomniaData.resources.map((r) => ({ ...r })));
   const folders = insomniaData.resources.filter((r) => r._type === 'request_group');
   const environments = insomniaData.resources.filter((r) => r._type === 'environment');
 
@@ -152,7 +152,7 @@ function importInsomniaV4(
   const requestLost: Array<LostAuth | undefined> = [];
   requests.forEach((req) => {
     const { request, lost } = convertNode(
-      req as unknown as RawNode,
+      { ...req },
       insomniaV4Kind(req._type),
       streamParts.protoFiles,
       streamParts.payloads.get(req._id),
@@ -292,7 +292,7 @@ function mapV5Item(
     const lost = insomniaLostAuth(node.authentication, folder.auth);
     return guardLostAuth(folder, lost, 'Insomnia', name, authSource, warnings);
   }
-  const raw = node as RawNode;
+  const raw: RawNode = { ...node };
   const kind = insomniaV5Kind(raw);
   const { request, lost } = convertNode(raw, kind, undefined, raw.body, warnings);
   const item: CollectionItem = {

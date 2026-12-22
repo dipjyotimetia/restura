@@ -12,7 +12,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { executeRequest } from '@/features/http/lib/requestExecutor';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { KeyValue } from '@/types/common';
-import type { BodyType, HttpMethod, HttpRequest } from '@/types/http';
+import type { BodyType, HttpRequest } from '@/types/http';
 
 export type { ExecResult };
 
@@ -43,7 +43,7 @@ export function buildHttpRequest(req: ExtractedRequest): HttpRequest {
     id: uuidv4(),
     name: 'AI Lab generated request',
     type: 'http',
-    method: req.method as HttpMethod,
+    method: req.method,
     url: req.url,
     headers: toKeyValues(req.headers),
     params: [],

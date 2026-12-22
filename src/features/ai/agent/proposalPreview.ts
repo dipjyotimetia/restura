@@ -9,7 +9,7 @@
  */
 
 import { useRequestStore } from '@/store/useRequestStore';
-import type { HttpRequest, KeyValue, Request } from '@/types';
+import type { HttpRequest, KeyValue } from '@/types';
 import { testScriptWarning } from './scriptRisk';
 import { type AgentToolResult, keepsCurrentValue, runAgentTool } from './tools';
 
@@ -232,7 +232,7 @@ export function applyAgentToolWithUndo(
   return {
     result,
     undo: () => {
-      useRequestStore.getState().updateRequestForTab(tabId, snapshot as Partial<Request>);
+      useRequestStore.getState().updateRequestForTab(tabId, snapshot);
     },
   };
 }

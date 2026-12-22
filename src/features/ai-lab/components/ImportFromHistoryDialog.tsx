@@ -19,7 +19,6 @@ import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import type { CollectionItem } from '@/types/collection';
-import type { HttpRequest, Response as HttpResponse } from '@/types/http';
 import {
   type CapturedRequest,
   capturedRequestsToCases,
@@ -100,12 +99,12 @@ export function ImportFromHistoryDialog({
     const out: Candidate[] = [];
     for (const h of useHistoryStore.getState().getHttpHistory()) {
       if (h.request.type !== 'http') continue;
-      const req = h.request as HttpRequest;
+      const req = h.request;
       out.push({
         key: `hist:${h.id}`,
         label: `${req.method} ${req.url}`,
         source: 'history',
-        captured: { request: req, ...(h.response ? { response: h.response as HttpResponse } : {}) },
+        captured: { request: req, ...(h.response ? { response: h.response } : {}) },
       });
     }
     collectRequests(
