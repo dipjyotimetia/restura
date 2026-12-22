@@ -107,7 +107,7 @@ export interface MigrationDescriptor<T = unknown> {
    * for stores that write on every streamed frame. Keeps the adapter lookup
    * inside the factory so no store wires `dexieStorageAdapters` itself.
    */
-  wrapStorage?: (storage: PersistStorage<T>) => PersistStorage<T>;
+  wrapStorage?: (storage: PersistStorage<unknown>) => PersistStorage<unknown>;
 }
 
 export type MigrationOutcome =

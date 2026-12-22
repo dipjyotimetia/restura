@@ -8,6 +8,7 @@ import {
   createPersistedStore,
   syncPersistedStoreAcrossTabs,
 } from '@/lib/shared/persistence/createPersistedStore';
+import { isPersistedRecord } from '@/lib/shared/persistence/steps';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 
 /**
@@ -247,7 +248,7 @@ export const useGraphQLSchemaStore = create<GraphQLSchemaState>()(
         ...storage,
         getItem: async (name) => {
           const stored = await storage.getItem(name);
-          if (!stored?.state || typeof stored.state !== 'object') return stored;
+          if (!stored || !isPersistedRecord(stored.state)) return stored;
           return {
             ...stored,
             state: { ...stored.state, schemas: hydrateSchemaCache(stored.state.schemas) },

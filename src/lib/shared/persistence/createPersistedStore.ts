@@ -57,19 +57,23 @@ export function syncPersistedStoreAcrossTabs(store: PeerSyncableStore): () => vo
   return registerPeerRehydrator(row.table, row.name, () => store.persist.rehydrate());
 }
 
-export function createPersistedStore<T>(descriptor: MigrationDescriptor<T>): PersistOptions<T> {
+/**
+ * The persisted side is `unknown`, not `T`: a row is whatever `partialize`
+ * projected (often a different shape than the state) or an older build wrote,
+ * and only `migrate` / `merge` turn it back into `T`.
+ */
+export function createPersistedStore<T>(
+  descriptor: MigrationDescriptor<T>
+): PersistOptions<T, unknown> {
   registerPersistedStoreVersion(descriptor.store, {
     persistName: descriptor.persistName,
     version: descriptor.version,
   });
-  // The adapter is a generic encrypted-blob store typed `PersistStorage<unknown>`;
-  // each descriptor declares the exact T it persists, so narrowing here is
-  // sound — descriptor.store selects the table whose typed slot matches T.
-  const baseStorage = dexieStorageAdapters[descriptor.store]() as unknown as PersistStorage<T>;
+  const baseStorage = dexieStorageAdapters[descriptor.store]();
   const wrapped = descriptor.wrapStorage ? descriptor.wrapStorage(baseStorage) : baseStorage;
   // A per-store object so syncPersistedStoreAcrossTabs can find this row from
   // `persist.getOptions().storage` even if adapters are shared (test mocks).
-  const storage: PersistStorage<T> = {
+  const storage: PersistStorage<unknown> = {
     getItem: (name) => wrapped.getItem(name),
     setItem: (name, value) => wrapped.setItem(name, value),
     removeItem: (name) => wrapped.removeItem(name),
@@ -77,7 +81,7 @@ export function createPersistedStore<T>(descriptor: MigrationDescriptor<T>): Per
   // Keep the adapter's peek/gated-write hooks reachable through the wrapper.
   forwardGatedStorageHooks(wrapped, storage);
   rowOfStorage.set(storage, { table: descriptor.store, name: descriptor.persistName });
-  const opts: PersistOptions<T> = {
+  const opts: PersistOptions<T, unknown> = {
     name: descriptor.persistName,
     version: descriptor.version,
     storage,
@@ -87,19 +91,19 @@ export function createPersistedStore<T>(descriptor: MigrationDescriptor<T>): Per
       if (outcome.kind === 'quarantined') {
         await quarantineState(outcome.quarantineKey, persistedState, outcome.reason);
         // Returning undefined → zustand uses the store's initialState.
-        return undefined as unknown as T;
+        return undefined;
       }
       if (outcome.kind === 'newer') {
         // Written by a newer build: keep it in memory but never write it back
         // (zustand re-saves after every migrate), so the row stays intact for
         // the newer build. Edits in this session are not saved.
         holdNewerRow(descriptor.store, descriptor.persistName, outcome.from, outcome.to);
-        return persistedState as T;
+        return persistedState;
       }
       if (outcome.kind === 'noop') {
-        return persistedState as T;
+        return persistedState;
       }
-      return outcome.state as T;
+      return outcome.state;
     },
     // zustand only calls `migrate` on a version mismatch, so a same-version row
     // reaches the store through `merge` alone. Gate it on the schema here too;
@@ -129,11 +133,6 @@ export function createPersistedStore<T>(descriptor: MigrationDescriptor<T>): Per
       descriptor.onRehydrate?.(state, error);
     },
   };
-  if (descriptor.partialize) {
-    // zustand over-narrows partialize to `T → T` in its type; at runtime it
-    // accepts `T → Partial<T>` (the persist middleware merges with initial
-    // state). Cast lets descriptors declare the honest `Partial<T>` shape.
-    opts.partialize = descriptor.partialize as unknown as (state: T) => T;
-  }
+  if (descriptor.partialize) opts.partialize = descriptor.partialize;
   return opts;
 }
