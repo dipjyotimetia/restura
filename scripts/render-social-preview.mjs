@@ -1,60 +1,50 @@
-// Renders scripts/social-preview.html -> social-preview.png at 1280x640.
-// Uses Chromium (Playwright) for correct color-emoji rendering.
-// Renders at 2x then downsamples to 1280x640 for supersampled crispness.
+// Renders scripts/social-preview.html into the README banner, the Open Graph
+// card and the GitHub social preview. Run it after changing the app's look:
+// the cards show docs-site/src/assets/screenshots/app-http.webp.
 
-import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
+import { writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
+import sharp from 'sharp';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const root = resolve(here, '..');
-const htmlPath = resolve(here, 'social-preview.html');
-const outPath = resolve(root, 'social-preview.png');
+const root = new URL('../', import.meta.url);
+const SCALE = 2; // supersample; the PNG cards are scaled back to 1x
 
-if (!existsSync(htmlPath)) {
-  console.error(`Missing ${htmlPath}`);
-  process.exit(1);
-}
+const CARDS = [
+  { card: 'banner', width: 1280, height: 360, outputs: ['.github/assets/banner.webp'] },
+  {
+    card: 'og',
+    width: 1200,
+    height: 630,
+    outputs: ['public/og-image.png', 'docs-site/public/og-image.png'],
+  },
+  { card: 'social', width: 1280, height: 640, outputs: ['social-preview.png'] },
+];
 
-const W = 1280;
-const H = 640;
-const SCALE = 2; // supersample
-
-async function capturePreview() {
-  const browser = await chromium.launch();
-  try {
+const browser = await chromium.launch();
+try {
+  for (const { card, width, height, outputs } of CARDS) {
     const page = await browser.newPage({
-      viewport: { width: W, height: H },
+      viewport: { width, height },
       deviceScaleFactor: SCALE,
     });
-    await page.goto(`file://${htmlPath}`, { waitUntil: 'networkidle' });
-    // Ensure emoji fonts are fully loaded + laid out.
+    const url = new URL('scripts/social-preview.html', root);
+    url.searchParams.set('card', card);
+    await page.goto(url.href, { waitUntil: 'networkidle' });
     await page.evaluate(() => document.fonts.ready);
-    await page.waitForTimeout(150);
+    const shot = sharp(await page.screenshot({ type: 'png' }));
+    await page.close();
 
-    return await page.screenshot({
-      type: 'png',
-      clip: { x: 0, y: 0, width: W, height: H },
-      omitBackground: false,
-    });
-  } finally {
-    await browser.close();
+    // The banner stays at 2x because README images are shown on high-density screens.
+    const image =
+      card === 'banner'
+        ? await shot.webp({ quality: 86 }).toBuffer()
+        : await shot.resize(width, height).png({ palette: true, quality: 92 }).toBuffer();
+    for (const output of outputs) {
+      await writeFile(fileURLToPath(new URL(output, root)), image);
+      console.log(`Wrote ${output} (${(image.length / 1024).toFixed(0)} kB)`);
+    }
   }
+} finally {
+  await browser.close();
 }
-
-// Downsample 2x -> 1x with Lanczos + light sharpen for crisp text.
-const screenshot = await capturePreview();
-const magick = spawnSync(
-  'magick',
-  ['png:-', '-filter', 'Lanczos', '-resize', `${W}x${H}`, '-unsharp', '0x0.7+0.25+0', outPath],
-  { input: screenshot, stdio: ['pipe', 'inherit', 'inherit'] }
-);
-
-if (magick.status !== 0) {
-  console.error('ImageMagick downsample failed');
-  process.exit(magick.status ?? 1);
-}
-
-console.log(`Wrote ${outPath} (${W}x${H})`);

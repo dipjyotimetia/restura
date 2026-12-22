@@ -105,7 +105,7 @@ export default function ConsoleDrawer({
       aria-label="Console"
       className={cn(
         'flex flex-col shrink-0 relative z-10',
-        'sp-floater mx-3 mb-1 overflow-hidden rounded-sp-panel max-sm:mx-2'
+        'sp-floater mx-3 mb-1 overflow-hidden rounded-sp-panel'
       )}
     >
       {!isExpanded ? (

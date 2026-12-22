@@ -237,7 +237,7 @@ export default function GraphQLBodyEditor({
   const variablesValid = isVariablesValid(variables);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    <div className="flex h-full min-h-0 flex-1 flex-col">
       {/* Validation errors banner */}
       {validationErrors.length > 0 && (
         <div
@@ -278,6 +278,7 @@ export default function GraphQLBodyEditor({
           style={{ background: 'var(--sp-code)' }}
         >
           <CodeEditor
+            frameless
             value={query}
             onChange={onQueryChange}
             language="graphql"
@@ -332,6 +333,7 @@ export default function GraphQLBodyEditor({
               style={{ background: 'var(--sp-code)' }}
             >
               <CodeEditor
+                frameless
                 value={variables || '{}'}
                 onChange={handleUserVariablesChange}
                 language="json"

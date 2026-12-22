@@ -70,6 +70,11 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Changed
 
+- **Glass design across the app.** Panes, tabs, fields, menus, dialogs, Settings
+  and AI Lab now share one translucent glass style in the light and dark themes,
+  over the same cable picture as restura.dev. Panes turn solid when the system
+  asks for reduced transparency or more contrast. Exported HTML documentation
+  uses the new palette. The rules are in `docs/agents/glass-ui.md`.
 - **Insomnia and Bruno gRPC / WebSocket requests import and export natively**
   ([#909](https://github.com/dipjyotimetia/restura/issues/909)). Insomnia v4
   and v5 `grpc_request` / `websocket_request` and Bruno `grpc` / `ws` requests

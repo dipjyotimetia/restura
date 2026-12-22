@@ -92,13 +92,13 @@ after any dependency bump.
 
 - `public/robots.txt` allows crawling and points to `sitemap-index.xml` (emitted by the
   Starlight-bundled `@astrojs/sitemap` because `site` is set in `astro.config.mjs`).
-- `public/og-image.png` is the Open Graph / Twitter card (1200×630). Social scrapers don't
-  render SVG, so it's a rasterised copy of `public/og-image.svg` (the editable source). The
-  `head` meta in `astro.config.mjs` references the PNG with explicit dimensions. Regenerate
-  after editing the SVG:
+- `public/og-image.png` is the Open Graph / Twitter card (1200×630), referenced with explicit
+  dimensions by the `head` meta in `astro.config.mjs`. Its source is
+  `scripts/social-preview.html` in the repository root, which also produces the README banner
+  and the GitHub social preview. After changing it, run this from the repository root:
 
   ```bash
-  node -e "require('sharp')(require('fs').readFileSync('public/og-image.svg'),{density:200}).resize(1200,630).png({compressionLevel:9}).toFile('public/og-image.png')"
+  npm run social:render
   ```
 
 ## Deployment

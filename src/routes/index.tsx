@@ -459,7 +459,7 @@ export default function Home() {
       />
       {!showWelcome && <WebNativeDownloadBanner />}
 
-      <div className="relative flex flex-1 overflow-hidden min-h-0 pl-2">
+      <div className="relative flex flex-1 overflow-hidden min-h-0 pl-2 max-sm:pl-0">
         {isSidebarOverlay && overlayOpen && (
           <button
             type="button"

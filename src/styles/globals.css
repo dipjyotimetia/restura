@@ -930,7 +930,7 @@ h3 {
   }
   .sp-target-bar > .sp-target-url,
   .sp-target-url > .relative {
-    background: var(--sp-surface-lo);
+    background: var(--sp-field);
     border-radius: var(--radius-sp-btn);
   }
   /* The chevron that leads into an address on the same row. */
