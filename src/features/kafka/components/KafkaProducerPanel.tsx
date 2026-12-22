@@ -24,9 +24,9 @@ import type {
   KafkaPayloadEncoding,
 } from '@/features/kafka/store/useKafkaStore';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
-import { getElectronAPI } from '@/lib/shared/platform';
 import type { KeyValue } from '@/types';
 import type { KafkaRecordIpc } from '../../../../electron/types/electron-api';
+import { useProducerSession } from '../hooks/useProducerSession';
 import { SchemaRegistryFieldPicker } from './SchemaRegistryPicker';
 import { KAFKA_PINK } from './shared';
 
@@ -160,34 +160,19 @@ export function KafkaProducerPanel({
   const uid = useId();
   const fid = (name: string) => `${uid}-${name}`;
   const [batchJson, setBatchJson] = useState('[]');
-  const [sessionMessage, setSessionMessage] = useState<string | null>(null);
-  const [streamOpen, setStreamOpen] = useState(false);
-  const [transactionActive, setTransactionActive] = useState(false);
-  const [sessionBusy, setSessionBusy] = useState(false);
-  const api = getElectronAPI()?.kafka;
+  const {
+    busy: sessionBusy,
+    message: sessionMessage,
+    streamOpen,
+    transactionActive,
+    available,
+    run,
+    update: updateSession,
+  } = useProducerSession(connection.id);
   const parseRecords = (): KafkaRecordIpc[] => {
     const parsed = JSON.parse(batchJson) as unknown;
     if (!Array.isArray(parsed)) throw new Error('Batch JSON must be an array of typed records.');
     return parsed as KafkaRecordIpc[];
-  };
-  const run = async (
-    operation: () => Promise<{ success: boolean; error?: string; message?: string }>
-  ) => {
-    setSessionBusy(true);
-    try {
-      const result = await operation();
-      setSessionMessage(
-        result.success
-          ? (result.message ?? 'Operation completed.')
-          : (result.error ?? 'Operation failed.')
-      );
-      return result.success;
-    } catch (error) {
-      setSessionMessage(error instanceof Error ? error.message : String(error));
-      return false;
-    } finally {
-      setSessionBusy(false);
-    }
   };
   return (
     <TabsContent value="produce" className="flex-1 overflow-auto m-0 space-y-2.5">
@@ -442,10 +427,10 @@ export function KafkaProducerPanel({
             <Button
               size="sm"
               variant="secondary"
-              disabled={!api || connection.status !== 'connected' || sessionBusy}
+              disabled={!available || connection.status !== 'connected' || sessionBusy}
               onClick={() =>
-                void run(() =>
-                  api!.produceBatch({
+                void run((kafka) =>
+                  kafka.produceBatch({
                     connectionId: connection.id,
                     records: parseRecords(),
                     acks: connection.acks,
@@ -463,15 +448,17 @@ export function KafkaProducerPanel({
               <Button
                 size="sm"
                 variant="secondary"
-                disabled={!api || transactionActive || sessionBusy}
+                disabled={!available || transactionActive || sessionBusy}
                 onClick={async () => {
                   if (streamOpen) {
                     // Main drops the stream on close even when its final flush fails.
-                    await run(() => api!.closeProducerStream({ connectionId: connection.id }));
-                    setStreamOpen(false);
+                    await run((kafka) =>
+                      kafka.closeProducerStream({ connectionId: connection.id })
+                    );
+                    updateSession({ streamOpen: false });
                   } else if (
-                    await run(() =>
-                      api!.openProducerStream({
+                    await run((kafka) =>
+                      kafka.openProducerStream({
                         connectionId: connection.id,
                         acks: connection.acks,
                         compression: connection.compression,
@@ -480,7 +467,7 @@ export function KafkaProducerPanel({
                       })
                     )
                   ) {
-                    setStreamOpen(true);
+                    updateSession({ streamOpen: true });
                   }
                 }}
               >
@@ -489,13 +476,13 @@ export function KafkaProducerPanel({
               <Button
                 size="sm"
                 variant="secondary"
-                disabled={!api || !streamOpen || sessionBusy}
+                disabled={!available || !streamOpen || sessionBusy}
                 onClick={() =>
-                  void run(async () => {
+                  void run(async (kafka) => {
                     const records = parseRecords();
                     let buffered = 0;
                     for (const record of records) {
-                      const result = await api!.writeProducerStream({
+                      const result = await kafka.writeProducerStream({
                         connectionId: connection.id,
                         record,
                       });
@@ -539,15 +526,17 @@ export function KafkaProducerPanel({
                   size="sm"
                   variant="secondary"
                   disabled={
-                    !api ||
+                    !available ||
                     !connection.transactionalId ||
                     streamOpen ||
                     transactionActive ||
                     sessionBusy
                   }
                   onClick={async () => {
-                    if (await run(() => api!.beginTransaction({ connectionId: connection.id }))) {
-                      setTransactionActive(true);
+                    if (
+                      await run((kafka) => kafka.beginTransaction({ connectionId: connection.id }))
+                    ) {
+                      updateSession({ transactionActive: true });
                     }
                   }}
                 >
@@ -556,10 +545,10 @@ export function KafkaProducerPanel({
                 <Button
                   size="sm"
                   variant="secondary"
-                  disabled={!api || !transactionActive || sessionBusy}
+                  disabled={!available || !transactionActive || sessionBusy}
                   onClick={() =>
-                    void run(() =>
-                      api!.produceBatch({
+                    void run((kafka) =>
+                      kafka.produceBatch({
                         connectionId: connection.id,
                         records: parseRecords(),
                         acks: connection.acks,
@@ -575,14 +564,14 @@ export function KafkaProducerPanel({
                     key={action}
                     size="sm"
                     variant={action === 'abort' ? 'destructive' : 'secondary'}
-                    disabled={!api || !transactionActive || sessionBusy}
+                    disabled={!available || !transactionActive || sessionBusy}
                     onClick={async () => {
                       if (
-                        await run(() =>
-                          api!.endTransaction({ connectionId: connection.id, action })
+                        await run((kafka) =>
+                          kafka.endTransaction({ connectionId: connection.id, action })
                         )
                       ) {
-                        setTransactionActive(false);
+                        updateSession({ transactionActive: false });
                       }
                     }}
                   >
