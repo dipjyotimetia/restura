@@ -456,7 +456,12 @@ function GrpcRequestBuilder() {
           .catch((err: unknown) => {
             const errorResponse = createErrorResponse(grpcRequest.id, err, startTime);
             addHistoryItem(grpcRequest, errorResponse);
-            if (!isAbortError(err)) mirrorGrpcCallToConsole(grpcRequest, errorResponse);
+            if (!isAbortError(err))
+              mirrorGrpcCallToConsole(
+                grpcRequest,
+                errorResponse,
+                scriptOutcomeOf(err)?.scriptResult
+              );
             if (!currentInTab()) return;
             setCurrentResponseForTab(originTabId, errorResponse);
             toast.error('gRPC stream error', {

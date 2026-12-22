@@ -162,6 +162,9 @@ export interface RequestCompleteInfo {
   request: Request;
   response?: ApiResponse;
   scripts?: ProtocolScriptResult;
+  /** What went on the wire, secret values masked. Absent when nothing was sent. */
+  sent?: { url: string; headers: Record<string, string> };
+  failure?: unknown; // why there is no response
   runId: string;
   scopeName: string;
 }
@@ -339,6 +342,7 @@ async function runCollectionWithPool(
 
       let scripts: ProtocolScriptResult | undefined;
       let transportError: string | undefined;
+      const outcome: Pick<RequestCompleteInfo, 'sent' | 'failure'> = {};
       const ctx = {
         signal,
         variables: requestVars,
@@ -349,6 +353,7 @@ async function runCollectionWithPool(
         onScriptResult: (r: ProtocolScriptResult) => {
           scripts = r;
         },
+        onRequestSent: (sent: RequestCompleteInfo['sent'] & {}) => void (outcome.sent = sent),
         onTransportError: (message: string) => {
           transportError = message;
         },
@@ -503,6 +508,7 @@ async function runCollectionWithPool(
           retention === 'all' || result.status === 'failed' ? retention : 'metadata'
         );
       } catch (err) {
+        outcome.failure = err;
         result.durationMs = Date.now() - startedReq;
         result.status = 'failed';
         result.error = err instanceof Error ? err.message : String(err);
@@ -514,6 +520,7 @@ async function runCollectionWithPool(
         request: authed,
         ...(response ? { response } : {}),
         ...(scripts ? { scripts } : {}),
+        ...outcome,
         runId,
         scopeName,
       });

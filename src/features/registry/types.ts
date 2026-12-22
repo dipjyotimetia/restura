@@ -52,6 +52,8 @@ export interface RunContext {
    * whatever the scripts asserted (CLI parity: `settleVerdict.transportError`).
    */
   onTransportError?: (message: string) => void;
+  /** Optional sink for the URL and headers as sent, secret values masked (the console's view). */
+  onRequestSent?: (sent: { url: string; headers: Record<string, string> }) => void;
   /**
    * Per-protocol options that don't fit on the `Request` shape itself —
    * e.g. gRPC's transient proto content, or future cert overrides. Each

@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { diskEntryToHttpRequest, entryToCurl, entryToHttpRequest } from '@/store/useConsoleStore';
+import {
+  diskEntryToHttpRequest,
+  entryToCodeForm,
+  entryToCodeRequest,
+  entryToCurl,
+  entryToHttpRequest,
+} from '@/store/useConsoleStore';
 import type { Response as ApiResponse, HttpRequest, RequestBody } from '@/types';
 import { captureRequestBody, httpConsoleEntry } from '../httpConsoleEntry';
 
@@ -101,5 +107,40 @@ describe('httpConsoleEntry', () => {
   it('leaves a template URL without a host', () => {
     const entry = entryFor({ type: 'none' }, { url: '{{base}}/x' });
     expect(entry.request.headers.Host).toBeUndefined();
+  });
+
+  it('hands code generators the body of a form send', () => {
+    const urlencoded = entryFor({
+      type: 'x-www-form-urlencoded',
+      formData: [field('a', '1'), field('q', '{{term}}')],
+    });
+    expect(entryToCodeRequest(urlencoded)?.body.raw).toBe('a=1&q={{term}}');
+
+    const multipart = entryFor({ type: 'form-data', formData: [field('note', 'hi')] });
+    const form = entryToCodeForm(multipart);
+    expect(form?.formData).toEqual([{ key: 'note', value: 'hi', type: 'text' }]);
+    expect(form?.headers['Content-Type']).toBeUndefined();
+  });
+
+  it('records no body for a GraphQL GET: the URL carries the operation', () => {
+    const entry = entryFor({ type: 'graphql', raw: '{ me }' }, { method: 'GET' });
+    expect(entry.request.body).toBeUndefined();
+    expect(entry.request.headers['Content-Type']).toBeUndefined();
+  });
+
+  it('keeps a typed Host in a draft and drops the one added for display', () => {
+    const drafted = (evidence?: Record<string, string>) =>
+      entryToHttpRequest({
+        ...entryFor({ type: 'none' }),
+        nativeDraft: {
+          kind: 'http',
+          credentialsOmitted: true,
+          method: 'GET',
+          url: 'https://api.test/x',
+          headers: evidence ?? { Host: 'api.test' },
+        },
+      })?.headers;
+    expect(drafted()).toEqual([]);
+    expect(drafted({ Host: 'virtual.test' })?.[0]?.value).toBe('virtual.test');
   });
 });

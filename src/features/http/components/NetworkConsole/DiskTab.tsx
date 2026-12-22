@@ -143,6 +143,10 @@ export default function DiskTab() {
           <code className="px-1 rounded-sp-chip bg-sp-surface-lo">requests.jsonl</code> and show up
           here.
         </p>
+        <Button variant="outline" size="sm" className="mt-3 h-7 text-sp-11" onClick={reload}>
+          <RefreshCw className="h-3 w-3" aria-hidden="true" />
+          Reload
+        </Button>
       </div>
     );
   }

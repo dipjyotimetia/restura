@@ -30,7 +30,11 @@ export const capabilityGroups = [
     label: 'Collections, workflows and capture',
     areas: ['collections', 'workflows', 'mock', 'capture'],
   },
-  { id: 'storage', label: 'Storage and desktop integration', areas: ['storage', 'native'] },
+  {
+    id: 'storage',
+    label: 'Storage and desktop integration',
+    areas: ['storage', 'native', 'console'],
+  },
   { id: 'ai', label: 'AI assistant and AI Lab', areas: ['ai', 'aiLab'] },
 ] as const;
 

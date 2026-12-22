@@ -132,6 +132,7 @@ export const httpProtocol: ProtocolModule = {
       ctx.onScriptResult(result.scriptResult);
     }
     reportTransportError(result, ctx);
+    if (result.evidence) ctx.onRequestSent?.(result.evidence);
     // Hand a refreshed OAuth2 token to the caller (same seam as GraphQL). Only
     // callers that pass `onAuthRefreshed` keep it: useRequestRunner, the
     // collection runner and OWS workflows (`createRunAuthSession`); any other

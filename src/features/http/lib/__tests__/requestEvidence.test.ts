@@ -20,6 +20,7 @@ const build = (input: Partial<RequestEvidenceInput>) =>
     headerRows: [],
     auth: undefined,
     secretNames: [],
+    variables: {},
     encode: true,
     ...input,
   });
@@ -63,5 +64,31 @@ describe('buildRequestEvidence', () => {
       auth: { type: 'api-key', apiKey: { key: 'X-Zz', value: 'k-123', in: 'header' } },
     });
     expect(headers['X-Zz']).not.toContain('k-123');
+  });
+
+  it('masks secret values in text that was resolved before it got here', () => {
+    const secret = 'hun"ter 2';
+    const { url, headers } = build({
+      url: `https://api.test/${encodeURIComponent(secret)}/graphql`,
+      // A GraphQL GET row: no `{{token}}` is left in it.
+      queryRows: [row('variables', JSON.stringify({ k: secret }))],
+      queryPairs: [['variables', JSON.stringify({ k: secret }), true]],
+      headers: { 'X-Nested': `id ${secret}` },
+      secretNames: ['apiSecret'],
+      variables: { apiSecret: secret, plain: 'items' },
+    });
+    expect(decodeURIComponent(url)).toBe(
+      'https://api.test/[REDACTED]/graphql?variables={"k":"[REDACTED]"}'
+    );
+    expect(headers['X-Nested']).toBe('id [REDACTED]');
+  });
+
+  it('keeps a typed row whose name matches an API key that has no value', () => {
+    const { url } = build({
+      queryRows: [row('k', 'v')],
+      queryPairs: [['k', 'v']],
+      auth: { type: 'api-key', apiKey: { key: 'k', value: '', in: 'query' } },
+    });
+    expect(url).toBe('https://api.test/items?k=v');
   });
 });

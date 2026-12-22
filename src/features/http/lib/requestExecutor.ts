@@ -412,6 +412,7 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
       headerRows: headerRows.views,
       auth: effectiveAuth,
       secretNames: [...(secretNames ?? []), ...Object.keys(secretVariables ?? {})],
+      variables: envVars,
       encode: effectiveSettings.encodeUrlAutomatically !== false,
     }),
     sentParams,

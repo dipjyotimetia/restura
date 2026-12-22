@@ -31,11 +31,38 @@ export interface RequestEvidenceInput {
   headerRows: readonly KeyValue[];
   auth: AuthConfig | undefined;
   secretNames: readonly string[];
+  /** The variables the request resolved with; the values of `secretNames` are masked in any text. */
+  variables: Readonly<Record<string, string>>;
   encode: boolean;
+}
+
+/**
+ * Masks the values of secret variables inside text that is already resolved (a
+ * URL path, a GraphQL GET row), where no `{{name}}` is left to go by. Each value
+ * is matched plain, inside a JSON string and percent-encoded.
+ */
+export function secretValueMasker(
+  secretNames: readonly string[],
+  variables: Readonly<Record<string, string>>
+): (text: string) => string {
+  const forms = new Set<string>();
+  for (const name of secretNames) {
+    const value = Object.hasOwn(variables, name) ? variables[name] : undefined;
+    // A value that is itself a token is a desktop handle: nothing to hide.
+    if (!value || value === `{{${name}}}`) continue;
+    for (const form of [value, JSON.stringify(value).slice(1, -1)]) {
+      forms.add(form).add(encodeURI(form.toWellFormed()));
+      forms.add(encodeURIComponent(form.toWellFormed()));
+    }
+  }
+  // Longest first, so a value that contains another one is masked whole.
+  const ordered = [...forms].sort((a, b) => b.length - a.length);
+  return (text) => ordered.reduce((out, form) => out.replaceAll(form, CONSOLE_REDACTED), text);
 }
 
 export function buildRequestEvidence(input: RequestEvidenceInput): RequestEvidence {
   const secrets = new Set(input.secretNames);
+  const mask = secretValueMasker(input.secretNames, input.variables);
   const holdsSecret = (row: KeyValue | undefined) =>
     row !== undefined &&
     (row.secret === true || scanVariableTokens(row.value).some(({ name }) => secrets.has(name)));
@@ -48,8 +75,8 @@ export function buildRequestEvidence(input: RequestEvidenceInput): RequestEviden
     const [key] = pair;
     const secret = holdsSecret(sentRows[index]);
     // Replaced by the API key, or sent from `params`: added once below.
-    if (key === apiKeyParam || (secret && Object.hasOwn(input.params, key))) return;
-    pairs.push(secret ? [key, CONSOLE_REDACTED, true] : pair);
+    if ((secret || key === apiKeyParam) && Object.hasOwn(input.params, key)) return;
+    pairs.push(secret ? [key, CONSOLE_REDACTED, true] : [key, mask(pair[1]), pair[2]]);
   });
   for (const key of Object.keys(input.params)) pairs.push([key, CONSOLE_REDACTED, true]);
 
@@ -60,11 +87,11 @@ export function buildRequestEvidence(input: RequestEvidenceInput): RequestEviden
     ].map((name) => name.toLowerCase())
   );
   return {
-    url: appendQueryPairs(input.url, pairs, { encode: input.encode }),
+    url: appendQueryPairs(mask(input.url), pairs, { encode: input.encode }),
     headers: Object.fromEntries(
       Object.entries(input.headers).map(([name, value]) => [
         name,
-        maskedHeaders.has(name.toLowerCase()) ? CONSOLE_REDACTED : value,
+        maskedHeaders.has(name.toLowerCase()) ? CONSOLE_REDACTED : mask(value),
       ])
     ),
   };

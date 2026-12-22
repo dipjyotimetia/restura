@@ -1,3 +1,4 @@
+import { consoleScriptOutput } from '@/features/registry/consoleScriptOutput';
 import type { ProtocolScriptResult } from '@/features/registry/types';
 import { createProtocolConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
 import type { GrpcRequest, GrpcResponse } from '@/types';
@@ -12,15 +13,7 @@ export function mirrorGrpcCallToConsole(
   response: GrpcResponse,
   scriptResult?: ProtocolScriptResult
 ): void {
-  const consoleLogs = [
-    ...(scriptResult?.preRequest?.logs ?? []),
-    ...(scriptResult?.test?.logs ?? []),
-  ];
-  const consoleTests = (scriptResult?.test?.tests ?? []).map((t) => ({
-    name: t.name,
-    passed: t.passed,
-    ...(t.error ? { error: t.error } : {}),
-  }));
+  const { logs, tests } = consoleScriptOutput(scriptResult);
   const sentMetadata: Record<string, string> = {};
   for (const m of request.metadata) {
     if (m.enabled && m.key) sentMetadata[m.key] = m.value;
@@ -33,8 +26,8 @@ export function mirrorGrpcCallToConsole(
       headers: sentMetadata,
       ...(request.message ? { body: request.message } : {}),
       response,
-      ...(consoleLogs.length > 0 && { scriptLogs: consoleLogs }),
-      ...(consoleTests.length > 0 && { tests: consoleTests }),
+      ...(logs.length > 0 && { scriptLogs: logs }),
+      ...(tests.length > 0 && { tests }),
       nativeDraft: {
         kind: 'grpc',
         credentialsOmitted: true,

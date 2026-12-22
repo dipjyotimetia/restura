@@ -124,7 +124,13 @@ export function entryToGraphqlRequest(entry: ConsoleEntry): HttpRequest | null {
  * is the JSON envelope, or for a GET the URL that carries the operation.
  */
 export function entryToCodeRequest(entry: ConsoleEntry): HttpRequest | null {
-  if (entry.nativeDraft?.kind !== 'graphql') return entryToHttpRequest(entry);
+  if (entry.nativeDraft?.kind !== 'graphql') {
+    const request = entryToHttpRequest(entry);
+    // Generators print `raw`; the editor's rows are only for the draft.
+    if (request?.body.type !== 'x-www-form-urlencoded') return request;
+    const raw = entry.request.body ?? '';
+    return { ...request, body: { type: 'x-www-form-urlencoded', raw } };
+  }
   const { method, body } = entry.request;
   return shapeToHttpRequest(
     method,
@@ -132,6 +138,30 @@ export function entryToCodeRequest(entry: ConsoleEntry): HttpRequest | null {
     entry.nativeDraft.headers,
     body === undefined ? undefined : { type: 'json', raw: body }
   );
+}
+
+/**
+ * Multipart fields in the generators' own shape, plus the headers without the
+ * captured Content-Type: each client writes that one, because it picks the boundary.
+ */
+export function entryToCodeForm(entry: ConsoleEntry):
+  | {
+      formData: { key: string; value: string; type: 'text' | 'file' }[];
+      headers: Record<string, string>;
+    }
+  | undefined {
+  const { bodyType, formData, headers } = entry.request;
+  if (bodyType !== 'form-data') return undefined;
+  return {
+    formData: (formData ?? []).map(({ name, value, fileName }) =>
+      fileName === undefined
+        ? { key: name, value, type: 'text' }
+        : { key: name, value: fileName, type: 'file' }
+    ),
+    headers: Object.fromEntries(
+      Object.entries(headers).filter(([name]) => name.toLowerCase() !== 'content-type')
+    ),
+  };
 }
 
 /** gRPC drafts deliberately include no descriptors: discovery/upload is still required before send. */
@@ -169,16 +199,24 @@ export function diskEntryToHttpRequest(method: string, url: string): HttpRequest
   return shapeToHttpRequest(method, sanitizeConsoleUrl(url), {}, undefined);
 }
 
+function hostOf(url: string): string | undefined {
+  try {
+    return new URL(url).host;
+  } catch {
+    return undefined;
+  }
+}
+
 function shapeToHttpRequest(
   method: string,
   url: string,
   headers: Record<string, string>,
   body: RequestBody | undefined
 ): HttpRequest {
-  // `Host` was added for display and follows the URL. A redacted value is kept as
+  // The `Host` that only repeats the URL was added for display. A redacted value is kept as
   // a disabled row: it shows what is missing, and `[REDACTED]` is never sent.
   const headerList = Object.entries(headers)
-    .filter(([key]) => key.toLowerCase() !== 'host')
+    .filter(([key, value]) => key.toLowerCase() !== 'host' || value !== hostOf(url))
     .map(([key, value]) => ({
       id: uuidv4(),
       key,

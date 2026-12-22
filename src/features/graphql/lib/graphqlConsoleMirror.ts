@@ -1,6 +1,13 @@
+import { consoleScriptOutput } from '@/features/registry/consoleScriptOutput';
 import type { ProtocolScriptResult } from '@/features/registry/types';
+import { sanitizeConsoleUrl } from '@/lib/shared/console-sanitization';
 import { mirrorStreamMessage } from '@/store/streamMirror';
-import { createProtocolConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
+import {
+  type ConsoleEntryExtra,
+  type ConsoleTest,
+  createProtocolConsoleEntry,
+  useConsoleStore,
+} from '@/store/useConsoleStore';
 import type { Response as ApiResponse, HttpRequest } from '@/types';
 import type { SubscriptionMessage } from './subscriptionClient';
 
@@ -16,19 +23,20 @@ export interface GraphQLConsoleCall {
   /** The URL as sent, secret values masked. Absent when nothing was sent. */
   sentUrl?: string | undefined;
   scripts?: ProtocolScriptResult | undefined;
+  /** Replaces the scripts' own tests: a run adds its contract checks. */
+  tests?: ConsoleTest[] | undefined;
+  /** Tags of the collection run this call belongs to. */
+  run?: Pick<ConsoleEntryExtra, 'runId' | 'runLabel' | 'iteration'> | undefined;
 }
 
-/** Mirror one interactive GraphQL send into the unified console, failures included. */
+/** Mirror one GraphQL send into the unified console, failures included. */
 export function mirrorGraphQLCallToConsole(call: GraphQLConsoleCall): void {
   const { request, response, scripts, sentUrl } = call;
   const headers: Record<string, string> = {};
   for (const h of request.headers) if (h.enabled && h.key) headers[h.key] = h.value;
-  const logs = [...(scripts?.preRequest?.logs ?? []), ...(scripts?.test?.logs ?? [])];
-  const tests = (scripts?.test?.tests ?? []).map((t) => ({
-    name: t.name,
-    passed: t.passed,
-    ...(t.error ? { error: t.error } : {}),
-  }));
+  const output = consoleScriptOutput(scripts);
+  const { logs } = output;
+  const tests = call.tests ?? output.tests;
   useConsoleStore.getState().addEntry(
     createProtocolConsoleEntry({
       protocol: 'graphql',
@@ -40,7 +48,7 @@ export function mirrorGraphQLCallToConsole(call: GraphQLConsoleCall): void {
       response,
       ...(logs.length > 0 && { scriptLogs: logs }),
       ...(tests.length > 0 && { tests }),
-      ...(sentUrl !== undefined && { extra: { resolvedUrl: sentUrl } }),
+      extra: { ...call.run, ...(sentUrl !== undefined && { resolvedUrl: sentUrl }) },
       nativeDraft: {
         kind: 'graphql',
         credentialsOmitted: true,
@@ -92,7 +100,7 @@ export function mirrorSubscriptionMessage(
       mirrorStreamMessage({
         ...base,
         direction: 'system',
-        payload: `Connected to ${url}${message.protocol ? ` (${message.protocol})` : ''}`,
+        payload: `Connected to ${sanitizeConsoleUrl(url)}${message.protocol ? ` (${message.protocol})` : ''}`,
       });
       return;
     case 'complete':

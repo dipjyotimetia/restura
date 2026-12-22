@@ -31,6 +31,5 @@ test('the console Disk tab lists sends, reopens one as a draft and clears', asyn
 
   await drawer.getByRole('button', { name: 'Clear disk log file' }).click();
   await expect(drawer.getByText('Disk log is empty')).toBeVisible();
-  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await drawer.getByRole('button', { name: 'Collapse console' }).click();
 });

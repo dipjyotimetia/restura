@@ -21,7 +21,8 @@ vi.mock('../../lib/collectionRunner', () => ({
 vi.mock('@/store/useCollectionRunStore', () => ({
   useCollectionRunStore: { getState: () => ({ addRun: mocks.addRun }) },
 }));
-vi.mock('@/store/useConsoleStore', () => ({
+vi.mock('@/store/useConsoleStore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/store/useConsoleStore')>()),
   useConsoleStore: { getState: () => ({ addEntry: mocks.addConsoleEntry }) },
 }));
 vi.mock('@/store/useEnvironmentStore', () => ({
@@ -318,6 +319,62 @@ describe('useCollectionRun lifecycle', () => {
     expect(result.current.running).toBe(false);
     expect(result.current.progress).toEqual(progress(true));
     expect(mocks.addRun).toHaveBeenCalledWith(aborted);
+  });
+
+  describe('console entries', () => {
+    const record = (info: Partial<RequestCompleteInfo>) => {
+      mocks.runCollection.mockReturnValue(deferred<CollectionRunResult>().promise);
+      const { result, unmount } = renderHook(() => useCollectionRun());
+      act(() => result.current.start(startArgs()));
+      const { response, ...base } = requestCompleteInfo();
+      mocks.runCollection.mock.calls[0]?.[3]({
+        ...base,
+        ...(info.failure ? {} : { response }),
+        ...info,
+      });
+      unmount();
+      return mocks.addConsoleEntry.mock.calls[0]?.[0];
+    };
+
+    it('records the URL and headers that were sent', () => {
+      const entry = record({
+        sent: { url: 'https://api.test/users', headers: { Authorization: '[REDACTED]' } },
+      });
+      expect(entry).toMatchObject({
+        runId: 'run',
+        resolvedUrl: 'https://api.test/users',
+        request: { headers: { Authorization: '[REDACTED]', Host: 'api.test' } },
+      });
+    });
+
+    it('records a request that failed before a response, but not a stopped one', () => {
+      const result = {
+        ...requestCompleteInfo().result,
+        status: 'failed' as const,
+        error: 'Bad URL',
+      };
+      expect(record({ result, failure: new Error('Bad URL') })).toMatchObject({
+        response: { status: 0, body: 'Bad URL' },
+      });
+      mocks.addConsoleEntry.mockReset();
+      mocks.runCollection.mockReset();
+      expect(
+        record({ failure: Object.assign(new Error('Aborted'), { name: 'AbortError' }) })
+      ).toBeUndefined();
+    });
+
+    it('records a saved GraphQL request as GraphQL', () => {
+      const request: HttpRequest = {
+        ...(requestCompleteInfo().request as HttpRequest),
+        method: 'POST',
+        body: { type: 'graphql', raw: 'query Me { me }', graphqlVariables: '{"a":1}' },
+      };
+      expect(record({ request })).toMatchObject({
+        protocol: 'graphql',
+        runId: 'run',
+        nativeDraft: { kind: 'graphql', query: 'query Me { me }', variables: '{"a":1}' },
+      });
+    });
   });
 
   it('stores a naturally completed run', async () => {

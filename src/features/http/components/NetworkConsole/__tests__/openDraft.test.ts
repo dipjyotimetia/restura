@@ -43,4 +43,13 @@ describe('openHttpDraft', () => {
     expect(useRequestStore.getState().tabs).toHaveLength(1);
     expect((active().request as HttpRequest).url).toBe('https://api.test/items');
   });
+
+  it('switches a masked query parameter off instead of sending the mask', () => {
+    openHttpDraft(diskEntryToHttpRequest('GET', 'https://api.test/items?api_key=abc123&page=2'));
+    const { params } = active().request as HttpRequest;
+    expect(params.map(({ key, enabled }) => [key, enabled])).toEqual([
+      ['api_key', false],
+      ['page', true],
+    ]);
+  });
 });

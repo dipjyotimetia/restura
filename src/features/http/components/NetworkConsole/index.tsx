@@ -36,10 +36,11 @@ import { shortcutHint } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
 import type { ConsoleLog, ConsoleTabId, ConsoleTest } from '@/store/useConsoleStore';
 import { useConsoleStore } from '@/store/useConsoleStore';
+import { useRequestStore } from '@/store/useRequestStore';
 import { useStreamTimelineStore } from '@/store/useStreamTimelineStore';
 import NetworkTab from './NetworkTab';
 import ScriptsTab from './ScriptsTab';
-import { shownScriptOutput } from './scriptOutput';
+import { isCapturedOn, useShownScriptOutput } from './scriptOutput';
 
 const CLEAR_LABELS: Record<ConsoleTabId, string> = {
   network: 'network logs',
@@ -81,6 +82,9 @@ function maxConsoleHeight(): number {
   return Math.max(CONSOLE_MIN_PX, window.innerHeight - WORKSPACE_RESERVE_PX);
 }
 
+/** One identity, so "no logs" never looks like a new result. */
+const NO_LOGS: ConsoleLog[] = [];
+
 interface NetworkConsoleProps {
   scriptLogs?: ConsoleLog[];
   tests?: ConsoleTest[];
@@ -88,7 +92,7 @@ interface NetworkConsoleProps {
 }
 
 export default function NetworkConsole({
-  scriptLogs = [],
+  scriptLogs = NO_LOGS,
   tests,
   onClearScripts,
 }: NetworkConsoleProps) {
@@ -146,10 +150,12 @@ export default function NetworkConsole({
   const showDiskTab = hasCapability('console.diskLog');
   // The tab is persisted; a stored Disk tab means nothing outside the desktop app.
   const activeTab = storedTab === 'disk' && !showDiskTab ? 'network' : storedTab;
-  const scripts = useMemo(
-    () => shownScriptOutput(entries, selectedEntryId, { logs: scriptLogs, tests: tests ?? [] }),
-    [entries, selectedEntryId, scriptLogs, tests]
+  const liveScripts = useMemo(
+    () => ({ logs: scriptLogs, tests: tests ?? [] }),
+    [scriptLogs, tests]
   );
+  const liveTabId = useRequestStore((s) => s.activeTabId);
+  const scripts = useShownScriptOutput(entries, selectedEntryId, liveScripts, liveTabId);
 
   const isPhone = usePhoneWorkspace();
   const expandedHeight = isPhone ? PHONE_HEIGHT : panelHeight;
@@ -212,7 +218,7 @@ export default function NetworkConsole({
       clearTimeline();
     } else {
       // The same output lives in two places: the request tab and the captured entry.
-      onClearScripts?.();
+      if (!scripts.entry || isCapturedOn(scripts.entry, liveScripts)) onClearScripts?.();
       if (scripts.entry) clearScriptOutput(scripts.entry.id);
     }
   };

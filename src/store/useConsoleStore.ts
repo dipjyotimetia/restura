@@ -11,6 +11,7 @@ import type { Response as ApiResponse, BodyType, GrpcMethodType, HttpRequest } f
 export {
   CONSOLE_PROTOCOL_ACTIONS,
   diskEntryToHttpRequest,
+  entryToCodeForm,
   entryToCodeRequest,
   entryToCurl,
   entryToGraphqlRequest,
@@ -230,6 +231,10 @@ function capEntries(entries: ConsoleEntry[]): ConsoleEntry[] {
   return entries.filter((e) => e.pinned || keptUnpinned.has(e));
 }
 
+function truncateFields(fields: ConsoleFormField[], limit: number): ConsoleFormField[] {
+  return fields.map((field) => ({ ...field, value: truncate(field.value, limit) }));
+}
+
 /**
  * Bound the in-memory footprint of a captured entry. Bodies over
  * LIVE_BODY_LIMIT are cut at capture time (with `bodyTruncated` set) so a
@@ -237,7 +242,16 @@ function capEntries(entries: ConsoleEntry[]): ConsoleEntry[] {
  * The limit is measured in UTF-16 code units (string length), not bytes —
  * multi-byte text can occupy up to ~2× the nominal cap, which is fine here.
  */
-function capLiveBody(entry: Omit<ConsoleEntry, 'id'>): Omit<ConsoleEntry, 'id'> {
+function capLiveBody(captured: Omit<ConsoleEntry, 'id'>): Omit<ConsoleEntry, 'id'> {
+  const fields = captured.request.formData;
+  const fieldsOver = fields?.some((field) => field.value.length > LIVE_BODY_LIMIT) === true;
+  const entry = fieldsOver
+    ? {
+        ...captured,
+        bodyTruncated: true,
+        request: { ...captured.request, formData: truncateFields(fields, LIVE_BODY_LIMIT) },
+      }
+    : captured;
   const requestOver = (entry.request.body?.length ?? 0) > LIVE_BODY_LIMIT;
   const responseOver = entry.response.body.length > LIVE_BODY_LIMIT;
   if (!requestOver && !responseOver) return entry;
@@ -266,6 +280,9 @@ function trimForPersist(entry: ConsoleEntry): ConsoleEntry {
       ...entry.request,
       ...(entry.request.body !== undefined && {
         body: truncate(entry.request.body, PERSIST_BODY_LIMIT),
+      }),
+      ...(entry.request.formData !== undefined && {
+        formData: truncateFields(entry.request.formData, PERSIST_BODY_LIMIT),
       }),
     },
     response: {

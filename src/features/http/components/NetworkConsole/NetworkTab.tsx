@@ -7,8 +7,10 @@ import { v4 as uuidv4 } from 'uuid';
 import { useShallow } from 'zustand/react/shallow';
 import { useMcpStore } from '@/features/mcp/store/useMcpStore';
 import { type CodeGeneratorType, codeGenerators } from '@/lib/shared/codeGenerators';
+import { FORM_DATA_LANGUAGES } from '@/lib/shared/codeGenerators/prepare';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import {
+  entryToCodeForm,
   entryToCodeRequest,
   entryToCurl,
   entryToGraphqlRequest,
@@ -104,11 +106,19 @@ export default function NetworkTab() {
     try {
       const request = entryToCodeRequest(selectedEntry);
       if (!request) return;
+      const form = entryToCodeForm(selectedEntry);
+      if (form && !FORM_DATA_LANGUAGES.has(generatorKey)) {
+        toast.error(`${codeGenerators[generatorKey].name} snippets can't hold a multipart body`, {
+          description: 'Copy it as cURL, Python or JavaScript instead.',
+        });
+        return;
+      }
       const code = codeGenerators[generatorKey].generate({
         request,
         resolvedUrl: request.url,
-        resolvedHeaders: selectedEntry.request.headers,
+        resolvedHeaders: form?.headers ?? selectedEntry.request.headers,
         resolvedParams: {}, // the captured URL already has its query
+        ...(form && { formData: form.formData }),
       });
       await navigator.clipboard.writeText(code);
       toast.success(`Copied as ${codeGenerators[generatorKey].name}`);

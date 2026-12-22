@@ -225,7 +225,13 @@ describe('Scripts tab', () => {
       selectedEntryId: 'scripted',
       activeTab: 'scripts',
     });
-    render(<NetworkConsole onClearScripts={onClear} />);
+    render(
+      <NetworkConsole
+        scriptLogs={withOutput.scriptLogs ?? []}
+        tests={withOutput.tests ?? []}
+        onClearScripts={onClear}
+      />
+    );
     expect(screen.getByRole('tab', { name: /Scripts/ })).toHaveTextContent('1/1');
     expect(screen.getByText('from the script')).toBeInTheDocument();
     expect(screen.getByText('GET https://api.test/scripted')).toBeInTheDocument();
@@ -234,6 +240,24 @@ describe('Scripts tab', () => {
     expect(screen.getByText('No script output for this request')).toBeInTheDocument();
     expect(useConsoleStore.getState().entries).toHaveLength(1);
   });
+});
+
+it("clearing a selected request's script output leaves another tab's results alone", () => {
+  const onClear = vi.fn();
+  useConsoleStore.setState({
+    entries: [entry('one', { scriptLogs: [{ type: 'log', message: 'mine', timestamp: 1 }] })],
+    selectedEntryId: 'one',
+    activeTab: 'scripts',
+  });
+  render(
+    <NetworkConsole
+      scriptLogs={[{ type: 'log', message: 'other tab', timestamp: 2 }]}
+      onClearScripts={onClear}
+    />
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Clear script output' }));
+  expect(onClear).not.toHaveBeenCalled();
+  expect(screen.queryByText('mine')).toBeNull();
 });
 
 describe('Disk tab', () => {

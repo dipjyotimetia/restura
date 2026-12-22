@@ -1,16 +1,20 @@
 import type { ResponseRetentionMode } from '@shared/collection-run/evidence';
+import { graphqlEnvelopeFromBody } from '@shared/graphql/wire';
+import { isAbortError } from '@shared/protocol/abort-error';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { v4 as uuidv4 } from 'uuid';
+import { mirrorGraphQLCallToConsole } from '@/features/graphql/lib/graphqlConsoleMirror';
 import { httpConsoleEntry } from '@/features/http/lib/httpConsoleEntry';
-import { buildDisplayUrl } from '@/features/http/lib/urlQuery';
+import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
+import { consoleScriptOutput } from '@/features/registry/consoleScriptOutput';
 import { useCollectionRunStore } from '@/store/useCollectionRunStore';
 import {
-  type ConsoleLog,
   type ConsoleTest,
   createProtocolConsoleEntry,
   useConsoleStore,
 } from '@/store/useConsoleStore';
-import type { Collection } from '@/types';
+import type { Response as ApiResponse, Collection, HttpRequest } from '@/types';
 import {
   type CollectionRunResult,
   type RequestCompleteInfo,
@@ -38,19 +42,30 @@ export interface StartRunArgs {
 // for existing callers.
 export { buildBaseVars, type RunVariables } from '../lib/runVariables';
 
+/** The status-0 response a request that never got one is shown with. */
+function failedResponse({ request, result, failure }: RequestCompleteInfo): ApiResponse {
+  const body = result.error ?? (failure instanceof Error ? failure.message : 'Request failed');
+  return {
+    id: uuidv4(),
+    requestId: request.id,
+    status: 0,
+    statusText: 'Error',
+    headers: {},
+    body,
+    size: new Blob([body]).size,
+    time: result.durationMs ?? 0,
+    timestamp: Date.now(),
+  };
+}
+
 /** Mirror a finished runner request into the Console, tagged by run. */
 function pushConsoleEntry(info: RequestCompleteInfo): void {
-  if (!info.response) return; // skipped / never-ran requests don't get a network entry
-  const { request, response } = info;
-  const headers: Record<string, string> = {};
-  const rows =
-    'headers' in request ? request.headers : 'metadata' in request ? request.metadata : [];
-  for (const row of rows ?? []) if (row.enabled && row.key) headers[row.key] = row.value;
-
-  const logs: ConsoleLog[] = [
-    ...(info.scripts?.preRequest?.logs ?? []),
-    ...(info.scripts?.test?.logs ?? []),
-  ];
+  const { request, sent } = info;
+  // Stopping a run is not a failed request.
+  if (!info.response && isAbortError(info.failure)) return;
+  const response = info.response ?? failedResponse(info);
+  const scripts = info.scripts ?? scriptOutcomeOf(info.failure)?.scriptResult;
+  const { logs } = consoleScriptOutput(scripts);
   const tests: ConsoleTest[] = info.result.assertions.map((a) => ({
     name: a.name,
     passed: a.passed,
@@ -62,18 +77,33 @@ function pushConsoleEntry(info: RequestCompleteInfo): void {
     iteration: info.result.iteration,
   };
 
-  if (request.type === 'http') {
-    const entry = httpConsoleEntry({
+  if (request.type === 'http' && request.body.type === 'graphql') {
+    const envelope = typedEnvelope(request);
+    mirrorGraphQLCallToConsole({
       request,
+      body: JSON.stringify(envelope),
+      query: envelope.query,
+      variables: envelope.variables ?? {},
+      operationName: envelope.operationName,
       response,
-      evidence: { url: buildDisplayUrl(request.url, request.params), headers },
-      logs,
+      sentUrl: sent?.url,
+      scripts,
       tests,
-      extra: run,
+      run,
     });
-    useConsoleStore.getState().addEntry(entry);
     return;
   }
+  if (request.type === 'http') {
+    useConsoleStore
+      .getState()
+      .addEntry(httpConsoleEntry({ request, response, evidence: sent, logs, tests, extra: run }));
+    return;
+  }
+
+  const headers: Record<string, string> = {};
+  const rows =
+    'headers' in request ? request.headers : 'metadata' in request ? request.metadata : [];
+  for (const row of rows ?? []) if (row.enabled && row.key) headers[row.key] = row.value;
   useConsoleStore.getState().addEntry(
     createProtocolConsoleEntry({
       protocol: request.type,
@@ -90,6 +120,15 @@ function pushConsoleEntry(info: RequestCompleteInfo): void {
       extra: run,
     })
   );
+}
+
+/** The saved GraphQL body as typed; invalid variables JSON (a refused send) still shows the query. */
+function typedEnvelope(request: HttpRequest) {
+  try {
+    return graphqlEnvelopeFromBody(request.body);
+  } catch {
+    return graphqlEnvelopeFromBody({ ...request.body, graphqlVariables: '' });
+  }
 }
 
 /**

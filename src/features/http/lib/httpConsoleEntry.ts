@@ -13,12 +13,16 @@ import {
 } from '@/store/useConsoleStore';
 import type { Response as ApiResponse, HttpRequest, RequestBody } from '@/types';
 
+/** Form encoding turns the braces of a `{{variable}}` into %7B%7B…%7D%7D: show it as typed. */
+const keepVariables = (text: string): string => text.replace(/%7B%7B([\w$.-]+)%7D%7D/gi, '{{$1}}');
+
 /**
  * The body as the console shows it, with the Content-Type the proxy sends for
  * it. `{{variables}}` stay as typed, so no secret value lands in the log.
  */
-export function captureRequestBody(body: RequestBody): CapturedRequestBody {
+export function captureRequestBody(body: RequestBody, method = 'POST'): CapturedRequestBody {
   if (body.type === 'graphql') {
+    if (method.toUpperCase() === 'GET') return {}; // the URL carries the operation
     let text = body.raw ?? '';
     try {
       text = JSON.stringify(graphqlEnvelopeFromBody(body));
@@ -46,7 +50,7 @@ export function captureRequestBody(body: RequestBody): CapturedRequestBody {
       const header = contentType ?? applyBodyDefaultHeaders(body.type, {})['Content-Type'];
       return {
         type: body.type,
-        ...(typeof text === 'string' && text !== '' ? { text } : {}),
+        ...(typeof text === 'string' && text !== '' ? { text: keepVariables(text) } : {}),
         ...(header ? { contentType: header } : {}),
       };
     }
@@ -94,7 +98,7 @@ export function httpConsoleEntry(send: HttpConsoleSend): Omit<ConsoleEntry, 'id'
     'http',
     {
       ...extra,
-      body: captureRequestBody(request.body),
+      body: captureRequestBody(request.body, request.method),
       ...(resolvedUrl !== undefined && { resolvedUrl }),
     }
   );

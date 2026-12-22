@@ -149,6 +149,7 @@ function GraphQLRequestBuilder() {
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-run (tear down) on every tab switch.
   useLayoutEffect(
     () => () => {
+      if (subscriptionClientRef.current) recordCancelRef.current?.();
       subscriptionClientRef.current?.disconnect();
       subscriptionClientRef.current = null;
       setIsSubscribed(false);
