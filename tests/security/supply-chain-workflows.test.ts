@@ -302,28 +302,23 @@ describe('supply-chain workflow invariants', () => {
     const release = workflows.find((w) => w.file === 'release.yml')?.source ?? '';
     expect(release).not.toMatch(/^ {2}pull_request(_target)?:/m);
     expect(release).not.toContain('github.event.pull_request');
-    const jobs = new Map(jobsOf(release).map((j) => [j.id, j.body]));
-    const dispatch = jobs.get('dispatch-publish') ?? '';
-    expect(dispatch).toContain('actions: write');
-    expect(dispatch).toContain('inputs[release_pr]=');
-    expect(dispatch).not.toContain('actions/checkout@');
-    expect(dispatch).not.toContain('secrets.');
-    expect(dispatch).not.toMatch(/\bnpm (ci|install|run|rebuild|exec)\b/);
-    expect(jobs.get('release-pr')).not.toContain('secrets.');
   });
 
-  it('keeps release secrets out of the job that runs `npm run validate`', () => {
+  it('checks release secrets in a job with no checkout and no npm', () => {
     const release = workflows.find((w) => w.file === 'release.yml')?.source ?? '';
     const jobs = new Map(jobsOf(release).map((j) => [j.id, j.body]));
-    expect(jobs.get('preflight')).toContain('npm run validate');
-    expect(jobs.get('preflight')).not.toContain('secrets.');
-    const secretsJob = (jobs.get('release-secrets') ?? '')
-      .split('\n')
-      .filter((l) => !l.trim().startsWith('#'))
-      .join('\n');
-    expect(secretsJob).toContain('secrets.CSC_LINK');
-    expect(secretsJob).not.toContain('actions/checkout@');
-    expect(secretsJob).not.toMatch(/\bnpm (ci|install|run|rebuild|exec)\b/);
+    const code = (id: string) =>
+      (jobs.get(id) ?? '')
+        .split('\n')
+        .filter((l) => !l.trim().startsWith('#'))
+        .join('\n');
+    expect(code('preflight')).toContain('secrets.CSC_LINK');
+    expect(code('preflight')).not.toContain('actions/checkout@');
+    // `version` holds an App token that can merge to main.
+    expect(code('version')).toContain('secrets.RELEASE_PR_APP_PRIVATE_KEY');
+    for (const id of ['preflight', 'version']) {
+      expect(code(id), id).not.toMatch(/\bnpm (ci|install|run|rebuild|exec|version)\b|\bnpx /);
+    }
   });
 
   it('gives every release job below an opt-in job its own `if:`', () => {

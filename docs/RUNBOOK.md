@@ -233,18 +233,11 @@ matrix: [`CI_CD.md` → Release runbook](./CI_CD.md#release-runbook).
 
    Or **Actions → Release → Run workflow**.
 
-3. Prepare run opens `chore(release): vX.Y.Z`, restura-bot merges via App
-   bypass, then `dispatch-publish` starts a second run with `release_pr=<n>`.
-4. Publish run (same commit as the prepare PR merge):
-
-   `release-pr` → `release-secrets` → `preflight` → `sbom` → draft GitHub
-   release → **desktop** (sign/notarize/upload) → `attest-desktop` →
-   `build-cli` / optional Docker / `deploy-web` → `publish-cli` →
-   `publish-release` (draft → public) → release feed.
-
-5. Desktop runs first so signing/notarization failures leave npm, Docker and
-   Cloudflare unpublished.
-6. Verify:
+3. The run checks that CI is green on that commit, bumps the version on `main`,
+   drafts the release, builds and signs the desktop installers, then deploys the
+   web app, publishes the CLI and makes the release public. Desktop goes first,
+   so a signing failure leaves npm, Docker and Cloudflare unpublished.
+4. Verify:
 
    ```bash
    gh attestation verify Restura-<version>.dmg --repo dipjyotimetia/restura
@@ -273,7 +266,7 @@ conditions and CI_CD.md.
 - Versions come from `package.json` via `scripts/release-version.mjs`, not from
   inventing tags by hand.
 - Do **not** push the stable app tag yourself; the workflow creates it.
-- Prepare PR bumps root + `cli` + `extension/vscode` workspace versions.
+- The version PR bumps root + `cli` + `extension/vscode` workspace versions.
   Chrome extension version lives in `extension/chrome/public/manifest.json` and
   is **not** bumped by `release.yml` — ship via [`EXTENSION_RELEASE.md`](./EXTENSION_RELEASE.md).
 
@@ -379,9 +372,8 @@ git tag chrome-vX.Y.Z && git push origin chrome-vX.Y.Z
 | Situation | Action |
 | --- | --- |
 | Transient (notarization timeout, runner flake) before anything public | **Re-run failed jobs** on the same run |
-| Desktop (or earlier) failed; needs a code fix; draft+tag only | Merge fix to `main` (no extra version bump), then `gh workflow run release.yml --ref main -f retry_release_tag=vX.Y.Z`. Refuses if the release is already public or `restura-cli@X.Y.Z` is on npm |
+| Needs a code fix; only a draft and tag exist | Merge fix to `main` (no version bump), wait for CI, then `gh workflow run release.yml --ref main -f release_bump=retry`. Refuses if the release is already public or `restura-cli@X.Y.Z` is on npm |
 | npm / Docker / Cloudflare failed after desktop succeeded | **Re-run failed jobs** (same commit); npm publish is idempotent |
-| Automatic `release_pr` dispatch never started | `gh workflow run release.yml --ref main -f release_pr=<n>` |
 | Partly public and not recoverable by re-run | Cut a **new patch** release |
 
 ### Roll back / yank a bad public release
@@ -485,7 +477,7 @@ User-facing verification of downloads: [`SECURITY.md` → Verifying downloads](.
 - [ ] `main` green; intended commits present
 - [ ] `release` environment secrets present (preflight will fail closed if not)
 - [ ] Dispatch `release.yml` with correct `release_bump` / `publish_docker`
-- [ ] Watch prepare merge → publish run; desktop before npm/web
+- [ ] Watch the run; desktop comes before npm and web
 - [ ] Attestations + macOS `codesign`/`spctl` + updater `latest*.yml` sanity
 - [ ] Optional: N−1 install → download → validate → restart into new version
 - [ ] Confirm SPA / Worker / docs / (feed) URLs if web deploy ran

@@ -25,7 +25,7 @@ on:
         required: true
     secrets:
       # Not required: once these live in the `release` environment, the
-      # caller has none to pass (#1286). release.yml's release-secrets job
+      # caller has none to pass (#1286). release.yml's preflight job
       # still fails the run when one is missing.
       CLOUDFLARE_ACCOUNT_ID:
         required: false

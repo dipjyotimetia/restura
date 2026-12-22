@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { classifyChanges } from '../change-impact.mjs';
+import { APP_INPUTS, classifyChanges, PACK_INPUTS } from '../change-impact.mjs';
 import { planSteps } from '../verify-changed.mjs';
 
 test('collection stores and backup code select app E2E and pack smoke on their own', () => {
@@ -15,6 +16,13 @@ test('collection stores and backup code select app E2E and pack smoke on their o
     assert.equal(classifyChanges([file]).app, true, file);
     assert.equal(classifyChanges([file]).pack, true, file);
   }
+});
+
+test('every single-file input still exists, so a rename cannot silently skip E2E', () => {
+  for (const file of [...APP_INPUTS, ...PACK_INPUTS]) {
+    assert.ok(existsSync(new URL(`../../${file}`, import.meta.url)), file);
+  }
+  assert.equal(classifyChanges(['vite.config.mts']).app, true);
 });
 
 test('docs-only changes stay cheap and dependency changes still select pack smoke', () => {

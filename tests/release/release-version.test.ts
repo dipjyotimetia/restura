@@ -1,6 +1,7 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-import { isVersionOnlyDiff, nextVersion, runCli } from '../../scripts/release-version.mjs';
+import { nextVersion, runCli } from '../../scripts/release-version.mjs';
 
 describe('nextVersion', () => {
   it.each([
@@ -23,88 +24,67 @@ describe('nextVersion', () => {
   });
 });
 
-describe('isVersionOnlyDiff', () => {
-  const versionBump = [
-    'diff --git a/package.json b/package.json',
-    '--- a/package.json',
-    '+++ b/package.json',
-    '@@ -3 +3 @@',
-    '-  "version": "1.12.1",',
-    '+  "version": "1.12.2",',
-    'diff --git a/package-lock.json b/package-lock.json',
-    '--- a/package-lock.json',
-    '+++ b/package-lock.json',
-    '@@ -3 +3 @@',
-    '-  "version": "1.12.1",',
-    '+  "version": "1.12.2",',
-    '@@ -9 +9 @@',
-    '-      "version": "1.12.1",',
-    '+      "version": "1.12.2",',
-  ].join('\n');
-
-  it('accepts a diff that only sets version fields to the release version', () => {
-    expect(isVersionOnlyDiff(versionBump, '1.12.2')).toBe(true);
-  });
-
-  it('treats the version argument literally, not as a pattern', () => {
-    const bump = '-  "version": "1.12.1",\n+  "version": "1.12.2",';
-    expect(isVersionOnlyDiff(bump, '1.12.2')).toBe(true);
-    expect(isVersionOnlyDiff(bump, '1.12.?')).toBe(false);
-    expect(isVersionOnlyDiff(bump, '1x12x2')).toBe(false);
-    expect(isVersionOnlyDiff(bump, '.*')).toBe(false);
-  });
-
-  it('rejects an empty diff', () => {
-    expect(isVersionOnlyDiff('', '1.12.2')).toBe(false);
-  });
-
-  it('rejects a dependency bump hidden in the lockfile', () => {
-    const withDependency = `${versionBump}\n${[
-      '@@ -900,3 +900,3 @@',
-      '-      "version": "4.17.20",',
-      '+      "version": "4.17.21",',
-      '-      "resolved": "https://registry.npmjs.org/lodash/-/lodash-4.17.20.tgz",',
-      '+      "resolved": "https://registry.npmjs.org/lodash/-/lodash-4.17.21.tgz",',
-    ].join('\n')}`;
-    expect(isVersionOnlyDiff(withDependency, '1.12.2')).toBe(false);
-  });
-
-  it('rejects any non-version change', () => {
-    const withCode = `${versionBump}\n${[
-      'diff --git a/src/app.ts b/src/app.ts',
-      '--- a/src/app.ts',
-      '+++ b/src/app.ts',
-      '@@ -1 +1 @@',
-      '-export const x = 1;',
-      '+export const x = 2;',
-    ].join('\n')}`;
-    expect(isVersionOnlyDiff(withCode, '1.12.2')).toBe(false);
-  });
-});
-
 describe('runCli', () => {
   function io(files: Record<string, string>) {
     const lines: string[] = [];
     return {
+      files,
       lines,
-      read: (file: string | number) => files[String(file)] ?? '',
-      log: (line: string) => lines.push(line),
+      read: (file: string) => files[file] ?? '',
+      write: (file: string, text: string) => {
+        files[file] = text;
+      },
+      log: (line: string) => {
+        lines.push(line);
+      },
     };
   }
 
   it('prints the next version from package.json', () => {
     const fake = io({ 'package.json': '{"version":"1.12.1"}' });
-    expect(runCli(['next', 'minor', 'beta.2'], fake)).toBe(0);
+    runCli(['next', 'minor', 'beta.2'], fake);
     expect(fake.lines).toEqual(['1.13.0-beta.2']);
   });
 
-  it('exits 0 for a version-only diff on stdin and 1 otherwise', () => {
-    const diff = '-  "version": "1.12.1",\n+  "version": "1.12.2",';
-    expect(runCli(['version-only-diff', '1.12.2'], io({ '0': diff }))).toBe(0);
-    expect(runCli(['version-only-diff', '1.12.3'], io({ '0': diff }))).toBe(1);
+  it('prints the current version only when root and CLI agree', () => {
+    const fake = io({
+      'package.json': '{"version":"1.12.1"}',
+      'cli/package.json': '{"version":"1.12.1"}',
+    });
+    runCli(['current'], fake);
+    expect(fake.lines).toEqual(['1.12.1']);
+    fake.files['cli/package.json'] = '{"version":"1.12.0"}';
+    expect(() => runCli(['current'], fake)).toThrow(/does not match/);
   });
 
-  it('rejects unknown commands', () => {
+  it('sets only the released version fields and leaves everything else byte-identical', () => {
+    // The real manifests: a rewrite that reformats them would put noise in
+    // the version-bump commit.
+    const paths = [
+      'package.json',
+      'package-lock.json',
+      'cli/package.json',
+      'extension/vscode/package.json',
+    ];
+    const before = Object.fromEntries(paths.map((path) => [path, readFileSync(path, 'utf8')]));
+    const fake = io({ ...before });
+    runCli(['set', '99.0.0-beta.1'], fake);
+
+    expect(Object.keys(fake.files).sort()).toEqual([...paths].sort());
+    const changed = paths.map((path) => {
+      const old = before[path]?.split('\n') ?? [];
+      const lines = fake.files[path]?.split('\n') ?? [];
+      expect(lines.length, path).toBe(old.length);
+      return lines.filter((line, i) => line !== old[i]).map((line) => line.trim());
+    });
+    const field = '"version": "99.0.0-beta.1",';
+    // The lockfile holds the root version twice, plus the two workspaces.
+    expect(changed).toEqual([[field], [field, field, field, field], [field], [field]]);
+  });
+
+  it('rejects unknown commands and invalid versions', () => {
     expect(() => runCli(['bogus'], io({}))).toThrow(/Usage/);
+    expect(() => runCli(['set', '1.2'], io({}))).toThrow(/semver/);
+    expect(() => runCli(['set'], io({}))).toThrow(/semver/);
   });
 });

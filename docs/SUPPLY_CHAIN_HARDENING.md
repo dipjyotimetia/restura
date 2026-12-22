@@ -55,9 +55,8 @@ review like any other code.
 - **Build-time code still runs.** `--ignore-scripts` stops install scripts,
   not the code a build or test executes. Jobs that hold a secret therefore
   avoid running repo dependencies at all where possible. Release secret
-  presence is checked in `release-secrets` (no checkout, no npm), not in
-  `preflight`, which runs `npm run validate`. The one exception is `desktop`,
-  which still builds and signs in one job (§4).
+  presence is checked in `preflight`, which has no checkout and no npm. The one
+  exception is `desktop`, which still builds and signs in one job (§4).
 - **Every install script has a reviewed decision.** npm 12 (pinned by
   `scripts/verify-toolchain.mjs`) skips any dependency install script that
   isn't approved in the `allowScripts` field of `package.json`, but only
@@ -71,9 +70,9 @@ review like any other code.
   has no `integrity` hash (git URLs, tarball URLs). Bundled dependencies are
   covered by their parent's hash.
 - **Registry signatures.** `npm audit signatures` runs in the release jobs
-  that install dependencies (`preflight` when validate is not skipped,
-  `desktop`, `build-cli`, `deploy-web`). PR/push CI does not run it: the npm
-  attestations endpoint kept returning non-JSON to GitHub runners.
+  that install dependencies (`desktop`, `build-cli`, `build-web`,
+  `deploy-web`). PR/push CI does not run it: the npm attestations
+  endpoint kept returning non-JSON to GitHub runners.
 - **Pinned CI tools.** Tools that run in CI or release jobs (Claude Code,
   OpenWiki, the CycloneDX SBOM generator, the marketplace publishers, Quint)
   install from lockfiles under `.github/tools/`, never from a floating `npx`
@@ -95,7 +94,9 @@ review like any other code.
   uploads can't be merged in and attested. `publish-docker` pushes the image,
   and `attest-image` attests its digest. npm, GHCR and Cloudflare publishing
   wait for `attest-desktop`, and `publish-release` never publishes a release
-  whose attestations failed. The desktop, Docker and web jobs live in
+  whose attestations failed. Provenance names the commit the run was dispatched
+  on; a stable tag is that commit plus the version-only bump, which the
+  `version` job checks. The desktop, Docker and web jobs live in
   `release-desktop.yml`, `release-docker.yml` and `release-web.yml`, which
   `release.yml` calls with only the secrets each one uses; the calling job's
   permissions are a ceiling, and each called job declares its own narrower set.
@@ -107,14 +108,12 @@ review like any other code.
   job, which runs `npm ci` but has no secrets, and a publish job. The publish
   job runs in the `extensions` environment and installs only
   `.github/tools/publish`.
-- **The restura-bot App token** is minted only after `prepare-stable` has
-  installed dependencies. It is scoped to `contents` and `pull-requests`, and
+- **The restura-bot App token** is minted in the `version` job, which runs no
+  npm package code. It is scoped to `contents` and `pull-requests`, and
   is never written into `.git/config`.
 - **Release secrets live in the `release` environment** (#1286). Every
-  `release.yml` run is a `workflow_dispatch` on `main`: after restura-bot
-  merges the version PR, a job holding only `actions: write` dispatches the
-  publish run with `release_pr=<n>`, and that run's first job checks the PR
-  before anything reads a secret. Every job that names a release secret
+  `release.yml` run is a `workflow_dispatch` on `main`, and that one run both
+  merges the version PR and publishes it. Every job that names a release secret
   declares `environment: release`, whose deployment rule allows only `main`,
   so a copy of a workflow edited on another branch can't read them.
   `tests/security/supply-chain-workflows.test.ts` fails when a new job reads

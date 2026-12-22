@@ -31,7 +31,7 @@ secret scanning, required reviewers, secrets).
 | **Security Audit**        | `.github/workflows/security-audit.yml`           | weekly, manual                           | Non-blocking `npm audit --audit-level=critical` (visibility net; Renovate and alert remediation are the fix path).                                                                           |
 | **Renovate auto-approve** | `.github/workflows/renovate-auto-approve.yml`    | PR (Renovate only, auto-merge queued by Renovate) | Approves (as restura-bot) the patch/minor updates Renovate queued for auto-merge; GitHub merges once required checks pass (see §4).                                  |
 | **Dependabot alert remediation** | `.github/workflows/dependabot-remediate.yml` | Every 5 days + manual | Claude fixes open Dependabot alerts; a policy gate checks the patch and restura-bot opens and auto-merges the PR (see §4). |
-| **Release**               | `.github/workflows/release.yml`                  | `workflow_dispatch` prepares the version PR (or publishes a prerelease / retries a tag). After restura-bot merges the `release/prepare` PR, the run dispatches `release.yml` on `main` again with `release_pr=<n>`, which publishes that PR's merge commit | Versioned, attested release: tag → notes → SBOM → desktop installers → provenance → npm CLI (trusted publishing) → Docker (only if `publish_docker` is true) → Cloudflare.                                 |
+| **Release**               | `.github/workflows/release.yml`                  | manual only (`workflow_dispatch` on `main`) | One run: check CI is green → bump the version on `main` → tag, notes, SBOM → desktop installers and provenance → Docker (only if `publish_docker` is ticked) → Cloudflare → npm CLI → publish. Also cuts betas and retries a failed version. |
 | **Release targets**       | `.github/workflows/release-{desktop,docker,web}.yml`| Called by `release.yml` only | Desktop installers and their provenance; Docker image and its provenance; Cloudflare Worker, Pages and docs deploy. |
 | **Release signing check** | `.github/workflows/release-signing-check.yml`    | weekly, manual, signing config on `main` | Signs the macOS app with the real Developer ID cert (no notarize, no publish) so signing regressions surface before release day.                                        |
 | **VS Code extension**     | `.github/workflows/extension-vscode-release.yml` | tag `vscode-v*.*.*` + manual dry-run     | Package + publish `restura-vscode` to the VS Code Marketplace + Open VSX; attach `.vsix` to a GitHub release.                                                           |
@@ -42,7 +42,7 @@ secret scanning, required reviewers, secrets).
 | **Release feed**          | `.github/workflows/release-feed.yml`             | called from `release.yml`, plus manual   | Builds `releases.json` for the in-app release notes and deploys the `restura-releases` Pages project. |
 | **Download stats**        | `.github/workflows/download-stats.yml`           | weekly Sunday `0 22 * * 0`, plus manual  | Counts installer downloads on GitHub Releases (total, by platform, newest releases, most downloaded files, weekly history) and keeps them in one open issue labelled `download-stats`, which the stale workflow leaves alone. |
 
-> Releases are **never** cut on an ordinary merge to `main`. A dispatch on `main` opens the `release/prepare` PR, restura-bot merges it, and a second dispatch on `main` (`release_pr=<n>`) publishes it. A dispatch can also publish a prerelease or retry a tag. Extensions publish from a pushed `*-v*` tag. See the [release runbook](#release-runbook) below and the dedicated [extension release runbook](./EXTENSION_RELEASE.md).
+> Releases are **never** cut on an ordinary merge to `main`. One manual run of the Release workflow does everything, for a stable release, a beta or a retry. Extensions publish from a pushed `*-v*` tag. See the [release runbook](#release-runbook) below and the dedicated [extension release runbook](./EXTENSION_RELEASE.md).
 
 ---
 
@@ -61,7 +61,7 @@ verification steps are in [`SECURITY.md`](../SECURITY.md#verifying-downloads).
 | **No install scripts in CI**   | `npm ci --ignore-scripts` for repo deps | A dependency's install script never runs in CI or release jobs; jobs `npm rebuild` only the approved packages they need. Pinned tools under `.github/tools/` follow their own `allowScripts`. |
 | **Install-script review**      | `allowScripts` + `npm run lockfile:check` | Every lockfile entry with an install script needs a reviewed `true`/`false` decision in `package.json`. |
 | **Lockfile sources**           | `npm run lockfile:check`               | Every committed lockfile resolves only from `registry.npmjs.org` with an `integrity` hash. |
-| **Registry signatures**        | `npm audit signatures`                 | Release `preflight` (when validate is not skipped), `desktop`, `build-cli`, and `deploy-web`. PR/push CI (`ci.yml`) no longer runs it: the npm attestations endpoint kept returning non-JSON to runners. `prepare-stable` installs and does not run it. |
+| **Registry signatures**        | `npm audit signatures`                 | Release `desktop`, `build-cli`, `build-web` and `deploy-web`. PR/push CI (`ci.yml`) no longer runs it: the npm attestations endpoint kept returning non-JSON to runners. |
 | **Imported skill integrity**   | `npm run skills:check`                 | `.agents/skills/*` must match the hashes in `skills-lock.json`.                      |
 | **Build provenance (npm)**     | npm trusted publishing (OIDC)          | `restura-cli` published without any npm token; provenance attached automatically.    |
 | **Build provenance (desktop)** | `actions/attest-build-provenance`      | Signed provenance for every installer, minted in `attest-desktop` (no npm code).     |
@@ -210,14 +210,12 @@ rules_) for `main`:
 - ✅ **Require signed commits** (optional, recommended).
 - ⛔ Block force-pushes and deletions of `main`.
 
-> The stable Release workflow validates `main`, then creates a dedicated
-> version-only `release/prepare` PR with the `restura-bot` GitHub App token and
-> immediately merges it through the App's pull-request bypass. It does not wait
-> for candidate-PR CI, because the candidate contains only the validated version
-> manifests. This avoids GitHub's generic auto-merge executor, which cannot use
-> an App's review bypass. A follow-up job then dispatches `release.yml` on
-> `main` with `release_pr=<n>`, and that run publishes the PR's exact merge
-> commit.
+> The Release workflow opens a version-only `release/prepare` PR with the
+> `restura-bot` GitHub App token and merges it right away through the App's
+> pull-request bypass. It does not wait for that PR's CI: CI already passed on
+> the commit it is based on, and the workflow releases the merge commit only if
+> its parent is that commit. GitHub's generic auto-merge cannot use an App's
+> bypass, which is why the workflow merges the PR itself.
 > Do not add a bypass for `github-actions[bot]`.
 
 ### 2. Code scanning (CodeQL)
@@ -449,7 +447,7 @@ release:
   meantime.
 - ✅ **`release`** (#1286). Every `release.yml` run is a dispatch on `main`,
   so the jobs that read release secrets declare `environment: release`:
-  `release-secrets` and `prepare-stable` in `release.yml`, `desktop` in
+  `preflight` and `version` in `release.yml`, `desktop` in
   `release-desktop.yml`, `build-web` and `deploy-web` in `release-web.yml`,
   `publish-feed` in `release-feed.yml` and `sign-mac` in
   `release-signing-check.yml`. Create the environment, set *Deployment branches
@@ -463,7 +461,7 @@ release:
   environment. Until you create it, GitHub auto-creates an unprotected
   `release` environment and the jobs keep reading the repository secrets.
   Required reviewers are optional, but each job that enters the environment
-  waits for its own approval (about seven per stable release, plus the weekly
+  waits for its own approval (about eight per stable release, plus the weekly
   signing check), so a branch rule alone is the recommended setup.
   `publish-cli` stays outside it: npm trusted publishing is registered with no
   environment.
@@ -588,86 +586,53 @@ the output and options.
 
 ## Release runbook
 
-1. Ensure `main` is green and carries everything you want to ship.
-   Configure a GitHub App installed only on this repository with **Contents:
-   read/write** and **Pull requests: read/write**, then save its ID and private
-   key as `RELEASE_PR_APP_ID` and `RELEASE_PR_APP_PRIVATE_KEY`. The App creates
-   the version-bump PR so its normal CI runs automatically rather than waiting
-   for a manual workflow approval.
-2. **Actions → Release → Run workflow** (on `main`) to prepare the version-bump
-   PR, or run:
+1. Make sure `main` has everything you want to ship and its CI run is green.
+2. **Actions → Release → Run workflow** (on `main`), or:
    ```bash
-   gh workflow run release.yml --ref main \
-     -f release_bump=patch        # patch | minor | major
-     # -f prerelease=true -f prerelease_identifier=beta.1   # for a beta
+   gh workflow run release.yml --ref main -f release_bump=patch   # patch | minor | major
+     # -f publish_docker=true                                     # also publish the image
+     # -f prerelease=true -f prerelease_identifier=beta.1         # a beta instead
    ```
-3. For a stable release, the generated `chore(release): vX.Y.Z` version-only
-   PR is immediately merged by `restura-bot` through its App-only bypass; it
-   does not wait for candidate-PR CI. The `dispatch-publish` job then starts
-   a second run on `main` with `release_pr=<n>`. That run uses the PR's exact
-   merge commit, so later `main` commits are excluded.
-4. The publish run: **release-pr** (checks the PR, no secrets) →
-   **release-secrets** (presence checks only, no checkout) → **preflight** → **sbom** → **release** (tag, notes, draft release with
-   the SBOM attached) → **desktop** (signed installers uploaded
-   to the draft) → **attest-desktop**, **build-cli** → **publish-cli**,
-   **publish-docker** → **attest-image**, **deploy-web** →
-   **publish-release** (flips the draft to public once the required
-   downstream jobs succeed). Desktop (`desktop`, `attest-desktop`), Docker
-   (`publish-docker`, `attest-image`) and web (`deploy-web`) each run in their
-   own reusable workflow (`release-desktop.yml`, `release-docker.yml`,
-   `release-web.yml`), so a failing target shows as one group in the run.
-   "Re-run failed jobs" still repeats that target and every job that depends
-   on it. `attest-desktop` is required. `attest-image` is
-   required only when Docker was opted in; if `publish-docker` and `attest-image`
-   are both skipped, the draft can still go public. Jobs that hold
-   `id-token: write` (`attest-desktop`, `attest-image`, `publish-cli`) install
-   no dependencies and run no repo build; they work only on the artifacts the
-   earlier jobs uploaded. Desktop runs first because signing/notarization is
-   the likeliest failure; until it succeeds nothing irreversible has shipped.
-   Preflight skips `npm run validate` when the merged commit is the
-   dispatch-validated commit plus a version-only bump (checked by
-   `scripts/release-version.mjs version-only-diff`); any other difference runs
-   the full validate. Versions are computed from `package.json`
-   (`scripts/release-version.mjs next`), not from git tags.
-5. The stable macOS desktop leg fails closed unless the app is Developer ID
-   signed for `APPLE_TEAM_ID`, uses the configured bundle identifier and
-   hardened runtime, passes strict `codesign` verification, and retains a
-   valid notarization ticket after the updater ZIP is created. The desktop
-   matrix must succeed before the draft can become public.
-6. Verify the published artifacts with the `gh attestation verify` commands above.
+3. Check the published files with the `gh attestation verify` commands above.
 
-The publish run is a dispatch on `main` with `release_pr=<n>`, not a
-`pull_request` event. Its first job checks that the number names the merged,
-same-repository `release/prepare` PR opened by `restura-bot` and publishes that
-PR's merge commit. If the automatic dispatch fails, start it by hand:
-`gh workflow run release.yml --ref main -f release_pr=<n>`. Electron-builder
-signs normally, because no run is a pull-request event any more;
-`tests/release-sentry-workflow.test.ts` keeps it that way.
+That is the whole procedure. The one run does this:
 
-### Recovery after a failed stable run
+| Job | What it does |
+| --- | --- |
+| `preflight` | Checks the inputs, that every release secret is set, and that CI passed on this commit. It does not run `npm run validate` again. |
+| `version` | Stable: restura-bot opens and merges the `chore(release): vX.Y.Z` PR (root, `cli`, `extension/vscode` and the lockfile). Beta: leaves `main` alone. Versions come from `package.json` (`scripts/release-version.mjs`), not from tags. |
+| `sbom`, `release` | SBOM, tag, release notes and a **draft** GitHub release. |
+| `desktop` | Builds, signs and attests the installers and uploads them to the draft. |
+| `publish-docker` → `deploy-web` → `publish-cli` | Stable only. Docker only when ticked. npm goes last, because a version on npm can't be retried. |
+| `publish-release`, `publish-release-feed` | Makes the draft public, then refreshes the in-app release notes. |
 
-**Transient failure (notarization timeout, runner flake).** Use **Re-run
-failed jobs** on the original run — no code change or retry needed.
+- Desktop comes first because signing and notarization fail most often. Until
+  it succeeds, nothing public has shipped.
+- Later merges to `main` are never included. If one lands while the version PR
+  is being merged, the run stops before tagging: wait for CI, then use
+  `release_bump=retry`.
+- Provenance records the commit the run was dispatched on. For a stable release
+  that is the parent of the tagged commit; the two differ only by the version
+  fields.
+- The stable macOS leg fails unless the app is signed for `APPLE_TEAM_ID`, uses
+  the configured bundle identifier and hardened runtime, passes strict
+  `codesign` verification, and keeps a valid notarization ticket in the updater
+  ZIP.
+- Desktop, Docker and web each run in their own reusable workflow
+  (`release-desktop.yml`, `release-docker.yml`, `release-web.yml`). Jobs that
+  hold `id-token: write` install no dependencies.
+- The version PR needs the restura-bot GitHub App, installed only on this
+  repository with **Contents** and **Pull requests** read/write, and its
+  `RELEASE_PR_APP_ID` and `RELEASE_PR_APP_PRIVATE_KEY` secrets.
 
-**Desktop (or anything before it) failed and needs a code fix.** Only a draft
-release and tag exist — npm, Docker, and the web deploy wait for desktop. Merge the fix to
-`main` (without another version bump), then retry the same version from
-current `main` HEAD:
+### Recovery after a failed run
 
-```bash
-gh workflow run release.yml --ref main -f retry_release_tag=vX.Y.Z
-```
-
-The retry re-runs preflight on HEAD, requires HEAD's `package.json` version to
-equal `X.Y.Z`, deletes the unpublished draft + tag, and re-tags HEAD. It
-refuses if the release is already public or `restura-cli@X.Y.Z` is on npm.
-
-**npm, Docker, or Cloudflare failed after desktop succeeded.** These are
-transient (credentials, outages) and need no code change. Use **Re-run failed
-jobs** on the original run so every surface ships from the same commit; the npm
-step is idempotent.
-
-**Partly public and not recoverable by re-run.** Cut a new patch release.
+| What happened | What to do |
+| --- | --- |
+| Flake or outage (notarization timeout, npm, Docker, Cloudflare) | **Re-run failed jobs** on the same run. Every target ships from the same commit, and the npm step skips a version it already published. |
+| Needs a code fix, and nothing is public yet | Merge the fix to `main` without bumping the version, wait for CI, then run `gh workflow run release.yml --ref main -f release_bump=retry`. It releases the version already in `package.json` from the new `main`, replacing the failed draft and tag. It refuses if the release is public or `restura-cli` has that version on npm. |
+| A failed beta | Release the next identifier (`beta.2`). |
+| Partly public and a re-run can't finish it | Cut a new patch release. |
 
 Once a release is public, its updater assets are immutable. Do not replace a
 ZIP, installer, blockmap, or `latest*.yml` file under the same version: clients

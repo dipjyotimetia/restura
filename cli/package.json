@@ -42,7 +42,7 @@
     "node": ">=24"
   },
   "scripts": {
-    "prebuild": "node ../scripts/ensure-rollup-native.mjs && node ../scripts/build-sandbox-libs.mjs",
+    "prebuild": "node ../scripts/build-sandbox-libs.mjs",
     "build": "tsup",
     "pretest": "node ../scripts/ensure-sandbox-libs.mjs",
     "test": "vitest run",

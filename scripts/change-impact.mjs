@@ -13,16 +13,16 @@ const APP_ROOTS = [
   'e2e/',
   'e2e-electron/',
 ];
-const APP_INPUTS = new Set([
+export const APP_INPUTS = new Set([
   '.github/workflows/ci.yml',
   'index.html',
   'playwright.config.ts',
   'scripts/change-impact.mjs',
   'scripts/e2e-shard.mjs',
-  'vite.config.ts',
+  'vite.config.mts',
   'wrangler.jsonc',
 ]);
-const PACK_INPUTS = new Set([
+export const PACK_INPUTS = new Set([
   'package.json',
   'package-lock.json',
   'electron-builder.json',
