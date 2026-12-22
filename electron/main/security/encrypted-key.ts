@@ -224,9 +224,7 @@ async function isKeychainAvailable(): Promise<boolean> {
 export function isBasicTextSafeStorageBackend(): boolean {
   try {
     if (process.platform !== 'linux') return false;
-    const backend = (
-      safeStorage as unknown as { getSelectedStorageBackend?: () => string }
-    ).getSelectedStorageBackend?.();
+    const backend = safeStorage.getSelectedStorageBackend?.();
     return backend === 'basic_text';
   } catch {
     return false;

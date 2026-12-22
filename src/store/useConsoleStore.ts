@@ -314,7 +314,9 @@ export function selectEntriesForPersist(entries: ConsoleEntry[]): ConsoleEntry[]
  * Repair the hydrated slice inside `merge` so invalid entries are dropped via
  * a proper set. (Write debouncing goes through the descriptor's `wrapStorage`.)
  */
-function withConsolePersistence(opts: PersistOptions<ConsoleState>): PersistOptions<ConsoleState> {
+function withConsolePersistence(
+  opts: PersistOptions<ConsoleState, unknown>
+): PersistOptions<ConsoleState, unknown> {
   const baseMerge = opts.merge;
   return {
     ...opts,

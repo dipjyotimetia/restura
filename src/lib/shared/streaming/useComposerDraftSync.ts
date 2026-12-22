@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 
 /**
  * Keep a panel's composer state in sync with the in-memory draft map
@@ -21,33 +21,28 @@ export function useComposerDraftSync<T>(
   apply: (draft: T) => void,
   defaults: T
 ): void {
-  const mirroredFor = useRef<string | null>(null);
-  const applyRef = useRef(apply);
-  applyRef.current = apply;
-  const loadRef = useRef(load);
-  loadRef.current = load;
-  const saveRef = useRef(save);
-  saveRef.current = save;
-  const currentRef = useRef(current);
-  currentRef.current = current;
-  const defaultsRef = useRef(defaults);
-  defaultsRef.current = defaults;
+  // The connection and draft text last mirrored (or skipped as the first commit
+  // after a switch).
+  const mirrored = useRef<{ connectionId: string; key: string } | null>(null);
   const key = JSON.stringify(current);
 
+  const showDraft = useEffectEvent((id: string) => {
+    const stored = load(id);
+    const draft = stored ?? defaults;
+    if (!stored) save(id, draft);
+    apply(draft);
+  });
+  const mirrorDraft = useEffectEvent((id: string) => save(id, current));
+
   useEffect(() => {
-    if (!connectionId) return;
-    const stored = loadRef.current(connectionId);
-    const draft = stored ?? defaultsRef.current;
-    if (!stored) saveRef.current(connectionId, draft);
-    applyRef.current(draft);
+    if (connectionId) showDraft(connectionId);
   }, [connectionId]);
 
   useEffect(() => {
     if (!connectionId) return;
-    if (mirroredFor.current !== connectionId) {
-      mirroredFor.current = connectionId;
-      return;
-    }
-    saveRef.current(connectionId, currentRef.current);
+    const last = mirrored.current;
+    mirrored.current = { connectionId, key };
+    if (last?.connectionId !== connectionId || last.key === key) return;
+    mirrorDraft(connectionId);
   }, [connectionId, key]);
 }

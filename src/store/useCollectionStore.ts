@@ -14,7 +14,11 @@ import { redactMcpCollectionsForWebPersistence } from '@/lib/shared/mcpWebPersis
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { readPersistedItem } from '@/lib/shared/persistence/hydrationGate';
 import { createRewriteAfterHydrate } from '@/lib/shared/persistence/rewriteAfterHydrate';
-import { mapPersistedArray, passthroughStep } from '@/lib/shared/persistence/steps';
+import {
+  isPersistedRecord,
+  mapPersistedArray,
+  passthroughStep,
+} from '@/lib/shared/persistence/steps';
 import type { MigrationStep } from '@/lib/shared/persistence/types';
 import { migrateAuthConfigToSecretRef } from '@/lib/shared/secretRef-migrations';
 import { validateCollection } from '@/lib/shared/store-validators';
@@ -390,7 +394,7 @@ export async function readPersistedCollectionIds(): Promise<string[] | null> {
     const options = useCollectionStore.persist?.getOptions();
     if (!options?.storage || !options.name) return null;
     const row = await readPersistedItem(options.storage, options.name);
-    const collections: unknown = row?.state.collections;
+    const collections = isPersistedRecord(row?.state) ? row.state.collections : undefined;
     if (!Array.isArray(collections)) return null;
     const ids: string[] = [];
     const entries: readonly unknown[] = collections;

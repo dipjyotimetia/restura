@@ -118,7 +118,7 @@ function committedScope(committed: Committed): Scope {
   return new Map(
     Array.from(committed.keys())
       .sort()
-      .map((topic) => [topic, Array.from(committed.get(topic)!.keys()).sort((a, b) => a - b)])
+      .map((topic) => [topic, Array.from(committed.get(topic)?.keys() ?? []).sort((a, b) => a - b)])
   );
 }
 
@@ -139,8 +139,13 @@ async function dropDeletedTopics(
   }
 }
 
-const offsetAt = (offsets: Map<string, bigint>, topic: string, partition: number): bigint => {
-  const offset = offsets.get(`${topic}/${partition}`);
+/** Undefined `offsets` (that lookup was not requested) reads as a missing offset. */
+const offsetAt = (
+  offsets: Map<string, bigint> | undefined,
+  topic: string,
+  partition: number
+): bigint => {
+  const offset = offsets?.get(`${topic}/${partition}`);
   if (offset === undefined) throw new Error(`Missing offset for ${topic}-${partition}`);
   return offset;
 };
@@ -247,21 +252,21 @@ export async function planOffsetReset(
       const previous = previousOf(topic, partition);
       let target: { offset: bigint; note?: OffsetResetNote };
       if (cfg.to === 'earliest') {
-        target = { offset: offsetAt(earliest!, topic, partition) };
+        target = { offset: offsetAt(earliest, topic, partition) };
       } else if (cfg.to === 'latest') {
-        target = { offset: offsetAt(latest!, topic, partition) };
+        target = { offset: offsetAt(latest, topic, partition) };
       } else if (cfg.to === 'timestamp') {
-        const found = offsetAt(atTimestamp!, topic, partition);
+        const found = offsetAt(atTimestamp, topic, partition);
         target =
           found >= 0n
             ? { offset: found }
-            : { offset: offsetAt(latest!, topic, partition), note: 'timestamp-fallback-latest' };
+            : { offset: offsetAt(latest, topic, partition), note: 'timestamp-fallback-latest' };
       } else {
         target = clampShift(
           committed.get(topic)!.get(partition)!,
           BigInt(cfg.shift!),
-          offsetAt(earliest!, topic, partition),
-          offsetAt(latest!, topic, partition)
+          offsetAt(earliest, topic, partition),
+          offsetAt(latest, topic, partition)
         );
       }
       offsets.push({

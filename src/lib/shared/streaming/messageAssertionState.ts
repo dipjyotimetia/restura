@@ -42,12 +42,21 @@ export function sanitizeAssertionConfigs(connections: unknown, key: string): voi
   }
 }
 
+/** A log entry that can carry the outcome of its connection's assertion script. */
+interface AssertableMessage {
+  id: string;
+  assertion?: MessageAssertionResult;
+}
+
 /**
  * `connections` with `result` written onto message `messageId` of the list at
  * `key` on connection `connectionId`, or null when either is gone (the log was
  * cleared or the entry evicted while the script ran).
  */
-export function withMessageAssertion<C, K extends keyof C>(
+export function withMessageAssertion<
+  K extends string,
+  C extends Record<K, readonly AssertableMessage[]>,
+>(
   connections: Record<string, C>,
   connectionId: string,
   key: K,
@@ -56,10 +65,9 @@ export function withMessageAssertion<C, K extends keyof C>(
 ): Record<string, C> | null {
   const connection = connections[connectionId];
   if (!connection) return null;
-  const list = connection[key] as unknown as Array<{ id: string }>;
+  const list: readonly AssertableMessage[] = connection[key];
   const index = list.findIndex((m) => m.id === messageId);
   if (index < 0) return null;
-  const next = [...list];
-  next[index] = { ...(next[index] as { id: string }), assertion: result } as { id: string };
+  const next = list.map((m, i) => (i === index ? { ...m, assertion: result } : m));
   return { ...connections, [connectionId]: { ...connection, [key]: next } };
 }
