@@ -54,6 +54,7 @@ import {
   useGraphQLErrorStore,
   useOnGraphQLErrorFocus,
 } from '@/features/graphql/store/useGraphQLErrorStore';
+import type { RequestEvidence } from '@/features/http/lib/requestEvidence';
 import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
 import type { ProtocolScriptResult } from '@/features/registry/types';
 import { useRequestRunner } from '@/features/registry/useRequestRunner';
@@ -327,16 +328,16 @@ function GraphQLRequestBuilder() {
       return;
     }
     const wireRequest = wire.request;
-    let sentUrl: string | undefined;
+    let sent: RequestEvidence | undefined;
     const recordCall = (response: ApiResponse, scripts?: ProtocolScriptResult) =>
       mirrorGraphQLCallToConsole({
         request: wireRequest,
         body: JSON.stringify(envelope),
         query,
-        variables: parsedVariables,
+        variables: JSON.stringify(parsedVariables),
         operationName,
         response,
-        sentUrl,
+        sent,
         scripts,
       });
 
@@ -363,9 +364,9 @@ function GraphQLRequestBuilder() {
       let sentBody: string | undefined;
       const { response, scriptResult: runScripts } = await runViaRegistry(wireRequest, 'graphql', {
         protocolOptions: {
-          [GRAPHQL_SENT_BODY_OPTION]: (body: string, url?: string) => {
+          [GRAPHQL_SENT_BODY_OPTION]: (body: string, evidence?: RequestEvidence) => {
             sentBody = body;
-            sentUrl = url;
+            sent = evidence;
           },
         },
         ...(stream ? { stream } : {}),

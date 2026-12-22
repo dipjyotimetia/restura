@@ -1,5 +1,9 @@
 import type { ResponseRetentionMode } from '@shared/collection-run/evidence';
-import { graphqlEnvelopeFromBody } from '@shared/graphql/wire';
+import {
+  buildGraphQLWireRequest,
+  type GraphQLEnvelope,
+  graphqlEnvelopeFromBody,
+} from '@shared/graphql/wire';
 import { isAbortError } from '@shared/protocol/abort-error';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -7,6 +11,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { mirrorGraphQLCallToConsole } from '@/features/graphql/lib/graphqlConsoleMirror';
 import { httpConsoleEntry } from '@/features/http/lib/httpConsoleEntry';
 import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
+import { buildDisplayUrl } from '@/features/http/lib/urlQuery';
 import { consoleScriptOutput } from '@/features/registry/consoleScriptOutput';
 import { useCollectionRunStore } from '@/store/useCollectionRunStore';
 import {
@@ -78,15 +83,12 @@ function pushConsoleEntry(info: RequestCompleteInfo): void {
   };
 
   if (request.type === 'http' && request.body.type === 'graphql') {
-    const envelope = typedEnvelope(request);
+    const typed = typedGraphQL(request);
     mirrorGraphQLCallToConsole({
-      request,
-      body: JSON.stringify(envelope),
-      query: envelope.query,
-      variables: envelope.variables ?? {},
-      operationName: envelope.operationName,
+      ...typed,
+      typedUrl: buildDisplayUrl(request.url, request.params),
       response,
-      sentUrl: sent?.url,
+      sent,
       scripts,
       tests,
       run,
@@ -122,13 +124,30 @@ function pushConsoleEntry(info: RequestCompleteInfo): void {
   );
 }
 
-/** The saved GraphQL body as typed; invalid variables JSON (a refused send) still shows the query. */
-function typedEnvelope(request: HttpRequest) {
+/** A saved GraphQL request as the GraphQL module shapes it, `{{variables}}` as typed. */
+function typedGraphQL(request: HttpRequest) {
+  const text = request.body.graphqlVariables ?? '';
+  let envelope: GraphQLEnvelope;
+  let variables: string;
+  let body: string;
   try {
-    return graphqlEnvelopeFromBody(request.body);
+    envelope = graphqlEnvelopeFromBody(request.body);
+    variables = JSON.stringify(envelope.variables ?? {});
+    body = JSON.stringify(envelope);
   } catch {
-    return graphqlEnvelopeFromBody({ ...request.body, graphqlVariables: '' });
+    // `{"limit": {{limit}}}` is JSON only once its variables are filled in.
+    envelope = graphqlEnvelopeFromBody({ ...request.body, graphqlVariables: '' });
+    variables = text;
+    body = `{"query":${JSON.stringify(envelope.query)},"variables":${text}}`;
   }
+  const wire = buildGraphQLWireRequest(request, envelope);
+  return {
+    request: wire.ok ? wire.request : request,
+    body,
+    query: envelope.query,
+    variables,
+    operationName: envelope.operationName,
+  };
 }
 
 /**

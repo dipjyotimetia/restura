@@ -2,6 +2,7 @@
 import { graphqlEnvelopeFromBody } from '@shared/graphql/wire';
 import { buildRequestBody } from '@shared/protocol/body-builder';
 import { applyBodyDefaultHeaders, buildProxyBody } from '@shared/protocol/request-spec';
+import type { RequestEvidence } from '@/features/http/lib/requestEvidence';
 import { buildDisplayUrl } from '@/features/http/lib/urlQuery';
 import {
   type CapturedRequestBody,
@@ -14,7 +15,10 @@ import {
 import type { Response as ApiResponse, HttpRequest, RequestBody } from '@/types';
 
 /** Form encoding turns the braces of a `{{variable}}` into %7B%7B…%7D%7D: show it as typed. */
-const keepVariables = (text: string): string => text.replace(/%7B%7B([\w$.-]+)%7D%7D/gi, '{{$1}}');
+const keepVariables = (text: string): string =>
+  text.replace(/%7B%7B(.+?)%7D%7D/gi, (_, name: string) => {
+    return `{{${decodeURIComponent(name.replaceAll('+', ' '))}}}`;
+  });
 
 /**
  * The body as the console shows it, with the Content-Type the proxy sends for
@@ -72,7 +76,7 @@ export interface HttpConsoleSend {
   request: HttpRequest;
   response: ApiResponse;
   /** What the executor sent; absent when the send was refused before the wire. */
-  evidence?: { url: string; headers: Record<string, string> } | undefined;
+  evidence?: RequestEvidence | undefined;
   /** Best known URL when there is no `evidence`. */
   resolvedUrl?: string;
   logs?: ConsoleLog[];

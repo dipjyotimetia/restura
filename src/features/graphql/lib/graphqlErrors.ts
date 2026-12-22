@@ -41,8 +41,8 @@ export interface GraphQLErrorMarker extends GraphQLErrorRange {
 }
 
 /**
- * `protocolOptions` key for a `(sentBody: string, url?: string) => void` callback the
- * GraphQL protocol invokes with the substituted body it sent, and the URL for the console.
+ * `protocolOptions` key for a `(sentBody: string, sent?: RequestEvidence) => void` callback the
+ * GraphQL protocol invokes with the substituted body it sent, and the URL and headers for the console.
  */
 export const GRAPHQL_SENT_BODY_OPTION = 'onSentBody';
 

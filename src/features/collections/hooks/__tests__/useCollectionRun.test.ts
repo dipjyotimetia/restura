@@ -363,17 +363,30 @@ describe('useCollectionRun lifecycle', () => {
       ).toBeUndefined();
     });
 
-    it('records a saved GraphQL request as GraphQL', () => {
-      const request: HttpRequest = {
-        ...(requestCompleteInfo().request as HttpRequest),
-        method: 'POST',
-        body: { type: 'graphql', raw: 'query Me { me }', graphqlVariables: '{"a":1}' },
-      };
-      expect(record({ request })).toMatchObject({
+    const graphql = (patch: Partial<HttpRequest['body']> = {}): HttpRequest => ({
+      ...(requestCompleteInfo().request as HttpRequest),
+      method: 'PUT',
+      params: [{ id: 'p', key: 'v', value: '2', enabled: true }],
+      body: { type: 'graphql', raw: 'query Me { me }', graphqlVariables: '{"a":1}', ...patch },
+    });
+
+    it('records a saved GraphQL request in the shape it was sent', () => {
+      expect(record({ request: graphql() })).toMatchObject({
         protocol: 'graphql',
         runId: 'run',
+        request: {
+          method: 'POST',
+          url: 'https://example.test?v=2',
+          headers: { 'Content-Type': 'application/json' },
+        },
         nativeDraft: { kind: 'graphql', query: 'query Me { me }', variables: '{"a":1}' },
       });
+    });
+
+    it('keeps GraphQL variables that are JSON only after substitution', () => {
+      const entry = record({ request: graphql({ graphqlVariables: '{"n": {{n}}}' }) });
+      expect(entry.request.body).toContain('"variables":{"n": {{n}}}');
+      expect(entry.nativeDraft.variables).toBe('{"n": {{n}}}');
     });
   });
 

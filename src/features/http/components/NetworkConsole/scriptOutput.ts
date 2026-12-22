@@ -1,5 +1,11 @@
 import { useState } from 'react';
-import type { ConsoleEntry, ConsoleLog, ConsoleTest } from '@/store/useConsoleStore';
+import {
+  type ConsoleEntry,
+  type ConsoleLog,
+  type ConsoleTest,
+  useConsoleStore,
+} from '@/store/useConsoleStore';
+import { useRequestStore } from '@/store/useRequestStore';
 
 export interface ScriptOutput {
   logs: ConsoleLog[];
@@ -15,39 +21,47 @@ export interface ShownScriptOutput extends ScriptOutput {
 export function isCapturedOn(entry: ConsoleEntry | undefined, live: ScriptOutput): boolean {
   if (!entry) return false;
   const key = ({ logs, tests }: ScriptOutput) =>
-    JSON.stringify([logs.map((log) => log.timestamp), tests.map((t) => [t.name, t.passed])]);
+    JSON.stringify([
+      logs.map((log) => log.timestamp),
+      tests.map((t) => [t.name, t.passed, t.error]),
+    ]);
   return key({ logs: entry.scriptLogs ?? [], tests: entry.tests ?? [] }) === key(live);
 }
 
 /**
- * Which script output the Scripts tab (and its badge) shows. Selecting a request
- * shows its own captured output. A script result that arrives afterwards and is
- * on no captured request (a send still running, skipped by its script, or made
- * while capture is paused) takes over until a request is selected or captured.
+ * Whether the live output is newer than the choice made in Network: a script
+ * result arrived after the last request was selected or captured. That is a send
+ * still running, skipped by its script, or made while capture is paused.
+ * Call it where it stays mounted, so a result that arrives while the console is
+ * closed counts too.
  */
-export function useShownScriptOutput(
+export function useLiveScriptsNewer(
+  logs: readonly ConsoleLog[],
+  tests: readonly ConsoleTest[] | undefined
+): boolean {
+  const selectedEntryId = useConsoleStore((s) => s.selectedEntryId);
+  // The live output belongs to the active request tab; switching is not a result.
+  const tabId = useRequestStore((s) => s.activeTabId);
+  const [seen, setSeen] = useState({ logs, tests, selectedEntryId, tabId, newer: false });
+  const reselected = seen.selectedEntryId !== selectedEntryId || seen.tabId !== tabId;
+  if (!reselected && seen.logs === logs && seen.tests === tests) return seen.newer;
+  const newer = !reselected && (logs.length > 0 || (tests?.length ?? 0) > 0);
+  setSeen({ logs, tests, selectedEntryId, tabId, newer });
+  return newer;
+}
+
+/**
+ * Which script output the Scripts tab (and its badge) shows: the selected
+ * request's captured output, unless uncaptured live output is newer.
+ */
+export function shownScriptOutput(
   entries: readonly ConsoleEntry[],
   selectedEntryId: string | null,
   live: ScriptOutput,
-  /** The request tab `live` belongs to: switching tabs is not a new result. */
-  liveTabId: string | null
+  liveIsNewer: boolean
 ): ShownScriptOutput {
-  const [seen, setSeen] = useState({ live, selectedEntryId, liveTabId, followLive: false });
-  let { followLive } = seen;
-  if (
-    seen.live !== live ||
-    seen.selectedEntryId !== selectedEntryId ||
-    seen.liveTabId !== liveTabId
-  ) {
-    if (seen.selectedEntryId !== selectedEntryId || seen.liveTabId !== liveTabId) {
-      followLive = false;
-    } else {
-      followLive = live.logs.length > 0 || live.tests.length > 0;
-    }
-    setSeen({ live, selectedEntryId, liveTabId, followLive });
-  }
   const selected = entries.find((entry) => entry.id === selectedEntryId);
-  if (!selected || (followLive && !isCapturedOn(selected, live))) return live;
+  if (!selected || (liveIsNewer && !isCapturedOn(selected, live))) return live;
   return { logs: selected.scriptLogs ?? [], tests: selected.tests ?? [], entry: selected };
 }
 

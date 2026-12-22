@@ -22,6 +22,7 @@ import {
   graphqlEnvelopeFromBody,
   normalizeGraphQLResponse,
 } from '@/features/graphql/lib/graphqlHttp';
+import type { RequestEvidence } from '@/features/http/lib/requestEvidence';
 import { executeRequest } from '@/features/http/lib/requestExecutor';
 import { reportTransportError } from '@/features/http/lib/transportOutcome';
 import type { ProtocolModule } from '@/features/registry/types';
@@ -113,7 +114,7 @@ export const graphqlProtocol: ProtocolModule = {
       result.sentBody ??
       (sentGetQuery !== undefined ? JSON.stringify({ query: sentGetQuery }) : undefined);
     if (typeof onSentBody === 'function' && sentBody !== undefined) {
-      (onSentBody as (body: string, url?: string) => void)(sentBody, result.evidence?.url);
+      (onSentBody as (body: string, sent?: RequestEvidence) => void)(sentBody, result.evidence);
     }
     if (ctx.onAuthRefreshed && result.refreshedAuth) {
       ctx.onAuthRefreshed(result.refreshedAuth);

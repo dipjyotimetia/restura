@@ -152,7 +152,10 @@ describe('graphqlProtocol envelope', () => {
       variables: {},
       protocolOptions: { onSentBody },
     } as never);
-    expect(onSentBody).toHaveBeenCalledWith(sentBody, 'https://api.test/graphql');
+    expect(onSentBody).toHaveBeenCalledWith(sentBody, {
+      url: 'https://api.test/graphql',
+      headers: {},
+    });
 
     // No option, or no body → nothing to call / no crash.
     executeRequestMock.mockResolvedValue({ response: { status: 200 } });

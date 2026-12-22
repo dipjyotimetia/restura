@@ -21,7 +21,7 @@ const record = (patch: Partial<Parameters<typeof mirrorGraphQLCallToConsole>[0]>
     } as unknown as HttpRequest,
     body: '{"query":"query Q { a }"}',
     query: 'query Q { a }',
-    variables: { n: 1 },
+    variables: '{"n":1}',
     operationName: 'Q',
     response: {
       id: 'r',
@@ -59,7 +59,7 @@ it('records a failed send and keeps the operation name in the draft', () => {
 
 it('records the URL as sent, and script output', () => {
   const entry = record({
-    sentUrl: 'https://api.test/graphql',
+    sent: { url: 'https://api.test/graphql', headers: {} },
     scripts: {
       preRequest: { logs: [{ type: 'log', message: 'pre', timestamp: 1 }] },
       test: { logs: [], tests: [{ name: 't', passed: false, error: 'no' }] },
@@ -72,7 +72,10 @@ it('records the URL as sent, and script output', () => {
 
 it('has no body for a GET', () => {
   const get = { method: 'GET', url: 'https://x.test', headers: [] } as unknown as HttpRequest;
-  const entry = record({ request: get, sentUrl: 'https://x.test/?query=%7Ba%7D' });
+  const entry = record({
+    request: get,
+    sent: { url: 'https://x.test/?query=%7Ba%7D', headers: {} },
+  });
   expect(entry.request.body).toBeUndefined();
   expect(entryToGraphqlRequest(entry)?.method).toBe('GET');
   expect(entryToCodeRequest(entry)?.url).toBe('https://x.test/?query=%7Ba%7D');

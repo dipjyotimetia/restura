@@ -79,7 +79,7 @@ const PCHAR = /[A-Za-z0-9\-._~!$&'()*+,;=:@]/;
 const PERCENT_ESCAPE = /^%[0-9A-Fa-f]{2}$/;
 
 /** Percent-encode `text` as one RFC 3986 path segment, keeping valid `%XX`. */
-function encodeSegment(text: string, encode: boolean): string {
+export function encodeSegment(text: string, encode: boolean): string {
   let out = '';
   for (let i = 0; i < text.length; ) {
     const cp = text.codePointAt(i) as number;

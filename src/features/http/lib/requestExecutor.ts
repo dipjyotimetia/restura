@@ -413,6 +413,7 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
       auth: effectiveAuth,
       secretNames: [...(secretNames ?? []), ...Object.keys(secretVariables ?? {})],
       variables: envVars,
+      resolve: (text) => resolveLocal(text, 'secret variable'),
       encode: effectiveSettings.encodeUrlAutomatically !== false,
     }),
     sentParams,

@@ -1,3 +1,4 @@
+import { applyPathVariables } from '@shared/protocol/path-variables';
 import { describe, expect, it } from 'vitest';
 import type { KeyValue } from '@/types';
 import { buildRequestEvidence, type RequestEvidenceInput } from '../requestEvidence';
@@ -90,5 +91,29 @@ describe('buildRequestEvidence', () => {
       auth: { type: 'api-key', apiKey: { key: 'k', value: '', in: 'query' } },
     });
     expect(url).toBe('https://api.test/items?k=v');
+  });
+
+  it('masks a path variable in the encoding the URL builder gave it', () => {
+    const variables = { k: 'ab+/cd 12==' };
+    for (const encode of [true, false]) {
+      const url = applyPathVariables(
+        'https://api.test/u/:id',
+        [{ id: 'p', key: 'id', value: variables.k, enabled: true }],
+        { resolve: (row) => row.value, encode }
+      );
+      expect(build({ url, secretNames: ['k'], variables }).url).toBe(
+        'https://api.test/u/[REDACTED]'
+      );
+    }
+  });
+
+  it('masks a secret that holds another variable, and a short one next to it', () => {
+    const { url } = build({
+      url: 'https://api.test/sk-prod-abc/E',
+      secretNames: ['s', 'short'],
+      variables: { s: 'sk-{{env}}-abc', env: 'prod', short: 'E' },
+      resolve: (text) => (text === '{{s}}' ? 'sk-prod-abc' : text === '{{short}}' ? 'E' : text),
+    });
+    expect(url).toBe('https://api.test/[REDACTED]/[REDACTED]');
   });
 });

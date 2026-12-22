@@ -36,11 +36,10 @@ import { shortcutHint } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
 import type { ConsoleLog, ConsoleTabId, ConsoleTest } from '@/store/useConsoleStore';
 import { useConsoleStore } from '@/store/useConsoleStore';
-import { useRequestStore } from '@/store/useRequestStore';
 import { useStreamTimelineStore } from '@/store/useStreamTimelineStore';
 import NetworkTab from './NetworkTab';
 import ScriptsTab from './ScriptsTab';
-import { isCapturedOn, useShownScriptOutput } from './scriptOutput';
+import { isCapturedOn, shownScriptOutput } from './scriptOutput';
 
 const CLEAR_LABELS: Record<ConsoleTabId, string> = {
   network: 'network logs',
@@ -82,18 +81,18 @@ function maxConsoleHeight(): number {
   return Math.max(CONSOLE_MIN_PX, window.innerHeight - WORKSPACE_RESERVE_PX);
 }
 
-/** One identity, so "no logs" never looks like a new result. */
-const NO_LOGS: ConsoleLog[] = [];
-
 interface NetworkConsoleProps {
   scriptLogs?: ConsoleLog[];
   tests?: ConsoleTest[];
+  /** From `useLiveScriptsNewer`: the live output postdates the selected request. */
+  liveScriptsNewer?: boolean;
   onClearScripts?: () => void;
 }
 
 export default function NetworkConsole({
-  scriptLogs = NO_LOGS,
+  scriptLogs = [],
   tests,
+  liveScriptsNewer = false,
   onClearScripts,
 }: NetworkConsoleProps) {
   // Scoped subscriptions — an unscoped useConsoleStore() here would re-render
@@ -154,8 +153,10 @@ export default function NetworkConsole({
     () => ({ logs: scriptLogs, tests: tests ?? [] }),
     [scriptLogs, tests]
   );
-  const liveTabId = useRequestStore((s) => s.activeTabId);
-  const scripts = useShownScriptOutput(entries, selectedEntryId, liveScripts, liveTabId);
+  const scripts = useMemo(
+    () => shownScriptOutput(entries, selectedEntryId, liveScripts, liveScriptsNewer),
+    [entries, selectedEntryId, liveScripts, liveScriptsNewer]
+  );
 
   const isPhone = usePhoneWorkspace();
   const expandedHeight = isPhone ? PHONE_HEIGHT : panelHeight;

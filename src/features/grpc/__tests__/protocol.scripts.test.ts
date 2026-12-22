@@ -22,6 +22,7 @@ vi.mock('@/features/grpc/lib/grpcClient', async (importActual) => ({
   makeElectronGrpcRequest: (...args: unknown[]) => electronCall(...args),
 }));
 
+import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
 import type { ProtocolScriptResult } from '@/features/registry/types';
 import { grpcProtocol } from '../protocol';
 
@@ -82,6 +83,15 @@ describe.each([
   const call = () => (isDesktop ? electronCall : proxyCall);
   beforeEach(() => {
     electron.on = isDesktop;
+  });
+
+  it('keeps the pre-request output on the error of a call that fails to open', async () => {
+    call().mockRejectedValue(new Error('refused'));
+    const failure: unknown = await run(
+      grpcReq({ preRequestScript: "console.log('before the call')" })
+    ).catch((err: unknown) => err);
+    const logs = scriptOutcomeOf(failure)?.scriptResult?.preRequest?.logs;
+    expect(logs?.[0]?.message).toContain('before the call');
   });
 
   it('test scripts see response metadata and trailers', async () => {

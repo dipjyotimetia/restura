@@ -1,3 +1,4 @@
+import type { RequestEvidence } from '@/features/http/lib/requestEvidence';
 import { consoleScriptOutput } from '@/features/registry/consoleScriptOutput';
 import type { ProtocolScriptResult } from '@/features/registry/types';
 import { sanitizeConsoleUrl } from '@/lib/shared/console-sanitization';
@@ -17,11 +18,14 @@ export interface GraphQLConsoleCall {
   /** The `{ query, variables, operationName }` envelope as typed. */
   body: string;
   query: string;
-  variables: unknown;
+  /** The variables as JSON text. */
+  variables: string;
   operationName?: string | null | undefined;
   response: ApiResponse;
-  /** The URL as sent, secret values masked. Absent when nothing was sent. */
-  sentUrl?: string | undefined;
+  /** The typed URL, when `request.url` lacks its query rows. */
+  typedUrl?: string | undefined;
+  /** The URL and headers as sent, secret values masked. Absent when nothing was sent. */
+  sent?: RequestEvidence | undefined;
   scripts?: ProtocolScriptResult | undefined;
   /** Replaces the scripts' own tests: a run adds its contract checks. */
   tests?: ConsoleTest[] | undefined;
@@ -31,7 +35,8 @@ export interface GraphQLConsoleCall {
 
 /** Mirror one GraphQL send into the unified console, failures included. */
 export function mirrorGraphQLCallToConsole(call: GraphQLConsoleCall): void {
-  const { request, response, scripts, sentUrl } = call;
+  const { request, response, scripts, sent } = call;
+  const url = call.typedUrl ?? request.url;
   const headers: Record<string, string> = {};
   for (const h of request.headers) if (h.enabled && h.key) headers[h.key] = h.value;
   const output = consoleScriptOutput(scripts);
@@ -41,21 +46,21 @@ export function mirrorGraphQLCallToConsole(call: GraphQLConsoleCall): void {
     createProtocolConsoleEntry({
       protocol: 'graphql',
       method: request.method,
-      url: request.url,
-      headers,
+      url,
+      headers: sent?.headers ?? headers,
       // A GET carries the operation in the URL and has no body.
       ...(request.method === 'GET' ? {} : { body: call.body }),
       response,
       ...(logs.length > 0 && { scriptLogs: logs }),
       ...(tests.length > 0 && { tests }),
-      extra: { ...call.run, ...(sentUrl !== undefined && { resolvedUrl: sentUrl }) },
+      extra: { ...call.run, ...(sent && { resolvedUrl: sent.url }) },
       nativeDraft: {
         kind: 'graphql',
         credentialsOmitted: true,
-        url: request.url,
+        url,
         headers,
         query: call.query,
-        variables: JSON.stringify(call.variables),
+        variables: call.variables,
         ...(call.operationName ? { operationName: call.operationName } : {}),
       },
     })

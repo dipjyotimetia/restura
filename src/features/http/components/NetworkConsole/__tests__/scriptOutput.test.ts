@@ -1,7 +1,13 @@
-import { renderHook } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
-import type { ConsoleEntry } from '@/store/useConsoleStore';
-import { type ScriptOutput, scriptOutputText, useShownScriptOutput } from '../scriptOutput';
+import { act, renderHook } from '@testing-library/react';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { type ConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
+import { useRequestStore } from '@/store/useRequestStore';
+import {
+  type ScriptOutput,
+  scriptOutputText,
+  shownScriptOutput,
+  useLiveScriptsNewer,
+} from '../scriptOutput';
 
 const entry = (id: string, timestamp: number, message?: string): ConsoleEntry =>
   ({
@@ -16,60 +22,65 @@ const output = (message: string, timestamp = 1): ScriptOutput => ({
   logs: [{ type: 'log', message, timestamp }],
   tests: [],
 });
-interface Props {
-  list?: ConsoleEntry[];
-  selected: string | null;
-  live: ScriptOutput;
-  tab?: string;
-}
 const NOTHING: ScriptOutput = { logs: [], tests: [] };
+const TESTS_ONLY: ScriptOutput = { logs: [], tests: [{ name: 'ok', passed: true }] };
 
-describe('useShownScriptOutput', () => {
+describe('shown script output', () => {
   const entries = [entry('new', 200), entry('old', 100, 'captured')];
-  const setup = (selected: string | null, live: ScriptOutput) =>
+  const select = (selectedEntryId: string | null) => useConsoleStore.setState({ selectedEntryId });
+  const setup = (live: ScriptOutput) =>
     renderHook(
-      (p: Props) => useShownScriptOutput(p.list ?? entries, p.selected, p.live, p.tab ?? 'tab'),
-      { initialProps: { selected, live } as Props }
+      (p: ScriptOutput) => {
+        const newer = useLiveScriptsNewer(p.logs, p.tests);
+        const { entries: list, selectedEntryId } = useConsoleStore();
+        return shownScriptOutput(list, selectedEntryId, p, newer);
+      },
+      { initialProps: live }
     );
+  beforeEach(() => {
+    useConsoleStore.setState({ entries, selectedEntryId: 'old' });
+    useRequestStore.setState({ activeTabId: 'tab' });
+  });
 
   it("shows the selected request's own output, not the latest send's", () => {
-    const { result } = setup('old', output('live', 300));
+    const { result } = setup(output('live', 300));
     expect(result.current.entry?.id).toBe('old');
     expect(result.current.logs[0]?.message).toBe('captured');
   });
 
   it('shows nothing for a selected request without scripts', () => {
-    const { result } = setup('new', output('live'));
+    select('new');
+    const { result } = setup(output('live'));
     expect(result.current.logs).toEqual([]);
     expect(result.current.entry?.id).toBe('new');
   });
 
   it('shows live output when nothing is selected', () => {
-    expect(setup(null, output('live')).result.current.logs[0]?.message).toBe('live');
+    select(null);
+    expect(setup(output('live')).result.current.logs[0]?.message).toBe('live');
   });
 
   it('shows a new uncaptured result, tests alone included, until a request is selected', () => {
-    const { result, rerender } = setup('new', NOTHING);
-    const live = { logs: [], tests: [{ name: 'ok', passed: true }] };
-    rerender({ selected: 'new', live });
+    const { result, rerender } = setup(NOTHING);
+    rerender(TESTS_ONLY);
     expect(result.current.entry).toBeUndefined();
     expect(result.current.tests).toHaveLength(1);
-    rerender({ selected: 'old', live });
-    expect(result.current.entry?.id).toBe('old');
+    act(() => select('new'));
+    expect(result.current.entry?.id).toBe('new');
   });
 
   it('shows the neighbour of a removed request, not the output of the removed one', () => {
-    const live = output('from the removed request', 300);
-    const { result, rerender } = setup('new', live);
-    rerender({ list: [entries[1]!], selected: 'old', live });
+    select('new');
+    const { result } = setup(output('from the removed request', 300));
+    act(() => useConsoleStore.setState({ entries: [entries[1]!], selectedEntryId: 'old' }));
     expect(result.current.logs[0]?.message).toBe('captured');
   });
 
   it('keeps the selected request when the result is its own or another tab opens', () => {
-    const { result, rerender } = setup('old', NOTHING);
-    rerender({ selected: 'old', live: output('captured', 100) });
+    const { result, rerender } = setup(NOTHING);
+    rerender(output('captured', 100));
     expect(result.current.entry?.id).toBe('old');
-    rerender({ selected: 'old', live: output('other tab'), tab: 'tab-2' });
+    act(() => useRequestStore.setState({ activeTabId: 'tab-2' }));
     expect(result.current.entry?.id).toBe('old');
   });
 });

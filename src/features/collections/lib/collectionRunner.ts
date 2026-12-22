@@ -28,6 +28,7 @@ import {
   saveScriptEnvironmentWrites,
 } from '@/features/environments/lib/scriptEnvironmentMutations';
 import { grpcRunOptionsFromRequest } from '@/features/grpc/lib/grpcSchemaSnapshot';
+import type { RequestEvidence } from '@/features/http/lib/requestEvidence';
 import type { McpClient } from '@/features/mcp/lib/mcpClient';
 import { disposeMcpClientPool, MCP_CLIENT_POOL_OPTION } from '@/features/mcp/lib/mcpRunRequest';
 import { protocolRunTraits } from '@/features/registry/modes';
@@ -162,8 +163,7 @@ export interface RequestCompleteInfo {
   request: Request;
   response?: ApiResponse;
   scripts?: ProtocolScriptResult;
-  /** What went on the wire, secret values masked. Absent when nothing was sent. */
-  sent?: { url: string; headers: Record<string, string> };
+  sent?: RequestEvidence; // absent when nothing went on the wire
   failure?: unknown; // why there is no response
   runId: string;
   scopeName: string;
@@ -353,7 +353,7 @@ async function runCollectionWithPool(
         onScriptResult: (r: ProtocolScriptResult) => {
           scripts = r;
         },
-        onRequestSent: (sent: RequestCompleteInfo['sent'] & {}) => {
+        onRequestSent: (sent: RequestEvidence) => {
           outcome.sent = sent;
         },
         onTransportError: (message: string) => {
