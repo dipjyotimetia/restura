@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, Download, Trash2 } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
-import { Floater, Stat } from '@/components/ui/spatial';
+import { Stat } from '@/components/ui/spatial';
 import { formatRelativeTime } from '@/lib/shared/console-format';
 import { percentile } from '@/lib/shared/loadStats';
 import { cn } from '@/lib/shared/utils';
@@ -162,7 +162,7 @@ export function ReportSummary({
   const rate = (s: { passed: number; total: number }) =>
     s.total === 0 ? '—' : `${((s.passed / s.total) * 100).toFixed(0)}% (${s.passed}/${s.total})`;
   return (
-    <Floater radius="panel" elevation="float" className="space-y-4  p-4">
+    <div className="space-y-4">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h2 className="truncate text-sp-13 font-semibold text-sp-text">{run.configName}</h2>
@@ -174,7 +174,7 @@ export function ReportSummary({
         </div>
         <div className="flex shrink-0 items-center gap-1">
           <Button variant="outline" size="sm" onClick={() => onExport('csv')} title="Export CSV">
-            <Download className="mr-1 h-3.5 w-3.5" /> CSV
+            <Download className="h-3.5 w-3.5" /> CSV
           </Button>
           <Button variant="outline" size="sm" onClick={() => onExport('json')} title="Export JSON">
             JSON
@@ -330,6 +330,6 @@ export function ReportSummary({
           Δ compares against the previous run of this eval.
         </p>
       )}
-    </Floater>
+    </div>
   );
 }

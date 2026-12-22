@@ -129,11 +129,12 @@ export default function DiskTab() {
   if (!loading && entries.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-full text-muted-foreground py-8 px-4 text-center">
-        <HardDrive className="h-10 w-10 mb-3 opacity-30" />
+        <HardDrive className="h-6 w-6 mb-2.5 text-sp-dim" />
         <p className="font-medium text-sm">Disk log is empty</p>
         <p className="text-xs mt-1">
           HTTP and gRPC requests sent from this desktop install are appended to{' '}
-          <code className="px-1 rounded bg-muted">requests.jsonl</code> and shown here.
+          <code className="px-1 rounded-sp-chip bg-sp-surface-lo">requests.jsonl</code> and shown
+          here.
         </p>
       </div>
     );
@@ -183,8 +184,8 @@ export default function DiskTab() {
                 aria-pressed={isSelected}
                 aria-label={`${entry.method} ${entry.url}`}
                 className={cn(
-                  'w-full text-left px-3 py-2 border-b border-border/50 hover:bg-accent/50 transition-colors',
-                  isSelected && 'bg-accent'
+                  'w-full text-left px-3 py-2 border-b border-border/50 hover:bg-sp-hover transition-colors',
+                  isSelected && 'bg-sp-active hover:bg-sp-active'
                 )}
               >
                 <div className="flex items-center gap-2 mb-0.5">
@@ -210,7 +211,7 @@ export default function DiskTab() {
           {entries.length >= pageSize && (
             <button
               type="button"
-              className="w-full text-center text-sp-11 text-primary py-2 hover:bg-accent/50"
+              className="w-full text-center text-sp-11 text-primary py-2 hover:bg-sp-hover"
               onClick={() => setPageSize((n) => n + PAGE_SIZE)}
             >
               Load more
@@ -233,9 +234,11 @@ export default function DiskTab() {
                 {formatLongTimestamp(selected.ts)}
               </span>
             </div>
-            <div className="font-mono break-all bg-muted/40 rounded p-2">{selected.url}</div>
+            <div className="font-mono break-all bg-sp-surface-lo rounded-sp-btn p-2">
+              {selected.url}
+            </div>
             {selected.error && (
-              <div className="text-danger bg-danger/5 border border-danger/20 rounded p-2 font-mono">
+              <div className="text-danger bg-danger/5 border border-danger/20 rounded-sp-btn p-2 font-mono">
                 {selected.error}
               </div>
             )}
@@ -246,7 +249,7 @@ export default function DiskTab() {
                 className="h-7 text-sp-11"
                 onClick={() => handleOpenSafeDraft(selected)}
               >
-                <RotateCw className="h-3 w-3 mr-1" />
+                <RotateCw className="h-3 w-3" />
                 Open safe HTTP draft
               </Button>
               <Button
@@ -255,7 +258,7 @@ export default function DiskTab() {
                 className="h-7 text-sp-11"
                 onClick={() => handleOpenSafeDraftInNewTab(selected)}
               >
-                <ExternalLink className="h-3 w-3 mr-1" />
+                <ExternalLink className="h-3 w-3" />
                 Open safe HTTP draft in new tab
               </Button>
               <Button
@@ -264,7 +267,7 @@ export default function DiskTab() {
                 className="h-7 text-sp-11"
                 onClick={() => handleCopyUrl(selected)}
               >
-                <Copy className="h-3 w-3 mr-1" />
+                <Copy className="h-3 w-3" />
                 Copy URL
               </Button>
             </div>
@@ -275,7 +278,7 @@ export default function DiskTab() {
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
-            <HardDrive className="h-8 w-8 mb-2 opacity-30" />
+            <HardDrive className="h-5 w-5 mb-2 text-sp-dim" />
             <p className="text-xs">Select an entry to view metadata and open a safe draft</p>
           </div>
         )}

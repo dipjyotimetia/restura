@@ -67,7 +67,7 @@ export function useVariableHover(scope: VariableScope = 'request') {
     card = createPortal(
       <div
         role="tooltip"
-        className="fixed z-50 max-w-xs rounded-sp-btn border border-sp-line bg-sp-surface-hi px-2.5 py-1.5 text-sp-12 shadow-lg pointer-events-none"
+        className="fixed z-50 max-w-xs rounded-sp-card sp-overlay px-3 py-2 text-sp-12 pointer-events-none"
         style={{ left: hover.left, top: hover.top }}
       >
         <div className="flex items-center gap-2">

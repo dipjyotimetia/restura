@@ -41,7 +41,7 @@ import { getConsoleEntryActions } from '@/store/useConsoleStore';
 
 const CodeEditor = lazyComponent(
   () => import('@/components/shared/CodeEditor'),
-  <div className="h-[150px] bg-muted/50 rounded-lg animate-pulse" />
+  <div className="h-[150px] bg-sp-surface-lo rounded-sp-card animate-pulse" />
 );
 
 const formatHeadersForCopy = (headers: Record<string, string | string[]>) =>
@@ -109,7 +109,7 @@ export default function NetworkEntryDetail({
   if (!entry) {
     return (
       <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
-        <FileText className="h-8 w-8 mb-2 opacity-30" />
+        <FileText className="h-5 w-5 mb-2 text-sp-dim" />
         <p className="text-xs">Select a request to view details</p>
       </div>
     );
@@ -118,14 +118,14 @@ export default function NetworkEntryDetail({
 
   return (
     <Tabs defaultValue="response" className="h-full flex flex-col">
-      <div className="px-4 max-sm:px-2 pt-2 border-b border-border flex flex-wrap items-center justify-between gap-2">
-        <TabsList className="h-8">
-          <TabsTrigger value="request" className="text-xs h-7">
-            <FileText className="h-3 w-3 mr-1.5" />
+      <div className="px-3 max-sm:px-2 py-1.5 border-b border-sp-line flex flex-wrap items-center justify-between gap-2">
+        <TabsList className="h-8 rounded-sp-btn p-0.5">
+          <TabsTrigger value="request" className="text-xs rounded-sp-chip">
+            <FileText className="h-3 w-3" />
             Request
           </TabsTrigger>
-          <TabsTrigger value="response" className="text-xs h-7">
-            <FileText className="h-3 w-3 mr-1.5" />
+          <TabsTrigger value="response" className="text-xs rounded-sp-chip">
+            <FileText className="h-3 w-3" />
             Response
           </TabsTrigger>
         </TabsList>
@@ -138,7 +138,7 @@ export default function NetworkEntryDetail({
               onClick={() => onCompare()}
               title="Compare the two selected entries"
             >
-              <GitCompare className="h-3 w-3 mr-1" />
+              <GitCompare className="h-3 w-3" />
               Compare ({compareCount})
             </Button>
           )}
@@ -150,7 +150,7 @@ export default function NetworkEntryDetail({
               onClick={onOpenSafeDraft}
               title="Open a non-executing, credential-free native draft"
             >
-              <ExternalLink className="h-3 w-3 mr-1" />
+              <ExternalLink className="h-3 w-3" />
               Open safe draft
             </Button>
           )}
@@ -163,7 +163,7 @@ export default function NetworkEntryDetail({
                   className="h-7 px-2 text-sp-11"
                   title="Copy request as code"
                 >
-                  <Code2 className="h-3 w-3 mr-1" />
+                  <Code2 className="h-3 w-3" />
                   Copy as
                 </Button>
               </DropdownMenuTrigger>
@@ -205,13 +205,13 @@ export default function NetworkEntryDetail({
       </div>
 
       {entry.nativeDraft?.credentialsOmitted && (
-        <p className="px-4 py-1.5 border-b border-warning/20 bg-warning/5 text-sp-11 text-warning">
+        <p className="px-3 py-1.5 border-b border-warning/20 bg-warning/5 text-sp-11 text-warning">
           Credentials omitted — configure them in the editor before sending.
         </p>
       )}
 
       {/* At-a-glance summary — visible on both Request and Response tabs. */}
-      <div className="flex items-center gap-3 px-4 py-1.5 border-b border-border/60 text-sp-11 font-mono">
+      <div className="flex items-center gap-3 px-3 py-1.5 border-b border-border/60 text-sp-11 font-mono">
         <Badge
           variant="outline"
           className={cn(
@@ -246,15 +246,15 @@ export default function NetworkEntryDetail({
 
       <TabsContent value="request" className="flex-1 m-0 overflow-hidden">
         <ScrollArea className="h-full">
-          <div className="px-4 pt-2 pb-4 space-y-3">
+          <div className="p-3 space-y-3">
             {/* General info */}
             <div className="space-y-1.5">
               <h4 className="text-xs font-semibold text-muted-foreground">General</h4>
-              <div className="bg-muted/50 rounded-lg p-3 space-y-2 text-xs">
+              <div className="bg-sp-surface-lo rounded-sp-card p-3 space-y-2 text-xs">
                 <div className="flex justify-between items-center group">
                   <span className="text-muted-foreground">URL</span>
                   <div className="flex items-center gap-1 ml-4">
-                    <span className="font-mono text-foreground truncate max-w-[280px]">
+                    <span className="font-mono text-foreground break-all text-right">
                       {entry.resolvedUrl ?? entry.request.url}
                     </span>
                     <CopyButton value={entry.resolvedUrl ?? entry.request.url} label="URL" />
@@ -284,11 +284,11 @@ export default function NetworkEntryDetail({
                   <CopyButton value={formatHeadersForCopy(entry.request.headers)} label="Headers" />
                 )}
               </div>
-              <div className="bg-muted/50 rounded-lg p-3 space-y-1.5 text-xs font-mono">
+              <div className="bg-sp-surface-lo rounded-sp-card p-3 space-y-1.5 text-xs font-mono">
                 {Object.entries(entry.request.headers).length > 0 ? (
                   Object.entries(entry.request.headers).map(([key, value]) => (
                     <div key={key} className="flex">
-                      <span className="text-primary/80 font-medium min-w-[120px]">{key}:</span>
+                      <span className="text-sp-accent font-medium min-w-[120px]">{key}:</span>
                       <span className="text-sp-muted break-all ml-2">{value}</span>
                     </div>
                   ))
@@ -308,10 +308,10 @@ export default function NetworkEntryDetail({
                     {requestCookies.length}
                   </Badge>
                 </h4>
-                <div className="bg-muted/50 rounded-lg p-3 space-y-1.5 text-xs font-mono">
+                <div className="bg-sp-surface-lo rounded-sp-card p-3 space-y-1.5 text-xs font-mono">
                   {requestCookies.map((c) => (
                     <div key={c.name} className="flex">
-                      <span className="text-primary/80 font-medium min-w-[120px]">{c.name}</span>
+                      <span className="text-sp-accent font-medium min-w-[120px]">{c.name}</span>
                       <span className="text-sp-muted break-all ml-2">{c.value}</span>
                     </div>
                   ))}
@@ -323,7 +323,7 @@ export default function NetworkEntryDetail({
             {entry.request.body && (
               <div className="space-y-2">
                 <h4 className="text-xs font-semibold text-muted-foreground">Request Body</h4>
-                <div className="rounded-lg overflow-hidden border border-border">
+                <div className="rounded-sp-card overflow-hidden border border-border">
                   <CodeEditor
                     value={entry.request.body}
                     language={detectLanguage(entry.request.body)}
@@ -341,7 +341,7 @@ export default function NetworkEntryDetail({
 
       <TabsContent value="response" className="flex-1 m-0 overflow-hidden">
         <ScrollArea className="h-full">
-          <div className="px-4 pt-2 pb-4 space-y-3">
+          <div className="p-3 space-y-3">
             {/* The Status / Response size / Request size summary box that
                       used to live here was a duplicate of the inline summary
                       row just above (status + ↑↓ bytes). Removed so the detail
@@ -353,7 +353,7 @@ export default function NetworkEntryDetail({
                 <Clock className="h-3 w-3" />
                 Timing
               </h4>
-              <div className="bg-muted/50 rounded-lg p-3 space-y-3">
+              <div className="bg-sp-surface-lo rounded-sp-card p-3 space-y-3">
                 <div className="flex justify-between items-center text-xs">
                   <span className="text-muted-foreground">Total Time</span>
                   <span
@@ -367,7 +367,7 @@ export default function NetworkEntryDetail({
                 </div>
                 {/* Visual timing bar */}
                 <div className="space-y-1.5">
-                  <div className="h-2 rounded-full overflow-hidden bg-muted">
+                  <div className="h-1.5 rounded-full overflow-hidden bg-sp-line">
                     <div
                       // Accent like the response waterfall; amber only when slow (>=1s).
                       className={cn(
@@ -404,11 +404,11 @@ export default function NetworkEntryDetail({
                   />
                 )}
               </div>
-              <div className="bg-muted/50 rounded-lg p-3 space-y-1.5 text-xs font-mono">
+              <div className="bg-sp-surface-lo rounded-sp-card p-3 space-y-1.5 text-xs font-mono">
                 {Object.entries(entry.response.headers).length > 0 ? (
                   Object.entries(entry.response.headers).map(([key, value]) => (
                     <div key={key} className="flex">
-                      <span className="text-primary/80 font-medium min-w-[120px]">{key}:</span>
+                      <span className="text-sp-accent font-medium min-w-[120px]">{key}:</span>
                       <span className="text-sp-muted break-all ml-2">
                         {Array.isArray(value) ? value.join(', ') : value}
                       </span>
@@ -430,11 +430,11 @@ export default function NetworkEntryDetail({
                     {responseCookies.length}
                   </Badge>
                 </h4>
-                <div className="bg-muted/50 rounded-lg p-3 space-y-2 text-xs font-mono">
+                <div className="bg-sp-surface-lo rounded-sp-card p-3 space-y-2 text-xs font-mono">
                   {responseCookies.map((c, i) => (
                     <div key={`${c.name}-${i}`} className="space-y-0.5">
                       <div className="flex">
-                        <span className="text-primary/80 font-medium min-w-[120px]">{c.name}</span>
+                        <span className="text-sp-accent font-medium min-w-[120px]">{c.name}</span>
                         <span className="text-sp-muted break-all ml-2">{c.value}</span>
                       </div>
                       {/* Attributes — only render when something was actually parsed,
@@ -478,7 +478,7 @@ export default function NetworkEntryDetail({
             {entry.response.body && (
               <div className="space-y-2">
                 <h4 className="text-xs font-semibold text-muted-foreground">Response Body</h4>
-                <div className="rounded-lg overflow-hidden border border-border">
+                <div className="rounded-sp-card overflow-hidden border border-border">
                   <CodeEditor
                     value={entry.response.body.substring(0, 10000)}
                     language={detectLanguage(entry.response.body, entry.response.headers)}

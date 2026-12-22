@@ -1,6 +1,7 @@
 import { Check, TriangleAlert, Undo2, Wand2 } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
+import { Textarea } from '@/components/ui/textarea';
 import { describeProposal } from '@/features/ai/agent/proposalPreview';
 import type { HttpRequest } from '@/types';
 
@@ -45,7 +46,7 @@ export function ProposalCard({ name, input, activeRequest, onApply, onDismiss, o
   };
   return (
     <div
-      className="rounded-md border border-border/40 bg-muted/30 p-2"
+      className="rounded-sp-card border border-sp-line bg-sp-surface p-2.5"
       data-testid="ai-proposal-card"
     >
       <div className="flex items-center gap-1.5 text-xs font-medium">
@@ -54,7 +55,7 @@ export function ProposalCard({ name, input, activeRequest, onApply, onDismiss, o
       {preview.warning && (
         <div
           role="alert"
-          className="mt-1 flex items-start gap-1 rounded bg-warning/10 px-1.5 py-1 text-sp-11 text-warning"
+          className="mt-1 flex items-start gap-1 rounded-sp-chip bg-warning/10 px-1.5 py-1 text-sp-11 text-warning"
           data-testid="ai-proposal-warning"
         >
           <TriangleAlert className="mt-px h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -74,12 +75,12 @@ export function ProposalCard({ name, input, activeRequest, onApply, onDismiss, o
                 <span className="text-success">(added)</span>
               )}
               {c.before !== undefined && (
-                <pre className="mt-0.5 whitespace-pre-wrap rounded bg-danger/10 px-1 text-danger line-through">
+                <pre className="mt-0.5 whitespace-pre-wrap rounded-sp-chip bg-danger/10 px-1 text-danger line-through">
                   {c.before}
                 </pre>
               )}
               {c.after !== undefined && (
-                <pre className="mt-0.5 whitespace-pre-wrap rounded bg-success/10 px-1 text-success">
+                <pre className="mt-0.5 whitespace-pre-wrap rounded-sp-chip bg-success/10 px-1 text-success">
                   {c.after}
                 </pre>
               )}
@@ -102,11 +103,11 @@ export function ProposalCard({ name, input, activeRequest, onApply, onDismiss, o
       </details>
       <div className="mt-1.5 flex gap-1.5">
         <Button size="sm" onClick={onApply}>
-          <Check className="mr-1 h-3.5 w-3.5" /> Apply
+          <Check className="h-3.5 w-3.5" /> Apply
         </Button>
         {onReject && !rejecting && (
           <Button size="sm" variant="outline" onClick={() => setRejecting(true)}>
-            <Undo2 className="mr-1 h-3.5 w-3.5" /> Try another way
+            <Undo2 className="h-3.5 w-3.5" /> Try another way
           </Button>
         )}
         <Button size="sm" variant="ghost" onClick={onDismiss}>
@@ -124,7 +125,7 @@ export function ProposalCard({ name, input, activeRequest, onApply, onDismiss, o
           <label htmlFor={feedbackId} className="text-sp-11 text-muted-foreground">
             What should the agent do instead?
           </label>
-          <textarea
+          <Textarea
             id={feedbackId}
             value={feedback}
             maxLength={MAX_FEEDBACK}
@@ -137,10 +138,10 @@ export function ProposalCard({ name, input, activeRequest, onApply, onDismiss, o
                 submitReject();
               }
             }}
-            className="rounded border border-border/60 bg-background px-1.5 py-1 text-xs"
+            className="min-h-0 px-2 py-1.5 text-xs md:text-xs"
           />
           <div className="flex gap-1.5">
-            <Button size="sm" type="submit" disabled={!feedback.trim()}>
+            <Button size="sm" variant="outline" type="submit" disabled={!feedback.trim()}>
               Send feedback
             </Button>
             <Button size="sm" variant="ghost" type="button" onClick={() => setRejecting(false)}>

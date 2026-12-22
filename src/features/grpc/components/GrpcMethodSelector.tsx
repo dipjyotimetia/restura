@@ -77,7 +77,7 @@ export function GrpcMethodSelector({
 
   return (
     <>
-      <div className="flex-1 relative">
+      <div className={cn('relative flex-1', !hasReflectionServices && 'min-w-44')}>
         {hasReflectionServices ? (
           <Select
             value={selectedService?.fullName || ''}
@@ -89,7 +89,7 @@ export function GrpcMethodSelector({
             <SelectTrigger
               aria-label="gRPC service"
               className={cn(
-                'h-8 font-mono text-sp-12 bg-sp-surface-lo border-sp-line text-sp-text',
+                'h-8 w-full font-mono text-sp-12 bg-sp-surface-lo border-sp-line text-sp-text',
                 !serviceValidation.valid && 'border-danger'
               )}
             >
@@ -110,13 +110,12 @@ export function GrpcMethodSelector({
         ) : (
           <TextField
             mono
-            size="sm"
             value={serviceValue}
             onChange={(e) => onServiceTextChange(e.target.value)}
             placeholder="Service (e.g., greet.v1.GreetService)"
             aria-label="gRPC service"
             aria-invalid={!serviceValidation.valid || undefined}
-            className={cn('w-full', !serviceValidation.valid && 'border-danger')}
+            className={cn('w-full [&>input]:min-w-0', !serviceValidation.valid && 'border-danger')}
           />
         )}
         {!serviceValidation.valid && serviceValidation.error && (
@@ -131,7 +130,7 @@ export function GrpcMethodSelector({
         )}
       </div>
 
-      <div className="flex-1 relative">
+      <div className={cn('relative flex-1', !hasReflectionMethods && 'min-w-44')}>
         {hasReflectionMethods ? (
           <Select
             value={selectedMethod?.name || ''}
@@ -143,7 +142,7 @@ export function GrpcMethodSelector({
             <SelectTrigger
               aria-label="gRPC method"
               className={cn(
-                'h-8 font-mono text-sp-12 bg-sp-surface-lo border-sp-line text-sp-text',
+                'h-8 w-full font-mono text-sp-12 bg-sp-surface-lo border-sp-line text-sp-text',
                 !methodValidation.valid && 'border-danger'
               )}
             >
@@ -163,7 +162,7 @@ export function GrpcMethodSelector({
                     {label && <span className="ml-2 text-sp-10 text-sp-muted">{label}</span>}
                     {desktopOnly && (
                       <span
-                        className="ml-2 inline-flex items-center gap-1 rounded-sm bg-warning/15 px-1 py-0.5 text-sp-9 font-medium text-warning"
+                        className="ml-2 inline-flex items-center gap-1 rounded-sp-chip bg-warning/15 px-1 py-0.5 text-sp-9 font-medium text-warning"
                         title="Client-streaming and bidirectional methods require the Restura desktop app"
                       >
                         <Laptop className="size-2.5" />
@@ -178,13 +177,12 @@ export function GrpcMethodSelector({
         ) : (
           <TextField
             mono
-            size="sm"
             value={methodValue}
             onChange={(e) => onMethodTextChange(e.target.value)}
             placeholder="Method (e.g., Greet)"
             aria-label="gRPC method"
             aria-invalid={!methodValidation.valid || undefined}
-            className={cn('w-full', !methodValidation.valid && 'border-danger')}
+            className={cn('w-full [&>input]:min-w-0', !methodValidation.valid && 'border-danger')}
           />
         )}
         {!methodValidation.valid && methodValidation.error && (

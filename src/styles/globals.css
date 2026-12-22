@@ -28,8 +28,9 @@
   --color-border: var(--sp-line);
   --color-input: var(--sp-line);
   --color-ring: var(--sp-accent);
-  /* Fields and wells: `bg-background` is a recessed tint, not the page colour. */
-  --color-background: var(--sp-surface-lo);
+  /* `bg-background` is what fields and editors are filled with, not the page colour. */
+  --color-background: var(--sp-field);
+  --color-sp-field: var(--sp-field);
   --color-foreground: var(--sp-text);
   --color-primary: var(--sp-accent-ink);
   --color-primary-foreground: oklch(100% 0 0);
@@ -363,6 +364,8 @@
     --sp-surface: light-dark(rgb(255 255 255 / 0.66), rgb(255 255 255 / 0.045));
     --sp-surface-hi: light-dark(rgb(255 255 255 / 0.86), rgb(255 255 255 / 0.08));
     --sp-surface-lo: light-dark(rgb(28 52 120 / 0.055), rgb(2 5 14 / 0.3));
+    /* Text fields: near-white in light mode, so they never look disabled. */
+    --sp-field: light-dark(rgb(255 255 255 / 0.62), rgb(2 5 14 / 0.32));
     /* Lit rim: a bright top edge and a thin outline, as on the website. */
     --sp-rim: light-dark(rgb(255 255 255 / 0.95), rgb(255 255 255 / 0.13));
     --sp-pane-line: light-dark(rgb(40 66 140 / 0.13), rgb(160 185 255 / 0.13));
@@ -494,6 +497,11 @@
     box-shadow:
       inset 0 1px 0 var(--sp-rim),
       var(--shadow-overlay);
+  }
+
+  /* The address field's focus outline follows the pane's inner corners. */
+  .sp-target-url input:focus-visible {
+    border-radius: var(--radius-sp-btn);
   }
 
   .sp-inset {

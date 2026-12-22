@@ -59,11 +59,11 @@ export function ResponseCookiesPanel({ setCookies }: { setCookies: readonly stri
   }
 
   return (
-    <div className="h-full overflow-auto px-3 py-2 space-y-1">
+    <div className="h-full overflow-auto">
       {cookies.map((c, i) => (
         <div
           key={`${c.name}-${i}`}
-          className="group grid grid-cols-[160px_1fr_auto] gap-3 py-1.5 border-b border-sp-line"
+          className="group grid grid-cols-[minmax(0,2fr)_minmax(0,5fr)_auto] gap-3 px-3 py-2 border-b border-sp-line hover:bg-sp-hover transition-colors"
         >
           <span className="font-mono text-sp-12 text-sp-text truncate" title={c.name}>
             {c.name}
@@ -74,7 +74,7 @@ export function ResponseCookiesPanel({ setCookies }: { setCookies: readonly stri
               {c.attrs.map((a) => (
                 <span
                   key={a}
-                  className="rounded-sp-btn border border-sp-line bg-sp-surface-lo px-1.5 text-sp-11 font-mono text-sp-dim"
+                  className="rounded-sp-chip border border-sp-line bg-sp-surface-lo px-1.5 text-sp-11 font-mono text-sp-dim"
                 >
                   {a}
                 </span>
@@ -107,7 +107,7 @@ function CookieWarning({ label, hint }: { label: string; hint: string }) {
   return (
     <span
       title={hint}
-      className="rounded-sp-btn border border-warning/40 bg-warning/10 px-1.5 text-sp-11 font-mono text-warning"
+      className="rounded-sp-chip border border-warning/40 bg-warning/10 px-1.5 text-sp-11 font-mono text-warning"
     >
       {label}
     </span>

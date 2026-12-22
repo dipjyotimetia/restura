@@ -62,7 +62,7 @@ export default function RequestBodyEditor({
   if (body.type === 'none') {
     return (
       <div className="flex flex-col items-center justify-center py-14 text-center">
-        <div className="mb-3 inline-flex items-center justify-center h-10 w-10 rounded-full bg-sp-surface-lo text-sp-dim">
+        <div className="mb-3 inline-flex items-center justify-center h-10 w-10 rounded-full bg-sp-hover text-sp-dim">
           <FileText size={18} />
         </div>
         <p className="text-sp-13 text-sp-muted font-medium">No body for this request</p>
@@ -117,6 +117,7 @@ export default function RequestBodyEditor({
 
   const editor = (
     <CodeEditor
+      frameless
       value={body.raw || ''}
       onChange={onBodyContentChange}
       language={body.type === 'json' ? 'json' : body.type === 'xml' ? 'xml' : 'plaintext'}

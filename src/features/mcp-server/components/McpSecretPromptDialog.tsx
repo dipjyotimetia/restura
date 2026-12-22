@@ -44,7 +44,7 @@ function SecretPrompt({ prompt: current }: { prompt: PendingSecretPrompt }) {
             {current.environmentName}”. The agent will not see the value — only that it was set.
           </DialogDescription>
         </DialogHeader>
-        <blockquote className="mt-2 border-l-2 border-sp-line pl-3 text-sp-12 text-sp-muted break-words">
+        <blockquote className="mt-2 rounded-sp-btn bg-sp-surface-lo px-3 py-2 text-sp-12 text-sp-muted break-words">
           Agent&rsquo;s reason: {current.reason}
         </blockquote>
         <form

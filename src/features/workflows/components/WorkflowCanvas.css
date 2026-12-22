@@ -5,27 +5,26 @@
  * not passed as component props).
  */
 .workflow-canvas {
-  --wf-node-bg: color-mix(in oklab, var(--sp-surface-hi) 82%, var(--sp-accent) 4%);
+  --wf-node-bg: var(--sp-solid);
+  --xy-background-color: transparent;
   --xy-background-pattern-color: color-mix(in oklab, var(--sp-line) 70%, transparent);
   --xy-edge-stroke: var(--sp-line-strong);
   --xy-edge-stroke-selected: var(--sp-accent);
   --xy-edge-stroke-width: 1.5;
-  --xy-controls-button-background-color: var(--sp-surface);
-  --xy-controls-button-background-color-hover: var(--sp-hover-bg);
+  --xy-controls-button-background-color: var(--sp-solid);
+  --xy-controls-button-background-color-hover: color-mix(
+    in oklab,
+    var(--sp-solid) 88%,
+    var(--sp-text)
+  );
   --xy-controls-button-color: var(--sp-text-muted);
   --xy-controls-button-color-hover: var(--sp-text);
-  --xy-minimap-background-color: var(--sp-surface-lo);
-  --xy-minimap-mask-background-color: color-mix(in oklab, var(--sp-bg) 70%, transparent);
+  --xy-minimap-background-color: var(--sp-solid);
+  --xy-minimap-mask-background-color: var(--sp-surface-lo);
   --xy-minimap-node-background-color: color-mix(in oklab, var(--sp-accent) 55%, var(--sp-surface));
   --xy-minimap-node-stroke-color: var(--sp-accent);
 
   border-color: var(--sp-line);
-  background: var(--sp-bg);
-  box-shadow: 0 18px 50px rgb(0 0 0 / 20%);
-}
-
-.workflow-canvas > aside {
-  background: linear-gradient(180deg, var(--sp-surface) 0%, var(--sp-surface-lo) 100%);
 }
 
 .workflow-canvas__palette,
@@ -54,7 +53,7 @@
   justify-content: flex-start;
   gap: 10px;
   border: 1px solid transparent;
-  border-radius: 7px;
+  border-radius: var(--radius-sp-btn);
   padding: 7px 8px;
   color: var(--sp-text);
   text-align: left;
@@ -106,14 +105,14 @@
   flex: 0 0 30px;
   place-items: center;
   border: 1px solid var(--sp-line);
-  border-radius: 6px;
+  border-radius: var(--radius-sp-btn);
   background: var(--sp-surface-lo);
   color: var(--sp-accent);
 }
 
 .workflow-canvas__request-method {
   min-width: 33px;
-  border-radius: 4px;
+  border-radius: var(--radius-sp-chip);
   background: color-mix(in oklab, var(--color-method-get) 16%, transparent);
   color: var(--color-method-get);
   font-family: var(--font-mono);
@@ -123,21 +122,15 @@
   text-align: center;
 }
 
-.workflow-canvas__surface .react-flow {
-  background:
-    radial-gradient(
-      circle at 50% -25%,
-      color-mix(in oklab, var(--sp-accent) 14%, transparent),
-      transparent 49%
-    ),
-    var(--sp-bg);
+.workflow-canvas__surface {
+  background: var(--sp-surface-lo);
 }
 
 .workflow-canvas__surface .react-flow__node {
-  border-radius: 8px;
+  border-radius: var(--radius-sp-btn);
   border: 1px solid var(--sp-line-strong);
   background: var(--wf-node-bg);
-  box-shadow: 0 10px 24px rgb(0 0 0 / 18%);
+  box-shadow: var(--shadow-elevation-2);
   color: var(--sp-text);
   font-family: var(--font-mono);
   font-size: 11px;
@@ -149,17 +142,17 @@
   border-color: var(--sp-accent);
   box-shadow:
     0 0 0 3px var(--sp-accent-glow-26),
-    0 12px 28px rgb(0 0 0 / 22%);
+    var(--shadow-elevation-2);
 }
 
 .workflow-canvas__surface .workflow-canvas__node--terminal {
   border-color: var(--sp-line-strong);
   border-radius: 15px;
-  background: var(--sp-surface);
+  background: var(--sp-solid);
   color: var(--sp-text-muted);
   font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.04em;
 }
 
 .workflow-canvas__surface .workflow-canvas__node--do {
@@ -189,8 +182,8 @@
 .workflow-canvas__surface .react-flow__controls {
   overflow: hidden;
   border: 1px solid var(--sp-line);
-  border-radius: 8px;
-  box-shadow: 0 8px 20px rgb(0 0 0 / 18%);
+  border-radius: var(--radius-sp-btn);
+  box-shadow: var(--shadow-elevation-1);
 }
 
 .workflow-canvas__surface .react-flow__controls-button {
@@ -199,8 +192,16 @@
 
 .workflow-canvas__surface .react-flow__minimap {
   border: 1px solid var(--sp-line);
-  border-radius: 8px;
-  box-shadow: 0 8px 20px rgb(0 0 0 / 16%);
+  border-radius: var(--radius-sp-btn);
+  overflow: hidden;
+  box-shadow: var(--shadow-elevation-1);
+}
+
+/* The overview map would cover the graph itself on a phone-width canvas. */
+@media (max-width: 767px) {
+  .workflow-canvas__surface .react-flow__minimap {
+    display: none;
+  }
 }
 
 .workflow-canvas__empty-inspector {

@@ -1,6 +1,7 @@
 import { Gauge, Play, Square } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -8,9 +9,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { TextField } from '@/components/ui/spatial';
 import { computeLoadStats } from '@/lib/shared/loadStats';
 import { isElectron } from '@/lib/shared/platform';
-import { cn } from '@/lib/shared/utils';
 import { useLoadTestStore } from '@/store/useLoadTestStore';
 import type { HttpRequest } from '@/types';
 import { useLoadTest } from '../hooks/useLoadTest';
@@ -31,7 +32,7 @@ interface LoadTestDialogProps {
 
 function Stat({ label, value, unit }: { label: string; value: string | number; unit?: string }) {
   return (
-    <div className="rounded-sp-btn border border-sp-line px-3 py-2">
+    <div className="rounded-sp-card border border-sp-line bg-sp-surface px-3 py-2">
       <div className="sp-label">{label}</div>
       <div className="font-mono text-sp-text text-sp-14 tabular-nums">
         {value}
@@ -105,10 +106,12 @@ export function LoadTestDialog({ request, open, onClose }: LoadTestDialogProps) 
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="flex items-end gap-3">
-            <label className="flex-1">
+          <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-x-3 gap-y-1.5">
+            <label className="min-w-0" htmlFor="load-test-iterations">
               <span className="sp-label">Total requests</span>
-              <input
+              <TextField
+                mono
+                id="load-test-iterations"
                 aria-label="Total requests"
                 type="number"
                 min={1}
@@ -125,12 +128,14 @@ export function LoadTestDialog({ request, open, onClose }: LoadTestDialogProps) 
                   setIterations(value);
                   setIterationsCapped(capped);
                 }}
-                className="mt-1 w-full h-8 px-2 rounded-sp-btn bg-sp-surface-lo border border-sp-line text-sp-12 font-mono outline-none focus:border-sp-line-strong"
+                className="mt-1 w-full"
               />
             </label>
-            <label className="flex-1">
+            <label className="min-w-0" htmlFor="load-test-concurrency">
               <span className="sp-label">Concurrency</span>
-              <input
+              <TextField
+                mono
+                id="load-test-concurrency"
                 aria-label="Concurrency"
                 type="number"
                 min={1}
@@ -147,31 +152,24 @@ export function LoadTestDialog({ request, open, onClose }: LoadTestDialogProps) 
                   setConcurrency(value);
                   setConcurrencyCapped(capped);
                 }}
-                className="mt-1 w-full h-8 px-2 rounded-sp-btn bg-sp-surface-lo border border-sp-line text-sp-12 font-mono outline-none focus:border-sp-line-strong"
+                className="mt-1 w-full"
               />
             </label>
             {running ? (
-              <button
-                type="button"
-                onClick={stop}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-sp-btn bg-danger/15 text-danger text-sp-12 font-medium hover:bg-danger/25 transition-colors"
-              >
+              <Button type="button" variant="outline" onClick={stop} className="text-danger">
                 <Square className="h-3.5 w-3.5" /> Stop
-              </button>
+              </Button>
             ) : (
-              <button
-                type="button"
-                onClick={handleRun}
-                disabled={!request}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-sp-btn bg-sp-accent/15 text-sp-accent text-sp-12 font-medium hover:bg-sp-accent/25 transition-colors disabled:opacity-50"
-              >
+              <Button type="button" onClick={handleRun} disabled={!request}>
                 <Play className="h-3.5 w-3.5" /> Run
-              </button>
+              </Button>
             )}
-          </div>
-          <div className="-mt-2 grid grid-cols-2 gap-3 pr-20 text-sp-11 text-sp-dim">
-            <p id="load-test-iterations-help">How many requests to send in total.</p>
-            <p id="load-test-concurrency-help">How many requests run at the same time.</p>
+            <p id="load-test-iterations-help" className="self-start text-sp-11 text-sp-dim">
+              How many requests to send in total.
+            </p>
+            <p id="load-test-concurrency-help" className="self-start text-sp-11 text-sp-dim">
+              How many requests run at the same time.
+            </p>
           </div>
 
           {(iterationsCapped || concurrencyCapped) && (
@@ -190,7 +188,7 @@ export function LoadTestDialog({ request, open, onClose }: LoadTestDialogProps) 
           )}
 
           {!isElectron() && (
-            <p className="text-sp-11 text-sp-dim font-mono">
+            <p className="text-sp-11 text-sp-dim">
               Browsers cap concurrent connections per origin (~6); desktop reaches higher
               concurrency.
             </p>
@@ -210,7 +208,7 @@ export function LoadTestDialog({ request, open, onClose }: LoadTestDialogProps) 
 
               {stats && (
                 <>
-                  <div className="grid grid-cols-4 gap-2">
+                  <div className="grid grid-cols-4 max-sm:grid-cols-2 gap-2">
                     <Stat label="Req/s" value={rps.toFixed(1)} />
                     <Stat label="Mean" value={stats.mean.toFixed(0)} unit="ms" />
                     <Stat label="Min" value={stats.min.toFixed(0)} unit="ms" />
@@ -221,9 +219,9 @@ export function LoadTestDialog({ request, open, onClose }: LoadTestDialogProps) 
                     {bars.map((b) => (
                       <div key={b.label} className="flex items-center gap-2">
                         <span className="font-mono text-sp-11 text-sp-dim w-8">{b.label}</span>
-                        <div className="flex-1 h-4 rounded bg-sp-surface-lo overflow-hidden">
+                        <div className="flex-1 h-3 rounded-full bg-sp-surface-lo overflow-hidden">
                           <div
-                            className={cn('h-full bg-sp-accent/60')}
+                            className="h-full rounded-full bg-sp-accent/60"
                             style={{ width: `${Math.max(2, (b.v / maxBar) * 100)}%` }}
                           />
                         </div>

@@ -320,7 +320,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                             if (isKeyPress(e, 'Escape')) cancelRename();
                           }}
                           className={cn(
-                            'bg-transparent outline-none border-b border-sp-accent',
+                            'h-5 rounded-sp-chip bg-sp-field px-1 outline-none! ring-1 ring-sp-accent',
                             'text-sp-text text-sp-12 font-sans',
                             'min-w-[8ch] max-w-[130px]'
                           )}
@@ -685,7 +685,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
               )}
             <AlertDialogAction
               onClick={() => pendingTab && closeTab(pendingTab.id)}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              variant="destructive"
             >
               {pendingTab?.isDirty ? 'Discard' : 'Disconnect & close'}
             </AlertDialogAction>
@@ -731,7 +731,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
             <AlertDialogCancel>Keep open</AlertDialogCancel>
             <AlertDialogAction
               onClick={() => pendingBulkClose && runBulkClose(pendingBulkClose)}
-              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              variant="destructive"
             >
               {bulkDirtyTabs.length > 0 ? 'Discard & close' : 'Disconnect & close'}
             </AlertDialogAction>

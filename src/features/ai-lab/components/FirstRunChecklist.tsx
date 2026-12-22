@@ -34,7 +34,7 @@ export function FirstRunChecklist({
               type="button"
               onClick={() => onOpen(step.tab)}
               className={cn(
-                'flex w-full items-center gap-1.5 rounded px-1 py-0.5 text-left text-sp-11 hover:bg-sp-hover',
+                'flex w-full items-center gap-1.5 rounded-sp-chip px-1 py-0.5 text-left text-sp-11 hover:bg-sp-hover',
                 step.done ? 'text-sp-dim line-through' : 'text-sp-text'
               )}
             >

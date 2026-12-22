@@ -1,7 +1,7 @@
 import { syncPathVariableRows } from '@shared/protocol/path-variables';
 import { useMemo } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import { toParamRow } from '@/components/shared/ParamHeaderTable';
+import { PARAM_ROW, toParamRow } from '@/components/shared/ParamHeaderTable';
 import {
   PARAM_DESCRIPTION_CELL,
   PARAM_GRID,
@@ -44,15 +44,13 @@ export function PathVariablesTable({ rows, onChange, getStatus }: PathVariablesT
   return (
     <section aria-label="Path variables" className="flex flex-col border-t border-sp-line">
       <h3 className="sp-label text-sp-11 px-3 pt-3 pb-1.5 text-sp-dim">Path variables</h3>
-      <div
-        className={cn('grid items-center border-y border-sp-line bg-sp-surface-lo/30', PARAM_GRID)}
-      >
+      <div className={cn('grid items-center border-y border-sp-line', PARAM_GRID, PARAM_ROW)}>
         <span aria-hidden="true" />
         {COLUMN_LABELS.map((col) => (
           <span
             key={col}
             className={cn(
-              'sp-label text-sp-11 px-2 py-2 border-l border-sp-line/40',
+              'sp-label text-sp-11 text-sp-dim px-2 py-2 lowercase first-letter:uppercase',
               col === 'DESCRIPTION' && PARAM_DESCRIPTION_CELL
             )}
           >
@@ -66,6 +64,7 @@ export function PathVariablesTable({ rows, onChange, getStatus }: PathVariablesT
           <ParamRow
             key={row.id}
             row={toParamRow(row)}
+            className={PARAM_ROW}
             keyReadOnly
             itemLabel="path variable"
             showVariableHighlight

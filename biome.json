@@ -83,7 +83,12 @@
       "a11y": {
         "noAutofocus": "warn",
         "noInteractiveElementToNoninteractiveRole": "warn",
-        "noLabelWithoutControl": "warn",
+        "noLabelWithoutControl": {
+          "level": "warn",
+          "options": {
+            "inputComponents": ["Input", "Textarea", "TextField", "ToggleField", "Checkbox"]
+          }
+        },
         "noNoninteractiveElementToInteractiveRole": "warn",
         "noNoninteractiveTabindex": "warn",
         "noStaticElementInteractions": "warn",

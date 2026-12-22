@@ -44,8 +44,8 @@ export function StreamingResponsePanel({ events }: { events: AsyncIterable<HttpS
         elevation="float-lg"
         className="h-full flex flex-col overflow-hidden relative z-20"
       >
-        <div className="h-11 flex items-center px-3 border-b border-sp-line">
-          <span className="sp-label">Streaming response</span>
+        <div className="h-10 flex items-center px-3 border-b border-sp-line">
+          <span className="text-sp-13 font-medium text-sp-text">Streaming response</span>
           <div className="flex-1" />
           {running && tabId && (
             <Button

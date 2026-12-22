@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { logRowClass } from '@/components/shared/messageLog/LogParts';
 import type { LogRowProps } from '@/components/shared/messageLog/LogRows';
 import { MessageAssertionBadge } from '@/components/shared/messageLog/MessageAssertionControls';
 import { argsSize, DirTag, previewArgs } from '@/features/socketio/components/SocketIOEventParts';
@@ -19,11 +20,7 @@ export const SocketIOEventRow = memo(function SocketIOEventRow({
       type="button"
       data-testid="socketio-event-row"
       onClick={() => onSelect(event.id)}
-      className={cn(
-        'grid w-full items-center gap-3 px-3 py-1.5 text-left border-l-2 transition-colors sp-stream-row',
-        EVENT_GRID,
-        selected ? 'bg-sp-active border-sp-accent' : 'border-transparent hover:bg-sp-hover'
-      )}
+      className={cn(logRowClass(selected), EVENT_GRID)}
     >
       <DirTag direction={event.direction} />
       <span className="text-sp-dim text-sp-11 tabular-nums max-sm:hidden">

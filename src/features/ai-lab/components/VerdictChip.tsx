@@ -17,7 +17,7 @@ export function VerdictChip({
   return (
     <span
       className={cn(
-        'shrink-0 rounded px-1.5 py-0.5 text-sp-11',
+        'shrink-0 rounded-sp-chip px-1.5 py-0.5 text-sp-11',
         notEvaluated
           ? 'bg-sp-hover text-sp-muted'
           : passed

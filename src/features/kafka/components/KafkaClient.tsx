@@ -388,7 +388,7 @@ export function KafkaClient() {
     consumeMode === 'from-timestamp' && Number.isNaN(new Date(timestampDraft).getTime());
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden gap-2.5 p-3 bg-transparent">
+    <div className="flex flex-1 flex-col overflow-hidden gap-2.5 p-3">
       <Floater radius="pill" className="flex flex-wrap items-center gap-2 px-3 py-2 shrink-0">
         <ProtoChip protocol="KAFKA" />
         <span className="text-sp-dim font-mono text-sp-12 select-none">›</span>
@@ -473,15 +473,17 @@ export function KafkaClient() {
         <Tabs
           value={activeTab}
           onValueChange={setActiveTab}
-          className="flex-1 flex flex-col min-h-0 gap-3"
+          className="flex min-h-0 flex-1 flex-col gap-2.5"
         >
-          <TabsList className="w-fit shrink-0">
-            <TabsTrigger value="messages">Messages ({connection.messages.length})</TabsTrigger>
-            <TabsTrigger value="produce">Produce</TabsTrigger>
-            <TabsTrigger value="consume">Consume</TabsTrigger>
-            <TabsTrigger value="admin">Admin</TabsTrigger>
-            <TabsTrigger value="connection">Connection</TabsTrigger>
-          </TabsList>
+          <Floater radius="pill" className="w-fit max-w-full shrink-0 p-0.5">
+            <TabsList className="bg-transparent">
+              <TabsTrigger value="messages">Messages ({connection.messages.length})</TabsTrigger>
+              <TabsTrigger value="produce">Produce</TabsTrigger>
+              <TabsTrigger value="consume">Consume</TabsTrigger>
+              <TabsTrigger value="admin">Admin</TabsTrigger>
+              <TabsTrigger value="connection">Connection</TabsTrigger>
+            </TabsList>
+          </Floater>
           <KafkaMessagesPanel connection={connection} paused={paused} onPausedChange={setPaused} />
           <KafkaConnectionForm connection={connection} controller={kafkaConnection} />
           <KafkaProducerPanel

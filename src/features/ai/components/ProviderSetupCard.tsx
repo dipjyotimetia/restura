@@ -14,7 +14,7 @@ export function ProviderSetupCard() {
   return (
     <div
       data-testid="ai-provider-setup"
-      className="m-2 rounded-lg border border-sp-line bg-sp-surface p-3 text-xs"
+      className="mx-2 mt-2 rounded-sp-card border border-sp-line bg-sp-surface p-3 text-xs"
     >
       <p className="font-medium">
         {readiness === 'missing-key'
@@ -27,7 +27,7 @@ export function ProviderSetupCard() {
           : 'Point it at your local server (e.g. Ollama or LM Studio) in Settings → AI.'}
       </p>
       <Button size="sm" variant="outline" className="mt-2" onClick={openAiSettings}>
-        <Settings className="mr-1 h-3.5 w-3.5" aria-hidden="true" /> Open AI settings
+        <Settings className="h-3.5 w-3.5" aria-hidden="true" /> Open AI settings
       </Button>
     </div>
   );

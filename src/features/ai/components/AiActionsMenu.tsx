@@ -50,7 +50,7 @@ export function AiActionsMenu({ className }: Props) {
           align="end"
           sideOffset={8}
           className={cn(
-            'z-50 w-44 rounded-sp-panel sp-floater-lg overflow-hidden p-0.5',
+            'z-50 w-44 sp-overlay overflow-hidden rounded-sp-panel p-1',
             'data-[state=open]:animate-sp-fade-in'
           )}
         >
@@ -58,7 +58,7 @@ export function AiActionsMenu({ className }: Props) {
             <DropdownMenu.Item
               onSelect={openAiSettings}
               className={cn(
-                'w-full px-2.5 py-1.5 rounded-sp-btn outline-none cursor-default text-sp-11 text-sp-muted',
+                'w-full px-2 py-1.5 rounded-sp-btn outline-none cursor-default text-sp-11 text-sp-muted',
                 'data-[highlighted]:bg-sp-hover transition-colors'
               )}
             >
@@ -71,7 +71,7 @@ export function AiActionsMenu({ className }: Props) {
               disabled={unconfigured}
               onSelect={() => dispatchInlineAiAction(action)}
               className={cn(
-                'w-full px-2.5 py-1.5 rounded-sp-btn outline-none cursor-default text-sp-12',
+                'w-full px-2 py-1.5 rounded-sp-btn outline-none cursor-default text-sp-12',
                 'data-[highlighted]:bg-sp-hover transition-colors data-[disabled]:opacity-50'
               )}
             >

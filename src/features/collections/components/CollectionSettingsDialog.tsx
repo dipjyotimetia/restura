@@ -245,7 +245,7 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
         </DialogHeader>
 
         {legacyFolderContract && (
-          <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-xs">
+          <div className="rounded-sp-btn border border-warning/40 bg-warning/10 p-3 text-xs">
             <p className="text-muted-foreground">
               This folder contains a legacy contract attachment. Contracts are now configured at
               collection scope.
@@ -257,7 +257,7 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
         )}
 
         <Tabs defaultValue="auth" className="flex-1 min-h-0 flex flex-col">
-          <TabsList>
+          <TabsList className="self-start">
             <TabsTrigger value="auth">Auth</TabsTrigger>
             <TabsTrigger value="variables">Variables</TabsTrigger>
             <TabsTrigger value="scripts">Scripts</TabsTrigger>
@@ -344,7 +344,7 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
                   />
                 </div>
                 {docsPreview ? (
-                  <div className="min-h-[200px] rounded-md border border-sp-line p-3">
+                  <div className="min-h-[200px] rounded-sp-btn border border-sp-line p-3">
                     <MarkdownPreview source={description} />
                   </div>
                 ) : (

@@ -36,7 +36,7 @@ export function ContextPill() {
   const label = useActiveTabField(computeLabel);
 
   return (
-    <div className="bg-sp-surface border-sp-line mx-3 mt-2 truncate rounded-md border px-2 py-1 text-[11px] text-muted-foreground">
+    <div className="mx-3 mt-2 shrink-0 truncate rounded-sp-chip bg-sp-surface-lo px-2 py-1 text-sp-11 text-sp-muted">
       <span aria-hidden>· </span>
       {label}
     </div>

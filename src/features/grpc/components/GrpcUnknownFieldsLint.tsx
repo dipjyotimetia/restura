@@ -54,7 +54,7 @@ export function GrpcUnknownFieldsLint({ onMessageChange }: GrpcUnknownFieldsLint
     <div
       role="status"
       aria-label="Unknown request fields"
-      className="mb-2 rounded-sp-btn border px-2.5 py-2 text-sp-11 font-mono flex flex-col gap-1.5"
+      className="mb-2 rounded-sp-card border px-3 py-2 text-sp-11 font-mono flex flex-col gap-1.5"
       style={{
         color: blocking ? 'var(--color-danger)' : 'var(--color-warning)',
         borderColor: blocking ? 'var(--color-danger)' : 'var(--color-warning)',

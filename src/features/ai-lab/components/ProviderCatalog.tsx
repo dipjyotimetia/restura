@@ -52,7 +52,7 @@ export function ProviderCatalog({
       {providers.length === 0 && (
         <button
           type="button"
-          className="w-full border border-dashed border-sp-line p-5 text-center hover:bg-sp-hover"
+          className="w-full rounded-sp-card border border-dashed border-sp-line-strong p-5 text-center transition-colors hover:bg-sp-hover"
           onClick={onRequestConnect}
         >
           <Server className="mx-auto h-6 w-6 text-sp-dim" />
@@ -63,7 +63,7 @@ export function ProviderCatalog({
         const isEditing = editingProviderId === config.id;
         const connected = config.lastTest?.ok;
         return (
-          <Floater key={config.id} radius="panel" elevation="inset" className=" p-3">
+          <Floater key={config.id} className="p-3">
             <div className="flex items-start gap-2">
               <span
                 className={cn(

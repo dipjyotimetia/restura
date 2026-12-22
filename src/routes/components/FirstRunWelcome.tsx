@@ -1,7 +1,7 @@
 import { BookOpen, Download, FolderOpen, Lock, Play, Sparkles } from 'lucide-react';
 import { ProtocolButtonList } from '@/components/shared/ProtocolPicker';
 import { Button } from '@/components/ui/button';
-import { Floater, MethodChip } from '@/components/ui/spatial';
+import { MethodChip } from '@/components/ui/spatial';
 import { ToggleField } from '@/components/ui/spatial/ToggleField';
 import { addSampleCollection } from '@/features/collections/lib/addSampleCollection';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
@@ -14,6 +14,9 @@ export const DEMO_REQUEST_URL = `${ECHO_URLS.http}?hello=restura`;
 
 const RELEASES_URL = 'https://github.com/dipjyotimetia/restura/releases/latest';
 const QUICK_START_URL = 'https://docs.restura.dev/overview/quick-start/';
+
+const START_CARD =
+  'sp-floater flex h-full flex-col gap-1 rounded-sp-panel p-4 text-left transition-colors hover:border-sp-line-strong hover:bg-sp-solid focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent';
 
 interface FirstRunWelcomeProps {
   /** Load the demo request into a tab and send it through the real executor. */
@@ -43,69 +46,62 @@ export function FirstRunWelcome({
   const updateSettings = useSettingsStore((s) => s.updateSettings);
 
   return (
-    <Floater
-      radius="panel"
-      elevation="float-lg"
-      className="@container flex-1 m-2 overflow-y-auto"
+    // No pane of its own: a narrow column of panes on the open backdrop. Text
+    // straight on the canvas stays neutral; coloured text sits on a pane.
+    <div
+      className="@container flex flex-1 flex-col overflow-y-auto"
       data-testid="first-run-welcome"
     >
-      <div className="mx-auto flex w-full max-w-3xl flex-col gap-7 px-5 py-8 @xl:px-10 @xl:py-10">
-        <header className="space-y-3">
+      <div className="m-auto flex w-full max-w-2xl flex-col gap-3 px-3 py-6 @xl:px-6 @xl:py-8">
+        <header className="space-y-2.5 px-1 pb-4 @xl:text-center">
           <p className="text-sp-12 text-sp-muted">No account needed</p>
-          <h1 className="text-2xl font-semibold tracking-tight text-sp-text @xl:text-3xl">
+          <h1 className="text-2xl font-semibold tracking-tight text-sp-text @xl:text-[34px] @xl:leading-tight">
             Send your first request in one click.
           </h1>
-          <p className="max-w-xl text-sp-13 leading-relaxed text-sp-muted">
+          <p className="mx-auto max-w-xl text-sp-13 leading-relaxed text-sp-muted">
             HTTP, GraphQL, gRPC, WebSocket, Socket.IO, SSE and MCP, all from this tab — plus Kafka
             and MQTT in the desktop app. Collections, history and secrets stay on this device.
           </p>
         </header>
 
-        <section
-          aria-label="Live demo"
-          className="overflow-hidden rounded-sp-card border border-sp-line bg-sp-surface-hi"
-        >
-          <div className="flex flex-wrap items-center gap-2.5 p-3">
-            <div className="flex min-w-0 flex-1 basis-80 items-center gap-2 rounded-sp-btn border border-sp-line bg-sp-surface px-3 h-control-lg font-mono text-sp-12">
+        <section aria-label="Live demo" className="sp-floater space-y-2.5 rounded-sp-window p-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex min-w-0 flex-1 basis-80 items-center gap-2 rounded-sp-pill border border-sp-line bg-sp-surface-lo px-3 h-control-lg font-mono text-sp-12">
               <MethodChip method="GET" size="sm" />
               <span className="truncate text-sp-text" title={DEMO_REQUEST_URL}>
                 {DEMO_REQUEST_URL}
               </span>
             </div>
             {/* The page's one primary action: the same CTA as Send. */}
-            <Button variant="cta" size="cta" onClick={onRunDemo}>
+            <Button variant="cta" size="cta" className="@max-md:w-full" onClick={onRunDemo}>
               <Play aria-hidden="true" />
               Run live demo
             </Button>
           </div>
-          <p className="border-t border-sp-line px-4 py-3 text-sp-12 text-sp-muted">
+          <p className="px-1 text-sp-12 text-sp-muted">
             A real request to the echo server. Nothing to configure — the response opens in the
             workspace.
           </p>
         </section>
 
         {/* Container query, not viewport: the sidebar and AI panel eat width. */}
-        <div className="grid items-start gap-3 @2xl:grid-cols-2">
+        <div className="grid items-start gap-3 @xl:grid-cols-2">
           <button
             type="button"
             onClick={() => {
               addSampleCollection();
               onDismiss();
             }}
-            className="flex h-full flex-col gap-1.5 rounded-sp-card border border-sp-line bg-sp-surface-hi p-4 text-left transition-colors hover:border-sp-line-strong hover:bg-sp-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+            className={START_CARD}
           >
-            <Sparkles className="h-4 w-4 text-sp-muted" aria-hidden="true" />
+            <Sparkles className="mb-1 size-4 text-sp-muted" aria-hidden="true" />
             <span className="text-sp-13 font-medium text-sp-text">Open the sample collection</span>
             <span className="text-sp-12 leading-relaxed text-sp-muted">
               Ready-to-run HTTP, GraphQL, gRPC and SSE requests against the echo server.
             </span>
           </button>
-          <button
-            type="button"
-            onClick={onOpenImport}
-            className="flex h-full flex-col gap-1.5 rounded-sp-card border border-sp-line bg-sp-surface-hi p-4 text-left transition-colors hover:border-sp-line-strong hover:bg-sp-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
-          >
-            <FolderOpen className="h-4 w-4 text-sp-muted" aria-hidden="true" />
+          <button type="button" onClick={onOpenImport} className={START_CARD}>
+            <FolderOpen className="mb-1 size-4 text-sp-muted" aria-hidden="true" />
             <span className="text-sp-13 font-medium text-sp-text">Bring your collections</span>
             <span className="text-sp-12 leading-relaxed text-sp-muted">
               Import from Postman, Insomnia, OpenAPI or Bruno — or drop a file anywhere.
@@ -113,13 +109,18 @@ export function FirstRunWelcome({
           </button>
         </div>
 
-        {/* Start blank: one row of neutral protocol buttons, not a third card. */}
-        <section aria-label="Start blank" className="flex flex-col gap-2.5">
+        <section
+          aria-label="Start blank"
+          className="sp-floater flex flex-col gap-3 rounded-sp-panel p-4"
+        >
           <span className="text-sp-13 font-medium text-sp-text">Or start blank</span>
-          <ProtocolButtonList onSelect={onNewRequest} compact />
+          <ProtocolButtonList
+            onSelect={onNewRequest}
+            className="grid grid-cols-2 @lg:grid-cols-3 [&_button]:h-9 [&_button]:w-full [&_button]:justify-start @max-lg:[&_button]:gap-1.5 @max-lg:[&_button]:px-2 @lg:[&_button]:px-3"
+          />
         </section>
 
-        <footer className="flex flex-col gap-4 border-t border-sp-line pt-5 text-sp-12 text-sp-muted">
+        <footer className="flex flex-col gap-2.5 px-1 pt-3 text-sp-12 text-sp-muted">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="flex items-center gap-2">
               <Lock className="h-4 w-4 shrink-0 text-sp-muted" aria-hidden="true" />
@@ -154,7 +155,7 @@ export function FirstRunWelcome({
                 e.preventDefault();
                 void openExternalUrl(QUICK_START_URL);
               }}
-              className="inline-flex items-center gap-1.5 text-sp-accent hover:underline"
+              className="inline-flex items-center gap-1.5 text-sp-text hover:underline"
             >
               <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
               Read the docs
@@ -164,7 +165,7 @@ export function FirstRunWelcome({
                 href={RELEASES_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-sp-accent hover:underline"
+                className="inline-flex items-center gap-1.5 text-sp-text hover:underline"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
                 Get the desktop app
@@ -176,6 +177,6 @@ export function FirstRunWelcome({
           </div>
         </footer>
       </div>
-    </Floater>
+    </div>
   );
 }

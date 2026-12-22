@@ -71,7 +71,7 @@ export function WebNativeDownloadBanner(): ReactElement | null {
               aria-hidden="true"
             />
           </summary>
-          <div className="sp-floater-lg absolute right-0 z-50 mt-1.5 grid min-w-45 gap-0.5 rounded-sp-card p-1">
+          <div className="sp-menu absolute right-0 z-50 mt-1.5 grid min-w-45 whitespace-nowrap border border-sp-line shadow-elevation-3 gap-0.5 rounded-sp-card p-1">
             {platforms.map(({ label, icon: Icon }) => (
               <a
                 key={label}

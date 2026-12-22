@@ -36,12 +36,10 @@ export function EnvironmentUsageHints() {
               aria-controls={`usage-hints-${usageHintTab.id}`}
               onClick={() => setTab(usageHintTab.id)}
               className={cn(
-                'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-sp-btn transition-colors',
+                'sp-tab inline-flex items-center gap-1.5 h-7 px-2.5 rounded-sp-btn transition-colors',
                 'text-sp-11-5 font-medium',
                 'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
-                active
-                  ? 'bg-sp-active text-sp-accent'
-                  : 'text-sp-muted hover:text-sp-text hover:bg-sp-hover'
+                active ? 'text-sp-text' : 'text-sp-muted hover:text-sp-text hover:bg-sp-hover'
               )}
             >
               <Icon size={12} />

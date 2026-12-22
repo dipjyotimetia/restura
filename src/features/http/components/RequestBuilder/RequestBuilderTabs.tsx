@@ -115,6 +115,16 @@ function formatBytes(n: number): string {
   return `${(n / 1024 / 1024).toFixed(2)} MB`;
 }
 
+/**
+ * Frame around the body editor: one well per view. The empty state sits on the
+ * pane itself, and the GraphQL editor frames its own two wells.
+ */
+function bodyFrameClass(type: BodyType): string {
+  if (type === 'none') return 'flex-1 flex flex-col items-center justify-center';
+  if (type === 'graphql') return '-mx-3 -mt-2';
+  return 'rounded-sp-card border border-sp-line bg-sp-code overflow-hidden';
+}
+
 export function RequestBuilderTabs({
   request,
   activeTab,
@@ -265,11 +275,11 @@ export function RequestBuilderTabs({
         {activeTab === 'body' && (
           <div
             className={cn(
-              'p-4 flex flex-col gap-3',
+              'p-3 flex flex-col gap-3',
               // Only the code editor fills the panel height; content-sized body
               // types keep auto height so the parent scroll container handles
               // overflow (e.g. many form-data rows) instead of clipping.
-              bodyFills && 'h-full min-h-0'
+              (bodyFills || request.body.type === 'none') && 'h-full min-h-0'
             )}
           >
             <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -279,6 +289,7 @@ export function RequestBuilderTabs({
                 onChange={handlers.changeBodyType}
                 size="sm"
                 ariaLabel="Body type"
+                className="max-w-full overflow-x-auto no-scrollbar"
               />
               <div className="flex items-center gap-3">
                 {request.body.type === 'json' && (
@@ -300,13 +311,13 @@ export function RequestBuilderTabs({
                 {request.body.type !== 'none' && (
                   <div
                     data-testid="body-content-type"
-                    className="flex items-center gap-1.5 text-sp-11 text-sp-muted font-mono"
+                    className="flex flex-wrap items-center gap-x-1.5 text-sp-11 text-sp-muted font-mono"
                     {...(headerContentType && {
                       title: `Overrides the default ${contentTypeFor(request.body.type)}`,
                     })}
                   >
-                    <span className="sp-label">Content-Type</span>
-                    <span className="text-sp-text/80">
+                    <span className="sp-label whitespace-nowrap">Content-Type</span>
+                    <span className="text-sp-text">
                       {headerContentType ?? contentTypeFor(request.body.type)}
                     </span>
                     {headerContentType && <span className="text-sp-dim">(from header)</span>}
@@ -317,7 +328,7 @@ export function RequestBuilderTabs({
 
             <div
               className={cn(
-                'rounded-sp-panel border border-sp-line bg-sp-code overflow-hidden',
+                bodyFrameClass(request.body.type),
                 // Let the code editor fill the panel; content-sized body types
                 // (empty state, form-data list, binary picker) stay natural height.
                 bodyFills && 'flex-1 min-h-0'
@@ -371,8 +382,9 @@ export function RequestBuilderTabs({
         {activeTab === 'auth' && <AuthTab request={request} onChange={handlers.changeAuth} />}
 
         {activeTab === 'scripts' && (
-          <div className="p-4">
+          <div className="p-3 h-full">
             <ScriptsEditor
+              fill
               preRequestScript={request.preRequestScript || ''}
               testScript={request.testScript || ''}
               onPreRequestScriptChange={handlers.changePreRequestScript}
@@ -382,7 +394,7 @@ export function RequestBuilderTabs({
         )}
 
         {activeTab === 'settings' && (
-          <div className="p-4">
+          <div className="p-3">
             <RequestSettingsEditor
               // Per-request: the certificate pickers keep file names in local state.
               key={request.id}

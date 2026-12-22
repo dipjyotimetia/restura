@@ -123,7 +123,7 @@ export function RunsPanel() {
               <button
                 type="button"
                 onClick={stopMock}
-                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-sp-11 text-danger hover:bg-danger/10 transition-colors"
+                className="inline-flex items-center gap-1 rounded-sp-chip px-1.5 py-0.5 text-sp-11 text-danger hover:bg-danger/10 transition-colors"
               >
                 <Square className="h-3 w-3" /> Stop
               </button>
@@ -137,7 +137,7 @@ export function RunsPanel() {
             <button
               type="button"
               onClick={copyUrl}
-              className="group flex w-full items-center gap-2 rounded-md border border-border/60 bg-muted/30 px-2 py-1.5 text-left hover:bg-muted/50 transition-colors"
+              className="group flex w-full items-center gap-2 rounded-sp-btn border border-sp-line bg-sp-surface-lo px-2 py-1.5 text-left hover:bg-sp-hover transition-colors"
             >
               <span className="size-1.5 rounded-full bg-success shrink-0 animate-pulse" />
               <span className="font-mono text-sp-11 text-foreground truncate flex-1">
@@ -148,7 +148,7 @@ export function RunsPanel() {
             <div className="text-sp-11 text-muted-foreground font-mono">
               {mockRoutes.length} route{mockRoutes.length === 1 ? '' : 's'}
             </div>
-            <div className="rounded-md border border-border/40 divide-y divide-border/30 max-h-56 overflow-auto">
+            <div className="rounded-sp-btn border border-border/40 divide-y divide-border/30 max-h-56 overflow-auto">
               {mockRoutes.map((r, i) => (
                 <div
                   key={`${r.method}-${r.path}-${i}`}
@@ -180,7 +180,7 @@ export function RunsPanel() {
               <button
                 type="button"
                 onClick={() => setPendingClear('collection')}
-                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-sp-11 text-muted-foreground hover:bg-muted transition-colors"
+                className="inline-flex items-center gap-1 rounded-sp-chip px-1.5 py-0.5 text-sp-11 text-muted-foreground hover:bg-sp-hover transition-colors"
               >
                 <Trash2 className="h-3 w-3" /> Clear
               </button>
@@ -198,7 +198,7 @@ export function RunsPanel() {
               <select
                 value={comparisonRunId}
                 onChange={(event) => setComparisonRunId(event.target.value)}
-                className="mt-1 block h-7 w-full rounded border border-border bg-background px-2 text-sp-11"
+                className="mt-1 block h-7 w-full rounded-sp-btn border border-sp-line bg-sp-field focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent px-2 text-sp-11"
               >
                 <option value="">No comparison</option>
                 {collectionRuns.map((run) => (
@@ -215,7 +215,7 @@ export function RunsPanel() {
                   key={run.id}
                   type="button"
                   onClick={() => setDetailRun(run)}
-                  className="w-full text-left rounded-md border border-border/50 bg-muted/20 p-2 space-y-1.5 hover:bg-muted/40 transition-colors"
+                  className="w-full text-left rounded-sp-btn border border-sp-line bg-sp-surface p-2 space-y-1.5 hover:bg-sp-hover transition-colors"
                 >
                   <div className="flex items-center gap-2">
                     <span
@@ -279,7 +279,7 @@ export function RunsPanel() {
                   type="button"
                   aria-label="Export load test runs as JSON"
                   onClick={() => downloadBlob(renderLoadRunsJson(runs), 'restura-load-runs.json')}
-                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-sp-11 text-muted-foreground hover:bg-muted transition-colors"
+                  className="inline-flex items-center gap-1 rounded-sp-chip px-1.5 py-0.5 text-sp-11 text-muted-foreground hover:bg-sp-hover transition-colors"
                 >
                   <Download className="h-3 w-3" /> JSON
                 </button>
@@ -289,14 +289,14 @@ export function RunsPanel() {
                   onClick={() =>
                     downloadBlob(renderLoadRunsCsv(runs), 'restura-load-runs.csv', 'text/csv')
                   }
-                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-sp-11 text-muted-foreground hover:bg-muted transition-colors"
+                  className="inline-flex items-center gap-1 rounded-sp-chip px-1.5 py-0.5 text-sp-11 text-muted-foreground hover:bg-sp-hover transition-colors"
                 >
                   <Download className="h-3 w-3" /> CSV
                 </button>
                 <button
                   type="button"
                   onClick={() => setPendingClear('load')}
-                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-sp-11 text-muted-foreground hover:bg-muted transition-colors"
+                  className="inline-flex items-center gap-1 rounded-sp-chip px-1.5 py-0.5 text-sp-11 text-muted-foreground hover:bg-sp-hover transition-colors"
                 >
                   <Trash2 className="h-3 w-3" /> Clear
                 </button>
@@ -314,7 +314,7 @@ export function RunsPanel() {
             {runs.map((run) => (
               <div
                 key={run.id}
-                className="rounded-md border border-border/50 bg-muted/20 p-2 space-y-1.5"
+                className="rounded-sp-btn border border-sp-line bg-sp-surface p-2 space-y-1.5"
               >
                 <div className="flex items-center gap-2">
                   <MethodBadge method={run.method} />
@@ -328,7 +328,7 @@ export function RunsPanel() {
                     type="button"
                     onClick={() => rerun(run.request)}
                     aria-label="Re-run load test"
-                    className="shrink-0 inline-flex items-center justify-center size-5 rounded text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+                    className="shrink-0 inline-flex items-center justify-center size-5 rounded-sp-chip text-muted-foreground hover:bg-sp-hover hover:text-foreground transition-colors"
                   >
                     <RotateCw className="h-3 w-3" />
                   </button>

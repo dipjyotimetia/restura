@@ -4,6 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
+import { LOG_CHUNK_INSET, LogEmpty, StreamStats } from '@/components/shared/messageLog/LogParts';
 import { LogRows } from '@/components/shared/messageLog/LogRows';
 import {
   MessageAssertionButton,
@@ -286,7 +287,7 @@ function WebSocketClient() {
   const logPanel = (
     <div className="@container flex min-h-0 flex-1 flex-col gap-2.5 h-full">
       {/* Stats row */}
-      <div className="flex flex-wrap items-center gap-x-6 gap-y-1 px-1 shrink-0">
+      <StreamStats>
         <UptimeStat connectedAt={connection.lastConnectedAt} isConnected={isConnected} />
         <Stat
           label="↑ Messages"
@@ -322,7 +323,7 @@ function WebSocketClient() {
             size="sm"
           />
         </div>
-      </div>
+      </StreamStats>
 
       {/* Two columns; below ~1100px of available width (the sidebar takes
           space, so a container query, not the viewport) the log stacks above
@@ -422,16 +423,17 @@ function WebSocketClient() {
             data-stream-rapid={rapidStream || undefined}
           >
             {visibleMessages.length === 0 ? (
-              <div className="py-10 text-center text-sp-dim text-sp-12">
+              <LogEmpty>
                 {connection.messages.length === 0
                   ? 'No messages yet. Connect to start sending and receiving messages.'
                   : filteredEmptyText('message', newCount)}
-              </div>
+              </LogEmpty>
             ) : (
               <LogRows
                 items={visibleMessages}
                 Row={WebSocketMessageRow}
                 rowHeight={32}
+                className={LOG_CHUNK_INSET}
                 selectedId={selectedMessageId}
                 onSelect={setSelectedMessageId}
               />
@@ -479,9 +481,7 @@ function WebSocketClient() {
                   </pre>
                 </CodeEditorFrame>
               ) : (
-                <div className="flex h-full items-center justify-center text-sp-dim text-sp-12">
-                  Select a message to inspect it.
-                </div>
+                <LogEmpty>Select a message to inspect it.</LogEmpty>
               )}
             </div>
           </Floater>
@@ -539,7 +539,10 @@ function WebSocketClient() {
               </div>
             )}
             <div className="flex-1 min-h-0 overflow-hidden p-2">
-              <CodeEditorFrame gutter={false} className="h-full">
+              <CodeEditorFrame
+                gutter={false}
+                className="h-full has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-sp-accent"
+              >
                 <textarea
                   value={message}
                   onChange={(e) => setMessage(e.target.value)}
@@ -558,7 +561,7 @@ function WebSocketClient() {
                       handleSendMessage();
                     }
                   }}
-                  className="block h-full w-full resize-none bg-transparent text-sp-text font-mono text-sp-12 outline-none placeholder:text-sp-dim disabled:opacity-50"
+                  className="block h-full w-full resize-none bg-transparent text-sp-text font-mono text-sp-12 focus-visible:outline-none! placeholder:text-sp-dim disabled:opacity-50"
                 />
               </CodeEditorFrame>
             </div>

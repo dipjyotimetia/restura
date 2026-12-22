@@ -52,7 +52,7 @@ export function ShareFileImport({ onYaml, onError }: Handlers) {
           type="button"
           onClick={() => void decrypt()}
           disabled={!file || !key.trim()}
-          className="inline-flex items-center gap-1.5 rounded-sp-btn bg-sp-accent px-3 text-sp-12 font-semibold text-white disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-sp-btn sp-cta px-3 text-sp-12 font-semibold text-white disabled:opacity-50"
         >
           <Lock size={12} aria-hidden="true" /> Decrypt preview
         </button>

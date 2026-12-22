@@ -104,12 +104,12 @@ export default function RequestSettingsEditor({
 
   return (
     <div className="space-y-5">
-      <div className="flex items-center justify-between gap-4 rounded-sp-panel border border-sp-line bg-sp-surface-lo/60 px-4 py-3">
+      <div className="flex items-center justify-between gap-4 rounded-sp-card border border-sp-line bg-sp-surface px-3 py-2.5">
         <div className="space-y-0.5">
-          <Label htmlFor={`${uid}-override-global-settings`} className="text-base font-medium">
+          <Label htmlFor={`${uid}-override-global-settings`} className="text-sm font-medium">
             Override global settings
           </Label>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-xs text-muted-foreground">
             {settings
               ? 'This request uses custom settings below.'
               : 'Currently following the workspace defaults.'}
@@ -142,7 +142,7 @@ export default function RequestSettingsEditor({
                   min={1000}
                   max={600000}
                   step={1000}
-                  className="w-40 bg-background border-border"
+                  className="w-40"
                 />
                 <span className="text-xs text-muted-foreground">
                   ms · ~{(getEffectiveSettings().timeout / 1000).toFixed(0)}s
@@ -151,10 +151,10 @@ export default function RequestSettingsEditor({
             </div>
 
             {/* Follow Redirects */}
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-4">
               <div className="space-y-0.5">
                 <Label htmlFor={`${uid}-follow-redirects`}>Follow redirects</Label>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Automatically follow HTTP 3xx redirects
                 </p>
               </div>
@@ -167,7 +167,7 @@ export default function RequestSettingsEditor({
             </div>
 
             {getEffectiveSettings().followRedirects && (
-              <div className="space-y-4 pl-4 border-l-2 border-sp-line">
+              <div className="space-y-4 rounded-sp-card border border-sp-line bg-sp-surface p-3">
                 <div className="space-y-2">
                   <Label htmlFor={`${uid}-maxRedirects`}>Max redirects</Label>
                   <Input
@@ -179,16 +179,16 @@ export default function RequestSettingsEditor({
                     }
                     min={1}
                     max={50}
-                    className="w-28 bg-background border-border"
+                    className="w-28"
                   />
                 </div>
 
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-4">
                   <div className="space-y-0.5">
                     <Label htmlFor={`${uid}-follow-original-http-method`}>
                       Follow original HTTP method
                     </Label>
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       RFC-compliant: don&apos;t downgrade 301 / 302 to GET.
                     </p>
                   </div>
@@ -202,12 +202,12 @@ export default function RequestSettingsEditor({
                   />
                 </div>
 
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-4">
                   <div className="space-y-0.5">
                     <Label htmlFor={`${uid}-follow-authorization-header`}>
                       Follow Authorization header
                     </Label>
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       Keep Authorization on cross-origin redirects. Default off.
                     </p>
                   </div>
@@ -219,12 +219,12 @@ export default function RequestSettingsEditor({
                   />
                 </div>
 
-                <div className="flex items-center justify-between">
+                <div className="flex items-center justify-between gap-4">
                   <div className="space-y-0.5">
                     <Label htmlFor={`${uid}-remove-referer-on-redirect`}>
                       Remove Referer on redirect
                     </Label>
-                    <p className="text-sm text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       Strip the Referer header on every hop.
                     </p>
                   </div>
@@ -260,7 +260,7 @@ export default function RequestSettingsEditor({
                 <SelectTrigger
                   id={`${uid}-httpVersion`}
                   aria-label="HTTP version"
-                  className="w-80 bg-background border-border"
+                  className="w-full max-w-80"
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -280,10 +280,10 @@ export default function RequestSettingsEditor({
             </div>
 
             {/* Encode URL automatically — standalone (default ON) */}
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-4">
               <div className="space-y-0.5">
                 <Label htmlFor={`${uid}-encode-url-automatically`}>Encode URL automatically</Label>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Percent-encode path &amp; query. Disable when the upstream rejects encoded special
                   chars.
                 </p>
@@ -305,13 +305,13 @@ export default function RequestSettingsEditor({
             <h3 className="sp-label">Security</h3>
 
             {/* SSL Verification */}
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-4">
               <div className="space-y-0.5">
                 <div className="flex items-center">
                   <Label htmlFor={`${uid}-verify-ssl-certificates`}>Verify SSL certificates</Label>
                   <DesktopOnlyBadge title="Browsers always validate TLS — this toggle has no effect in the web client. The Electron desktop app honours it for self-signed / dev certificates." />
                 </div>
-                <p className="text-sm text-muted-foreground">Validate SSL/TLS certificates</p>
+                <p className="text-xs text-muted-foreground">Validate SSL/TLS certificates</p>
               </div>
               <Switch
                 id={`${uid}-verify-ssl-certificates`}
@@ -322,7 +322,7 @@ export default function RequestSettingsEditor({
             </div>
 
             {/* Server cipher order (desktop-only) */}
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-4">
               <div className="space-y-0.5">
                 <div className="flex items-center">
                   <Label htmlFor={`${uid}-use-server-cipher-suite-order`}>
@@ -330,7 +330,7 @@ export default function RequestSettingsEditor({
                   </Label>
                   <DesktopOnlyBadge title="Browsers/Workers can't influence TLS handshake parameters from JS. Desktop only." />
                 </div>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Honour the server&apos;s cipher preference order during handshake.
                 </p>
               </div>
@@ -357,7 +357,7 @@ export default function RequestSettingsEditor({
             </button>
 
             {tlsAdvancedOpen && (
-              <div className="space-y-4 pl-4 border-l-2 border-sp-line">
+              <div className="space-y-4 rounded-sp-card border border-sp-line bg-sp-surface p-3">
                 <div className="space-y-2">
                   <div className="flex items-center">
                     <Label htmlFor={`${uid}-minTlsVersion`}>Minimum TLS version</Label>
@@ -373,10 +373,7 @@ export default function RequestSettingsEditor({
                       }
                     }}
                   >
-                    <SelectTrigger
-                      id={`${uid}-minTlsVersion`}
-                      className="w-56 bg-background border-border"
-                    >
+                    <SelectTrigger id={`${uid}-minTlsVersion`} className="w-56">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -402,7 +399,7 @@ export default function RequestSettingsEditor({
                     value={getEffectiveSettings().cipherSuites ?? ''}
                     onChange={(e) => onSettingsChange({ cipherSuites: e.target.value })}
                     placeholder="ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384"
-                    className="font-mono bg-background border-border"
+                    className="font-mono"
                   />
                   <p className="text-xs text-muted-foreground">
                     OpenSSL-format colon-separated list. Leave blank for default.
@@ -418,10 +415,10 @@ export default function RequestSettingsEditor({
             <h3 className="sp-label">Network</h3>
 
             {/* Disable cookie jar */}
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-4">
               <div className="space-y-0.5">
                 <Label htmlFor={`${uid}-disable-cookie-jar`}>Disable cookie jar</Label>
-                <p className="text-sm text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Skip the shared cookie store for this request — no Cookie header is added and
                   Set-Cookie responses are not stored.
                 </p>
@@ -435,13 +432,13 @@ export default function RequestSettingsEditor({
             </div>
 
             {/* Proxy Override */}
-            <div className="space-y-4 rounded-lg border border-border p-4 bg-background">
-              <div className="flex items-center justify-between">
+            <div className="space-y-4 rounded-sp-card border border-sp-line bg-sp-surface p-3">
+              <div className="flex items-center justify-between gap-4">
                 <div className="space-y-0.5">
                   <div className="flex items-center">
                     <Label
                       htmlFor={`${uid}-custom-proxy-for-this-request`}
-                      className="text-base font-medium"
+                      className="text-sm font-medium"
                     >
                       Custom proxy for this request
                     </Label>
@@ -449,7 +446,7 @@ export default function RequestSettingsEditor({
                       <DesktopOnlyBadge title={CAPABILITIES['http.proxy.perRequest'].notes ?? ''} />
                     )}
                   </div>
-                  <p className="text-sm text-muted-foreground">Override global proxy settings</p>
+                  <p className="text-xs text-muted-foreground">Override global proxy settings</p>
                 </div>
                 <Switch
                   id={`${uid}-custom-proxy-for-this-request`}
@@ -461,7 +458,7 @@ export default function RequestSettingsEditor({
 
               {settings?.proxy && (
                 <div className="space-y-4 mt-4">
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-4">
                     <Label htmlFor={`${uid}-enable-proxy`}>Enable proxy</Label>
                     <Switch
                       id={`${uid}-enable-proxy`}
@@ -489,7 +486,6 @@ export default function RequestSettingsEditor({
                               })
                             }
                             placeholder="proxy.example.com"
-                            className="bg-background border-border"
                           />
                         </div>
                         <div className="space-y-2">
@@ -509,7 +505,6 @@ export default function RequestSettingsEditor({
                             placeholder="8080"
                             min={1}
                             max={65535}
-                            className="bg-background border-border"
                           />
                         </div>
                       </div>
@@ -527,7 +522,6 @@ export default function RequestSettingsEditor({
                             onChange={(e) => updateProxyAuth({ username: e.target.value })}
                             placeholder="optional"
                             autoComplete="off"
-                            className="bg-background border-border"
                           />
                         </div>
                         <div className="space-y-2">
@@ -539,15 +533,14 @@ export default function RequestSettingsEditor({
                             onChange={(e) => updateProxyAuth({ password: e.target.value })}
                             placeholder="optional"
                             autoComplete="off"
-                            className="bg-background border-border"
                           />
                         </div>
                       </div>
 
-                      <div className="rounded-lg bg-muted p-3 border border-border">
+                      <div>
                         <p className="text-xs text-muted-foreground">
                           <strong>Proxy URL:</strong>{' '}
-                          <code className="bg-black/5 dark:bg-white/10 px-1 rounded">
+                          <code className="bg-sp-hover px-1 rounded-sp-chip">
                             {settings.proxy.type}://{settings.proxy.host}:{settings.proxy.port}
                           </code>
                         </p>
@@ -559,19 +552,19 @@ export default function RequestSettingsEditor({
             </div>
 
             {/* Client Certificate Override */}
-            <div className="space-y-4 rounded-lg border border-border p-4 bg-background">
-              <div className="flex items-center justify-between">
+            <div className="space-y-4 rounded-sp-card border border-sp-line bg-sp-surface p-3">
+              <div className="flex items-center justify-between gap-4">
                 <div className="space-y-0.5">
                   <div className="flex items-center">
                     <Label
                       htmlFor={`${uid}-client-certificate-for-this-request`}
-                      className="text-base font-medium"
+                      className="text-sm font-medium"
                     >
                       Client certificate for this request
                     </Label>
                     <DesktopOnlyBadge title="Browsers don't allow JavaScript to present a client certificate. mTLS is only enforced in the Electron desktop app." />
                   </div>
-                  <p className="text-sm text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Use a custom client certificate (mTLS)
                   </p>
                 </div>
@@ -597,19 +590,19 @@ export default function RequestSettingsEditor({
             </div>
 
             {/* CA Certificate Override */}
-            <div className="space-y-4 rounded-lg border border-border p-4 bg-background">
-              <div className="flex items-center justify-between">
+            <div className="space-y-4 rounded-sp-card border border-sp-line bg-sp-surface p-3">
+              <div className="flex items-center justify-between gap-4">
                 <div className="space-y-0.5">
                   <div className="flex items-center">
                     <Label
                       htmlFor={`${uid}-ca-certificate-for-this-request`}
-                      className="text-base font-medium"
+                      className="text-sm font-medium"
                     >
                       CA certificate for this request
                     </Label>
                     <DesktopOnlyBadge title="Custom CA trust requires Node's TLS stack. Only enforced in the Electron desktop app." />
                   </div>
-                  <p className="text-sm text-muted-foreground">
+                  <p className="text-xs text-muted-foreground">
                     Trust a custom CA bundle for this request only
                   </p>
                 </div>
@@ -629,8 +622,8 @@ export default function RequestSettingsEditor({
                   placeholder="-----BEGIN CERTIFICATE-----&#10;..."
                   spellCheck={false}
                   className={cn(
-                    'w-full min-h-[100px] rounded-md bg-background border border-border',
-                    'p-2 font-mono text-xs text-foreground placeholder:text-muted-foreground/50',
+                    'w-full min-h-[100px] rounded-sp-btn bg-sp-surface-lo border border-sp-line',
+                    'p-2 font-mono text-xs text-foreground placeholder:text-sp-dim',
                     'focus:outline-none focus:ring-2 focus:ring-sp-accent/40 resize-y'
                   )}
                 />
@@ -639,33 +632,31 @@ export default function RequestSettingsEditor({
           </section>
         </>
       ) : (
-        <div className="rounded-sp-panel border border-sp-line bg-sp-surface-lo/40 p-4">
+        <div className="rounded-sp-card border border-sp-line bg-sp-surface p-3">
           <div className="flex items-center justify-between mb-3">
             <p className="sp-label">Workspace defaults</p>
             <p className="text-sp-11 text-sp-dim">Toggle override above to customize</p>
           </div>
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm">
-            <div className="flex items-center justify-between border-b border-sp-line pb-1.5">
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-2.5 text-sp-12">
+            <div className="flex items-center justify-between gap-2">
               <dt className="text-muted-foreground">Timeout</dt>
-              <dd className="font-mono text-sp-text/90">
+              <dd className="font-mono text-sp-text">
                 {(globalSettings.defaultTimeout / 1000).toFixed(0)}s
               </dd>
             </div>
-            <div className="flex items-center justify-between border-b border-sp-line pb-1.5">
+            <div className="flex items-center justify-between gap-2">
               <dt className="text-muted-foreground">Follow redirects</dt>
-              <dd className="font-mono text-sp-text/90">
+              <dd className="font-mono text-sp-text">
                 {globalSettings.followRedirects ? 'Yes' : 'No'}
               </dd>
             </div>
-            <div className="flex items-center justify-between border-b border-sp-line pb-1.5">
+            <div className="flex items-center justify-between gap-2">
               <dt className="text-muted-foreground">Verify SSL</dt>
-              <dd className="font-mono text-sp-text/90">
-                {globalSettings.verifySsl ? 'Yes' : 'No'}
-              </dd>
+              <dd className="font-mono text-sp-text">{globalSettings.verifySsl ? 'Yes' : 'No'}</dd>
             </div>
-            <div className="flex items-center justify-between border-b border-sp-line pb-1.5">
+            <div className="flex items-center justify-between gap-2">
               <dt className="text-muted-foreground">Proxy</dt>
-              <dd className="font-mono text-sp-text/90 truncate ml-2">
+              <dd className="font-mono text-sp-text truncate ml-2">
                 {describeProxy(globalSettings.proxy)}
               </dd>
             </div>

@@ -17,7 +17,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { ProtoChip } from '@/components/ui/spatial';
+import { ProtoChip, Segmented } from '@/components/ui/spatial';
 import { downloadExportFile } from '@/lib/shared/console-export';
 import { formatBytes, formatClockTime } from '@/lib/shared/console-format';
 import {
@@ -54,10 +54,10 @@ const MAX_RENDERED_ROWS = 500;
 
 const chip = (active: boolean) =>
   cn(
-    'text-sp-11 font-mono px-1.5 py-0.5 rounded border transition-colors',
+    'text-sp-11 font-mono h-6 pointer-coarse:h-8 px-1.5 rounded-sp-chip border transition-colors',
     active
-      ? 'bg-primary/15 border-primary/40 text-primary'
-      : 'bg-muted/30 border-transparent text-muted-foreground hover:bg-muted/60'
+      ? 'sp-lozenge border-transparent text-sp-text'
+      : 'border-transparent text-muted-foreground hover:bg-sp-hover hover:text-foreground'
   );
 
 function DirectionIcon({ direction }: { direction: StreamDirection }) {
@@ -157,10 +157,10 @@ export default function TimelineTab() {
         aria-pressed={isSelected}
         aria-label={`${event.direction} ${event.protocol} event${event.label ? `: ${event.label}` : ''}`}
         className={cn(
-          'flex w-full items-center gap-2 px-3 py-1 text-left border-b border-border/50 hover:bg-accent/50 text-sp-11',
-          isSelected && 'bg-accent',
-          event.direction === 'system' && !isSelected && 'bg-muted/40',
-          isAnchor && 'border-l-2 border-l-primary'
+          'flex w-full items-center gap-2 px-3 py-1 text-left border-b border-border/50 hover:bg-sp-hover text-sp-11',
+          isSelected && 'bg-sp-active hover:bg-sp-active',
+          event.direction === 'system' && !isSelected && 'bg-sp-surface-lo',
+          isAnchor && !isSelected && 'bg-sp-surface-hi'
         )}
       >
         <span className="font-mono tabular-nums text-muted-foreground w-[84px] shrink-0">
@@ -187,25 +187,18 @@ export default function TimelineTab() {
   };
 
   return (
-    <div className="flex h-full">
-      <div className="flex-1 min-w-0 flex flex-col border-r border-border">
+    <div className="flex h-full max-sm:flex-col">
+      <div className="flex-1 min-w-0 min-h-0 flex flex-col border-r border-sp-line max-sm:border-r-0 max-sm:border-b">
         <div className="p-2 border-b border-border space-y-1.5">
-          <div className="flex items-center gap-2">
-            <div className="flex gap-1" role="radiogroup" aria-label="Search mode">
-              {SEARCH_MODES.map((m) => (
-                <button
-                  key={m.value}
-                  type="button"
-                  role="radio"
-                  aria-checked={mode === m.value}
-                  onClick={() => setMode(m.value)}
-                  className={chip(mode === m.value)}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-            <div className="relative flex-1 min-w-0">
+          <div className="flex items-center gap-2 max-sm:flex-wrap">
+            <Segmented
+              size="sm"
+              ariaLabel="Search mode"
+              options={SEARCH_MODES}
+              value={mode}
+              onChange={setMode}
+            />
+            <div className="relative flex-1 min-w-0 max-sm:order-last max-sm:basis-full">
               <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
               <Input
                 value={query}
@@ -234,7 +227,7 @@ export default function TimelineTab() {
               onClick={handleExport}
               disabled={filtered.length === 0}
             >
-              <Download className="h-3 w-3 mr-1" />
+              <Download className="h-3 w-3" />
               JSONL
             </Button>
           </div>
@@ -267,7 +260,7 @@ export default function TimelineTab() {
               value={connectionId}
               onChange={(e) => setConnectionId(e.target.value)}
               aria-label="Filter by connection"
-              className="ml-2 h-6 max-w-[220px] rounded border border-border bg-transparent px-1 text-sp-11 font-mono text-muted-foreground"
+              className="ml-2 h-6 max-w-[220px] rounded-sp-chip border border-sp-line bg-sp-surface-lo px-1 text-sp-11 font-mono text-muted-foreground"
             >
               <option value="all">All connections</option>
               {connections.map(([id, protocol]) => (
@@ -285,7 +278,7 @@ export default function TimelineTab() {
         <ScrollArea className="flex-1">
           {events.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-8 px-4 text-center text-muted-foreground">
-              <Waypoints className="h-8 w-8 mb-2 opacity-30" />
+              <Waypoints className="h-5 w-5 mb-2 text-sp-dim" />
               <p className="text-sm font-medium">No stream events yet</p>
               <p className="text-xs mt-1">
                 WebSocket, Socket.IO, SSE, Kafka and MQTT traffic from every open connection is
@@ -308,7 +301,7 @@ export default function TimelineTab() {
         </ScrollArea>
       </div>
 
-      <div className="w-[340px] shrink-0 flex flex-col min-w-0">
+      <div className="w-[340px] shrink-0 flex flex-col min-w-0 max-sm:h-2/5 max-sm:w-full">
         {selected ? (
           <>
             <div className="px-3 py-2 border-b border-border flex items-center gap-2 text-xs">
@@ -323,7 +316,7 @@ export default function TimelineTab() {
                 aria-pressed={anchorId === selected.id}
                 title="Measure every other event's time relative to this one"
               >
-                <Anchor className="h-3 w-3 mr-1" />
+                <Anchor className="h-3 w-3" />
                 {anchorId === selected.id ? 'Clear anchor' : 'Set anchor'}
               </Button>
             </div>
@@ -358,7 +351,7 @@ export default function TimelineTab() {
           </>
         ) : (
           <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
-            <Waypoints className="h-6 w-6 mb-2 opacity-30" />
+            <Waypoints className="h-6 w-6 mb-2 text-sp-dim" />
             <p className="text-xs">Select an event to inspect it</p>
           </div>
         )}

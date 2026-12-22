@@ -66,7 +66,7 @@ export function ApprovalDialog({
       }}
     >
       <AlertDialogContent
-        className="max-w-lg gap-3 rounded-sp-card bg-sp-surface p-4 shadow-sp-float"
+        className="max-w-lg gap-3 p-4"
         onOpenAutoFocus={(event) => {
           event.preventDefault();
           denyRef.current?.focus();
@@ -77,7 +77,7 @@ export function ApprovalDialog({
           <AlertDialogTitle className="text-sp-13">{title}</AlertDialogTitle>
           <AlertDialogDescription className="text-sp-11">{description}</AlertDialogDescription>
         </AlertDialogHeader>
-        <pre className="max-h-48 overflow-auto rounded-sp-btn bg-sp-bg p-3 text-sp-11 text-sp-text">
+        <pre className="max-h-48 overflow-auto rounded-sp-btn border border-sp-line bg-sp-surface-lo p-3 font-mono text-sp-11 text-sp-text">
           {details}
         </pre>
         <AlertDialogFooter className="gap-2">

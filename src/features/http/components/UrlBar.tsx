@@ -143,7 +143,7 @@ export function UrlBar({
               align="start"
               sideOffset={8}
               className={cn(
-                'z-50 w-40 rounded-sp-panel sp-floater-lg overflow-hidden p-0.5',
+                'z-50 w-40 rounded-sp-card sp-overlay overflow-hidden p-1',
                 'data-[state=open]:animate-sp-fade-in'
               )}
             >
@@ -152,7 +152,7 @@ export function UrlBar({
                   key={m}
                   onSelect={() => onMethodChange(m)}
                   className={cn(
-                    'w-full px-2.5 py-1.5 rounded-sp-btn outline-none cursor-default',
+                    'w-full px-2 py-1.5 rounded-sp-chip outline-none cursor-default',
                     'font-mono font-semibold text-sp-12 tabular-nums',
                     'data-[highlighted]:bg-sp-hover transition-colors',
                     m === method && 'bg-sp-active'
@@ -162,7 +162,7 @@ export function UrlBar({
                   {m === 'DELETE' ? 'DEL' : m}
                 </DropdownMenu.Item>
               ))}
-              <DropdownMenu.Separator className="my-0.5 h-px bg-sp-line" />
+              <DropdownMenu.Separator className="my-1 h-px bg-sp-line" />
               <CustomMethodField
                 initial={isKnownHttpMethod(method) ? '' : method}
                 onCommit={(m) => {
@@ -258,7 +258,7 @@ function CustomMethodField({
   };
 
   return (
-    <div className="px-1 py-1">
+    <div className="pt-0.5">
       <input
         type="text"
         value={value}
@@ -280,7 +280,7 @@ function CustomMethodField({
         spellCheck={false}
         autoComplete="off"
         className={cn(
-          'w-full h-7 px-2 rounded-sp-btn bg-sp-surface outline-none',
+          'w-full h-7 px-2 rounded-sp-chip bg-sp-surface-lo outline-none',
           'font-mono font-semibold text-sp-12 text-sp-text placeholder:text-sp-dim',
           'border border-sp-line focus:border-sp-accent',
           error && 'border-danger'

@@ -86,10 +86,10 @@ export function WindowFileDrop({ onFile }: { onFile: (file: File) => void }) {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center bg-sp-bg/60"
+      className="pointer-events-none fixed inset-0 z-[60] flex items-center justify-center bg-scrim p-6 animate-sp-fade-in"
     >
-      <div className="flex items-center gap-2 rounded-sp-panel border border-dashed border-sp-accent bg-sp-surface px-5 py-4 text-sp-13 text-sp-text shadow-lg">
-        <FileDown className="h-4 w-4 text-sp-accent" />
+      <div className="sp-overlay flex flex-col items-center gap-3 rounded-sp-window px-8 py-7 text-center text-sp-13 font-medium text-sp-text">
+        <FileDown className="size-6 text-sp-accent" />
         Drop to import a collection, environment, or spec
       </div>
     </div>

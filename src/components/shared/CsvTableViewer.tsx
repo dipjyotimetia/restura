@@ -47,16 +47,14 @@ export function CsvTableViewer({ body }: CsvTableViewerProps) {
         <div style={{ minWidth: 'max-content' }}>
           {/* Sticky header */}
           <div
-            className="sticky top-0 z-10 grid bg-sp-surface border-b border-sp-line-strong"
+            className="sticky top-0 z-10 grid bg-sp-solid border-b border-sp-line-strong"
             style={{ gridTemplateColumns: gridTemplate }}
           >
-            <div className="px-2 py-1.5 text-sp-10-5 text-sp-dim font-mono border-r border-sp-line">
-              #
-            </div>
+            <div className="px-2 py-1.5 text-sp-10-5 text-sp-dim font-mono">#</div>
             {headers.map((h, i) => (
               <div
                 key={i}
-                className="px-2 py-1.5 text-sp-11-5 text-sp-text font-mono font-medium truncate border-r border-sp-line"
+                className="px-2 py-1.5 text-sp-11-5 text-sp-text font-mono font-medium truncate"
                 title={h}
               >
                 {h}
@@ -70,19 +68,16 @@ export function CsvTableViewer({ body }: CsvTableViewerProps) {
             height={Math.max(viewportHeight - ROW_HEIGHT, ROW_HEIGHT)}
             renderItem={(row, index) => (
               <div
-                className={cn(
-                  'grid h-full items-center border-b border-sp-line',
-                  index % 2 === 1 && 'bg-sp-surface-lo'
-                )}
+                className={cn('grid h-full items-center border-b border-sp-line hover:bg-sp-hover')}
                 style={{ gridTemplateColumns: gridTemplate }}
               >
-                <div className="px-2 text-sp-10-5 text-sp-dim font-mono tabular-nums border-r border-sp-line">
+                <div className="px-2 text-sp-10-5 text-sp-dim font-mono tabular-nums">
                   {index + 1}
                 </div>
                 {Array.from({ length: columnCount }).map((_, c) => (
                   <div
                     key={c}
-                    className="px-2 text-sp-11-5 text-sp-muted font-mono truncate border-r border-sp-line"
+                    className="px-2 text-sp-11-5 text-sp-muted font-mono truncate"
                     title={row[c] ?? ''}
                   >
                     {row[c] ?? ''}

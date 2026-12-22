@@ -45,7 +45,7 @@ export function KafkaTopicInspector({
   const visibleConfig = (config ?? []).filter((c) => showDefaults || !c.isDefault);
 
   return (
-    <div className="space-y-3 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
+    <div className="space-y-3 rounded-sp-card border border-sp-line bg-sp-surface p-3">
       <div className="flex items-center gap-2">
         <p className="text-xs sp-label">Topic</p>
         <span className="font-mono text-sp-12 truncate" style={{ color: KAFKA_PINK }} title={topic}>
@@ -58,7 +58,7 @@ export function KafkaTopicInspector({
           disabled={busy}
           className="ml-auto"
         >
-          <RefreshCw className="h-3.5 w-3.5 mr-1.5" /> Refresh
+          <RefreshCw className="h-3.5 w-3.5" /> Refresh
         </Button>
         <Button
           size="sm"
@@ -87,7 +87,7 @@ export function KafkaTopicInspector({
         ) : partitions.length === 0 ? (
           <p className="text-xs text-sp-dim">No partitions.</p>
         ) : (
-          <div className="overflow-hidden rounded-sp-btn border border-sp-line">
+          <div className="overflow-x-auto">
             <table className="w-full text-sp-11 font-mono tabular-nums">
               <thead className="text-sp-dim">
                 <tr className="border-b border-sp-line">

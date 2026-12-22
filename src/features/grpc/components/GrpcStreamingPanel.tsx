@@ -2,6 +2,7 @@ import { parseGrpcMessageJson } from '@shared/protocol/grpc-json';
 import { ArrowDown, ArrowUp, Play, Send, Square, StopCircle } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
+import { LogEmpty, LogTag } from '@/components/shared/messageLog/LogParts';
 import { type LogRowProps, LogRows } from '@/components/shared/messageLog/LogRows';
 import {
   JumpToLatestPill,
@@ -9,6 +10,7 @@ import {
   useFrozenView,
 } from '@/components/shared/messageLog/MessageLogControls';
 import { Button } from '@/components/ui/button';
+import { ConnectionBadge } from '@/components/ui/spatial';
 import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
 import { createActiveRequestTextResolver } from '@/lib/shared/activeRequestScopes';
 import { formatClockTime } from '@/lib/shared/console-format';
@@ -257,31 +259,13 @@ export function GrpcStreamingPanel({
 
   return (
     <div className="flex flex-col h-full" aria-label="gRPC streaming panel">
-      <div className="flex items-center gap-3 border-b px-3 py-2 text-sm">
+      <div className="flex items-center gap-3 border-b border-sp-line px-3 min-h-10 py-1.5 text-sp-12">
+        <ConnectionBadge
+          tone={streaming ? 'success' : status === 'error' ? 'danger' : 'neutral'}
+          label={statusLabel}
+        />
         <span
-          className={[
-            'flex items-center gap-1.5',
-            streaming
-              ? 'text-success'
-              : status === 'error'
-                ? 'text-danger'
-                : 'text-muted-foreground',
-          ].join(' ')}
-        >
-          <span
-            className={[
-              'inline-block size-2 rounded-full',
-              streaming
-                ? 'bg-success animate-pulse'
-                : status === 'error'
-                  ? 'bg-danger'
-                  : 'bg-muted-foreground',
-            ].join(' ')}
-          />
-          {statusLabel}
-        </span>
-        <span
-          className="text-muted-foreground inline-flex items-center gap-1"
+          className="text-sp-muted inline-flex items-center gap-1"
           aria-label="received message count"
         >
           <ArrowDown className="size-3" />
@@ -289,7 +273,7 @@ export function GrpcStreamingPanel({
         </span>
         {interactive && (
           <span
-            className="text-muted-foreground inline-flex items-center gap-1"
+            className="text-sp-muted inline-flex items-center gap-1"
             aria-label="sent message count"
           >
             <ArrowUp className="size-3" />
@@ -312,17 +296,17 @@ export function GrpcStreamingPanel({
       </div>
 
       {interactive && streaming && (
-        <div className="border-b px-3 py-2 space-y-2">
-          <label className="text-xs text-muted-foreground" htmlFor="streaming-message-input">
+        <div className="border-b border-sp-line px-3 py-2.5 space-y-2">
+          <label className="sp-label" htmlFor="streaming-message-input">
             Outbound message
             {clientStream && sendEnded && (
-              <span className="ml-2 italic">— send closed, waiting for server reply</span>
+              <span className="ml-2">— send closed, waiting for server reply</span>
             )}
           </label>
           <textarea
             id="streaming-message-input"
             aria-label="Streaming message JSON"
-            className="w-full font-mono text-xs border rounded p-2 resize-none bg-background min-h-[60px] focus:outline-none focus:ring-1 focus:ring-ring disabled:opacity-50"
+            className="block w-full font-mono text-sp-12 border border-sp-line rounded-sp-card px-3 py-2 resize-none bg-sp-code min-h-[60px] disabled:opacity-50"
             value={outboundDraft}
             onChange={(e) => setOutboundDraft(e.target.value)}
             onKeyDown={(e) => {
@@ -338,7 +322,7 @@ export function GrpcStreamingPanel({
             rows={3}
           />
           {draftError && (
-            <p id="streaming-message-error" role="alert" className="text-xs text-danger">
+            <p id="streaming-message-error" role="alert" className="text-sp-12 text-danger">
               {draftError}
             </p>
           )}
@@ -389,24 +373,22 @@ export function GrpcStreamingPanel({
         <div
           ref={stick.ref}
           onScroll={stick.onScroll}
-          className="h-full overflow-y-auto p-3 font-mono text-xs space-y-2"
+          className="h-full overflow-y-auto p-3 font-mono text-sp-12 space-y-2"
         >
           {dropped > 0 && <StreamDroppedNotice dropped={dropped} />}
           {frames.length > 0 && visibleFrames.length === 0 && (
-            <div className="text-muted-foreground italic">
-              {filteredEmptyText('message', newCount)}
-            </div>
+            <LogEmpty>{filteredEmptyText('message', newCount)}</LogEmpty>
           )}
           {frames.length === 0 && status !== 'error' && (
-            <div className="text-muted-foreground italic">
+            <LogEmpty>
               {interactive
                 ? 'No frames yet. Click Start, then send a message.'
                 : 'No messages yet. Click Start.'}
-            </div>
+            </LogEmpty>
           )}
           <LogRows items={visibleFrames} Row={GrpcFrameRow} rowHeight={80} className="space-y-2" />
           {error && (
-            <div role="alert" className="text-danger border-l-2 border-danger pl-2 py-1">
+            <div role="alert" className="rounded-sp-btn bg-danger/10 px-3 py-2 text-sp-text">
               {error}
             </div>
           )}
@@ -421,25 +403,15 @@ const GrpcFrameRow = memo(function GrpcFrameRow({ item: frame }: LogRowProps<Fra
   const outbound = frame.direction === 'out';
   return (
     <div
-      className={[
-        'border-b border-border/30 pb-2 [[data-log-chunk]:last-child>&]:last:border-b-0',
-        outbound ? 'pl-2 border-l-2 border-l-info/50' : '',
-      ].join(' ')}
+      className="rounded-sp-btn bg-sp-surface-lo px-3 py-2"
       data-direction={frame.direction}
       data-testid={`grpc-frame-${frame.direction}`}
     >
-      <div className="text-muted-foreground text-sp-11 mb-1 flex items-center gap-1">
-        {outbound ? (
-          <>
-            <ArrowUp className="size-2.5" />
-            <span>Sent #{frame.seq}</span>
-          </>
-        ) : (
-          <>
-            <ArrowDown className="size-2.5" />
-            <span>Received #{frame.seq}</span>
-          </>
-        )}
+      <div className="mb-1.5 flex items-center gap-2 text-sp-11 text-sp-muted">
+        <LogTag color={outbound ? 'var(--color-proto-ws)' : 'var(--color-success)'}>
+          {outbound ? '→ tx' : '← rx'}
+        </LogTag>
+        <span>{`${outbound ? 'Sent' : 'Received'} #${frame.seq}`}</span>
         <time dateTime={new Date(frame.timestamp).toISOString()} className="ml-auto tabular-nums">
           {formatClockTime(frame.timestamp)}
         </time>
@@ -463,7 +435,7 @@ function FrameBody({ body }: { body: string }) {
     <>
       <pre className="whitespace-pre-wrap break-all">
         {shown}
-        {collapsible && !expanded && <span className="text-muted-foreground">{'\n…'}</span>}
+        {collapsible && !expanded && <span className="text-sp-muted">{'\n…'}</span>}
       </pre>
       {collapsible && (
         <button

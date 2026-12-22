@@ -2,6 +2,12 @@ import { jsonLosesPrecision } from '@shared/text/lossless-json';
 import { Search, Trash2 } from 'lucide-react';
 import { memo, type ReactNode, useState } from 'react';
 import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
+import {
+  LOG_CHUNK_INSET,
+  LogEmpty,
+  logRowClass,
+  StreamStats,
+} from '@/components/shared/messageLog/LogParts';
 import { type LogRowProps, LogRows } from '@/components/shared/messageLog/LogRows';
 import {
   MessageAssertionBadge,
@@ -89,10 +95,7 @@ const MessageRow = memo(function MessageRow({
         onClick={() => onSelect(message.id)}
         aria-label={label}
         aria-pressed={selected}
-        className={cn(
-          'grid w-full items-center gap-2 px-3 py-1.5 text-left font-mono border-l-2 transition-colors sp-stream-row',
-          selected ? 'bg-sp-active border-l-sp-accent' : 'border-l-transparent hover:bg-sp-hover'
-        )}
+        className={cn(logRowClass(selected), 'gap-2 font-mono')}
         style={{ gridTemplateColumns: '40px 50px 110px 1fr auto' }}
       >
         <div>
@@ -169,19 +172,16 @@ export function MqttMessagesPanel({
     appendedVersion(visibleMessages.length, connection.droppedCount)
   );
   return (
-    <TabsContent value="messages" className="flex-1 flex flex-col min-h-0 gap-3 m-0">
-      <Floater
-        radius="panel"
-        className="flex flex-wrap items-center gap-x-8 gap-y-3 px-4 py-3 shrink-0"
-      >
+    <TabsContent value="messages" className="m-0 flex min-h-0 flex-1 flex-col gap-2.5">
+      <StreamStats>
         <Stat label="Subscriptions" value={connection.subscriptions.length || '—'} />
         <Stat label="Client ID" value={connection.clientId || '—'} />
         <Stat label="Messages" value={connection.messages.length} />
         <Stat label="Msg/Sec" value={msgPerSec.toFixed(1)} />
         <Stat label="Keepalive" value={`${connection.keepalive}s`} />
-      </Floater>
+      </StreamStats>
 
-      <div className="flex-1 min-h-0 grid gap-2.5" style={{ gridTemplateColumns: '1.6fr 1fr' }}>
+      <div className="grid min-h-0 flex-1 grid-cols-1 gap-2.5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <Floater radius="panel" className="flex flex-col min-h-0 overflow-hidden">
           <div className="flex items-center gap-2 px-3 py-2 border-b border-sp-line shrink-0">
             <select
@@ -190,7 +190,7 @@ export function MqttMessagesPanel({
                 onMessageFilterChange(event.target.value as MqttMessageDirection | 'all')
               }
               aria-label="Filter messages"
-              className="h-7 w-28 rounded-sp-btn border border-sp-line bg-sp-surface-lo px-1.5 text-xs text-sp-text outline-none focus-visible:border-sp-accent focus-visible:ring-1 focus-visible:ring-sp-accent"
+              className="h-7 w-28 rounded-sp-btn border border-sp-line bg-sp-field px-1.5 text-xs text-sp-text outline-none focus-visible:border-sp-accent focus-visible:ring-1 focus-visible:ring-sp-accent"
             >
               <option value="all">All</option>
               <option value="sent">Published</option>
@@ -260,16 +260,17 @@ export function MqttMessagesPanel({
                   items={visibleMessages}
                   Row={MessageRow}
                   rowHeight={32}
+                  className={LOG_CHUNK_INSET}
                   selectedId={selectedMessageId}
                   onSelect={onSelectMessage}
                   as="ul"
                 />
                 {visibleMessages.length === 0 && (
-                  <div className="px-3 py-8 text-center text-sp-muted">
+                  <LogEmpty>
                     {connection.messages.length === 0
                       ? 'No messages yet.'
                       : filteredEmptyText('message', newCount)}
-                  </div>
+                  </LogEmpty>
                 )}
               </div>
             </div>
@@ -288,9 +289,7 @@ function MessageDetail({ message }: { message: MqttMessage | null }) {
   if (!message) {
     return (
       <Floater radius="panel" className="flex flex-col min-h-0 overflow-hidden">
-        <div className="flex flex-1 items-center justify-center text-sm text-sp-muted">
-          Select a message to inspect.
-        </div>
+        <LogEmpty>Select a message to inspect.</LogEmpty>
       </Floater>
     );
   }
@@ -376,8 +375,10 @@ function MessageDetail({ message }: { message: MqttMessage | null }) {
                         type="button"
                         onClick={() => setBinaryView(view)}
                         className={cn(
-                          'px-1.5 rounded-sp-btn font-mono text-sp-11',
-                          binaryView === view ? 'bg-sp-active text-sp-text' : 'text-sp-dim'
+                          'h-5 rounded-sp-chip px-1.5 font-mono text-sp-11',
+                          binaryView === view
+                            ? 'sp-lozenge text-sp-text'
+                            : 'text-sp-dim hover:text-sp-text'
                         )}
                       >
                         {view}

@@ -21,7 +21,7 @@ export default function ScriptPermissionsFields({ value, onChange }: Props) {
   const vaultId = useId();
   const jarId = useId();
   return (
-    <fieldset className="space-y-2 rounded-md border border-sp-line p-3">
+    <fieldset className="space-y-2 rounded-sp-card border border-sp-line p-3">
       <legend className="px-1 text-xs font-medium">Script permissions</legend>
       <p className="text-xs text-muted-foreground">
         Only allow these for collections whose scripts you trust. They are stored on this device,

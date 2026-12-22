@@ -3,6 +3,7 @@ import { Bot, Plus, Square, Wand2, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
   agentRejectionPrompt,
   isAgentActive,
@@ -17,11 +18,7 @@ import { applyAgentToolWithUndo } from '@/features/ai/agent/proposalPreview';
 import { agentToolDefs } from '@/features/ai/agent/tools';
 import { useAssistantTarget } from '@/features/ai/lib/assistantTarget';
 import { captureActive } from '@/features/ai/lib/contextSnapshot';
-import {
-  contextDigest,
-  conversationCost,
-  replayablePriorTurns,
-} from '@/features/ai/lib/priorTurns';
+import { contextDigest, replayablePriorTurns } from '@/features/ai/lib/priorTurns';
 import { buildMessages, SYSTEM_AGENT_PROMPT } from '@/features/ai/lib/promptBuilder';
 import { consumeStream } from '@/features/ai/lib/streamConsumer';
 import { type ChatMessage, type ContextRef, useAiChatStore } from '@/features/ai/store';
@@ -30,6 +27,7 @@ import { useActiveTabField } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
 import { Composer } from './Composer';
 import { ContextPill } from './ContextPill';
+import { ConversationCost } from './ConversationCost';
 import { MessageList } from './MessageList';
 import { ProposalCard } from './ProposalCard';
 import { ProviderSetupCard } from './ProviderSetupCard';
@@ -508,26 +506,17 @@ export function ChatPanel({ onClose }: Props) {
 
   return (
     <aside
-      className="sp-floater mr-2 ml-2 flex h-full flex-col overflow-hidden rounded-sp-panel"
+      className="sp-floater mx-2 flex h-full flex-col overflow-hidden rounded-sp-panel"
       style={{ width: panelWidth }}
     >
-      <header className="flex items-center justify-between border-b border-border/40 px-3 py-2">
-        <div className="flex flex-col">
-          <span className="text-xs font-medium">AI chat</span>
-          {messages.length > 0 &&
-            (() => {
-              const { total, unknown } = conversationCost(messages);
-              return total > 0 || unknown ? (
-                <span className="text-sp-11 text-muted-foreground">
-                  Conversation cost: {unknown ? '≥ ' : ''}${total.toFixed(4)}
-                  {unknown ? ' (some unknown)' : ''}
-                </span>
-              ) : null;
-            })()}
+      <header className="flex items-center justify-between gap-2 border-b border-sp-line py-2 pr-2 pl-3">
+        <div className="flex min-w-0 flex-col">
+          <span className="text-sp-13 font-medium">AI chat</span>
+          {messages.length > 0 && <ConversationCost messages={messages} />}
         </div>
-        <div className="flex items-center gap-1">
+        <div className="flex shrink-0 items-center gap-0.5">
           <Button
-            size="sm"
+            size="icon-sm"
             variant="ghost"
             onClick={() => setAgentToolsEnabled(!agentToolsEnabled)}
             aria-label={agentToolsEnabled ? 'Disable agent actions' : 'Enable agent actions'}
@@ -537,25 +526,32 @@ export function ChatPanel({ onClose }: Props) {
                 ? 'Agent actions on — the assistant may propose actions to apply'
                 : 'Agent actions off — chat only'
             }
-            className={agentToolsEnabled ? 'text-sp-accent' : 'text-muted-foreground'}
+            className={agentToolsEnabled ? 'bg-sp-active text-sp-accent' : 'text-sp-muted'}
           >
             <Wand2 className="h-4 w-4" />
           </Button>
           <Button
-            size="sm"
+            size="icon-sm"
             variant="ghost"
             onClick={() => setAgentInputOpen((v) => !v)}
             aria-label="Agent mode"
             aria-pressed={agentInputOpen || agentBusy}
             title="Agent mode — give the assistant a goal; it works step by step, you approve each action"
-            className={agentInputOpen || agentBusy ? 'text-sp-accent' : 'text-muted-foreground'}
+            className={
+              agentInputOpen || agentBusy ? 'bg-sp-active text-sp-accent' : 'text-sp-muted'
+            }
           >
             <Bot className="h-4 w-4" />
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => newConversation()} aria-label="New chat">
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            onClick={() => newConversation()}
+            aria-label="New chat"
+          >
             <Plus className="h-4 w-4" />
           </Button>
-          <Button size="sm" variant="ghost" onClick={onClose} aria-label="Close AI panel">
+          <Button size="icon-sm" variant="ghost" onClick={onClose} aria-label="Close AI panel">
             <X className="h-4 w-4" />
           </Button>
         </div>
@@ -566,7 +562,7 @@ export function ChatPanel({ onClose }: Props) {
         {...(!streamingId && !agentBusy && apiKeyConfigured ? { onRetry: retryLast } : {})}
       />
       {toolCalls.length > 0 && (
-        <div className="border-t border-border/40 p-2 space-y-2 max-h-60 overflow-auto">
+        <div className="max-h-60 space-y-2 overflow-auto border-t border-sp-line p-2">
           <div className="text-sp-11 text-muted-foreground px-0.5">Proposed actions</div>
           {toolCalls.map((tc) => (
             <ProposalCard
@@ -584,7 +580,7 @@ export function ChatPanel({ onClose }: Props) {
         </div>
       )}
       {agentSession && (
-        <div className="border-t border-border/40 px-3 py-2 text-sp-11">
+        <div className="border-t border-sp-line px-3 py-2 text-sp-11">
           <div className="flex items-center justify-between gap-2">
             <div className="flex min-w-0 items-center gap-1.5">
               <Bot className="h-3.5 w-3.5 shrink-0 text-sp-accent" />
@@ -600,7 +596,7 @@ export function ChatPanel({ onClose }: Props) {
                 aria-label="Stop agent"
                 className="h-6 shrink-0 px-1.5 text-muted-foreground hover:text-destructive"
               >
-                <Square className="mr-1 h-3 w-3" /> Stop
+                <Square className="h-3 w-3" /> Stop
               </Button>
             )}
           </div>
@@ -612,7 +608,7 @@ export function ChatPanel({ onClose }: Props) {
       )}
       {agentInputOpen && !agentBusy && (
         <form
-          className="border-t border-border/40 p-2"
+          className="border-t border-sp-line p-2"
           onSubmit={(e) => {
             e.preventDefault();
             startAgent(agentGoal);
@@ -621,16 +617,16 @@ export function ChatPanel({ onClose }: Props) {
           }}
         >
           <div className="flex items-center gap-1.5">
-            <input
+            <Input
               value={agentGoal}
               onChange={(e) => setAgentGoal(e.target.value)}
               placeholder="Agent goal, e.g. make this request succeed and add tests"
               disabled={!apiKeyConfigured}
               aria-label="Agent goal"
-              className="min-w-0 flex-1 rounded-md border border-border/40 bg-muted/30 px-2 py-1 text-xs outline-none focus:border-sp-accent"
+              className="h-7 min-w-0 flex-1 px-2 text-xs"
             />
             <Button size="sm" type="submit" disabled={!apiKeyConfigured || !agentGoal.trim()}>
-              <Bot className="mr-1 h-3.5 w-3.5" /> Start
+              <Bot className="h-3.5 w-3.5" /> Start
             </Button>
           </div>
         </form>

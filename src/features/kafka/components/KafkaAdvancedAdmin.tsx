@@ -20,11 +20,7 @@ function Result({ result }: { result: OperationResult | null }) {
   if (result === null) return null;
   const formatted = JSON.stringify(result.value, null, 2);
   return (
-    <section
-      role="status"
-      aria-live="polite"
-      className="space-y-2 rounded border border-sp-line bg-sp-surface p-2"
-    >
+    <section role="status" aria-live="polite" className="space-y-2 border-t border-sp-line pt-3">
       <h3 className="text-xs font-medium">{result.label} result</h3>
       <CodeEditor
         value={formatted}
@@ -77,7 +73,7 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
 
   return (
     <div className="space-y-3">
-      <details className="rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
+      <details className="rounded-sp-card border border-sp-line bg-sp-surface p-3">
         <summary className="cursor-pointer text-xs font-medium">Cluster metadata</summary>
         <div className="pt-3">
           <Button
@@ -94,7 +90,7 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
       </details>
       <Result result={result} />
 
-      <details className="rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
+      <details className="rounded-sp-card border border-sp-line bg-sp-surface p-3">
         <summary className="cursor-pointer text-xs font-medium">Advanced topic operations</summary>
         <div className="space-y-3 pt-3">
           <Input
@@ -238,7 +234,7 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
         </div>
       </details>
 
-      <details className="rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
+      <details className="rounded-sp-card border border-sp-line bg-sp-surface p-3">
         <summary className="cursor-pointer text-xs font-medium">ACLs</summary>
         <div className="space-y-2 pt-3">
           <p className="text-xs sp-label">Typed ACL/filter JSON</p>
@@ -307,7 +303,7 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
         </div>
       </details>
 
-      <details className="rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
+      <details className="rounded-sp-card border border-sp-line bg-sp-surface p-3">
         <summary className="cursor-pointer text-xs font-medium">Client quotas</summary>
         <div className="grid grid-cols-1 gap-2 pt-3 md:grid-cols-2">
           <Input

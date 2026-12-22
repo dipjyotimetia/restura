@@ -88,7 +88,7 @@ export function KafkaAdminPanel({ connection }: { connection: KafkaConnection })
     topics?.filter((topic) => topic.toLowerCase().includes(normalizedTopicFilter)) ?? [];
 
   return (
-    <TabsContent value="admin" className="flex-1 overflow-auto m-0">
+    <TabsContent value="admin" className="m-0 flex min-h-0 flex-1 flex-col">
       <ConfirmDialog
         open={pendingTopicDelete !== null}
         onOpenChange={(open) => {
@@ -109,12 +109,12 @@ export function KafkaAdminPanel({ connection }: { connection: KafkaConnection })
           void deleteTopic(topic);
         }}
       />
-      <Floater radius="panel" className="p-3 space-y-4">
+      <Floater radius="panel" className="relative min-h-0 overflow-auto p-3 space-y-4">
         {connection.status !== 'connected' && (
           <p className="text-xs text-sp-muted">Connect to manage topics and groups.</p>
         )}
         {error && <div className="font-mono text-sp-12 text-danger break-all">{error}</div>}
-        <div className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
+        <div className="space-y-2 rounded-sp-card border border-sp-line bg-sp-surface p-3">
           <h3 className="text-xs font-medium">Create topic</h3>
           <div className="grid grid-cols-1 gap-2 md:grid-cols-[minmax(0,1fr)_8rem_10rem]">
             <div className="space-y-1">
@@ -160,7 +160,7 @@ export function KafkaAdminPanel({ connection }: { connection: KafkaConnection })
               onClick={createTopic}
               disabled={connection.status !== 'connected' || busy || !newTopicName.trim()}
             >
-              <Plus className="h-3.5 w-3.5 mr-1.5" /> Create
+              <Plus className="h-3.5 w-3.5" /> Create
             </Button>
           </div>
         </div>
@@ -182,7 +182,7 @@ export function KafkaAdminPanel({ connection }: { connection: KafkaConnection })
               onClick={refreshTopics}
               disabled={connection.status !== 'connected' || busy}
             >
-              <RefreshCw className="h-3.5 w-3.5 mr-1.5" /> List topics
+              <RefreshCw className="h-3.5 w-3.5" /> List topics
             </Button>
           </div>
           {loadingResource === 'topics' ? (
@@ -240,10 +240,10 @@ export function KafkaAdminPanel({ connection }: { connection: KafkaConnection })
                       </Button>
                       <Button
                         size="sm"
-                        variant="destructive"
+                        variant="ghost"
                         onClick={() => setPendingTopicDelete(topic)}
                         disabled={busy}
-                        className="h-6 w-6 p-0"
+                        className="h-6 w-6 p-0 text-destructive hover:text-destructive"
                         title={`Delete topic ${topic}`}
                         aria-label={`Delete topic ${topic}`}
                       >
@@ -280,7 +280,7 @@ export function KafkaAdminPanel({ connection }: { connection: KafkaConnection })
               onClick={refreshGroups}
               disabled={connection.status !== 'connected' || busy}
             >
-              <Users className="h-3.5 w-3.5 mr-1.5" /> List groups
+              <Users className="h-3.5 w-3.5" /> List groups
             </Button>
           </div>
           {loadingResource === 'groups' ? (

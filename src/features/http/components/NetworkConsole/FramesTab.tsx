@@ -65,9 +65,9 @@ const FrameRow = memo(function FrameRow({
       aria-pressed={selected}
       aria-label={`${frame.direction} ${frame.protocol} frame${frame.label ? `: ${frame.label}` : ''}`}
       className={cn(
-        'w-full text-left px-3 py-1.5 border-b border-border/50 hover:bg-accent/50 transition-colors',
-        selected && 'bg-accent',
-        isSystem && !selected && 'bg-muted/40'
+        'w-full text-left px-3 py-1.5 border-b border-border/50 hover:bg-sp-hover transition-colors',
+        selected && 'bg-sp-active hover:bg-sp-active',
+        isSystem && !selected && 'bg-sp-surface-lo'
       )}
     >
       <div className="flex items-center gap-2 mb-0.5">
@@ -146,7 +146,7 @@ export default function FramesTab() {
   if (frames.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-full text-muted-foreground py-8 px-4 text-center">
-        <Cable className="h-10 w-10 mb-3 opacity-30" />
+        <Cable className="h-6 w-6 mb-2.5 text-sp-dim" />
         <p className="font-medium text-sm">No frames yet</p>
         <p className="text-xs mt-1">
           Streaming messages — WebSocket, Socket.IO, Kafka, MQTT, SSE, and gRPC streams — appear
@@ -198,10 +198,10 @@ export default function FramesTab() {
                   type="button"
                   onClick={() => setProtocolFilter(f.value)}
                   className={cn(
-                    'text-sp-11 font-mono px-1.5 py-0.5 rounded border transition-colors',
+                    'text-sp-11 font-mono h-6 pointer-coarse:h-8 px-1.5 rounded-sp-chip border transition-colors',
                     protocolFilter === f.value
-                      ? 'bg-primary/15 border-primary/40 text-primary'
-                      : 'bg-muted/30 border-transparent text-muted-foreground hover:bg-muted/60'
+                      ? 'sp-lozenge border-transparent text-sp-text'
+                      : 'border-transparent text-muted-foreground hover:bg-sp-hover hover:text-foreground'
                   )}
                 >
                   {f.label}
@@ -217,10 +217,10 @@ export default function FramesTab() {
                   type="button"
                   onClick={() => setGroupByConnection((v) => !v)}
                   className={cn(
-                    'inline-flex items-center gap-1 text-sp-11 font-mono px-1.5 py-0.5 rounded border transition-colors',
+                    'inline-flex items-center gap-1 text-sp-11 font-mono h-6 pointer-coarse:h-8 px-1.5 rounded-sp-chip border transition-colors',
                     groupByConnection
-                      ? 'bg-primary/15 border-primary/40 text-primary'
-                      : 'bg-muted/30 border-transparent text-muted-foreground hover:bg-muted/60'
+                      ? 'sp-lozenge border-transparent text-sp-text'
+                      : 'border-transparent text-muted-foreground hover:bg-sp-hover hover:text-foreground'
                   )}
                   aria-pressed={groupByConnection}
                   title="Group frames by their connectionId"
@@ -250,7 +250,7 @@ export default function FramesTab() {
         <ScrollArea className="flex-1">
           {filtered.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-8 text-muted-foreground text-center px-4">
-              <Search className="h-5 w-5 mb-2 opacity-30" />
+              <Search className="h-5 w-5 mb-2 text-sp-dim" />
               <p className="text-sp-11">No matching frames</p>
             </div>
           ) : grouped ? (
@@ -259,7 +259,7 @@ export default function FramesTab() {
                 <div
                   role="heading"
                   aria-level={3}
-                  className="sticky top-0 z-[1] flex items-center gap-2 px-3 py-1 bg-muted border-y border-border/60 text-sp-11 font-mono uppercase text-muted-foreground"
+                  className="sticky top-0 z-[1] flex items-center gap-2 px-3 py-1 bg-sp-solid border-y border-border/60 text-sp-11 font-mono uppercase text-muted-foreground"
                 >
                   <Cable className="h-3 w-3" aria-hidden="true" />
                   <span className="truncate max-w-[200px]">{group.id}</span>
@@ -315,7 +315,7 @@ export default function FramesTab() {
                 className="h-7 px-2 text-sp-11 ml-auto"
                 onClick={() => handleCopy(selectedFrame)}
               >
-                <Copy className="h-3 w-3 mr-1" />
+                <Copy className="h-3 w-3" />
                 Copy
               </Button>
             </div>
@@ -334,7 +334,7 @@ export default function FramesTab() {
           </div>
         ) : (
           <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
-            <Cable className="h-8 w-8 mb-2 opacity-30" />
+            <Cable className="h-5 w-5 mb-2 text-sp-dim" />
             <p className="text-xs">Select a frame to view its payload</p>
           </div>
         )}

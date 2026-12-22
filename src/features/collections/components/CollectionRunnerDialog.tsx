@@ -225,9 +225,9 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
           </DialogTitle>
         </DialogHeader>
 
-        <div className="grid grid-cols-3 gap-6 flex-1 overflow-hidden">
+        <div className="grid grid-cols-3 max-sm:grid-cols-1 gap-5 flex-1 min-h-0 overflow-hidden max-sm:overflow-y-auto">
           {/* Config */}
-          <div className="col-span-1 border-r pr-5 space-y-4 overflow-auto">
+          <div className="col-span-1 border-r border-sp-line -ml-1 pl-1 py-1 pr-5 space-y-4 overflow-auto max-sm:border-r-0 max-sm:pr-1 max-sm:overflow-visible">
             <div className="space-y-1.5">
               <label htmlFor="cr-environment" className="text-xs font-medium">
                 Environment
@@ -287,7 +287,7 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
                   onClick={() => fileInputRef.current?.click()}
                   disabled={running}
                 >
-                  <Upload className="mr-1.5 h-3.5 w-3.5" />
+                  <Upload className="h-3.5 w-3.5" />
                   {dataFileName ? 'Replace' : 'Upload'}
                 </Button>
                 {dataRows.length > 0 && (
@@ -374,7 +374,7 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
             {running && closeBlocked && (
               <div
                 role="status"
-                className="rounded-md border border-warning/40 bg-warning/10 p-2 space-y-1.5"
+                className="rounded-sp-btn border border-warning/40 bg-warning/10 p-2 space-y-1.5"
               >
                 <p className="text-sp-11 text-warning">Stop the run to close this dialog.</p>
                 <Button
@@ -392,7 +392,7 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
             )}
             {running ? (
               <Button className="w-full" variant="destructive" onClick={stop}>
-                <StopCircle className="mr-2 h-4 w-4" /> Stop
+                <StopCircle className="h-4 w-4" /> Stop
               </Button>
             ) : (
               <Button
@@ -400,7 +400,7 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
                 onClick={handleRun}
                 disabled={!collection || selectedRunnables.length === 0}
               >
-                <Play className="mr-2 h-4 w-4" /> Run {selectedRunnables.length} request
+                <Play className="h-4 w-4" /> Run {selectedRunnables.length} request
                 {selectedRunnables.length === 1 ? '' : 's'}
               </Button>
             )}
@@ -415,7 +415,7 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
           </div>
 
           {/* Run list / results */}
-          <div className="col-span-2 flex flex-col overflow-hidden">
+          <div className="col-span-2 flex flex-col overflow-hidden max-sm:col-span-1 max-sm:min-h-[320px]">
             {results.length > 0 || running ? (
               <>
                 <div className="mb-3 space-y-1.5">
@@ -434,7 +434,7 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
                   <Progress value={(results.length / Math.max(total, 1)) * 100} />
                   {progress?.done && <RunSummary results={results} />}
                 </div>
-                <ScrollArea className="flex-1 border rounded-md">
+                <ScrollArea className="flex-1 border border-sp-line rounded-sp-card">
                   <div className="divide-y divide-border/40">
                     {results.map((r, i) => (
                       <div
@@ -469,7 +469,7 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
                           {r.httpStatus != null ? (
                             <span
                               className={cn(
-                                'font-mono text-sp-11 font-bold px-1 py-0.5 rounded',
+                                'font-mono text-sp-11 font-bold px-1 py-0.5 rounded-sp-chip',
                                 r.status === 'success'
                                   ? 'bg-success/10 text-success'
                                   : 'bg-danger/10 text-danger'
@@ -538,17 +538,20 @@ function RunList({
 }) {
   if (runnables.length === 0) {
     return (
-      <div className="flex-1 flex items-center justify-center text-xs text-muted-foreground border rounded-md">
+      <div className="flex-1 flex items-center justify-center text-xs text-muted-foreground border border-sp-line rounded-sp-card">
         No requests in this scope.
       </div>
     );
   }
   return (
-    <ScrollArea className="flex-1 border rounded-md">
+    <ScrollArea className="flex-1 border border-sp-line rounded-sp-card">
       <div className="divide-y divide-border/40">
         {runnables.map((r, idx) => {
           return (
-            <div key={r.itemId} className="group flex items-center gap-2 px-3 py-1.5 text-xs">
+            <div
+              key={r.itemId}
+              className="group flex items-center gap-2 px-3 py-1.5 text-xs hover:bg-sp-hover"
+            >
               <Checkbox
                 checked={selected.has(r.itemId)}
                 onCheckedChange={() => onToggle(r.itemId)}

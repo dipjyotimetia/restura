@@ -14,6 +14,7 @@ import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { DESKTOP_RELEASES_URL } from '@/components/shared/WebNativeDownloadBanner';
 import { Button } from '@/components/ui/button';
+import { Floater } from '@/components/ui/spatial';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { isModalOpen } from '@/lib/shared/modal';
 import { getPlatform, isElectron } from '@/lib/shared/platform';
@@ -106,10 +107,10 @@ export default function AiLabWorkspace() {
   const showTrafficLights = isElectron() && getPlatform() === 'darwin';
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-sp-bg text-sp-text">
+    <div className="flex h-full min-h-0 flex-col overflow-hidden text-sp-text">
       <header
         style={{ ...region('drag'), height: 44 }}
-        className="flex shrink-0 select-none items-center gap-3 border-b border-sp-line bg-sp-surface px-3.5"
+        className="flex shrink-0 select-none items-center gap-3 px-3.5"
       >
         {showTrafficLights && <span className="block w-14 shrink-0" aria-hidden />}
         <Button
@@ -121,7 +122,7 @@ export default function AiLabWorkspace() {
         >
           <ArrowLeft className="h-4 w-4" />
         </Button>
-        <FlaskConical className="h-4 w-4 text-sp-accent" />
+        <FlaskConical className="h-4 w-4 text-sp-muted" aria-hidden />
         <h1 className="text-sp-14 font-semibold">AI Lab</h1>
         <span className="hidden text-sp-11 text-sp-muted min-[900px]:inline">
           Prompt and model evaluation workspace
@@ -157,10 +158,10 @@ export default function AiLabWorkspace() {
       {!hasCapability('aiLab.basic') ? (
         <DesktopOnly />
       ) : (
-        <div className="flex min-h-0 flex-1">
+        <div className="flex min-h-0 flex-1 gap-3 px-2 pb-2">
           <nav
             aria-label="AI Lab sections"
-            className="flex w-44 shrink-0 flex-col border-r border-sp-line bg-sp-surface-lo p-2 max-[1000px]:w-14"
+            className="sp-floater relative flex w-52 shrink-0 flex-col overflow-y-auto rounded-sp-panel p-2 max-[1000px]:w-14"
           >
             <div className="mb-2 px-2 pt-1 text-sp-11 font-semibold text-sp-dim max-[1000px]:sr-only">
               Workbench
@@ -186,15 +187,12 @@ export default function AiLabWorkspace() {
                     title={`${item.label} · ${item.description} (Alt+${index + 1})`}
                     onClick={() => setTab(item.value)}
                     className={cn(
-                      'group relative flex w-full items-center gap-2.5 rounded-sp-btn px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent/50 max-[1000px]:justify-center max-[1000px]:px-2',
+                      'flex w-full items-center gap-2.5 rounded-sp-btn px-2.5 py-2 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent/50 max-[1000px]:justify-center max-[1000px]:px-2',
                       active
-                        ? 'bg-sp-active text-sp-text shadow-sp-inset'
+                        ? 'bg-sp-active text-sp-text'
                         : 'text-sp-muted hover:bg-sp-hover hover:text-sp-text'
                     )}
                   >
-                    {active && (
-                      <span className="absolute inset-y-2 left-0 w-0.5 rounded-full bg-sp-accent" />
-                    )}
                     <Icon className={cn('h-4 w-4 shrink-0', active && 'text-sp-accent')} />
                     <span className="min-w-0 flex-1 max-[1000px]:hidden">
                       <span className="block truncate text-sp-12 font-medium">{item.label}</span>
@@ -203,7 +201,7 @@ export default function AiLabWorkspace() {
                       </span>
                     </span>
                     {count > 0 && (
-                      <span className="rounded-full bg-sp-surface-hi px-1.5 py-0.5 text-sp-11 tabular-nums text-sp-muted max-[1000px]:hidden">
+                      <span className="rounded-sp-chip bg-sp-surface-lo px-1.5 py-0.5 text-sp-11 tabular-nums text-sp-muted max-[1000px]:hidden">
                         {count}
                       </span>
                     )}
@@ -264,7 +262,7 @@ function ReadinessButton({
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center gap-1.5 rounded-full border border-sp-line bg-sp-surface-lo px-2 py-1 text-sp-11 text-sp-muted hover:border-sp-line-strong hover:text-sp-text"
+      className="flex h-control-sm items-center gap-1.5 rounded-sp-btn border border-sp-pane-line bg-sp-pane px-2 text-sp-11 text-sp-muted transition-colors hover:border-sp-line-strong hover:text-sp-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
     >
       <span
         className={cn('h-1.5 w-1.5 rounded-full', ready ? 'bg-success' : 'bg-sp-dim')}
@@ -277,25 +275,27 @@ function ReadinessButton({
 
 function DesktopOnly() {
   return (
-    <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
-      <FlaskConical className="h-10 w-10 text-sp-dim" />
-      <h2 className="text-lg font-semibold text-sp-text">AI Lab is a desktop-only feature</h2>
-      <p className="max-w-md text-sp-13 text-sp-muted">
-        Model calls need provider keys kept in your OS keychain and direct access to local runtimes,
-        which a browser tab cannot give. The desktop app adds:
-      </p>
-      <ul className="max-w-md list-disc space-y-0.5 pl-5 text-left text-sp-13 text-sp-muted">
-        <li>a Playground that compares models side by side</li>
-        <li>datasets, evals with LLM judges, and an Arena leaderboard</li>
-        <li>agent suites that call your saved requests and MCP servers</li>
-        <li>local models through Ollama and other OpenAI-compatible runtimes</li>
-      </ul>
-      <Button asChild size="sm" className="mt-1">
-        <a href={DESKTOP_RELEASES_URL} target="_blank" rel="noopener noreferrer">
-          <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden />
-          Download the desktop app
-        </a>
-      </Button>
+    <div className="flex flex-1 items-center justify-center p-8">
+      <Floater className="flex max-w-lg flex-col items-center gap-3 p-8 text-center">
+        <FlaskConical className="h-8 w-8 text-sp-dim" aria-hidden />
+        <h2 className="text-lg font-semibold text-sp-text">AI Lab is a desktop-only feature</h2>
+        <p className="max-w-md text-sp-13 text-sp-muted">
+          Model calls need provider keys kept in your OS keychain and direct access to local
+          runtimes, which a browser tab cannot give. The desktop app adds:
+        </p>
+        <ul className="max-w-md list-disc space-y-0.5 pl-5 text-left text-sp-13 text-sp-muted">
+          <li>a Playground that compares models side by side</li>
+          <li>datasets, evals with LLM judges, and an Arena leaderboard</li>
+          <li>agent suites that call your saved requests and MCP servers</li>
+          <li>local models through Ollama and other OpenAI-compatible runtimes</li>
+        </ul>
+        <Button asChild size="sm" className="mt-1">
+          <a href={DESKTOP_RELEASES_URL} target="_blank" rel="noopener noreferrer">
+            <Download className="h-3.5 w-3.5" aria-hidden />
+            Download the desktop app
+          </a>
+        </Button>
+      </Floater>
     </div>
   );
 }

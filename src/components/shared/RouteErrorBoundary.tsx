@@ -54,22 +54,22 @@ export function RouteErrorBoundary(): ReactElement {
     );
 
   return (
-    <div role="alert" className="flex min-h-screen items-center justify-center bg-background p-8">
-      <div className="max-w-md space-y-6 text-center">
+    <div role="alert" className="flex min-h-full flex-1 items-center justify-center p-4">
+      <div className="sp-floater w-full max-w-md space-y-5 rounded-sp-window p-8 text-center">
         <div className="flex justify-center">
-          <div className="rounded-full bg-destructive/10 p-4">
-            <AlertTriangle className="h-12 w-12 text-destructive" aria-hidden />
+          <div className="rounded-sp-panel bg-danger/10 p-3">
+            <AlertTriangle className="size-6 text-danger" aria-hidden />
           </div>
         </div>
-        <div className="space-y-2">
-          <h2 className="text-2xl font-semibold tracking-tight">Something went wrong</h2>
-          <p className="text-muted-foreground">
+        <div className="space-y-1.5">
+          <h2 className="text-sp-16 font-semibold">Something went wrong</h2>
+          <p className="text-sp-13 text-sp-muted">
             An unexpected error occurred. Please try again or refresh the page.
           </p>
         </div>
-        <div className="flex justify-center gap-3">
+        <div className="flex justify-center gap-2">
           <Button onClick={retry} variant="default">
-            <RefreshCw className="mr-2 h-4 w-4" />
+            <RefreshCw className="size-4" />
             Try Again
           </Button>
           <Button onClick={() => window.location.reload()} variant="outline">

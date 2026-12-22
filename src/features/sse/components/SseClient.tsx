@@ -5,6 +5,7 @@ import { KeyValueTable } from '@/components/shared/KeyValueTable';
 import { StreamSplit } from '@/components/shared/StreamSplit';
 import { useUnresolvedVariables } from '@/components/shared/UnresolvedVariablesChip';
 import { Label } from '@/components/ui/label';
+import { Floater } from '@/components/ui/spatial';
 import { Switch } from '@/components/ui/switch';
 import { AuthTab } from '@/features/auth/components/AuthTab';
 import { SseCodeDialog } from '@/features/sse/components/SseCodeDialog';
@@ -186,7 +187,7 @@ export default function SseClient() {
   // Headers / auth / resume options; when open they get a resizable pane
   // above the log instead of pushing it down.
   const configPanel = (
-    <div className="h-full overflow-auto p-3 bg-sp-surface-lo">
+    <Floater radius="panel" className="h-full overflow-auto p-3">
       <KeyValueTable
         items={request.headers}
         onChange={(headers) => update({ headers })}
@@ -212,7 +213,7 @@ export default function SseClient() {
           onChange={(auth) => update({ auth })}
           protocol="sse"
           ariaLabel="SSE authentication type"
-          className="rounded-sp-panel border border-sp-line"
+          className="rounded-sp-card border border-sp-line"
         />
       </div>
       <div className="flex items-center gap-2 pt-3 mt-3 border-t border-sp-line">
@@ -235,11 +236,11 @@ export default function SseClient() {
           Auto-reconnect (honours server retry)
         </Label>
       </div>
-    </div>
+    </Floater>
   );
 
   const logPanel = (
-    <div className="flex min-h-0 flex-1 flex-col h-full">
+    <div className="flex min-h-0 flex-1 flex-col gap-2.5 h-full">
       <SseStatsRow
         status={active.status}
         events={derived.eventCount}
@@ -248,7 +249,7 @@ export default function SseClient() {
         reconnects={active.reconnectAttempts}
       />
 
-      <div className="flex-1 min-h-0 grid gap-2.5 p-3 grid-cols-[1.4fr_1fr] max-sm:grid-cols-1 max-sm:auto-rows-[minmax(260px,1fr)] max-sm:overflow-y-auto short:auto-rows-[minmax(260px,1fr)] short:overflow-y-auto">
+      <div className="flex-1 min-h-0 grid gap-2.5 grid-cols-[1.4fr_1fr] max-sm:grid-cols-1 max-sm:auto-rows-[minmax(260px,1fr)] max-sm:overflow-y-auto short:auto-rows-[minmax(260px,1fr)] short:overflow-y-auto">
         <SseEventTimeline
           log={filtered}
           searchQuery={searchQuery}
@@ -281,9 +282,9 @@ export default function SseClient() {
   );
 
   return (
-    <div className="flex flex-col h-full overflow-hidden bg-transparent">
+    <div className="flex flex-col h-full gap-2.5 overflow-hidden bg-transparent p-3">
       <cleartextGuard.Dialog />
-      <div className="px-3 pt-3 pb-2.5 shrink-0">
+      <div className="shrink-0">
         <SseUrlBar
           url={request.url}
           onUrlChange={(url) => update({ url })}
@@ -300,12 +301,21 @@ export default function SseClient() {
       </div>
       <SseCodeDialog open={codeOpen} onOpenChange={setCodeOpen} request={request} />
 
-      {headersOpen ? <StreamSplit config={configPanel} log={logPanel} /> : logPanel}
-      <SseScriptsBar
-        request={request}
-        onChange={update}
-        beforeRun={async () => (await confirmedSpec()) !== null}
-      />
+      {headersOpen ? (
+        <StreamSplit
+          config={<div className="h-full pb-2.5">{configPanel}</div>}
+          log={<div className="h-full pt-2.5">{logPanel}</div>}
+        />
+      ) : (
+        logPanel
+      )}
+      <Floater radius="panel" className="shrink-0 overflow-hidden [&>div]:border-t-0">
+        <SseScriptsBar
+          request={request}
+          onChange={update}
+          beforeRun={async () => (await confirmedSpec()) !== null}
+        />
+      </Floater>
     </div>
   );
 }

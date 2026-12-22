@@ -15,7 +15,7 @@ const PRETTY_MAX_BYTES = 1_000_000;
 
 const skeleton = (
   <div className="p-4">
-    <Skeleton className="h-4 w-1/2 rounded" />
+    <Skeleton className="h-4 w-1/2 rounded-sp-chip bg-sp-hover" />
   </div>
 );
 const CodeEditor = lazyComponent(() => import('@/components/shared/CodeEditor'), skeleton);
@@ -133,6 +133,7 @@ export function JsonBodyView({ text, downloadName, editorPath }: JsonBodyViewPro
             <JsonTree value={parsed.value} />
           ) : (
             <CodeEditor
+              frameless
               value={shown}
               language={parsed ? 'json' : 'plaintext'}
               readOnly

@@ -97,7 +97,7 @@ export function KafkaSaslFields({ connection, sasl, controller }: KafkaSaslField
   );
 
   return (
-    <div className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
+    <div className="space-y-2 rounded-sp-card border border-sp-line bg-sp-surface p-3">
       <p className="text-xs sp-label">SASL</p>
       <Select
         value={sasl.mechanism}

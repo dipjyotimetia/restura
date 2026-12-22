@@ -29,7 +29,6 @@ export function NtlmAuthEditor({ auth, onChange }: AuthEditorProps) {
             onChange({ ...auth, ntlm: { ...base(), username: event.target.value } })
           }
           placeholder="Enter username"
-          className="bg-background border-border"
         />
       </div>
       <div>
@@ -55,7 +54,6 @@ export function NtlmAuthEditor({ auth, onChange }: AuthEditorProps) {
             onChange({ ...auth, ntlm: { ...base(), domain: event.target.value } })
           }
           placeholder="e.g., CORP"
-          className="bg-background border-border"
         />
       </div>
       <div>
@@ -69,7 +67,6 @@ export function NtlmAuthEditor({ auth, onChange }: AuthEditorProps) {
             onChange({ ...auth, ntlm: { ...base(), workstation: event.target.value } })
           }
           placeholder="Workstation name"
-          className="bg-background border-border"
         />
       </div>
     </div>

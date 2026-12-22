@@ -21,6 +21,8 @@ interface ScriptsEditorProps {
   testScript: string;
   onPreRequestScriptChange: (script: string) => void;
   onTestScriptChange: (script: string) => void;
+  /** Grow the editor to the height of the parent instead of a fixed 350px. */
+  fill?: boolean;
 }
 
 type ScriptTab = 'pre-request' | 'test';
@@ -47,6 +49,7 @@ export default function ScriptsEditor({
   testScript,
   onPreRequestScriptChange,
   onTestScriptChange,
+  fill = false,
 }: ScriptsEditorProps) {
   const [activeTab, setActiveTab] = useState<ScriptTab>('pre-request');
   const [refOpen, setRefOpen] = useState(false);
@@ -65,7 +68,7 @@ export default function ScriptsEditor({
   };
 
   return (
-    <div className="space-y-3">
+    <div className={cn('flex flex-col gap-3', fill && 'h-full')}>
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <Segmented<ScriptTab>
           options={[
@@ -130,7 +133,7 @@ export default function ScriptsEditor({
         </div>
       </div>
 
-      <div className="rounded-sp-panel border border-sp-line bg-sp-surface-lo overflow-hidden">
+      <div className="shrink-0 rounded-sp-card border border-sp-line bg-sp-surface overflow-hidden">
         <button
           type="button"
           onClick={() => setRefOpen((v) => !v)}
@@ -151,7 +154,7 @@ export default function ScriptsEditor({
                 key={row.code}
                 className="flex items-center justify-between gap-3 px-3 py-1.5 text-sp-11"
               >
-                <code className="font-mono text-sp-text/90 bg-sp-code px-1.5 py-0.5 rounded-sp-chip">
+                <code className="font-mono text-sp-text bg-sp-hover px-1.5 py-0.5 rounded-sp-chip">
                   {row.code}
                 </code>
                 <span className="text-sp-dim text-right">{row.desc}</span>
@@ -161,12 +164,18 @@ export default function ScriptsEditor({
         )}
       </div>
 
-      <div className="rounded-sp-panel border border-sp-line bg-sp-code overflow-hidden">
+      <div
+        className={cn(
+          'rounded-sp-card border border-sp-line bg-sp-code overflow-hidden',
+          fill && 'flex-1 min-h-[240px]'
+        )}
+      >
         <CodeEditor
+          frameless
           value={script}
           onChange={setScript}
           language="javascript"
-          height="350px"
+          height={fill ? '100%' : '350px'}
           onEditorMount={() => void registerScriptIntellisense()}
         />
       </div>

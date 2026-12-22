@@ -42,7 +42,10 @@ export function ResponseTestsPanel({ result }: ResponseTestsPanelProps) {
         </p>
       )}
       {errors.length > 0 && (
-        <div role="alert" className="rounded-sp-btn border border-danger/40 p-2 text-sp-12">
+        <div
+          role="alert"
+          className="rounded-sp-card border border-danger/40 bg-danger/10 p-3 text-sp-12"
+        >
           <p className="font-medium text-danger">Test script error</p>
           {errors.map((err, i) => (
             <p key={i} className="font-mono text-sp-muted whitespace-pre-wrap">
@@ -55,7 +58,7 @@ export function ResponseTestsPanel({ result }: ResponseTestsPanelProps) {
         {tests.map((t, i) => (
           <li
             key={i}
-            className="flex items-start gap-2 rounded-sp-btn px-2 py-1.5 hover:bg-[var(--sp-hover-bg)]"
+            className="flex items-start gap-2 rounded-sp-btn px-2 py-1.5 hover:bg-sp-hover"
           >
             {t.skipped ? (
               <CircleDashed className="h-4 w-4 shrink-0 mt-px text-sp-dim" aria-label="Skipped" />

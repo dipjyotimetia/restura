@@ -182,57 +182,59 @@ export function WorkflowBuilder({
         <DialogHeader icon={Workflow}>
           <DialogTitle>Workflow: {workflow.document.document.name}</DialogTitle>
         </DialogHeader>
-        <div className="flex items-center justify-end gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={activeTab !== 'graph' || !flow.canUndo}
-            onClick={() => {
-              flow.undo();
-              setDirty(true);
-            }}
-            aria-label="Undo graph change"
-            title={`Undo (${modLabel('Z')})`}
-          >
-            <Undo2 className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            disabled={activeTab !== 'graph' || !flow.canRedo}
-            onClick={() => {
-              flow.redo();
-              setDirty(true);
-            }}
-            aria-label="Redo graph change"
-            title={`Redo (${modLabel('Shift+Z')})`}
-          >
-            <Redo2 className="h-3.5 w-3.5" />
-          </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            aria-pressed={fullscreen}
-            onClick={() => setFullscreen((v) => !v)}
-            aria-label={fullscreen ? 'Exit full screen' : 'Full screen'}
-            title={fullscreen ? 'Exit full screen' : 'Full screen'}
-          >
-            {fullscreen ? (
-              <Minimize2 className="h-3.5 w-3.5" />
-            ) : (
-              <Maximize2 className="h-3.5 w-3.5" />
-            )}
-          </Button>
-        </div>
         <Tabs value={activeTab} onValueChange={changeTab} className="min-h-0 flex-1 flex flex-col">
-          <TabsList className="grid grid-cols-3 w-full">
-            <TabsTrigger value="graph">Graph</TabsTrigger>
-            <TabsTrigger value="document">Workflow JSON</TabsTrigger>
-            <TabsTrigger value="bindings">Inputs &amp; variables</TabsTrigger>
-          </TabsList>
+          <div className="flex items-center justify-between gap-2">
+            <TabsList>
+              <TabsTrigger value="graph">Graph</TabsTrigger>
+              <TabsTrigger value="document">Workflow JSON</TabsTrigger>
+              <TabsTrigger value="bindings">Inputs &amp; variables</TabsTrigger>
+            </TabsList>
+            <div className="flex items-center shrink-0 gap-0.5">
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                disabled={activeTab !== 'graph' || !flow.canUndo}
+                onClick={() => {
+                  flow.undo();
+                  setDirty(true);
+                }}
+                aria-label="Undo graph change"
+                title={`Undo (${modLabel('Z')})`}
+              >
+                <Undo2 className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                disabled={activeTab !== 'graph' || !flow.canRedo}
+                onClick={() => {
+                  flow.redo();
+                  setDirty(true);
+                }}
+                aria-label="Redo graph change"
+                title={`Redo (${modLabel('Shift+Z')})`}
+              >
+                <Redo2 className="h-3.5 w-3.5" />
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon-sm"
+                aria-pressed={fullscreen}
+                onClick={() => setFullscreen((v) => !v)}
+                aria-label={fullscreen ? 'Exit full screen' : 'Full screen'}
+                title={fullscreen ? 'Exit full screen' : 'Full screen'}
+              >
+                {fullscreen ? (
+                  <Minimize2 className="h-3.5 w-3.5" />
+                ) : (
+                  <Maximize2 className="h-3.5 w-3.5" />
+                )}
+              </Button>
+            </div>
+          </div>
           <TabsContent
             value="document"
             forceMount
@@ -312,7 +314,7 @@ export function WorkflowBuilder({
             onClick={onRun}
             title={dirty ? 'Save changes before running' : undefined}
           >
-            <Play className="mr-2 h-4 w-4" />
+            <Play className="h-4 w-4" />
             {dirty ? 'Save before running' : 'Run'}
           </Button>
         </DialogFooter>

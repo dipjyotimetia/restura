@@ -66,11 +66,11 @@ const PRETTY_PRINT_MAX_BYTES = 1_000_000;
 
 const CodeEditor = lazyComponent(
   () => import('@/components/shared/CodeEditor'),
-  <div className="absolute inset-0 p-4 space-y-2">
-    <Skeleton className="h-3.5 w-3/4 rounded" />
-    <Skeleton className="h-3.5 w-1/2 rounded" />
-    <Skeleton className="h-3.5 w-2/3 rounded" />
-    <Skeleton className="h-3.5 w-4/5 rounded" />
+  <div className="absolute inset-0 p-3 space-y-2">
+    <Skeleton className="h-3.5 w-3/4 rounded-sp-chip bg-sp-hover" />
+    <Skeleton className="h-3.5 w-1/2 rounded-sp-chip bg-sp-hover" />
+    <Skeleton className="h-3.5 w-2/3 rounded-sp-chip bg-sp-hover" />
+    <Skeleton className="h-3.5 w-4/5 rounded-sp-chip bg-sp-hover" />
   </div>
 );
 
@@ -78,19 +78,19 @@ const CodeEditor = lazyComponent(
 const JsonTree = lazyComponent(
   () => import('@/components/shared/JsonTree'),
   <div className="p-4">
-    <Skeleton className="h-4 w-1/2 rounded" />
+    <Skeleton className="h-4 w-1/2 rounded-sp-chip bg-sp-hover" />
   </div>
 );
 const CsvTableViewer = lazyComponent(
   () => import('@/components/shared/CsvTableViewer'),
   <div className="p-4">
-    <Skeleton className="h-4 w-1/2 rounded" />
+    <Skeleton className="h-4 w-1/2 rounded-sp-chip bg-sp-hover" />
   </div>
 );
 const JsonPathQuery = lazyComponent(
   () => import('@/components/shared/JsonPathQuery'),
   <div className="p-4">
-    <Skeleton className="h-4 w-1/2 rounded" />
+    <Skeleton className="h-4 w-1/2 rounded-sp-chip bg-sp-hover" />
   </div>
 );
 
@@ -448,10 +448,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
           this pane is open fades in (CSS, resting opacity 1). */}
       {responsePane.status === 'loading' ? (
         <div key={`${activeTabId}:loading`} className="h-full flex flex-col">
-          <InFlightBar />
-          <div className="flex-1 min-h-0">
-            <ResponseSkeleton />
-          </div>
+          <ResponseSkeleton header={<InFlightBar />} />
         </div>
       ) : responsePane.status === 'empty' || responsePane.status === 'cancelled' ? (
         <div key={`${activeTabId}:${responsePane.status}`} className="h-full">
@@ -475,11 +472,11 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
             elevation="float-lg"
             className="@container h-full flex flex-col overflow-hidden relative z-20"
           >
-            {/* Status row padding 12×16 / hairline bottom per handoff §5.
+            {/* Status row padding 10×12 / hairline bottom per handoff §5.
                   Container-query responsive: the waterfall + the HTTP stat drop
                   out as the PANEL (not the viewport) gets narrow, so the row
                   stays clean at any split width or in stacked layout. */}
-            <div className="flex items-center gap-3 px-4 py-3 border-b border-sp-line">
+            <div className="flex items-center gap-3 px-3 py-2.5 border-b border-sp-line">
               {/* The keyed wrapper above remounts the pill for each new response id. */}
               <ResponseStatus
                 status={currentResponse.status}
@@ -580,7 +577,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
             {currentResponse.bodyNotice && (
               <div
                 role="status"
-                className="flex items-center gap-2 px-4 py-1.5 border-b border-warning/30 bg-warning/10 text-sp-12 text-warning"
+                className="flex items-center gap-2 px-3 py-1.5 border-b border-warning/30 bg-warning/10 text-sp-12 text-warning"
               >
                 <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
                 <span>{currentResponse.bodyNotice}</span>
@@ -601,7 +598,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
                       />
                     ) : isBase64 ? (
                       <div className="flex flex-col items-center justify-center h-full gap-3 text-sp-dim">
-                        <FileDown className="h-7 w-7 opacity-60" />
+                        <FileDown className="h-6 w-6" />
                         <p className="text-sp-12 font-mono text-center">
                           Binary response · {contentType || 'unknown type'}
                           <br />
@@ -610,7 +607,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
                         <button
                           type="button"
                           onClick={handleDownloadBody}
-                          className="px-3 py-1.5 rounded-sp-btn bg-sp-surface-lo border border-sp-line text-sp-12 font-mono text-sp-text hover:bg-sp-hover transition-colors"
+                          className="inline-flex h-7 items-center rounded-sp-btn border border-sp-line-strong bg-sp-surface px-3 text-sp-12 text-sp-text hover:bg-sp-surface-hi transition-colors"
                         >
                           Download file
                         </button>
@@ -628,7 +625,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
                           {...(treeFocus && { focus: treeFocus })}
                         />
                       ) : (
-                        <p className="p-4 text-sp-12 text-sp-dim">
+                        <p className="p-3 text-sp-12 text-sp-dim">
                           This body isn’t valid JSON, so it can’t be shown as a tree.
                         </p>
                       )
@@ -653,6 +650,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
                         )}
                         <div className="relative min-h-0 flex-1">
                           <CodeEditor
+                            frameless
                             value={formattedBody}
                             language={editorLanguage}
                             readOnly
@@ -710,7 +708,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
                 {activeTab === 'cookies' && <ResponseCookiesPanel setCookies={setCookies} />}
 
                 {activeTab === 'timeline' && (
-                  <div className="h-full overflow-auto px-4 py-3 space-y-4">
+                  <div className="h-full overflow-auto p-3 space-y-4">
                     <TimingBreakdown segments={waterfallSegments} total={currentResponse.time} />
                     <div>
                       <div className="sp-label mb-2">Server-Timing</div>

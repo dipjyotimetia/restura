@@ -1,4 +1,4 @@
-import { ChevronDown } from 'lucide-react';
+import { List } from 'lucide-react';
 import { type RefCallback, useCallback, useState } from 'react';
 import {
   DropdownMenu,
@@ -69,20 +69,20 @@ export function TabBarOverflowMenu({
           aria-label="Show all tabs"
           title="All tabs"
           className={cn(
-            'inline-flex items-center justify-center size-7 shrink-0',
+            '-ml-2 mr-2 inline-flex items-center justify-center size-7 shrink-0',
             'rounded-sp-btn text-sp-muted',
             'hover:bg-sp-hover hover:text-sp-text transition-colors',
             'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
           )}
         >
-          <ChevronDown className="size-3.5" aria-hidden="true" />
+          <List className="size-3.5" aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" sideOffset={10} className="max-h-[60vh] overflow-y-auto">
         {tabs.map((t) => (
           <DropdownMenuItem
             key={t.id}
-            className={cn('gap-2', t.id === activeTabId && 'bg-sp-active')}
+            className={cn('gap-2', t.id === activeTabId && 'bg-sp-active font-medium')}
             onClick={() => onSelect(t.id)}
           >
             <ProtoChip

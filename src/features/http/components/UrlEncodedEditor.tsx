@@ -65,12 +65,12 @@ export default function UrlEncodedEditor({ items, onChange }: UrlEncodedEditorPr
           <table className="w-full border-collapse">
             <thead>
               <tr className="text-left text-sp-11 text-sp-dim">
-                <th className="w-8">
+                <th className="w-10">
                   <span className="sr-only">Enabled</span>
                 </th>
                 <th className="px-2 py-1.5 font-medium">Key</th>
                 <th className="px-2 py-1.5 font-medium">Value</th>
-                <th className="w-8">
+                <th className="w-10">
                   <span className="sr-only">Remove</span>
                 </th>
               </tr>
@@ -79,7 +79,7 @@ export default function UrlEncodedEditor({ items, onChange }: UrlEncodedEditorPr
               {items.map((item, i) => (
                 <tr
                   key={item.id}
-                  className={`group border-t border-sp-line ${item.enabled ? '' : 'opacity-55'}`}
+                  className={`group border-t border-sp-line hover:bg-sp-hover transition-colors ${item.enabled ? '' : 'opacity-55'}`}
                 >
                   <td className="text-center">
                     <ToggleField
@@ -89,7 +89,7 @@ export default function UrlEncodedEditor({ items, onChange }: UrlEncodedEditorPr
                       ariaLabel={`Enable field ${i + 1}`}
                     />
                   </td>
-                  <td className="border-r border-sp-line/40">
+                  <td>
                     <input
                       aria-label={`Field ${i + 1} key`}
                       value={item.key}
@@ -113,7 +113,7 @@ export default function UrlEncodedEditor({ items, onChange }: UrlEncodedEditorPr
                       type="button"
                       aria-label={`Remove field ${i + 1}`}
                       onClick={() => onChange(items.filter((other) => other.id !== item.id))}
-                      className="p-1 rounded-sp-btn text-sp-dim opacity-60 group-hover:opacity-100 hover:text-sp-text hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+                      className="p-1 rounded-sp-btn text-sp-dim hover:text-sp-text hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
                     >
                       <X className="h-3 w-3" />
                     </button>

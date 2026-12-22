@@ -153,7 +153,7 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
         </DialogHeader>
 
         <div className="space-y-4 py-4">
-          <div className="flex items-start gap-3 p-3 rounded-md bg-muted">
+          <div className="flex items-start gap-3 p-3 rounded-sp-btn bg-sp-surface-lo">
             <FileText className="h-4 w-4 mt-0.5 text-muted-foreground" />
             <div className="flex-1 min-w-0">
               <div className="font-medium truncate">{conflict.itemName}</div>

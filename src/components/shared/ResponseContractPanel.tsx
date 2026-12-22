@@ -46,7 +46,7 @@ export function ResponseContractPanel({ check }: ResponseContractPanelProps) {
         {check.violations.map((v) => (
           <li
             key={`${v.path}|${v.keyword ?? ''}|${v.message}`}
-            className="flex items-start gap-2 rounded-sp-btn px-2 py-1.5 hover:bg-[var(--sp-hover-bg)]"
+            className="flex items-start gap-2 rounded-sp-btn px-2 py-1.5 hover:bg-sp-hover"
           >
             <XCircle className="h-4 w-4 shrink-0 mt-px text-danger" aria-label="Violation" />
             <div className="min-w-0">

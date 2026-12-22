@@ -73,7 +73,7 @@ export function WebSocketConnectionOptions({
   return (
     <Floater radius="panel" className="flex h-full flex-col gap-3 overflow-auto px-3 py-3">
       <div>
-        <label htmlFor="ws-subprotocols" className="text-sp-11 font-medium text-sp-muted">
+        <label htmlFor="ws-subprotocols" className="sp-label">
           Subprotocols
         </label>
         {/* {{vars}} resolve at connect time, like the URL and headers (#890). */}
@@ -95,7 +95,7 @@ export function WebSocketConnectionOptions({
         />
       </div>
       <div>
-        <span className="text-sp-11 font-medium text-sp-muted">Handshake headers</span>
+        <span className="sp-label">Handshake headers</span>
         <DesktopOnlyBadge title="The browser WebSocket API cannot send handshake headers — headers set here are only sent by the desktop app." />
         <div className="mt-1">
           <KeyValueTable
@@ -109,7 +109,7 @@ export function WebSocketConnectionOptions({
         </div>
       </div>
       <div>
-        <span className="text-sp-11 font-medium text-sp-muted">Auth</span>
+        <span className="sp-label">Auth</span>
         <DesktopOnlyBadge title="Auth is sent as handshake headers, which only the desktop app can send. In the browser, only an API key sent as a query parameter reaches the server." />
         <div className="mt-1">
           <AuthTab
@@ -118,7 +118,7 @@ export function WebSocketConnectionOptions({
             bindTokenTarget={() => bindWebSocketTokenTarget(connectionId)}
             protocol="websocket"
             ariaLabel="WebSocket authentication type"
-            className="rounded-sp-panel border border-sp-line"
+            className="rounded-sp-card border border-sp-line"
           />
         </div>
       </div>
@@ -130,9 +130,7 @@ export function WebSocketConnectionOptions({
           ariaLabel="Offer permessage-deflate compression"
           size="sm"
         />
-        <span className="text-sp-11 font-medium text-sp-muted">
-          Offer permessage-deflate compression
-        </span>
+        <span className="sp-label">Offer permessage-deflate compression</span>
         <DesktopOnlyBadge title="The browser always negotiates compression itself — the permessage-deflate offer can only be turned off in the desktop app." />
       </div>
     </Floater>

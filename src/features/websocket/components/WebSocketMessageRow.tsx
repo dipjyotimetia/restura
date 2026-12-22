@@ -1,4 +1,5 @@
 import { memo } from 'react';
+import { LogTag, logRowClass } from '@/components/shared/messageLog/LogParts';
 import type { LogRowProps } from '@/components/shared/messageLog/LogRows';
 import { MessageAssertionBadge } from '@/components/shared/messageLog/MessageAssertionControls';
 import type {
@@ -43,43 +44,9 @@ function rowSummary(msg: { content: string; dataType?: string }): {
 }
 
 function DirTag({ type }: { type: WebSocketMessageType }) {
-  if (type === 'sent') {
-    return (
-      <span
-        className="inline-flex items-center gap-1 rounded-sp-chip px-1.5 h-5 font-mono font-bold text-sp-9"
-        style={{
-          color: 'var(--color-proto-ws)',
-          background: 'color-mix(in srgb, var(--color-proto-ws) 16%, transparent)',
-        }}
-      >
-        → tx
-      </span>
-    );
-  }
-  if (type === 'received') {
-    return (
-      <span
-        className="inline-flex items-center gap-1 rounded-sp-chip px-1.5 h-5 font-mono font-bold text-sp-9"
-        style={{
-          color: 'var(--color-success)',
-          background: 'color-mix(in srgb, var(--color-success) 16%, transparent)',
-        }}
-      >
-        ← rx
-      </span>
-    );
-  }
-  return (
-    <span
-      className="inline-flex items-center gap-1 rounded-sp-chip px-1.5 h-5 font-mono font-bold text-sp-9"
-      style={{
-        color: 'var(--color-warning)',
-        background: 'color-mix(in srgb, var(--color-warning) 16%, transparent)',
-      }}
-    >
-      sys
-    </span>
-  );
+  if (type === 'sent') return <LogTag color="var(--color-proto-ws)">→ tx</LogTag>;
+  if (type === 'received') return <LogTag color="var(--color-success)">← rx</LogTag>;
+  return <LogTag color="var(--color-neutral)">sys</LogTag>;
 }
 
 /** Shared with the column header; a phone keeps only what fits a glance. */
@@ -95,11 +62,7 @@ export const WebSocketMessageRow = memo(function WebSocketMessageRow({
     <button
       type="button"
       onClick={() => onSelect(msg.id)}
-      className={cn(
-        'grid w-full items-center gap-3 px-3 py-1.5 text-left border-l-2 transition-colors sp-stream-row',
-        MESSAGE_GRID,
-        selected ? 'bg-sp-active border-sp-accent' : 'border-transparent hover:bg-sp-hover'
-      )}
+      className={cn(logRowClass(selected), MESSAGE_GRID)}
     >
       <DirTag type={msg.type} />
       <span className="text-sp-dim text-sp-11 tabular-nums max-sm:hidden">

@@ -73,7 +73,7 @@ export function MqttPublishOptions({
         </Select>
       </div>
       {isV5 && (
-        <div className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
+        <div className="space-y-2 rounded-sp-card border border-sp-line bg-sp-surface p-3">
           <p className="text-xs sp-label">MQTT 5 properties</p>
           <div className="grid grid-cols-3 gap-2">
             <div className="space-y-1">

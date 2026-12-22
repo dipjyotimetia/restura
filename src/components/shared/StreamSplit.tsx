@@ -12,16 +12,19 @@ export function StreamSplit({ config, log }: { config: React.ReactNode; log: Rea
   const split = useSettingsStore((s) => s.settings.streamSplit);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
   return (
-    <ResizableLayout
-      orientation="vertical"
-      defaultSplit={DEFAULT_SPLIT}
-      split={split ?? DEFAULT_SPLIT}
-      onSplitChange={(streamSplit) => updateSettings({ streamSplit })}
-      minSplit={15}
-      maxSplit={75}
-    >
-      {config}
-      {log}
-    </ResizableLayout>
+    // Takes what the address bar leaves; the layout itself asks for full height.
+    <div className="min-h-0 flex-1">
+      <ResizableLayout
+        orientation="vertical"
+        defaultSplit={DEFAULT_SPLIT}
+        split={split ?? DEFAULT_SPLIT}
+        onSplitChange={(streamSplit) => updateSettings({ streamSplit })}
+        minSplit={15}
+        maxSplit={75}
+      >
+        {config}
+        {log}
+      </ResizableLayout>
+    </div>
   );
 }

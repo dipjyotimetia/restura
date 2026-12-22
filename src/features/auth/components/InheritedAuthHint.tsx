@@ -78,7 +78,7 @@ export function InheritedAuthHint({
     return (
       <div
         role="alert"
-        className="mb-3 flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-muted-foreground"
+        className="mb-3 flex items-center gap-2 rounded-sp-card border border-destructive/30 bg-destructive/5 px-3 py-2 text-xs text-muted-foreground"
       >
         <ShieldAlert className="h-3.5 w-3.5 shrink-0 text-destructive" />
         <span>Not sent: {blocked.replace(/^not sent: /, '')}</span>
@@ -88,8 +88,8 @@ export function InheritedAuthHint({
   if (!inherited) return null;
 
   return (
-    <div className="mb-3 flex items-center gap-2 rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-xs text-muted-foreground">
-      <KeyRound className="h-3.5 w-3.5 shrink-0 text-primary/70" />
+    <div className="mb-3 flex items-center gap-2 rounded-sp-card border border-sp-line bg-sp-active px-3 py-2 text-xs text-muted-foreground">
+      <KeyRound className="h-3.5 w-3.5 shrink-0 text-sp-accent" />
       <span>
         Inherits{' '}
         <span className="font-medium text-foreground">

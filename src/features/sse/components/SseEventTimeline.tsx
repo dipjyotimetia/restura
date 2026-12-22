@@ -1,6 +1,12 @@
 import { ChevronDown, Search, Trash2 } from 'lucide-react';
 import { memo, useState } from 'react';
 import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
+import {
+  LOG_CHUNK_INSET,
+  LogEmpty,
+  LogTag,
+  logRowClass,
+} from '@/components/shared/messageLog/LogParts';
 import { type LogRowProps, LogRows } from '@/components/shared/messageLog/LogRows';
 import {
   DroppedNotice,
@@ -9,7 +15,7 @@ import {
   LogExportMenu,
   useFrozenView,
 } from '@/components/shared/messageLog/MessageLogControls';
-import { Floater } from '@/components/ui/spatial';
+import { Floater, TextField } from '@/components/ui/spatial';
 import { sseToLogEntries } from '@/features/sse/lib/sseLogExport';
 import type { SseLogEntry } from '@/features/sse/store/useSseStore';
 import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
@@ -31,132 +37,40 @@ export interface SseEventTimelineProps {
   droppedCount?: number;
 }
 
-interface EventStyle {
-  color: string;
-  bg: string;
-  border: string;
-}
-
-/** Map of event-type → spatial color (per design handoff §9). */
-const EVENT_STYLES: Record<string, EventStyle> = {
-  message: {
-    color: 'var(--color-info)',
-    bg: 'color-mix(in srgb, var(--color-info) 16%, transparent)',
-    border: 'color-mix(in srgb, var(--color-info) 32%, transparent)',
-  },
-  progress: {
-    color: 'var(--color-success)',
-    bg: 'color-mix(in srgb, var(--color-success) 16%, transparent)',
-    border: 'color-mix(in srgb, var(--color-success) 32%, transparent)',
-  },
-  token: {
-    color: 'var(--color-proto-ws)',
-    bg: 'color-mix(in srgb, var(--color-proto-ws) 16%, transparent)',
-    border: 'color-mix(in srgb, var(--color-proto-ws) 32%, transparent)',
-  },
-  done: {
-    color: 'var(--color-warning)',
-    bg: 'color-mix(in srgb, var(--color-warning) 18%, transparent)',
-    border: 'color-mix(in srgb, var(--color-warning) 32%, transparent)',
-  },
+/** Tag colour per well-known event name; anything else is neutral. */
+const EVENT_COLORS: Record<string, string> = {
+  message: 'var(--color-info)',
+  progress: 'var(--color-success)',
+  token: 'var(--color-proto-ws)',
+  done: 'var(--color-warning)',
 };
 
-const DEFAULT_STYLE: EventStyle = {
-  color: 'var(--color-neutral)',
-  bg: 'color-mix(in srgb, var(--color-neutral) 16%, transparent)',
-  border: 'color-mix(in srgb, var(--color-neutral) 32%, transparent)',
-};
-
-function styleFor(eventName: string): EventStyle {
-  return EVENT_STYLES[eventName.toLowerCase()] ?? DEFAULT_STYLE;
-}
-
-function LegendDot({ name }: { name: string }) {
-  const s = styleFor(name);
-  return (
-    <span className="inline-flex items-center gap-1 text-sp-11 text-sp-muted">
-      <span
-        aria-hidden="true"
-        className="inline-block h-2 w-2 rounded-full"
-        style={{ background: s.color }}
-      />
-      <span className="font-mono">{name}</span>
-    </span>
-  );
-}
+const EVENT_GRID = 'grid-cols-[84px_88px_56px_1fr] max-sm:grid-cols-[84px_1fr]';
 
 const SseEventRow = memo(function SseEventRow({ item: entry }: LogRowProps<SseLogEntry>) {
-  if (entry.kind === 'system') {
-    return (
-      <li
-        className="grid items-start gap-3 text-sp-11 sp-stream-row"
-        style={{
-          gridTemplateColumns: '80px 24px 1fr',
-        }}
-      >
-        <span className="font-mono text-sp-dim text-right tabular-nums">
-          {formatClockTime(entry.timestamp)}
-        </span>
-        <span className="flex items-center justify-center pt-0.5">
-          <span
-            aria-hidden="true"
-            className="h-[9px] w-[9px] rounded-full"
-            style={{
-              background: 'var(--color-warning)',
-              boxShadow: '0 0 0 2px var(--sp-surface)',
-            }}
-          />
-        </span>
-        <span className="font-mono text-warning italic truncate">{entry.message}</span>
-      </li>
-    );
-  }
-  const s = styleFor(entry.event);
+  const system = entry.kind === 'system';
+  const text = system ? entry.message : entry.data;
   return (
-    <li
-      className="grid items-start gap-3 sp-stream-row"
-      style={{
-        gridTemplateColumns: '80px 24px 1fr',
-      }}
-    >
-      <span className="font-mono text-sp-dim text-sp-11 text-right tabular-nums pt-[3px]">
+    <li className={cn(logRowClass(), EVENT_GRID)}>
+      <LogTag
+        color={
+          (system ? undefined : EVENT_COLORS[entry.event.toLowerCase()]) ?? 'var(--color-neutral)'
+        }
+      >
+        {system ? 'sys' : entry.event}
+      </LogTag>
+      <span className="text-sp-11 text-sp-dim tabular-nums max-sm:hidden">
         {formatClockTime(entry.timestamp)}
       </span>
-      <span className="flex items-center justify-center pt-1.5">
-        <span
-          aria-hidden="true"
-          className="h-[9px] w-[9px] rounded-full"
-          style={{
-            background: s.color,
-            boxShadow: '0 0 0 2px var(--sp-surface)',
-          }}
-        />
+      <span className="truncate text-sp-11 text-sp-dim tabular-nums max-sm:hidden">
+        {!system && entry.lastEventId && <>id={entry.lastEventId}</>}
       </span>
-      <div className="min-w-0 flex items-center gap-2 flex-wrap">
-        <span
-          className={cn(
-            'inline-flex items-center h-5 px-2 rounded-sp-chip font-mono font-bold text-sp-9'
-          )}
-          style={{
-            color: s.color,
-            background: s.bg,
-            border: `1px solid ${s.border}`,
-          }}
-        >
-          {entry.event}
-        </span>
-        {entry.lastEventId && (
-          <span className="font-mono text-sp-9 text-sp-dim tabular-nums">
-            id={entry.lastEventId}
-          </span>
-        )}
-        <span
-          className="font-mono text-sp-11 text-sp-text truncate min-w-0 flex-1"
-          title={entry.data}
-        >
-          {entry.data}
-        </span>
-      </div>
+      <span
+        className={cn('truncate text-sp-12', system ? 'text-sp-muted' : 'text-sp-text')}
+        title={text}
+      >
+        {text}
+      </span>
     </li>
   );
 });
@@ -189,27 +103,20 @@ export function SseEventTimeline({
       className="relative flex flex-col overflow-hidden h-full"
       style={{ flex: 1.4, minWidth: 0 }}
     >
-      {/* Header: title + legend + filters */}
-      <div className="@container flex items-center gap-3 px-4 h-11 max-sm:h-auto max-sm:flex-wrap max-sm:py-2 border-b border-sp-line shrink-0 min-w-0">
-        <span className="sp-label shrink-0">Event timeline</span>
-        <div className="hidden @3xl:flex items-center gap-3 ml-2">
-          <LegendDot name="message" />
-          <LegendDot name="progress" />
-          <LegendDot name="token" />
-          <LegendDot name="done" />
-        </div>
+      {/* Header: title + filters */}
+      <div className="@container flex flex-wrap items-center gap-2 px-3 py-1.5 min-h-10 border-b border-sp-line shrink-0 min-w-0">
+        <span className="text-sp-13 font-medium text-sp-text shrink-0">Event timeline</span>
         <div className="ml-auto flex min-w-0 items-center gap-2">
-          <div className="inline-flex min-w-0 items-center gap-1.5 h-7 px-2 rounded-sp-btn border border-sp-line bg-sp-surface-lo">
-            <Search className="h-3.5 w-3.5 text-sp-dim" />
-            <input
-              type="text"
-              value={searchQuery}
-              onChange={(e) => onSearchChange(e.target.value)}
-              placeholder="Search"
-              aria-label="Search events"
-              className="bg-transparent outline-none text-sp-12 text-sp-text placeholder:text-sp-dim w-20 @xl:w-40"
-            />
-          </div>
+          <TextField
+            size="sm"
+            mono
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder="Search"
+            leadingIcon={<Search className="h-3.5 w-3.5" />}
+            className="w-44 min-w-28 shrink"
+            aria-label="Search events"
+          />
           {/* Native select (keeps keyboard/AT behaviour and selectOptions in
               tests), drawn without the OS chrome so it matches the search box. */}
           <div className="relative inline-flex">
@@ -217,7 +124,7 @@ export function SseEventTimeline({
               value={eventNameFilter}
               onChange={(e) => onEventNameFilterChange(e.target.value)}
               aria-label="Filter by event name"
-              className="h-7 appearance-none pl-2 pr-6 rounded-sp-btn border border-sp-line bg-sp-surface-lo text-sp-12 text-sp-text outline-none hover:border-sp-line-strong focus:border-sp-accent cursor-pointer"
+              className="h-7 appearance-none pl-2 pr-6 rounded-sp-btn border border-sp-line bg-sp-field text-sp-12 text-sp-text outline-none hover:border-sp-line-strong focus:border-sp-accent cursor-pointer"
             >
               <option value="all">All events</option>
               {eventNames.map((n) => (
@@ -244,11 +151,23 @@ export function SseEventTimeline({
             disabled={log.length === 0 && !droppedCount}
             aria-label="Clear log"
             title="Clear log"
-            className="h-7 w-7 inline-flex items-center justify-center rounded-sp-btn text-sp-dim hover:text-sp-text hover:bg-sp-hover transition-colors disabled:opacity-50 disabled:pointer-events-none"
+            className="h-7 w-7 inline-flex items-center justify-center rounded-sp-btn text-sp-muted hover:text-sp-text hover:bg-sp-hover transition-colors disabled:opacity-50"
           >
             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </div>
+      </div>
+
+      <div
+        className={cn(
+          'grid items-center gap-3 px-3 h-7 border-b border-sp-line shrink-0 sp-label',
+          EVENT_GRID
+        )}
+      >
+        <span>EVENT</span>
+        <span className="max-sm:hidden">TIME</span>
+        <span className="max-sm:hidden">ID</span>
+        <span>DATA</span>
       </div>
 
       <DroppedNotice dropped={droppedCount} />
@@ -260,35 +179,19 @@ export function SseEventTimeline({
         role="log"
         aria-live="off"
         aria-label="SSE events"
-        className="relative flex-1 overflow-y-auto px-4 py-3"
+        className="flex-1 min-h-0 overflow-y-auto font-mono"
         data-stream-rapid={rapidStream || undefined}
       >
-        {/* 1px vertical rail at x=96 (relative to the inner padding box) */}
-        <div
-          aria-hidden="true"
-          className="absolute top-3 bottom-3"
-          style={{
-            left: 'calc(1rem + 96px)',
-            width: 1,
-            background:
-              'linear-gradient(180deg, transparent, var(--sp-line-strong) 8%, var(--sp-line-strong) 92%, transparent)',
-          }}
-        />
-
         {log.length === 0 ? (
-          <div className="text-sp-dim italic py-12 text-center text-sp-12">
-            No events yet. Press Stream to start.
-          </div>
+          <LogEmpty>No events yet. Press Stream to start.</LogEmpty>
         ) : (
-          <div className="space-y-1.5 relative">
-            <LogRows
-              items={visible}
-              Row={SseEventRow}
-              rowHeight={26}
-              as="ul"
-              className="space-y-1.5"
-            />
-          </div>
+          <LogRows
+            items={visible}
+            Row={SseEventRow}
+            rowHeight={32}
+            as="ul"
+            className={LOG_CHUNK_INSET}
+          />
         )}
       </div>
       <JumpToLatestPill visible={stick.showJump} onClick={stick.jumpToLatest} />

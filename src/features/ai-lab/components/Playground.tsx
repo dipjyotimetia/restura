@@ -253,9 +253,9 @@ export function Playground() {
 
   return (
     <>
-      <ResizableLayout defaultSplit={32} minSplit={22} maxSplit={55}>
+      <ResizableLayout defaultSplit={32} minSplit={22} maxSplit={55} gutter>
         {/* Config pane — readable measure; scrolls independently. */}
-        <div className="flex-1 overflow-auto p-4">
+        <Floater className="relative mr-3 min-h-0 flex-1 overflow-auto p-4">
           <div className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="playground-system" className="sp-label">
@@ -334,6 +334,7 @@ export function Playground() {
             <div className="flex items-start gap-2">
               <Checkbox
                 id="playground-send-unredacted"
+                className="mt-px"
                 data-testid="playground-send-unredacted"
                 checked={draft.sendUnredactedToCloud === true}
                 onCheckedChange={(checked) =>
@@ -341,7 +342,10 @@ export function Playground() {
                 }
               />
               <div className="space-y-0.5">
-                <Label htmlFor="playground-send-unredacted" className="text-sp-12 text-sp-text">
+                <Label
+                  htmlFor="playground-send-unredacted"
+                  className="block leading-4 text-sp-12 text-sp-text"
+                >
                   Send unredacted to cloud providers
                 </Label>
                 <p className="text-sp-11 text-sp-dim">
@@ -388,10 +392,10 @@ export function Playground() {
               </Button>
             )}
           </div>
-        </div>
+        </Floater>
 
         {/* Results pane — fills the window. */}
-        <div className="flex-1 overflow-auto p-4">
+        <Floater className="relative min-h-0 flex-1 overflow-auto p-4">
           {hasResults ? (
             <div>
               <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(320px,1fr))]">
@@ -405,7 +409,7 @@ export function Playground() {
                         key={m.key}
                         radius="panel"
                         elevation="float"
-                        className="flex flex-col  p-3"
+                        className="flex flex-col p-3"
                       >
                         <div className="mb-2 flex items-center justify-between gap-2">
                           <span className="truncate text-sp-12 font-medium text-sp-text">
@@ -500,7 +504,7 @@ export function Playground() {
               message="Compose a prompt, pick one or more models, and run to compare their outputs side by side."
             />
           )}
-        </div>
+        </Floater>
       </ResizableLayout>
 
       <Dialog open={saveOpen} onOpenChange={setSaveOpen}>

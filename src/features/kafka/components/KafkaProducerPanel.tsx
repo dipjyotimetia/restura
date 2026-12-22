@@ -175,13 +175,13 @@ export function KafkaProducerPanel({
     return parsed as KafkaRecordIpc[];
   };
   return (
-    <TabsContent value="produce" className="flex-1 overflow-auto m-0 space-y-2.5">
+    <TabsContent value="produce" className="m-0 flex min-h-0 flex-1 flex-col gap-2.5">
       {templatesSlot && (
-        <Floater radius="panel" className="p-3">
+        <Floater radius="panel" className="relative max-h-[40%] shrink-0 overflow-auto p-3">
           {templatesSlot}
         </Floater>
       )}
-      <Floater radius="panel" className="p-3 space-y-3">
+      <Floater radius="panel" className="relative min-h-0 overflow-auto p-3 space-y-3">
         <div className="space-y-2">
           <Label htmlFor={fid('topic')} className="text-xs sp-label">
             Topic
@@ -243,7 +243,7 @@ export function KafkaProducerPanel({
             </Select>
           </div>
         </div>
-        <div className="flex items-start gap-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
+        <div className="flex items-start gap-2 rounded-sp-card border border-sp-line bg-sp-surface p-3">
           <Switch
             id={fid('idempotent')}
             checked={connection.idempotent}
@@ -259,7 +259,7 @@ export function KafkaProducerPanel({
           </div>
         </div>
         <Tabs value={mode} onValueChange={(value) => setMode(value as ProducerMode)}>
-          <TabsList className="flex h-auto w-full flex-wrap justify-start">
+          <TabsList>
             <TabsTrigger value="single">Single record</TabsTrigger>
             <TabsTrigger value="batch">Batch</TabsTrigger>
             <TabsTrigger value="stream">Stream</TabsTrigger>
@@ -419,7 +419,7 @@ export function KafkaProducerPanel({
               onClick={onPublish}
               disabled={connection.status !== 'connected' || !connection.defaultTopic}
             >
-              <Send className="h-3.5 w-3.5 mr-1.5" /> Publish
+              <Send className="h-3.5 w-3.5" /> Publish
             </Button>
           </TabsContent>
           <TabsContent value="batch" className="mt-3 space-y-3">

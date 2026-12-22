@@ -61,7 +61,7 @@ export function CaptureBridgeCard() {
   const pairingCode = port != null && token ? `${port}:${token}` : null;
 
   return (
-    <section className="rounded-lg border border-sp-line p-4">
+    <section className="rounded-sp-card border border-sp-line p-4">
       <h3 className="text-sm font-medium">Browser capture bridge</h3>
       <p className="mt-1 text-xs text-sp-muted">
         Pair the Restura capture extension to import captured browser traffic. Start the bridge,
@@ -86,7 +86,7 @@ export function CaptureBridgeCard() {
         <div className="mt-3">
           <span className="text-xs text-sp-muted">Pairing code (one-time)</span>
           <div className="mt-1 flex items-center gap-2">
-            <code className="flex-1 truncate rounded-md bg-sp-surface-hi px-2 py-1 font-mono text-xs">
+            <code className="flex-1 truncate rounded-sp-btn bg-sp-surface-lo px-2 py-1 font-mono text-xs">
               {pairingCode}
             </code>
             <Button

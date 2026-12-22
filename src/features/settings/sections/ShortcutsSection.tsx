@@ -24,14 +24,10 @@ export function ShortcutsSection({ groups }: { groups: ShortcutGroup[] }) {
           <Floater
             radius="window"
             elevation="float"
-            className="px-4 grid grid-cols-2 gap-x-6 divide-x divide-sp-line"
+            className="grid px-4 sm:grid-cols-2 sm:gap-x-8"
           >
             {[0, 1].map((col) => (
-              <ul
-                key={col}
-                className="divide-y divide-sp-line"
-                style={{ paddingLeft: col === 1 ? '1.5rem' : 0 }}
-              >
+              <ul key={col} className="divide-y divide-sp-line max-sm:last:border-t">
                 {group.shortcuts
                   .filter((_, i) => i % 2 === col)
                   .map((s) => (
@@ -94,7 +90,7 @@ export function ReleaseNoteMarkdown({ children }: { children: string }) {
           </a>
         ),
         code: ({ children: codeChildren }) => (
-          <code className="rounded bg-sp-hover px-1 py-0.5 font-mono text-sp-11 text-sp-text">
+          <code className="rounded-sp-chip bg-sp-hover px-1 py-0.5 font-mono text-sp-11 text-sp-text">
             {codeChildren}
           </code>
         ),

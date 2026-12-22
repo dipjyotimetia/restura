@@ -28,7 +28,6 @@ export function WsseAuthEditor({ auth, onChange }: AuthEditorProps) {
             onChange({ ...auth, wsse: { ...base(), username: event.target.value } })
           }
           placeholder="Enter username"
-          className="bg-background border-border"
         />
       </div>
       <div>
@@ -56,7 +55,7 @@ export function WsseAuthEditor({ auth, onChange }: AuthEditorProps) {
             })
           }
         >
-          <SelectTrigger id="auth-wsse-password-type" className="bg-background border-border">
+          <SelectTrigger id="auth-wsse-password-type">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

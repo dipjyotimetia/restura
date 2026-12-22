@@ -21,7 +21,10 @@ export function SecretConflictChoices({
   const complete = conflicts.every((c) => choices[c.id] !== undefined);
 
   return (
-    <fieldset className="grid gap-2 rounded border p-2 text-xs" aria-label="Secret conflicts">
+    <fieldset
+      className="grid gap-2 rounded-sp-btn border p-2 text-xs"
+      aria-label="Secret conflicts"
+    >
       <p>
         These items hold secrets on this device and were changed or removed in the bucket. Restura
         never moves a local secret onto a changed item: keep your local version, or take the remote

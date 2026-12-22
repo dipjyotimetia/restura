@@ -21,7 +21,7 @@ export function CapabilityBadge({ feature, className }: Props): ReactElement | n
   const title = row.notes ? `${row.label} — ${row.notes}` : row.label;
   return (
     <span
-      className={`inline-flex items-center rounded px-1.5 py-0.5 text-sp-11 font-medium text-muted-foreground ring-1 ring-inset ring-border ${className ?? ''}`}
+      className={`inline-flex items-center rounded-sp-chip border border-sp-line bg-sp-surface-lo px-1.5 py-px text-sp-11 font-medium text-sp-muted ${className ?? ''}`}
       title={title}
       aria-label={`Feature unavailable: ${other}`}
     >

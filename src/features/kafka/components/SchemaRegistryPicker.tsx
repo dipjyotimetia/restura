@@ -188,7 +188,7 @@ export function SchemaRegistryFieldPicker({
   };
 
   return (
-    <div className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
+    <div className="space-y-2 rounded-sp-card border border-sp-line bg-sp-surface p-3">
       <div className="flex items-center justify-between gap-2">
         <p className="text-xs sp-label">{label} schema (optional)</p>
         <Select value={source} onValueChange={(value) => changeSource(value as SchemaSource)}>
@@ -276,8 +276,8 @@ export function SchemaRegistryFieldPicker({
                         onSubjectChange({ subject: name, version: 'latest' });
                       }}
                       className={cn(
-                        'w-full truncate px-2 py-1 text-left font-mono text-xs hover:bg-sp-surface-hi',
-                        name === selectedSubject && 'bg-sp-surface-hi text-sp-text'
+                        'w-full truncate px-2 py-1 text-left font-mono text-xs hover:bg-sp-hover',
+                        name === selectedSubject && 'bg-sp-active text-sp-text'
                       )}
                     >
                       {name}
@@ -343,7 +343,7 @@ export function SchemaRegistryFieldPicker({
                   }
                   onClick={generate}
                 >
-                  <Sparkles className="h-3.5 w-3.5 mr-1.5" /> Generate example
+                  <Sparkles className="h-3.5 w-3.5" /> Generate example
                 </Button>
               </div>
               <pre

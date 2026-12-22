@@ -114,22 +114,24 @@ export function SocketIOConnectionOptions({ connection }: { connection: SocketIO
         <div className="flex items-center gap-2">
           <SectionLabel>Auth (handshake payload)</SectionLabel>
           <div className="flex-1" />
-          {(['kv', 'json'] as const).map((mode) => (
-            <button
-              key={mode}
-              type="button"
-              aria-pressed={connection.authMode === mode}
-              onClick={() => update(id, 'authMode', mode)}
-              className={cn(
-                'h-6 px-2 rounded-sp-chip font-mono text-sp-11 border border-sp-line',
-                connection.authMode === mode
-                  ? 'bg-sp-active text-sp-text'
-                  : 'text-sp-muted hover:bg-sp-hover'
-              )}
-            >
-              {mode === 'kv' ? 'Key/value' : 'JSON'}
-            </button>
-          ))}
+          <div className="inline-flex gap-0.5 rounded-sp-btn border border-sp-line bg-sp-surface-lo p-0.5">
+            {(['kv', 'json'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={connection.authMode === mode}
+                onClick={() => update(id, 'authMode', mode)}
+                className={cn(
+                  'h-6 px-2 rounded-sp-chip text-sp-12 font-medium transition-colors',
+                  connection.authMode === mode
+                    ? 'sp-lozenge text-sp-text'
+                    : 'text-sp-muted hover:bg-sp-hover'
+                )}
+              >
+                {mode === 'kv' ? 'Key/value' : 'JSON'}
+              </button>
+            ))}
+          </div>
         </div>
         <div className="mt-1">
           {connection.authMode === 'kv' ? (

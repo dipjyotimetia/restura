@@ -659,8 +659,9 @@ export default function CommandPalette({
               'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
             )}
             style={{
-              top: 100,
-              maxHeight: 480,
+              // Phones on their side are 390px tall: keep the footer on screen.
+              top: 'min(100px, 12dvh)',
+              maxHeight: 'min(480px, 80dvh)',
             }}
           >
             <DialogPrimitive.Title className="sr-only">Command palette</DialogPrimitive.Title>

@@ -212,8 +212,9 @@ describe('white labels on accent and destructive fills (WCAG 1.4.3)', () => {
   it('default and destructive Button/Badge fills use the white-label-safe tokens', () => {
     const button = readFileSync(resolve(__dirname, '../components/ui/button.tsx'), 'utf8');
     const badge = readFileSync(resolve(__dirname, '../components/ui/badge.tsx'), 'utf8');
+    expect(button).toMatch(/default:\s*'[^']*\bsp-cta text-white/);
+    expect(badge).toMatch(/default:\s*'[^']*\bbg-sp-accent-fill text-primary-foreground/);
     for (const src of [button, badge]) {
-      expect(src).toMatch(/default:\s*'[^']*\bbg-sp-accent-fill text-primary-foreground/);
       expect(src).toMatch(/destructive:\s*'[^']*\bbg-destructive-fill text-destructive-foreground/);
     }
   });

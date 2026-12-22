@@ -237,7 +237,7 @@ export function ImportFormatMismatch({ detected, selected, onChoose }: ImportFor
         <button
           type="button"
           onClick={() => onChoose(detected)}
-          className={cn(buttonClass, 'bg-sp-accent text-white hover:opacity-90')}
+          className={cn(buttonClass, 'sp-cta text-white hover:brightness-110')}
         >
           {`Import as ${detectedName}`}
         </button>

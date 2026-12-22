@@ -1,3 +1,4 @@
+import { StreamStats } from '@/components/shared/messageLog/LogParts';
 import { Stat } from '@/components/ui/spatial';
 import { ConnectionStatusBadge } from '@/components/ui/spatial/ConnectionBadge';
 
@@ -22,12 +23,12 @@ export function SseStatsRow({
   reconnects,
 }: SseStatsRowProps) {
   return (
-    <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 px-4 py-2.5 border-b border-sp-line bg-sp-surface-lo/40">
+    <StreamStats>
       <div className="flex flex-col gap-0.5">
         <span className="sp-label">Status</span>
         <ConnectionStatusBadge
           status={status === 'connected' ? 'streaming' : status}
-          className="h-6 px-2"
+          className="h-5 px-1.5"
         />
       </div>
 
@@ -43,7 +44,7 @@ export function SseStatsRow({
         }
       />
       <Stat label="Reconnect" value={reconnects.toString()} />
-    </div>
+    </StreamStats>
   );
 }
 

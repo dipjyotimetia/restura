@@ -68,8 +68,8 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
     : null;
 
   return (
-    <TabsContent value="connection" className="flex-1 overflow-auto m-0">
-      <Floater radius="panel" className="p-3 space-y-4">
+    <TabsContent value="connection" className="m-0 flex min-h-0 flex-1 flex-col">
+      <Floater radius="panel" className="relative min-h-0 overflow-auto p-3 space-y-4">
         <div className="space-y-2">
           <Label htmlFor={fid('name')} className="text-xs sp-label">
             Connection name
@@ -159,8 +159,8 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
 
         {(connection.auth.securityProtocol === 'SASL_SSL' ||
           connection.auth.securityProtocol === 'SSL') && (
-          <fieldset className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
-            <legend className="text-xs sp-label">TLS</legend>
+          <fieldset className="space-y-2 rounded-sp-card border border-sp-line bg-sp-surface p-3 [&>legend+*]:clear-both">
+            <legend className="sp-label float-left mb-2 w-full text-xs">TLS</legend>
             {(['caPath', 'certPath', 'keyPath'] as const).map((field) => (
               <div key={field} className="flex gap-2">
                 <Input
@@ -205,7 +205,7 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
           </fieldset>
         )}
 
-        <div className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
+        <div className="space-y-2 rounded-sp-card border border-sp-line bg-sp-surface p-3">
           <div className="flex items-center justify-between">
             <Label htmlFor={fid('registry')} className="text-xs sp-label">
               Schema Registry

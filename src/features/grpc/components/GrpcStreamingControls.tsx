@@ -142,9 +142,11 @@ interface ReceivedMessage extends LogEntry {
 
 const GrpcMessageRow = memo(function GrpcMessageRow({ item }: LogRowProps<ReceivedMessage>) {
   return (
-    <div className="bg-muted p-2 rounded border border-border">
-      <div className="text-xs font-medium mb-1">Message {item.position}</div>
-      <pre className="text-xs whitespace-pre-wrap">{item.body}</pre>
+    <div className="rounded-sp-btn bg-sp-surface-lo px-3 py-2">
+      <div className="mb-1 text-sp-11 text-sp-muted">Message {item.position}</div>
+      <pre className="whitespace-pre-wrap break-all font-mono text-sp-12 text-sp-text">
+        {item.body}
+      </pre>
     </div>
   );
 });
@@ -200,7 +202,7 @@ export function GrpcStreamingMessages({
 
   return (
     <div className="space-y-2">
-      <div className="text-sm text-muted-foreground mb-2">
+      <div className="text-sp-12 text-sp-muted">
         Streaming messages received: {messages.length + dropped}
       </div>
       <div className="-mx-3">
@@ -223,7 +225,7 @@ export function GrpcStreamingMessages({
       {dropped > 0 && <StreamDroppedNotice dropped={dropped} />}
       <div className="space-y-2 max-h-96 overflow-y-auto">
         {messages.length > 0 && visible.length === 0 && (
-          <div className="text-xs text-muted-foreground italic">
+          <div className="py-4 text-center text-sp-12 text-sp-muted">
             {filteredEmptyText('message', newCount)}
           </div>
         )}
@@ -238,7 +240,7 @@ export function StreamDroppedNotice({ dropped }: { dropped: number }) {
   return (
     <div
       role="status"
-      className="text-xs text-muted-foreground border border-border rounded px-2 py-1"
+      className="rounded-sp-btn bg-sp-surface-lo px-3 py-1.5 font-sans text-sp-11 text-sp-muted"
     >
       {dropped.toLocaleString()} {dropped === 1 ? 'message' : 'messages'} dropped — only the most
       recent are kept to bound memory.

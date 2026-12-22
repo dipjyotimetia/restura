@@ -94,8 +94,8 @@ function ReleaseNotesPanel({ channel }: { channel: ReleaseNotesChannel }) {
       )}
 
       {!loading && !error && selected && (
-        <div className="mt-4 grid min-h-56 grid-cols-[10.5rem_minmax(0,1fr)] overflow-hidden rounded-sp-btn border border-sp-line bg-sp-surface-lo">
-          <div className="max-h-80 overflow-y-auto border-r border-sp-line p-1.5">
+        <div className="mt-4 grid min-h-56 grid-cols-[9.5rem_minmax(0,1fr)] overflow-hidden rounded-sp-card border border-sp-line bg-sp-surface max-sm:grid-cols-1">
+          <div className="max-h-80 overflow-y-auto border-r border-sp-line p-1.5 max-sm:max-h-32 max-sm:border-r-0 max-sm:border-b">
             {releases.map((release) => (
               <button
                 key={release.id}
@@ -106,7 +106,7 @@ function ReleaseNotesPanel({ channel }: { channel: ReleaseNotesChannel }) {
                   'w-full rounded-sp-btn px-2.5 py-2 text-left transition-colors',
                   'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
                   release.id === selected.id
-                    ? 'bg-sp-active text-sp-text'
+                    ? 'sp-lozenge text-sp-text'
                     : 'text-sp-muted hover:bg-sp-hover hover:text-sp-text'
                 )}
               >
@@ -145,7 +145,7 @@ function ReleaseNotesPanel({ channel }: { channel: ReleaseNotesChannel }) {
               </a>
             </div>
             {selected.body ? (
-              <div className="mt-4 space-y-4 text-sp-12 leading-5 text-sp-muted">
+              <div className="mt-4 space-y-3 text-sp-12 leading-5 text-sp-muted">
                 {content?.preamble ? (
                   <div className="space-y-2 break-words [&_h1]:text-sp-14 [&_h1]:font-semibold [&_h2]:text-sp-13 [&_h2]:font-semibold [&_h3]:text-sp-12 [&_h3]:font-semibold [&_ul]:list-disc [&_ul]:space-y-1 [&_ul]:pl-5">
                     <ReleaseNoteMarkdown>{content.preamble}</ReleaseNoteMarkdown>
@@ -189,7 +189,7 @@ function ReleaseNotesPanel({ channel }: { channel: ReleaseNotesChannel }) {
                 {content?.sections.map((section) => {
                   const expanded = expandedSections.has(section.title);
                   return (
-                    <section key={section.title} className="rounded-sp-btn border border-sp-line">
+                    <section key={section.title} className="border-t border-sp-line">
                       <button
                         type="button"
                         onClick={() =>
@@ -201,7 +201,7 @@ function ReleaseNotesPanel({ channel }: { channel: ReleaseNotesChannel }) {
                           })
                         }
                         aria-expanded={expanded}
-                        className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sp-12 font-semibold text-sp-text hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+                        className="flex w-full items-center justify-between gap-3 rounded-sp-btn px-2 py-2.5 text-left text-sp-12 font-semibold text-sp-text hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
                       >
                         <span>{section.title}</span>
                         <span className="text-sp-11 font-medium text-sp-muted">
@@ -209,7 +209,7 @@ function ReleaseNotesPanel({ channel }: { channel: ReleaseNotesChannel }) {
                         </span>
                       </button>
                       {expanded ? (
-                        <div className="border-t border-sp-line px-6 py-2.5 [&_ul]:space-y-1.5 [&_ul]:list-disc">
+                        <div className="px-6 pt-1 pb-3 [&_ul]:space-y-1.5 [&_ul]:list-disc">
                           <ReleaseNoteMarkdown>{section.body}</ReleaseNoteMarkdown>
                         </div>
                       ) : null}
@@ -224,7 +224,7 @@ function ReleaseNotesPanel({ channel }: { channel: ReleaseNotesChannel }) {
                 ) : null}
 
                 {content?.extraSections.map((section) => (
-                  <section key={section.title} className="rounded-sp-btn border border-sp-line p-3">
+                  <section key={section.title} className="border-t border-sp-line pt-3">
                     <h5 className="text-sp-12 font-semibold text-sp-text">{section.title}</h5>
                     <div className="mt-2 [&_ul]:space-y-1.5 [&_ul]:pl-4 [&_ul]:list-disc">
                       <ReleaseNoteMarkdown>{section.body}</ReleaseNoteMarkdown>

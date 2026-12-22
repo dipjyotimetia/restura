@@ -29,6 +29,7 @@ import { flatFolders } from '@/features/collections/lib/flatFolders';
 import { isNameTaken, siblingNamesForParent } from '@/features/collections/lib/names';
 import { snapshotStreamTab } from '@/features/collections/lib/streamPresets';
 import { isKeyPress } from '@/lib/shared/ime';
+import { cn } from '@/lib/shared/utils';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { isBrokerMode, isStreamPresetMode } from '@/types';
@@ -225,19 +226,25 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
               Collection
             </Label>
             {collections.length > 0 && (
-              <div className="flex gap-2 mb-2">
+              <div className="mb-2 flex gap-0.5 rounded-sp-btn border border-sp-line bg-sp-surface-lo p-0.5">
                 <Button
                   size="sm"
-                  variant={effectiveMode === 'existing' ? 'default' : 'outline'}
-                  className="h-7 text-xs flex-1"
+                  variant="ghost"
+                  className={cn(
+                    'flex-1 rounded-sp-chip text-xs',
+                    effectiveMode === 'existing' ? 'sp-lozenge' : 'text-sp-muted'
+                  )}
                   onClick={() => setMode('existing')}
                 >
                   Existing
                 </Button>
                 <Button
                   size="sm"
-                  variant={effectiveMode === 'new' ? 'default' : 'outline'}
-                  className="h-7 text-xs flex-1"
+                  variant="ghost"
+                  className={cn(
+                    'flex-1 rounded-sp-chip text-xs',
+                    effectiveMode === 'new' ? 'sp-lozenge' : 'text-sp-muted'
+                  )}
                   onClick={() => {
                     setMode('new');
                     setSelectedFolderId('');

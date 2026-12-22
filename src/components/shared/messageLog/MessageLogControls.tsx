@@ -172,14 +172,14 @@ export function MessageLogToolbar({
           onChange={(e) => onQueryChange(e.target.value)}
           placeholder="Search messages…"
           aria-label="Search messages"
-          className="h-7 w-full rounded-sp-btn border border-sp-line bg-sp-surface-lo pl-7 pr-2 font-mono text-sp-12 text-sp-text outline-none focus:border-sp-line-strong"
+          className="h-7 w-full rounded-sp-btn border border-sp-line bg-sp-field pl-7 pr-2 font-mono text-sp-12 text-sp-text outline-none focus:border-sp-line-strong"
         />
       </label>
       <select
         value={direction}
         onChange={(e) => onDirectionChange(e.target.value as LogDirection | 'all')}
         aria-label="Filter messages"
-        className="h-7 rounded-sp-btn border border-sp-line bg-sp-surface-lo px-1.5 text-sp-12 text-sp-text outline-none focus-visible:border-sp-accent focus-visible:ring-1 focus-visible:ring-sp-accent"
+        className="h-7 rounded-sp-btn border border-sp-line bg-sp-field px-1.5 text-sp-12 text-sp-text outline-none focus-visible:border-sp-accent focus-visible:ring-1 focus-visible:ring-sp-accent"
       >
         {options.map((d) => (
           <option key={d} value={d}>
@@ -214,7 +214,7 @@ export function JumpToLatestPill({ visible, onClick }: { visible: boolean; onCli
     <button
       type="button"
       onClick={onClick}
-      className="absolute right-3 bottom-3 z-10 flex items-center gap-1 rounded-full bg-sp-accent px-3 py-1 text-sp-11 text-white shadow-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+      className="absolute right-3 bottom-3 z-10 flex items-center gap-1 sp-overlay h-7 rounded-sp-btn px-2.5 text-sp-11 font-medium text-sp-text hover:text-sp-accent focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
     >
       <ArrowDown className="h-3 w-3" aria-hidden="true" /> Jump to latest
     </button>

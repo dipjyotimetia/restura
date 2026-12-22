@@ -7,7 +7,6 @@ import { useShallow } from 'zustand/react/shallow';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import KeyValueEditor from '@/components/shared/KeyValueEditor';
-import { Floater } from '@/components/ui/spatial';
 import {
   EnvDetailHeader,
   EnvDot,
@@ -60,12 +59,6 @@ function EnvRow({ env, isSubEnvironment, isSelected, isActive, onSelect, onDelet
         isSelected ? 'bg-sp-active' : 'hover:bg-sp-hover'
       )}
     >
-      {isSelected && (
-        <span
-          aria-hidden="true"
-          className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full bg-sp-accent"
-        />
-      )}
       <button
         type="button"
         onClick={onSelect}
@@ -146,7 +139,7 @@ function EmptyState({ onCreate, onOpenView }: EmptyStateProps) {
         Environments hold reusable variables — host names, API keys, feature flags — that swap in
         via <code className="font-mono text-sp-text">{'{{var}}'}</code> at request time.
       </p>
-      <div className="mt-5 grid grid-cols-3 gap-2.5 w-full max-w-md">
+      <div className="mt-5 grid grid-cols-3 max-sm:grid-cols-1 gap-2 w-full max-w-md">
         {SCAFFOLDS.map((s) => (
           <button
             key={s.name}
@@ -154,8 +147,8 @@ function EmptyState({ onCreate, onOpenView }: EmptyStateProps) {
             onClick={() => onCreate(s.name)}
             className={cn(
               'flex flex-col items-start gap-1.5 p-3 rounded-sp-btn text-left',
-              'bg-sp-surface-lo border border-sp-line',
-              'hover:border-sp-accent hover:bg-sp-hover transition-colors',
+              'bg-sp-surface border border-sp-line',
+              'hover:border-sp-line-strong hover:bg-sp-hover transition-colors',
               'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
             )}
           >
@@ -170,8 +163,8 @@ function EmptyState({ onCreate, onOpenView }: EmptyStateProps) {
         onClick={() => onCreate('New environment', true)}
         className={cn(
           'mt-5 shrink-0 inline-flex items-center gap-1.5 h-9 px-4 rounded-sp-btn',
-          'bg-sp-accent text-white text-sp-12-5 font-semibold',
-          'hover:opacity-90 transition-opacity',
+          'sp-cta text-white text-sp-12-5 font-semibold',
+          'hover:brightness-110 transition-opacity',
           'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
         )}
       >
@@ -505,21 +498,19 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
                       <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
                         <section>
                           <div className="sp-label mb-2">Variables</div>
-                          <Floater radius="panel" elevation="inset" className="p-3">
-                            <KeyValueEditor
-                              items={selectedEnv.variables}
-                              onAdd={handleAddVariable}
-                              onUpdate={(varId, updates) =>
-                                updateVariable(selectedEnv.id, varId, updates)
-                              }
-                              onDelete={(varId) => removeVariable(selectedEnv.id, varId)}
-                              keyPlaceholder="Variable name"
-                              valuePlaceholder="Variable value"
-                              addButtonText="Add variable"
-                              itemType="variable"
-                              enableSecrets
-                            />
-                          </Floater>
+                          <KeyValueEditor
+                            items={selectedEnv.variables}
+                            onAdd={handleAddVariable}
+                            onUpdate={(varId, updates) =>
+                              updateVariable(selectedEnv.id, varId, updates)
+                            }
+                            onDelete={(varId) => removeVariable(selectedEnv.id, varId)}
+                            keyPlaceholder="Variable name"
+                            valuePlaceholder="Variable value"
+                            addButtonText="Add variable"
+                            itemType="variable"
+                            enableSecrets
+                          />
                         </section>
                         <section>
                           <div className="sp-label mb-2">Usage</div>
@@ -529,7 +520,7 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
                     </>
                   ) : (
                     <div className="flex-1 flex flex-col items-center justify-center text-sp-muted">
-                      <Globe size={20} className="opacity-50" />
+                      <Globe size={20} className="text-sp-dim" />
                       <p className="text-sp-12 mt-2">Select an environment</p>
                     </div>
                   )}
@@ -558,9 +549,9 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
                   onClick={() => selectedEnvId && setActiveEnvironment(selectedEnvId)}
                   className={cn(
                     'inline-flex items-center gap-1.5 h-8 px-4 rounded-sp-btn',
-                    'bg-sp-accent text-white text-sp-12 font-semibold',
+                    'sp-cta text-white text-sp-12 font-semibold',
                     'transition-opacity',
-                    canSetActive ? 'hover:opacity-90' : 'opacity-50 cursor-not-allowed'
+                    canSetActive ? 'hover:brightness-110' : 'opacity-50 cursor-not-allowed'
                   )}
                 >
                   <Check size={12} />

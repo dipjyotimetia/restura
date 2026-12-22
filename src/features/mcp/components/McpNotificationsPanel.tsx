@@ -1,4 +1,5 @@
 import { Trash2 } from 'lucide-react';
+import { LogEmpty } from '@/components/shared/messageLog/LogParts';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import type { McpNotificationEntry } from '@/features/mcp/lib/mcpNotifications';
 
@@ -90,22 +91,17 @@ export function McpNotificationsPanel({ entries, onClear }: McpNotificationsPane
         </button>
       </div>
       {entries.length === 0 ? (
-        <div className="flex-1 grid place-items-center px-4">
-          <div className="text-center">
-            <div className="font-mono text-sp-12 text-sp-muted">No server events</div>
-            <div className="mt-1 text-sp-11-5 text-sp-dim">
-              Progress, log messages, list changes and resource updates appear here.
-            </div>
-          </div>
-        </div>
+        <LogEmpty>
+          No server events
+          <span className="mt-1 block text-sp-11-5 text-sp-dim">
+            Progress, log messages, list changes and resource updates appear here.
+          </span>
+        </LogEmpty>
       ) : (
         <ScrollArea className="flex-1 min-h-0">
           <ul className="p-2 space-y-1" aria-label="MCP server events">
             {entries.map((entry) => (
-              <li
-                key={entry.id}
-                className="rounded-sp-btn border border-sp-line bg-sp-surface-lo px-2.5 py-1.5"
-              >
+              <li key={entry.id} className="rounded-sp-btn bg-sp-surface-lo px-2.5 py-1.5">
                 <div className="flex items-center justify-between gap-2">
                   <span
                     className="font-mono text-sp-11 font-bold shrink-0"

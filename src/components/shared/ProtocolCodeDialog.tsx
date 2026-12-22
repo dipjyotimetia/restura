@@ -110,7 +110,7 @@ export function ProtocolCodeDialog<T>({
             aria-label={`Generated ${generator?.name ?? ''} code`}
             className="flex-1 min-h-0 m-0 flex"
           >
-            <pre className="flex-1 overflow-auto p-4 bg-muted rounded-lg font-mono text-sm whitespace-pre">
+            <pre className="flex-1 overflow-auto p-4 bg-sp-surface-lo rounded-sp-card font-mono text-sm whitespace-pre">
               <code>{code}</code>
             </pre>
           </figure>

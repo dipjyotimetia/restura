@@ -1,7 +1,8 @@
 import { classifyMcpOutcome } from '@shared/protocol/mcp-result';
 import { mcpToolDisplayName } from '@shared/protocol/mcp-tool-descriptor';
-import { BellOff, BellRing, PanelLeftClose, Sparkles, Trash2 } from 'lucide-react';
+import { BellOff, BellRing, PanelLeftClose, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { LogEmpty } from '@/components/shared/messageLog/LogParts';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Floater, SubTabBar, SubTabPanel } from '@/components/ui/spatial';
@@ -90,36 +91,36 @@ export function McpDiscoveryPanel({
     <Floater
       radius="panel"
       elevation="float"
-      className="w-75 shrink-0  border border-sp-line flex flex-col overflow-hidden min-h-0"
+      className="w-75 max-sm:w-full max-sm:h-64 shrink-0 flex flex-col overflow-hidden min-h-0"
     >
-      <SubTabBar<McpDiscoveryTab>
-        tabs={[
-          { value: 'tools', label: 'Tools', count: tools.length },
-          { value: 'resources', label: 'Resources', count: resources.length },
-          ...(templates
-            ? [{ value: 'templates' as const, label: 'Templates', count: templates.length }]
-            : []),
-          { value: 'prompts', label: 'Prompts', count: prompts.length },
-          { value: 'log', label: 'Log', count: log.length },
-          ...(events
-            ? [{ value: 'events' as const, label: 'Events', count: events.entries.length }]
-            : []),
-        ]}
-        value={tab}
-        onChange={onTabChange}
-        className="border-b-0"
-        right={
-          <button
-            type="button"
-            onClick={onHide}
-            aria-label="Hide catalog"
-            title="Hide catalog"
-            className="flex items-center justify-center h-6 w-6 rounded-sp-btn text-sp-muted hover:text-sp-text hover:bg-sp-hover transition-colors"
-          >
-            <PanelLeftClose className="h-3.5 w-3.5" />
-          </button>
-        }
-      />
+      <div className="flex shrink-0 items-center border-b border-sp-line pr-2">
+        <SubTabBar<McpDiscoveryTab>
+          tabs={[
+            { value: 'tools', label: 'Tools', count: tools.length },
+            { value: 'resources', label: 'Resources', count: resources.length },
+            ...(templates
+              ? [{ value: 'templates' as const, label: 'Templates', count: templates.length }]
+              : []),
+            { value: 'prompts', label: 'Prompts', count: prompts.length },
+            { value: 'log', label: 'Log', count: log.length },
+            ...(events
+              ? [{ value: 'events' as const, label: 'Events', count: events.entries.length }]
+              : []),
+          ]}
+          value={tab}
+          onChange={onTabChange}
+          className="min-w-0 flex-1 border-b-0"
+        />
+        <button
+          type="button"
+          onClick={onHide}
+          aria-label="Hide catalog"
+          title="Hide catalog"
+          className="flex shrink-0 items-center justify-center h-7 w-7 rounded-sp-btn text-sp-muted hover:text-sp-text hover:bg-sp-hover transition-colors"
+        >
+          <PanelLeftClose className="h-3.5 w-3.5" />
+        </button>
+      </div>
       <SubTabPanel tabKey={tab} className="flex-1 min-h-0 overflow-hidden">
         {tab === 'tools' && (
           <ToolList
@@ -192,18 +193,12 @@ function ToolList({
               onClick={() => onSelect(tool.name)}
               className={cn(
                 'w-full text-left rounded-sp-btn px-2.5 py-2 transition-colors group',
-                'border border-transparent',
                 isSelected ? 'bg-sp-active' : 'hover:bg-sp-hover'
               )}
-              style={isSelected ? { borderColor: 'var(--sp-accent-glow-55)' } : undefined}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <Sparkles
-                    className="h-3.5 w-3.5 shrink-0"
-                    style={{ color: 'var(--color-warning)' }}
-                  />
-                  <span className="font-mono font-bold text-sp-12 text-sp-text truncate">
+                  <span className="font-mono font-semibold text-sp-12 text-sp-text truncate">
                     {mcpToolDisplayName(tool)}
                   </span>
                 </div>
@@ -212,13 +207,11 @@ function ToolList({
                 </span>
               </div>
               {tool.title && tool.title !== tool.name && (
-                <div className="mt-0.5 ml-5 font-mono text-sp-11 text-sp-dim truncate">
-                  {tool.name}
-                </div>
+                <div className="mt-0.5 font-mono text-sp-11 text-sp-dim truncate">{tool.name}</div>
               )}
-              <McpToolHintBadges tool={tool} className="mt-1 ml-5" />
+              <McpToolHintBadges tool={tool} className="mt-1" />
               {tool.description && (
-                <div className="mt-1 ml-5 text-sp-11-5 text-sp-muted line-clamp-2">
+                <div className="mt-1 text-sp-11-5 text-sp-muted line-clamp-2">
                   {tool.description}
                 </div>
               )}
@@ -268,13 +261,10 @@ function ResourceList({
     <ScrollArea className="h-full">
       <div className="p-2 space-y-1">
         {resources.map((resource) => (
-          <div
-            key={resource.uri}
-            className="rounded-sp-btn border border-sp-line bg-sp-surface-lo p-2.5 space-y-1.5"
-          >
+          <div key={resource.uri} className="rounded-sp-btn bg-sp-surface-lo p-2.5 space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0 flex-1">
-                <div className="font-mono font-bold text-sp-12 text-sp-text truncate">
+                <div className="font-mono font-semibold text-sp-12 text-sp-text truncate">
                   {resource.name}
                 </div>
                 <div className="text-sp-11 font-mono text-sp-dim truncate">{resource.uri}</div>
@@ -364,18 +354,12 @@ function PromptList({
               onClick={() => onSelect(prompt.name)}
               className={cn(
                 'w-full text-left rounded-sp-btn px-2.5 py-2 transition-colors',
-                'border border-transparent',
                 isSelected ? 'bg-sp-active' : 'hover:bg-sp-hover'
               )}
-              style={isSelected ? { borderColor: 'var(--sp-accent-glow-55)' } : undefined}
             >
               <div className="flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <Sparkles
-                    className="h-3.5 w-3.5 shrink-0"
-                    style={{ color: 'var(--color-warning)' }}
-                  />
-                  <span className="font-mono font-bold text-sp-12 text-sp-text truncate">
+                  <span className="font-mono font-semibold text-sp-12 text-sp-text truncate">
                     {prompt.name}
                   </span>
                 </div>
@@ -384,7 +368,7 @@ function PromptList({
                 </span>
               </div>
               {prompt.description && (
-                <div className="mt-1 ml-5 text-sp-11-5 text-sp-muted line-clamp-2">
+                <div className="mt-1 text-sp-11-5 text-sp-muted line-clamp-2">
                   {prompt.description}
                 </div>
               )}
@@ -420,10 +404,7 @@ function LogList({ log, onClear }: { log: McpInvocationLog[]; onClear: () => voi
               const ok = kind === 'ok';
               const cancelled = entry.cancelled === true;
               return (
-                <div
-                  key={entry.id}
-                  className="rounded-sp-btn border border-sp-line bg-sp-surface-lo px-2.5 py-1.5"
-                >
+                <div key={entry.id} className="rounded-sp-btn bg-sp-surface-lo px-2.5 py-1.5">
                   <div className="flex items-center justify-between gap-2">
                     <code className="font-mono text-sp-11-5 text-sp-text truncate">
                       {entry.method}
@@ -475,11 +456,9 @@ function LogList({ log, onClear }: { log: McpInvocationLog[]; onClear: () => voi
 
 function EmptyState({ title, hint }: { title: string; hint?: string }) {
   return (
-    <div className="h-full grid place-items-center px-4">
-      <div className="text-center">
-        <div className="font-mono text-sp-12 text-sp-muted">{title}</div>
-        {hint && <div className="mt-1 text-sp-11-5 text-sp-dim">{hint}</div>}
-      </div>
-    </div>
+    <LogEmpty>
+      {title}
+      {hint && <span className="mt-1 block text-sp-11-5 text-sp-dim">{hint}</span>}
+    </LogEmpty>
   );
 }

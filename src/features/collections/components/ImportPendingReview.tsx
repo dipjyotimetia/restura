@@ -142,7 +142,7 @@ export function ImportPendingReview({
           type="button"
           onClick={onConfirm}
           disabled={confirming}
-          className="rounded-sp-btn bg-sp-accent px-3 py-2 text-sp-12 font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent disabled:opacity-60"
+          className="rounded-sp-btn sp-cta px-3 py-2 text-sp-12 font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent disabled:opacity-60"
         >
           Confirm import
         </button>

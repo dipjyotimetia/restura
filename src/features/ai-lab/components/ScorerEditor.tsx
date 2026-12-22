@@ -164,7 +164,7 @@ function ScorerRow({
   onRemove: () => void;
 }) {
   return (
-    <Floater radius="panel" elevation="inset" className="space-y-2 p-3">
+    <Floater className="space-y-2 p-3">
       <div className="flex items-center justify-between gap-2">
         <span className="text-sp-12 font-semibold text-sp-text">{SCORER_LABEL[scorer.kind]}</span>
         <Button
@@ -378,7 +378,7 @@ function JudgeScorerEditor({
       />
       <div className="space-y-2.5">
         {criteria.map((criterion, index) => (
-          <div key={index} className="space-y-1.5 border-l-2 border-sp-line pl-3">
+          <div key={index} className="space-y-1.5 border-l border-sp-line pl-3">
             <div className="flex items-center gap-2">
               <Input
                 className="flex-1"

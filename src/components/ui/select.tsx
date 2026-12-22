@@ -19,7 +19,7 @@ const SelectTrigger = ({
 }: ComponentProps<typeof SelectPrimitive.Trigger>) => (
   <SelectPrimitive.Trigger
     className={cn(
-      'flex h-9 w-full items-center justify-between whitespace-nowrap rounded-md border border-sp-line bg-sp-surface-lo px-3 py-2 text-sm ring-offset-background placeholder:text-sp-dim hover:bg-sp-surface focus:outline-none focus:border-sp-accent/60 focus:shadow-[0_0_0_2px_var(--sp-accent)] disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 transition-colors duration-150',
+      'flex h-9 w-full items-center justify-between whitespace-nowrap rounded-md border border-sp-line bg-sp-field px-3 py-2 text-sm ring-offset-background placeholder:text-sp-dim hover:bg-sp-surface focus:outline-none focus:border-sp-accent/60 focus:shadow-[0_0_0_2px_var(--sp-accent)] disabled:cursor-not-allowed disabled:opacity-50 [&>span]:line-clamp-1 transition-colors duration-150',
       className
     )}
     {...props}

@@ -16,7 +16,7 @@ import { GraphQLErrorsPanel, type GraphQLErrorsPanelItem } from './GraphQLErrors
 const JsonTree = lazyComponent(
   () => import('@/components/shared/JsonTree'),
   <div className="p-3">
-    <Skeleton className="h-4 w-1/2 rounded" />
+    <Skeleton className="h-4 w-1/2 rounded-sp-chip" />
   </div>
 );
 
@@ -69,7 +69,7 @@ export function GraphQLSubscriptionErrors({ messages, tabId }: GraphQLSubscripti
   return (
     <section
       aria-label="Subscription errors"
-      className="mb-3 rounded-sp-btn border border-destructive/20 bg-destructive/5"
+      className="mb-3 overflow-hidden rounded-sp-card border border-destructive/20 bg-destructive/5"
     >
       <div className="flex items-center px-3 pt-2 sp-label">
         {entries.length} error{entries.length === 1 ? '' : 's'} in events

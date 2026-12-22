@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { cn } from '@/lib/shared/utils';
 import {
   capabilitiesForDesktopModel,
   normalizeDesktopCapabilities,
@@ -90,10 +91,12 @@ export function CapabilityOverrides({
       {config.isLocal && (
         <div className="mt-2 space-y-2 border-t border-sp-line pt-2">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-1.5 text-sp-11 font-medium text-sp-muted">
+            <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-sp-11 font-medium text-sp-muted">
               <SlidersHorizontal className="h-3 w-3" /> Advanced cost classification
               {config.costPolicy === 'local-zero' && (
-                <Badge variant="warning">local zero asserted</Badge>
+                <Badge variant="warning" className="whitespace-nowrap">
+                  local zero asserted
+                </Badge>
               )}
             </div>
             <Button
@@ -109,7 +112,7 @@ export function CapabilityOverrides({
             </Button>
           </div>
           {costEditing && (
-            <div className="space-y-2 rounded border border-sp-line p-2">
+            <div className="space-y-2 rounded-sp-btn bg-sp-surface-lo p-2">
               <p className="text-sp-11 text-sp-muted">
                 Cost stays unknown unless you explicitly confirm this endpoint runs locally without
                 usage charges.
@@ -168,7 +171,7 @@ export function CapabilityOverrides({
             const asserted = config.capabilityOverrides?.[model] !== undefined;
             const editorOpen = capabilityEditing?.model === model;
             return (
-              <div key={model} className="rounded border border-sp-line p-2">
+              <div key={model} className={cn(editorOpen && 'rounded-sp-btn bg-sp-surface-lo p-2')}>
                 <div className="flex items-center justify-between gap-2">
                   <span className="min-w-0 truncate text-sp-11 text-sp-text" title={model}>
                     {config.modelDetails?.[model]?.label ?? model}

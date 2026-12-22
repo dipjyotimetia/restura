@@ -55,7 +55,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
             );
           }}
         >
-          {copied ? <Check className="mr-1 h-3.5 w-3.5" /> : <Copy className="mr-1 h-3.5 w-3.5" />}
+          {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
           {copied ? 'Copied' : 'Copy'}
         </Button>
       </div>
@@ -275,7 +275,7 @@ export function ShareLinkDialog({ collection, onClose }: Props) {
                 Export encrypted share file
               </Button>
               <Button disabled={busy || !hasServer} onClick={() => void run('link')}>
-                <Link2 className="mr-1 h-3.5 w-3.5" />
+                <Link2 className="h-3.5 w-3.5" />
                 Create link
               </Button>
             </>

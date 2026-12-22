@@ -89,7 +89,7 @@ export function ConnectProviderEditor({
   };
 
   return (
-    <Floater radius="panel" elevation="float" className="mb-3 space-y-3  p-3">
+    <Floater radius="panel" elevation="float" className="mb-3 space-y-3 p-3">
       <div>
         <h3 className="text-sp-12 font-semibold text-sp-text">Connect a provider</h3>
         <p className="mt-0.5 text-sp-11 text-sp-muted">

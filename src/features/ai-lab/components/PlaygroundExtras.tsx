@@ -180,7 +180,7 @@ export function FollowUpComposer({
     setAttachments([]);
   };
   return (
-    <div className="mt-3 space-y-2 rounded-sp-btn border border-sp-line p-3">
+    <div className="mt-3 space-y-2 rounded-sp-card border border-sp-line bg-sp-surface p-3">
       <Label htmlFor="playground-follow-up" className="sp-label">
         {followUpLabel(toolCallers, modelCount)}
       </Label>

@@ -97,7 +97,7 @@ export function CertificatesSection() {
             onClick={() => caFileInputRef.current?.click()}
             className={cn(
               'inline-flex items-center gap-1.5 h-8 px-2.5 rounded-sp-btn',
-              'bg-sp-surface border border-sp-line text-sp-text font-mono text-sp-12',
+              'bg-sp-surface border border-sp-line text-sp-text text-sp-12 font-medium',
               'hover:bg-sp-hover transition-colors',
               'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
             )}
@@ -135,9 +135,9 @@ export function CertificatesSection() {
             placeholder="-----BEGIN CERTIFICATE-----&#10;..."
             spellCheck={false}
             className={cn(
-              'w-full min-h-[120px] rounded-sp-btn bg-sp-surface border border-sp-line',
+              'w-full min-h-[120px] rounded-sp-btn bg-sp-surface-lo border border-sp-line',
               'p-2 font-mono text-sp-11-5 text-sp-text placeholder:text-sp-dim',
-              'focus:outline-none focus:border-sp-line-strong focus:ring-2 focus:ring-[var(--sp-accent-glow-33)]',
+              'outline-none! focus-visible:ring-2 focus-visible:ring-sp-accent',
               'transition-colors resize-y'
             )}
           />
@@ -187,9 +187,9 @@ function HostScopeFields({
         placeholder="api.example.com or *.example.com"
         spellCheck={false}
         className={cn(
-          'flex-1 h-8 px-2 rounded-sp-btn bg-sp-surface border border-sp-line',
+          'flex-1 h-8 px-2 rounded-sp-btn bg-sp-surface-lo border border-sp-line',
           'font-mono text-sp-11-5 text-sp-text placeholder:text-sp-dim',
-          'focus:outline-none focus:border-sp-line-strong focus:ring-2 focus:ring-[var(--sp-accent-glow-33)]'
+          'outline-none! focus-visible:ring-2 focus-visible:ring-sp-accent'
         )}
       />
       <input
@@ -210,9 +210,9 @@ function HostScopeFields({
         placeholder="port"
         spellCheck={false}
         className={cn(
-          'w-20 h-8 px-2 rounded-sp-btn bg-sp-surface border border-sp-line',
+          'w-20 h-8 px-2 rounded-sp-btn bg-sp-surface-lo border border-sp-line',
           'font-mono text-sp-11-5 text-sp-text placeholder:text-sp-dim',
-          'focus:outline-none focus:border-sp-line-strong focus:ring-2 focus:ring-[var(--sp-accent-glow-33)]'
+          'outline-none! focus-visible:ring-2 focus-visible:ring-sp-accent'
         )}
       />
     </div>
@@ -256,7 +256,7 @@ function PerDomainCertificates() {
           over the global client certificate above.
         </p>
         {clientCerts.map((entry) => (
-          <div key={entry.id} className="rounded-sp-btn border border-sp-line p-3 space-y-2">
+          <div key={entry.id} className="space-y-2 border-t border-sp-line pt-3">
             <div className="flex items-start gap-2">
               <div className="flex-1">
                 <HostScopeFields
@@ -301,7 +301,7 @@ function PerDomainCertificates() {
           title={mtlsHere ? undefined : 'Client certificates need the Restura desktop app'}
           className={cn(
             'inline-flex items-center gap-1.5 h-8 px-2.5 rounded-sp-btn',
-            'bg-sp-surface border border-sp-line text-sp-text font-mono text-sp-12',
+            'bg-sp-surface border border-sp-line text-sp-text text-sp-12 font-medium',
             'hover:bg-sp-hover transition-colors',
             'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
             'disabled:opacity-50 disabled:cursor-not-allowed'
@@ -320,7 +320,7 @@ function PerDomainCertificates() {
           chain needs.
         </p>
         {caCerts.map((entry) => (
-          <div key={entry.id} className="rounded-sp-btn border border-sp-line p-3 space-y-2">
+          <div key={entry.id} className="space-y-2 border-t border-sp-line pt-3">
             <div className="flex items-start gap-2">
               <div className="flex-1">
                 <HostScopeFields
@@ -352,9 +352,9 @@ function PerDomainCertificates() {
               placeholder="-----BEGIN CERTIFICATE-----&#10;..."
               spellCheck={false}
               className={cn(
-                'w-full min-h-[90px] rounded-sp-btn bg-sp-surface border border-sp-line',
+                'w-full min-h-[90px] rounded-sp-btn bg-sp-surface-lo border border-sp-line',
                 'p-2 font-mono text-sp-11-5 text-sp-text placeholder:text-sp-dim',
-                'focus:outline-none focus:border-sp-line-strong focus:ring-2 focus:ring-[var(--sp-accent-glow-33)]',
+                'outline-none! focus-visible:ring-2 focus-visible:ring-sp-accent',
                 'transition-colors resize-y'
               )}
             />
@@ -365,7 +365,7 @@ function PerDomainCertificates() {
           onClick={addCaCert}
           className={cn(
             'inline-flex items-center gap-1.5 h-8 px-2.5 rounded-sp-btn',
-            'bg-sp-surface border border-sp-line text-sp-text font-mono text-sp-12',
+            'bg-sp-surface border border-sp-line text-sp-text text-sp-12 font-medium',
             'hover:bg-sp-hover transition-colors',
             'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
           )}

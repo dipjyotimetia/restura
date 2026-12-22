@@ -1,7 +1,9 @@
-import { AlertTriangle, RefreshCw, Settings2, ShieldOff, X } from 'lucide-react';
+import { RefreshCw, Settings2, ShieldOff, X } from 'lucide-react';
 import { type ReactElement, useCallback, useEffect, useState } from 'react';
+import { buttonVariants } from '@/components/ui/button';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { getElectronAPI, getPlatform } from '@/lib/shared/platform';
+import { cn } from '@/lib/shared/utils';
 import type { KeychainStatus } from '../../../electron/types/electron-api';
 
 function installHint(platform: ReturnType<typeof getPlatform>): string {
@@ -68,29 +70,28 @@ export function KeychainStatusBanner(): ReactElement | null {
     <div
       role="alert"
       aria-live="polite"
-      className={`border-b border-warning/40 bg-warning/10 py-2 text-sm text-sp-text ${
-        platform === 'darwin' ? 'pl-20 pr-4' : 'px-4'
-      }`}
+      // A pane like the others; the icon carries the severity. On macOS it starts
+      // right of the traffic lights.
+      className={`pr-2 pt-2 text-sp-13 text-sp-text ${platform === 'darwin' ? 'pl-20' : 'pl-2'}`}
     >
-      <div className="mx-auto flex max-w-7xl items-start gap-3">
+      <div className="sp-floater flex flex-wrap items-start gap-x-2 gap-y-2 rounded-sp-panel py-2.5 pl-3.5 pr-2.5">
         <ShieldOff className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
-        <div className="flex-1">
-          <div className="flex items-center gap-2 font-medium">
-            <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
+        <div className="min-w-56 flex-1 pl-1">
+          <div className="font-medium">
             {keyUnavailable
               ? 'Encrypted storage is unavailable: the keychain could not unlock its key'
               : 'Secrets are stored without OS-keychain protection'}
           </div>
-          <p className="mt-1 text-xs text-sp-muted">
+          <p className="mt-1 text-sp-12 text-sp-muted">
             {reasonText} {installHint(platform)}
           </p>
           {notice && (
-            <p className="mt-1 text-xs text-sp-text" role="status">
+            <p className="mt-1 text-sp-12 text-sp-text" role="status">
               {notice}
             </p>
           )}
           {status.plaintextStores.length > 0 && (
-            <p className="mt-1 text-xs text-sp-muted">
+            <p className="mt-1 text-sp-12 text-sp-muted">
               Affected: {status.plaintextStores.join(', ')}
             </p>
           )}
@@ -99,7 +100,7 @@ export function KeychainStatusBanner(): ReactElement | null {
           type="button"
           onClick={() => void handleRotate()}
           disabled={rotating}
-          className="inline-flex items-center gap-1.5 rounded-sp-btn border border-warning/40 px-2.5 py-1 text-xs font-medium text-foreground transition hover:bg-warning/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent disabled:opacity-50"
+          className={buttonVariants({ variant: 'outline', size: 'sm' })}
         >
           <RefreshCw className={`h-3 w-3 ${rotating ? 'animate-spin' : ''}`} aria-hidden />
           {rotating ? 'Checking…' : 'Re-check'}
@@ -109,7 +110,7 @@ export function KeychainStatusBanner(): ReactElement | null {
           onClick={() =>
             window.dispatchEvent(new CustomEvent('restura:open-settings', { detail: 'secrets' }))
           }
-          className="inline-flex items-center gap-1.5 rounded-sp-btn px-2.5 py-1 text-xs font-medium text-sp-text transition hover:bg-warning/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+          className={buttonVariants({ variant: 'ghost', size: 'sm' })}
         >
           <Settings2 className="h-3 w-3" aria-hidden />
           Secrets settings
@@ -119,7 +120,7 @@ export function KeychainStatusBanner(): ReactElement | null {
             type="button"
             onClick={() => setDismissed(true)}
             aria-label="Dismiss keychain warning"
-            className="rounded-sp-btn p-1 text-sp-muted transition hover:bg-warning/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+            className={cn(buttonVariants({ variant: 'ghost', size: 'icon-sm' }), 'text-sp-muted')}
           >
             <X className="h-3.5 w-3.5" aria-hidden />
           </button>

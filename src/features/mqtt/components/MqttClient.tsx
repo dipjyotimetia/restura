@@ -31,7 +31,7 @@ import {
   VariableText,
 } from '@/components/ui/spatial';
 import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { MQTT_SECRET_LABELS, mqttManager, mqttSecretKey } from '@/features/mqtt/lib/mqttManager';
 import { connectMqttWithVariables, resolveMqttText } from '@/features/mqtt/lib/mqttVariables';
@@ -60,7 +60,7 @@ import {
   type MqttPublishSettings,
 } from './MqttPublishOptions';
 import { MqttSubscriptionsPanel } from './MqttSubscriptionsPanel';
-import { DesktopOnlyPanel, MQTT_GREEN } from './mqttUi';
+import { DesktopOnlyPanel, MQTT_GREEN, MqttTabStrip } from './mqttUi';
 
 function MqttClient() {
   const isDesktop = hasCapability('mqtt.basic');
@@ -365,7 +365,7 @@ function MqttClient() {
   };
 
   return (
-    <div className="flex flex-1 flex-col overflow-hidden gap-2.5 p-3 bg-transparent">
+    <div className="flex flex-1 flex-col overflow-hidden gap-2.5 p-3">
       <Floater radius="pill" className="flex flex-wrap items-center gap-2 px-3 py-2 shrink-0">
         <ProtoChip protocol="MQTT" />
         <span className="text-sp-dim font-mono text-sp-12 select-none">›</span>
@@ -434,16 +434,12 @@ function MqttClient() {
         <Tabs
           value={activeTab}
           onValueChange={setActiveTab}
-          className="flex-1 flex flex-col min-h-0 gap-3"
+          className="flex min-h-0 flex-1 flex-col gap-2.5"
         >
-          <TabsList className="w-fit shrink-0">
-            <TabsTrigger value="messages">Messages ({connection.messages.length})</TabsTrigger>
-            <TabsTrigger value="publish">Publish</TabsTrigger>
-            <TabsTrigger value="subscribe">
-              Subscribe ({connection.subscriptions.length})
-            </TabsTrigger>
-            <TabsTrigger value="connection">Connection</TabsTrigger>
-          </TabsList>
+          <MqttTabStrip
+            messages={connection.messages.length}
+            subscriptions={connection.subscriptions.length}
+          />
 
           <MqttMessagesPanel
             connection={connection}
@@ -465,8 +461,8 @@ function MqttClient() {
             visibleMessages={visibleMessages}
           />
 
-          <TabsContent value="publish" className="flex-1 overflow-auto m-0 space-y-2.5">
-            <Floater radius="panel" className="p-3">
+          <TabsContent value="publish" className="m-0 flex min-h-0 flex-1 flex-col gap-2.5">
+            <Floater radius="panel" className="relative max-h-[40%] shrink-0 overflow-auto p-3">
               <MessageTemplateList<MqttPublishTemplate>
                 templates={templates}
                 onChange={(next) => updateConnection(connection.id, { templates: next })}
@@ -484,7 +480,7 @@ function MqttClient() {
                 plural="publishes"
               />
             </Floater>
-            <Floater radius="panel" className="p-3 space-y-3">
+            <Floater radius="panel" className="relative min-h-0 overflow-auto p-3 space-y-3">
               <div className="space-y-2">
                 <Label htmlFor="mqtt-pub-topic" className="text-xs sp-label">
                   Topic
@@ -569,12 +565,12 @@ function MqttClient() {
                   Press Control or Command plus Enter to publish.
                 </span>
                 <Button onClick={handlePublish} disabled={!isConnected || !pubTopic}>
-                  <Send className="h-3.5 w-3.5 mr-1.5" /> Publish
+                  <Send className="h-3.5 w-3.5" /> Publish
                 </Button>
                 {isV5 &&
                   (pendingRequestId ? (
                     <Button variant="outline" onClick={handleCancelRequest}>
-                      <X className="h-3.5 w-3.5 mr-1.5" /> Cancel request
+                      <X className="h-3.5 w-3.5" /> Cancel request
                     </Button>
                   ) : (
                     <Button
@@ -583,7 +579,7 @@ function MqttClient() {
                       disabled={!isConnected || !pubTopic}
                       title="Publish with a response topic + correlation data and wait for the reply"
                     >
-                      <ArrowLeftRight className="h-3.5 w-3.5 mr-1.5" /> Request
+                      <ArrowLeftRight className="h-3.5 w-3.5" /> Request
                     </Button>
                   ))}
               </div>

@@ -42,7 +42,7 @@ export function CopyBlock({
       </div>
       <pre
         data-testid={testId}
-        className="mt-2 overflow-x-auto rounded-md bg-sp-surface-lo p-2 font-mono text-sp-11 text-sp-text whitespace-pre"
+        className="mt-2 overflow-x-auto rounded-sp-btn border border-sp-line bg-sp-surface-lo p-2 font-mono text-sp-11 text-sp-text whitespace-pre"
       >
         {text}
       </pre>

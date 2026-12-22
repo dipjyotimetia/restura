@@ -1,4 +1,5 @@
 import { memo, useMemo, useState } from 'react';
+import { LogEmpty } from '@/components/shared/messageLog/LogParts';
 import { type LogRowProps, LogRows } from '@/components/shared/messageLog/LogRows';
 import {
   MessageLogToolbar,
@@ -44,7 +45,7 @@ const SubscriptionRow = memo(function SubscriptionRow({
   return (
     <div
       className={cn(
-        'p-2 rounded-sp-btn border text-sp-11 font-mono',
+        'px-3 py-2 rounded-sp-btn border text-sp-12 text-sp-text font-mono',
         msg.type === 'data'
           ? 'bg-success/5 border-success/20'
           : msg.type === 'error'
@@ -54,7 +55,7 @@ const SubscriptionRow = memo(function SubscriptionRow({
               : 'bg-sp-surface-lo border-sp-line'
       )}
     >
-      <div className="flex items-center gap-2 mb-1 sp-label">
+      <div className="flex items-center gap-2 mb-1 text-sp-11 text-sp-muted">
         <span>{msg.type}</span>
         {msg.protocol && <span>{msg.protocol}</span>}
         <span>{formatClockTime(msg.timestamp)}</span>
@@ -114,13 +115,11 @@ export function GraphQLSubscriptionLog({
         />
       </div>
       {messages.length > 0 && visible.length === 0 ? (
-        <div className="text-center py-8 text-sp-muted font-mono text-sp-12">
-          {filteredEmptyText('message', newCount)}
-        </div>
+        <LogEmpty>{filteredEmptyText('message', newCount)}</LogEmpty>
       ) : messages.length === 0 ? (
-        <div className="text-center py-8 text-sp-muted font-mono text-sp-12">
+        <LogEmpty>
           {isSubscribed ? 'Waiting for messages...' : 'Click Subscribe to start receiving events.'}
-        </div>
+        </LogEmpty>
       ) : (
         <div className="space-y-2">
           <LogRows items={visible} Row={SubscriptionRow} rowHeight={60} className="space-y-2" />

@@ -564,13 +564,13 @@ export default function McpRequestBuilder() {
       />
 
       {active.status === 'connected' && (
-        <div className="flex items-center gap-3 px-3 pb-2 shrink-0">
+        <Floater className="mx-3 mb-2.5 flex h-10 shrink-0 items-center gap-3 px-3">
           <McpPingButton onPing={handlePing} />
           {supportsLogging && <McpLogLevelPicker onSetLevel={handleSetLogLevel} />}
-        </div>
+        </Floater>
       )}
 
-      <div className="flex-1 flex gap-2.5 px-3 pb-3 overflow-hidden min-h-0">
+      <div className="flex-1 flex max-sm:flex-col gap-2.5 px-3 pb-3 overflow-hidden max-sm:overflow-y-auto min-h-0">
         {showCatalog && (
           <McpDiscoveryPanel
             connected={active.status === 'connected'}
@@ -616,7 +616,7 @@ export default function McpRequestBuilder() {
         <Floater
           radius="panel"
           elevation="float"
-          className="flex-1 min-w-0  border border-sp-line flex flex-col overflow-hidden min-h-0"
+          className="flex-1 min-w-0 flex flex-col overflow-hidden min-h-0 max-sm:min-h-72"
         >
           {discoveryTab === 'templates' ? (
             <McpTemplateForm

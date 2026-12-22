@@ -247,11 +247,11 @@ export function ExternalSecretProfiles() {
 
   return (
     <FieldGroup label="External cloud profiles">
-      <p className="text-sp-11 text-sp-muted mb-2">
+      <p className="py-3 text-sp-11-5 text-sp-muted">
         Profile metadata is encrypted locally; provider credentials and resolved values never enter
         Restura.
       </p>
-      <div className="grid grid-cols-2 gap-2">
+      <div className="grid gap-2 py-3 sm:grid-cols-2">
         <Select value={provider} onValueChange={(value) => setProvider(value as Provider)}>
           <SelectTrigger className="h-8 text-xs">
             <SelectValue />
@@ -302,7 +302,7 @@ export function ExternalSecretProfiles() {
           </>
         )}
       </div>
-      <div className="flex gap-2 mt-2">
+      <div className="flex gap-2 py-3">
         <Button type="button" variant="outline" size="sm" onClick={() => void save()}>
           {editingId ? 'Save profile' : 'Add profile'}
         </Button>
@@ -313,23 +313,23 @@ export function ExternalSecretProfiles() {
         )}
       </div>
       {profiles.length > 0 && (
-        <ul className="mt-3 divide-y divide-sp-line rounded-sp-btn border border-sp-line">
+        <ul className="divide-y divide-sp-line">
           {profiles.map((profile) => (
-            <li key={profile.id} className="flex items-center justify-between gap-2 px-3 py-2">
+            <li key={profile.id} className="flex items-center justify-between gap-2 py-2.5">
               <span className="min-w-0 truncate text-sp-12 font-mono">
                 {profile.label || profile.provider}
               </span>
               <span className="flex shrink-0 gap-2">
                 <button
                   type="button"
-                  className="text-sp-muted hover:text-sp-text text-sp-11"
+                  className="rounded-sp-chip text-sp-muted hover:text-sp-text text-sp-11-5"
                   onClick={() => edit(profile)}
                 >
                   Edit
                 </button>
                 <button
                   type="button"
-                  className="text-danger text-sp-11"
+                  className="rounded-sp-chip text-danger text-sp-11-5 hover:underline"
                   onClick={() => void remove(profile.id)}
                 >
                   Delete
@@ -380,16 +380,21 @@ export function SecretsSection() {
 
   if (!electron) {
     return (
-      <SectionHeader
-        icon={KeyRound}
-        title="Keychain secrets"
-        description={
-          <>
-            Tokens and keys referenced from your collections.
-            <DesktopOnlyBadge title="Secret storage requires the Restura desktop app — the browser has no OS keychain." />
-          </>
-        }
-      />
+      <>
+        <SectionHeader
+          icon={KeyRound}
+          title="Keychain secrets"
+          description={
+            <>
+              Tokens and keys referenced from your collections.
+              <DesktopOnlyBadge title="Secret storage requires the Restura desktop app — the browser has no OS keychain." />
+            </>
+          }
+        />
+        <Floater radius="window" className="p-4 text-sp-12-5 text-sp-muted">
+          Secret storage requires the Restura desktop app — the browser has no OS keychain.
+        </Floater>
+      </>
     );
   }
 

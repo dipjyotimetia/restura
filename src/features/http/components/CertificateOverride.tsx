@@ -4,6 +4,7 @@ import { useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { Segmented } from '@/components/ui/spatial';
 import SecretInput from '@/features/auth/components/SecretInput';
 import { readFileAsBase64, readFileAsText } from '@/lib/shared/file-utils';
 import { looksLikePemCertificate, looksLikePemPrivateKey } from '@/lib/shared/pemValidation';
@@ -32,7 +33,7 @@ function ClientCertUnavailableNotice({ clientCert, onCertChange }: CertificateOv
   return (
     <div
       role="note"
-      className="mt-2 flex items-start gap-2 rounded border border-warning/30 bg-warning/10 p-3 text-xs text-muted-foreground"
+      className="mt-2 flex items-start gap-2 rounded-sp-card border border-warning/30 bg-warning/10 p-3 text-xs text-muted-foreground"
     >
       <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
       <div className="space-y-2">
@@ -163,30 +164,16 @@ function CertificateOverrideEditor({ clientCert, onCertChange }: CertificateOver
   return (
     <div className="space-y-4 mt-2">
       {/* Format selector */}
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => handleCertFormatSwitch('pfx')}
-          className={`px-3 py-1 rounded text-xs font-mono border transition-colors ${
-            certFormat === 'pfx'
-              ? 'bg-primary/10 text-primary border-primary/30'
-              : 'text-muted-foreground border-border hover:text-foreground'
-          }`}
-        >
-          PFX / P12
-        </button>
-        <button
-          type="button"
-          onClick={() => handleCertFormatSwitch('pem')}
-          className={`px-3 py-1 rounded text-xs font-mono border transition-colors ${
-            certFormat === 'pem'
-              ? 'bg-primary/10 text-primary border-primary/30'
-              : 'text-muted-foreground border-border hover:text-foreground'
-          }`}
-        >
-          PEM
-        </button>
-      </div>
+      <Segmented<'pfx' | 'pem'>
+        options={[
+          { value: 'pfx', label: 'PFX / P12' },
+          { value: 'pem', label: 'PEM' },
+        ]}
+        value={certFormat}
+        onChange={handleCertFormatSwitch}
+        size="sm"
+        ariaLabel="Certificate format"
+      />
 
       {certFormat === 'pfx' ? (
         <div className="space-y-3">

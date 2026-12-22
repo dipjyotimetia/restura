@@ -26,11 +26,12 @@ export function BatchModeToggle({
     <div className="mt-3 flex items-start gap-2">
       <Checkbox
         id="eval-batch"
+        className="mt-px"
         checked={checked}
         onCheckedChange={(value) => onChange(value === true)}
       />
       <div className="space-y-0.5">
-        <Label htmlFor="eval-batch" className="text-sp-12 text-sp-text">
+        <Label htmlFor="eval-batch" className="block leading-4 text-sp-12 text-sp-text">
           Batch mode (half price, slower)
         </Label>
         <p className="text-sp-11 text-sp-dim">

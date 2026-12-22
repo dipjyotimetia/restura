@@ -7,6 +7,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Floater } from '@/components/ui/spatial';
+import { TabsList, TabsTrigger } from '@/components/ui/tabs';
 import type { MqttQoS } from '@/features/mqtt/store/useMqttStore';
 
 export const MQTT_GREEN = 'var(--color-proto-mqtt)';
@@ -22,7 +23,7 @@ export function QosPill({ qos }: { qos: MqttQoS }) {
   const color = colors[qos];
   return (
     <span
-      className="inline-flex items-center justify-center h-5 px-1.5 font-mono font-bold text-sp-9 rounded-sp-chip"
+      className="inline-flex items-center justify-center h-5 px-1.5 font-mono font-bold text-sp-10 rounded-sp-chip"
       style={{
         color,
         background: `color-mix(in srgb, ${color} 15%, transparent)`,
@@ -55,7 +56,7 @@ export function QosSelect({
       <SelectContent>
         {QOS_VALUES.map((qos) => (
           <SelectItem key={qos} value={String(qos)}>
-            {qos}
+            {String(qos)}
           </SelectItem>
         ))}
       </SelectContent>
@@ -75,5 +76,26 @@ export function DesktopOnlyPanel() {
         <DesktopAppDownloadLink />
       </Floater>
     </div>
+  );
+}
+
+/** Raised card for a fieldset; the legend floats so it sits inside the border, not on it. */
+export const FIELDSET_CARD =
+  'space-y-2 rounded-sp-card border border-sp-line bg-sp-surface p-3 [&>legend+*]:clear-both';
+export const FIELDSET_LEGEND = 'sp-label float-left mb-2 w-full text-xs';
+
+export function MqttTabStrip({
+  messages,
+  subscriptions,
+}: Record<'messages' | 'subscriptions', number>) {
+  return (
+    <Floater radius="pill" className="w-fit max-w-full shrink-0 p-0.5">
+      <TabsList className="bg-transparent">
+        <TabsTrigger value="messages">Messages ({messages})</TabsTrigger>
+        <TabsTrigger value="publish">Publish</TabsTrigger>
+        <TabsTrigger value="subscribe">Subscribe ({subscriptions})</TabsTrigger>
+        <TabsTrigger value="connection">Connection</TabsTrigger>
+      </TabsList>
+    </Floater>
   );
 }

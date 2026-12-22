@@ -32,7 +32,7 @@ export const CodeEditorFrame = ({
           <div
             aria-hidden="true"
             className="shrink-0 w-10 py-2 pr-2 text-right text-sp-dim text-sp-11-5 select-none border-r border-sp-line"
-            style={{ background: 'rgba(0,0,0,0.15)' }}
+            style={{ background: 'var(--sp-surface-lo)' }}
           >
             {Array.from({ length: Math.max(lineCount, 1) }).map((_, i) => (
               <div key={i} style={{ lineHeight: '18px' }}>

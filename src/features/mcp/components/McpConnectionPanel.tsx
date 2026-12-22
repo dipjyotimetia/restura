@@ -1,4 +1,5 @@
 import {
+  AlertCircle,
   ChevronDown,
   ChevronRight,
   Code2,
@@ -188,7 +189,7 @@ export function McpConnectionPanel({
                 textClassName="px-1.5 text-sp-13 placeholder:italic"
               />
             ) : isConnected ? (
-              <div className="sp-target-url flex-1 min-w-[140px] px-1 font-mono text-sp-13 text-sp-text truncate">
+              <div className="sp-target-url flex-1 min-w-[140px] px-1 font-mono text-sp-13 max-sm:leading-10 text-sp-text truncate">
                 <VariableText text={connection.url} emptyLabel="No URL" />
               </div>
             ) : (
@@ -242,20 +243,17 @@ export function McpConnectionPanel({
           </Floater>
 
           {isError && connection.lastError && (
-            <div
-              className="mt-2 px-3 py-2 text-sp-12 rounded-sp-btn border"
-              style={{
-                color: 'var(--color-danger)',
-                background: 'color-mix(in srgb, var(--color-danger) 8%, transparent)',
-                borderColor: 'color-mix(in srgb, var(--color-danger) 25%, transparent)',
-              }}
+            <Floater
+              radius="pill"
+              className="mt-2.5 flex items-start gap-2 px-3 py-2 text-sp-12 text-sp-text"
               role="alert"
             >
-              {connection.lastError}
-            </div>
+              <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger" aria-hidden="true" />
+              <span className="min-w-0 break-words">{connection.lastError}</span>
+            </Floater>
           )}
           {isStdio && !desktop && (
-            <p className="mt-2 px-3 text-sp-12 text-sp-dim" role="note">
+            <p className="mt-2 px-3 text-sp-12 text-sp-muted" role="note">
               {MCP_STDIO_WEB_ERROR}.
             </p>
           )}
@@ -265,117 +263,107 @@ export function McpConnectionPanel({
         </div>
       </TargetBarPortal>
 
-      <div className="px-3 pt-3 pb-2 shrink-0 flex flex-wrap items-stretch gap-2">
-        <Button
-          variant={showCatalog ? 'secondary' : 'ghost'}
-          size="sm"
-          onClick={onToggleCatalog}
-          aria-pressed={showCatalog}
-          title={showCatalog ? 'Hide catalog' : 'Browse tools, resources & prompts'}
-          className="h-9 px-3 text-sp-12 rounded-sp-panel shrink-0 bg-sp-surface border border-sp-line"
-        >
-          <PanelLeft className="h-3.5 w-3.5" />
-          Tools
-        </Button>
-        <McpImportDialog />
-        {onConformance && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onConformance}
-            disabled={!connection.url.trim() || isBusy}
-            title="Check the server in the legacy and modern protocol eras"
-            className="h-9 px-3 text-sp-12 rounded-sp-panel shrink-0 bg-sp-surface border border-sp-line"
-          >
-            <FlaskConical className="h-3.5 w-3.5" />
-            Conformance
-          </Button>
-        )}
-      </div>
-
-      <div className="px-3 pb-2 shrink-0">
-        <Floater
-          radius="panel"
-          elevation="float"
-          className=" border border-sp-line overflow-hidden"
-        >
-          <button
-            type="button"
-            onClick={() => setHeadersOpen((open) => !open)}
-            className="w-full flex items-center justify-between px-3 h-9 hover:bg-sp-hover"
-            aria-expanded={headersOpen}
-          >
-            <span className="sp-label">
-              {isStdio ? 'Launch settings' : 'Headers'}
-              {!isStdio && connection.headers.length > 0 && (
-                <span className="ml-1.5 font-mono normal-case text-sp-dim">
-                  ({connection.headers.length})
-                </span>
-              )}
-            </span>
-            {headersOpen ? (
-              <ChevronDown className="h-3.5 w-3.5 text-sp-dim" />
-            ) : (
-              <ChevronRight className="h-3.5 w-3.5 text-sp-dim" />
+      <div className="px-3 pt-3 pb-2.5 shrink-0">
+        <Floater className="overflow-hidden">
+          <div className="flex min-h-10 flex-wrap items-center gap-1 px-1.5 py-1.5">
+            <Button
+              variant={showCatalog ? 'secondary' : 'ghost'}
+              size="sm"
+              onClick={onToggleCatalog}
+              aria-pressed={showCatalog}
+              title={showCatalog ? 'Hide catalog' : 'Browse tools, resources & prompts'}
+              className="h-7 px-2.5 text-sp-12 shrink-0"
+            >
+              <PanelLeft className="h-3.5 w-3.5" />
+              Tools
+            </Button>
+            <McpImportDialog />
+            {onConformance && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={onConformance}
+                disabled={!connection.url.trim() || isBusy}
+                title="Check the server in the legacy and modern protocol eras"
+                className="h-7 px-2.5 text-sp-12 shrink-0"
+              >
+                <FlaskConical className="h-3.5 w-3.5" />
+                Conformance
+              </Button>
             )}
-          </button>
-          {headersOpen && isStdio && (
-            <McpStdioFields
-              stdio={stdioConfig}
-              onChange={updateStdio}
-              disabled={isBusy || isConnected}
-            />
-          )}
-          {headersOpen && !isStdio && (
-            <div className="px-3 py-2 border-t border-sp-line">
-              <KeyValueTable
-                items={connection.headers}
-                onChange={onHeadersChange}
-                itemLabel="header"
-                addLabel="Add header"
-                resolvesVariables="request"
-                httpHeaders
-              />
-            </div>
-          )}
-        </Floater>
-      </div>
-
-      <div className="px-3 pb-2 shrink-0">
-        <Floater
-          radius="panel"
-          elevation="float"
-          className=" border border-sp-line overflow-hidden"
-        >
-          <button
-            type="button"
-            onClick={() => setAuthOpen((open) => !open)}
-            className="w-full flex items-center justify-between px-3 h-9 hover:bg-sp-hover"
-            aria-expanded={authOpen}
-          >
-            <span className="sp-label">
-              Auth
-              {auth.type !== 'none' && (
-                <span className="ml-1.5 font-mono normal-case text-sp-dim">({auth.type})</span>
+          </div>
+          <div className="border-t border-sp-line">
+            <button
+              type="button"
+              onClick={() => setHeadersOpen((open) => !open)}
+              className="w-full flex items-center justify-between px-3 h-9 hover:bg-sp-hover"
+              aria-expanded={headersOpen}
+            >
+              <span className="sp-label">
+                {isStdio ? 'Launch settings' : 'Headers'}
+                {!isStdio && connection.headers.length > 0 && (
+                  <span className="ml-1.5 font-mono normal-case text-sp-dim">
+                    ({connection.headers.length})
+                  </span>
+                )}
+              </span>
+              {headersOpen ? (
+                <ChevronDown className="h-3.5 w-3.5 text-sp-dim" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5 text-sp-dim" />
               )}
-            </span>
-            {authOpen ? (
-              <ChevronDown className="h-3.5 w-3.5 text-sp-dim" />
-            ) : (
-              <ChevronRight className="h-3.5 w-3.5 text-sp-dim" />
-            )}
-          </button>
-          {authOpen && (
-            <div className="px-3 py-3 border-t border-sp-line">
-              <McpAuthPanel
-                requestId={requestId}
-                auth={auth}
-                onChange={onAuthChange}
-                disabled={isConnected || isBusy}
-                serverUrl={connection.url}
+            </button>
+            {headersOpen && isStdio && (
+              <McpStdioFields
+                stdio={stdioConfig}
+                onChange={updateStdio}
+                disabled={isBusy || isConnected}
               />
-            </div>
-          )}
+            )}
+            {headersOpen && !isStdio && (
+              <div className="px-3 py-2 border-t border-sp-line">
+                <KeyValueTable
+                  items={connection.headers}
+                  onChange={onHeadersChange}
+                  itemLabel="header"
+                  addLabel="Add header"
+                  resolvesVariables="request"
+                  httpHeaders
+                />
+              </div>
+            )}
+          </div>
+          <div className="border-t border-sp-line">
+            <button
+              type="button"
+              onClick={() => setAuthOpen((open) => !open)}
+              className="w-full flex items-center justify-between px-3 h-9 hover:bg-sp-hover"
+              aria-expanded={authOpen}
+            >
+              <span className="sp-label">
+                Auth
+                {auth.type !== 'none' && (
+                  <span className="ml-1.5 font-mono normal-case text-sp-dim">({auth.type})</span>
+                )}
+              </span>
+              {authOpen ? (
+                <ChevronDown className="h-3.5 w-3.5 text-sp-dim" />
+              ) : (
+                <ChevronRight className="h-3.5 w-3.5 text-sp-dim" />
+              )}
+            </button>
+            {authOpen && (
+              <div className="px-3 py-3 border-t border-sp-line">
+                <McpAuthPanel
+                  requestId={requestId}
+                  auth={auth}
+                  onChange={onAuthChange}
+                  disabled={isConnected || isBusy}
+                  serverUrl={connection.url}
+                />
+              </div>
+            )}
+          </div>
         </Floater>
       </div>
     </>

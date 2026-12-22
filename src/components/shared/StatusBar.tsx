@@ -116,7 +116,7 @@ export default function StatusBar({
             <button
               type="button"
               aria-label={`Quick switch environment (current: ${envName})`}
-              className="flex items-center gap-2 min-w-0 rounded-sp-btn px-1 -mx-1 hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+              className="flex h-5 items-center gap-2 min-w-0 rounded-sp-chip px-1 -mx-1 hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
             >
               <span
                 aria-hidden="true"
@@ -126,7 +126,7 @@ export default function StatusBar({
                   boxShadow: `0 0 0 3px ${withAlpha(envColor, 0x33)}`,
                 }}
               />
-              <span className="truncate text-sp-text/80">{envName}</span>
+              <span className="truncate text-sp-text">{envName}</span>
             </button>
           }
         />
@@ -162,8 +162,8 @@ export default function StatusBar({
             onClick={handlePalette}
             aria-label="Open command palette"
             className={cn(
-              'inline-flex items-center gap-1.5 rounded-sp-btn px-1 -mx-1',
-              'text-sp-muted hover:text-sp-text transition-colors',
+              'inline-flex h-5 items-center gap-1.5 rounded-sp-chip px-1 -mx-1',
+              'text-sp-muted hover:bg-sp-hover hover:text-sp-text transition-colors',
               'focus:outline-none focus-visible:text-sp-text focus-visible:ring-2 focus-visible:ring-sp-accent'
             )}
           >

@@ -161,8 +161,8 @@ export function SidebarCollectionsPanel({
   });
   useRevealActiveCollection(treeRef, makeCollectionTabStop);
   return (
-    <TabsContent value="collections" className="flex-1 overflow-auto p-3 mt-0 min-h-0">
-      <div className="flex flex-col gap-2">
+    <TabsContent value="collections" className="flex-1 overflow-auto px-1 pt-2 pb-1 mt-0 min-h-0">
+      <div className="flex flex-col gap-1.5">
         <div className="flex items-center gap-1">
           <Button
             onClick={onNewCollection}
@@ -170,7 +170,7 @@ export function SidebarCollectionsPanel({
             size="sm"
             className="flex-1 justify-start h-7 px-1.5 text-xs text-muted-foreground hover:text-foreground"
           >
-            <FolderPlus className="mr-1.5 h-3.5 w-3.5" /> New collection
+            <FolderPlus className="h-3.5 w-3.5" /> New collection
           </Button>
           {collections.length > 0 && (
             <>
@@ -253,13 +253,10 @@ export function SidebarCollectionsPanel({
                   onToggleCollectionCollapse(collection.id);
               };
               return (
-                <StaggerItem
-                  key={collection.id}
-                  className="group border-b border-border/40 pb-1.5 mb-1.5 last:border-b-0 last:mb-0 last:pb-0"
-                >
+                <StaggerItem key={collection.id} className="group mb-1.5 last:mb-0">
                   {/* drag affordance only; its child owns keyboard interaction */}
                   <div
-                    className="flex items-center gap-2 rounded px-1.5 py-1.5 hover:bg-accent transition-colors"
+                    className="flex items-center gap-2 rounded-sp-btn py-0.5 pl-1.5 pr-0.5 hover:bg-sp-hover transition-colors"
                     onDragOver={() => onCollectionDragOver(collection.id)}
                   >
                     <div
@@ -279,7 +276,7 @@ export function SidebarCollectionsPanel({
                           toggleHeader();
                         }
                       }}
-                      className="flex-1 flex items-center gap-2 min-w-0 cursor-pointer rounded focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      className="flex-1 flex items-center gap-2 min-w-0 cursor-pointer rounded-sp-chip py-1 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
                     >
                       {isCollectionCollapsed ? (
                         <ChevronRight className="h-3 w-3 text-sp-muted shrink-0" />
@@ -300,7 +297,7 @@ export function SidebarCollectionsPanel({
                               if (isKeyPress(event, 'Escape')) onCancelCollectionRename();
                             }}
                             onClick={(event) => event.stopPropagation()}
-                            className="flex-1 bg-transparent border-b border-primary outline-none text-xs font-medium text-foreground"
+                            className="min-w-0 flex-1 rounded-sp-chip border border-sp-line-strong bg-sp-field px-1 -ml-1 outline-none focus-visible:ring-1 focus-visible:ring-sp-accent text-xs font-medium text-foreground"
                             aria-label="Rename collection"
                           />
                         ) : (
@@ -340,9 +337,9 @@ export function SidebarCollectionsPanel({
                       role="group"
                       aria-label={`${collection.name} items`}
                       className={cn(
-                        'pl-3 pr-1 py-0.5',
+                        'pl-3 py-0.5',
                         dropTargetId === `root:${collection.id}` &&
-                          'bg-primary/5 ring-1 ring-inset ring-primary rounded'
+                          'bg-primary/5 ring-1 ring-inset ring-primary rounded-sp-btn'
                       )}
                       onDragOver={(event) => {
                         if (!hasDraggedItem()) return;
@@ -371,14 +368,14 @@ export function SidebarCollectionsPanel({
                           <button
                             type="button"
                             onClick={() => onAddRequest(collection.id)}
-                            className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-sp-11 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+                            className="inline-flex items-center gap-1 rounded-sp-btn px-2 py-1 text-sp-11 text-muted-foreground hover:bg-sp-hover hover:text-foreground transition-colors"
                           >
                             <FilePlus className="h-3 w-3" /> Add request
                           </button>
                           <button
                             type="button"
                             onClick={() => onAddFolder(collection.id)}
-                            className="inline-flex items-center gap-1 rounded px-1.5 py-1 text-sp-11 text-muted-foreground hover:bg-accent hover:text-foreground transition-colors"
+                            className="inline-flex items-center gap-1 rounded-sp-btn px-2 py-1 text-sp-11 text-muted-foreground hover:bg-sp-hover hover:text-foreground transition-colors"
                           >
                             <FolderPlus className="h-3 w-3" /> Add folder
                           </button>

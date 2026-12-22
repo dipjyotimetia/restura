@@ -103,7 +103,7 @@ export function SettingsNavigation({
           aria-label="Settings section"
           value={activeSection}
           onChange={(e) => onSectionChange(e.target.value as SectionId)}
-          className="w-full rounded-sp-btn border border-sp-line bg-sp-surface-lo px-2 py-1.5 text-sp-13 text-sp-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+          className="h-9 w-full rounded-sp-btn border border-sp-line bg-sp-field px-2 text-sp-13 text-sp-text outline-none! focus-visible:ring-2 focus-visible:ring-sp-accent"
         >
           {SETTINGS_SECTIONS.map((s) => (
             <option key={s.id} value={s.id}>
@@ -114,7 +114,7 @@ export function SettingsNavigation({
       </div>
       <nav
         aria-label="Settings sections"
-        className="max-sm:hidden w-[220px] shrink-0 border-r border-sp-line py-4 px-2 overflow-y-auto flex flex-col gap-0.5"
+        className="max-sm:hidden w-[208px] shrink-0 border-r border-sp-line p-3 overflow-y-auto flex flex-col gap-0.5"
       >
         <input
           ref={filterRef}
@@ -127,7 +127,7 @@ export function SettingsNavigation({
           }}
           aria-label="Filter settings"
           placeholder="Filter settings…"
-          className="mx-1 mb-2 rounded-sp-btn border border-sp-line bg-sp-surface-lo px-2.5 py-1.5 text-sp-12 text-sp-text placeholder:text-sp-dim focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+          className="mb-2 h-control-lg shrink-0 rounded-sp-btn border border-sp-line bg-sp-field px-2.5 text-sp-12-5 text-sp-text placeholder:text-sp-dim outline-none! focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-sp-accent"
         />
         {visible.length === 0 && (
           <p className="px-3 py-2 text-sp-12 text-sp-muted">No matching settings</p>
@@ -143,25 +143,15 @@ export function SettingsNavigation({
               onClick={() => onSectionChange(section.id)}
               aria-current={isActive ? 'page' : undefined}
               className={cn(
-                'relative flex items-center gap-2.5 w-full text-left rounded-sp-btn',
-                'text-sp-13 transition-all duration-150',
+                'flex h-control-lg shrink-0 items-center gap-2.5 w-full px-2.5 text-left rounded-sp-btn',
+                'text-sp-13 font-medium transition-colors',
                 'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
                 isActive
-                  ? 'bg-sp-active text-sp-text font-semibold'
+                  ? 'sp-lozenge text-sp-text'
                   : 'text-sp-muted hover:text-sp-text hover:bg-sp-hover'
               )}
-              style={{ padding: '9px 12px 9px 14px' }}
             >
-              {isActive && (
-                <span
-                  aria-hidden="true"
-                  className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full bg-sp-accent"
-                />
-              )}
-              <Icon
-                size={14}
-                className={cn('transition-colors', isActive ? 'text-sp-accent' : 'text-sp-muted')}
-              />
+              <Icon size={14} className="shrink-0" aria-hidden="true" />
               <span>{section.label}</span>
             </button>
           );

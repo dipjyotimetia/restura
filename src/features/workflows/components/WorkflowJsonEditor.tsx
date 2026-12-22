@@ -206,7 +206,7 @@ export function WorkflowJsonEditor({
       />
       <section
         aria-label={`${ariaLabel} problems`}
-        className="rounded-md border border-border bg-muted/30"
+        className="rounded-sp-btn border border-border bg-sp-surface-lo"
       >
         <div className="px-3 py-2 text-xs font-medium text-muted-foreground">
           {problems.length === 0
@@ -219,7 +219,7 @@ export function WorkflowJsonEditor({
               <li key={`${problem.message}-${problem.startLineNumber}-${problem.startColumn}`}>
                 <button
                   type="button"
-                  className="w-full rounded px-2 py-1 text-left text-xs hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  className="w-full rounded-sp-btn px-2 py-1 text-left text-xs hover:bg-sp-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                   onClick={() => focusProblem(problem)}
                 >
                   Line {problem.startLineNumber}, column {problem.startColumn}: {problem.message}
