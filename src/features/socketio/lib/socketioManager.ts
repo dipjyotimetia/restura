@@ -302,9 +302,9 @@ class SocketIOManager {
       emitter.emit(eventName, ...args, (...ackArgs: unknown[]) => {
         const acks = this.browserAcks.get(connectionId);
         const p = acks?.get(ackId);
-        if (!p) return;
+        if (!acks || !p) return;
         clearTimeout(p.timer);
-        acks!.delete(ackId);
+        acks.delete(ackId);
         p.resolve(prepareIncomingArgs(ackArgs).args);
       });
     } else {
@@ -360,11 +360,11 @@ class SocketIOManager {
 
     const acks = this.browserServerAcks.get(connectionId);
     const ack = acks?.get(serverAckId);
-    if (!ack) {
+    if (!acks || !ack) {
       logFailure('acknowledgement already answered or expired');
       return;
     }
-    acks!.delete(serverAckId);
+    acks.delete(serverAckId);
     try {
       ack(...args);
       logReply();
