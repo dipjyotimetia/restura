@@ -237,12 +237,9 @@ describe('openHttpProxyTunnel', () => {
     const p = await proxy(OK);
     const stalled = p.dial();
     const opened = new Promise((resolve, reject) =>
-      proxyTunnelConnector(
-        dialers(() => stalled),
-        endpoint(p.port),
-        { timeoutMs: 100 }
-      )({ hostname: 'a.test', port: '', protocol: 'https:' }, (error, socket) =>
-        error ? reject(error) : resolve(socket)
+      proxyTunnelConnector(dialers(vi.fn(() => stalled)), endpoint(p.port), { timeoutMs: 100 })(
+        { hostname: 'a.test', port: '', protocol: 'https:' },
+        (error, socket) => (error ? reject(error) : resolve(socket))
       )
     );
     await expect(opened).rejects.toThrow(/TLS handshake through the proxy timed out/);
