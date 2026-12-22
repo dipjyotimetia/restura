@@ -15,8 +15,8 @@ const headerValue = fc.string({ maxLength: 40, unit: 'grapheme' });
 const headers = fc.dictionary(headerName, headerValue, { maxKeys: 8 });
 
 describe('header policy properties', () => {
-  it('sanitizeRequestHeaders is idempotent and never emits a denied name', () => {
-    fc.assert(
+  it('sanitizeRequestHeaders is idempotent and never emits a denied name', async () => {
+    await fc.assert(
       fc.property(headers, (input) => {
         const withDangerous = { ...input, Host: 'evil.example', cookie: 'a=b' };
         const once = sanitizeRequestHeaders(withDangerous);
@@ -37,8 +37,8 @@ describe('header policy properties', () => {
     );
   });
 
-  it('splits streamed headers so the forwarded set is stable and contains nothing denied', () => {
-    fc.assert(
+  it('splits streamed headers so the forwarded set is stable and contains nothing denied', async () => {
+    await fc.assert(
       fc.property(headers, (input) => {
         const withDangerous = {
           ...input,

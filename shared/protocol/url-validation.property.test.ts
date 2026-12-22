@@ -13,8 +13,8 @@ const octet = fc.integer({ min: 0, max: 255 });
 const dotted = fc.tuple(octet, octet, octet, octet).map(([a, b, c, d]) => `${a}.${b}.${c}.${d}`);
 
 describe('URL / SSRF properties', () => {
-  it('validateURL is deterministic', () => {
-    fc.assert(
+  it('validateURL is deterministic', async () => {
+    await fc.assert(
       fc.property(fc.string({ maxLength: 300, unit: 'grapheme' }), (raw) => {
         expect(validateURL(raw)).toEqual(validateURL(raw));
       }),
@@ -22,8 +22,8 @@ describe('URL / SSRF properties', () => {
     );
   });
 
-  it('treats an IPv4 address and its v4-mapped IPv6 form the same for privacy', () => {
-    fc.assert(
+  it('treats an IPv4 address and its v4-mapped IPv6 form the same for privacy', async () => {
+    await fc.assert(
       fc.property(dotted, (ip) => {
         expect(isPrivateAddress(`::ffff:${ip}`)).toBe(isPrivateAddress(ip));
         expect(isLoopbackAddress(`::ffff:${ip}`)).toBe(isLoopbackAddress(ip));
@@ -32,8 +32,8 @@ describe('URL / SSRF properties', () => {
     );
   });
 
-  it('counts every loopback form as private', () => {
-    fc.assert(
+  it('counts every loopback form as private', async () => {
+    await fc.assert(
       fc.property(octet, octet, octet, (b, c, d) => {
         const hosts = [`127.${b}.${c}.${d}`, `::ffff:127.${b}.${c}.${d}`];
         for (const host of hosts) {
@@ -46,8 +46,8 @@ describe('URL / SSRF properties', () => {
     );
   });
 
-  it('rejects the decimal form of a 127/8 address the same way as the dotted form', () => {
-    fc.assert(
+  it('rejects the decimal form of a 127/8 address the same way as the dotted form', async () => {
+    await fc.assert(
       fc.property(octet, octet, octet, (b, c, d) => {
         const decimal = ((127 << 24) + (b << 16) + (c << 8) + d) >>> 0;
         const dottedUrl = validateURL(`http://127.${b}.${c}.${d}/`);
@@ -59,7 +59,7 @@ describe('URL / SSRF properties', () => {
     );
   });
 
-  it('blocks cloud metadata even when private and localhost targets are allowed', () => {
+  it('blocks cloud metadata even when private and localhost targets are allowed', async () => {
     const hosts = [
       '169.254.169.254',
       '169.254.170.2',
@@ -71,7 +71,7 @@ describe('URL / SSRF properties', () => {
       'metadata',
       'instance-data',
     ];
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.constantFrom(...hosts),
         fc.string({ maxLength: 24, unit: 'grapheme' }).map((s) => s.replace(/[^a-z0-9]/gi, '')),
@@ -99,8 +99,8 @@ describe('URL / SSRF properties', () => {
     );
   });
 
-  it('rejects non-http schemes under the default allowlist', () => {
-    fc.assert(
+  it('rejects non-http schemes under the default allowlist', async () => {
+    await fc.assert(
       fc.property(
         fc.constantFrom('javascript:', 'file:', 'data:', 'ftp:'),
         fc.webUrl(),

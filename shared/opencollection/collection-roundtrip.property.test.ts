@@ -82,8 +82,8 @@ function project(value: Collection) {
 }
 
 describe('OpenCollection round-trip properties', () => {
-  it('YAML parse/serialize is idempotent, and a second internal conversion changes nothing', () => {
-    fc.assert(
+  it('YAML parse/serialize is idempotent, and a second internal conversion changes nothing', async () => {
+    await fc.assert(
       fc.property(collection, (input) => {
         const document = internalToOC(input);
         const parsed = parseOpenCollectionYAML(serializeOpenCollectionYAML(document));

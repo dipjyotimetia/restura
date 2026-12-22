@@ -91,8 +91,8 @@ function inlineSecrets(value: unknown, out: string[] = []): string[] {
 }
 
 describe('prepareCollectionForSync', () => {
-  it('never emits an inline secret value in any output form', () => {
-    fc.assert(
+  it('never emits an inline secret value in any output form', async () => {
+    await fc.assert(
       fc.property(collection, (input) => {
         const secrets = inlineSecrets(input);
         const prepared = prepareCollectionForSync(input);
@@ -207,8 +207,8 @@ const ocDocument: fc.Arbitrary<OpenCollection> = fc
   );
 
 describe('prepareCollectionForSync on OpenCollection imports', () => {
-  it('blanks every credential slot and drops non-variable environments', () => {
-    fc.assert(
+  it('blanks every credential slot and drops non-variable environments', async () => {
+    await fc.assert(
       fc.property(ocDocument, (doc) => {
         const input = ocToInternal(doc) as Collection;
         const prepared = prepareCollectionForSync(input);
@@ -288,8 +288,8 @@ const widened: fc.Arbitrary<Collection> = fc
   });
 
 describe('prepareCollectionForSync widened (review round 1)', () => {
-  it('blanks credential headers and private variables, keeps plain params and URLs', () => {
-    fc.assert(
+  it('blanks credential headers and private variables, keeps plain params and URLs', async () => {
+    await fc.assert(
       fc.property(widened, (input) => {
         const prepared = prepareCollectionForSync(input);
         const outputs = [
