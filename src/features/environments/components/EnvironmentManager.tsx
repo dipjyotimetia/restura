@@ -109,7 +109,7 @@ function EnvRow({ env, isSubEnvironment, isSelected, isActive, onSelect, onDelet
         aria-label={`Delete ${env.name}`}
         onClick={onDelete}
         className={cn(
-          'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity shrink-0 mr-1',
+          'opacity-0 pointer-coarse:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity shrink-0 mr-1',
           'inline-flex items-center justify-center size-6 rounded-sp-btn',
           'text-sp-muted hover:text-danger hover:bg-sp-surface',
           'focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
@@ -169,7 +169,7 @@ function EmptyState({ onCreate, onOpenView }: EmptyStateProps) {
         type="button"
         onClick={() => onCreate('New environment', true)}
         className={cn(
-          'mt-5 inline-flex items-center gap-1.5 h-9 px-4 rounded-sp-btn',
+          'mt-5 shrink-0 inline-flex items-center gap-1.5 h-9 px-4 rounded-sp-btn',
           'bg-sp-accent text-white text-sp-12-5 font-semibold',
           'hover:opacity-90 transition-opacity',
           'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
@@ -350,7 +350,7 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
           aria-label="Environments"
           className={cn(
             'fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2',
-            'w-[920px] max-w-[calc(100vw-32px)] h-[640px] max-h-[calc(100vh-32px)]',
+            'w-[920px] max-w-[calc(100vw-32px)] h-[640px] max-h-[calc(100dvh-32px)]',
             'flex flex-col rounded-sp-window border border-sp-line-strong shadow-overlay outline-none',
             'data-[state=open]:animate-in data-[state=closed]:animate-out',
             'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
@@ -392,7 +392,7 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
           </div>
 
           {/* Body */}
-          <div className="flex flex-1 min-h-0">
+          <div className="flex flex-1 min-h-0 max-sm:flex-col">
             {environments.length === 0 && view === 'env' ? (
               <EmptyState onCreate={createEnv} onOpenView={setView} />
             ) : (
@@ -400,7 +400,7 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
                 {/* Left rail */}
                 <nav
                   aria-label="Environments"
-                  className="w-[244px] shrink-0 border-r border-sp-line flex flex-col"
+                  className="w-[244px] shrink-0 border-r border-sp-line flex flex-col max-sm:max-h-[45%] max-sm:w-full max-sm:border-r-0 max-sm:border-b"
                 >
                   {environments.length >= 4 && (
                     <div className="px-3 pt-3 pb-2">
@@ -458,7 +458,7 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
                       ))
                     )}
                   </div>
-                  <div className="p-2 border-t border-sp-line">
+                  <div className="p-2 border-t border-sp-line max-sm:flex max-sm:gap-1">
                     <button
                       type="button"
                       onClick={() => createEnv(`Environment ${environments.length + 1}`, true)}
@@ -476,7 +476,7 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
                       <button
                         type="button"
                         onClick={createSubEnvironment}
-                        className="mt-1 inline-flex items-center justify-center gap-1.5 w-full h-8 rounded-sp-btn text-sp-muted text-sp-11-5 hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+                        className="mt-1 max-sm:mt-0 inline-flex items-center justify-center gap-1.5 w-full h-8 rounded-sp-btn text-sp-muted text-sp-11-5 hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
                       >
                         <Plus size={12} /> New sub-environment
                       </button>
@@ -485,7 +485,7 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
                 </nav>
 
                 {/* Detail pane */}
-                <div className="flex-1 flex flex-col min-w-0">
+                <div className="flex-1 flex flex-col min-w-0 min-h-0">
                   {view === 'globals' ? (
                     <GlobalsPanel />
                   ) : view === 'scope' ? (

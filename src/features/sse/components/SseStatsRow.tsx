@@ -22,7 +22,7 @@ export function SseStatsRow({
   reconnects,
 }: SseStatsRowProps) {
   return (
-    <div className="flex items-center gap-6 px-4 py-2.5 border-b border-sp-line bg-sp-surface-lo/40">
+    <div className="flex flex-wrap items-center gap-x-6 gap-y-1.5 px-4 py-2.5 border-b border-sp-line bg-sp-surface-lo/40">
       <div className="flex flex-col gap-0.5">
         <span className="sp-label">Status</span>
         <ConnectionStatusBadge

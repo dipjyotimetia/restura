@@ -224,7 +224,7 @@ export function SidebarHistoryPanel({
                       <Button
                         variant="ghost"
                         size="icon"
-                        className="pointer-events-auto ml-auto h-6 w-6 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100"
+                        className="pointer-events-auto ml-auto h-6 w-6 opacity-0 pointer-coarse:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100"
                         onClick={(event) => {
                           event.stopPropagation();
                           onRemoveHistoryItem(item.id);

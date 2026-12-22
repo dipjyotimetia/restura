@@ -4,6 +4,7 @@ import {
   Globe,
   PanelLeftClose,
   PanelLeftOpen,
+  Search,
   Settings,
   Sparkles,
 } from 'lucide-react';
@@ -191,7 +192,7 @@ export function WindowChrome({
       </div>
 
       {/* Right: search trigger + settings */}
-      <div className="ml-auto flex items-center gap-1.5" style={region('no-drag')}>
+      <div className="ml-auto flex items-center gap-1.5 max-sm:gap-0.5" style={region('no-drag')}>
         <ShortcutTooltip label="Search and run commands" shortcutId="palette">
           <button
             type="button"
@@ -199,13 +200,15 @@ export function WindowChrome({
             aria-label="Open command palette"
             className={cn(
               'inline-flex items-center gap-2 h-7 pl-2.5 pr-1.5 rounded-sp-pill',
+              'max-sm:size-9 max-sm:justify-center max-sm:border-transparent max-sm:bg-transparent max-sm:p-0',
               'bg-sp-surface-lo border border-sp-line',
               'text-sp-11-5 text-sp-muted',
               'hover:bg-sp-hover hover:text-sp-text transition-colors',
               'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
             )}
           >
-            <span>Search</span>
+            <Search className="size-3.5 sm:hidden" aria-hidden="true" />
+            <span className="max-sm:hidden">Search</span>
             <Kbd size="xs" className="max-[640px]:hidden">
               {modLabel('K')}
             </Kbd>
@@ -351,7 +354,7 @@ export function EnvironmentQuickSwitch({
 }
 
 const CHROME_ICON_BUTTON_CLASSES = cn(
-  'inline-flex items-center justify-center size-[30px] rounded-sp-btn',
+  'inline-flex items-center justify-center size-[30px] pointer-coarse:size-9 rounded-sp-btn',
   'text-sp-muted hover:text-sp-text hover:bg-sp-hover transition-colors',
   'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
 );

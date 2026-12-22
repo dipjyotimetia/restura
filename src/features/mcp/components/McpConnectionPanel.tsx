@@ -156,7 +156,7 @@ export function McpConnectionPanel({
           <Floater
             radius="pill"
             elevation="float"
-            className="flex items-center gap-2 px-3 min-h-12 py-1.5 bg-sp-surface min-w-0"
+            className="sp-target-bar sp-target-bar-dense flex items-center gap-2 px-3 min-h-12 py-1.5 bg-sp-surface min-w-0"
           >
             <ProtoChip protocol="MCP" />
             <Segmented<McpTransportType>
@@ -184,11 +184,11 @@ export function McpConnectionPanel({
                 variableScope="request"
                 disabled={isBusy || isConnected}
                 aria-label="MCP stdio command"
-                className="flex-1 min-w-[140px] h-7"
+                className="sp-target-url flex-1 min-w-[140px] h-7"
                 textClassName="px-1.5 text-sp-13 placeholder:italic"
               />
             ) : isConnected ? (
-              <div className="flex-1 min-w-[140px] px-1 font-mono text-sp-13 text-sp-text truncate">
+              <div className="sp-target-url flex-1 min-w-[140px] px-1 font-mono text-sp-13 text-sp-text truncate">
                 <VariableText text={connection.url} emptyLabel="No URL" />
               </div>
             ) : (
@@ -199,7 +199,7 @@ export function McpConnectionPanel({
                 variableScope="request"
                 disabled={isBusy}
                 aria-label="MCP server URL"
-                className="flex-1 min-w-[140px] h-7"
+                className="sp-target-url flex-1 min-w-[140px] h-7"
                 textClassName="px-1.5 text-sp-13 placeholder:italic"
               />
             )}

@@ -127,7 +127,7 @@ export function EnvDetailHeader({
             <span className="truncate">{env.name}</span>
             <PencilLine
               size={12}
-              className="text-sp-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
+              className="text-sp-muted opacity-0 pointer-coarse:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
             />
           </button>
         )}

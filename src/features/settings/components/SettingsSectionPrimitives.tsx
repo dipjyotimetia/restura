@@ -53,12 +53,12 @@ interface FieldRowProps {
 
 export function FieldRow({ label, hint, control }: FieldRowProps) {
   return (
-    <div className="grid grid-cols-[1fr_auto] items-center gap-4 py-3">
-      <div className="min-w-0">
+    <div className="flex items-center gap-4 py-3 max-sm:flex-wrap max-sm:gap-y-2">
+      <div className="min-w-0 flex-1 max-sm:basis-[200px]">
         <div className="text-sp-13 font-medium text-sp-text">{label}</div>
         {hint && <div className="text-sp-11-5 text-sp-muted mt-0.5">{hint}</div>}
       </div>
-      <div className="justify-self-end">{control}</div>
+      <div className="ml-auto">{control}</div>
     </div>
   );
 }

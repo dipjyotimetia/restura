@@ -276,7 +276,7 @@ export function ArazzoWorkflowList({ collectionId }: { collectionId: string }) {
                   : ''}
               </div>
             </div>
-            <div className="flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
+            <div className="flex gap-1 opacity-0 pointer-coarse:opacity-100 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
               <Button
                 variant="ghost"
                 size="icon"

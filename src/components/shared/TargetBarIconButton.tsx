@@ -31,7 +31,7 @@ export function TargetBarIconButton({
       aria-label={label}
       title={title ?? label}
       className={cn(
-        'inline-flex items-center justify-center h-7 w-7 shrink-0 rounded-sp-btn text-sp-dim',
+        'inline-flex items-center justify-center size-7 pointer-coarse:size-9 shrink-0 rounded-sp-btn text-sp-dim',
         'hover:text-sp-text hover:bg-sp-hover transition-colors',
         'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent/40',
         'disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent',

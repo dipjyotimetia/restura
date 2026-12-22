@@ -753,11 +753,11 @@ export default function CommandPalette({
                 <span className="inline-flex items-center gap-1">
                   <Kbd size="xs">↑</Kbd>
                   <Kbd size="xs">↓</Kbd>
-                  <span>navigate</span>
+                  <span className="pointer-coarse:hidden">navigate</span>
                 </span>
                 <span className="inline-flex items-center gap-1">
                   <Kbd size="xs">↵</Kbd>
-                  <span>select</span>
+                  <span className="pointer-coarse:hidden">select</span>
                 </span>
               </div>
               <div className="font-mono tabular-nums text-sp-dim">

@@ -77,8 +77,13 @@ export function AuthTab({
   className,
 }: AuthTabProps) {
   return (
-    <div className={cn('grid grid-cols-[190px_1fr] min-h-full', className)}>
-      <div className="border-r border-sp-line p-2 bg-sp-surface-lo/40 overflow-y-auto">
+    <div
+      className={cn(
+        'grid grid-cols-[190px_1fr] min-h-full max-sm:grid-cols-1 max-sm:grid-rows-[auto_1fr]',
+        className
+      )}
+    >
+      <div className="border-r border-sp-line p-2 bg-sp-surface-lo/40 overflow-y-auto max-sm:max-h-44 max-sm:border-r-0 max-sm:border-b">
         <AuthTypePicker
           request={request}
           groups={groups}
@@ -86,7 +91,7 @@ export function AuthTab({
           ariaLabel={ariaLabel}
         />
       </div>
-      <div className="p-5 space-y-3 min-w-0 overflow-auto">
+      <div className="p-5 max-sm:p-3 space-y-3 min-w-0 overflow-auto">
         {notices}
         {protocol !== 'http' && <UnsupportedAuthNotice protocol={protocol} request={request} />}
         {showInheritedHint && <InheritedAuthHint request={request} />}

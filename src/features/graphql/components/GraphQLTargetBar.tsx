@@ -60,7 +60,7 @@ export function GraphQLTargetBar({
     <Floater
       radius="pill"
       elevation="float"
-      className="flex items-center gap-2 px-3 h-12 min-w-0 bg-sp-surface shrink-0"
+      className="sp-target-bar flex items-center gap-2 px-3 h-12 min-w-0 bg-sp-surface shrink-0"
     >
       <ProtoChip protocol="GraphQL" />
       {methodToggle}
@@ -73,7 +73,7 @@ export function GraphQLTargetBar({
         variableScope="connection"
         placeholder={ECHO_URLS.graphql}
         aria-label="GraphQL endpoint URL"
-        className="flex-1 h-7"
+        className="sp-target-url flex-1 h-7"
         textClassName="px-1.5 text-sp-13"
       />
       <UnresolvedVariablesChip names={unresolvedVariables} />

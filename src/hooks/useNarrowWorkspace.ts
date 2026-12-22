@@ -15,6 +15,14 @@ export function useNarrowWorkspace(): boolean {
   return useMediaQuery(NARROW_WORKSPACE_QUERY);
 }
 
+/** Phones, upright or on their side. The `short` CSS variant is the same height. */
+export const PHONE_QUERY = '(max-width: 639px), (max-height: 499px)';
+
+/** True when the request/response split has no room: panes show one at a time. */
+export function usePhoneWorkspace(): boolean {
+  return useMediaQuery(PHONE_QUERY);
+}
+
 /**
  * Below this width the 268px sidebar would take ~30% of the window, so it
  * becomes an overlay: hidden by default and opened over the workspace by the

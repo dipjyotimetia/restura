@@ -50,7 +50,7 @@ import {
   formatArgs,
   SocketIOEventAssertionButton,
 } from '@/features/socketio/components/SocketIOEventParts';
-import { SocketIOEventRow } from '@/features/socketio/components/SocketIOEventRow';
+import { EVENT_GRID, SocketIOEventRow } from '@/features/socketio/components/SocketIOEventRow';
 import { connectWithVariables } from '@/features/socketio/lib/connectWithVariables';
 import { type EmitInput, emitWithVariables } from '@/features/socketio/lib/emitWithVariables';
 import { startEventAssertionWatcher } from '@/features/socketio/lib/eventAssertions';
@@ -86,7 +86,7 @@ import {
 } from '@/lib/shared/streaming/messageVariables';
 import { useComposerDraftSync } from '@/lib/shared/streaming/useComposerDraftSync';
 import { useRapidAppendFlag } from '@/lib/shared/useRapidAppendFlag';
-import { formatUptime, keyValuePairsToRecord } from '@/lib/shared/utils';
+import { cn, formatUptime, keyValuePairsToRecord } from '@/lib/shared/utils';
 import { useActiveTabId } from '@/store/selectors';
 
 function UptimeStat({ connectedAt, isConnected }: { connectedAt?: number; isConnected: boolean }) {
@@ -270,17 +270,20 @@ function SocketIOClient() {
     connection.transports.length > 0 ? connection.transports.join('+') : 'auto';
 
   return (
-    <div className="@container flex flex-1 flex-col gap-2.5 bg-transparent p-3 overflow-hidden">
+    <div className="@container flex flex-1 flex-col gap-2.5 bg-transparent p-3 overflow-hidden short:overflow-y-auto">
       <cleartextGuard.Dialog />
       {/* Connection bar */}
-      <Floater radius="pill" className="flex items-center gap-2 px-3 h-12 shrink-0">
+      <Floater
+        radius="pill"
+        className="sp-target-bar sp-target-bar-dense flex items-center gap-2 px-3 h-12 shrink-0"
+      >
         <ProtoChip protocol="SOCKETIO" />
         <span className="text-sp-dim font-mono text-sp-13 select-none" aria-hidden="true">
           ›
         </span>
-        <div className="flex-1 flex items-center gap-2 min-w-0">
+        <div className="sp-target-url flex-1 flex items-center gap-2 min-w-0">
           {isConnected || isConnecting ? (
-            <span className="font-mono text-sp-13 text-sp-text truncate">
+            <span className="font-mono text-sp-13 text-sp-text truncate max-sm:px-1.5">
               <VariableText text={`${connection.url}${connection.namespace}`} />
             </span>
           ) : (
@@ -377,7 +380,7 @@ function SocketIOClient() {
 
       {/* Two columns; below ~1100px of available width (a container query,
           since the sidebar takes space) the log stacks above detail + compose. */}
-      <div className="flex flex-1 min-h-0 flex-col gap-2.5 @min-[1100px]:flex-row">
+      <div className="flex flex-1 min-h-0 flex-col gap-2.5 short:min-h-[420px] short:shrink-0 @min-[1100px]:flex-row">
         {/* Event log */}
         <Floater
           radius="panel"
@@ -439,13 +442,15 @@ function SocketIOClient() {
           </div>
 
           <div
-            className="grid items-center gap-3 px-3 h-7 border-b border-sp-line shrink-0 sp-label"
-            style={{ gridTemplateColumns: '52px 88px 120px 64px 1fr' }}
+            className={cn(
+              'grid items-center gap-3 px-3 h-7 border-b border-sp-line shrink-0 sp-label',
+              EVENT_GRID
+            )}
           >
             <span>DIR</span>
-            <span>TIME</span>
+            <span className="max-sm:hidden">TIME</span>
             <span>EVENT</span>
-            <span>SIZE</span>
+            <span className="max-sm:hidden">SIZE</span>
             <span>PREVIEW</span>
           </div>
 
@@ -487,7 +492,14 @@ function SocketIOClient() {
         {/* Right column */}
         <div className="flex flex-col gap-2.5 min-h-0 @max-[1099px]:flex-row" style={{ flex: 1 }}>
           {/* Selected event */}
-          <Floater radius="panel" className="flex flex-1 flex-col min-h-0 overflow-hidden">
+          <Floater
+            radius="panel"
+            className={cn(
+              'flex flex-1 flex-col min-h-0 overflow-hidden',
+              // A phone has room for one card: details replace compose until closed.
+              !selectedEvent && 'max-sm:hidden'
+            )}
+          >
             <div className="flex items-center gap-2 px-3 h-10 border-b border-sp-line shrink-0">
               <span className="text-sp-13 font-medium text-sp-text">Selected event</span>
               {selectedEvent && (
@@ -532,7 +544,13 @@ function SocketIOClient() {
           </Floater>
 
           {/* Compose */}
-          <Floater radius="panel" className="flex flex-1 flex-col min-h-0 overflow-hidden">
+          <Floater
+            radius="panel"
+            className={cn(
+              'flex flex-1 flex-col min-h-0 overflow-hidden',
+              selectedEvent && 'max-sm:hidden'
+            )}
+          >
             <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 min-h-10 border-b border-sp-line shrink-0">
               <span className="text-sp-13 font-medium text-sp-text">Compose</span>
               <CountToggle

@@ -113,7 +113,7 @@ export function GrpcInvocationBar({
       <Floater
         radius="pill"
         elevation="float"
-        className="flex items-center gap-2 px-3 h-12 min-w-0 bg-sp-surface focus-within:ring-1 focus-within:ring-sp-accent/40"
+        className="sp-target-bar sp-target-bar-dense flex items-center gap-2 px-3 h-12 min-w-0 bg-sp-surface focus-within:ring-1 focus-within:ring-sp-accent/40"
       >
         <ProtoChip protocol="gRPC" />
         <Segmented<GrpcMethodType>
@@ -133,7 +133,7 @@ export function GrpcInvocationBar({
           placeholder={ECHO_URLS.grpc}
           aria-label="gRPC server URL"
           invalid={!isUrlValid}
-          className="flex-1 h-7"
+          className="sp-target-url flex-1 h-7"
           textClassName="px-1.5 text-sp-13"
         />
         <UnresolvedVariablesChip names={unresolvedVariables} />

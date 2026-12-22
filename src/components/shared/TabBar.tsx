@@ -450,14 +450,14 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                           {...CHIP_ACTION}
                           onClick={() => requestClose(tab.id)}
                           className={cn(
-                            'inline-flex shrink-0 items-center justify-center w-4 h-4 rounded-sp-chip',
+                            'inline-flex shrink-0 items-center justify-center size-4 pointer-coarse:size-7 rounded-sp-chip',
                             'text-sp-muted hover:text-sp-text',
                             'transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
                             isActive
                               ? '-mr-1 opacity-70 hover:opacity-100 hover:bg-sp-hover'
                               : // Inactive: overlaid (width never changes on hover); opaque
                                 // chrome + hover tint as inset shadow hides the title beneath.
-                                'absolute right-1 top-1/2 -translate-y-1/2 bg-[var(--sp-chrome)] shadow-[inset_0_0_0_1rem_var(--sp-hover-bg)] hover:shadow-[inset_0_0_0_1rem_var(--sp-hover-bg),inset_0_0_0_1rem_var(--sp-hover-bg)] opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto'
+                                'absolute right-1 top-1/2 -translate-y-1/2 bg-[var(--sp-chrome)] shadow-[inset_0_0_0_1rem_var(--sp-hover-bg)] hover:shadow-[inset_0_0_0_1rem_var(--sp-hover-bg),inset_0_0_0_1rem_var(--sp-hover-bg)] opacity-0 pointer-coarse:hidden pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto'
                           )}
                         >
                           <X className="size-3" aria-hidden="true" />
