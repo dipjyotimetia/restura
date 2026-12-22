@@ -347,7 +347,7 @@
     /* rounded-md 8px controls, rounded-lg 10px cards. */
     --radius: 0.625rem;
 
-    /* Glass. A fixed, pre-softened picture (glass-app-*.webp) sits behind the
+    /* Glass. A fixed blue gradient (glass-app-*.webp) sits behind the
        window. Panes are translucent tints over it, so they cost no live blur;
        only overlays (menus, dialogs, drawers) blur what is really behind them.
          --sp-bg       the canvas under the picture
@@ -376,7 +376,7 @@
     --sp-backdrop: url("../assets/glass-app-light.webp");
     --sp-text: light-dark(oklch(18.9% 0.028 268), oklch(95.8% 0.011 270));
     --sp-text-muted: light-dark(oklch(18.9% 0.028 268 / 0.72), oklch(95.8% 0.011 270 / 0.72));
-    /* dim still clears 4.5:1 on a pane over the brightest part of the picture
+    /* dim still clears 4.5:1 on a pane over the brightest part of the gradient
        (glassContrast.test.ts) */
     --sp-text-dim: light-dark(oklch(18.9% 0.028 268 / 0.66), oklch(95.8% 0.011 270 / 0.62));
     --sp-line: light-dark(rgb(28 52 120 / 0.13), rgb(170 192 255 / 0.11));

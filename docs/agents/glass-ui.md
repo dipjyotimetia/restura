@@ -2,11 +2,11 @@
 
 Rules for styling the renderer. Tokens live in `src/styles/globals.css`.
 
-- Panes on the canvas are `<Floater>` / `.sp-floater`: translucent, with no live blur because the backdrop picture is already soft. A Floater inside a pane or dialog turns into a flat raised card by itself, so don't add `bg-sp-surface` to one.
+- Panes on the canvas are `<Floater>` / `.sp-floater`: translucent, with no live blur because the backdrop is a soft gradient. A Floater inside a pane or dialog turns into a flat raised card by itself, so don't add `bg-sp-surface` to one.
 - Menus, dialogs, drawers and tooltips use `.sp-overlay` or `.sp-menu`, the only surfaces with `backdrop-filter`. Don't add blur elsewhere.
 - `bg-sp-surface`, `-hi` and `-lo` are see-through tints. Anything that content scrolls or sits under (sticky headers, hover actions) needs `bg-sp-solid`.
 - On the bare canvas use `text-sp-text` or `text-sp-muted` only; coloured text needs a pane behind it (`glassContrast.test.ts`).
 - Selected tabs and segments use `.sp-tab` / `.sp-lozenge`, keyed to `aria-selected`, not an underline.
 - Text fields are filled with `bg-sp-field`; `bg-sp-surface-lo` is for recessed areas that are not editable.
-- The backdrop pictures are `src/assets/glass-app-*.webp`, a blurred version of the website's. If you replace one, update `WORST` in `glassContrast.test.ts`.
+- The backdrop is one plain blue gradient, `src/assets/glass-app-*.webp`. The homepage (`site/assets/glass-*.webp`) and docs (`docs-site/src/assets/glass-*.webp`) use identical files, so change all three. If you replace it, update `WORST` in `glassContrast.test.ts`.
 - `prefers-reduced-transparency` and `prefers-contrast: more` turn every pane solid.

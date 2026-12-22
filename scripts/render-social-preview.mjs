@@ -39,7 +39,7 @@ try {
     const image =
       card === 'banner'
         ? await shot.webp({ quality: 86 }).toBuffer()
-        : await shot.resize(width, height).png({ palette: true, quality: 92 }).toBuffer();
+        : await shot.resize(width, height).png({ compressionLevel: 9 }).toBuffer();
     for (const output of outputs) {
       await writeFile(fileURLToPath(new URL(output, root)), image);
       console.log(`Wrote ${output} (${(image.length / 1024).toFixed(0)} kB)`);

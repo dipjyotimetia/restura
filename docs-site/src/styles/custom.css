@@ -9,8 +9,9 @@
 /* =========================================================================
    Restura Docs design system
 
-   Panes of glass over one fixed picture: nine cables, one per protocol. The
-   same picture and panes are on restura.dev (site/index.html), so change both.
+   Panes of glass over one fixed picture: a plain blue gradient. The same
+   picture is on restura.dev (site/assets) and in the app (src/assets), so change
+   all three.
 
    --glass-pane is a frosted pane that sits on the picture (header, sidebar,
    article, home sections). --glass-1/2/3 are tints for things inside a pane;
@@ -142,7 +143,7 @@ body::before {
   position: fixed;
   inset: 0;
   z-index: -1;
-  background: var(--backdrop) 72% 50% / cover;
+  background: var(--backdrop) center / cover;
 }
 
 /* The pane itself. Starlight's own elements are listed here; components use

@@ -134,9 +134,9 @@
         font-weight: 400 600;
         font-display: swap;
       }
-      /* Panes of glass over one fixed picture: nine cables, one per protocol.
+      /* Panes of glass over one fixed picture: a plain blue gradient.
          The tint, edge and shadow of a pane are the --glass-* values below.
-         Text always sits on a pane or on the calm left side of the picture. */
+         The app and the docs use the same picture. */
       :root {
         color-scheme: light dark;
         --cobalt: #1b4fd1;
@@ -211,7 +211,7 @@
         position: fixed;
         inset: 0;
         z-index: -1;
-        background: var(--backdrop) 72% 50% / cover;
+        background: var(--backdrop) center / cover;
       }
       h1,
       h2,
@@ -426,7 +426,6 @@
         font-size: 15px;
       }
 
-      /* Hero: the cables pass behind the app window, which frosts them. */
       .hero {
         padding-bottom: 72px;
       }
@@ -1021,7 +1020,7 @@
         .faq-layout h2 {
           position: static;
         }
-        /* The cables run behind the copy here, so it gets its own pane. */
+        /* On a narrow screen the copy gets its own pane, like every other section. */
         .hero-copy {
           --radius: 24px;
           margin-top: 20px;

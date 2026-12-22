@@ -72,7 +72,7 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 - **Glass design across the app.** Panes, tabs, fields, menus, dialogs, Settings
   and AI Lab now share one translucent glass style in the light and dark themes,
-  over the same cable picture as restura.dev. Panes turn solid when the system
+  over the same blue gradient as restura.dev. Panes turn solid when the system
   asks for reduced transparency or more contrast. Exported HTML documentation
   uses the new palette. The rules are in `docs/agents/glass-ui.md`.
 - **Insomnia and Bruno gRPC / WebSocket requests import and export natively**
@@ -124,6 +124,11 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Fixed
 
+- **Per-request certificates are saved.** The client certificate and CA
+  certificate switches in a request's Settings tab were dropped on every edit,
+  so they never reached the request. The CLI dropped them from legacy
+  collections too. History, sync and redacted exports leave out the
+  private key, `.pfx` bundle and inline passphrase.
 - UI/UX and correctness fixes from a multi-area review (#1422).
 - **State no longer follows you between broker and MCP connections**: a Kafka
   transaction or producer stream shows only on its own connection, the Kafka

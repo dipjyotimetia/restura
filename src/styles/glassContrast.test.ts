@@ -13,7 +13,7 @@ const css = readFileSync(resolve(__dirname, 'globals.css'), 'utf8');
 type Rgb = readonly [number, number, number];
 type Theme = 'light' | 'dark';
 
-const WORST: Record<Theme, Rgb> = { light: [168, 188, 234], dark: [87, 64, 56] };
+const WORST: Record<Theme, Rgb> = { light: [204, 216, 251], dark: [16, 34, 80] };
 /** --sp-text in sRGB: oklch(18.9% .028 268) and oklch(95.8% .011 270). */
 const TEXT: Record<Theme, Rgb> = { light: [14, 19, 32], dark: [238, 241, 249] };
 
