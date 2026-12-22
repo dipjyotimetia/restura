@@ -8,7 +8,7 @@ import {
   type Transition,
   type Variants,
 } from 'framer-motion';
-import { forwardRef, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 
 import { cn } from '@/lib/shared/utils';
 
@@ -101,25 +101,52 @@ interface MotionDivProps extends HTMLMotionProps<'div'> {
   children?: ReactNode;
 }
 
-export const MotionDiv = forwardRef<HTMLDivElement, MotionDivProps>(
-  ({ className, ...props }, ref) => <m.div ref={ref} className={cn(className)} {...props} />
+export const MotionDiv = ({ className, ...props }: MotionDivProps) => (
+  <m.div className={cn(className)} {...props} />
 );
-MotionDiv.displayName = 'MotionDiv';
 
 interface FadeProps extends MotionDivProps {
   show?: boolean;
 }
 
-export const Fade = forwardRef<HTMLDivElement, FadeProps>(
-  ({ show = true, children, ...props }, ref) => (
+export const Fade = ({ show = true, children, ...props }: FadeProps) => (
+  <AnimatePresence>
+    {show && (
+      <MotionDiv
+        initial="hidden"
+        animate="visible"
+        exit="exit"
+        variants={fadeIn}
+        transition={smoothTransition}
+        {...props}
+      >
+        {children}
+      </MotionDiv>
+    )}
+  </AnimatePresence>
+);
+
+interface SlideProps extends MotionDivProps {
+  show?: boolean;
+  direction?: 'up' | 'down' | 'left' | 'right';
+}
+
+export const Slide = ({ show = true, direction = 'up', children, ...props }: SlideProps) => {
+  const variants = {
+    up: slideUp,
+    down: slideDown,
+    left: slideLeft,
+    right: slideRight,
+  }[direction];
+
+  return (
     <AnimatePresence>
       {show && (
         <MotionDiv
-          ref={ref}
           initial="hidden"
           animate="visible"
           exit="exit"
-          variants={fadeIn}
+          variants={variants}
           transition={smoothTransition}
           {...props}
         >
@@ -127,148 +154,90 @@ export const Fade = forwardRef<HTMLDivElement, FadeProps>(
         </MotionDiv>
       )}
     </AnimatePresence>
-  )
-);
-Fade.displayName = 'Fade';
-
-interface SlideProps extends MotionDivProps {
-  show?: boolean;
-  direction?: 'up' | 'down' | 'left' | 'right';
-}
-
-export const Slide = forwardRef<HTMLDivElement, SlideProps>(
-  ({ show = true, direction = 'up', children, ...props }, ref) => {
-    const variants = {
-      up: slideUp,
-      down: slideDown,
-      left: slideLeft,
-      right: slideRight,
-    }[direction];
-
-    return (
-      <AnimatePresence>
-        {show && (
-          <MotionDiv
-            ref={ref}
-            initial="hidden"
-            animate="visible"
-            exit="exit"
-            variants={variants}
-            transition={smoothTransition}
-            {...props}
-          >
-            {children}
-          </MotionDiv>
-        )}
-      </AnimatePresence>
-    );
-  }
-);
-Slide.displayName = 'Slide';
+  );
+};
 
 interface ScaleProps extends MotionDivProps {
   show?: boolean;
 }
 
-export const Scale = forwardRef<HTMLDivElement, ScaleProps>(
-  ({ show = true, children, ...props }, ref) => (
-    <AnimatePresence>
-      {show && (
-        <MotionDiv
-          ref={ref}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-          variants={scale}
-          transition={springTransition}
-          {...props}
-        >
-          {children}
-        </MotionDiv>
-      )}
-    </AnimatePresence>
-  )
+export const Scale = ({ show = true, children, ...props }: ScaleProps) => (
+  <AnimatePresence>
+    {show && (
+      <MotionDiv
+        initial="hidden"
+        animate="visible"
+        exit="exit"
+        variants={scale}
+        transition={springTransition}
+        {...props}
+      >
+        {children}
+      </MotionDiv>
+    )}
+  </AnimatePresence>
 );
-Scale.displayName = 'Scale';
 
 // Stagger container for list animations
 interface StaggerProps extends MotionDivProps {
   show?: boolean;
 }
 
-export const Stagger = forwardRef<HTMLDivElement, StaggerProps>(
-  ({ show = true, children, ...props }, ref) => (
-    <AnimatePresence>
-      {show && (
-        <MotionDiv
-          ref={ref}
-          initial="hidden"
-          animate="visible"
-          exit="hidden"
-          variants={staggerContainer}
-          {...props}
-        >
-          {children}
-        </MotionDiv>
-      )}
-    </AnimatePresence>
-  )
+export const Stagger = ({ show = true, children, ...props }: StaggerProps) => (
+  <AnimatePresence>
+    {show && (
+      <MotionDiv
+        initial="hidden"
+        animate="visible"
+        exit="hidden"
+        variants={staggerContainer}
+        {...props}
+      >
+        {children}
+      </MotionDiv>
+    )}
+  </AnimatePresence>
 );
-Stagger.displayName = 'Stagger';
 
 // Stagger item for use inside Stagger
-export const StaggerItem = forwardRef<HTMLDivElement, MotionDivProps>(
-  ({ children, ...props }, ref) => (
-    <MotionDiv ref={ref} variants={staggerItem} transition={smoothTransition} {...props}>
-      {children}
-    </MotionDiv>
-  )
+export const StaggerItem = ({ children, ...props }: MotionDivProps) => (
+  <MotionDiv variants={staggerItem} transition={smoothTransition} {...props}>
+    {children}
+  </MotionDiv>
 );
-StaggerItem.displayName = 'StaggerItem';
 
 interface HoverScaleProps extends MotionDivProps {
   scale?: number;
 }
 
-export const HoverScale = forwardRef<HTMLDivElement, HoverScaleProps>(
-  ({ scale: hoverScale = 1.02, children, ...props }, ref) => (
-    <MotionDiv
-      ref={ref}
-      whileHover={{ scale: hoverScale }}
-      whileTap={{ scale: 0.98 }}
-      transition={fastTransition}
-      {...props}
-    >
-      {children}
-    </MotionDiv>
-  )
+export const HoverScale = ({ scale: hoverScale = 1.02, children, ...props }: HoverScaleProps) => (
+  <MotionDiv
+    whileHover={{ scale: hoverScale }}
+    whileTap={{ scale: 0.98 }}
+    transition={fastTransition}
+    {...props}
+  >
+    {children}
+  </MotionDiv>
 );
-HoverScale.displayName = 'HoverScale';
 
-export const TapFeedback = forwardRef<HTMLDivElement, MotionDivProps>(
-  ({ children, ...props }, ref) => (
-    <MotionDiv ref={ref} whileTap={{ scale: 0.97 }} transition={fastTransition} {...props}>
-      {children}
-    </MotionDiv>
-  )
+export const TapFeedback = ({ children, ...props }: MotionDivProps) => (
+  <MotionDiv whileTap={{ scale: 0.97 }} transition={fastTransition} {...props}>
+    {children}
+  </MotionDiv>
 );
-TapFeedback.displayName = 'TapFeedback';
 
-export const PageTransition = forwardRef<HTMLDivElement, MotionDivProps>(
-  ({ children, ...props }, ref) => (
-    <MotionDiv
-      ref={ref}
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      exit={{ opacity: 0, y: -10 }}
-      transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
-      {...props}
-    >
-      {children}
-    </MotionDiv>
-  )
+export const PageTransition = ({ children, ...props }: MotionDivProps) => (
+  <MotionDiv
+    initial={{ opacity: 0, y: 10 }}
+    animate={{ opacity: 1, y: 0 }}
+    exit={{ opacity: 0, y: -10 }}
+    transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
+    {...props}
+  >
+    {children}
+  </MotionDiv>
 );
-PageTransition.displayName = 'PageTransition';
 
 // Tab cross-fade variant
 export const tabFade: Variants = {
@@ -277,12 +246,11 @@ export const tabFade: Variants = {
   exit: { opacity: 0, transition: { duration: 0.08, ease: 'easeIn' } },
 };
 
-export const FadeTab = forwardRef<HTMLDivElement, MotionDivProps>(({ children, ...props }, ref) => (
-  <MotionDiv ref={ref} initial="hidden" animate="visible" exit="exit" variants={tabFade} {...props}>
+export const FadeTab = ({ children, ...props }: MotionDivProps) => (
+  <MotionDiv initial="hidden" animate="visible" exit="exit" variants={tabFade} {...props}>
     {children}
   </MotionDiv>
-));
-FadeTab.displayName = 'FadeTab';
+);
 
 // Re-export AnimatePresence for convenience. `m` is aliased as `motion` so
 // existing `motion.div` call sites keep working — under LazyMotion the `m.*`

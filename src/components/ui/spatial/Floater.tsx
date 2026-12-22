@@ -1,13 +1,12 @@
-import { forwardRef, type HTMLAttributes } from 'react';
+import type { ComponentProps } from 'react';
 import { cn } from '@/lib/shared/utils';
 
 export type FloaterRadius = 'chip' | 'btn' | 'pill' | 'panel' | 'window';
 export type FloaterElevation = 'float' | 'float-lg' | 'inset' | 'none';
 
-export interface FloaterProps extends HTMLAttributes<HTMLDivElement> {
+export interface FloaterProps extends ComponentProps<'div'> {
   radius?: FloaterRadius;
   elevation?: FloaterElevation;
-  asChild?: boolean;
 }
 
 const radiusMap: Record<FloaterRadius, string> = {
@@ -28,15 +27,11 @@ const elevationMap: Record<FloaterElevation, string> = {
   none: '',
 };
 
-export const Floater = forwardRef<HTMLDivElement, FloaterProps>(
-  ({ radius = 'panel', elevation = 'float', className, ...props }, ref) => {
-    return (
-      <div
-        ref={ref}
-        className={cn(radiusMap[radius], elevationMap[elevation], className)}
-        {...props}
-      />
-    );
-  }
-);
-Floater.displayName = 'Floater';
+export const Floater = ({
+  radius = 'panel',
+  elevation = 'float',
+  className,
+  ...props
+}: FloaterProps) => {
+  return <div className={cn(radiusMap[radius], elevationMap[elevation], className)} {...props} />;
+};

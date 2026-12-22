@@ -2,7 +2,14 @@ import * as DialogPrimitive from '@radix-ui/react-dialog';
 import type { DeepLinkImportFormat } from '@shared/deep-link';
 import { parseShareUrl, type ShareImportRequest } from '@shared/share';
 import { Check, Download, Lock, Upload, X } from 'lucide-react';
-import { type ChangeEvent, type DragEvent, useEffect, useRef, useState } from 'react';
+import {
+  type ChangeEvent,
+  type DragEvent,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Floater } from '@/components/ui/spatial';
@@ -376,22 +383,23 @@ export default function ImportDialog({
 
   // A window-level drop: detect the format (Bruno zips by name), switch to its
   // tab and stage the import — the usual review step still applies.
+  const stageDroppedFile = useEffectEvent(async (file: File, isCancelled: () => boolean) => {
+    try {
+      const type = file.name.toLowerCase().endsWith('.zip')
+        ? await detectDroppedZip(file)
+        : detectImportFormat(await file.text(), file.name);
+      if (isCancelled()) return;
+      setActiveFormat(type);
+      const outcome = await processImportFile(file, type);
+      if (!isCancelled()) stageImport(outcome, type);
+    } catch (error: unknown) {
+      if (!isCancelled()) handleImportError(error);
+    }
+  });
   useEffect(() => {
     if (!open || !droppedFile) return;
     let cancelled = false;
-    void (async () => {
-      try {
-        const type = droppedFile.name.toLowerCase().endsWith('.zip')
-          ? await detectDroppedZip(droppedFile)
-          : detectImportFormat(await droppedFile.text(), droppedFile.name);
-        if (cancelled) return;
-        setActiveFormat(type);
-        const outcome = await processImportFile(droppedFile, type);
-        if (!cancelled) stageImport(outcome, type);
-      } catch (error: unknown) {
-        if (!cancelled) handleImportError(error);
-      }
-    })();
+    void stageDroppedFile(droppedFile, () => cancelled);
     return () => {
       cancelled = true;
     };

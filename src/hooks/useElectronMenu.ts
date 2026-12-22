@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import { toast } from 'sonner';
 import type { ExportFormat } from '@/features/collections/components/exportMenuItems';
 import { onMenuEvent } from '@/lib/shared/platform';
@@ -33,14 +33,13 @@ export function resolveMenuExportCollectionId(): string | undefined {
 export function useElectronMenuExport(
   onExport: (collectionId: string, format: ExportFormat) => void
 ): void {
-  const onExportRef = useRef(onExport);
-  onExportRef.current = onExport;
+  const exportCollection = useEffectEvent(onExport);
   useEffect(
     () =>
       onMenuEvent('menu:export', () => {
         const collectionId = resolveMenuExportCollectionId();
         if (collectionId) {
-          onExportRef.current(collectionId, MENU_EXPORT_FORMAT);
+          exportCollection(collectionId, MENU_EXPORT_FORMAT);
           return;
         }
         toast.info(

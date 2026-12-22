@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import { isModalOpen } from '@/lib/shared/modal';
 import { isAppleBrowser, isMac } from '@/lib/shared/platform';
 
@@ -104,27 +104,25 @@ export function matchesModLetter(e: KeyboardEvent, letter: string): boolean {
 }
 
 export function useKeybindings(bindings: Keybinding[]): void {
-  // Latest-bindings ref so handlers see current closures without re-binding
-  // the listener (the array identity changes every render).
-  const ref = useRef(bindings);
-  ref.current = bindings;
+  // An effect event: handlers see current closures without re-binding the
+  // listener (the array identity changes every render).
+  const onKeyDown = useEffectEvent((e: KeyboardEvent) => {
+    let modalOpen: boolean | undefined;
+    for (const b of bindings) {
+      if (b.enabled === false) continue;
+      if (!comboMatches(b.combo, e)) continue;
+      if (!b.allowInInput && isEditableTarget(e.target)) continue;
+      if (!b.allowInModal) {
+        modalOpen ??= isModalOpen();
+        if (modalOpen) continue;
+      }
+      if (b.preventDefault !== false) e.preventDefault();
+      b.handler(e);
+      return;
+    }
+  });
 
   useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      let modalOpen: boolean | undefined;
-      for (const b of ref.current) {
-        if (b.enabled === false) continue;
-        if (!comboMatches(b.combo, e)) continue;
-        if (!b.allowInInput && isEditableTarget(e.target)) continue;
-        if (!b.allowInModal) {
-          modalOpen ??= isModalOpen();
-          if (modalOpen) continue;
-        }
-        if (b.preventDefault !== false) e.preventDefault();
-        b.handler(e);
-        return;
-      }
-    };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
   }, []);

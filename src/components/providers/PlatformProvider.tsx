@@ -47,7 +47,7 @@ export function PlatformProvider({ children }: PlatformProviderProps) {
     });
   }, []);
 
-  return <PlatformContext.Provider value={platformState}>{children}</PlatformContext.Provider>;
+  return <PlatformContext value={platformState}>{children}</PlatformContext>;
 }
 
 /**
@@ -74,31 +74,4 @@ export function WebOnly({ children }: { children: React.ReactNode }) {
   }
 
   return <>{children}</>;
-}
-
-/**
- * Hook to run effect only on specific platform
- */
-export function usePlatformEffect(
-  effect: () => void | (() => void),
-  platform: 'electron' | 'web' | 'all',
-  deps: React.DependencyList = []
-) {
-  const { isElectron, isReady } = usePlatform();
-
-  useEffect(() => {
-    if (!isReady) return;
-
-    if (platform === 'all') {
-      return effect();
-    }
-
-    if (platform === 'electron' && isElectron) {
-      return effect();
-    }
-
-    if (platform === 'web' && !isElectron) {
-      return effect();
-    }
-  }, [isReady, isElectron, platform, ...deps]);
 }

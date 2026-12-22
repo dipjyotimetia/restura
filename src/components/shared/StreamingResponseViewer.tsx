@@ -194,15 +194,16 @@ export function StreamingResponseViewer(props: StreamingResponseViewerProps) {
     [rendered, selectedId]
   );
 
-  // Auto-scroll when new events arrive, unless user has scrolled up
+  // Auto-scroll when new events arrive, unless user has scrolled up. Keyed on
+  // the rows, not their count: a full log keeps a constant length.
   useEffect(() => {
-    if (listRef.current?.isAtBottom() ?? true) {
+    if (visible.length === 0 || (listRef.current?.isAtBottom() ?? true)) {
       requestAnimationFrame(() => listRef.current?.scrollToBottom());
       setShowJumpPill(false);
     } else {
       setShowJumpPill(true);
     }
-  }, [visible.length]);
+  }, [visible]);
 
   const onScroll = useCallback(() => {
     if (listRef.current?.isAtBottom()) setShowJumpPill(false);
