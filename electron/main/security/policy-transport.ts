@@ -2,7 +2,7 @@ import { isIP } from 'node:net';
 import type * as tls from 'node:tls';
 import { selectCertForUrl } from '@shared/protocol/cert-matcher';
 import { isProxyBypassed } from '@shared/protocol/proxy-bypass';
-import { isLoopbackAddress, validateURL } from '@shared/protocol/url-validation';
+import { validateURL } from '@shared/protocol/url-validation';
 import {
   Agent,
   ProxyAgent,
@@ -10,8 +10,13 @@ import {
   fetch as undiciFetch,
 } from 'undici';
 import { resolveEnvProxy } from './env-proxy';
-import { assertExecutionPolicyReady, getExecutionPolicy } from './execution-policy';
 import {
+  assertExecutionPolicyReady,
+  type ExecutionPolicy,
+  getExecutionPolicy,
+} from './execution-policy';
+import {
+  explainProxiedFetchError,
   type ProxyEndpoint,
   proxiedUndiciConnector,
   proxyTlsOptions,
@@ -49,7 +54,9 @@ export interface PolicyTransportConfig {
 const TLS_SCHEMES = new Set(['https:', 'wss:', 'grpcs:']);
 
 /** The Settings proxy for `url`, or undefined when it is off or bypasses the host. */
-export function settingsProxyForUrl(url: URL): PolicyTransportProxy | undefined {
+export function settingsProxyForUrl(
+  url: URL
+): (PolicyTransportProxy & Pick<ExecutionPolicy['proxy'], 'auth'>) | undefined {
   const proxy = getExecutionPolicy().proxy;
   if (!proxy.enabled || proxy.type === 'none' || !proxy.host) return undefined;
   if (isProxyBypassed(url.hostname, proxy.bypassList)) return undefined;
@@ -65,15 +72,13 @@ export function settingsProxyForUrl(url: URL): PolicyTransportProxy | undefined 
 /**
  * The proxy for an HTTP-derived connection: the Settings proxy, else the
  * `HTTP(S)_PROXY` / `NO_PROXY` environment, as the HTTP handler does. An
- * enabled Settings proxy decides alone (a bypassed host goes direct). The
- * environment never applies to loopback: a local server is not behind it.
+ * enabled Settings proxy decides alone (a bypassed host goes direct).
  */
 export function proxyForUrl(url: URL): PolicyTransportProxy | undefined {
   const settings = getExecutionPolicy().proxy;
   if (settings.enabled && settings.type !== 'none' && settings.host) {
     return settingsProxyForUrl(url);
   }
-  if (isLoopbackAddress(url.hostname)) return undefined;
   const env = resolveEnvProxy(url);
   return env ? { enabled: true, ...env } : undefined;
 }
@@ -206,10 +211,14 @@ function createClosableProxiedFetch(
         `proxied connection refused unexpected hostname "${requested}" (expected "${target.host}")`
       );
     }
-    return undiciFetch(
-      input as Parameters<typeof undiciFetch>[0],
-      { ...(init as UndiciRequestInit | undefined), dispatcher } as UndiciRequestInit
-    ) as unknown as Promise<Response>;
+    try {
+      return (await undiciFetch(
+        input as Parameters<typeof undiciFetch>[0],
+        { ...(init as UndiciRequestInit | undefined), dispatcher } as UndiciRequestInit
+      )) as unknown as Response;
+    } catch (error) {
+      throw explainProxiedFetchError(error);
+    }
   }) as typeof globalThis.fetch;
   return { fetch: fetchImpl, close: () => dispatcher.close() };
 }

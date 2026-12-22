@@ -136,6 +136,10 @@ SNI on the plain socket it returns.
 Still open: the remaining pre-flight-only transports listed above (mcp,
 socketio, grpc-reflection).
 
+## Addendum (2026-12-22): proxied dials
+
+Streaming, gRPC and broker transports no longer fail closed behind a proxy; they tunnel through it, and the proxy resolves the target name. The string policy still applies to the target. See [ADR 0049](/architecture/adrs/0049-proxy-and-trust/).
+
 ## Related
 
 - Source: [`docs/adr/0006-electron-connection-and-dns-hardening.md`](https://github.com/dipjyotimetia/restura/blob/main/docs/adr/0006-electron-connection-and-dns-hardening.md)

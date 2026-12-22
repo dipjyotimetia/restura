@@ -1,7 +1,20 @@
 // @vitest-environment node
+import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer, type Server, type Socket } from 'node:net';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Duplex } from 'node:stream';
+import { setTimeout as delay } from 'node:timers/promises';
+import * as tls from 'node:tls';
 import { afterEach, describe, expect, it } from 'vitest';
-import { openProxyTunnel, proxyUri } from '../security/proxy-tunnel';
+import WebSocket from 'ws';
+import { ensureCerts } from '../../../echo-local/certs';
+import {
+  lazyProxyStream,
+  openProxyTunnel,
+  proxiedCreateConnection,
+  proxyUri,
+} from '../security/proxy-tunnel';
 
 const servers: Server[] = [];
 const sockets: Socket[] = [];
@@ -73,5 +86,56 @@ describe('openProxyTunnel', () => {
 
   it('writes an IPv6 proxy host with brackets', () => {
     expect(proxyUri({ type: 'https', host: '::1', port: 8443 })).toBe('https://[::1]:8443');
+  });
+});
+
+describe('lazyProxyStream', () => {
+  const SIZE = 1_000_000;
+  const HOST = 'svc.corp.test';
+
+  it.each([false, true])('delivers every byte to a slow reader (TLS: %s)', async (secure) => {
+    const dir = mkdtempSync(join(tmpdir(), 'restura-tunnel-'));
+    const certs = ensureCerts({ dir, domain: HOST });
+    rmSync(dir, { recursive: true, force: true });
+    // The proxy plays the target too: it sends everything and hangs up.
+    const port = await proxyAnswering((socket) => {
+      socket.write('HTTP/1.1 200 OK\r\n\r\n');
+      const target: Duplex = secure
+        ? new tls.TLSSocket(socket, {
+            isServer: true,
+            key: certs.serverKey,
+            cert: certs.serverCert,
+          })
+        : socket;
+      target.on('error', () => {});
+      target.end(Buffer.alloc(SIZE, 'x'));
+    });
+    const stream = lazyProxyStream(
+      { type: 'http', host: '127.0.0.1', port },
+      { host: HOST, port: 443, secure },
+      { ca: certs.caPem }
+    );
+    let received = 0;
+    for await (const chunk of stream) {
+      received += (chunk as Buffer).length;
+      await delay(5);
+    }
+    expect(received).toBe(SIZE);
+    expect(stream.destroyed).toBe(true);
+  });
+});
+
+describe('proxiedCreateConnection', () => {
+  it('lets a request time out on a target that never answers', async () => {
+    const port = await proxyAnswering((socket) => socket.write('HTTP/1.1 200 OK\r\n\r\n'));
+    const ws = new WebSocket('ws://svc.corp.test/', {
+      handshakeTimeout: 200,
+      createConnection: proxiedCreateConnection(
+        { type: 'http', host: '127.0.0.1', port },
+        { host: 'svc.corp.test', port: 80, secure: false }
+      ) as never,
+    });
+    const error = await new Promise<Error>((resolve) => ws.once('error', resolve));
+    expect(error.message).toMatch(/handshake has timed out/);
   });
 });

@@ -11,27 +11,8 @@ import {
   type ExecutionPolicy,
   getExecutionPolicy,
 } from '../security/execution-policy';
+import { settingsProxyForUrl } from '../security/policy-transport';
 import type { ElectronProxyConfig, HttpRequestConfig } from './http-handler';
-
-function policyProxyForUrl(url: URL, policy: ExecutionPolicy): ElectronProxyConfig | undefined {
-  const proxy = policy.proxy;
-  const type = proxy.type;
-  if (
-    !proxy.enabled ||
-    type === 'none' ||
-    !proxy.host ||
-    isProxyBypassed(url.hostname, proxy.bypassList)
-  ) {
-    return undefined;
-  }
-  return {
-    enabled: proxy.enabled,
-    type,
-    host: proxy.host,
-    port: proxy.port,
-    ...(proxy.auth ? { auth: proxy.auth } : {}),
-  };
-}
 
 /** An explicit (IPC) proxy, or undefined when `url`'s host is on its bypass list. */
 function explicitProxyForUrl(
@@ -59,7 +40,7 @@ function selectProxy(
 ): Pick<HttpRequestConfig, 'proxy' | 'proxyDecided'> {
   const configured = policy.proxy;
   return {
-    proxy: explicit ? explicitProxyForUrl(explicit, url) : policyProxyForUrl(url, policy),
+    proxy: explicit ? explicitProxyForUrl(explicit, url) : settingsProxyForUrl(url),
     proxyDecided: explicit
       ? explicit.enabled && !!explicit.host
       : configured.enabled && configured.type !== 'none' && !!configured.host,

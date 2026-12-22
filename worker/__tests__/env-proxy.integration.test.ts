@@ -12,6 +12,7 @@ import type { WSEvents } from 'hono/ws';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type MockHttpServerHandle, startMockHttpServer } from '../../e2e/mocks/httpServer';
 import { type MockProxyServerHandle, startMockProxyServer } from '../../e2e/mocks/proxyServer';
+import { startMockSocksProxyServer } from '../../e2e/mocks/socksProxyServer';
 import { startTlsFront, type TlsFrontHandle } from '../../e2e/mocks/tlsFront';
 import { startMockWsServer } from '../../e2e/mocks/wsServer';
 import { ensureCerts } from '../../echo-local/certs';
@@ -120,6 +121,24 @@ describe.each(['http', 'https'])('self-host through an authenticated %s proxy', 
     const { client } = await relay(`wss://${HOST}:${wsFront.port}/echo`, 'x');
     await vi.waitFor(() =>
       expect(client.close).toHaveBeenCalledWith(1011, expect.stringContaining('407'))
+    );
+  });
+});
+
+describe('self-host with a SOCKS proxy variable', () => {
+  it('fetches through it, and says WebSocket cannot', async () => {
+    const socks = await startMockSocksProxyServer();
+    closers.push(socks.close);
+    vi.stubEnv('HTTPS_PROXY', `socks5://127.0.0.1:${socks.port}`);
+    vi.stubEnv('https_proxy', '');
+    const nodeFetch = createNodeGuardedFetch({ envProxy: true });
+    const res = await nodeFetch(`https://${HOST}:${httpsFront.port}/json`, {}, {});
+    expect(res.status).toBe(200);
+    expect(socks.connectHosts()).toEqual([`${HOST}:${httpsFront.port}`]);
+    const { client } = await relay(`wss://${HOST}:${wsFront.port}/echo`, 'x');
+    expect(client.close).toHaveBeenCalledWith(
+      1008,
+      expect.stringMatching(/^Unsupported proxy scheme "socks5:"/)
     );
   });
 });

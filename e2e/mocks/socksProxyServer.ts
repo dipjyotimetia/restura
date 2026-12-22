@@ -85,7 +85,7 @@ export async function startMockSocksProxyServer(
         const username = buffered.subarray(2, 2 + nameLength).toString('utf8');
         const password = buffered.subarray(passwordStart, end).toString('utf8');
         buffered = buffered.subarray(end);
-        if (username !== opts.auth?.username || password !== opts.auth.password) {
+        if (username !== opts.auth?.username || password !== opts.auth?.password) {
           client.end(Buffer.from([0x01, 0x01]));
           return;
         }

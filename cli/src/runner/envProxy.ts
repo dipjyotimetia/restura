@@ -5,6 +5,7 @@ import {
   isEnvProxyBypassed,
   nodeProxyEnv,
   parseProxyUrl,
+  usesSocksEnvProxy,
 } from '@shared/protocol/env-proxy';
 import { Agent, Client, type Dispatcher, EnvHttpProxyAgent } from 'undici';
 
@@ -39,7 +40,9 @@ export function envProxyDispatcher(
     ...(HTTP_PROXY ? { httpProxy: HTTP_PROXY } : {}),
     ...(HTTPS_PROXY ? { httpsProxy: HTTPS_PROXY } : {}),
     connect,
-    proxyTls: { ...proxyTlsOptions(connect.ca), allowH2: false },
+    ...(usesSocksEnvProxy(process.env)
+      ? {}
+      : { proxyTls: { ...proxyTlsOptions(connect.ca), allowH2: false } }),
   });
   return proxied.compose(
     (dispatch) => (opts, handler) =>
@@ -102,11 +105,15 @@ export function proxiedConnection(
   timeoutMs: number
 ): typeof createConnection {
   return ((
-    _options: unknown,
+    { timeout }: { timeout?: number },
     callback: (error: Error | null, socket?: unknown) => void
   ): undefined => {
     openTunnel(proxy, target, tlsOptions, timeoutMs).then(
-      (socket) => callback(null, socket),
+      (socket) => {
+        // `ws`'s handshakeTimeout relies on the socket's idle timer.
+        if (timeout) socket.setTimeout(timeout);
+        callback(null, socket);
+      },
       (error: Error) => callback(error)
     );
     return undefined;

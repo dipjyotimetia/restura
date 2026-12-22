@@ -407,7 +407,8 @@ describe('a proxy that refuses the credentials', () => {
     'is named in every protocol error (%s)',
     async (kind) => {
       configure(kind, { password: 'wrong' });
-      const reason = kind === 'http' ? /407.*accepts Basic/ : /SOCKS5 authentication failed/;
+      const reason =
+        kind === 'http' ? /Proxy authentication required \(407\)/ : /SOCKS5 authentication failed/;
 
       await invoke('ws:connect', { connectionId: 'ws', url: url('wss', 'ws', '/echo') });
       await expect(emittedOn('ws:open:ws')).rejects.toThrow(reason);
@@ -436,6 +437,16 @@ describe('a proxy that refuses the credentials', () => {
       });
       expect(call.error).toMatch(reason);
       expect(call.status).toBe(14);
+
+      emitted.length = 0;
+      await invoke('sse:connect', { connectionId: 'sse', url: url('https', 'http', '/sse') });
+      await expect(emittedOn('sse:open:sse')).rejects.toThrow(reason);
+      const mcp = await invoke('mcp:connect', {
+        connectionId: randomUUID(),
+        transport: 'streamable-http',
+        url: url('https', 'mcp', '/mcp'),
+      });
+      expect(mcp.error).toMatch(reason);
     },
     30_000
   );

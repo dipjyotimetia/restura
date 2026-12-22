@@ -2,6 +2,7 @@
 // server signed by a private CA, by a name only the proxy can resolve, through
 // an authenticated proxy given as `--proxy` or in the environment.
 import { mkdtempSync, rmSync } from 'node:fs';
+import { type AddressInfo, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { GrpcRequest, HttpRequest, SseRequest } from '@shared/types';
@@ -17,6 +18,7 @@ import {
   type MockProxyServerHandle,
   startMockProxyServer,
 } from '../../../../e2e/mocks/proxyServer';
+import { startMockSocksProxyServer } from '../../../../e2e/mocks/socksProxyServer';
 import { startTlsFront, type TlsFrontHandle } from '../../../../e2e/mocks/tlsFront';
 import { startMockWsServer } from '../../../../e2e/mocks/wsServer';
 import { ensureCerts } from '../../../../echo-local/certs';
@@ -286,6 +288,35 @@ describe('proxy edge cases', () => {
       )
     );
     expect(httpProxy.connectHosts()).toHaveLength(1);
+  });
+
+  it('HTTP and MCP go through a SOCKS5 variable, and WebSocket refuses it', async () => {
+    const socks = await startMockSocksProxyServer();
+    vi.stubEnv('HTTPS_PROXY', `socks5://127.0.0.1:${socks.port}`);
+    const base = runOptions('--proxy http');
+    const options = {
+      ...base,
+      proxy: undefined,
+      dispatcher: buildDispatcher(base.tls, undefined, false) as never,
+    };
+    ok(await executeHttp(httpItem(), options));
+    await exchanges.MCP?.(options);
+    expect(new Set(socks.connectHosts()).size).toBe(2);
+    const refused = await executeWebSocket({ url: url('wss', 'ws', '/echo') }, options);
+    expect(refused.errorMessage).toMatch(/Unsupported proxy scheme "socks5:"/);
+    await socks.close();
+  });
+
+  it('gives up on a WebSocket server that never answers through the proxy', async () => {
+    const silent = createServer(() => {});
+    await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
+    const { port } = silent.address() as AddressInfo;
+    const outcome = await executeWebSocket(
+      { url: `ws://${HOST}:${port}/` },
+      { ...runOptions('--proxy http'), timeoutMs: 200 }
+    );
+    silent.close();
+    expect(outcome.errorMessage).toMatch(/handshake has timed out/);
   });
 
   it('NO_PROXY ranges and this machine are dialled directly', async () => {

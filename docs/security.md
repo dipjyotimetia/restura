@@ -257,6 +257,11 @@ policy (`shared/protocol/url-validation.ts`) before connecting. They split
 into two tiers depending on whether the transport lets us pin the connect to
 the address we validated:
 
+When a proxy applies to the destination, the proxy resolves the name: only the
+URL itself is checked (scheme, metadata names, private literals) and nothing is
+pinned ([ADR 0049](adr/0049-proxy-and-trust-on-every-desktop-transport.md)).
+The tiers below describe direct connections.
+
 **Connect-time pinned (no rebind window):**
 
 - **HTTP** — undici `Agent.connect.lookup` (`createSecureLookup` in

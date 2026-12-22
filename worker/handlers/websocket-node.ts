@@ -183,6 +183,11 @@ export function createNodeWebsocketHandler(
       let proxy: EnvProxy | undefined;
       try {
         proxy = resolveNodeEnvProxy(new URL(spec.target), process.env);
+      } catch (err) {
+        closeBoth(1008, errorText(err));
+        return;
+      }
+      try {
         [pinned] = await assertNodeHostnameSafe(upstreamHostname, {
           ...perRequestDnsGuard,
           resolvedByProxy: proxy !== undefined,

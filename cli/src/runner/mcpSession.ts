@@ -5,7 +5,7 @@ import {
   StreamableHTTPClientTransport,
 } from '@modelcontextprotocol/client';
 import { findProxyRefusal, isAbortError } from '@shared/protocol/abort-error';
-import { resolveNodeEnvProxy } from '@shared/protocol/env-proxy';
+import { usesEnvProxy } from '@shared/protocol/env-proxy';
 import type { JsonRpcError } from '@shared/protocol/mcp-proxy';
 import type { McpRunReplyInput } from '@shared/protocol/mcp-run';
 import { Agent, type Dispatcher, fetch as undiciFetch } from 'undici';
@@ -130,8 +130,7 @@ export function createGuardedMcpFetch(
     // origin, so pinning is impossible and only the pre-flight check applies.
     // Otherwise dial ONLY the validated IP (no second DNS lookup), keeping the
     // hostname for SNI/Host.
-    const viaProxy =
-      Boolean(options.proxy) || resolveNodeEnvProxy(new URL(rawUrl), process.env) !== undefined;
+    const viaProxy = Boolean(options.proxy) || usesEnvProxy(new URL(rawUrl), process.env);
     let address: Awaited<ReturnType<typeof resolvePinnedMcpAddress>> | undefined;
     try {
       address = await resolvePinnedMcpAddress(

@@ -18,7 +18,7 @@ Proxy and TLS controls work in the **desktop app**. A browser and the Cloudflare
 
 A single request can override this: in the request's **Settings**, turn on the settings override and then **Enable proxy** with its own host and port.
 
-When no proxy is configured, desktop falls back to the `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` environment variables for every protocol. A desktop app opened from the Dock or Start menu usually does not see variables set in a shell profile, so prefer Settings. Only `http://` and `https://` proxies are taken from the environment. A `socks4://` or `socks5://` value there fails the request with an explicit error: configure SOCKS in Settings instead, or exclude the host with `NO_PROXY`.
+When no proxy is configured, desktop falls back to the `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` environment variables, except for Kafka, its Schema Registry and MQTT. Those ports are rarely open on an HTTP proxy, so brokers use only the proxy you set in Settings. Hosts on this machine never go through a proxy from the environment. A desktop app opened from the Dock or Start menu usually does not see variables set in a shell profile, so prefer Settings. Only `http://` and `https://` proxies are taken from the environment. A `socks4://` or `socks5://` value there fails the request with an explicit error: configure SOCKS in Settings instead, or exclude the host with `NO_PROXY`.
 
 Notes:
 
@@ -27,6 +27,7 @@ Notes:
 - **Your proxy must allow the port.** Everything except plain HTTP is tunnelled with CONNECT, and many company proxies allow CONNECT to port 443 only. Kafka (9092 to 9095) and MQTT (1883, 8883) then need a rule on the proxy, or the bypass list. MQTT over `wss://` on 443 usually works without one.
 - **HTTPS proxies are always verified**, even with **Verify SSL certificates** off. If a private authority signed the proxy's certificate, add it as the custom CA or install it on the computer.
 - Kafka also tunnels to every broker address the cluster advertises, so the proxy must be able to reach those names.
+- A model server on your network that you address by name (`http://gpu-box:11434`) goes through the proxy like any other host. Add it to the bypass list. Private IP addresses and this machine are always reached directly for AI.
 - Langfuse telemetry and the AWS, Azure and Google secret stores connect without this proxy.
 
 ## Certificates

@@ -16,7 +16,7 @@
  */
 
 import { findProxyRefusal } from '@shared/protocol/abort-error';
-import { isEnvProxyBypassed, nodeProxyEnv, resolveNodeEnvProxy } from '@shared/protocol/env-proxy';
+import { isEnvProxyBypassed, nodeProxyEnv, usesEnvProxy, usesSocksEnvProxy } from '@shared/protocol/env-proxy';
 import { UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/proxy-limits';
 import { Agent, type Dispatcher, EnvHttpProxyAgent, fetch as undiciFetch } from 'undici';
 import type { NodeGuardedFetch, NodeGuardedFetchOptions } from '../adapters';
@@ -47,7 +47,7 @@ function envProxyDispatcher(options: Agent.Options): Dispatcher {
     ...options,
     ...(HTTP_PROXY ? { httpProxy: HTTP_PROXY } : {}),
     ...(HTTPS_PROXY ? { httpsProxy: HTTPS_PROXY } : {}),
-    proxyTls: { allowH2: false },
+    ...(usesSocksEnvProxy(process.env) ? {} : { proxyTls: { allowH2: false } }),
   });
   return proxied.compose(
     (dispatch) => (opts, handler) =>
@@ -87,8 +87,7 @@ export function createNodeGuardedFetch(config: NodeGuardedFetchConfig = {}): Nod
     await assertNodeHostnameSafe(new URL(url).hostname, {
       allowLocalhost: options.allowLocalhost === true,
       allowPrivateIPs: options.allowPrivateIPs === true,
-      resolvedByProxy:
-        config.envProxy === true && resolveNodeEnvProxy(new URL(url), process.env) !== undefined,
+      resolvedByProxy: config.envProxy === true && usesEnvProxy(new URL(url), process.env),
     });
     let r: Awaited<ReturnType<typeof undiciFetch>>;
     try {

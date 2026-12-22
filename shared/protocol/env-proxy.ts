@@ -139,6 +139,12 @@ export function nodeProxyEnv(
   };
 }
 
+/** undici opens TLS to a SOCKS proxy when given any `proxyTls`, so it must get none. */
+export function usesSocksEnvProxy(env: ProxyEnv): boolean {
+  const { HTTP_PROXY = '', HTTPS_PROXY = '' } = nodeProxyEnv(env);
+  return /^socks/i.test(HTTP_PROXY) || /^socks/i.test(HTTPS_PROXY);
+}
+
 /**
  * Whether `target` is dialled directly although an env proxy is set: loopback
  * (a remote proxy cannot reach this machine), or a `NO_PROXY` match, including
@@ -152,7 +158,17 @@ export function isEnvProxyBypassed(target: URL, env: ProxyEnv): boolean {
   );
 }
 
-/** The proxy for a connection the CLI or self-host server opens without undici. */
+/**
+ * Whether undici's env proxy agent sends `target` to a proxy, of any scheme it
+ * speaks (SOCKS5 included).
+ */
+export function usesEnvProxy(target: URL, env: ProxyEnv): boolean {
+  if (isEnvProxyBypassed(target, env)) return false;
+  const { HTTP_PROXY, HTTPS_PROXY } = nodeProxyEnv(env);
+  return Boolean(TLS_SCHEMES.has(target.protocol) ? HTTPS_PROXY : HTTP_PROXY);
+}
+
+/** The proxy for a connection the CLI or self-host server opens without undici. Throws on a SOCKS proxy. */
 export function resolveNodeEnvProxy(target: URL, env: ProxyEnv): EnvProxy | undefined {
   return isEnvProxyBypassed(target, env) ? undefined : resolveEnvProxy(target, nodeProxyEnv(env));
 }

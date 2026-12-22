@@ -16,6 +16,7 @@ import { Agent as HttpsAgent } from 'node:https';
 import * as net from 'node:net';
 import { Duplex } from 'node:stream';
 import * as tls from 'node:tls';
+import { findProxyRefusal } from '@shared/protocol/abort-error';
 import { selectCertForUrl } from '@shared/protocol/cert-matcher';
 import type { buildConnector } from 'undici';
 import { getExecutionPolicy } from './execution-policy';
@@ -102,9 +103,7 @@ function abortError(): Error {
   return error;
 }
 
-function connectRefusal(statusLine: string, head: string): Error {
-  const status = /^HTTP\/1\.[01] (\d{3})/.exec(statusLine)?.[1];
-  if (!status) return new Error('The proxy did not answer CONNECT with an HTTP response');
+function connectRefusal(status: string, head = ''): Error {
   if (status !== '407') {
     return new Error(`Proxy refused the connection (HTTP ${status} to CONNECT)`);
   }
@@ -113,6 +112,20 @@ function connectRefusal(statusLine: string, head: string): Error {
   return new Error(
     `Proxy authentication required (407)${offered}. Check the username and password in Settings → Proxy; only Basic is supported.`
   );
+}
+
+/**
+ * undici reports any connection that failed as a bare `fetch failed`. Give the
+ * reason instead: what the proxy answered, else the cause (a refused SOCKS
+ * sign-in, a certificate that did not verify).
+ */
+export function explainProxiedFetchError(error: unknown): unknown {
+  const status = /\((\d{3})\)/.exec(findProxyRefusal(error)?.message ?? '')?.[1];
+  if (!status) {
+    const { message, cause } = error as { message?: string; cause?: unknown };
+    return message === 'fetch failed' && cause instanceof Error ? cause : error;
+  }
+  return new ProxyTunnelError(connectRefusal(status).message, { cause: error });
 }
 
 function openConnectTunnel(
@@ -180,7 +193,12 @@ function openConnectTunnel(
       const text = head.subarray(0, end).toString('latin1');
       const statusLine = text.split('\r\n', 1)[0] ?? '';
       if (!/^HTTP\/1\.[01] 2\d\d/.test(statusLine)) {
-        fail(connectRefusal(statusLine, text));
+        const status = /^HTTP\/1\.[01] (\d{3})/.exec(statusLine)?.[1];
+        fail(
+          status
+            ? connectRefusal(status, text)
+            : new Error('The proxy did not answer CONNECT with an HTTP response')
+        );
         return;
       }
       const rest = head.subarray(end + 4);
@@ -271,15 +289,22 @@ type SocketCallback = (error: Error | null, socket: Duplex) => void;
  * Node's asynchronous `createConnection` contract: return nothing, answer
  * through the callback. The dial always goes to `target`, whatever host the
  * request names, so a library cannot move the connection elsewhere.
+ *
+ * `options.timeout` arms the socket's idle timer, as `net.connect` does: it is
+ * how a request (and `ws`'s `handshakeTimeout`) notices a silent target.
  */
 export function proxiedCreateConnection(
   proxy: ProxyEndpoint,
   target: TunnelTarget,
   tlsOptions: tls.ConnectionOptions = {}
 ): (options: unknown, callback: SocketCallback) => undefined {
-  return (_options, callback) => {
+  return (options, callback) => {
+    const { timeout } = options as { timeout?: number };
     connectThroughProxy(proxy, target, tlsOptions).then(
-      (socket) => callback(null, socket),
+      (socket) => {
+        if (timeout) socket.setTimeout(timeout);
+        callback(null, socket);
+      },
       // Node never reads the socket of a failed dial.
       (error: Error) => callback(error, undefined as never)
     );
@@ -327,9 +352,15 @@ class TunnelStream extends Duplex {
   #socket: net.Socket | undefined;
   readonly #abort: AbortController;
 
-  constructor(open: (signal: AbortSignal) => Promise<net.Socket>) {
+  /**
+   * `layered`: TLS runs on top. It then ends this stream itself, once its reader
+   * has the last bytes; closing on the target's end would cut them off.
+   */
+  constructor(open: (signal: AbortSignal) => Promise<net.Socket>, layered: boolean) {
     const abort = new AbortController();
     super({
+      // Otherwise the target ending its side ends ours, as with net.connect.
+      allowHalfOpen: layered,
       construct: (callback) => {
         open(abort.signal).then((socket) => {
           this.#attach(socket);
@@ -345,9 +376,17 @@ class TunnelStream extends Duplex {
     socket.on('data', (chunk: Buffer) => {
       if (!this.push(chunk)) socket.pause();
     });
-    socket.on('end', () => this.push(null));
+    let ended = false;
+    socket.on('end', () => {
+      ended = true;
+      this.push(null);
+    });
     socket.on('error', (error) => this.destroy(error));
-    socket.on('close', () => this.destroy());
+    // After a clean end the last bytes may still wait for a slow reader; the
+    // stream then closes itself once they are read.
+    socket.on('close', () => {
+      if (!ended) this.destroy();
+    });
   }
 
   // Node holds `_destroy` back until `construct` answers, so abort the dial here.
@@ -365,7 +404,8 @@ class TunnelStream extends Duplex {
   }
 
   override _final(callback: () => void): void {
-    this.#socket?.end(callback);
+    if (!this.#socket || this.#socket.destroyed) callback();
+    else this.#socket.end(callback);
   }
 
   override _destroy(error: Error | null, callback: (error?: Error | null) => void): void {
@@ -380,8 +420,9 @@ export function lazyProxyStream(
   target: TunnelTarget,
   tlsOptions: tls.ConnectionOptions = {}
 ): Duplex {
-  const tunnel = new TunnelStream((signal) =>
-    openProxyTunnel(proxy, target.host, target.port, signal)
+  const tunnel = new TunnelStream(
+    (signal) => openProxyTunnel(proxy, target.host, target.port, signal),
+    target.secure
   );
   if (!target.secure) return tunnel;
   const secure = startTls(tunnel, target, tlsOptions);
@@ -398,5 +439,5 @@ export async function openPlainProxyTunnel(
   ...args: Parameters<typeof openProxyTunnel>
 ): Promise<Duplex> {
   const socket = await openProxyTunnel(...args);
-  return socket instanceof tls.TLSSocket ? new TunnelStream(async () => socket) : socket;
+  return socket instanceof tls.TLSSocket ? new TunnelStream(async () => socket, false) : socket;
 }

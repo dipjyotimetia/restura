@@ -54,6 +54,8 @@ The self-hosted Node server's WebSocket relay resolves and validates the upstrea
 
 The Electron main process resolves hostnames and calls `assertResolvedAddressAllowed` on every record before connecting. HTTP, gRPC (including reflection), WebSocket, SSE, Socket.IO, MCP, and MQTT then pin the dial to the address that was checked (`createPinnedLookup`, `createPolicyPinnedFetch`, or `resolveGrpcDialAddress`). Kafka checks every broker connection, bootstrap and advertised brokers alike, when it dials: the client's `socketFactory` (`electron/main/security/kafka-socket-factory.ts`) checks every DNS answer in the dial's `lookup`, so a TTL=0 swap after the pre-flight check does not reach an unchecked address. `electron/main/security/dns-guard.ts` by itself is pre-flight only.
 
+That describes direct connections. When a proxy applies, the proxy resolves the name, so Restura checks only the URL (scheme, metadata names, private literals) and pins nothing ([ADR 0049](/architecture/adrs/0049-proxy-and-trust/)).
+
 ### Wire-level auth signing
 
 AWS SigV4, OAuth 1.0a, and WSSE are all signed in the **Worker / Electron main process**, not the renderer. The signature covers the exact bytes the upstream receives. If a proxy layer re-encoded the body after signing, the signature would break without any warning.
