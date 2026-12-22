@@ -466,7 +466,7 @@ function convertOpenAPIBody(
       !essences.includes('multipart/form-data');
     const formData: FormDataItem[] = formDataParams.map((param) =>
       // Swagger 2 `type: file` is a multipart file part.
-      !urlencoded && (param as { type?: string }).type === 'file'
+      !urlencoded && param.type === 'file'
         ? {
             id: uuidv4(),
             key: param.name,

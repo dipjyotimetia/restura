@@ -19,7 +19,7 @@ import { checkHttpMethod } from '@shared/protocol/http-method';
 import { v4 as uuidv4 } from 'uuid';
 import { z } from 'zod';
 import { useRequestStore } from '@/store/useRequestStore';
-import type { HttpRequest, KeyValue, Request } from '@/types';
+import type { HttpRequest, KeyValue } from '@/types';
 
 export type AgentToolResult = { ok: true; summary: string } | { ok: false; error: string };
 
@@ -199,7 +199,7 @@ const setTestScript: AgentTool = {
     if (tab?.request.type !== 'http') {
       return { ok: false, error: 'No active HTTP request to attach a test script to' };
     }
-    if (!st.updateRequest({ testScript: parsed.value.script } as Partial<Request>)) {
+    if (!st.updateRequest({ testScript: parsed.value.script })) {
       return { ok: false, error: 'The test script update was rejected' };
     }
     return { ok: true, summary: 'Updated the active request’s test script' };
@@ -288,7 +288,7 @@ const updateHttpRequest: AgentTool = {
     // updateRequest validates the merged request and returns false if it was
     // rejected (e.g. an unsupported method) — don't report success in that case,
     // or Agent Mode would advance on a change that never landed.
-    const applied = useRequestStore.getState().updateRequest(update as Partial<Request>);
+    const applied = useRequestStore.getState().updateRequest(update);
     if (!applied) {
       return { ok: false, error: 'The update was rejected as invalid (check the method/fields)' };
     }
@@ -321,7 +321,7 @@ const enrichDocs: AgentTool = {
     if (!active) return { ok: false, error: 'No active HTTP request to document' };
     const applied = useRequestStore
       .getState()
-      .updateRequest({ description: parsed.value.documentation } as Partial<Request>);
+      .updateRequest({ description: parsed.value.documentation });
     if (!applied) return { ok: false, error: 'The documentation update was rejected' };
     return { ok: true, summary: 'Updated the active request’s documentation' };
   },

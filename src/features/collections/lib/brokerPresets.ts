@@ -53,13 +53,13 @@ const normalizeAddress = (value: string) => value.trim().toLowerCase().replace(/
 /** Normalised, order-independent identity of the endpoints a preset's credentials unlock. */
 export function brokerPresetFingerprint(preset: BrokerRequest): string {
   if (preset.type === 'kafka') {
-    const c = (preset as KafkaRequest).connection;
+    const c = preset.connection;
     return JSON.stringify({
       brokers: c.bootstrapBrokers.map(normalizeAddress).sort(),
       registry: c.registry ? normalizeAddress(c.registry.url) : null,
     });
   }
-  return JSON.stringify({ broker: normalizeAddress((preset as MqttRequest).connection.brokerUrl) });
+  return JSON.stringify({ broker: normalizeAddress(preset.connection.brokerUrl) });
 }
 
 /** Record which endpoints `preset`'s stored credentials belong to. */

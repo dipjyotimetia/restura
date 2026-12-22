@@ -6,9 +6,9 @@ import type { AiToolDef, ReasoningEffort } from '@shared/protocol/ai/types';
 import { getElectronAPI } from '@/lib/shared/platform';
 import type { AiLabProviderConfig } from '../types';
 
-function unwrap<T extends { ok: boolean }>(res: T | { ok: false; error: string }): T {
-  if (!res.ok) throw new Error((res as { error: string }).error);
-  return res as T;
+function unwrap<T extends { ok: true }>(res: T | { ok: false; error: string }): T {
+  if (!res.ok) throw new Error(res.error);
+  return res;
 }
 
 export function desktopBatchTransport(
@@ -36,15 +36,15 @@ export function desktopBatchTransport(
           requests: items,
         })
       );
-      return (res as { batchId: string }).batchId;
+      return res.batchId;
     },
     async status(batchId) {
       const res = unwrap(await api.batchStatus({ ...target, batchId }));
-      return (res as Extract<typeof res, { status: unknown }>).status;
+      return res.status;
     },
     async results(batchId) {
       const res = unwrap(await api.batchResults({ ...target, batchId, model }));
-      return (res as Extract<typeof res, { results: unknown }>).results;
+      return res.results;
     },
     async cancel(batchId) {
       unwrap(await api.batchCancel({ ...target, batchId }));

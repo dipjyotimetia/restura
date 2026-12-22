@@ -31,7 +31,7 @@ export function importOpenCollection(data: unknown): ImportResult {
     throw new Error(`Invalid OpenCollection document: ${formatZodIssues(result.error)}`);
   }
   const oc = result.data;
-  const collection = ocToInternal(oc) as Collection;
+  const collection = ocToInternal(oc);
   const environments = extractAdditionalEnvironments(oc, collection.id);
   applyPrivateVariables(collection, environments, oc);
 
@@ -55,12 +55,6 @@ export function importOpenCollection(data: unknown): ImportResult {
   return { collection, environments, warnings };
 }
 
-interface OcEnvironmentEntry {
-  name: string;
-  variables?: Array<Record<string, unknown>>;
-  extends?: string;
-}
-
 /**
  * Extract environments beyond the first (the first env's variables are
  * already merged into Collection.variables for back-compat). Each becomes
@@ -69,7 +63,7 @@ interface OcEnvironmentEntry {
 function extractAdditionalEnvironments(oc: OpenCollection, collectionId: string): Environment[] {
   const envs = oc.config?.environments ?? [];
   if (envs.length <= 1) return [];
-  const rest = envs.slice(1) as OcEnvironmentEntry[];
+  const rest = envs.slice(1);
   // One id per environment, not per name: two environments with the same name
   // stay two records. `extends` names the first OTHER environment so called.
   const ids = rest.map(() => uuid());

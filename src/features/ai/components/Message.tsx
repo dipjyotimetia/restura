@@ -1,6 +1,6 @@
 import { isIncompleteStop, stopReasonLabel } from '@shared/protocol/ai/types';
 import { Check, Copy, RotateCcw } from 'lucide-react';
-import { memo, useDeferredValue, useState } from 'react';
+import { memo, useDeferredValue, useEffect, useState } from 'react';
 import MarkdownPreview from '@/components/shared/MarkdownPreview';
 import type { ChatMessage } from '@/features/ai/store';
 import { cn } from '@/lib/shared';
@@ -27,13 +27,15 @@ function MessageImpl({ message, onRetry }: Props) {
 
   const copy = () => {
     void navigator.clipboard?.writeText(message.text).then(
-      () => {
-        setCopied(true);
-        setTimeout(() => setCopied(false), 1500);
-      },
+      () => setCopied(true),
       () => {}
     );
   };
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1500);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
   return (
     <div className={cn('flex flex-col gap-1 px-3 py-2', isUser ? 'items-end' : 'items-start')}>

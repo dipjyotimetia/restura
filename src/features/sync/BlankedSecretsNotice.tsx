@@ -8,8 +8,7 @@ import { dismissBlankedSecretsNotice } from './dismissBlankedNotice';
 function findItem(items: CollectionItem[], id: string): CollectionItem | undefined {
   for (const item of items) {
     if (item.id === id) return item;
-    const children = (item as CollectionItem & { items?: CollectionItem[] }).items;
-    const found = children ? findItem(children, id) : undefined;
+    const found = item.items ? findItem(item.items, id) : undefined;
     if (found) return found;
   }
   return undefined;

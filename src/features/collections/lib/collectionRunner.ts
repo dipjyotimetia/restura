@@ -36,13 +36,7 @@ import type { ProtocolScriptResult } from '@/features/registry/types';
 import { isElectron } from '@/lib/shared/platform';
 import { buildValueMap, secretVariableNames } from '@/lib/shared/variableScopes';
 import { useCollectionStore } from '@/store/useCollectionStore';
-import type {
-  Response as ApiResponse,
-  Collection,
-  GrpcRequest,
-  HttpRequest,
-  Request,
-} from '@/types';
+import type { Response as ApiResponse, Collection, HttpRequest, Request } from '@/types';
 import { createRunAuthSession } from './collectionRunnerAuth';
 import type { IterationRow } from './dataLoader';
 import type { RunnableRequest } from './flattenRunnables';
@@ -190,8 +184,7 @@ function phaseOutcome(phase: ProtocolScriptResult['preRequest']): PhaseOutcome |
 
 /** The registry module that runs this request (GraphQL rides an HTTP-shaped request). */
 function dispatchProtocolId(request: Request): string {
-  if (request.type === 'http' && (request as HttpRequest).body?.type === 'graphql')
-    return 'graphql';
+  if (request.type === 'http' && request.body?.type === 'graphql') return 'graphql';
   return request.type;
 }
 
@@ -375,9 +368,7 @@ async function runCollectionWithPool(
           // gRPC: hand the persisted schema snapshot (reflection descriptors or uploaded proto) +
           // per-request timeout to the protocol module — the desktop transport cannot call without
           // a schema (#871). With no snapshot the module falls back to server reflection.
-          ...(protocolId === 'grpc'
-            ? grpcRunOptionsFromRequest(runnable.request as GrpcRequest)
-            : {}),
+          ...(protocolId === 'grpc' ? grpcRunOptionsFromRequest(runnable.request) : {}),
           ...(protocolId === 'mcp' ? { [MCP_CLIENT_POOL_OPTION]: mcpClientPool } : {}),
         },
       };

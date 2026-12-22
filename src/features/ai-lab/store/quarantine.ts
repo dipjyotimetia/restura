@@ -10,16 +10,19 @@ import { downloadBlob } from '@/lib/shared/file-utils';
 
 type QuarantineTable = 'aiLab' | 'evalRuns' | 'arenaRuns';
 
-export interface RecordPartition {
+export interface RecordPartition<T> {
   /** Original (unparsed) values that passed validation — the schema strips unknown keys. */
-  valid: Record<string, unknown>;
+  valid: Record<string, T>;
   /** Original values that failed validation, keyed by record id. */
   invalid: Record<string, unknown>;
 }
 
 /** Validate a `Record<id, value>` entry by entry; one bad record never taints its siblings. */
-export function partitionRecords(raw: unknown, schema: z.ZodType): RecordPartition {
-  const valid: Record<string, unknown> = {};
+export function partitionRecords<T>(
+  raw: unknown,
+  schema: z.ZodType<unknown, T>
+): RecordPartition<T> {
+  const valid: Record<string, T> = {};
   const invalid: Record<string, unknown> = {};
   if (raw === undefined || raw === null) return { valid, invalid };
   if (typeof raw !== 'object' || Array.isArray(raw)) {

@@ -1,5 +1,5 @@
 import { SlidersHorizontal } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
@@ -78,78 +78,75 @@ function permissionsDraft(p: CollectionScriptPermissions): {
   return { vault: p.vault === true, fullCookieJar: p.fullCookieJar === true };
 }
 
+interface SettingsDrafts {
+  auth: AuthConfig;
+  variables: ScopedVariable[];
+  preRequestScript: string;
+  testScript: string;
+  scriptPermissions: CollectionScriptPermissions;
+  description: string;
+  contractSource: ContractSource;
+  contractUrl: string;
+  contractInline: string;
+}
+
+/** The drafts as stored on the target; the dialog is dirty when the current ones differ. */
+function draftsFrom(target: SettingsTarget): SettingsDrafts {
+  const source = target.scope === 'collection' ? target.collection : target.item;
+  return {
+    auth: source.auth ?? { type: 'none' },
+    variables: source.variables ?? [],
+    preRequestScript: source.preRequestScript ?? '',
+    testScript: source.testScript ?? '',
+    scriptPermissions: permissionsDraft(
+      target.scope === 'collection' ? readCollectionScriptPermissions(target.collection.id) : {}
+    ),
+    description: target.scope === 'collection' ? (target.collection.description ?? '') : '',
+    contractSource: source.contractSpec?.source ?? 'none',
+    contractUrl: source.contractSpec?.url ?? '',
+    contractInline: source.contractSpec?.inline ?? '',
+  };
+}
+
 export function CollectionSettingsDialog({ target, onClose }: Props) {
+  if (!target) return null;
+  // Keyed by target, so another collection or folder starts from its own drafts.
+  const targetId = target.scope === 'collection' ? target.collection.id : target.item.id;
+  return <TargetSettingsDialog key={targetId} target={target} onClose={onClose} />;
+}
+
+function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTarget }) {
   const updateCollection = useCollectionStore((s) => s.updateCollection);
   const updateCollectionItem = useCollectionStore((s) => s.updateCollectionItem);
 
-  const [auth, setAuth] = useState<AuthConfig>({ type: 'none' });
-  const [variables, setVariables] = useState<ScopedVariable[]>([]);
+  const [seeded] = useState(() => draftsFrom(target));
+  const [auth, setAuth] = useState(seeded.auth);
+  const [variables, setVariables] = useState(seeded.variables);
   const [docsPreview, setDocsPreview] = useState(false);
-  const [preRequestScript, setPreRequestScript] = useState('');
-  const [testScript, setTestScript] = useState('');
+  const [preRequestScript, setPreRequestScript] = useState(seeded.preRequestScript);
+  const [testScript, setTestScript] = useState(seeded.testScript);
   // Kept in local settings, not on the collection (see scriptPermissions.ts).
-  const [scriptPermissions, setScriptPermissions] = useState<CollectionScriptPermissions>({});
-  const [description, setDescription] = useState('');
-  const [contractSource, setContractSource] = useState<ContractSource>('none');
-  const [contractUrl, setContractUrl] = useState('');
-  const [contractInline, setContractInline] = useState('');
+  const [scriptPermissions, setScriptPermissions] = useState(seeded.scriptPermissions);
+  const [description, setDescription] = useState(seeded.description);
+  const [contractSource, setContractSource] = useState(seeded.contractSource);
+  const [contractUrl, setContractUrl] = useState(seeded.contractUrl);
+  const [contractInline, setContractInline] = useState(seeded.contractInline);
   const [saving, setSaving] = useState(false);
-  // Snapshot of the seeded drafts; the dialog is dirty when the drafts differ.
-  const [seeded, setSeeded] = useState<string | null>(null);
   const [discardOpen, setDiscardOpen] = useState(false);
 
-  // Re-seed drafts whenever the dialog opens on a new target.
-  const targetId = target?.scope === 'collection' ? target.collection.id : target?.item.id;
-  useEffect(() => {
-    if (!target) return;
-    const source = target.scope === 'collection' ? target.collection : target.item;
-    setAuth(source.auth ?? { type: 'none' });
-    setPreRequestScript(source.preRequestScript ?? '');
-    setTestScript(source.testScript ?? '');
-    setContractSource(source.contractSpec?.source ?? 'none');
-    setContractUrl(source.contractSpec?.url ?? '');
-    setContractInline(source.contractSpec?.inline ?? '');
-    setVariables(source.variables ?? []);
-    const seededPermissions = permissionsDraft(
-      target.scope === 'collection' && targetId ? readCollectionScriptPermissions(targetId) : {}
-    );
-    setScriptPermissions(seededPermissions);
-    setDocsPreview(false);
-    const seededDescription =
-      target.scope === 'collection' ? (target.collection.description ?? '') : '';
-    setDescription(seededDescription);
-    setDiscardOpen(false);
-    setSeeded(
-      JSON.stringify({
-        auth: source.auth ?? { type: 'none' },
-        variables: source.variables ?? [],
-        preRequestScript: source.preRequestScript ?? '',
-        testScript: source.testScript ?? '',
-        scriptPermissions: seededPermissions,
-        description: seededDescription,
-        contractSource: source.contractSpec?.source ?? 'none',
-        contractUrl: source.contractSpec?.url ?? '',
-        contractInline: source.contractSpec?.inline ?? '',
-      })
-    );
-  }, [targetId]);
-
-  if (!target) return null;
-
   const dirty =
-    seeded !== null &&
-    seeded !==
-      JSON.stringify({
-        auth,
-        variables,
-        preRequestScript,
-        testScript,
-        scriptPermissions: permissionsDraft(scriptPermissions),
-        description,
-        contractSource,
-        contractUrl,
-        contractInline,
-      });
+    JSON.stringify(seeded) !==
+    JSON.stringify({
+      auth,
+      variables,
+      preRequestScript,
+      testScript,
+      scriptPermissions: permissionsDraft(scriptPermissions),
+      description,
+      contractSource,
+      contractUrl,
+      contractInline,
+    } satisfies SettingsDrafts);
 
   const requestClose = () => {
     if (dirty) {
