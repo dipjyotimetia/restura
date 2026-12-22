@@ -4,8 +4,8 @@ import { useShallow } from 'zustand/react/shallow';
 import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
+import { LogRows } from '@/components/shared/messageLog/LogRows';
 import {
-  MessageAssertionBadge,
   MessageAssertionButton,
   MessageAssertionDetails,
 } from '@/components/shared/messageLog/MessageAssertionControls';
@@ -46,6 +46,10 @@ import {
   WebSocketConnectionOptions,
   webSocketOptionsCount,
 } from '@/features/websocket/components/WebSocketConnectionOptions';
+import {
+  previewContent,
+  WebSocketMessageRow,
+} from '@/features/websocket/components/WebSocketMessageRow';
 import { WsDisconnectControl } from '@/features/websocket/components/WsDisconnectControl';
 import { WsPingControl } from '@/features/websocket/components/WsPingControl';
 import { useSelectedFrame } from '@/features/websocket/hooks/useSelectedFrame';
@@ -64,7 +68,7 @@ import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore'
 import { useCleartextCredentialsGuard } from '@/hooks/useCleartextCredentialsGuard';
 import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
 import { resolveWebSocketConnect } from '@/lib/shared/connectSpec';
-import { formatBytes, formatClockTime } from '@/lib/shared/console-format';
+import { formatClockTime } from '@/lib/shared/console-format';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { filteredEmptyText } from '@/lib/shared/messageLog';
 import { modLabel } from '@/lib/shared/shortcuts';
@@ -79,84 +83,10 @@ import {
 } from '@/lib/shared/streaming/messageTemplates';
 import { useComposerDraftSync } from '@/lib/shared/streaming/useComposerDraftSync';
 import { useRapidAppendFlag } from '@/lib/shared/useRapidAppendFlag';
-import { cn, formatUptime } from '@/lib/shared/utils';
+import { formatUptime } from '@/lib/shared/utils';
 import { useActiveTabField, useActiveTabId } from '@/store/selectors';
 
 type SendFormat = WebSocketSendFormat;
-
-const formatSize = (content: string): string => formatBytes(new Blob([content]).size);
-
-const PREVIEW_CHARS = 240;
-// Only this much of a payload is scanned for the one-line preview, so a 50 KB
-// frame costs the same as a short one.
-const PREVIEW_SCAN_CHARS = 4096;
-
-function previewContent(content: string): string {
-  const head = content.length > PREVIEW_SCAN_CHARS ? content.slice(0, PREVIEW_SCAN_CHARS) : content;
-  const collapsed = head.replace(/\s+/g, ' ').trim();
-  return collapsed.length > PREVIEW_CHARS || head.length < content.length
-    ? `${collapsed.slice(0, PREVIEW_CHARS)}…`
-    : collapsed;
-}
-
-// Messages are immutable once logged, so the row's size label and preview are
-// computed once per message instead of on every 100 ms flush re-render.
-const rowSummaryCache = new WeakMap<object, { size: string; preview: string }>();
-
-function rowSummary(msg: { content: string; dataType?: string }): {
-  size: string;
-  preview: string;
-} {
-  let summary = rowSummaryCache.get(msg);
-  if (!summary) {
-    summary = {
-      size: msg.dataType === 'binary' ? 'bin' : formatSize(msg.content),
-      preview: previewContent(msg.content),
-    };
-    rowSummaryCache.set(msg, summary);
-  }
-  return summary;
-}
-
-function DirTag({ type }: { type: WebSocketMessageType }) {
-  if (type === 'sent') {
-    return (
-      <span
-        className="inline-flex items-center gap-1 rounded-sp-chip px-1.5 h-5 font-mono font-bold text-sp-9"
-        style={{
-          color: 'var(--color-proto-ws)',
-          background: 'color-mix(in srgb, var(--color-proto-ws) 16%, transparent)',
-        }}
-      >
-        → tx
-      </span>
-    );
-  }
-  if (type === 'received') {
-    return (
-      <span
-        className="inline-flex items-center gap-1 rounded-sp-chip px-1.5 h-5 font-mono font-bold text-sp-9"
-        style={{
-          color: 'var(--color-success)',
-          background: 'color-mix(in srgb, var(--color-success) 16%, transparent)',
-        }}
-      >
-        ← rx
-      </span>
-    );
-  }
-  return (
-    <span
-      className="inline-flex items-center gap-1 rounded-sp-chip px-1.5 h-5 font-mono font-bold text-sp-9"
-      style={{
-        color: 'var(--color-warning)',
-        background: 'color-mix(in srgb, var(--color-warning) 16%, transparent)',
-      }}
-    >
-      sys
-    </span>
-  );
-}
 
 function UptimeStat({ connectedAt, isConnected }: { connectedAt?: number; isConnected: boolean }) {
   const [now, setNow] = useState(Date.now());
@@ -495,34 +425,13 @@ function WebSocketClient() {
                   : filteredEmptyText('message', newCount)}
               </div>
             ) : (
-              visibleMessages.map((msg) => {
-                const selected = msg.id === selectedMessageId;
-                const summary = rowSummary(msg);
-                return (
-                  <button
-                    key={msg.id}
-                    type="button"
-                    onClick={() => setSelectedMessageId(msg.id)}
-                    className={cn(
-                      'grid w-full items-center gap-3 px-3 py-1.5 text-left border-l-2 transition-colors sp-stream-row',
-                      selected
-                        ? 'bg-sp-active border-sp-accent'
-                        : 'border-transparent hover:bg-sp-hover'
-                    )}
-                    style={{ gridTemplateColumns: '52px 88px 64px 1fr' }}
-                  >
-                    <DirTag type={msg.type} />
-                    <span className="text-sp-dim text-sp-11 tabular-nums">
-                      {formatClockTime(msg.timestamp)}
-                    </span>
-                    <span className="text-sp-dim text-sp-11">{summary.size}</span>
-                    <span className="flex min-w-0 items-center text-sp-12 text-sp-text">
-                      <span className="truncate">{summary.preview}</span>
-                      <MessageAssertionBadge result={msg.assertion} />
-                    </span>
-                  </button>
-                );
-              })
+              <LogRows
+                items={visibleMessages}
+                Row={WebSocketMessageRow}
+                rowHeight={32}
+                selectedId={selectedMessageId}
+                onSelect={setSelectedMessageId}
+              />
             )}
           </div>
           <JumpToLatestPill visible={stick.showJump} onClick={stick.jumpToLatest} />

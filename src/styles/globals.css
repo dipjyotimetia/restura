@@ -496,6 +496,10 @@
     content-visibility: auto;
     contain-intrinsic-size: auto 32px;
   }
+  /* Inside a LogRows chunk the chunk itself is skipped off-screen, not each row. */
+  [data-log-chunk] .sp-stream-row {
+    content-visibility: visible;
+  }
   [data-stream-rapid] .sp-stream-row {
     animation-duration: 0.01ms;
   }

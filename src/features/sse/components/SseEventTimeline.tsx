@@ -1,6 +1,7 @@
 import { ChevronDown, Search, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { memo, useState } from 'react';
 import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
+import { type LogRowProps, LogRows } from '@/components/shared/messageLog/LogRows';
 import {
   DroppedNotice,
   FreezeToggle,
@@ -83,6 +84,82 @@ function LegendDot({ name }: { name: string }) {
     </span>
   );
 }
+
+const SseEventRow = memo(function SseEventRow({ item: entry }: LogRowProps<SseLogEntry>) {
+  if (entry.kind === 'system') {
+    return (
+      <li
+        className="grid items-start gap-3 text-sp-11 sp-stream-row"
+        style={{
+          gridTemplateColumns: '80px 24px 1fr',
+        }}
+      >
+        <span className="font-mono text-sp-dim text-right tabular-nums">
+          {formatClockTime(entry.timestamp)}
+        </span>
+        <span className="flex items-center justify-center pt-0.5">
+          <span
+            aria-hidden="true"
+            className="h-[9px] w-[9px] rounded-full"
+            style={{
+              background: 'var(--color-warning)',
+              boxShadow: '0 0 0 2px var(--sp-surface)',
+            }}
+          />
+        </span>
+        <span className="font-mono text-warning italic truncate">{entry.message}</span>
+      </li>
+    );
+  }
+  const s = styleFor(entry.event);
+  return (
+    <li
+      className="grid items-start gap-3 sp-stream-row"
+      style={{
+        gridTemplateColumns: '80px 24px 1fr',
+      }}
+    >
+      <span className="font-mono text-sp-dim text-sp-11 text-right tabular-nums pt-[3px]">
+        {formatClockTime(entry.timestamp)}
+      </span>
+      <span className="flex items-center justify-center pt-1.5">
+        <span
+          aria-hidden="true"
+          className="h-[9px] w-[9px] rounded-full"
+          style={{
+            background: s.color,
+            boxShadow: '0 0 0 2px var(--sp-surface)',
+          }}
+        />
+      </span>
+      <div className="min-w-0 flex items-center gap-2 flex-wrap">
+        <span
+          className={cn(
+            'inline-flex items-center h-5 px-2 rounded-sp-chip font-mono font-bold text-sp-9'
+          )}
+          style={{
+            color: s.color,
+            background: s.bg,
+            border: `1px solid ${s.border}`,
+          }}
+        >
+          {entry.event}
+        </span>
+        {entry.lastEventId && (
+          <span className="font-mono text-sp-9 text-sp-dim tabular-nums">
+            id={entry.lastEventId}
+          </span>
+        )}
+        <span
+          className="font-mono text-sp-11 text-sp-text truncate min-w-0 flex-1"
+          title={entry.data}
+        >
+          {entry.data}
+        </span>
+      </div>
+    </li>
+  );
+});
 
 export function SseEventTimeline({
   log,
@@ -203,89 +280,15 @@ export function SseEventTimeline({
             No events yet. Press Stream to start.
           </div>
         ) : (
-          <ul className="space-y-1.5 relative">
-            {visible.map((entry) => {
-              if (entry.kind === 'system') {
-                return (
-                  <li
-                    key={entry.id}
-                    className="grid items-start gap-3 text-sp-11 sp-stream-row"
-                    style={{
-                      gridTemplateColumns: '80px 24px 1fr',
-                      contentVisibility: 'auto',
-                      containIntrinsicSize: 'auto 32px',
-                    }}
-                  >
-                    <span className="font-mono text-sp-dim text-right tabular-nums">
-                      {formatClockTime(entry.timestamp)}
-                    </span>
-                    <span className="flex items-center justify-center pt-0.5">
-                      <span
-                        aria-hidden="true"
-                        className="h-[9px] w-[9px] rounded-full"
-                        style={{
-                          background: 'var(--color-warning)',
-                          boxShadow: '0 0 0 2px var(--sp-surface)',
-                        }}
-                      />
-                    </span>
-                    <span className="font-mono text-warning italic truncate">{entry.message}</span>
-                  </li>
-                );
-              }
-              const s = styleFor(entry.event);
-              return (
-                <li
-                  key={entry.id}
-                  className="grid items-start gap-3 sp-stream-row"
-                  style={{
-                    gridTemplateColumns: '80px 24px 1fr',
-                    contentVisibility: 'auto',
-                    containIntrinsicSize: 'auto 32px',
-                  }}
-                >
-                  <span className="font-mono text-sp-dim text-sp-11 text-right tabular-nums pt-[3px]">
-                    {formatClockTime(entry.timestamp)}
-                  </span>
-                  <span className="flex items-center justify-center pt-1.5">
-                    <span
-                      aria-hidden="true"
-                      className="h-[9px] w-[9px] rounded-full"
-                      style={{
-                        background: s.color,
-                        boxShadow: '0 0 0 2px var(--sp-surface)',
-                      }}
-                    />
-                  </span>
-                  <div className="min-w-0 flex items-center gap-2 flex-wrap">
-                    <span
-                      className={cn(
-                        'inline-flex items-center h-5 px-2 rounded-sp-chip font-mono font-bold text-sp-9'
-                      )}
-                      style={{
-                        color: s.color,
-                        background: s.bg,
-                        border: `1px solid ${s.border}`,
-                      }}
-                    >
-                      {entry.event}
-                    </span>
-                    {entry.lastEventId && (
-                      <span className="font-mono text-sp-9 text-sp-dim tabular-nums">
-                        id={entry.lastEventId}
-                      </span>
-                    )}
-                    <span
-                      className="font-mono text-sp-11 text-sp-text truncate min-w-0 flex-1"
-                      title={entry.data}
-                    >
-                      {entry.data}
-                    </span>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
+          <div className="space-y-1.5 relative">
+            <LogRows
+              items={visible}
+              Row={SseEventRow}
+              rowHeight={26}
+              as="ul"
+              className="space-y-1.5"
+            />
+          </div>
         )}
       </div>
       <JumpToLatestPill visible={stick.showJump} onClick={stick.jumpToLatest} />
