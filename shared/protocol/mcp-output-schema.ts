@@ -22,6 +22,8 @@
  *    a guarantee: JS RegExp cannot be interrupted.
  */
 
+import { isRecord } from '../object-keys';
+
 export interface McpOutputSchemaIssue {
   /** JSON-pointer-ish path into the value, `$` for the root. */
   path: string;
@@ -64,10 +66,6 @@ interface Ctx {
   refStack: Map<string, Set<unknown>>;
   regexes: Map<string, RegExp | null>;
   notes: string[];
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
 function typeOf(v: unknown): string {

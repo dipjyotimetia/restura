@@ -11,7 +11,7 @@ import type {
   WebSocketRequest,
 } from '../types';
 import { authFromInternal } from './auth-from-internal';
-import { kvFromInternal, kvToInternal } from './key-value';
+import { type Defined, defined, kvFromInternal, kvToInternal } from './key-value';
 import { messageAssertionFromOC, messageAssertionToOC } from './message-assertion';
 import { createSamePathIndexer, type PathKeyedEntry } from './path-keyed-extension';
 
@@ -63,14 +63,6 @@ const rows = (v: unknown) => {
     )
     .map(([name, value]) => kvToInternal({ name, value: String(value) }));
 };
-
-/** `T` with every key optional and `undefined` removed (sound under exactOptionalPropertyTypes). */
-type Defined<T> = { [K in keyof T]?: Exclude<T[K], undefined> };
-
-/** Copy only the defined keys of `src` — keeps exported YAML free of `undefined`s. */
-function defined<T extends Obj>(src: T): Defined<T> {
-  return Object.fromEntries(Object.entries(src).filter(([, v]) => v !== undefined)) as Defined<T>;
-}
 
 function definedOrUndefined<T extends Obj>(src: T): Defined<T> | undefined {
   const out = defined(src);

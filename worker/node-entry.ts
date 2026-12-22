@@ -118,7 +118,7 @@ capRelayClientFrames(wss);
 // Changing it requires a container restart, which is the expected behaviour.
 // Same localhost gate as every handler (isLocalDevBypass): ENVIRONMENT=development
 // alone must not let an authenticated caller dial loopback via upstreamProxy/WS.
-const dnsGuardOpts = nodeDnsGuardOptions(process.env as unknown as Env);
+const dnsGuardOpts = nodeDnsGuardOptions(process.env);
 
 // Refuse to start in misconfigured rate-limit modes: 'binding' / 'binding-
 // shadow' both require the Cloudflare Rate-Limiting binding object, which

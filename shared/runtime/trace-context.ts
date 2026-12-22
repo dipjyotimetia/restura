@@ -4,8 +4,8 @@ export function generateTraceparent(): string {
     const bytes = new Uint8Array(24);
     crypto.getRandomValues(bytes);
     let hex = '';
-    for (let i = 0; i < bytes.length; i++) {
-      hex += bytes[i]!.toString(16).padStart(2, '0');
+    for (const byte of bytes) {
+      hex += byte.toString(16).padStart(2, '0');
     }
     return `00-${hex.substring(0, 32)}-${hex.substring(32, 48)}-01`;
   }

@@ -5,16 +5,14 @@
  * evaluator deliberately accepts only context paths, literals, comparisons,
  * boolean operators, and parentheses; it never evaluates user-provided code.
  */
+import { isRecord } from '../object-keys';
+
 type Token =
   | { kind: 'path'; value: string }
   | { kind: 'literal'; value: unknown }
   | { kind: 'operator'; value: '&&' | '||' | '!' | '==' | '!=' | '>' | '>=' | '<' | '<=' }
   | { kind: 'paren'; value: '(' | ')' };
 type Operator = Extract<Token, { kind: 'operator' }>['value'];
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 export function readOwsPath(context: Record<string, unknown>, expression: string): unknown {
   const normalized = expression

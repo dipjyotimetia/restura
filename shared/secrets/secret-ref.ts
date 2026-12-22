@@ -207,4 +207,4 @@ export function assertSecretValue(value: unknown, fieldName: string): asserts va
  * renderer, the Worker, and Electron's IPC validators all parse against the
  * same single source of truth.
  */
-export const secretValueSchema = protocolSecretValueSchema as unknown as ZodType<SecretValue>;
+export const secretValueSchema = protocolSecretValueSchema as ZodType<SecretValue>;

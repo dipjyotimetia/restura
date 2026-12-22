@@ -1,3 +1,4 @@
+import { isRecord } from '../object-keys';
 import type { OwsWorkflow } from './workflow-profile';
 
 /**
@@ -121,10 +122,6 @@ export function validateOwsBindings(value: unknown): OwsBindingsValidation {
 
 export function isOwsBindings(value: unknown): value is OwsBindings {
   return validateOwsBindings(value).ok;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** Return only executable saved-request call paths; a binding for any other task is stale. */

@@ -47,6 +47,7 @@ import {
   wellKnownFileProto,
 } from './grpc-proto-compiler';
 import { findUnknownJsonFields, GrpcUnknownFieldsError } from './grpc-unknown-fields';
+import { base64ToBytes } from './grpc-web-framing';
 
 export { ProtoImportError, type ProtoSourceFile } from './grpc-proto-compiler';
 export { GrpcUnknownFieldsError, type UnknownJsonField } from './grpc-unknown-fields';
@@ -56,13 +57,6 @@ export type GrpcCallKind =
   'unary' | 'server-streaming' | 'client-streaming' | 'bidirectional-streaming';
 
 /** Portable base64 → bytes (atob exists in browser, workerd, and Node 24+). */
-function base64ToBytes(b64: string): Uint8Array {
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
 // A built Registry is immutable and deterministic from its input bytes, so it
 // can be reused. Building one (protobufjs parse / bufbuild decode +
 // createFileRegistry) is tens of ms — wasteful to repeat per request, notably

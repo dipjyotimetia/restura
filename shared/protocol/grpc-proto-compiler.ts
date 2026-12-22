@@ -422,14 +422,12 @@ function enumDescriptor(e: protobuf.Enum): EnumDescriptorProto {
     // EnumReservedRange is end-INCLUSIVE (unlike message reserved ranges).
     else reservedRange.push({ start: r[0] as number, end: r[1] as number });
   }
-  const valueOptions = (e as unknown as { valuesOptions?: Record<string, Record<string, unknown>> })
-    .valuesOptions;
   return create(EnumDescriptorProtoSchema, {
     name: e.name,
     value: Object.entries(e.values).map(([name, number]) => ({
       name,
       number,
-      ...(valueOptions?.[name]?.deprecated === true ? { options: { deprecated: true } } : {}),
+      ...(e.valuesOptions?.[name]?.deprecated === true ? { options: { deprecated: true } } : {}),
     })),
     reservedRange,
     reservedName,
@@ -637,7 +635,7 @@ export function compileProtoFiles(files: ProtoSourceFile[]): FileDescriptorProto
   for (const file of parsed.values()) {
     withFile(file.path, () => {
       // `parse.filename` is a static the parser stamps onto each declaration.
-      (protobuf.parse as unknown as { filename: string | null }).filename = file.path;
+      Object.assign(protobuf.parse, { filename: file.path });
       protobuf.parse(file.content, root, { keepCase: true });
     });
   }

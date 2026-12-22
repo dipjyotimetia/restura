@@ -7,6 +7,7 @@
  */
 
 import { bytesToBase64 } from './protocol/base64';
+import { base64ToBytes } from './protocol/grpc-web-framing';
 
 /**
  * Largest incoming event payload forwarded to the event log (bytes). Matches
@@ -32,13 +33,6 @@ function toBytes(value: ArrayBuffer | ArrayBufferView): Uint8Array {
   return value instanceof ArrayBuffer
     ? new Uint8Array(value)
     : new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-}
-
-function base64ToBytes(b64: string): Uint8Array {
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
 }
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {

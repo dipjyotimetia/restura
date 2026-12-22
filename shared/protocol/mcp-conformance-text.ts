@@ -98,10 +98,6 @@ export function hashJson(value: unknown): string {
   return `${h1.toString(16).padStart(8, '0')}${h2.toString(16).padStart(8, '0')}`;
 }
 
-export function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
-
 export function errMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }

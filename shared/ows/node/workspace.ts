@@ -10,6 +10,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { join, relative, resolve, sep } from 'node:path';
+import { isRecord } from '../../object-keys';
 import {
   type OwsBindings,
   type OwsLayout,
@@ -74,10 +75,6 @@ function artifactDirectory(root: string, id: string): string {
   return target;
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
 function isOwsLayout(value: unknown): value is OwsLayout {
   return isRecord(value) && value.version === 1 && isRecord(value.nodes);
 }
@@ -86,9 +83,9 @@ function collectTaskPaths(list: unknown, path: string, output: Set<string>): voi
   if (!Array.isArray(list)) return;
   for (const [index, entry] of list.entries()) {
     if (!isRecord(entry)) continue;
-    const entries = Object.entries(entry);
-    if (entries.length !== 1) continue;
-    const [name, task] = entries[0]!;
+    const [only, ...others] = Object.entries(entry);
+    if (!only || others.length > 0) continue;
+    const [name, task] = only;
     const taskPath = `${path}/${index}/${name}`;
     output.add(taskPath);
     if (!isRecord(task)) continue;

@@ -186,10 +186,7 @@ interface CleanupProcess {
  * handlers) does this exit, with the conventional 128 + n code, since a
  * listener disables Node's default signal exit.
  */
-export function registerTempDirCleanup(
-  directory: string,
-  proc: CleanupProcess = process as unknown as CleanupProcess
-): void {
+export function registerTempDirCleanup(directory: string, proc: CleanupProcess = process): void {
   let done = false;
   const cleanup = () => {
     if (done) return;

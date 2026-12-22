@@ -23,14 +23,15 @@ export function createAgentToolResolver(
     adaptersByKind.set(adapter.kind, adapter);
   }
 
-  const assertSupported = (sources: ToolSource[]): void => {
-    for (const source of sources) {
-      const adapter = adaptersByKind.get(source.kind);
-      if (!adapter) {
-        throw new Error(`${source.kind} tool sources need their runtime adapter configured`);
-      }
-      adapter.assertSource?.(source);
+  const adapterFor = (source: ToolSource): AgentToolSourceAdapter => {
+    const adapter = adaptersByKind.get(source.kind);
+    if (!adapter) {
+      throw new Error(`${source.kind} tool sources need their runtime adapter configured`);
     }
+    return adapter;
+  };
+  const assertSupported = (sources: ToolSource[]): void => {
+    for (const source of sources) adapterFor(source).assertSource?.(source);
   };
 
   return {
@@ -40,7 +41,7 @@ export function createAgentToolResolver(
       const tools: AgentTool[] = [];
       for (const source of sources) {
         signal?.throwIfAborted();
-        tools.push(...(await adaptersByKind.get(source.kind)!.resolve(source, signal)));
+        tools.push(...(await adapterFor(source).resolve(source, signal)));
       }
       return tools;
     },

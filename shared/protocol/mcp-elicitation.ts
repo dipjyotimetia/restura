@@ -12,6 +12,8 @@
  * Backend-agnostic: no DOM, no Node APIs.
  */
 
+import { isRecord } from '../object-keys';
+
 export type ElicitationValue = string | number | boolean | string[];
 
 export interface ElicitationPropertySchema {
@@ -52,10 +54,6 @@ export const ELICITATION_FORM_ERROR_KEY = '_form';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
 
 /** Narrow an untrusted `requestedSchema` to the shape this module understands. */
 export function parseElicitationSchema(schema: unknown): ElicitationRequestedSchema | null {

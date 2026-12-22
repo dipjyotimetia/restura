@@ -1,6 +1,14 @@
 import { v4 as uuid } from 'uuid';
 import type { HttpRequest, KeyValue } from '../types';
 
+/** `T` with every key optional and `undefined` removed (sound under exactOptionalPropertyTypes). */
+export type Defined<T> = { [K in keyof T]?: Exclude<T[K], undefined> };
+
+/** Copy only the defined keys of `src` — keeps exported YAML free of `undefined`s. */
+export function defined<T extends object>(src: T): Defined<T> {
+  return Object.fromEntries(Object.entries(src).filter(([, v]) => v !== undefined)) as Defined<T>;
+}
+
 /** Internal `KeyValue` → OC header/param/metadata row (`{ name, value }`). */
 export function kvFromInternal(k: KeyValue): unknown {
   const out: Record<string, unknown> = {

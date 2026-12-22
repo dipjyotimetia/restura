@@ -206,7 +206,7 @@ export class AgentRunner {
     externalSignal?.addEventListener('abort', abort, { once: true });
     if (externalSignal?.aborted) abort();
     let disposeTools: (() => Promise<void> | void) | undefined;
-    let wallTimer: ReturnType<typeof setTimeout>;
+    let wallTimer: ReturnType<typeof setTimeout> | undefined;
     const wallTimeout = new Promise<never>((_resolve, reject) => {
       wallTimer = setTimeout(() => {
         abortController.abort('wall-time limit exceeded');
@@ -602,7 +602,7 @@ export class AgentRunner {
       throw new Error(`agent exceeded maxSteps (${agent.limits.maxSteps})`);
     } finally {
       await disposeTools?.();
-      clearTimeout(wallTimer!);
+      if (wallTimer !== undefined) clearTimeout(wallTimer);
       externalSignal?.removeEventListener('abort', abort);
     }
   }

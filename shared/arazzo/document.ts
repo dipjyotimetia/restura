@@ -7,6 +7,7 @@
  * Spec: https://spec.openapis.org/arazzo/latest.html
  */
 import { dump, JSON_SCHEMA, load } from 'js-yaml';
+import { isRecord } from '../object-keys';
 
 export type ArazzoSourceType = 'openapi' | 'asyncapi' | 'arazzo';
 
@@ -132,10 +133,6 @@ const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 /** The message of a thrown value, whatever was thrown. */
 export function errorText(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 const MAX_ARAZZO_NODES = 200_000;

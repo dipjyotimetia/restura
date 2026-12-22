@@ -156,17 +156,17 @@ function toolNamesById(spec: ChatRequestSpec): Map<string, string> {
 }
 
 /** Providers that reject consecutive same-role turns: merge them into one. */
-function mergeConsecutive<T extends { role: string; parts?: unknown[]; content?: unknown[] }>(
-  turns: T[],
-  key: 'parts' | 'content'
-): T[] {
+function mergeConsecutive<
+  K extends 'parts' | 'content',
+  T extends { role: string } & Record<K, unknown[]>,
+>(turns: readonly T[], key: K): T[] {
   const merged: T[] = [];
   for (const turn of turns) {
     const previous = merged[merged.length - 1];
     if (previous && previous.role === turn.role) {
-      (previous[key] as unknown[]).push(...((turn[key] as unknown[]) ?? []));
+      previous[key].push(...turn[key]);
     } else {
-      merged.push({ ...turn, [key]: [...((turn[key] as unknown[]) ?? [])] });
+      merged.push({ ...turn, [key]: [...turn[key]] });
     }
   }
   return merged;

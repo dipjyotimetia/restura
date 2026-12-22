@@ -1,4 +1,5 @@
 import type { AuthConfig, Collection, CollectionItem, HttpRequest } from '../../types';
+import { compact } from './auth';
 import { arr, hasUnsupportedPostmanAuth, isObj } from './common';
 import { type PostmanExportReport, PostmanExportReportBuilder } from './export-report';
 import {
@@ -9,7 +10,6 @@ import {
   v21RequestAuth,
 } from './export-v2-auth';
 import {
-  compact,
   keptProtocolProfile,
   v21Body,
   v21Events,
