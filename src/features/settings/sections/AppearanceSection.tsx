@@ -4,7 +4,7 @@ import { Floater, Segmented, ToggleField } from '@/components/ui/spatial';
 import { cn } from '@/lib/shared/utils';
 import { withViewTransition } from '@/lib/shared/viewTransition';
 import { useSettingsStore } from '@/store/useSettingsStore';
-import { SPATIAL_ACCENT_PRESETS, type SpatialAccent, type UiDensity } from '@/types';
+import { SPATIAL_ACCENT_PRESETS, type UiDensity } from '@/types';
 import {
   FieldGroup,
   FieldRow,
@@ -43,7 +43,7 @@ export function AppearanceSection() {
                   type="button"
                   aria-label={`Accent ${preset}`}
                   aria-pressed={isActive}
-                  onClick={() => updateSettings({ accent: preset as SpatialAccent })}
+                  onClick={() => updateSettings({ accent: preset })}
                   className={cn(
                     'relative inline-flex size-5 shrink-0 rounded-full',
                     'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus-visible:ring-offset-2 focus-visible:ring-offset-sp-surface'

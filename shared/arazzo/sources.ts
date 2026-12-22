@@ -6,8 +6,9 @@
  * through its guarded fetcher; the app takes uploaded files), so this module
  * stays transport-free.
  */
+
+import { isRecord } from '../object-keys';
 import type { ArazzoDocument, ArazzoStep } from './document';
-import { isRecord } from './document';
 import { resolveJsonPointer } from './expression';
 
 export interface ArazzoLoadedSource {
@@ -52,8 +53,7 @@ export interface ArazzoMessageTarget {
 export type ArazzoResolvedTarget = ArazzoHttpTarget | ArazzoMessageTarget;
 
 export type ResolveResult =
-  | { ok: true; target: ArazzoResolvedTarget }
-  | { ok: false; message: string };
+  { ok: true; target: ArazzoResolvedTarget } | { ok: false; message: string };
 
 const HTTP_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
 

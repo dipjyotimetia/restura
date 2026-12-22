@@ -38,7 +38,7 @@ export function PaneSwitch({ children }: { children: [ReactNode, ReactNode] }) {
   }, [isLoading, activeTabId]);
 
   return (
-    <ShowResponseContext.Provider value={() => show('response')}>
+    <ShowResponseContext value={() => show('response')}>
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
         <div className="shrink-0 px-3 pt-2.5 short:pt-1.5">
           <Segmented<Pane>
@@ -59,6 +59,6 @@ export function PaneSwitch({ children }: { children: [ReactNode, ReactNode] }) {
           <div className={PANE_BODY}>{children[1]}</div>
         </div>
       </div>
-    </ShowResponseContext.Provider>
+    </ShowResponseContext>
   );
 }

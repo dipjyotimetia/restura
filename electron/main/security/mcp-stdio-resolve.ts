@@ -22,8 +22,7 @@ export interface ResolvedStdioCommand {
 }
 
 export type ResolveResult =
-  | { ok: true; command: ResolvedStdioCommand }
-  | { ok: false; error: string };
+  { ok: true; command: ResolvedStdioCommand } | { ok: false; error: string };
 
 /** Is `file` an existing regular file we may execute? */
 export type ExecutableProbe = (file: string, platform: NodeJS.Platform) => Promise<boolean>;

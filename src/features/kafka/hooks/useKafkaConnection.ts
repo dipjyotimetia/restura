@@ -90,7 +90,10 @@ export function useKafkaConnection() {
     broker: brokerDraft,
     secrets: secretDrafts,
   };
+  /** The connection whose drafts the form state holds; null once unmounted. */
+  const draftsShownFor = useRef<string | null>(null);
   useEffect(() => {
+    draftsShownFor.current = activeConnectionId;
     const restored = getKafkaFormDraft(activeConnectionId);
     setSaslPasswordDraft(restored?.saslPassword ?? '');
     setTlsPassphraseDraft(restored?.tlsPassphrase ?? '');
@@ -100,6 +103,7 @@ export function useKafkaConnection() {
     setSecretDrafts(restored?.secrets ?? {});
     const leaving = activeConnectionId;
     return () => {
+      draftsShownFor.current = null;
       // Never park drafts for a connection that was removed meanwhile.
       if (leaving && useKafkaStore.getState().connections[leaving]) {
         setKafkaFormDraft(leaving, latestDrafts.current);
@@ -196,17 +200,28 @@ export function useKafkaConnection() {
       updateConnection,
     });
 
+    // A tab switch during an awaited write leaves the form showing another
+    // connection's drafts: drop the stored one from this connection's parked copy.
+    const dropStoredDraft = (stored: Partial<KafkaFormDraft>, clearForm: () => void): void => {
+      if (draftsShownFor.current === id) {
+        clearForm();
+        return;
+      }
+      const parked = getKafkaFormDraft(id);
+      if (parked) setKafkaFormDraft(id, { ...parked, ...stored });
+    };
+
     const currentSasl = connection.auth.sasl;
     if (saslPasswordDraft && isKafkaStaticOAuthSasl(currentSasl)) {
       if (!(await commit.storeSecret('oauth-token', saslPasswordDraft, 'OAuth token'))) return;
       if (commit.abortIfRemoved()) return;
       commit.queueSaslSentinel('oauth-token');
-      setSaslPasswordDraft('');
+      dropStoredDraft({ saslPassword: '' }, () => setSaslPasswordDraft(''));
     } else if (saslPasswordDraft && isKafkaPasswordSasl(currentSasl)) {
       if (!(await commit.storeSecret('sasl-password', saslPasswordDraft, 'SASL password'))) return;
       if (commit.abortIfRemoved()) return;
       commit.queueSaslSentinel('sasl-password');
-      setSaslPasswordDraft('');
+      dropStoredDraft({ saslPassword: '' }, () => setSaslPasswordDraft(''));
     }
     if (currentSasl) {
       try {
@@ -220,7 +235,7 @@ export function useKafkaConnection() {
           commit.setStoredSasl(sasl);
           if (commit.abortIfRemoved()) return;
           commit.queueStoredSaslHandles(currentSasl, sasl);
-          setSecretDrafts({});
+          dropStoredDraft({ secrets: {} }, () => setSecretDrafts({}));
         }
       } catch (err) {
         reportSystemError(
@@ -237,7 +252,7 @@ export function useKafkaConnection() {
       }
       if (commit.abortIfRemoved()) return;
       commit.markTlsStored();
-      setTlsPassphraseDraft('');
+      dropStoredDraft({ tlsPassphrase: '' }, () => setTlsPassphraseDraft(''));
     }
     commit.commitAuth();
 
@@ -245,7 +260,7 @@ export function useKafkaConnection() {
       const what = 'Schema Registry password';
       if (!(await commit.storeSecret('registry-password', registryPasswordDraft, what))) return;
       if (commit.abortIfRemoved()) return;
-      setRegistryPasswordDraft('');
+      dropStoredDraft({ registryPassword: '' }, () => setRegistryPasswordDraft(''));
       commit.commitRegistryEdit((registry) => ({
         ...registry,
         auth: { ...(registry.auth ?? {}), password: KAFKA_SECRET_SENTINEL },
@@ -256,7 +271,7 @@ export function useKafkaConnection() {
       const what = 'Schema Registry token';
       if (!(await commit.storeSecret('registry-token', registryTokenDraft, what))) return;
       if (commit.abortIfRemoved()) return;
-      setRegistryTokenDraft('');
+      dropStoredDraft({ registryToken: '' }, () => setRegistryTokenDraft(''));
       commit.commitRegistryEdit((registry) => ({
         ...registry,
         bearerToken: KAFKA_SECRET_SENTINEL,

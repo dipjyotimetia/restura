@@ -1,6 +1,6 @@
 import type { ArazzoDispatcher, ArazzoExecutionResult } from '@shared/arazzo/executor';
 import { executeArazzoWorkflow } from '@shared/arazzo/executor';
-import type { HttpMethod, HttpRequest } from '@shared/types';
+import type { HttpRequest } from '@shared/types';
 import { useCallback, useRef, useState } from 'react';
 import { protocolRegistry } from '@/features/registry/registry';
 import { brokerSecretOps, desktopLoginResolver } from '@/features/workflows/lib/arazzoBrokerLogins';
@@ -50,7 +50,7 @@ export function createRendererArazzoDispatcher(
         id: `arazzo:${call.workflowId}/${call.stepId}`,
         name: `${call.workflowId}/${call.stepId}`,
         type: 'http',
-        method: method as HttpMethod,
+        method: method,
         url: call.url,
         headers: Object.entries(call.headers).map(([key, value], index) => ({
           id: `h${index}`,

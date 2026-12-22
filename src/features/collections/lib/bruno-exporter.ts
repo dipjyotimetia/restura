@@ -259,7 +259,7 @@ export async function exportBrunoCollection(
           entries.push({ relativePath: relPath, content: lang.jsonToBruV2(stub) });
           continue;
         }
-        const json = httpRequestToBruJson(req as HttpRequest, item.name, seq++);
+        const json = httpRequestToBruJson(req, item.name, seq++);
         entries.push({ relativePath: relPath, content: lang.jsonToBruV2(json) });
       }
     }

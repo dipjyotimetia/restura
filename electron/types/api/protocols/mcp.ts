@@ -2,9 +2,7 @@
 
 /** SecretRef-shaped env value for a stdio MCP server; handles resolve in main. */
 export type McpStdioEnvValueIpc =
-  | string
-  | { kind: 'inline'; value: string }
-  | { kind: 'handle'; id: string; label?: string };
+  string | { kind: 'inline'; value: string } | { kind: 'handle'; id: string; label?: string };
 
 export type McpConnectIpcConfig =
   | {

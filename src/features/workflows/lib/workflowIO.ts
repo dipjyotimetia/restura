@@ -6,8 +6,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { normalizeOwsWorkflowArtifacts, type OwsStoredWorkflow } from '@/store/useWorkflowStore';
 
 export type WorkflowImportResult =
-  | { ok: true; workflow: OwsStoredWorkflow }
-  | { ok: false; error: string };
+  { ok: true; workflow: OwsStoredWorkflow } | { ok: false; error: string };
 
 /**
  * Portable UI export is exactly the canonical OWS JSON document. Bindings and

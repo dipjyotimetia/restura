@@ -14,6 +14,7 @@
  * for honest servers, not a security boundary. Call payloads are never stored
  * in the report (only status/timings/violations).
  */
+import { isRecord } from '../object-keys';
 import type { McpToolDescriptor } from '../types/streaming';
 import { checkToolExtras, probeServerErrors } from './mcp-conformance-bench';
 import { computeMcpEraDiff, type McpEraDiff } from './mcp-conformance-report';
@@ -23,7 +24,6 @@ import {
   errCode,
   errMessage,
   hashJson,
-  isRecord,
   MAX_ERROR_TEXT,
   sanitizeText,
   summarizeFindings,

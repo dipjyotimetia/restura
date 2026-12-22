@@ -193,7 +193,7 @@ type Compact<T> = {
 };
 
 /** Drop keys whose value is `undefined` so consumers see only what was set. */
-function compact<T extends object>(obj: T): Compact<T> {
+export function compact<T extends object>(obj: T): Compact<T> {
   for (const k of Object.keys(obj) as Array<keyof T>) {
     if (obj[k] === undefined) delete obj[k];
   }

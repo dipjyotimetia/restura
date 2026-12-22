@@ -1,10 +1,5 @@
 export type GroundingSourceKind =
-  | 'collection'
-  | 'openapi'
-  | 'graphql'
-  | 'proto'
-  | 'history'
-  | 'mcp-catalog';
+  'collection' | 'openapi' | 'graphql' | 'proto' | 'history' | 'mcp-catalog';
 
 /** Sanitized source material supplied by a platform-specific resolver. */
 export interface GroundingSource {

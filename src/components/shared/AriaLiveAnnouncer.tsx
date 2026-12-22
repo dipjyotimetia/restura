@@ -1,7 +1,15 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 
 interface AnnouncerContextType {
   announce: (message: string, priority?: 'polite' | 'assertive') => void;
@@ -27,13 +35,7 @@ export function useOptionalAnnouncer(): AnnouncerContextType | null {
 
 /** Connection states every streaming protocol store uses (plus their aliases). */
 export type AnnouncedConnectionStatus =
-  | 'idle'
-  | 'disconnected'
-  | 'connecting'
-  | 'connected'
-  | 'reconnecting'
-  | 'error'
-  | (string & {});
+  'idle' | 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error' | (string & {});
 
 /**
  * Announce a streaming connection's status transitions to screen readers
@@ -111,8 +113,15 @@ export default function AriaLiveAnnouncerProvider({ children }: AriaLiveAnnounce
     [announce]
   );
 
+  // Stable, so an announcement re-renders only the live regions below, not
+  // every consumer of the context.
+  const announcer = useMemo(
+    () => ({ announce, announceStatus, announceError, announceSuccess }),
+    [announce, announceStatus, announceError, announceSuccess]
+  );
+
   return (
-    <AnnouncerContext.Provider value={{ announce, announceStatus, announceError, announceSuccess }}>
+    <AnnouncerContext value={announcer}>
       {children}
 
       {/* Polite live region for non-urgent announcements */}
@@ -124,7 +133,7 @@ export default function AriaLiveAnnouncerProvider({ children }: AriaLiveAnnounce
       <div role="alert" aria-live="assertive" aria-atomic="true" className="sr-only">
         {assertiveMessage}
       </div>
-    </AnnouncerContext.Provider>
+    </AnnouncerContext>
   );
 }
 

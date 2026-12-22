@@ -40,12 +40,7 @@ export interface ScopeInputs {
 }
 
 export type VariableProvenance =
-  | 'global'
-  | 'base-environment'
-  | 'sub-environment'
-  | 'collection'
-  | 'folder'
-  | 'data-row';
+  'global' | 'base-environment' | 'sub-environment' | 'collection' | 'folder' | 'data-row';
 
 export interface ScopedVariableResolution {
   values: Record<string, string>;

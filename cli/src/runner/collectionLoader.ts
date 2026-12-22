@@ -123,11 +123,7 @@ export interface SkippedItem {
 }
 
 export type CollectionFormat =
-  | 'opencollection-file'
-  | 'opencollection-dir'
-  | 'legacy-dir'
-  | 'postman-v2'
-  | 'postman-v3';
+  'opencollection-file' | 'opencollection-dir' | 'legacy-dir' | 'postman-v2' | 'postman-v3';
 
 export interface LoadCollectionOptions {
   /** Override the shared Postman v3 caps (tests; defaults: `POSTMAN_V3_LIMITS`). */

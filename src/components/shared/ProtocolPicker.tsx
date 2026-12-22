@@ -90,7 +90,7 @@ interface ProtocolMenuItemsProps {
  * swallow the tooltip), a "Desktop only" badge and a tooltip saying why.
  */
 export function ProtocolMenuItems({
-  item: Item = DropdownMenuItem as MenuItemComponent,
+  item: Item = DropdownMenuItem,
   onSelect,
   exclude,
   hint,

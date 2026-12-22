@@ -1,7 +1,7 @@
 import { clampOutputTokens, MAX_PER_CALL_OUTPUT_TOKENS } from '@shared/agent-lab';
 import type { ChatAttachment } from '@shared/protocol/ai/types';
 import { Check, Copy, Maximize2, Minimize2, Play, Save, Sparkles, Square } from 'lucide-react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import ResizableLayout from '@/components/shared/ResizableLayout';
@@ -239,9 +239,13 @@ export function Playground() {
   const copyCell = async (key: string, text: string) => {
     await navigator.clipboard.writeText(text);
     setCopiedKey(key);
-    // 2000ms matches the copy-feedback convention elsewhere in the app.
-    setTimeout(() => setCopiedKey((k) => (k === key ? null : k)), 2000);
   };
+  useEffect(() => {
+    if (copiedKey === null) return;
+    // 2000ms matches the copy-feedback convention elsewhere in the app.
+    const timer = setTimeout(() => setCopiedKey(null), 2000);
+    return () => clearTimeout(timer);
+  }, [copiedKey]);
 
   const toggleExpanded = (key: string) => setExpanded((prev) => toggleSetKey(prev, key));
 

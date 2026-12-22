@@ -217,7 +217,7 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
         style: { width: 150 },
       },
     ].map(withSize);
-  }, [model.blocks, selectedId, terminalPositions, measured]);
+  }, [model.blocks, model.output, selectedId, terminalPositions, measured]);
 
   const edges = useMemo<Edge[]>(() => {
     const ids = ['__start', ...model.blocks.map((block) => block.id), '__end'];

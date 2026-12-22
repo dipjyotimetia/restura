@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import type { Collection, HttpRequest } from '../types';
 import { internalToOC } from './from-internal';
@@ -82,8 +82,8 @@ function project(value: Collection) {
 }
 
 describe('OpenCollection round-trip properties', () => {
-  it('YAML parse/serialize is idempotent, and a second internal conversion changes nothing', () => {
-    fc.assert(
+  it('YAML parse/serialize is idempotent, and a second internal conversion changes nothing', async () => {
+    await fc.assert(
       fc.property(collection, (input) => {
         const document = internalToOC(input);
         const parsed = parseOpenCollectionYAML(serializeOpenCollectionYAML(document));

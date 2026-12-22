@@ -81,8 +81,7 @@ export function samplingDraftProvider(): { provider: string; model: string } | n
 export const MAX_SAMPLING_DRAFT_TOKENS = 4096;
 
 export type SamplingDraftResult =
-  | { ok: true; text: string; model: string }
-  | { ok: false; error: string };
+  { ok: true; text: string; model: string } | { ok: false; error: string };
 
 /** Ask the configured AI assistant provider for a draft response. */
 export async function draftSamplingWithAi(

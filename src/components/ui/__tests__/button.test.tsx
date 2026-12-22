@@ -2,6 +2,12 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { Button, buttonVariants } from '../button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '../dropdown-menu';
 
 describe('Button', () => {
   describe('rendering', () => {
@@ -114,6 +120,28 @@ describe('Button', () => {
       const ref = vi.fn();
       render(<Button ref={ref}>Button</Button>);
       expect(ref).toHaveBeenCalledWith(expect.any(HTMLButtonElement));
+    });
+  });
+
+  describe('as a Radix asChild trigger', () => {
+    it('gives the DOM node to both the caller ref and the trigger', async () => {
+      const ref = vi.fn();
+      render(
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button ref={ref}>Open</Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent>
+            <DropdownMenuItem>Item</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      );
+      const trigger = screen.getByRole('button', { name: 'Open' });
+      expect(ref).toHaveBeenCalledWith(trigger);
+      await userEvent.click(trigger);
+      await userEvent.keyboard('{Escape}');
+      // Radix returns focus through its own ref to the trigger.
+      expect(trigger).toHaveFocus();
     });
   });
 

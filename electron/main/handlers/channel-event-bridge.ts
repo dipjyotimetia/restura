@@ -49,10 +49,10 @@ export function addWrappedListener(channel: string, callback: BridgeCallback): v
 export function removeWrappedListener(channel: string, callback: BridgeCallback): void {
   const perChannel = ipcListenerWrappers.get(channel);
   const wrapper = perChannel?.get(callback);
-  if (!wrapper) return;
+  if (!perChannel || !wrapper) return;
   ipcRenderer.removeListener(channel, wrapper);
-  perChannel!.delete(callback);
-  if (perChannel!.size === 0) ipcListenerWrappers.delete(channel);
+  perChannel.delete(callback);
+  if (perChannel.size === 0) ipcListenerWrappers.delete(channel);
 }
 
 /**

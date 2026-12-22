@@ -12,8 +12,7 @@ export interface CommandResult {
 export type SignatureCommandExecutor = (command: string, args: string[]) => Promise<CommandResult>;
 
 export type SignatureVerificationResult =
-  | { status: 'verified' }
-  | { status: 'skipped'; reason: string };
+  { status: 'verified' } | { status: 'skipped'; reason: string };
 
 export function parseCliPolicy(args: string[]): {
   appPath: string;

@@ -301,7 +301,7 @@ export function recoverAiLabRecords(state: Partial<PersistedAiLabState>): {
   const next: Record<string, unknown> = { ...state };
   const invalid: Record<string, Record<string, unknown>> = {};
   for (const [key, schema] of Object.entries(RECORD_SCHEMAS)) {
-    const partition = partitionRecords((state as Record<string, unknown>)[key], schema);
+    const partition = partitionRecords<unknown>((state as Record<string, unknown>)[key], schema);
     if (Object.keys(partition.invalid).length > 0) invalid[key] = partition.invalid;
     next[key] = partition.valid;
   }

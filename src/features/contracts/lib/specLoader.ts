@@ -73,12 +73,12 @@ export async function loadContractSpec(source: ContractSpecSource): Promise<Load
 
   try {
     // dereference resolves $refs in-place but only follows internal refs
-    // unless `resolve.external` is true. The SwaggerParser.dereference
-    // overload expects a `Document` shape, so we cast through unknown.
+    // unless `resolve.external` is true. SwaggerParser types its
+    // input and result as any OpenAPI version, Swagger 2 included.
     const SwaggerParser = await loadSwaggerParser();
-    const deref = (await SwaggerParser.dereference(parsed as never, {
+    const deref = (await SwaggerParser.dereference(parsed as ParsedSpec, {
       resolve: { external: false },
-    })) as unknown as ParsedSpec;
+    })) as ParsedSpec;
 
     const version = String(deref.openapi ?? '');
     const dialect: 'draft-07' | '2020-12' = version.startsWith('3.1') ? '2020-12' : 'draft-07';

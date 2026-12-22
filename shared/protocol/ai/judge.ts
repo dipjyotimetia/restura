@@ -279,7 +279,7 @@ export function parseJudgment(
     perCriterion.map((p) => p.score),
     criteria.map((c) => c.weight ?? 1)
   );
-  const gatesPass = criteria.every((c, i) => !c.gate || perCriterion[i]!.pass);
+  const gatesPass = criteria.every((c, i) => !c.gate || perCriterion[i]?.pass);
   const pass = score >= passThreshold && gatesPass;
   const reasoning =
     typeof parsed.overall_reasoning === 'string' && parsed.overall_reasoning
@@ -317,7 +317,7 @@ export function aggregateVerdicts(
     perCriterion.map((p) => p.score),
     criteria.map((c) => c.weight ?? 1)
   );
-  const gatesPass = criteria.every((c, i) => !c.gate || perCriterion[i]!.pass);
+  const gatesPass = criteria.every((c, i) => !c.gate || perCriterion[i]?.pass);
   const pass = score >= passThreshold && gatesPass;
   const variance = populationVariance(verdicts.map((v) => v.score));
   return {

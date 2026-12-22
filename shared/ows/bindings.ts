@@ -1,3 +1,4 @@
+import { isRecord } from '../object-keys';
 import type { OwsWorkflow } from './workflow-profile';
 
 /**
@@ -34,8 +35,7 @@ export interface OwsBindingIssue {
 }
 
 export type OwsBindingsValidation =
-  | { ok: true; issues: [] }
-  | { ok: false; issues: OwsBindingIssue[] };
+  { ok: true; issues: [] } | { ok: false; issues: OwsBindingIssue[] };
 
 export const OWS_RESOURCE_ID_PATTERN =
   '^(?!.*(?:^|/)\\.{1,2}(?:/|$))[A-Za-z0-9][A-Za-z0-9._:%-]*(?:/[A-Za-z0-9][A-Za-z0-9._:%-]*){0,15}$';
@@ -122,10 +122,6 @@ export function validateOwsBindings(value: unknown): OwsBindingsValidation {
 
 export function isOwsBindings(value: unknown): value is OwsBindings {
   return validateOwsBindings(value).ok;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** Return only executable saved-request call paths; a binding for any other task is stale. */

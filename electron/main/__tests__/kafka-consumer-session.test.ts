@@ -21,6 +21,10 @@ class FakeStream extends EventEmitter {
   resume = vi.fn();
   read = vi.fn(() => null);
   close = vi.fn(async () => {});
+  destroy = vi.fn((error: Error) => {
+    this.emit('error', error);
+    this.emit('close');
+  });
   offsetsToFetch = new Map([['orders:0', 5n]]);
 }
 
@@ -60,6 +64,17 @@ const record = (offset: number) => ({
   partition: 0,
   offset: BigInt(offset),
   leaderEpoch: 0,
+});
+
+describe('KafkaConsumerSession topic deletion', () => {
+  it('ends the subscription with an error when a consumed topic is deleted', () => {
+    const { stream, hooks } = setup();
+    stream.emit('topicDeleted', 'orders');
+    expect(hooks.onError).toHaveBeenCalledWith(
+      expect.objectContaining({ message: 'Topic "orders" no longer exists on the broker.' })
+    );
+    expect(hooks.onClose).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('KafkaConsumerSession timeouts', () => {

@@ -43,13 +43,7 @@ export const branches = [
 export type BranchId = (typeof branches)[number]['id'];
 export type Status = keyof typeof statuses;
 export type Platform =
-  | 'Web'
-  | 'Desktop'
-  | 'Self-hosted'
-  | 'CLI'
-  | 'VS Code'
-  | 'Chrome'
-  | 'JetBrains';
+  'Web' | 'Desktop' | 'Self-hosted' | 'CLI' | 'VS Code' | 'Chrome' | 'JetBrains';
 export interface Milestone {
   title: string;
   done: boolean;

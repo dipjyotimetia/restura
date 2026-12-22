@@ -301,8 +301,7 @@ function release(entry: PendingClientRequest): void {
 }
 
 export type McpClientResponseResult =
-  | { success: true }
-  | { success: false; error: string; fieldErrors?: Record<string, string> };
+  { success: true } | { success: false; error: string; fieldErrors?: Record<string, string> };
 
 /**
  * Apply one renderer answer. Missing, already-settled and wrong-owner request

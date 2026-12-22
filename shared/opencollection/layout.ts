@@ -127,7 +127,7 @@ function uniqueSlug(
 function compact<T>(obj: T): T | undefined {
   if (Array.isArray(obj)) {
     const out = obj.map((v) => compact(v)).filter((v) => v !== undefined);
-    return (out.length === 0 ? undefined : out) as unknown as T;
+    return (out.length === 0 ? undefined : out) as T;
   }
   if (obj && typeof obj === 'object') {
     const out: Record<string, unknown> = {};

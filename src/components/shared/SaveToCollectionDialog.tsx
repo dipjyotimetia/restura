@@ -1,5 +1,5 @@
 import { FolderPlus } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useEffectEvent, useId, useState } from 'react';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import { useShallow } from 'zustand/react/shallow';
@@ -73,22 +73,17 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
   const [requestName, setRequestName] = useState(suggestedName);
   const [mode, setMode] = useState(() => startMode(collections));
 
+  const resetForm = useEffectEvent(() => {
+    setRequestName(suggestedName);
+    setMode(startMode(collections));
+    setSelectedCollectionId(onlyId(collections));
+    setSelectedFolderId('');
+    setNewCollectionName('');
+  });
   // Reset form state each time the dialog opens
   useEffect(() => {
-    if (open) {
-      setRequestName(suggestedName);
-      setMode(startMode(collections));
-      setSelectedCollectionId(onlyId(collections));
-      setSelectedFolderId('');
-      setNewCollectionName('');
-    }
-    // collections intentionally omitted — only re-run when open changes
+    if (open) resetForm();
   }, [open]);
-
-  // Reset folder selection when collection changes
-  useEffect(() => {
-    setSelectedFolderId('');
-  }, [selectedCollectionId]);
 
   if (!tab) return null;
 
@@ -254,7 +249,13 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
             )}
 
             {effectiveMode === 'existing' ? (
-              <Select value={selectedCollectionId} onValueChange={setSelectedCollectionId}>
+              <Select
+                value={selectedCollectionId}
+                onValueChange={(id) => {
+                  setSelectedCollectionId(id);
+                  setSelectedFolderId('');
+                }}
+              >
                 <SelectTrigger id={collectionFieldId} className="h-8 text-sm">
                   <SelectValue placeholder="Choose a collection…" />
                 </SelectTrigger>

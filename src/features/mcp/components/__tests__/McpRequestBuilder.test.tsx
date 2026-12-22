@@ -306,6 +306,26 @@ describe('McpRequestBuilder client ownership', () => {
     expect(clientMocks.instances[0]?.discoverCapabilities).not.toHaveBeenCalled();
   });
 
+  it('does not offer unsaved roots of one connection for saving on another', () => {
+    vi.stubGlobal('electron', { isElectron: true });
+    try {
+      render(<McpRequestBuilder />);
+      fireEvent.click(screen.getByRole('button', { name: 'Roots' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Add root' }));
+      expect(screen.getByLabelText('Root 1 URI')).toBeInTheDocument();
+
+      act(() => {
+        useMcpStore.getState().setActiveConnection('second');
+      });
+      const roots = screen.getByRole('button', { name: 'Roots' });
+      if (roots.getAttribute('aria-expanded') === 'false') fireEvent.click(roots);
+      expect(screen.queryByLabelText('Root 1 URI')).toBeNull();
+      expect(screen.getByRole('button', { name: 'Save roots' })).toBeDisabled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('requires the remounted connection to reconnect before invoking with a current client', async () => {
     clientMocks.discoveryResults.push(
       Promise.resolve(FIRST_CAPABILITIES),

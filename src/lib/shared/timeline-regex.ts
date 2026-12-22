@@ -215,8 +215,7 @@ export interface WorkerLike {
 }
 
 export type RegexMatchResult =
-  | { ok: true; results: boolean[] }
-  | { ok: false; error: string; cancelled?: boolean };
+  { ok: true; results: boolean[] } | { ok: false; error: string; cancelled?: boolean };
 
 export interface RegexRunner {
   match(pattern: string, texts: string[]): Promise<RegexMatchResult>;

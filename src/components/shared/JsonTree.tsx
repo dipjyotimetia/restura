@@ -4,6 +4,7 @@ import {
   type KeyboardEvent,
   useContext,
   useEffect,
+  useEffectEvent,
   useMemo,
   useRef,
   useState,
@@ -110,7 +111,7 @@ export default function JsonTree({
   const roving = useMemo(() => ({ activeKey, setActiveKey }), [activeKey]);
 
   return (
-    <RovingContext.Provider value={roving}>
+    <RovingContext value={roving}>
       <div
         role="tree"
         aria-label="JSON response"
@@ -119,7 +120,7 @@ export default function JsonTree({
       >
         <JsonNode name={null} value={value} path={[]} depth={0} marks={marks} />
       </div>
-    </RovingContext.Provider>
+    </RovingContext>
   );
 }
 
@@ -186,8 +187,7 @@ function JsonNode({
   // Jump-to: every ancestor on the focus path expands (and pages far enough
   // to render the next step); the target itself scrolls into view.
   const { focus } = marks;
-  // Keyed on the nonce only: re-runs per focus request, not per render.
-  useEffect(() => {
+  const revealFocus = useEffectEvent(() => {
     if (!focus) return;
     if (isFocused) {
       itemRef.current?.scrollIntoView?.({ block: 'center' });
@@ -201,7 +201,12 @@ function JsonNode({
     if (index < 0) return;
     setOpenState(true);
     setShown((s) => Math.max(s, index + 1));
-  }, [focus?.nonce]);
+  });
+  // Keyed on the nonce only: re-runs per focus request, not per render.
+  const focusNonce = focus?.nonce;
+  useEffect(() => {
+    if (focusNonce !== undefined) revealFocus();
+  }, [focusNonce]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     // Only the focused item handles keys (they bubble through its ancestors).

@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { protocolSecretValueSchema } from '../protocol/secret-value-schema';
 import {
@@ -44,8 +44,8 @@ function jsonRoundTrip<T>(value: T): unknown {
 }
 
 describe('SecretRef encoding properties', () => {
-  it('handle and external refs round-trip through the shared schema and JSON', () => {
-    fc.assert(
+  it('handle and external refs round-trip through the shared schema and JSON', async () => {
+    await fc.assert(
       fc.property(fc.oneof(handle, external), (value) => {
         const parsed = protocolSecretValueSchema.parse(value);
         const again = protocolSecretValueSchema.parse(jsonRoundTrip(parsed));
@@ -63,10 +63,12 @@ describe('SecretRef encoding properties', () => {
     );
   });
 
-  it('redaction drops inline plaintext and leaves a handle opaque', () => {
+  it('redaction drops inline plaintext and leaves a handle opaque', async () => {
     const secret = fc.stringMatching(/^[A-Za-z0-9]{8,32}$/);
-    fc.assert(
+    await fc.assert(
       fc.property(secret, handle, (plain, ref) => {
+        // A handle's id is not secret. Skip the rare draw where it equals the plaintext.
+        fc.pre(!JSON.stringify(ref).includes(plain));
         const inline = inlineSecret(plain);
         expect(unwrapSecret(redactSecret(inline))).toBe('');
         expect(describeSecret(inline)).not.toContain(plain);
@@ -77,8 +79,8 @@ describe('SecretRef encoding properties', () => {
     );
   });
 
-  it('coerceToInlineSecret is idempotent on JSON values', () => {
-    fc.assert(
+  it('coerceToInlineSecret is idempotent on JSON values', async () => {
+    await fc.assert(
       fc.property(fc.jsonValue(), (value) => {
         const once = coerceToInlineSecret(value);
         expect(coerceToInlineSecret(once)).toEqual(once);
@@ -87,8 +89,8 @@ describe('SecretRef encoding properties', () => {
     );
   });
 
-  it('does not use the placeholder as a stand-in that still carries the inline secret', () => {
-    fc.assert(
+  it('does not use the placeholder as a stand-in that still carries the inline secret', async () => {
+    await fc.assert(
       fc.property(bounded, (plain) => {
         const redacted = redactSecret(plain);
         expect(redacted).toBe('');

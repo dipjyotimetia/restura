@@ -114,12 +114,7 @@ export class SyncRollbackError extends Error {
 }
 
 export type SyncIntegrityCode =
-  | 'manifest'
-  | 'index-auth'
-  | 'hash-mismatch'
-  | 'blob-mismatch'
-  | 'revision'
-  | 'resolution';
+  'manifest' | 'index-auth' | 'hash-mismatch' | 'blob-mismatch' | 'revision' | 'resolution';
 
 export class SyncIntegrityError extends Error {
   readonly code: SyncIntegrityCode;

@@ -31,12 +31,7 @@ export { KAFKA_DEFAULT_BROWSE_LAST_N, migrateKafkaV1ToV2, migrateKafkaV2ToV3 };
 
 export type KafkaSecurityProtocol = 'PLAINTEXT' | 'SASL_PLAINTEXT' | 'SASL_SSL' | 'SSL';
 export type KafkaSaslMechanism =
-  | 'PLAIN'
-  | 'SCRAM-SHA-256'
-  | 'SCRAM-SHA-512'
-  | 'OAUTHBEARER'
-  | 'GSSAPI'
-  | 'AWS_MSK_IAM';
+  'PLAIN' | 'SCRAM-SHA-256' | 'SCRAM-SHA-512' | 'OAUTHBEARER' | 'GSSAPI' | 'AWS_MSK_IAM';
 export type KafkaPasswordMechanism = 'PLAIN' | 'SCRAM-SHA-256' | 'SCRAM-SHA-512';
 export type KafkaCompression = 'none' | 'gzip' | 'snappy' | 'lz4' | 'zstd';
 export type KafkaAcks = 0 | 1 | -1;

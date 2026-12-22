@@ -24,8 +24,7 @@ export interface McpConformanceRunInput {
 }
 
 export type McpConformanceRunResult =
-  | { ok: true; report: McpConformanceReport }
-  | { ok: false; error: string };
+  { ok: true; report: McpConformanceReport } | { ok: false; error: string };
 
 class McpRpcError extends Error {
   readonly code?: number;

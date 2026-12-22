@@ -17,9 +17,9 @@ export default {
   jsonReporter: { fileName: '.stryker-tmp/mutation-report.json' },
   tempDirName: '.stryker-tmp',
   cleanTempDir: 'always',
-  // TypeScript 7 ships without the JS compiler API that Stryker's tsconfig
-  // preprocessor calls, and Stryker has no switch for that preprocessor: it runs
-  // whenever `tsconfigFile` exists. So this names a file that must never exist.
+  // Skips Stryker's tsconfig preprocessor, which runs whenever `tsconfigFile`
+  // exists: this names a file that must never exist. It was needed because
+  // Stryker before 10.2 called the JS compiler API that TypeScript 7 dropped.
   // Vitest transpiles on its own. mutation-changed.mjs fails if it appears.
   tsconfigFile: '.stryker-no-tsconfig.json',
   // The sandbox copies the repo; skip what no unit test imports (and the

@@ -265,8 +265,7 @@ export interface ElectronMcpControlToolCall {
 }
 
 export type ElectronMcpControlToolResult =
-  | { ok: true; data: unknown }
-  | { ok: false; error: string };
+  { ok: true; data: unknown } | { ok: false; error: string };
 
 /** How an agent launches `--mcp-server` for this install. */
 export type ElectronMcpAgentLaunch = AgentLaunchCommand;

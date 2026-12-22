@@ -38,7 +38,7 @@ import {
   FileDescriptorProtoSchema,
   FileDescriptorSetSchema,
 } from '@bufbuild/protobuf/wkt';
-import { bytesToBase64 } from './base64';
+import { base64ToBytes, bytesToBase64 } from './base64';
 import {
   compileProtoFiles,
   type DescriptorLike,
@@ -53,18 +53,7 @@ export { GrpcUnknownFieldsError, type UnknownJsonField } from './grpc-unknown-fi
 
 /** Restura's call-type discriminator (matches `GrpcRequest.methodType`). */
 export type GrpcCallKind =
-  | 'unary'
-  | 'server-streaming'
-  | 'client-streaming'
-  | 'bidirectional-streaming';
-
-/** Portable base64 → bytes (atob exists in browser, workerd, and Node 24+). */
-function base64ToBytes(b64: string): Uint8Array {
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
+  'unary' | 'server-streaming' | 'client-streaming' | 'bidirectional-streaming';
 
 // A built Registry is immutable and deterministic from its input bytes, so it
 // can be reused. Building one (protobufjs parse / bufbuild decode +

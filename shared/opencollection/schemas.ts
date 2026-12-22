@@ -292,8 +292,8 @@ export function assertBoundedDocument(
   const maxNodes = opts.maxNodes ?? 1_000_000;
   const stack: Array<{ value: unknown; depth: number }> = [{ value: root, depth: 0 }];
   let nodes = 0;
-  while (stack.length > 0) {
-    const { value, depth } = stack.pop()!;
+  for (let next = stack.pop(); next; next = stack.pop()) {
+    const { value, depth } = next;
     if (value === null || typeof value !== 'object') continue;
     if (depth > maxDepth) {
       throw new Error(`Document nesting exceeds the maximum depth of ${maxDepth}`);

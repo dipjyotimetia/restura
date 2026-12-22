@@ -39,8 +39,7 @@ function exceedsSchemaSourceLimit(text: string): boolean {
 }
 
 export type ParseSchemaResult =
-  | { ok: true; schema: GraphQLImportedSchema; typeCount: number }
-  | { ok: false; error: string };
+  { ok: true; schema: GraphQLImportedSchema; typeCount: number } | { ok: false; error: string };
 
 function describeError(error: unknown): string {
   if (error instanceof GraphQLError) {

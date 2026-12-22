@@ -4,13 +4,7 @@
  */
 
 export type ExportFormat =
-  | 'postman-v3'
-  | 'postman-v21'
-  | 'insomnia'
-  | 'opencollection'
-  | 'bruno'
-  | 'har'
-  | 'openapi';
+  'postman-v3' | 'postman-v21' | 'insomnia' | 'opencollection' | 'bruno' | 'har' | 'openapi';
 
 /** Export submenu, in display order: Postman v3 is the default (#1229). */
 export const EXPORT_MENU_ITEMS: ReadonlyArray<{ format: ExportFormat; label: string }> = [

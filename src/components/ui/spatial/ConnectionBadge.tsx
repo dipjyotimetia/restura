@@ -63,13 +63,7 @@ ConnectionBadge.displayName = 'ConnectionBadge';
 
 /** Every connection lifecycle state a protocol client can be in. */
 export type ConnectionStatusKind =
-  | 'disconnected'
-  | 'connecting'
-  | 'connected'
-  | 'reconnecting'
-  | 'error'
-  | 'streaming'
-  | 'ended';
+  'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error' | 'streaming' | 'ended';
 
 export interface ConnectionStatusOptions {
   /** Current reconnect attempt (1-based); shown as "Reconnecting (n/m)". */

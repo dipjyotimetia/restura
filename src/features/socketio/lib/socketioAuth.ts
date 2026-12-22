@@ -1,8 +1,7 @@
 /** Socket.IO handshake auth JSON (SIO-4), shared by the connect form, guard and connect. */
 
 export type ParsedAuthJson =
-  | { ok: true; auth: Record<string, unknown> }
-  | { ok: false; error: string };
+  { ok: true; auth: Record<string, unknown> } | { ok: false; error: string };
 
 /** Parse handshake auth JSON (SIO-4). Socket.IO requires a plain object. */
 export function parseAuthJson(text: string): ParsedAuthJson {

@@ -26,8 +26,7 @@ import { McpToolUseBench } from './McpToolUseBench';
 
 /** The connection's endpoint, or why its configured auth can't be applied to a probe. */
 export type McpConformanceEndpoint =
-  | Pick<McpConformanceRunInput, 'url' | 'transport' | 'headers' | 'auth'>
-  | { error: string };
+  Pick<McpConformanceRunInput, 'url' | 'transport' | 'headers' | 'auth'> | { error: string };
 
 interface McpConformanceDialogProps {
   open: boolean;

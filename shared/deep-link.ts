@@ -51,8 +51,8 @@ export type DeepLinkAction =
 export type DeepLinkPayload = DeepLinkAction & { deliveryId: string };
 
 function single(params: URLSearchParams, key: string): string | null {
-  const values = params.getAll(key);
-  return values.length === 1 ? values[0]! : null;
+  const [value, ...others] = params.getAll(key);
+  return value !== undefined && others.length === 0 ? value : null;
 }
 function only(params: URLSearchParams, allowed: readonly string[]): boolean {
   return [...params.keys()].every((key) => allowed.includes(key));

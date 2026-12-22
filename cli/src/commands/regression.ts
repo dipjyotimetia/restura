@@ -54,9 +54,7 @@ type JourneyReport = {
   assertions: JourneyAssertionResult[];
 };
 type OfflineOutcome =
-  | VerifiedReport
-  | JourneyReport
-  | { verdict: 'not-verified'; reason: NotVerifiedReason };
+  VerifiedReport | JourneyReport | { verdict: 'not-verified'; reason: NotVerifiedReason };
 
 async function verifyJourneyDocument(document: unknown): Promise<OfflineOutcome> {
   const parsed = parseJourneyCase(document);

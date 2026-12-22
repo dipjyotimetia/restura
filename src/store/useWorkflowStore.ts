@@ -117,8 +117,7 @@ function createDocument(name: string): OwsWorkflow {
 }
 
 type StoredWorkflowParse =
-  | { ok: true; workflow: OwsStoredWorkflow }
-  | { ok: false; reason: string };
+  { ok: true; workflow: OwsStoredWorkflow } | { ok: false; reason: string };
 
 function parseStoredWorkflow(value: unknown): StoredWorkflowParse {
   if (!isRecord(value) || typeof value.id !== 'string' || typeof value.collectionId !== 'string') {

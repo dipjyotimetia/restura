@@ -194,15 +194,21 @@ export function StreamingResponseViewer(props: StreamingResponseViewerProps) {
     [rendered, selectedId]
   );
 
-  // Auto-scroll when new events arrive, unless user has scrolled up
+  // Auto-scroll when new events arrive, unless user has scrolled up. Compares
+  // the last row, not the count: a full log keeps a constant length, and a
+  // filtered-out event adds no row.
+  const lastRowIdRef = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (listRef.current?.isAtBottom() ?? true) {
+    const lastRowId = visible.at(-1)?.id;
+    const hasNewRow = lastRowId !== lastRowIdRef.current;
+    lastRowIdRef.current = lastRowId;
+    if (visible.length === 0 || (listRef.current?.isAtBottom() ?? true)) {
       requestAnimationFrame(() => listRef.current?.scrollToBottom());
       setShowJumpPill(false);
-    } else {
+    } else if (hasNewRow) {
       setShowJumpPill(true);
     }
-  }, [visible.length]);
+  }, [visible]);
 
   const onScroll = useCallback(() => {
     if (listRef.current?.isAtBottom()) setShowJumpPill(false);

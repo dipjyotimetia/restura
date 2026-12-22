@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { ChatMessage } from '@/features/ai/store';
 import { Message } from './Message';
@@ -168,5 +168,20 @@ describe('Message stop reasons and streaming', () => {
       <Message message={{ ...reply(undefined), text: '**bold** text', status: 'streaming' }} />
     );
     expect(container.querySelector('strong')?.textContent).toBe('bold');
+  });
+
+  it('drops the pending copy feedback when it unmounts', async () => {
+    vi.useFakeTimers();
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    try {
+      const { unmount } = render(<Message message={reply(undefined)} />);
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Copy reply' })));
+      expect(vi.getTimerCount()).toBeGreaterThan(0);
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

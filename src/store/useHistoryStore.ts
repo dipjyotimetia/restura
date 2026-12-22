@@ -202,7 +202,7 @@ export function toHistoryRequestSafely<R extends HistoryRequest = Request>(reque
     if (request && typeof request === 'object') {
       for (const key of Object.keys(request)) {
         try {
-          const value = (request as unknown as Record<string, unknown>)[key];
+          const value: unknown = Reflect.get(request, key);
           if (
             typeof value === 'string' ||
             typeof value === 'number' ||

@@ -30,3 +30,8 @@ export function withKey<T extends object>(target: T, key: PropertyKey, value: un
   writeKey(copy, key, value);
   return copy;
 }
+
+/** A non-null, non-array object: the guard for walking parsed JSON / YAML. */
+export function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}

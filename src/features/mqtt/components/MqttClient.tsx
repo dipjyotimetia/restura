@@ -194,7 +194,7 @@ function MqttClient() {
         );
         updateConnection(connection.id, { password: MQTT_SECRET_SENTINEL });
         next = { ...next, password: MQTT_SECRET_SENTINEL };
-        setPasswordDraft('');
+        setPasswordDraft((shown) => (shown === passwordDraft ? '' : shown));
       }
       if (passphraseDraft) {
         await putBrokerSecret(
@@ -205,7 +205,7 @@ function MqttClient() {
         const tls = { ...(connection.tls ?? {}), passphrase: MQTT_SECRET_SENTINEL };
         updateTls(connection.id, tls);
         next = { ...next, tls };
-        setPassphraseDraft('');
+        setPassphraseDraft((shown) => (shown === passphraseDraft ? '' : shown));
       }
     } catch (err) {
       const msg = `Could not store credentials securely: ${err instanceof Error ? err.message : err}`;

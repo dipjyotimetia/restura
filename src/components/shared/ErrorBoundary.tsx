@@ -75,9 +75,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   handleReset = (): void => {
-    // EOPT: omit `error`/`errorInfo` keys to clear them rather than setting
-    // them to undefined.
-    this.setState({ hasError: false } as State);
+    this.setState({ hasError: false });
   };
 
   override render(): ReactNode {

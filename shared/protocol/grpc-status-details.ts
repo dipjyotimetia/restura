@@ -319,8 +319,7 @@ export function redecodeRawStatusDetails(
 
 /** Structural view of `ConnectError.details` (incoming or outgoing entries). */
 type ConnectDetailLike =
-  | { type: string; value: Uint8Array; debug?: unknown }
-  | { desc: DescMessage; value: unknown };
+  { type: string; value: Uint8Array; debug?: unknown } | { desc: DescMessage; value: unknown };
 
 /**
  * Details carried by a ConnectError (connect-node on desktop, connect-web in

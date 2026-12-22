@@ -540,7 +540,7 @@ export function exportToOpenCollection(
   collection: Collection,
   environments: Environment[] = []
 ): string {
-  const oc = internalToOC(collection as Collection & { _oc?: unknown });
+  const oc = internalToOC(collection);
   const owned = environments.filter((environment) => environment.collectionId === collection.id);
   if (owned.length > 0 || hasPrivateVariables(collection.variables)) {
     const names = new Map(owned.map((environment) => [environment.id, environment.name]));
@@ -559,7 +559,7 @@ export function exportToOpenCollection(
       privateVariableEntry('default', collection.variables),
       ...owned.map((environment) => privateVariableEntry(environment.name, environment.variables)),
     ].filter((entry): entry is { environment: string; names: string[] } => entry !== undefined);
-    const extensions = { ...(oc.extensions ?? {}) } as Record<string, unknown>;
+    const extensions = { ...oc.extensions };
     if (privateVariables.length > 0) extensions['x-restura-private-variables'] = privateVariables;
     else delete extensions['x-restura-private-variables'];
     if (Object.keys(extensions).length > 0) oc.extensions = extensions;

@@ -2,6 +2,8 @@
  * Cross-era diff and Markdown/JSON rendering for the MCP conformance report
  * (#911). Pure; imports only types from the engine (no runtime cycle).
  */
+
+import { isRecord } from '../object-keys';
 import type { McpConformanceFinding, McpConformanceReport, McpEraResult } from './mcp-conformance';
 import { mdCode, mdText, stripControlKeepLayout } from './mcp-conformance-text';
 
@@ -24,10 +26,6 @@ export interface McpEraDiff {
   tools: McpListingDiff;
   resources: McpListingDiff;
   prompts: McpListingDiff;
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
 }
 
 function deepEqual(a: unknown, b: unknown): boolean {

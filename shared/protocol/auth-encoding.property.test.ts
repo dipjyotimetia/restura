@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { canonicalSigV4HeaderValue, canonicalSigV4Uri } from './auth-signer';
 import { buildRequestBody } from './body-builder';
@@ -8,8 +8,8 @@ const runs = { numRuns: 80 };
 const text = fc.string({ maxLength: 40, unit: 'grapheme' });
 
 describe('auth and body encoding properties', () => {
-  it('oauth1 percent-encoding round-trips through decodeURIComponent', () => {
-    fc.assert(
+  it('oauth1 percent-encoding round-trips through decodeURIComponent', async () => {
+    await fc.assert(
       fc.property(text, (value) => {
         expect(decodeURIComponent(oauth1PercentEncode(value))).toBe(value);
       }),
@@ -17,12 +17,12 @@ describe('auth and body encoding properties', () => {
     );
   });
 
-  it('OAuth1 base strings ignore parameter order, method case, and default ports', () => {
+  it('OAuth1 base strings ignore parameter order, method case, and default ports', async () => {
     const pair = fc.tuple(
       text.filter((name) => name !== 'oauth_signature' && name !== 'realm' && !name.includes('&')),
       text
     );
-    fc.assert(
+    await fc.assert(
       fc.property(
         fc.array(pair, { maxLength: 6 }),
         fc.constantFrom('GET', 'POST', 'PUT'),
@@ -44,9 +44,9 @@ describe('auth and body encoding properties', () => {
     );
   });
 
-  it('SigV4 header canonicalisation is idempotent, and a plain path stays plain', () => {
+  it('SigV4 header canonicalisation is idempotent, and a plain path stays plain', async () => {
     const segment = fc.stringMatching(/^[A-Za-z0-9]{1,8}$/);
-    fc.assert(
+    await fc.assert(
       fc.property(
         text,
         fc.array(segment, { minLength: 1, maxLength: 4 }),
@@ -65,12 +65,12 @@ describe('auth and body encoding properties', () => {
     );
   });
 
-  it('form-urlencoded bodies round-trip through URLSearchParams', () => {
+  it('form-urlencoded bodies round-trip through URLSearchParams', async () => {
     const field = fc.record({
       name: text,
       value: text,
     });
-    fc.assert(
+    await fc.assert(
       fc.property(fc.array(field, { maxLength: 6 }), (fields) => {
         const built = buildRequestBody({ bodyType: 'form-urlencoded', formData: fields });
         expect(built.contentType).toBe('application/x-www-form-urlencoded');

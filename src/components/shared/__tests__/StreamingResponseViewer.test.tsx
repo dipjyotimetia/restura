@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { HttpStreamEvent } from '@/features/http/lib/streamingResponseReader';
@@ -146,6 +146,54 @@ describe('StreamingResponseViewer', () => {
     expect(screen.queryByText('e0')).toBeNull();
     // Most recent should be visible
     expect(screen.getByText('e49')).toBeInTheDocument();
+  });
+
+  it('offers "Jump to latest" for rows that arrive once the log is full', async () => {
+    let push: (event: HttpStreamEvent) => void = () => {};
+    async function* live(): AsyncIterable<HttpStreamEvent> {
+      while (true) yield await new Promise<HttpStreamEvent>((resolve) => (push = resolve));
+    }
+    const send = async (data: string) => {
+      await act(async () => push({ type: 'sse', payload: { data } }));
+      await screen.findByText(data);
+    };
+    const { container } = render(<StreamingResponseViewer events={live()} maxRetained={2} />);
+    await send('one');
+    await send('two');
+    expect(screen.queryByRole('button', { name: /jump to latest/i })).not.toBeInTheDocument();
+
+    // The user scrolls up; the log is already at its cap, so its length is constant.
+    const viewport = container.querySelector('[data-windowedlist-viewport]');
+    if (!viewport) throw new Error('no list viewport');
+    Object.defineProperties(viewport, {
+      scrollHeight: { value: 1000 },
+      clientHeight: { value: 100 },
+    });
+    await send('three');
+    expect(screen.getByRole('button', { name: /jump to latest/i })).toBeInTheDocument();
+  });
+
+  it('does not offer "Jump to latest" for an event the search hides', async () => {
+    let push: (event: HttpStreamEvent) => void = () => {};
+    async function* live(): AsyncIterable<HttpStreamEvent> {
+      while (true) yield await new Promise<HttpStreamEvent>((resolve) => (push = resolve));
+    }
+    const send = (data: string) => act(async () => push({ type: 'sse', payload: { data } }));
+    const { container } = render(<StreamingResponseViewer events={live()} />);
+    await send('match one');
+    await screen.findByText('match one');
+    fireEvent.change(screen.getByLabelText('Search messages'), { target: { value: 'match' } });
+    const viewport = container.querySelector('[data-windowedlist-viewport]');
+    if (!viewport) throw new Error('no list viewport');
+    Object.defineProperties(viewport, {
+      scrollHeight: { value: 1000 },
+      clientHeight: { value: 100 },
+    });
+
+    await send('hidden');
+    expect(screen.queryByRole('button', { name: /jump to latest/i })).not.toBeInTheDocument();
+    await send('match two');
+    expect(await screen.findByRole('button', { name: /jump to latest/i })).toBeInTheDocument();
   });
 
   it('resets rows, counters, status and error when the events iterable changes (T-4)', async () => {

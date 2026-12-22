@@ -16,7 +16,7 @@ export type ResponsePaneState<T> =
   /** `cancelled` is set when a newer send was cancelled and this is the previous response. */
   | { status: 'ready'; response: T; cancelled?: CancelledSendInfo };
 
-export function resolveResponsePaneState<T extends { partial?: boolean } | object>(
+export function resolveResponsePaneState<T extends object>(
   isLoading: boolean,
   response: T | null | undefined,
   cancelled?: CancelledSendInfo | null
@@ -25,7 +25,7 @@ export function resolveResponsePaneState<T extends { partial?: boolean } | objec
     response !== null &&
     response !== undefined &&
     'partial' in response &&
-    Boolean((response as { partial?: boolean }).partial);
+    Boolean(response.partial);
   if (isLoading && !partial) return { status: 'loading' };
   if (!response) {
     return cancelled

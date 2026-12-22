@@ -50,7 +50,15 @@ vi.mock('../../hooks/useKafkaConnection', () => ({
   }),
 }));
 vi.mock('../KafkaConnectionForm', () => ({ KafkaConnectionForm: () => null }));
-vi.mock('../KafkaAdminPanel', () => ({ KafkaAdminPanel: () => null }));
+vi.mock('../KafkaAdminPanel', async () => {
+  const { useState } = await import('react');
+  return {
+    KafkaAdminPanel: ({ connection }: { connection: KafkaConnection }) => {
+      const [mountedFor] = useState(connection.id);
+      return <span data-testid="admin-mounted-for">{mountedFor}</span>;
+    },
+  };
+});
 vi.mock('../KafkaMessagesPanel', () => ({ KafkaMessagesPanel: () => null }));
 vi.mock('../KafkaProducerPanel', () => ({
   KafkaProducerPanel: (props: Record<string, unknown>) => {
@@ -142,6 +150,16 @@ describe('KafkaClient branches', () => {
       await user.click(screen.getByRole('button', { name: 'Delete connection' }));
       await user.click(await screen.findByRole('button', { name: 'Delete' }));
       expect(mocks.removeConnection).toHaveBeenCalledWith(currentId);
+    });
+
+    it('remounts the admin panel per cluster so no topic list or confirmation carries over', () => {
+      const { rerender } = render(<KafkaClient />);
+      const first = screen.getByTestId('admin-mounted-for').textContent;
+      setConn({ id: 'other-cluster' });
+      mocks.activeConnectionId = 'other-cluster';
+      rerender(<KafkaClient />);
+      expect(first).not.toBe('other-cluster');
+      expect(screen.getByTestId('admin-mounted-for')).toHaveTextContent('other-cluster');
     });
 
     it('shows Disconnected, a placeholder for no brokers and no topic chip', () => {

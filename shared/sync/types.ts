@@ -75,9 +75,7 @@ export interface CollectionSyncProvider {
 
 /** Where a share link's ciphertext lives. The key is never part of the target. */
 export type ShareTarget =
-  | { kind: 'hosted'; baseUrl: string }
-  | { kind: 'self-host'; baseUrl: string }
-  | { kind: 'file' };
+  { kind: 'hosted'; baseUrl: string } | { kind: 'self-host'; baseUrl: string } | { kind: 'file' };
 
 /** Persisted binding of one collection to one sync channel. */
 export interface SyncBinding {

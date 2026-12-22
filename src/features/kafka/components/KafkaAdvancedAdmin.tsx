@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { getElectronAPI } from '@/lib/shared/platform';
-import type { KafkaAclIpc } from '../../../../electron/types/electron-api';
+import type { ElectronKafkaAPI, KafkaAclIpc } from '../../../../electron/types/electron-api';
 
 const CodeEditor = lazyComponent(
   () => import('@/components/shared/CodeEditor'),
@@ -56,9 +56,13 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
   const [result, setResult] = useState<OperationResult | null>(null);
 
   const api = getElectronAPI()?.kafka;
-  const run = async (label: string, operation: () => Promise<unknown>): Promise<void> => {
+  const run = async (
+    label: string,
+    operation: (kafka: ElectronKafkaAPI) => Promise<unknown>
+  ): Promise<void> => {
+    if (!api) return;
     try {
-      setResult({ label, value: await operation() });
+      setResult({ label, value: await operation(api) });
     } catch (error) {
       setResult({
         label,
@@ -81,7 +85,7 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
             variant="secondary"
             disabled={!api}
             onClick={() =>
-              void run('Describe cluster', () => api!.describeCluster({ connectionId }))
+              void run('Describe cluster', (kafka) => kafka.describeCluster({ connectionId }))
             }
           >
             Describe cluster
@@ -109,8 +113,8 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
               variant="secondary"
               disabled={!api || !topic}
               onClick={() =>
-                void run('Validate partitions', () =>
-                  api!.createPartitions({
+                void run('Validate partitions', (kafka) =>
+                  kafka.createPartitions({
                     connectionId,
                     topic,
                     count: Number(partitionCount),
@@ -125,8 +129,8 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
               size="sm"
               disabled={!api || topicConfirmation !== `ALTER ${topic}`}
               onClick={() =>
-                void run('Apply partitions', () =>
-                  api!.createPartitions({
+                void run('Apply partitions', (kafka) =>
+                  kafka.createPartitions({
                     connectionId,
                     topic,
                     count: Number(partitionCount),
@@ -156,8 +160,8 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
             variant="secondary"
             disabled={!api || !topic || !configName}
             onClick={() =>
-              void run('Validate config', () =>
-                api!.alterTopicConfigs({
+              void run('Validate config', (kafka) =>
+                kafka.alterTopicConfigs({
                   connectionId,
                   topic,
                   configs: [{ name: configName, operation: 'set', value: configValue }],
@@ -177,8 +181,8 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
             size="sm"
             disabled={!api || !configName || topicConfirmation !== `ALTER ${topic}`}
             onClick={() =>
-              void run('Apply config', () =>
-                api!.alterTopicConfigs({
+              void run('Apply config', (kafka) =>
+                kafka.alterTopicConfigs({
                   connectionId,
                   topic,
                   configs: [{ name: configName, operation: 'set', value: configValue }],
@@ -214,8 +218,8 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
             variant="destructive"
             disabled={!api || !topic || recordConfirmation !== `DELETE RECORDS ${topic}`}
             onClick={() =>
-              void run('Delete records', () =>
-                api!.deleteRecords({
+              void run('Delete records', (kafka) =>
+                kafka.deleteRecords({
                   connectionId,
                   topic,
                   partitions: [{ partition: Number(partition), offset }],
@@ -258,8 +262,8 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
               variant="secondary"
               disabled={!api}
               onClick={() =>
-                void run('Describe ACLs', () =>
-                  api!.describeAcls({
+                void run('Describe ACLs', (kafka) =>
+                  kafka.describeAcls({
                     connectionId,
                     filter: parseAcl(),
                   })
@@ -272,8 +276,8 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
               size="sm"
               disabled={!api || aclConfirmation !== 'CREATE ACL'}
               onClick={() =>
-                void run('Create ACL', () =>
-                  api!.createAcl({
+                void run('Create ACL', (kafka) =>
+                  kafka.createAcl({
                     connectionId,
                     acl: parseAcl(),
                     confirmation: aclConfirmation,
@@ -288,8 +292,8 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
               variant="destructive"
               disabled={!api || aclConfirmation !== 'DELETE ACLS'}
               onClick={() =>
-                void run('Delete matching ACLs', () =>
-                  api!.deleteAcls({
+                void run('Delete matching ACLs', (kafka) =>
+                  kafka.deleteAcls({
                     connectionId,
                     filter: parseAcl(),
                     confirmation: aclConfirmation,
@@ -321,8 +325,8 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
             variant="secondary"
             disabled={!api}
             onClick={() =>
-              void run('Describe quotas', () =>
-                api!.describeQuotas({
+              void run('Describe quotas', (kafka) =>
+                kafka.describeQuotas({
                   connectionId,
                   entities: [{ entityType: 'user', entityName: quotaEntity }],
                 })
@@ -336,8 +340,8 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
             variant="secondary"
             disabled={!api}
             onClick={() =>
-              void run('Validate quota', () =>
-                api!.alterQuotas({
+              void run('Validate quota', (kafka) =>
+                kafka.alterQuotas({
                   connectionId,
                   entities: [{ entityType: 'user', entityName: quotaEntity }],
                   operations: [
@@ -363,8 +367,8 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
             size="sm"
             disabled={!api || quotaConfirmation !== 'ALTER QUOTAS'}
             onClick={() =>
-              void run('Apply quota', () =>
-                api!.alterQuotas({
+              void run('Apply quota', (kafka) =>
+                kafka.alterQuotas({
                   connectionId,
                   entities: [{ entityType: 'user', entityName: quotaEntity }],
                   operations: [

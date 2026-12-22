@@ -6,7 +6,7 @@
  * each had its own recursive `findRequestInItems` / `traverse` walk;
  * `find` / `walk` here are the shared implementation.
  */
-import type { CollectionItem, CollectionRequest, HttpRequest, Request } from '@/types';
+import type { CollectionItem, CollectionRequest, Request } from '@/types';
 import { isConnectionPresetRequest } from '@/types';
 
 /** Find a single request by id. Returns `undefined` if missing. */
@@ -97,10 +97,10 @@ export function flattenRequests(items: CollectionItem[]): RequestSummary[] {
         out.push({
           id: r.id,
           name: item.name,
-          method: r.type === 'http' ? (r as HttpRequest).method : r.type.toUpperCase(),
+          method: r.type === 'http' ? r.method : r.type.toUpperCase(),
           kind: r.type,
           workflowProtocol:
-            r.type === 'http' && (r as HttpRequest).body.type === 'graphql'
+            r.type === 'http' && r.body.type === 'graphql'
               ? 'graphql'
               : r.type === 'http'
                 ? 'http'

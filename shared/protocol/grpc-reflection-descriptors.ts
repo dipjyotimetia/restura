@@ -32,8 +32,7 @@ export interface ReflectDescriptorsSpec {
 }
 
 export type ReflectDescriptorsResult =
-  | { ok: true; descriptors: string[] }
-  | { ok: false; error: string };
+  { ok: true; descriptors: string[] } | { ok: false; error: string };
 
 /** Bound on `fileByFilename` round-trips, so a hostile server can't loop us. */
 const MAX_FILES = 500;

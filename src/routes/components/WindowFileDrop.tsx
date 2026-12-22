@@ -1,5 +1,5 @@
 import { FileDown } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 
 const hasFiles = (event: DragEvent) =>
   Array.from(event.dataTransfer?.types ?? []).includes('Files');
@@ -31,8 +31,7 @@ const isNavigatingDrop = (event: DragEvent) => {
 export function WindowFileDrop({ onFile }: { onFile: (file: File) => void }) {
   const [active, setActive] = useState(false);
   const depth = useRef(0);
-  const onFileRef = useRef(onFile);
-  onFileRef.current = onFile;
+  const importFile = useEffectEvent(onFile);
 
   useEffect(() => {
     const reset = () => {
@@ -67,7 +66,7 @@ export function WindowFileDrop({ onFile }: { onFile: (file: File) => void }) {
       reset();
       if (handled) return;
       const file = event.dataTransfer?.files?.[0];
-      if (file) onFileRef.current(file);
+      if (file) importFile(file);
     };
     window.addEventListener('dragenter', onEnter);
     window.addEventListener('dragleave', onLeave);

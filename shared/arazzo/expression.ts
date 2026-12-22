@@ -6,7 +6,7 @@
  * plus `{$expr}` embedding in strings and Selector Objects.
  */
 import { JSONPath } from 'jsonpath-plus';
-import { isRecord } from './document';
+import { isRecord, readKey } from '../object-keys';
 
 export interface ArazzoHttpExchange {
   url?: string;
@@ -218,9 +218,7 @@ export function evaluateRuntimeExpression(
     if (!match?.[1] || !match[2]) return undefined;
     const description = context.sourceDescriptions[match[1]];
     if (!description) return undefined;
-    return Object.hasOwn(description, match[2])
-      ? (description as unknown as Record<string, unknown>)[match[2]]
-      : undefined;
+    return Object.hasOwn(description, match[2]) ? readKey(description, match[2]) : undefined;
   }
 
   // components

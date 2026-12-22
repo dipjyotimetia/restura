@@ -55,29 +55,34 @@ export function protocolDowngrade(
   };
 }
 
+function isProtocolDowngrade(warning: { kind: string }): warning is ProtocolDowngradeWarning {
+  return warning.kind === 'protocol-downgraded';
+}
+
 /**
  * Fold downgrade warnings that share format and protocol into the
  * first one, so the review lists "3 gRPC requests …: A, B, C" once instead
  * of three near-identical lines. Other warnings keep their order.
  */
-export function mergeProtocolDowngrades<T extends { kind: string }>(warnings: T[]): T[] {
+export function mergeProtocolDowngrades<T extends { kind: string }>(
+  warnings: ReadonlyArray<T | ProtocolDowngradeWarning>
+): Array<T | ProtocolDowngradeWarning> {
   const merged = new Map<string, ProtocolDowngradeWarning>();
-  const out: T[] = [];
+  const out: Array<T | ProtocolDowngradeWarning> = [];
   for (const warning of warnings) {
-    if (warning.kind !== 'protocol-downgraded') {
+    if (!isProtocolDowngrade(warning)) {
       out.push(warning);
       continue;
     }
-    const downgrade = warning as unknown as ProtocolDowngradeWarning;
-    const key = `${downgrade.format}\u0000${downgrade.protocol}`;
+    const key = `${warning.format}\u0000${warning.protocol}`;
     const existing = merged.get(key);
     if (existing) {
-      existing.requestNames.push(...downgrade.requestNames);
+      existing.requestNames.push(...warning.requestNames);
       continue;
     }
-    const copy = { ...downgrade, requestNames: [...downgrade.requestNames] };
+    const copy = { ...warning, requestNames: [...warning.requestNames] };
     merged.set(key, copy);
-    out.push(copy as unknown as T);
+    out.push(copy);
   }
   return out;
 }

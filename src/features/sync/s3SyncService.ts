@@ -385,8 +385,7 @@ interface PendingApply {
 const pendingApply = new Map<string, PendingApply>();
 
 export type SyncNowResult =
-  | S3SyncRunResult
-  | { status: 'secret-conflicts'; conflicts: ReconcileConflict[] };
+  S3SyncRunResult | { status: 'secret-conflicts'; conflicts: ReconcileConflict[] };
 
 /**
  * Reconciles a pulled collection into the local one with the fail-closed rule

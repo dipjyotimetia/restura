@@ -36,8 +36,7 @@ export interface GraphQLEnvelope {
 }
 
 export type GraphQLWireResult =
-  | { ok: true; request: HttpRequest; method: GraphQLHttpMethod }
-  | { ok: false; error: string };
+  { ok: true; request: HttpRequest; method: GraphQLHttpMethod } | { ok: false; error: string };
 
 /** The method a GraphQL request is sent with — anything but GET means POST. */
 export function graphqlMethodOf(request: Pick<HttpRequest, 'method'>): GraphQLHttpMethod {
