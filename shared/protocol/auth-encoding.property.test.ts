@@ -1,4 +1,4 @@
-import fc from 'fast-check';
+import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
 import { canonicalSigV4HeaderValue, canonicalSigV4Uri } from './auth-signer';
 import { buildRequestBody } from './body-builder';
