@@ -267,6 +267,19 @@ function capLiveBody(captured: Omit<ConsoleEntry, 'id'>): Omit<ConsoleEntry, 'id
   };
 }
 
+/**
+ * The console watches sends; it must never fail one. An entry that can't be made
+ * safe to show is left out, not stored as it is.
+ */
+function orNothing<T>(build: () => T): T | undefined {
+  try {
+    return build();
+  } catch (error) {
+    console.error('Console entry skipped:', error instanceof Error ? error.name : 'error');
+    return undefined;
+  }
+}
+
 /** Frame analogue of capLiveBody — bounds per-frame payload bytes at capture. */
 function capFramePayload(frame: Omit<ConsoleFrame, 'id'>): Omit<ConsoleFrame, 'id'> {
   if (frame.payload.length <= FRAME_PAYLOAD_LIMIT) return frame;
@@ -367,10 +380,9 @@ export const useConsoleStore = create<ConsoleState>()(
       addEntry: (entry) =>
         set((state) => {
           if (!state.captureEnabled) return state;
-          const newEntry: ConsoleEntry = {
-            ...capLiveBody(sanitizeConsoleEntry(entry)),
-            id: uuidv4(),
-          };
+          const safe = orNothing(() => capLiveBody(sanitizeConsoleEntry(entry)));
+          if (!safe) return state;
+          const newEntry: ConsoleEntry = { ...safe, id: uuidv4() };
           // preserve-off still keeps pinned entries — pins are an explicit "keep this".
           const base = state.preserveOnSend ? state.entries : state.entries.filter((e) => e.pinned);
           const capped = capEntries([newEntry, ...base]);
@@ -406,10 +418,9 @@ export const useConsoleStore = create<ConsoleState>()(
       addFrame: (frame) =>
         set((state) => {
           if (!state.captureEnabled) return state;
-          const newFrame: ConsoleFrame = {
-            ...capFramePayload(sanitizeConsoleFrame(frame)),
-            id: uuidv4(),
-          };
+          const safe = orNothing(() => capFramePayload(sanitizeConsoleFrame(frame)));
+          if (!safe) return state;
+          const newFrame: ConsoleFrame = { ...safe, id: uuidv4() };
           // Frames append newest at the *end* — they're chronological logs,
           // not a stack of distinct requests. Tail trim when over cap.
           const next =
@@ -423,10 +434,10 @@ export const useConsoleStore = create<ConsoleState>()(
       addFrames: (frames) =>
         set((state) => {
           if (!state.captureEnabled || frames.length === 0) return state;
-          const incoming: ConsoleFrame[] = frames.map((f) => ({
-            ...capFramePayload(sanitizeConsoleFrame(f)),
-            id: uuidv4(),
-          }));
+          const incoming: ConsoleFrame[] = frames.flatMap((f) => {
+            const safe = orNothing(() => capFramePayload(sanitizeConsoleFrame(f)));
+            return safe ? [{ ...safe, id: uuidv4() }] : [];
+          });
           const merged = state.frames.concat(incoming);
           const next =
             merged.length > MAX_FRAMES ? merged.slice(merged.length - MAX_FRAMES) : merged;

@@ -52,4 +52,9 @@ describe('openHttpDraft', () => {
       ['page', true],
     ]);
   });
+
+  it('switches off a parameter whose name was the secret', () => {
+    openHttpDraft({ ...draft(), url: 'https://api.test/x?%5BREDACTED%5D=' });
+    expect((active().request as HttpRequest).params.map((row) => row.enabled)).toEqual([false]);
+  });
 });

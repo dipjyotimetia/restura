@@ -113,4 +113,22 @@ describe('text that is almost JSON', () => {
   it('redacts a value cut off by the size limit', () => {
     expect(sanitizeConsoleText('{"password":"hunter2')).not.toContain('hunter2');
   });
+
+  it('redacts a whole object or array under a secret name', () => {
+    const text =
+      '{"credentials":{"user":"bob","n":{{n}},"s":"a}b"},"secrets":["x",["y"]],"limit":{{limit}}}';
+    expect(sanitizeConsoleText(text)).toBe(
+      '{"credentials":"[REDACTED]","secrets":"[REDACTED]","limit":{{limit}}}'
+    );
+  });
+
+  it('redacts a value cut off right after a backslash', () => {
+    expect(sanitizeConsoleText('{"password":"hunter2\\')).toBe('{"password":"[REDACTED]"');
+  });
+
+  it('copes with a very long value', () => {
+    const long = 'A'.repeat(12_000_000);
+    const text = `{"file":"${long}","password":"${long}","id":{{id}}}`;
+    expect(sanitizeConsoleText(text).length).toBeLessThan(long.length + 100);
+  });
 });

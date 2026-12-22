@@ -7,7 +7,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { escapeShell, shellMethodWord } from '@/lib/shared/codeGenerators/types';
 import {
   isConsoleCredentialHeader,
-  isConsoleMasked,
+  isMaskedRow,
   sanitizeConsoleEntry,
   sanitizeConsoleUrl,
 } from '@/lib/shared/console-sanitization';
@@ -64,7 +64,7 @@ function draftBody(entry: ConsoleEntry): RequestBody | undefined {
     id: uuidv4(),
     key,
     value,
-    enabled: !isConsoleMasked(value),
+    enabled: !isMaskedRow(key, value),
     type: 'text',
   });
   if (bodyType === 'form-data' && formData) {
@@ -180,7 +180,7 @@ export function entryToGrpcRequest(entry: ConsoleEntry): GrpcRequest | null {
       id: uuidv4(),
       key,
       value,
-      enabled: !isConsoleMasked(value),
+      enabled: !isMaskedRow(key, value),
     })),
     message: draft.message,
     auth: { type: 'none' },
@@ -221,7 +221,7 @@ function shapeToHttpRequest(
       id: uuidv4(),
       key,
       value,
-      enabled: !isConsoleMasked(value),
+      enabled: !isMaskedRow(key, value),
     }));
   // A captured/disk-log method is untrusted text: normalise it when it is a
   // sendable method token. Otherwise keep it as captured so the wire policy

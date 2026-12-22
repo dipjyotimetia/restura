@@ -1,7 +1,7 @@
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import { applyUrlInput } from '@/features/http/lib/urlQuery';
-import { isConsoleMasked } from '@/lib/shared/console-sanitization';
+import { isMaskedRow } from '@/lib/shared/console-sanitization';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { HttpRequest } from '@/types';
 
@@ -19,8 +19,10 @@ export function openHttpDraft(
 ): void {
   // The editor keeps query parameters as rows, not in the URL.
   const { url, params: rows } = applyUrlInput(request.url, request.params, uuidv4);
-  // A masked value stays visible but switched off, so `[REDACTED]` is never sent.
-  const params = rows.map((row) => (isConsoleMasked(row.value) ? { ...row, enabled: false } : row));
+  // A masked row stays visible but switched off, so `[REDACTED]` is never sent.
+  const params = rows.map((row) =>
+    isMaskedRow(row.key, row.value) ? { ...row, enabled: false } : row
+  );
   const draft: HttpRequest = { ...request, url, params };
 
   // Read at click time: subscribing to the active tab would re-render every

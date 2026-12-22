@@ -100,7 +100,8 @@ export function buildRequestEvidence(input: RequestEvidenceInput): RequestEviden
     // Replaced by the API key, or sent from `params`: added once below.
     if ((secret || key === apiKeyParam) && Object.hasOwn(input.params, key)) return;
     const name = mask(key); // `?{{sasToken}}` is a row whose name is the secret
-    if (secret) pairs.push([name, CONSOLE_REDACTED, true]);
+    // Under a masked name the console can't tell a credential any more.
+    if (secret || name !== key) pairs.push([name, CONSOLE_REDACTED, true]);
     else pairs.push(pair[2] ? [name, mask(pair[1]), true] : [name, mask(pair[1])]);
   });
   for (const key of Object.keys(input.params)) pairs.push([mask(key), CONSOLE_REDACTED, true]);
@@ -116,7 +117,9 @@ export function buildRequestEvidence(input: RequestEvidenceInput): RequestEviden
     headers: Object.fromEntries(
       Object.entries(input.headers).map(([name, value]) => [
         mask(name),
-        maskedHeaders.has(name.toLowerCase()) ? CONSOLE_REDACTED : mask(value),
+        maskedHeaders.has(name.toLowerCase()) || mask(name) !== name
+          ? CONSOLE_REDACTED
+          : mask(value),
       ])
     ),
   };

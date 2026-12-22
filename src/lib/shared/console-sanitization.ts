@@ -42,17 +42,79 @@ function redactJson(value: unknown): unknown {
   );
 }
 
-/** `"password": "x"` pairs in text that does not parse as JSON. */
-function redactJsonLikeFields(text: string): string {
-  return text.replace(
-    /"([^"\\\n]+)"(\s*:\s*)(?:"(?:[^"\\]|\\.)*(?:"|$)|\{\{[^{}]*\}\}|[^\s,{}[\]"]+)/g,
-    (pair, name: string, colon: string) =>
-      isSecretFieldName(name) ? `"${name}"${colon}"${CONSOLE_REDACTED}"` : pair
-  );
+/** Index just past the JSON string that opens at `start`; the text's end when it is cut off. */
+function stringEnd(text: string, start: number): number {
+  let i = start + 1;
+  while (i < text.length) {
+    if (text[i] === '"') return i + 1;
+    i += text[i] === '\\' ? 2 : 1;
+  }
+  return text.length;
 }
 
-/** A value holding the mask is never sent: rows built from it start switched off. */
-export function isConsoleMasked(value: string): boolean {
+/** Index just past the value at `start`: a string, `{{token}}`, object, array or bare word. */
+function valueEnd(text: string, start: number): number {
+  if (text[start] === '"') return stringEnd(text, start);
+  let depth = 0;
+  let i = start;
+  while (i < text.length) {
+    const ch = text[i] as string;
+    if (ch === '"') {
+      i = stringEnd(text, i);
+      continue;
+    }
+    if (ch === '{' || ch === '[') depth++;
+    else if (ch === '}' || ch === ']') {
+      if (depth === 0) return i;
+      depth--;
+      if (depth === 0) return i + 1;
+    } else if (depth === 0 && (ch === ',' || /\s/.test(ch))) return i;
+    i++;
+  }
+  return text.length;
+}
+
+const skipSpace = (text: string, start: number): number => {
+  let i = start;
+  while (i < text.length && /\s/.test(text[i] as string)) i++;
+  return i;
+};
+
+/** Longer keys are not field names worth checking. */
+const MAX_FIELD_NAME = 200;
+
+/**
+ * Mask what follows a secret-looking `"name":` in text that does not parse as
+ * JSON, whole objects and arrays included, as `redactJson` does. A scanner, not
+ * a pattern: a body can be tens of MB, which overflows the regex stack.
+ */
+function redactJsonLikeFields(text: string): string {
+  let out = '';
+  let copied = 0;
+  let i = text.indexOf('"');
+  while (i !== -1) {
+    const nameEnd = stringEnd(text, i);
+    const colon = skipSpace(text, nameEnd);
+    const isField = text[colon] === ':' && nameEnd - i <= MAX_FIELD_NAME;
+    if (isField && isSecretFieldName(text.slice(i + 1, nameEnd - 1))) {
+      const start = skipSpace(text, colon + 1);
+      const end = valueEnd(text, start);
+      if (end > start) out += `${text.slice(copied, start)}"${CONSOLE_REDACTED}"`;
+      copied = end > start ? end : copied;
+      i = text.indexOf('"', end);
+    } else {
+      i = text.indexOf('"', nameEnd);
+    }
+  }
+  return out + text.slice(copied);
+}
+
+/** Whether a captured row holds the mask, in its name or its value: it must not be sent. */
+export function isMaskedRow(key: string, value: string): boolean {
+  return isConsoleMasked(key) || isConsoleMasked(value);
+}
+
+function isConsoleMasked(value: string): boolean {
   return value.includes(CONSOLE_REDACTED) || value.includes(ENCODED_REDACTED);
 }
 
