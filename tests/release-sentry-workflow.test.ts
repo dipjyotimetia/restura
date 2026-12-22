@@ -52,9 +52,10 @@ describe('release workflow Sentry guardrails', () => {
       version.indexOf('release-version.mjs set')
     );
     expect(version).toContain('"$PARENT" != "$GITHUB_SHA"');
-    for (const job of ['sbom', 'release']) {
-      expect(jobBlock(job), job).toContain('ref: ${{ needs.version.outputs.sha }}');
-    }
+    expect(jobBlock('release')).toContain('ref: ${{ needs.version.outputs.sha }}');
+    // The SBOM job installs npm code, so it stays on this run's own commit.
+    expect(jobBlock('sbom')).not.toMatch(/^\s+ref:/m);
+    expect(jobBlock('sbom')).toContain('release-version.mjs set "${ACTUAL_TAG#v}"');
   });
 
   it('requires desktop Sentry secrets before stable releases', () => {

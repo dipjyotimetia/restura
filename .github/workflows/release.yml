@@ -282,13 +282,19 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ needs.version.outputs.sha }}
 
       - uses: ./.github/actions/setup-node-npm
         with:
           node-version-file: ".nvmrc"
           # No dependency cache in release jobs (cache poisoning, #1291).
           cache: ""
+
+      # This run's own commit plus the version is the tagged commit's content, so
+      # the job that installs npm code needs no checkout of a computed ref.
+      - name: Set release version
+        env:
+          ACTUAL_TAG: ${{ needs.version.outputs.tag }}
+        run: node scripts/release-version.mjs set "${ACTUAL_TAG#v}"
 
       - name: Generate CycloneDX SBOM
         run: |
