@@ -35,6 +35,7 @@ export const SPEC_SECONDS = {
   'layout-split.spec.ts': 5,
   'load-test-runs.spec.ts': 4,
   'persistence.spec.ts': 10,
+  'phone-layout.spec.ts': 21,
   'protocols.spec.ts': 39,
   'real-ai.spec.ts': 5,
   'real-auth-advanced.spec.ts': 6,
