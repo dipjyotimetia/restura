@@ -56,7 +56,6 @@ export { GrpcUnknownFieldsError, type UnknownJsonField } from './grpc-unknown-fi
 export type GrpcCallKind =
   'unary' | 'server-streaming' | 'client-streaming' | 'bidirectional-streaming';
 
-/** Portable base64 → bytes (atob exists in browser, workerd, and Node 24+). */
 // A built Registry is immutable and deterministic from its input bytes, so it
 // can be reused. Building one (protobufjs parse / bufbuild decode +
 // createFileRegistry) is tens of ms — wasteful to repeat per request, notably
