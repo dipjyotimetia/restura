@@ -350,3 +350,39 @@ describe('buildExportFile', () => {
     );
   });
 });
+
+describe('multipart requests', () => {
+  const form = (headers: Record<string, string>) =>
+    makeEntry({
+      request: {
+        method: 'POST',
+        url: 'https://api.example.com/upload',
+        headers,
+        bodyType: 'form-data',
+        formData: [
+          { name: 'note', value: 'hello' },
+          { name: 'doc', value: '', fileName: 'a.pdf' },
+        ],
+      },
+    });
+
+  it('exports the fields and file names to HAR', () => {
+    const postData = (headers: Record<string, string>) =>
+      entriesToHar([form(headers)]).log.entries[0]?.request.postData;
+    expect(postData({})).toEqual({
+      mimeType: 'multipart/form-data',
+      text: '',
+      params: [
+        { name: 'note', value: 'hello' },
+        { name: 'doc', fileName: 'a.pdf' },
+      ],
+    });
+    expect(postData({ 'Content-Type': 'multipart/mixed' })?.mimeType).toBe('multipart/mixed');
+  });
+});
+
+it('counts the entries a cURL batch cannot hold', () => {
+  const file = buildExportFile('curl', [makeEntry(), makeEntry({ id: 'e2', protocol: 'grpc' })]);
+  expect(file.excludedEntries).toBe(1);
+  expect(file.filename).toMatch(/\.sh$/);
+});

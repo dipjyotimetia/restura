@@ -1,9 +1,11 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { toast } from 'sonner';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { type ConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
-import { useStreamTimelineStore } from '@/store/useStreamTimelineStore';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useConsoleStore } from '@/store/useConsoleStore';
+import { useRequestStore } from '@/store/useRequestStore';
+import { emitStreamEvent, useStreamTimelineStore } from '@/store/useStreamTimelineStore';
 import NetworkConsole from '..';
+import { entry } from './entry';
 
 const desktop = vi.hoisted(() => ({
   on: false,
@@ -25,26 +27,6 @@ vi.mock('@/components/shared/CodeEditor', () => ({
   default: ({ value }: { value: string }) => <pre>{value}</pre>,
 }));
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
-
-const entry = (id: string, patch: Record<string, unknown> = {}): ConsoleEntry =>
-  ({
-    id,
-    timestamp: 1_000,
-    protocol: 'http',
-    request: { method: 'GET', url: `https://api.test/${id}`, headers: {} },
-    response: {
-      id,
-      requestId: id,
-      status: 200,
-      statusText: 'OK',
-      headers: { 'x-a': '1' },
-      body: `body of ${id}`,
-      size: 3,
-      time: 4,
-      timestamp: 1,
-    },
-    ...patch,
-  }) as unknown as ConsoleEntry;
 
 const grpc = entry('grpc', {
   protocol: 'grpc',
@@ -317,11 +299,181 @@ describe('Disk tab', () => {
     expect(screen.getByRole('button', { name: /^PRODUCE/ })).toBeInTheDocument();
   });
 
+  it('shows an entry with its error, and opens or copies it', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    desktop.getHistory.mockResolvedValue([
+      { ...line('GET', 'https://down.test/x'), status: 0, error: 'refused' },
+    ]);
+    render(<NetworkConsole />);
+    fireEvent.click(await screen.findByRole('button', { name: 'GET https://down.test/x' }));
+    expect(screen.getByText('refused')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy URL' }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('URL copied'));
+    writeText.mockRejectedValue(new Error('denied'));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy URL' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to copy'));
+    fireEvent.click(screen.getByRole('button', { name: /Open safe draft/ }));
+    const { tabs, activeTabId } = useRequestStore.getState();
+    expect(tabs.find((tab) => tab.id === activeTabId)?.request.url).toBe('https://down.test/x');
+  });
+
+  it('loads older lines a page at a time, and empties on clear', async () => {
+    desktop.clear.mockResolvedValue(undefined);
+    desktop.getHistory.mockImplementation(async (count: number) =>
+      Array.from({ length: Math.min(count, 60) }, (_, i) => line('GET', `https://a.test/${i}`))
+    );
+    render(<NetworkConsole />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Load more' }));
+    await screen.findByRole('button', { name: 'GET https://a.test/59' });
+    expect(screen.queryByRole('button', { name: 'Load more' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Filter disk log'), { target: { value: 'nothing' } });
+    expect(screen.getByText('No matching entries')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear disk log file' }));
+    expect(await screen.findByText('Disk log is empty')).toBeInTheDocument();
+  });
+
+  it('reports a log it cannot read', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    desktop.getHistory.mockRejectedValue(new Error('locked'));
+    render(<NetworkConsole />);
+    expect(await screen.findByText('Disk log is empty')).toBeInTheDocument();
+    expect(toast.error).toHaveBeenCalledWith('Could not load disk log');
+  });
+
   it('reloads after a new request', async () => {
     render(<NetworkConsole />);
     await screen.findByLabelText('Filter disk log');
     expect(desktop.getHistory).toHaveBeenCalledTimes(1);
     act(() => useConsoleStore.setState({ entries: [entry('new')] }));
     await waitFor(() => expect(desktop.getHistory).toHaveBeenCalledTimes(2));
+  });
+});
+
+describe('panel', () => {
+  const resizer = () => screen.getByRole('separator', { name: 'Resize console panel' });
+  const height = () => useConsoleStore.getState().panelHeight;
+
+  beforeEach(() => {
+    vi.stubGlobal('innerHeight', 900); // leaves the console at most 400px
+    useConsoleStore.setState({ panelHeight: 300 });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('collapses and expands', () => {
+    render(<NetworkConsole />);
+    fireEvent.click(screen.getByRole('button', { name: 'Collapse console' }));
+    expect(screen.queryByRole('tab')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Expand console' }));
+    expect(screen.getByRole('tab', { name: 'Network' })).toBeInTheDocument();
+  });
+
+  it('resizes from the keyboard within its limits', () => {
+    render(<NetworkConsole />);
+    fireEvent.keyDown(resizer(), { key: 'ArrowUp' });
+    expect(height()).toBe(320);
+    fireEvent.keyDown(resizer(), { key: 'ArrowDown' });
+    fireEvent.keyDown(resizer(), { key: 'Tab' });
+    expect(height()).toBe(300);
+    act(() => useConsoleStore.setState({ panelHeight: 125 }));
+    fireEvent.keyDown(resizer(), { key: 'ArrowDown' });
+    expect(height()).toBe(120);
+  });
+
+  it('follows a drag, and lets go when the console goes away', () => {
+    const { unmount } = render(<NetworkConsole />);
+    fireEvent.mouseDown(resizer());
+    fireEvent.mouseMove(window, { clientY: -250 }); // jsdom puts the bottom edge at 0
+    expect(height()).toBe(250);
+    fireEvent.mouseMove(window, { clientY: -5_000 });
+    expect(height()).toBe(400);
+    fireEvent.mouseUp(window);
+    fireEvent.mouseMove(window, { clientY: -200 });
+    expect(height()).toBe(400);
+    fireEvent.mouseDown(resizer());
+    expect(document.body.style.cursor).toBe('row-resize');
+    unmount();
+    expect(document.body.style.cursor).toBe('');
+  });
+
+  it('shrinks with the window', () => {
+    render(<NetworkConsole />);
+    vi.stubGlobal('innerHeight', 700);
+    fireEvent(window, new Event('resize'));
+    expect(height()).toBe(200);
+  });
+
+  it('pauses and resumes capture', () => {
+    render(<NetworkConsole />);
+    fireEvent.click(screen.getByRole('button', { name: 'Pause capture' }));
+    expect(screen.getByText('Paused')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Resume capture' }));
+    expect(useConsoleStore.getState().captureEnabled).toBe(true);
+  });
+
+  it('clears the open tab only', async () => {
+    useConsoleStore.setState({ entries: [entry('one')] });
+    useConsoleStore.getState().addFrame({
+      protocol: 'sse',
+      direction: 'in',
+      payload: 'tick',
+      timestamp: 1,
+    });
+    emitStreamEvent({ protocol: 'sse', connectionId: 'c', ts: 1, direction: 'in', payload: 'x' });
+    useStreamTimelineStore.getState().flush();
+    render(<NetworkConsole />);
+    fireEvent.click(screen.getByRole('button', { name: 'Clear network logs' }));
+    expect(useConsoleStore.getState().entries).toHaveLength(0);
+    expect(useConsoleStore.getState().frames).toHaveLength(1);
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Timeline/ }));
+    const clearTimeline = screen.getByRole('button', { name: 'Clear timeline' });
+    fireEvent.click(clearTimeline);
+    expect(clearTimeline).toBeDisabled();
+    expect(useConsoleStore.getState().frames).toHaveLength(1);
+
+    fireEvent.mouseDown(screen.getByRole('tab', { name: /Frames/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear frames' }));
+    expect(await screen.findByText('No frames yet')).toBeInTheDocument();
+  });
+
+  it('says which entries an export left out', async () => {
+    useConsoleStore.setState({ entries: [entry('one'), grpc] });
+    render(<NetworkConsole />);
+    openMenu('Export entries');
+    fireEvent.click(await screen.findByText(/^HAR/));
+    expect(toast.success).toHaveBeenCalledWith(
+      expect.stringMatching(/^Exported 1 entries .*1 incompatible entries excluded/)
+    );
+  });
+});
+
+describe('Scripts output', () => {
+  it('shows failures and every log level, and copies them', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+    useConsoleStore.setState({ activeTab: 'scripts' });
+    const logs = (['log', 'info', 'warn', 'error'] as const).map((type) => ({
+      type,
+      message: `a ${type} line`,
+      timestamp: 1,
+    }));
+    const tests = [{ name: 'is ok', passed: false, error: 'expected 200' }];
+    render(<NetworkConsole scriptLogs={logs} tests={tests} />);
+    expect(screen.getByText('Latest send')).toBeInTheDocument();
+    expect(screen.getByText('expected 200')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Scripts/ })).toHaveTextContent('40/1');
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Script output copied'));
+    expect(writeText.mock.lastCall?.[0]).toContain('a warn line');
+    writeText.mockRejectedValue(new Error('denied'));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to copy'));
+  });
+
+  it('says so when nothing ran', () => {
+    useConsoleStore.setState({ activeTab: 'scripts' });
+    render(<NetworkConsole />);
+    expect(screen.getByText('No console output')).toBeInTheDocument();
   });
 });

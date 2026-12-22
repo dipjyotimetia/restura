@@ -358,3 +358,52 @@ describe('console draft conversion', () => {
     ).toBe('');
   });
 });
+
+describe('what a capture keeps', () => {
+  const add = (patch: Partial<ConsoleEntry['request']>, body = 'ok') =>
+    useConsoleStore.getState().addEntry({
+      timestamp: 1,
+      protocol: 'http',
+      request: { method: 'POST', url: 'https://a.test/', headers: {}, ...patch },
+      response: response(body),
+    });
+  const huge = 'x'.repeat(6 * 1024 * 1024);
+
+  beforeEach(() => {
+    resetStore();
+    useConsoleStore.setState({ captureEnabled: true });
+  });
+
+  it('cuts oversized fields and bodies, and says so', () => {
+    add({ formData: [{ name: 'note', value: huge }] });
+    add({ body: huge });
+    add({}, huge);
+    const [answer, body, form] = useConsoleStore.getState().entries;
+    for (const cut of [answer!, body!, form!]) expect(cut.bodyTruncated).toBe(true);
+    expect(answer!.response.body.length).toBeLessThan(huge.length);
+    expect(body!.request.body!.length).toBeLessThan(huge.length);
+    expect(form!.request.formData![0]!.value.length).toBeLessThan(huge.length);
+  });
+
+  it('clears the script output of one entry only', () => {
+    const scriptLogs = [{ type: 'log' as const, message: 'hi', timestamp: 1 }];
+    add({});
+    add({});
+    useConsoleStore.setState((s) => ({ entries: s.entries.map((e) => ({ ...e, scriptLogs })) }));
+    const [first, second] = useConsoleStore.getState().entries;
+    useConsoleStore.getState().clearScriptOutput(first!.id);
+    const after = useConsoleStore.getState().entries;
+    expect(after[0]!.scriptLogs).toBeUndefined();
+    expect(after[1]).toBe(second);
+  });
+
+  it('records nothing while capture is paused', () => {
+    useConsoleStore.setState({ captureEnabled: false });
+    add({});
+    const frame = { protocol: 'sse', direction: 'in', payload: 'x', timestamp: 1 } as const;
+    useConsoleStore.getState().addFrame(frame);
+    useConsoleStore.getState().addFrames([frame]);
+    expect(useConsoleStore.getState().entries).toHaveLength(0);
+    expect(useConsoleStore.getState().frames).toHaveLength(0);
+  });
+});

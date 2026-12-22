@@ -132,3 +132,45 @@ describe('text that is almost JSON', () => {
     expect(sanitizeConsoleText(text).length).toBeLessThan(long.length + 100);
   });
 });
+
+describe('secret values that are not plain strings', () => {
+  it.each([
+    ['an object', '{"token":{"a":[1,"}"]},"ok":1}', '{"token":"[REDACTED]","ok":1}'],
+    ['an array', '{"token":["a","b"],"ok":1}', '{"token":"[REDACTED]","ok":1}'],
+    ['a number', '{"token":123,"ok":1}', '{"token":"[REDACTED]","ok":1}'],
+    ['the last field', '{"ok":1,"token":123}', '{"ok":1,"token":"[REDACTED]"}'],
+  ])('masks %s', (_name, text, masked) => {
+    expect(JSON.parse(sanitizeConsoleText(text))).toEqual(JSON.parse(masked));
+  });
+
+  it('masks them in text that is only nearly JSON', () => {
+    const cut = (value: string) => sanitizeConsoleText(`{"token":${value},"ok":1,`);
+    for (const value of ['{"a":["hidden","}"]}', '["hidden"]', '"hidden"']) {
+      expect(cut(value)).not.toContain('hidden');
+      expect(cut(value)).toContain('"ok":1');
+    }
+    expect(sanitizeConsoleText('{"token":"hidden')).not.toContain('hidden');
+  });
+});
+
+it('masks credentials in form bodies by field name', () => {
+  const request = { method: 'POST', url: 'https://a.test/', headers: {} };
+  const sanitized = (patch: object) =>
+    sanitizeConsoleEntry({ timestamp: 1, request: { ...request, ...patch }, response } as never)
+      .request;
+  expect(
+    sanitized({ bodyType: 'x-www-form-urlencoded', body: 'flag&password=hidden&note=hi' }).body
+  ).toMatch(/^flag&password=(?!hidden).*&note=hi$/);
+  expect(
+    sanitized({
+      bodyType: 'form-data',
+      formData: [
+        { name: 'password', value: 'hidden' },
+        { name: 'note', value: 'hi' },
+      ],
+    }).formData
+  ).toEqual([
+    { name: 'password', value: '[REDACTED]' },
+    { name: 'note', value: 'hi' },
+  ]);
+});
