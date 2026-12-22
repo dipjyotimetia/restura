@@ -89,7 +89,8 @@ export function guardedKafkaLookup(
 /** A `@platformatic/kafka` `socketFactory` that applies `policy` to every broker it dials. */
 export function guardedKafkaSocketFactory(
   policy: BrokerSecurityPolicy,
-  lookup: KafkaDnsLookup = dns.lookup
+  lookup: KafkaDnsLookup = dns.lookup,
+  tlsOnTop = false
 ): (options: { host: string; port: number; signal?: AbortSignal }) => net.Socket | Promise<Duplex> {
   return ({ host, port, signal }) => {
     const bare = host.replace(/^\[(.*)\]$/, '$1');
@@ -100,7 +101,7 @@ export function guardedKafkaSocketFactory(
       throw refused(messageOf(err), err);
     }
     const proxy = settingsProxyForUrl(new URL(`kafka://${hostPort}`));
-    if (proxy) return openPlainProxyTunnel(proxy, bare, port, signal);
+    if (proxy) return openPlainProxyTunnel(tlsOnTop, proxy, bare, port, signal);
     return net.connect({
       host: bare,
       port,

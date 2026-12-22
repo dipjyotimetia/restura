@@ -16,9 +16,14 @@
  */
 
 import { findProxyRefusal } from '@shared/protocol/abort-error';
-import { isEnvProxyBypassed, nodeProxyEnv, usesEnvProxy, usesSocksEnvProxy } from '@shared/protocol/env-proxy';
+import {
+  isEnvProxyBypassed,
+  isSocksProxy,
+  nodeProxyEnv,
+  usesEnvProxy,
+} from '@shared/protocol/env-proxy';
 import { UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/proxy-limits';
-import { Agent, type Dispatcher, EnvHttpProxyAgent, fetch as undiciFetch } from 'undici';
+import { Agent, type Dispatcher, ProxyAgent, fetch as undiciFetch } from 'undici';
 import type { NodeGuardedFetch, NodeGuardedFetchOptions } from '../adapters';
 import { assertNodeHostnameSafe, createGuardedLookup, isNodeDnsGuardError } from './dns-guard-node';
 
@@ -37,24 +42,31 @@ function isCertificateError(err: unknown): err is Error {
 }
 
 /**
- * undici's env proxy agent, except that loopback and `NO_PROXY` ranges
- * (`10.0.0.0/8`), which its own matching misses, are dialled directly.
+ * What undici's `EnvHttpProxyAgent` does, except that loopback and `NO_PROXY`
+ * ranges (`10.0.0.0/8`), which its own matching misses, are dialled directly.
  */
 function envProxyDispatcher(options: Agent.Options): Dispatcher {
   const direct = new Agent(options);
   const { HTTP_PROXY, HTTPS_PROXY } = nodeProxyEnv(process.env);
-  const proxied = new EnvHttpProxyAgent({
-    ...options,
-    ...(HTTP_PROXY ? { httpProxy: HTTP_PROXY } : {}),
-    ...(HTTPS_PROXY ? { httpsProxy: HTTPS_PROXY } : {}),
-    ...(usesSocksEnvProxy(process.env) ? {} : { proxyTls: { allowH2: false } }),
+  // The proxy resolves the target, so the guarded `connect.lookup` stays out.
+  const { connect: _direct, ...proxied } = options;
+  const via = (uri: string | undefined): Dispatcher | undefined =>
+    !uri
+      ? undefined
+      : new ProxyAgent({
+          ...proxied,
+          uri,
+          ...(isSocksProxy(uri) ? {} : { proxyTls: { allowH2: false } }),
+        });
+  const http = via(HTTP_PROXY);
+  const https = via(HTTPS_PROXY);
+  return direct.compose((dispatch) => (opts, handler) => {
+    const origin = new URL(String(opts.origin));
+    const proxy = origin.protocol === 'https:' ? https : http;
+    return proxy && !isEnvProxyBypassed(origin, process.env)
+      ? proxy.dispatch(opts, handler)
+      : dispatch(opts, handler);
   });
-  return proxied.compose(
-    (dispatch) => (opts, handler) =>
-      isEnvProxyBypassed(new URL(String(opts.origin)), process.env)
-        ? direct.dispatch(opts, handler)
-        : dispatch(opts, handler)
-  );
 }
 
 export function createNodeGuardedFetch(config: NodeGuardedFetchConfig = {}): NodeGuardedFetch {
@@ -73,8 +85,6 @@ export function createNodeGuardedFetch(config: NodeGuardedFetchConfig = {}): Nod
         allowH2,
         connect: { lookup: createGuardedLookup({ allowLocalhost, allowPrivateIPs }) },
       };
-      // EnvHttpProxyAgent passes `connect` to its direct (NO_PROXY) agent only;
-      // its proxy agents dial the configured proxy, which resolves the target.
       dispatcher = config.envProxy ? envProxyDispatcher(agentOptions) : new Agent(agentOptions);
       dispatchers.set(key, dispatcher);
     }

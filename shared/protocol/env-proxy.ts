@@ -140,9 +140,8 @@ export function nodeProxyEnv(
 }
 
 /** undici opens TLS to a SOCKS proxy when given any `proxyTls`, so it must get none. */
-export function usesSocksEnvProxy(env: ProxyEnv): boolean {
-  const { HTTP_PROXY = '', HTTPS_PROXY = '' } = nodeProxyEnv(env);
-  return /^socks/i.test(HTTP_PROXY) || /^socks/i.test(HTTPS_PROXY);
+export function isSocksProxy(proxyUrl: string): boolean {
+  return /^socks/i.test(proxyUrl);
 }
 
 /**

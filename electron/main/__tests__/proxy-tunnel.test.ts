@@ -4,13 +4,15 @@ import { createServer, type Server, type Socket } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Duplex } from 'node:stream';
-import { setTimeout as delay } from 'node:timers/promises';
 import * as tls from 'node:tls';
 import { afterEach, describe, expect, it } from 'vitest';
 import WebSocket from 'ws';
 import { ensureCerts } from '../../../echo-local/certs';
+import { getExecutionPolicy, setExecutionPolicy } from '../security/execution-policy';
 import {
+  explainProxiedFetchError,
   lazyProxyStream,
+  openPlainProxyTunnel,
   openProxyTunnel,
   proxiedCreateConnection,
   proxyUri,
@@ -89,45 +91,105 @@ describe('openProxyTunnel', () => {
   });
 });
 
-describe('lazyProxyStream', () => {
+describe('a target that sends its last bytes and hangs up', () => {
   const SIZE = 1_000_000;
   const HOST = 'svc.corp.test';
+  const dir = mkdtempSync(join(tmpdir(), 'restura-tunnel-'));
+  const certs = ensureCerts({ dir, domain: HOST });
+  rmSync(dir, { recursive: true, force: true });
+  const identity = { key: certs.serverKey, cert: certs.serverCert };
 
-  it.each([false, true])('delivers every byte to a slow reader (TLS: %s)', async (secure) => {
-    const dir = mkdtempSync(join(tmpdir(), 'restura-tunnel-'));
-    const certs = ensureCerts({ dir, domain: HOST });
-    rmSync(dir, { recursive: true, force: true });
-    // The proxy plays the target too: it sends everything and hangs up.
-    const port = await proxyAnswering((socket) => {
+  /** The proxy plays the target too. */
+  const proxyPort = (secureTarget: boolean, secureProxy = false) =>
+    proxyAnswering((socket) => {
       socket.write('HTTP/1.1 200 OK\r\n\r\n');
-      const target: Duplex = secure
-        ? new tls.TLSSocket(socket, {
-            isServer: true,
-            key: certs.serverKey,
-            cert: certs.serverCert,
-          })
+      const target = secureTarget
+        ? new tls.TLSSocket(socket, { ...identity, isServer: true })
         : socket;
       target.on('error', () => {});
       target.end(Buffer.alloc(SIZE, 'x'));
+    }, secureProxy);
+
+  /** Reads slowly and reports what arrived once the stream has closed by itself. */
+  async function drain(stream: Duplex): Promise<number> {
+    let received = 0;
+    stream.on('data', (chunk: Buffer) => {
+      received += chunk.length;
+      stream.pause();
+      setTimeout(() => stream.resume(), 5);
     });
+    await new Promise<void>((resolve, reject) => {
+      stream.once('close', resolve);
+      stream.once('error', reject);
+    });
+    return received;
+  }
+
+  it.each([false, true])('is read to the end, then closes (TLS: %s)', async (secure) => {
+    const port = await proxyPort(secure);
     const stream = lazyProxyStream(
       { type: 'http', host: '127.0.0.1', port },
       { host: HOST, port: 443, secure },
       { ca: certs.caPem }
     );
-    let received = 0;
-    for await (const chunk of stream) {
-      received += (chunk as Buffer).length;
-      await delay(5);
-    }
-    expect(received).toBe(SIZE);
-    expect(stream.destroyed).toBe(true);
+    expect(await drain(stream)).toBe(SIZE);
+  });
+
+  it.each([false, true])('also when a library adds the TLS (%s), via https', async (layered) => {
+    const port = await proxyPort(layered, true);
+    setExecutionPolicy({
+      ...getExecutionPolicy(),
+      certificates: {
+        clientCertificates: [],
+        caCertificates: [],
+        caCert: { pem: certs.caPem.toString() },
+      },
+    });
+    const tunnel = await openPlainProxyTunnel(
+      layered,
+      { type: 'https', host: 'localhost', port },
+      HOST,
+      9093
+    );
+    const stream = layered
+      ? tls.connect({ socket: tunnel, ca: certs.caPem, servername: HOST })
+      : tunnel;
+    expect(await drain(stream)).toBe(SIZE);
+  });
+
+  /** `proxyAnswering` for TLS clients is a front that ends TLS and forwards. */
+  async function proxyAnswering(
+    reply: (socket: Duplex) => void,
+    secureProxy: boolean
+  ): Promise<number> {
+    const server = secureProxy ? tls.createServer(identity) : createServer();
+    server.on(secureProxy ? 'secureConnection' : 'connection', (socket: Socket) => {
+      sockets.push(socket);
+      socket.on('error', () => {});
+      socket.once('data', () => reply(socket));
+    });
+    servers.push(server);
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    return (server.address() as { port: number }).port;
+  }
+});
+
+describe('explainProxiedFetchError', () => {
+  it('never gives an empty reason', () => {
+    const dial = new Error('connect ECONNREFUSED ::1:3128');
+    const failed = new TypeError('fetch failed', { cause: new AggregateError([dial], '') });
+    expect(explainProxiedFetchError(failed)).toBe(dial);
+    const bare = new TypeError('fetch failed');
+    expect(explainProxiedFetchError(bare)).toBe(bare);
   });
 });
 
 describe('proxiedCreateConnection', () => {
-  it('lets a request time out on a target that never answers', async () => {
-    const port = await proxyAnswering((socket) => socket.write('HTTP/1.1 200 OK\r\n\r\n'));
+  it.each([
+    ['target', 'HTTP/1.1 200 OK\r\n\r\n', /handshake has timed out/],
+    ['proxy', '', /Connecting through the proxy timed out after 200ms/],
+  ])('lets a request time out on a %s that never answers', async (_who, answer, message) => {
+    const port = await proxyAnswering((socket) => socket.write(answer));
     const ws = new WebSocket('ws://svc.corp.test/', {
       handshakeTimeout: 200,
       createConnection: proxiedCreateConnection(
@@ -136,6 +198,6 @@ describe('proxiedCreateConnection', () => {
       ) as never,
     });
     const error = await new Promise<Error>((resolve) => ws.once('error', resolve));
-    expect(error.message).toMatch(/handshake has timed out/);
+    expect(error.message).toMatch(message);
   });
 });

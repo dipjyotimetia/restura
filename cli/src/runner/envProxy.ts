@@ -3,11 +3,11 @@ import * as tls from 'node:tls';
 import {
   type EnvProxy,
   isEnvProxyBypassed,
+  isSocksProxy,
   nodeProxyEnv,
   parseProxyUrl,
-  usesSocksEnvProxy,
 } from '@shared/protocol/env-proxy';
-import { Agent, Client, type Dispatcher, EnvHttpProxyAgent } from 'undici';
+import { Agent, Client, type Dispatcher, ProxyAgent } from 'undici';
 
 /** An `HTTP(S)_PROXY` variable is set, so connections may go through a proxy. */
 export function envProxyConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -26,8 +26,8 @@ export function proxyTlsOptions(ca: unknown): { ca?: string[] } {
 /**
  * The run's dispatcher when `HTTP(S)_PROXY` is set: `connect` (TLS options and
  * the guarded lookup) applies to the target on either route. Loopback targets
- * and `NO_PROXY` ranges (`10.0.0.0/8`), which undici's own matching misses,
- * connect directly.
+ * and `NO_PROXY` ranges (`10.0.0.0/8`), which undici's own `EnvHttpProxyAgent`
+ * misses, connect directly.
  */
 export function envProxyDispatcher(
   connect: Record<string, unknown>,
@@ -35,21 +35,27 @@ export function envProxyDispatcher(
 ): Dispatcher {
   const direct = new Agent({ ...options, connect });
   const { HTTP_PROXY, HTTPS_PROXY } = nodeProxyEnv(process.env);
-  const proxied = new EnvHttpProxyAgent({
-    ...options,
-    ...(HTTP_PROXY ? { httpProxy: HTTP_PROXY } : {}),
-    ...(HTTPS_PROXY ? { httpsProxy: HTTPS_PROXY } : {}),
-    connect,
-    ...(usesSocksEnvProxy(process.env)
-      ? {}
-      : { proxyTls: { ...proxyTlsOptions(connect.ca), allowH2: false } }),
+  const { lookup: _guarded, ...requestTls } = connect;
+  const via = (uri: string | undefined): Dispatcher | undefined =>
+    !uri
+      ? undefined
+      : new ProxyAgent({
+          ...options,
+          uri,
+          requestTls: requestTls as ProxyAgent.Options['requestTls'],
+          ...(isSocksProxy(uri)
+            ? {}
+            : { proxyTls: { ...proxyTlsOptions(connect.ca), allowH2: false } }),
+        });
+  const http = via(HTTP_PROXY);
+  const https = via(HTTPS_PROXY);
+  return direct.compose((dispatch) => (opts, handler) => {
+    const origin = new URL(String(opts.origin));
+    const proxy = origin.protocol === 'https:' ? https : http;
+    return proxy && !isEnvProxyBypassed(origin, process.env)
+      ? proxy.dispatch(opts, handler)
+      : dispatch(opts, handler);
   });
-  return proxied.compose(
-    (dispatch) => (opts, handler) =>
-      isEnvProxyBypassed(new URL(String(opts.origin)), process.env)
-        ? direct.dispatch(opts, handler)
-        : dispatch(opts, handler)
-  );
 }
 
 async function openTunnel(

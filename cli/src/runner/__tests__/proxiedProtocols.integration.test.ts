@@ -28,7 +28,7 @@ import { executeSse } from '../executors/sse';
 import type { ExecuteOptions, ExecuteOutcome } from '../executors/types';
 import { executeWebSocket } from '../executors/websocket';
 import { openCliMcpSession } from '../mcpSession';
-import { buildDispatcher, type TlsOptions } from '../undiciFetcher';
+import { buildDispatcher, h2UndiciFetcher, type TlsOptions } from '../undiciFetcher';
 
 const HOST = 'svc.corp.test';
 const USER = 'corp\\jane';
@@ -304,7 +304,17 @@ describe('proxy edge cases', () => {
     expect(new Set(socks.connectHosts()).size).toBe(2);
     const refused = await executeWebSocket({ url: url('wss', 'ws', '/echo') }, options);
     expect(refused.errorMessage).toMatch(/Unsupported proxy scheme "socks5:"/);
+    const h2 = h2UndiciFetcher(false, false, base.tls);
+    await expect(
+      h2({ url: url('https', 'grpcH2'), method: 'POST', headers: {} } as never)
+    ).rejects.toThrow(/Unsupported proxy scheme "socks5:"/);
     await socks.close();
+  });
+
+  it('a SOCKS5 HTTP_PROXY does not cost an https:// HTTPS_PROXY its CA', async () => {
+    vi.stubEnv('HTTP_PROXY', 'socks5://127.0.0.1:1');
+    ok(await executeHttp(httpItem(), runOptions('HTTPS_PROXY https')));
+    expect(httpProxy.connectHosts()).toHaveLength(1);
   });
 
   it('gives up on a WebSocket server that never answers through the proxy', async () => {

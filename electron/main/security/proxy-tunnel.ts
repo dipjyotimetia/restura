@@ -123,7 +123,11 @@ export function explainProxiedFetchError(error: unknown): unknown {
   const status = /\((\d{3})\)/.exec(findProxyRefusal(error)?.message ?? '')?.[1];
   if (!status) {
     const { message, cause } = error as { message?: string; cause?: unknown };
-    return message === 'fetch failed' && cause instanceof Error ? cause : error;
+    if (message !== 'fetch failed' || !(cause instanceof Error)) return error;
+    if (cause.message) return cause;
+    // Several addresses tried: Node's AggregateError has no message of its own.
+    const [first] = cause instanceof AggregateError ? (cause.errors as unknown[]) : [];
+    return first instanceof Error ? first : error;
   }
   return new ProxyTunnelError(connectRefusal(status).message, { cause: error });
 }
@@ -290,8 +294,9 @@ type SocketCallback = (error: Error | null, socket: Duplex) => void;
  * through the callback. The dial always goes to `target`, whatever host the
  * request names, so a library cannot move the connection elsewhere.
  *
- * `options.timeout` arms the socket's idle timer, as `net.connect` does: it is
- * how a request (and `ws`'s `handshakeTimeout`) notices a silent target.
+ * `options.timeout` bounds the dial and then arms the socket's idle timer, as
+ * `net.connect` does: it is how a request (and `ws`'s `handshakeTimeout`)
+ * notices a silent proxy or target.
  */
 export function proxiedCreateConnection(
   proxy: ProxyEndpoint,
@@ -300,13 +305,22 @@ export function proxiedCreateConnection(
 ): (options: unknown, callback: SocketCallback) => undefined {
   return (options, callback) => {
     const { timeout } = options as { timeout?: number };
-    connectThroughProxy(proxy, target, tlsOptions).then(
+    const dial = new AbortController();
+    const timer = timeout ? setTimeout(() => dial.abort(), timeout) : undefined;
+    connectThroughProxy(proxy, target, tlsOptions, dial.signal).then(
       (socket) => {
+        clearTimeout(timer);
         if (timeout) socket.setTimeout(timeout);
         callback(null, socket);
       },
-      // Node never reads the socket of a failed dial.
-      (error: Error) => callback(error, undefined as never)
+      (error: Error) => {
+        clearTimeout(timer);
+        const reason = dial.signal.aborted
+          ? new ProxyTunnelError(`Connecting through the proxy timed out after ${timeout}ms`)
+          : error;
+        // Node never reads the socket of a failed dial.
+        callback(reason, undefined as never);
+      }
     );
     return undefined;
   };
@@ -350,20 +364,22 @@ export function proxiedUndiciConnector(
  */
 class TunnelStream extends Duplex {
   #socket: net.Socket | undefined;
+  #targetEnded = false;
   readonly #abort: AbortController;
 
   /**
-   * `layered`: TLS runs on top. It then ends this stream itself, once its reader
-   * has the last bytes; closing on the target's end would cut them off.
+   * `layered`: TLS runs on top. When the target hangs up, a plain stream closes
+   * itself once read. Under TLS that would cut off bytes the TLS reader still
+   * has to take, so the TLS socket, which copied `allowHalfOpen: false` when it
+   * was attached, ends first and then ends this stream.
    */
   constructor(open: (signal: AbortSignal) => Promise<net.Socket>, layered: boolean) {
     const abort = new AbortController();
     super({
-      // Otherwise the target ending its side ends ours, as with net.connect.
-      allowHalfOpen: layered,
+      allowHalfOpen: false,
       construct: (callback) => {
         open(abort.signal).then((socket) => {
-          this.#attach(socket);
+          this.#attach(socket, layered);
           callback();
         }, callback);
       },
@@ -371,21 +387,21 @@ class TunnelStream extends Duplex {
     this.#abort = abort;
   }
 
-  #attach(socket: net.Socket): void {
+  #attach(socket: net.Socket, layered: boolean): void {
     this.#socket = socket;
     socket.on('data', (chunk: Buffer) => {
       if (!this.push(chunk)) socket.pause();
     });
-    let ended = false;
     socket.on('end', () => {
-      ended = true;
+      this.#targetEnded = true;
+      this.allowHalfOpen = layered;
       this.push(null);
     });
     socket.on('error', (error) => this.destroy(error));
     // After a clean end the last bytes may still wait for a slow reader; the
     // stream then closes itself once they are read.
     socket.on('close', () => {
-      if (!ended) this.destroy();
+      if (!this.#targetEnded) this.destroy();
     });
   }
 
@@ -400,7 +416,9 @@ class TunnelStream extends Duplex {
   }
 
   override _write(chunk: Buffer, _encoding: string, callback: (error?: Error | null) => void) {
-    this.#socket?.write(chunk, callback);
+    // The target is gone, so there is no one to take a TLS close_notify.
+    if (this.#targetEnded) callback();
+    else this.#socket?.write(chunk, callback);
   }
 
   override _final(callback: () => void): void {
@@ -434,10 +452,12 @@ export function lazyProxyStream(
 /**
  * An open tunnel for a library that adds TLS to the target itself and refuses a
  * socket that is already encrypted, as the one to an `https://` proxy is.
+ * `layered` says whether it will.
  */
 export async function openPlainProxyTunnel(
+  layered: boolean,
   ...args: Parameters<typeof openProxyTunnel>
 ): Promise<Duplex> {
   const socket = await openProxyTunnel(...args);
-  return socket instanceof tls.TLSSocket ? new TunnelStream(async () => socket, false) : socket;
+  return socket instanceof tls.TLSSocket ? new TunnelStream(async () => socket, layered) : socket;
 }

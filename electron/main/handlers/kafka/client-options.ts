@@ -46,13 +46,12 @@ function explicitTlsOptions(tls: KafkaTlsConfig): BrokerTlsOptions {
 }
 
 export function buildClientOptions(cfg: KafkaConnectConfig): KafkaClientOptions {
+  const useTls = cfg.auth.securityProtocol === 'SSL' || cfg.auth.securityProtocol === 'SASL_SSL';
   const opts: KafkaClientOptions = {
     clientId: cfg.clientId,
     bootstrapBrokers: cfg.bootstrapBrokers,
-    socketFactory: guardedKafkaSocketFactory(getExecutionPolicy().security),
+    socketFactory: guardedKafkaSocketFactory(getExecutionPolicy().security, undefined, useTls),
   };
-
-  const useTls = cfg.auth.securityProtocol === 'SSL' || cfg.auth.securityProtocol === 'SASL_SSL';
 
   if (cfg.auth.securityProtocol !== 'PLAINTEXT' && 'sasl' in cfg.auth && cfg.auth.sasl) {
     opts.sasl = buildKafkaSaslOptions(cfg.auth.sasl);

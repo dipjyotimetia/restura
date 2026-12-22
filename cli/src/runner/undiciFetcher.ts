@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { Readable } from 'node:stream';
 import { text as streamText } from 'node:stream/consumers';
+import { resolveNodeEnvProxy } from '@shared/protocol/env-proxy';
 import { flattenHeaders } from '@shared/protocol/header-utils';
 import { checkHttpMethod } from '@shared/protocol/http-method';
 import { UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/proxy-limits';
@@ -255,7 +256,12 @@ export function h2UndiciFetcher(
       : envProxyConfigured()
         ? envProxyDispatcher(connect, { ...h2, proxyTunnel: true })
         : new Agent({ ...h2, connect });
-    fetcher = createUndiciFetcher(dispatcher);
+    const send = createUndiciFetcher(dispatcher);
+    // undici speaks only HTTP/1.1 through a SOCKS proxy; refuse one by name.
+    fetcher = async (request) => {
+      if (!proxy) resolveNodeEnvProxy(new URL(request.url), process.env);
+      return send(request);
+    };
     cache.set(key, fetcher);
   }
   return fetcher;
