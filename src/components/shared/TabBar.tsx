@@ -1,5 +1,5 @@
 import { ChevronDown, Pin, PinOff, Plus, X } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useRef, useState } from 'react';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -195,13 +195,13 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
   };
 
   // Keyboard/menu "close tab" goes through the same unsaved-changes prompt.
+  const onCloseActive = useEffectEvent(() => {
+    if (activeTabId) requestClose(activeTabId);
+  });
   useEffect(() => {
-    const onCloseActive = () => {
-      if (activeTabId) requestClose(activeTabId);
-    };
     window.addEventListener(CLOSE_ACTIVE_TAB_EVENT, onCloseActive);
     return () => window.removeEventListener(CLOSE_ACTIVE_TAB_EVENT, onCloseActive);
-  });
+  }, []);
 
   const bulkClosing = pendingBulkClose ? tabsClosedBy(tabs, pendingBulkClose) : [];
   const bulkDirtyTabs = bulkClosing.filter((t) => t.isDirty);
@@ -275,6 +275,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
             {tabs.map((tab, tabIndex) => {
               const isActive = tab.id === activeTabId;
               const isRenaming = tab.id === renamingTabId;
+              const { savedRequestId } = tab;
               const displayName = tabDisplayName(tab);
               const saveBlockedReason = saveToCollectionBlockedReason(tab);
               const isLive = liveIds.includes(tab.id);
@@ -423,13 +424,13 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                           }
                         />
                       )}
-                      {tab.isDirty && tab.savedRequestId && (
+                      {tab.isDirty && savedRequestId && (
                         <button
                           type="button"
                           {...CHIP_ACTION}
                           aria-label="Save changes to collection"
                           title="Save changes"
-                          onClick={() => handleSaveBack(tab.id, tab.savedRequestId!)}
+                          onClick={() => handleSaveBack(tab.id, savedRequestId)}
                           // 16px hit target around the 5px dot.
                           className="-mx-1 inline-flex size-4 shrink-0 items-center justify-center rounded-full hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
                         >
@@ -506,8 +507,8 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                       Socket.IO) live in the connection store and never mark
                       the tab dirty, so a preset-linked tab can always save
                       (#984, #1209). */}
-                    {(tab.isDirty || isConnectionPresetTab(tab)) && tab.savedRequestId && (
-                      <ContextMenuItem onClick={() => handleSaveBack(tab.id, tab.savedRequestId!)}>
+                    {(tab.isDirty || isConnectionPresetTab(tab)) && savedRequestId && (
+                      <ContextMenuItem onClick={() => handleSaveBack(tab.id, savedRequestId)}>
                         Save changes
                       </ContextMenuItem>
                     )}

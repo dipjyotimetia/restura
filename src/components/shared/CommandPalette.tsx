@@ -595,11 +595,6 @@ export default function CommandPalette({
       .filter((g) => g.items.length > 0);
   }, [filtered]);
 
-  // Reset highlighted on filter change
-  useEffect(() => {
-    setHighlighted(0);
-  }, [query]);
-
   // Keep highlighted in range
   useEffect(() => {
     if (highlighted >= filtered.length && filtered.length > 0) setHighlighted(filtered.length - 1);
@@ -683,7 +678,10 @@ export default function CommandPalette({
               <input
                 autoFocus
                 value={query}
-                onChange={(e) => setQuery(e.target.value)}
+                onChange={(e) => {
+                  setQuery(e.target.value);
+                  setHighlighted(0);
+                }}
                 role="combobox"
                 aria-expanded={filtered.length > 0}
                 aria-controls={LISTBOX_ID}
