@@ -150,7 +150,7 @@ describe('buildKafkaSaslOptions', () => {
       credentials: { source: 'profile', profile: 'msk-dev' },
     });
     const url = decodeMskUrl(await (opts.token as () => Promise<string>)());
-    expect(mockFromIni).toHaveBeenCalledWith({ profile: 'msk-dev' });
+    expect(mockFromIni).toHaveBeenCalledWith(expect.objectContaining({ profile: 'msk-dev' }));
     expect(url.searchParams.get('X-Amz-Credential')).toMatch(/^ASIAPROFILEEXAMPLE01\//);
     expect(url.searchParams.get('X-Amz-Security-Token')).toBe('profile-session');
   });

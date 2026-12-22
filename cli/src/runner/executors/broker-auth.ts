@@ -13,6 +13,7 @@ import {
   createMskIamTokenProvider,
   type MskIamCredentials,
 } from '@shared/protocol/kafka-sasl-token';
+import { awsSignInOptions } from '../envProxy';
 import type { BrokerPolicy, CliBrokerTls } from './broker-guard';
 
 /**
@@ -39,11 +40,14 @@ export interface BrokerAuthDependencies {
 }
 
 /** The AWS SDK default chain, imported lazily so other commands do not load it. */
-const defaultAwsCredentials: AwsCredentialLoader = (profile) => {
+export const defaultAwsCredentials: AwsCredentialLoader = (profile) => {
   let provider: Promise<() => Promise<MskIamCredentials>> | undefined;
   return async () => {
     provider ??= import('@aws-sdk/credential-providers').then(({ fromNodeProviderChain }) =>
-      fromNodeProviderChain(profile ? { profile } : {})
+      fromNodeProviderChain({
+        ...(profile ? { profile } : {}),
+        ...awsSignInOptions(),
+      })
     );
     const credentials = await (await provider)();
     return {

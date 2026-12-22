@@ -262,10 +262,8 @@ export function createNodeWebsocketHandler(
       });
       upstream.on('error', (err) => {
         // Only the proxy's refusal is named: other text could map the network.
-        closeBoth(
-          1011,
-          err.message.startsWith('Proxy CONNECT failed') ? err.message : 'Upstream error'
-        );
+        const refused = /^Proxy CONNECT failed: Proxy (refused|authentication)/.test(err.message);
+        closeBoth(1011, refused ? err.message : 'Upstream error');
       });
     };
 

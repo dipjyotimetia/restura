@@ -27,6 +27,7 @@ import {
   type S3Credentials,
   S3SyncProvider,
 } from '@shared/sync/s3';
+import { awsSignInOptions } from './envProxy.js';
 import { guardedUndiciFetcher } from './undiciFetcher.js';
 
 export const S3_COLLECTION_SCHEME = 's3://';
@@ -79,7 +80,7 @@ export interface S3SourceOptions {
 async function resolveCredentials(options: S3SourceOptions): Promise<S3Credentials> {
   if (options.credentials) return options.credentials;
   try {
-    const creds = await fromNodeProviderChain()();
+    const creds = await fromNodeProviderChain(awsSignInOptions())();
     return {
       accessKeyId: creds.accessKeyId,
       secretAccessKey: creds.secretAccessKey,

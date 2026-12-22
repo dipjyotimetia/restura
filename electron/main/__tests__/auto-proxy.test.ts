@@ -151,7 +151,12 @@ describe('a PAC file', () => {
   });
 
   it('needs an http(s) address', async () => {
-    await expect(findAutoProxy({ type: 'pac' }, target)).rejects.toThrow(/no PAC file address/);
+    await expect(
+      findAutoProxy({ type: 'pac' }, target, AbortSignal.abort(new Error('cancelled')))
+    ).rejects.toThrow('cancelled');
+    await expect(findAutoProxy({ type: 'pac' }, target)).rejects.toThrow(
+      /no usable PAC file address/
+    );
     await expect(
       findAutoProxy({ type: 'pac', pacUrl: 'file:///etc/passwd' }, target)
     ).rejects.toThrow(/PAC address rejected/);

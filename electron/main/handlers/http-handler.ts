@@ -334,7 +334,7 @@ export function buildElectronFetcher(
 
     // An automatic proxy is looked up for each hop's own URL.
     const configured = electronConfig.proxy?.enabled ? electronConfig.proxy : undefined;
-    const settled = await settleProxy(configured, url);
+    const settled = await settleProxy(configured, url, signal);
     // HTTP_PROXY / HTTPS_PROXY / NO_PROXY apply only when no proxy is configured.
     const envProxy = configured || electronConfig.proxyDecided ? undefined : resolveEnvProxy(url);
     const proxy = settled?.host ? settled : envProxy;

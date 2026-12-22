@@ -256,6 +256,8 @@ beforeAll(async () => {
   httpsProxy = await startTlsFront(httpProxy.port, {
     key: certs.serverKey,
     cert: certs.serverCert,
+    // Speaks only HTTP/1.1 behind this, so a client that offers h2 here fails.
+    ALPNProtocols: ['h2', 'http/1.1'],
   });
   socksProxy = await startMockSocksProxyServer({
     auth: { username: USER, password: PASSWORD },

@@ -233,6 +233,22 @@ describe('openHttpProxyTunnel', () => {
     expect(tls.mock.calls[1]![0]).not.toHaveProperty('servername');
   });
 
+  it('closes a target that stalls in the TLS handshake', async () => {
+    const p = await proxy(OK);
+    const stalled = p.dial();
+    const opened = new Promise((resolve, reject) =>
+      proxyTunnelConnector(
+        dialers(() => stalled),
+        endpoint(p.port),
+        { timeoutMs: 100 }
+      )({ hostname: 'a.test', port: '', protocol: 'https:' }, (error, socket) =>
+        error ? reject(error) : resolve(socket)
+      )
+    );
+    await expect(opened).rejects.toThrow(/TLS handshake through the proxy timed out/);
+    expect(stalled.destroyed).toBe(true);
+  });
+
   it('gives undici a socket, or the reason there is none', async () => {
     const p = await proxy(OK, OK, 'HTTP/1.1 403 Forbidden\r\n\r\n', OK);
     const failing = vi.fn(() => {

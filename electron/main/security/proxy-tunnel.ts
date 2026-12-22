@@ -81,12 +81,16 @@ export function withDefaultCAs(pem: string): string[] {
  * certificates" is about targets: the proxy is always verified, because it is
  * sent the proxy password.
  */
-export function proxyTlsOptions(proxy: Pick<ProxyEndpoint, 'host' | 'port'>): { ca?: string[] } {
+export function proxyTlsOptions(proxy: Pick<ProxyEndpoint, 'host' | 'port'>): {
+  allowH2: false;
+  ca?: string[];
+} {
   const { caCert, caCertificates } = getExecutionPolicy().certificates;
   const pem =
     selectCertForUrl(`https://${bracket(proxy.host)}:${proxy.port}`, caCertificates)?.pem ??
     caCert?.pem;
-  return pem ? { ca: withDefaultCAs(pem) } : {};
+  // undici would offer h2 to the proxy, and then loop on a proxy that takes it.
+  return { allowH2: false, ...(pem ? { ca: withDefaultCAs(pem) } : {}) };
 }
 
 /** SNI and certificate-check host. An IP literal is never sent as SNI (RFC 6066). */

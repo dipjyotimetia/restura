@@ -6,7 +6,7 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('electron', () => ({ session: { fromPartition: vi.fn() } }));
 
@@ -17,10 +17,12 @@ import {
   LANGFUSE_HOST,
   type MockCloudHandle,
   startMockCloud,
+  writeAwsProfile,
 } from '../../../e2e/mocks/cloudSecrets';
 import { NTLM_FIXTURE } from '../../../e2e/mocks/ntlmRoute';
 import { type MockProxyServerHandle, startMockProxyServer } from '../../../e2e/mocks/proxyServer';
 import { ensureCerts } from '../../../echo-local/certs';
+import { buildKafkaSaslOptions } from '../handlers/kafka/sasl';
 import { createAgentTelemetryService } from '../lifecycle/agent-telemetry';
 import { setExecutionPolicy } from '../security/execution-policy';
 import {
@@ -113,6 +115,34 @@ describe.each(STORES)('%s', (name) => {
     });
     expect(cloud.requests).toEqual([]);
   }, 30_000);
+});
+
+describe('an AWS named profile', () => {
+  beforeEach(() => {
+    configure();
+    vi.stubEnv('AWS_CONFIG_FILE', writeAwsProfile(dir));
+    vi.stubEnv('AWS_REGION', 'eu-west-1');
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('reads Secrets Manager through the proxy', async () => {
+    const { profile, reference, value, hosts } = cases[0]!;
+    const auth = { kind: 'named-profile' as const, profile: 'corp' };
+    replaceExternalSecretProfiles([{ ...profile, auth } as CloudCase['profile']]);
+    expect(await desktopExternalSecretResolver.resolve(reference)).toBe(value);
+    expect(new Set(proxy.connectHosts())).toEqual(new Set(hosts.map((host) => `${host}:443`)));
+  });
+
+  it('signs in to Kafka on MSK through the proxy', async () => {
+    const sasl = buildKafkaSaslOptions({
+      mechanism: 'AWS_MSK_IAM',
+      region: 'us-east-1',
+      credentials: { source: 'profile', profile: 'corp' },
+    });
+    const token = await (sasl.token as () => Promise<string>)();
+    expect(Buffer.from(token, 'base64url').toString()).toContain('ASIAMOCK');
+    expect(proxy.connectHosts()).toEqual([`${CLOUD_HOSTS[0]}:443`]);
+  });
 });
 
 describe('Langfuse', () => {

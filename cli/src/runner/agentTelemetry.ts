@@ -9,7 +9,7 @@ import {
   projectTraceForTelemetry,
   type TelemetryTrace,
 } from '@shared/agent-lab';
-import { LANGFUSE_SPAN_LIMITS, langfuseOtlp } from '@shared/agent-lab/langfuse-otlp';
+import { AGENT_SPAN_LIMITS, langfuseOtlp } from '@shared/agent-lab/langfuse-otlp';
 import { resolveNodeEnvProxy } from '@shared/protocol/env-proxy';
 import { validateURL } from '@shared/protocol/url-validation';
 
@@ -110,7 +110,7 @@ export async function exportCliAgentTelemetry(
         );
   const provider = new NodeTracerProvider({
     spanProcessors: [processor],
-    spanLimits: LANGFUSE_SPAN_LIMITS,
+    spanLimits: AGENT_SPAN_LIMITS,
   });
   const tracer = provider.getTracer(SCOPE, '1');
   try {

@@ -14,6 +14,7 @@ import {
   LANGFUSE_HOST,
   type MockCloudHandle,
   startMockCloud,
+  writeAwsProfile,
 } from '../../../../e2e/mocks/cloudSecrets';
 import { NTLM_FIXTURE } from '../../../../e2e/mocks/ntlmRoute';
 import {
@@ -22,7 +23,9 @@ import {
 } from '../../../../e2e/mocks/proxyServer';
 import { ensureCerts } from '../../../../echo-local/certs';
 import { exportCliAgentTelemetry, preflightCliTelemetry } from '../agentTelemetry.js';
+import { defaultAwsCredentials } from '../executors/broker-auth.js';
 import { createSdkExternalSecretResolver } from '../external-secret-providers.js';
+import { pullS3CollectionFiles } from '../s3CollectionSource.js';
 
 const STORES = ['AWS Secrets Manager', 'Google Secret Manager', 'Azure Key Vault'];
 const defaultCAs = tls.getCACertificates('default');
@@ -94,6 +97,28 @@ describe.each(STORES)('%s', (name) => {
     await expect(read()).rejects.toMatchObject({ code: 'provider-error' });
     expect(cloud.requests).toEqual([]);
   }, 30_000);
+});
+
+describe('AWS sign-in outside the secret stores', () => {
+  beforeEach(() => {
+    vi.stubEnv('AWS_CONFIG_FILE', writeAwsProfile(dir));
+    vi.stubEnv('AWS_REGION', 'eu-west-1');
+    vi.stubEnv('AWS_ACCESS_KEY_ID', '');
+    proxy.setBasicAuth('corp', 'pw');
+    useProxy('corp:pw');
+  });
+  afterEach(() => expect(proxy.connectHosts()).toEqual([`${CLOUD_HOSTS[0]}:443`]));
+
+  it('a Kafka MSK login uses the proxy', async () => {
+    expect(await defaultAwsCredentials('corp')()).toMatchObject({ accessKeyId: 'ASIAMOCK' });
+  });
+
+  it('an s3:// collection uses the proxy', async () => {
+    vi.stubEnv('AWS_PROFILE', 'corp');
+    const fetcher = vi.fn().mockRejectedValue(new Error('stop here'));
+    await expect(pullS3CollectionFiles('s3://bucket/team', { fetcher })).rejects.toThrow();
+    expect(JSON.stringify(fetcher.mock.calls[0])).toContain('ASIAMOCK');
+  });
 });
 
 describe('Langfuse', () => {

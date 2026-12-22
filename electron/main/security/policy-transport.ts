@@ -92,10 +92,11 @@ export function settingsProxyForUrl(url: URL): SelectedProxy | undefined {
 /** Ask the computer's setting or the PAC file which proxy `url` uses, if that is still open. */
 export async function settleProxy<T extends { type: string }>(
   proxy: T | undefined,
-  url: URL
+  url: URL,
+  signal?: AbortSignal
 ): Promise<Exclude<T, PendingProxy> | PolicyTransportProxy | undefined> {
   if (!proxy || !isPending(proxy)) return proxy as Exclude<T, PendingProxy> | undefined;
-  const found = await findAutoProxy(proxy, url);
+  const found = await findAutoProxy(proxy, url, signal);
   return found && { enabled: true, ...found, ...(proxy.auth ? { auth: proxy.auth } : {}) };
 }
 

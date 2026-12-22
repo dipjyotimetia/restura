@@ -148,8 +148,9 @@ function readExecutionPolicy(settings = useSettingsStore.getState().settings): E
   const proxyAuth = sanitizeProxyAuth(proxy.auth);
   const pacUrl = proxy.pacUrl?.trim() ?? '';
   const pacValid = /^https?:\/\/[^/]/i.test(pacUrl) && pacUrl.length <= MAX_PAC_URL_LEN;
-  const complete =
-    proxy.type === 'system' || (proxy.type === 'pac' ? pacValid : host !== '' && portValid);
+  // Main refuses requests for a PAC proxy without an address; off would go direct.
+  const automatic = proxy.type === 'system' || proxy.type === 'pac';
+  const complete = automatic || (host !== '' && portValid);
   const nextProxy: ExecutionPolicy['proxy'] = {
     enabled: proxy.enabled === true && proxy.type !== 'none' && complete,
     type: proxy.type,

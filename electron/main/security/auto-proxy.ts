@@ -47,12 +47,24 @@ export function parsePacResult(result: string): Candidate[] {
   return candidates;
 }
 
-async function withTimeout<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
+async function withTimeout<T>(
+  work: Promise<T>,
+  ms: number,
+  message: string,
+  signal?: AbortSignal
+): Promise<T> {
+  signal?.throwIfAborted();
   let timer: NodeJS.Timeout | undefined;
+  let onAbort = (): void => {};
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => reject(new Error(message)), ms);
+    onAbort = () => reject(signal?.reason);
+    signal?.addEventListener('abort', onAbort, { once: true });
   });
-  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
+  return Promise.race([work, timeout]).finally(() => {
+    clearTimeout(timer);
+    signal?.removeEventListener('abort', onAbort);
+  });
 }
 
 /**
@@ -96,9 +108,13 @@ async function openSession(source: AutoProxySource): Promise<Session> {
     await system.setProxy({ mode: 'system' });
     return system;
   }
-  if (!source.pacUrl) throw new Error('Settings → Proxy has no PAC file address');
+  if (!source.pacUrl)
+    throw new Error(
+      'Settings → Proxy has no usable PAC file address: it has to start with http:// or https://'
+    );
   const script = await loadPac(source.pacUrl);
-  const pac = session.fromPartition('restura-proxy-pac', { cache: false });
+  // One per address: a slow load of the previous one must not replace these rules.
+  const pac = session.fromPartition(`restura-proxy-pac ${source.pacUrl}`, { cache: false });
   const encoded = Buffer.from(script).toString('base64');
   await pac.setProxy({
     mode: 'pac_script',
@@ -160,16 +176,19 @@ async function firstAvailable(candidates: Candidate[]): Promise<Candidate | unde
  */
 export async function findAutoProxy(
   source: AutoProxySource,
-  url: URL
+  url: URL,
+  signal?: AbortSignal
 ): Promise<Pick<ProxyEndpoint, 'type' | 'host' | 'port'> | undefined> {
   if (isLoopbackAddress(url.hostname)) return undefined;
   const scheme = url.protocol === 'http:' ? 'http:' : 'https:';
-  const result = await withTimeout(
-    proxySession(source).then((s) => s.resolveProxy(`${scheme}//${url.host}/`)),
+  const chosen = await withTimeout(
+    proxySession(source)
+      .then((s) => s.resolveProxy(`${scheme}//${url.host}/`))
+      .then((result) => firstAvailable(parsePacResult(result))),
     LOOKUP_TIMEOUT_MS,
-    'Looking up the proxy took too long'
+    'Looking up the proxy took too long',
+    signal
   );
-  const chosen = await firstAvailable(parsePacResult(result));
   if (!chosen) throw new Error(`The proxy rules gave no usable answer for ${url.host}`);
   return chosen === 'direct' ? undefined : chosen;
 }

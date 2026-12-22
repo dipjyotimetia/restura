@@ -32,4 +32,4 @@ Before this change only desktop HTTP worked there. SSE, WebSocket, Socket.IO, MC
 
 - An automatic proxy in the CLI and self-host, which read `HTTP(S)_PROXY`.
 - The CLI agent tools and `restura mcp conformance`, which pin DNS and refuse a proxy.
-- The Azure CLI (`az`) that a named Azure profile runs: it reads `HTTPS_PROXY` itself.
+- Programs Restura runs: the Azure CLI (`az`) of a named Azure profile and `git` for Git sync. They read `HTTPS_PROXY` or their own settings.

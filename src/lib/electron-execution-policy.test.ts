@@ -272,8 +272,11 @@ describe('initExecutionPolicySync', () => {
       { type: 'pac', pacUrl: ' http://wpad.corp/proxy.pac ' },
       { enabled: true, pacUrl: 'http://wpad.corp/proxy.pac' },
     ],
-    [{ type: 'pac', pacUrl: 'file:///etc/proxy.pac' }, { enabled: false }],
-    [{ type: 'pac' }, { enabled: false }],
+    [
+      { type: 'pac', pacUrl: 'wpad.corp/proxy.pac' },
+      { enabled: true, pacUrl: undefined },
+    ],
+    [{ type: 'pac' }, { enabled: true, pacUrl: undefined }],
   ])('sends the automatic proxy %j', async (proxy, expected) => {
     const auth = { username: '', password: '', scheme: 'negotiate' };
     const sync = await load({
@@ -283,7 +286,7 @@ describe('initExecutionPolicySync', () => {
     });
     await sync.initExecutionPolicySync();
     const sent = sync.setExecutionPolicyMock.mock.calls[0]?.[0].proxy;
-    expect(sent).toMatchObject({ ...expected, auth });
+    expect({ pacUrl: undefined, ...sent }).toMatchObject({ ...expected, auth });
   });
 
   it('retries a rejected delivery and becomes acknowledged after the retry', async () => {

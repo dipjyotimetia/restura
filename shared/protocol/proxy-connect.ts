@@ -376,12 +376,18 @@ export function proxyTunnelConnector(
           ...tlsHost(target.hostname),
           socket: tunnel,
         });
+        const timer = setTimeout(
+          () => socket.destroy(new Error('The TLS handshake through the proxy timed out')),
+          options.timeoutMs ?? PROXY_CONNECT_TIMEOUT_MS
+        );
         const failed = (error: Error): void => {
+          clearTimeout(timer);
           tunnel.destroy();
           callback(error, null);
         };
         socket.once('error', failed);
         socket.once('secureConnect', () => {
+          clearTimeout(timer);
           socket.off('error', failed);
           callback(null, socket);
         });

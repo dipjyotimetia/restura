@@ -128,7 +128,7 @@ describe('KafkaSaslFields', () => {
       'AWS_MSK_IAM',
       'GSSAPI',
     ]);
-    // GSSAPI is shown but not selectable: the kerberos module is not bundled.
+    // GSSAPI is shown but not selectable: untested against a Kerberos broker.
     const gssapi = options.find((o) => o.value === 'GSSAPI')!;
     expect(gssapi.disabled).toBe(true);
     expect(gssapi.textContent).toMatch(/not available in this build/);

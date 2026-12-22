@@ -3,7 +3,7 @@ import { context, trace as otelTrace, type Span, SpanKind, type Tracer } from '@
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { BatchSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
-import { LANGFUSE_SPAN_LIMITS, langfuseOtlp } from '@shared/agent-lab/langfuse-otlp';
+import { AGENT_SPAN_LIMITS, langfuseOtlp } from '@shared/agent-lab/langfuse-otlp';
 import type { TelemetryTrace, TelemetryTraceEvent } from '@shared/agent-lab/telemetry';
 import type {
   AgentTelemetryConfig,
@@ -114,7 +114,7 @@ async function createNativeTelemetryPipeline(
   const processor = await createSpanProcessor(config, credentialResolver);
   const provider = new NodeTracerProvider({
     spanProcessors: [processor],
-    spanLimits: LANGFUSE_SPAN_LIMITS,
+    spanLimits: AGENT_SPAN_LIMITS,
   });
   const tracer = provider.getTracer(INSTRUMENTATION_SCOPE, '1');
   return {

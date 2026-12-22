@@ -139,6 +139,15 @@ describe.each(['http', 'https', 'http with ntlm', 'https with ntlm'])(
   }
 );
 
+describe('self-host with a proxy that is down', () => {
+  it('does not tell the browser where the proxy is', async () => {
+    vi.stubEnv('HTTPS_PROXY', 'http://127.0.0.1:1');
+    vi.stubEnv('https_proxy', '');
+    const { client } = await relay(`wss://${HOST}:${wsFront.port}/echo`, 'x');
+    await vi.waitFor(() => expect(client.close).toHaveBeenCalledWith(1011, 'Upstream error'));
+  });
+});
+
 describe('self-host with a SOCKS proxy variable', () => {
   it('fetches through it, and says WebSocket cannot', async () => {
     const socks = await startMockSocksProxyServer();

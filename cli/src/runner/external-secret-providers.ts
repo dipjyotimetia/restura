@@ -1,4 +1,3 @@
-import type { Agent as HttpsAgent } from 'node:https';
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
 import { fromIni, fromTokenFile } from '@aws-sdk/credential-providers';
 import { AzureCliCredential, WorkloadIdentityCredential } from '@azure/identity';
@@ -12,7 +11,7 @@ import {
 } from '@shared/secrets/external-secret-resolver';
 import { accessGoogleSecret, GOOGLE_SECRET_SCOPES } from '@shared/secrets/google-secret-manager';
 import { GoogleAuth } from 'google-auth-library';
-import { envProxyAgent } from './envProxy.js';
+import { awsSignInOptions, envProxyAgent } from './envProxy.js';
 
 export type { ExternalSecretProfile } from '@shared/secrets/external-secret-profile';
 
@@ -55,14 +54,13 @@ export function createSdkExternalSecretResolver(profiles: readonly ExternalSecre
           ExternalSecretProfile,
           { provider: 'aws-secrets-manager' }
         >;
-        const requestHandler = { httpsAgent: envProxyAgent() as HttpsAgent };
         // The sign-in calls (STS, SSO) take the same route as the store itself.
-        const clientConfig = { requestHandler };
+        const signIn = awsSignInOptions();
         const credentials =
           profile.auth.kind === 'named-profile'
-            ? fromIni({ profile: profile.auth.profile, clientConfig })
+            ? fromIni({ profile: profile.auth.profile, ...signIn })
             : fromTokenFile({
-                clientConfig,
+                ...signIn,
                 roleArn: profile.auth.roleArn,
                 webIdentityTokenFile: profile.auth.tokenFile,
                 ...(profile.auth.sessionName ? { roleSessionName: profile.auth.sessionName } : {}),
@@ -70,7 +68,7 @@ export function createSdkExternalSecretResolver(profiles: readonly ExternalSecre
         const client = new SecretsManagerClient({
           region: profile.region,
           credentials,
-          requestHandler,
+          ...signIn.clientConfig,
         });
         try {
           const response = await client.send(

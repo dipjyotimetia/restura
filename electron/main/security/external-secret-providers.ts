@@ -11,7 +11,7 @@ import {
 } from '@shared/secrets/external-secret-resolver';
 import { accessGoogleSecret, GOOGLE_SECRET_SCOPES } from '@shared/secrets/google-secret-manager';
 import { GoogleAuth } from 'google-auth-library';
-import { createServiceAgent } from './service-fetch';
+import { awsSignInOptions, createServiceAgent } from './service-fetch';
 
 export type DesktopExternalSecretProfile = ExternalSecretProfile;
 
@@ -55,19 +55,22 @@ export const desktopExternalSecretResolver: ExternalSecretResolver = createExter
         DesktopExternalSecretProfile,
         { provider: 'aws-secrets-manager' }
       >;
-      const requestHandler = { httpsAgent: createServiceAgent() };
       // The sign-in calls (STS, SSO) take the same route as the store itself.
-      const clientConfig = { requestHandler };
+      const signIn = awsSignInOptions();
       const credentials =
         p.auth.kind === 'named-profile'
-          ? fromIni({ profile: p.auth.profile, clientConfig })
+          ? fromIni({ profile: p.auth.profile, ...signIn })
           : fromTokenFile({
-              clientConfig,
+              ...signIn,
               roleArn: p.auth.roleArn,
               webIdentityTokenFile: p.auth.tokenFile,
               ...(p.auth.sessionName ? { roleSessionName: p.auth.sessionName } : {}),
             });
-      const client = new SecretsManagerClient({ region: p.region, credentials, requestHandler });
+      const client = new SecretsManagerClient({
+        region: p.region,
+        credentials,
+        ...signIn.clientConfig,
+      });
       try {
         const result = await client.send(
           new GetSecretValueCommand({

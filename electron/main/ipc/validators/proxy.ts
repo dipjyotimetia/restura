@@ -53,9 +53,6 @@ export const ExecutionProxySchema = z
         message: 'Enabled proxy requires a supported type',
       });
     }
-    if (proxy.type === 'pac' && proxy.enabled && !proxy.pacUrl) {
-      ctx.addIssue({ code: 'custom', path: ['pacUrl'], message: 'PAC proxy requires a URL' });
-    }
     if (proxy.enabled && !['system', 'pac'].includes(proxy.type) && !proxy.host.trim()) {
       ctx.addIssue({ code: 'custom', path: ['host'], message: 'Enabled proxy requires a host' });
     }

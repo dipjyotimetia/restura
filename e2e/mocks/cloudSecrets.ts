@@ -115,6 +115,19 @@ export interface CloudCase {
   hosts: string[];
 }
 
+/** An AWS config file whose `corp` profile signs in at STS, as SSO and role profiles do. */
+export function writeAwsProfile(dir: string): string {
+  const tokenFile = join(dir, 'aws-token');
+  writeFileSync(tokenFile, 'workload-token');
+  const file = join(dir, 'aws-config');
+  writeFileSync(
+    file,
+    `[profile corp]\nregion = ${REGION}\n` +
+      `role_arn = arn:aws:iam::123456789012:role/restura\nweb_identity_token_file = ${tokenFile}\n`
+  );
+  return file;
+}
+
 /** One profile per store, with the credential files it needs written to `dir`. */
 export function cloudCases(dir: string): CloudCase[] {
   const tokenFile = join(dir, 'token');

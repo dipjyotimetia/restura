@@ -31,11 +31,11 @@ Notes:
 - **A PAC file that cannot be loaded stops the request.** Restura says so instead of connecting around your company's proxy. When the script names several proxies, the first one that answers is used.
 - **PAC rules for HTTPS cover the other protocols.** The script is asked about `https://` for everything except plain HTTP. Kafka and MQTT brokers are asked about as well; add them to the bypass list if the script would send them to a proxy that refuses their ports.
 - **The proxy resolves names.** A host that only the proxy can look up works, and the private-address check runs on the address or name you typed, not on what the proxy resolves.
-- **Your proxy must allow the port.** Everything except plain HTTP is tunnelled with CONNECT, and many company proxies allow CONNECT to port 443 only. Kafka (9092 to 9095) and MQTT (1883, 8883) then need a rule on the proxy, or the bypass list. MQTT over `wss://` on 443 usually works without one.
+- **Your proxy must allow the port.** Everything is tunnelled with CONNECT, apart from plain HTTP through a Basic or open HTTP(S) proxy, and many company proxies allow CONNECT to port 443 only. Kafka (9092 to 9095) and MQTT (1883, 8883) then need a rule on the proxy, or the bypass list. MQTT over `wss://` on 443 usually works without one.
 - **HTTPS proxies are always verified**, even with **Verify SSL certificates** off. If a private authority signed the proxy's certificate, add it as the custom CA or install it on the computer.
 - Kafka also tunnels to every broker address the cluster advertises, so the proxy must be able to reach those names.
 - A model server on your network that you address by name (`http://gpu-box:11434`) goes through the proxy like any other host. Add it to the bypass list. Private IP addresses and this machine are always reached directly for AI.
-- An Azure profile that signs in with the Azure CLI runs `az`, which reads `HTTPS_PROXY` instead of this setting.
+- An Azure profile that signs in with the Azure CLI runs `az`, which reads `HTTPS_PROXY` instead of this setting. Git sync runs `git`, which uses its own `http.proxy` or `HTTPS_PROXY`.
 
 ## Certificates
 

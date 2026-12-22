@@ -725,6 +725,7 @@ jobs:
       # handlers, the admin wire shapes, and Kafka through the Settings proxy.
       # Opt-in (KAFKA_E2E) everywhere else.
       - name: Run live Kafka + Schema Registry suites
+        if: ${{ !cancelled() }}
         run: |
           docker compose -f echo-local/docker-compose.yml up -d --wait kafka
           timeout 120 sh -c 'until curl -sf http://localhost:8081/subjects >/dev/null; do sleep 2; done'
@@ -735,6 +736,7 @@ jobs:
       # through the CLI's real broker transports, and Kafka logins with and without
       # --broker-proxy. Reuses the Redpanda broker above.
       - name: Run live Arazzo workflow suites
+        if: ${{ !cancelled() }}
         run: |
           docker compose -f echo-local/docker-compose.yml up -d --wait kafka emqx
           ARAZZO_BROKERS_E2E=1 npx vitest run --root cli src/runner/__tests__/arazzo-cross-protocol.live.test.ts src/runner/__tests__/arazzo-broker-auth.live.test.ts
@@ -743,6 +745,7 @@ jobs:
       # container): the desktop app, the CLI and the self-host server sign in with
       # a user's ticket. Needs the native module that --ignore-scripts skipped.
       - name: Run live Kerberos proxy suites
+        if: ${{ !cancelled() }}
         env:
           KERBEROS_E2E: "1"
           KRB5CCNAME: FILE:/tmp/client.ccache

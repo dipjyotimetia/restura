@@ -250,6 +250,16 @@ export function envProxyAgent(
   return agent;
 }
 
+/**
+ * Options that send an AWS credential provider's own calls (STS, SSO) through
+ * the environment's proxy. Both keys: a profile with a web identity ignores
+ * `clientConfig`, and the others prefer it.
+ */
+export function awsSignInOptions() {
+  const clientConfig = { requestHandler: { httpsAgent: envProxyAgent() as HttpsAgent } };
+  return { clientConfig, parentClientConfig: clientConfig };
+}
+
 /** A proxy URL as an endpoint; throws on a URL that is not an HTTP(S) proxy. */
 export function explicitProxy(proxy: string, source = '--proxy'): EnvProxy {
   const parsed = parseProxyUrl(proxy, source, process.env);

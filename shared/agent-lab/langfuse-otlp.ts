@@ -19,7 +19,7 @@ export function langfuseOtlp(
 }
 
 /**
- * Langfuse's own exporter drops a batch over 64 MiB. A batch holds at most 512
+ * For every agent telemetry target. Langfuse's own exporter drops a batch over 64 MiB. A batch holds at most 512
  * spans of a few short attributes, so capping each value keeps one far below it.
  */
-export const LANGFUSE_SPAN_LIMITS = { attributeValueLengthLimit: 4096 };
+export const AGENT_SPAN_LIMITS = { attributeValueLengthLimit: 4096 };

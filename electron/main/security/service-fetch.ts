@@ -101,3 +101,13 @@ export function createServiceAgent(): HttpsAgent {
   }) as typeof agent.createConnection;
   return agent;
 }
+
+/**
+ * Options that send an AWS credential provider's own calls (STS, SSO) through
+ * the proxy. Both keys: a profile with a web identity ignores
+ * `clientConfig`, and the others prefer it.
+ */
+export function awsSignInOptions() {
+  const clientConfig = { requestHandler: { httpsAgent: createServiceAgent() } };
+  return { clientConfig, parentClientConfig: clientConfig };
+}
