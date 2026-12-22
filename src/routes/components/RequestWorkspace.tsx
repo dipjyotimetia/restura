@@ -51,11 +51,11 @@ function TabErrorBoundary({ children }: { children: ReactNode }) {
     [activeTabId, closeTab]
   );
   return (
-    <TabErrorScopeContext.Provider value={scope}>
+    <TabErrorScopeContext value={scope}>
       <ErrorBoundary resetKey={scope.resetKey} onCloseTab={scope.onCloseTab}>
         {children}
       </ErrorBoundary>
-    </TabErrorScopeContext.Provider>
+    </TabErrorScopeContext>
   );
 }
 

@@ -1,18 +1,14 @@
 'use client';
 
 import * as TabsPrimitive from '@radix-ui/react-tabs';
-import { type ComponentPropsWithoutRef, type ComponentRef, forwardRef } from 'react';
+import type { ComponentProps } from 'react';
 
 import { cn } from '@/lib/shared/utils';
 
 const Tabs = TabsPrimitive.Root;
 
-const TabsList = forwardRef<
-  ComponentRef<typeof TabsPrimitive.List>,
-  ComponentPropsWithoutRef<typeof TabsPrimitive.List>
->(({ className, ...props }, ref) => (
+const TabsList = ({ className, ...props }: ComponentProps<typeof TabsPrimitive.List>) => (
   <TabsPrimitive.List
-    ref={ref}
     className={cn(
       // Visually identical to the spatial SubTabBar (UX review 2026-12-05): the
       // same sp-line rule, overflow scrolling and accent underline, so Radix-tab
@@ -22,15 +18,10 @@ const TabsList = forwardRef<
     )}
     {...props}
   />
-));
-TabsList.displayName = TabsPrimitive.List.displayName;
+);
 
-const TabsTrigger = forwardRef<
-  ComponentRef<typeof TabsPrimitive.Trigger>,
-  ComponentPropsWithoutRef<typeof TabsPrimitive.Trigger>
->(({ className, ...props }, ref) => (
+const TabsTrigger = ({ className, ...props }: ComponentProps<typeof TabsPrimitive.Trigger>) => (
   <TabsPrimitive.Trigger
-    ref={ref}
     className={cn(
       'relative inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap h-9 px-3 text-sp-13 font-medium text-sp-muted rounded-t-sp-btn transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent/40 disabled:pointer-events-none disabled:opacity-50',
       'hover:text-sp-text',
@@ -42,22 +33,16 @@ const TabsTrigger = forwardRef<
     )}
     {...props}
   />
-));
-TabsTrigger.displayName = TabsPrimitive.Trigger.displayName;
+);
 
-const TabsContent = forwardRef<
-  ComponentRef<typeof TabsPrimitive.Content>,
-  ComponentPropsWithoutRef<typeof TabsPrimitive.Content>
->(({ className, ...props }, ref) => (
+const TabsContent = ({ className, ...props }: ComponentProps<typeof TabsPrimitive.Content>) => (
   <TabsPrimitive.Content
-    ref={ref}
     className={cn(
       'mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-[state=active]:animate-in data-[state=active]:fade-in-0 data-[state=inactive]:animate-out data-[state=inactive]:fade-out-0',
       className
     )}
     {...props}
   />
-));
-TabsContent.displayName = TabsPrimitive.Content.displayName;
+);
 
 export { Tabs, TabsContent, TabsList, TabsTrigger };

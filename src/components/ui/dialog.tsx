@@ -2,12 +2,7 @@
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { type LucideIcon, X } from 'lucide-react';
-import {
-  type ComponentPropsWithoutRef,
-  type ComponentRef,
-  forwardRef,
-  type HTMLAttributes,
-} from 'react';
+import type { ComponentProps, HTMLAttributes } from 'react';
 
 import { cn } from '@/lib/shared/utils';
 
@@ -19,32 +14,31 @@ export const DialogPortal = DialogPrimitive.Portal;
 
 export const DialogClose = DialogPrimitive.Close;
 
-export const DialogOverlay = forwardRef<
-  ComponentRef<typeof DialogPrimitive.Overlay>,
-  ComponentPropsWithoutRef<typeof DialogPrimitive.Overlay>
->(({ className, ...props }, ref) => (
+export const DialogOverlay = ({
+  className,
+  ...props
+}: ComponentProps<typeof DialogPrimitive.Overlay>) => (
   <DialogPrimitive.Overlay
-    ref={ref}
     className={cn(
       'fixed inset-0 z-50 bg-scrim data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
       className
     )}
     {...props}
   />
-));
-DialogOverlay.displayName = DialogPrimitive.Overlay.displayName;
+);
 
-export const DialogContent = forwardRef<
-  ComponentRef<typeof DialogPrimitive.Content>,
-  ComponentPropsWithoutRef<typeof DialogPrimitive.Content>
->(({ className, children, style, ...props }, ref) => (
+export const DialogContent = ({
+  className,
+  children,
+  style,
+  ...props
+}: ComponentProps<typeof DialogPrimitive.Content>) => (
   <DialogPortal>
     <DialogOverlay />
     {/* Spatial Depth dialog surface — solid sp-surface-hi (NOT frosted glass):
         matches the Settings / Environments / Import hub surfaces so every dialog
         reads as one system. */}
     <DialogPrimitive.Content
-      ref={ref}
       className={cn(
         // Overlay shadow is theme-aware (shadow-overlay, light-dark()), so the
         // light theme gets no black halo.
@@ -61,8 +55,7 @@ export const DialogContent = forwardRef<
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
   </DialogPortal>
-));
-DialogContent.displayName = DialogPrimitive.Content.displayName;
+);
 
 /** Icon colour per tone. The tile behind the icon is a flat surface step in
  *  every tone; warning/danger keep their icon colour so severity still reads. */
@@ -109,7 +102,6 @@ export const DialogHeader = ({
     </div>
   );
 };
-DialogHeader.displayName = 'DialogHeader';
 
 export const DialogFooter = ({ className, ...props }: HTMLAttributes<HTMLDivElement>) => (
   <div
@@ -117,28 +109,20 @@ export const DialogFooter = ({ className, ...props }: HTMLAttributes<HTMLDivElem
     {...props}
   />
 );
-DialogFooter.displayName = 'DialogFooter';
 
-export const DialogTitle = forwardRef<
-  ComponentRef<typeof DialogPrimitive.Title>,
-  ComponentPropsWithoutRef<typeof DialogPrimitive.Title>
->(({ className, ...props }, ref) => (
+export const DialogTitle = ({
+  className,
+  ...props
+}: ComponentProps<typeof DialogPrimitive.Title>) => (
   <DialogPrimitive.Title
-    ref={ref}
     className={cn('text-sp-16 font-semibold leading-tight text-sp-text', className)}
     {...props}
   />
-));
-DialogTitle.displayName = DialogPrimitive.Title.displayName;
+);
 
-export const DialogDescription = forwardRef<
-  ComponentRef<typeof DialogPrimitive.Description>,
-  ComponentPropsWithoutRef<typeof DialogPrimitive.Description>
->(({ className, ...props }, ref) => (
-  <DialogPrimitive.Description
-    ref={ref}
-    className={cn('text-sp-12-5 text-sp-muted', className)}
-    {...props}
-  />
-));
-DialogDescription.displayName = DialogPrimitive.Description.displayName;
+export const DialogDescription = ({
+  className,
+  ...props
+}: ComponentProps<typeof DialogPrimitive.Description>) => (
+  <DialogPrimitive.Description className={cn('text-sp-12-5 text-sp-muted', className)} {...props} />
+);

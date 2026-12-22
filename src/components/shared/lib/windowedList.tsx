@@ -1,6 +1,6 @@
 import {
-  forwardRef,
   type ReactNode,
+  type Ref,
   type RefObject,
   useCallback,
   useEffect,
@@ -51,12 +51,13 @@ export interface WindowedListProps<T> {
   overscan?: number;
   renderItem: (item: T, index: number) => ReactNode;
   onScroll?: (scrollTop: number) => void;
+  ref?: Ref<WindowedListHandle>;
 }
 
 const AT_BOTTOM_THRESHOLD = 24; // px
 
-function WindowedListInner<T>(props: WindowedListProps<T>, ref: React.Ref<WindowedListHandle>) {
-  const { items, itemHeight, height: fixedHeight, overscan = 5, renderItem, onScroll } = props;
+export function WindowedList<T>(props: WindowedListProps<T>) {
+  const { items, itemHeight, height: fixedHeight, overscan = 5, renderItem, onScroll, ref } = props;
   const viewportRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const measured = useMeasuredHeight(
@@ -127,8 +128,3 @@ function WindowedListInner<T>(props: WindowedListProps<T>, ref: React.Ref<Window
     </div>
   );
 }
-
-// Generic component with forwardRef requires a small cast to preserve generics
-export const WindowedList = forwardRef(WindowedListInner) as <T>(
-  props: WindowedListProps<T> & { ref?: React.Ref<WindowedListHandle> }
-) => ReturnType<typeof WindowedListInner>;

@@ -33,7 +33,7 @@ export function TargetBarHost({
 }) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   return (
-    <TargetBarSlotContext.Provider value={slot}>
+    <TargetBarSlotContext value={slot}>
       <div className={cn('flex flex-col h-full min-h-0', className)}>
         <div
           ref={setSlot}
@@ -42,6 +42,6 @@ export function TargetBarHost({
         />
         <div className="flex-1 min-h-0 flex flex-col">{children}</div>
       </div>
-    </TargetBarSlotContext.Provider>
+    </TargetBarSlotContext>
   );
 }
