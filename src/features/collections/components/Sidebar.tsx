@@ -4,13 +4,13 @@ import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
-import RunsPanel from '@/components/shared/RunsPanel';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ShareLinkDialogHost } from '@/features/share/components/ShareLinkEntryPoints';
 import { useElectronMenuExport } from '@/hooks/useElectronMenu';
 import { redactCollectionSecrets } from '@/lib/shared/collection-secret-redaction';
+import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { selectFavoriteIds, selectHistoryCount, useActiveTabField } from '@/store/selectors';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { isElectronEnvironment, useFileCollectionStore } from '@/store/useFileCollectionStore';
@@ -51,6 +51,9 @@ import {
   WorkflowBuilder,
   WorkflowExecutor,
 } from './sidebarLazyDialogs';
+
+// Loaded when its tab is first opened.
+const RunsPanel = lazyComponent(() => import('@/components/shared/RunsPanel'));
 
 interface SidebarProps {
   activePanel?: ActivePanel | null;
