@@ -1,4 +1,5 @@
 import type * as React from 'react';
+import { useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -17,6 +18,7 @@ import {
 import { MODE_DESCRIPTORS, MODES_IN_MENU_ORDER } from '@/features/registry/modes';
 import { CAPABILITIES } from '@/lib/shared/capabilities';
 import { isElectron } from '@/lib/shared/platform';
+import { restoreUrlFocus } from '@/lib/shared/urlFocus';
 import { cn } from '@/lib/shared/utils';
 import type { RequestMode } from '@/types';
 import {
@@ -149,11 +151,29 @@ export function ProtocolPicker({
   align = 'start',
   sideOffset = 6,
 }: ProtocolPickerProps) {
+  // Picking opens a tab that takes focus; only a dismissed menu gives it back.
+  const picked = useRef(false);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-      <DropdownMenuContent align={align} sideOffset={sideOffset} className="min-w-[200px]">
-        <ProtocolMenuItems onSelect={onSelect} {...(exclude ? { exclude } : {})} />
+      <DropdownMenuContent
+        align={align}
+        sideOffset={sideOffset}
+        className="min-w-[200px]"
+        onCloseAutoFocus={(e) => {
+          if (!picked.current) return;
+          picked.current = false;
+          e.preventDefault();
+          restoreUrlFocus();
+        }}
+      >
+        <ProtocolMenuItems
+          onSelect={(mode) => {
+            picked.current = true;
+            onSelect(mode);
+          }}
+          {...(exclude ? { exclude } : {})}
+        />
       </DropdownMenuContent>
     </DropdownMenu>
   );

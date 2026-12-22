@@ -38,6 +38,7 @@ import {
   FileDescriptorProtoSchema,
   FileDescriptorSetSchema,
 } from '@bufbuild/protobuf/wkt';
+import { bytesToBase64 } from './base64';
 import {
   compileProtoFiles,
   type DescriptorLike,
@@ -45,7 +46,6 @@ import {
   toJsonName,
   wellKnownFileProto,
 } from './grpc-proto-compiler';
-
 import { findUnknownJsonFields, GrpcUnknownFieldsError } from './grpc-unknown-fields';
 
 export { ProtoImportError, type ProtoSourceFile } from './grpc-proto-compiler';
@@ -87,15 +87,6 @@ function cachedRegistry(key: string, build: () => Registry): Registry {
     if (oldest !== undefined) registryCache.delete(oldest);
   }
   return reg;
-}
-
-/** Portable bytes → base64 (btoa exists in browser, workerd, and Node 24+). */
-function bytesToBase64(bytes: Uint8Array): string {
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-  return btoa(bin);
 }
 
 /**

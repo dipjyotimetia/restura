@@ -208,12 +208,21 @@ from the `_headers` file bundled with the SPA (`public/_headers`), so the policy
 has one source. `Strict-Transport-Security` is sent only when the request is
 HTTPS, or `TRUST_PROXY=true` and the proxy sets `X-Forwarded-Proto: https`.
 
+### Compression and caching
+
+The server sends the app's files compressed (Brotli or gzip, prepared when the
+image is built). API responses are not compressed by the server, so keep
+compression on in the proxy. Files under
+`/assets/` have a content hash in their name and are cached for a year. All
+other files, `index.html` included, are sent with `Cache-Control: no-cache` and
+an `ETag`, so browsers pick up a new release on the next load.
+
 ---
 
 ## Recommended: front with a TLS-terminating reverse proxy
 
 The Docker image speaks plain HTTP. For production, put a reverse proxy in
-front for TLS, gzip, and access control. Minimal Caddy example:
+front for TLS, compression of API responses, and access control. Minimal Caddy example:
 
 ```caddyfile
 restura.corp.example {

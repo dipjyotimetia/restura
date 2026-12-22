@@ -134,7 +134,7 @@ export function GrpcInvocationBar({
           aria-label="gRPC server URL"
           invalid={!isUrlValid}
           className="flex-1 h-7"
-          textClassName="px-1 text-sp-13"
+          textClassName="px-1.5 text-sp-13"
         />
         <UnresolvedVariablesChip names={unresolvedVariables} />
         {onCode && (

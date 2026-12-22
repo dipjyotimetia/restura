@@ -23,16 +23,17 @@ export interface UseGrpcReflectionOptions {
   /**
    * Apply parent-side effects when a service is selected (e.g. update the
    * request store and run field validators). The hook also tracks the
-   * selection internally for its own UI.
+   * selection internally for its own UI. `auto` is true when auto-discovery
+   * made the selection rather than the user.
    */
-  onServiceSelected?: (service: ReflectionServiceInfo) => void;
+  onServiceSelected?: (service: ReflectionServiceInfo, auto?: boolean) => void;
   /**
    * Apply parent-side effects when a method is selected (e.g. update the
    * request store with method/methodType/template and validate). The parent
    * owns template generation because it also has to push the result into
    * the request store and call the message validator.
    */
-  onMethodSelected?: (method: ReflectionMethodInfo) => void;
+  onMethodSelected?: (method: ReflectionMethodInfo, auto?: boolean) => void;
   /**
    * Selection persisted in the request store. Auto-discovery restores this
    * selection when it exists in the discovered list (falling back to the
@@ -151,18 +152,18 @@ export function useGrpcReflection(options: UseGrpcReflectionOptions): UseGrpcRef
   const lastAttemptedKeyRef = useRef<string | null>(null);
 
   const selectService = useCallback(
-    (service: ReflectionServiceInfo) => {
+    (service: ReflectionServiceInfo, auto = false) => {
       setSelectedService(service);
       setSelectedMethod(null);
-      onServiceSelected?.(service);
+      onServiceSelected?.(service, auto);
     },
     [onServiceSelected]
   );
 
   const selectMethod = useCallback(
-    (method: ReflectionMethodInfo) => {
+    (method: ReflectionMethodInfo, auto = false) => {
       setSelectedMethod(method);
-      onMethodSelected?.(method);
+      onMethodSelected?.(method, auto);
     },
     [onMethodSelected]
   );
@@ -249,12 +250,12 @@ export function useGrpcReflection(options: UseGrpcReflectionOptions): UseGrpcRef
               discoveryResult.services.find((s) => s.fullName === currentServiceName) ??
               discoveryResult.services[0];
             if (targetService) {
-              selectService(targetService);
+              selectService(targetService, silent);
               const targetMethod =
                 targetService.methods.find((m) => m.name === currentMethodName) ??
                 targetService.methods[0];
               if (targetMethod) {
-                selectMethod(targetMethod);
+                selectMethod(targetMethod, silent);
               }
             }
           }

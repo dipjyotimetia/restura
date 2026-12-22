@@ -185,6 +185,19 @@ describe('useRequestStore — tabs', () => {
       );
     });
 
+    it("leaves a clean tab clean for the app's own writes, and never clears a user's edit", () => {
+      const store = useRequestStore.getState();
+      const id = store.openTab(makeHttp({ url: 'https://a.example' }));
+      const isDirty = () => useRequestStore.getState().tabs.find((t) => t.id === id)?.isDirty;
+
+      store.updateRequestForTab(id, { url: 'https://b.example' }, { keepClean: true });
+      expect(isDirty()).toBe(false);
+      store.updateRequestForTab(id, { url: 'https://c.example' });
+      expect(isDirty()).toBe(true);
+      store.updateRequestForTab(id, { url: 'https://d.example' }, { keepClean: true });
+      expect(isDirty()).toBe(true);
+    });
+
     it('does not update the active tab when a specified origin tab has closed', () => {
       const closedTabId = useRequestStore.getState().openTab(makeHttp());
       const activeTabId = useRequestStore

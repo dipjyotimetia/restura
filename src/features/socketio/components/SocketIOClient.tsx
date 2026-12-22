@@ -292,7 +292,7 @@ function SocketIOClient() {
                 placeholder="https://your-server.example.com"
                 aria-label="Socket.IO server URL"
                 className="h-7 flex-1"
-                textClassName="px-1 text-sp-13 placeholder:italic"
+                textClassName="px-1.5 text-sp-13 placeholder:italic"
               />
               <label htmlFor={namespaceId} className="sp-label shrink-0">
                 Namespace

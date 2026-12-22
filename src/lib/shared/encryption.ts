@@ -4,6 +4,8 @@
  * The core encrypt/decrypt helpers back the Dexie/IndexedDB storage adapter.
  */
 
+import { bytesToBase64 } from '@shared/protocol/base64';
+
 /**
  * Return the Web Crypto API or throw. Fails closed: there is no plaintext or
  * Math.random fallback, because either would silently weaken data at rest.
@@ -105,18 +107,6 @@ async function deriveKey(password: string, salt: Uint8Array): Promise<CryptoKey>
 }
 
 /**
- * Convert ArrayBuffer to Base64 string
- */
-function arrayBufferToBase64(buffer: ArrayBuffer): string {
-  const bytes = new Uint8Array(buffer);
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) {
-    binary += String.fromCharCode(bytes[i] ?? 0);
-  }
-  return btoa(binary);
-}
-
-/**
  * Convert Base64 string to ArrayBuffer
  */
 function base64ToArrayBuffer(base64: string): ArrayBuffer {
@@ -160,7 +150,7 @@ export async function encryptValue(value: string, password: string): Promise<str
     combined.set(new Uint8Array(encryptedData), salt.length + iv.length);
 
     // Return as base64 with prefix to identify encrypted data
-    return `ENC:${arrayBufferToBase64(combined.buffer)}`;
+    return `ENC:${bytesToBase64(combined)}`;
   } catch (error) {
     console.error('Encryption failed:', error);
     throw new Error('Failed to encrypt data');

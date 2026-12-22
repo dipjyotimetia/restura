@@ -1,8 +1,16 @@
 import { useMemo } from 'react';
+import { Button } from '@/components/ui/button';
 import type { RequestErrorInfo } from '@/features/http/lib/classifyRequestError';
 import { useVariableStatus } from '@/hooks/useVariableStatus';
 import { formatBytes } from '@/lib/shared/utils';
 import { findVariableTokens, tokenDisplayStatus } from '@/lib/shared/variableTokens';
+import { useConsoleStore } from '@/store/useConsoleStore';
+
+function openNetworkConsole() {
+  const { setActiveTab, setExpanded } = useConsoleStore.getState();
+  setActiveTab('network');
+  setExpanded(true);
+}
 
 /**
  * Body-pane card for a transport-level failure: what happened, what to try, and
@@ -25,7 +33,8 @@ export function RequestErrorCard({ info, url }: { info: RequestErrorInfo; url: s
     <div role="alert" className="h-full overflow-auto p-4 space-y-3">
       <p className="text-sp-13 font-medium text-sp-text">{info.title}</p>
       {info.hint && <p className="text-sp-12 text-sp-dim">{info.hint}</p>}
-      {unresolved.length > 0 && (
+      {/* A send refused for this reason already says so in its own message. */}
+      {unresolved.length > 0 && !info.raw.startsWith('Unresolved variable') && (
         <p className="text-sp-12 text-sp-dim">
           This request references variables with no value in the active scope:{' '}
           <span className="font-mono text-sp-text">
@@ -37,6 +46,20 @@ export function RequestErrorCard({ info, url }: { info: RequestErrorInfo; url: s
       <pre className="whitespace-pre-wrap break-words rounded-sp-btn border border-sp-line bg-sp-surface-lo p-2 font-mono text-sp-11 text-sp-dim">
         {info.raw}
       </pre>
+      <div className="flex flex-wrap gap-2">
+        {unresolved.length > 0 && (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => window.dispatchEvent(new Event('restura:open-environments'))}
+          >
+            Open environments
+          </Button>
+        )}
+        <Button variant="outline" size="sm" onClick={openNetworkConsole}>
+          Open Network console
+        </Button>
+      </div>
     </div>
   );
 }

@@ -1,8 +1,10 @@
 import type React from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { useVariableHover } from '@/components/shared/VariableHover';
 import { VariableInput } from '@/components/shared/VariableInput';
 import { hasVariableToken, VariableText } from '@/components/ui/spatial';
 import { useVariableStatus, type VariableScope } from '@/hooks/useVariableStatus';
+import { focusUrlIfRequested } from '@/lib/shared/urlFocus';
 import { cn } from '@/lib/shared/utils';
 
 interface VariableUrlInputProps
@@ -35,6 +37,21 @@ export function VariableUrlInput({
   const getStatus = useVariableStatus(variableScope);
   const hover = useVariableHover(variableScope);
   const overlay = hasVariableToken(value) && !invalid;
+  const inputRef = useRef<HTMLInputElement>(null);
+  const overlayRef = useRef<HTMLDivElement>(null);
+
+  // A new tab starts with the cursor in its URL. Checked after every render: the
+  // same field is reused across tabs, and the first check consumes the request.
+  useEffect(() => focusUrlIfRequested(inputRef.current));
+
+  // A URL longer than the field scrolls inside the input; the overlay follows,
+  // or the drawn text and the caret drift apart.
+  const syncScroll = () => {
+    if (overlayRef.current && inputRef.current) {
+      overlayRef.current.scrollLeft = inputRef.current.scrollLeft;
+    }
+  };
+  useLayoutEffect(syncScroll);
 
   return (
     <div
@@ -48,6 +65,8 @@ export function VariableUrlInput({
         type="text"
         spellCheck={false}
         {...inputProps}
+        ref={inputRef}
+        onScroll={syncScroll}
         value={value}
         onValueChange={onValueChange}
         variableScope={variableScope}
@@ -62,6 +81,7 @@ export function VariableUrlInput({
       />
       {overlay && (
         <div
+          ref={overlayRef}
           aria-hidden="true"
           className={cn(
             'pointer-events-none absolute inset-0 flex items-center overflow-hidden',

@@ -5,6 +5,7 @@ import ResponseViewer from '@/components/shared/ResponseViewer';
 import { TargetBarHost } from '@/components/shared/TargetBarSlot';
 import RequestBuilder from '@/features/http/components/RequestBuilder';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
+import { cn } from '@/lib/shared/utils';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { RequestMode } from '@/types';
 
@@ -78,8 +79,23 @@ export function RequestWorkspace(props: RequestWorkspaceProps) {
   );
 }
 
+/** Same outer margin as the request card, so the two panes line up on every edge. */
+function ResponsePane({
+  orientation,
+  children,
+}: {
+  orientation: RequestWorkspaceProps['orientation'];
+  children: ReactNode;
+}) {
+  return (
+    <div className={cn('h-full min-h-0 pb-3 pr-3', orientation === 'horizontal' ? 'pt-3' : 'pl-3')}>
+      {children}
+    </div>
+  );
+}
+
 function WorkspaceForMode({ mode, orientation, split, onSplitChange }: RequestWorkspaceProps) {
-  const splitProps = { orientation, split, onSplitChange };
+  const splitProps = { orientation, split, onSplitChange, gutter: true };
 
   switch (mode) {
     case 'http':
@@ -87,7 +103,9 @@ function WorkspaceForMode({ mode, orientation, split, onSplitChange }: RequestWo
         <TargetBarHost>
           <ResizableLayout {...splitProps}>
             <RequestBuilder />
-            <ResponseViewer />
+            <ResponsePane orientation={orientation}>
+              <ResponseViewer />
+            </ResponsePane>
           </ResizableLayout>
         </TargetBarHost>
       );
@@ -96,7 +114,9 @@ function WorkspaceForMode({ mode, orientation, split, onSplitChange }: RequestWo
         <TargetBarHost>
           <ResizableLayout {...splitProps}>
             <GrpcRequestBuilder />
-            <GrpcResponsePanel />
+            <ResponsePane orientation={orientation}>
+              <GrpcResponsePanel />
+            </ResponsePane>
           </ResizableLayout>
         </TargetBarHost>
       );
@@ -105,7 +125,9 @@ function WorkspaceForMode({ mode, orientation, split, onSplitChange }: RequestWo
         <TargetBarHost>
           <ResizableLayout {...splitProps}>
             <GraphQLRequestBuilder />
-            <ResponseViewer protocol="graphql" />
+            <ResponsePane orientation={orientation}>
+              <ResponseViewer protocol="graphql" />
+            </ResponsePane>
           </ResizableLayout>
         </TargetBarHost>
       );
@@ -120,7 +142,9 @@ function WorkspaceForMode({ mode, orientation, split, onSplitChange }: RequestWo
         <TargetBarHost>
           <ResizableLayout {...splitProps}>
             <McpRequestBuilder />
-            <McpResultPanel />
+            <ResponsePane orientation={orientation}>
+              <McpResultPanel />
+            </ResponsePane>
           </ResizableLayout>
         </TargetBarHost>
       );

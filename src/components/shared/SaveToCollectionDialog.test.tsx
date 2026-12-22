@@ -50,6 +50,22 @@ describe('SaveToCollectionDialog', () => {
     expect(useRequestStore.getState().tabs[0]?.savedRequestId).toBe(saved?.id);
   });
 
+  it('suggests the tab title and the only collection, and saves on Enter', async () => {
+    const user = userEvent.setup();
+    const collections = useCollectionStore.getState();
+    collections.addCollection(collections.createNewCollection('API'));
+    const tabId = useRequestStore.getState().createNewRequest('http');
+    useRequestStore.getState().updateRequest({ url: 'https://api.dev/users' });
+    const onOpenChange = vi.fn();
+    render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={onOpenChange} />);
+
+    const name = screen.getByPlaceholderText('Request name');
+    expect(name).toHaveValue('api.dev/users');
+    await user.type(name, '{Enter}');
+    expect(useCollectionStore.getState().collections[0]?.items[0]?.name).toBe('api.dev/users');
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
   it('refuses a Socket.IO tab whose panel never created a connection', async () => {
     const user = userEvent.setup();
     const tabId = useRequestStore.getState().openTabWithMode('socketio');
