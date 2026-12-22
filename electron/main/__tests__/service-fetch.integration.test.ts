@@ -25,6 +25,8 @@ let dir: string;
 let certs: ReturnType<typeof ensureCerts>;
 let http: MockHttpServerHandle;
 let front: TlsFrontHandle;
+/** Refuses a client without a certificate. */
+let mtlsFront: TlsFrontHandle;
 let proxy: MockProxyServerHandle;
 const opened: ServiceFetch[] = [];
 
@@ -32,17 +34,18 @@ beforeAll(async () => {
   dir = mkdtempSync(join(tmpdir(), 'restura-service-'));
   certs = ensureCerts({ dir, domain: HOST });
   http = await startMockHttpServer();
-  front = await startTlsFront(http.port, {
-    key: certs.serverKey,
-    cert: certs.serverCert,
+  const identity = { key: certs.serverKey, cert: certs.serverCert };
+  front = await startTlsFront(http.port, identity);
+  mtlsFront = await startTlsFront(http.port, {
+    ...identity,
     ca: certs.caPem,
     requestCert: true,
-    rejectUnauthorized: false,
+    rejectUnauthorized: true,
   });
   proxy = await startMockProxyServer();
 });
 afterAll(async () => {
-  await Promise.all([front.close(), proxy.close(), http.close()]);
+  await Promise.all([front.close(), mtlsFront.close(), proxy.close(), http.close()]);
   rmSync(dir, { recursive: true, force: true });
 });
 beforeEach(() => {
@@ -53,7 +56,7 @@ afterEach(async () => {
   await Promise.all(opened.splice(0).map((service) => service.close()));
 });
 
-function configure({ customCa = true, verifySsl = true, bypassList = [] as string[] } = {}): void {
+function configure({ customCa = true, verifySsl = true, certForHost = false } = {}): void {
   const identity = { cert: certs.clientCert.toString(), key: certs.clientKey.toString() };
   setExecutionPolicy({
     security: { allowLocalhost: true, allowPrivateIPs: false },
@@ -62,7 +65,7 @@ function configure({ customCa = true, verifySsl = true, bypassList = [] as strin
       type: 'http',
       host: '127.0.0.1',
       port: proxy.port,
-      bypassList,
+      bypassList: [],
       auth: { username: 'corp', password: { kind: 'inline', value: 's3cret' } },
     },
     timeout: 5_000,
@@ -71,7 +74,9 @@ function configure({ customCa = true, verifySsl = true, bypassList = [] as strin
       ...(customCa ? { caCert: { pem: certs.caPem.toString() } } : {}),
       // The global certificate is for the user's requests, not for a provider.
       clientCert: { format: 'pem', ...identity },
-      clientCertificates: [],
+      clientCertificates: certForHost
+        ? [{ id: 'svc', host: HOST, cert: { format: 'pem', ...identity } }]
+        : [],
       caCertificates: [],
     },
   });
@@ -85,11 +90,20 @@ async function get(url: string, localRuntime = false) {
 const target = () => `https://${HOST}:${front.port}/json`;
 
 describe('createServiceFetch', () => {
-  it('goes through the proxy and trusts the custom CA, without the global client certificate', async () => {
+  it('goes through the proxy and trusts the custom CA', async () => {
     configure();
     expect((await get(target())).status).toBe(200);
     expect(proxy.connectHosts()).toEqual([`${HOST}:${front.port}`]);
-    expect(front.clientNames().at(-1)).toBe('');
+  });
+
+  it('presents a client certificate only when it is scoped to the host', async () => {
+    const url = `https://${HOST}:${mtlsFront.port}/json`;
+    configure();
+    await expect(get(url)).rejects.toThrow();
+    expect(mtlsFront.clientNames()).toEqual([]);
+    configure({ certForHost: true });
+    expect((await get(url)).status).toBe(200);
+    expect(mtlsFront.clientNames()).toEqual(['restura-client']);
   });
 
   it('verifies the certificate although "Verify SSL certificates" is off', async () => {
