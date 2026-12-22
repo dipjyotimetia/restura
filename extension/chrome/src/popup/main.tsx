@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Logo } from '../lib/Logo';
 import { sendToWorker } from '../lib/runtime';
@@ -9,15 +9,15 @@ function Popup(): React.JSX.Element {
   const [count, setCount] = useState(0);
   const [busy, setBusy] = useState(false);
 
-  const refresh = async (): Promise<void> => {
+  const refresh = useCallback(async (): Promise<void> => {
     const state = await sendToWorker({ type: 'capture:get' });
     setCapturing(state?.capturing ?? false);
     setCount(state?.session?.exchanges.length ?? 0);
-  };
+  }, []);
 
   useEffect(() => {
     void refresh();
-  }, []);
+  }, [refresh]);
 
   const toggle = async (): Promise<void> => {
     setBusy(true);

@@ -260,7 +260,7 @@ export function useCollectionSidebarCommands() {
       }
       warnAboutOmittedWorkflows(collection);
     },
-    [warnAboutOmittedWorkflows]
+    [confirmReplace, warnAboutOmittedWorkflows]
   );
 
   const handleExportCollection = useCallback(
@@ -318,7 +318,7 @@ export function useCollectionSidebarCommands() {
       if (loaded.ok) {
         routes = mergeMockRoutes(
           historyRoutes,
-          buildMockRoutesFromSpec(loaded.spec as unknown as OpenAPIDocument)
+          buildMockRoutesFromSpec(loaded.spec as OpenAPIDocument)
         );
         specRouteCount = routes.length - historyRoutes.length;
       } else toast.warning(`Attached OpenAPI spec failed to load: ${loaded.error}`);
