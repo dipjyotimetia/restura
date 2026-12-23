@@ -82,6 +82,8 @@ export interface PhaseWrites {
   after: VarMap;
   collectionMutations?: VarMutations | undefined;
   globalsMutations?: VarMutations | undefined;
+  /** The request's response variables: one now kept in the collection leaves every other layer. */
+  responseVariables?: readonly { name: string; set: boolean }[] | undefined;
 }
 
 export class RunScope {
@@ -196,6 +198,11 @@ export class IterationScope {
         delete this.writes[key];
         delete this.layers.retained[key];
         delete this.layers.carried[key];
+      }
+      for (const { name, set } of phase.responseVariables ?? []) {
+        if (set && Object.hasOwn(phase.collectionMutations ?? {}, name)) {
+          delete this.layers.retained[name];
+        }
       }
       if (phase.collectionMutations) Object.assign(collectionMutations, phase.collectionMutations);
       if (phase.globalsMutations && this.layers.globals) {

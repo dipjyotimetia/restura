@@ -259,7 +259,7 @@ export function useRequestRunner() {
           environmentId: scriptEnvironmentId,
           collectionId: scriptCollectionId ?? undefined,
         },
-        collectedScripts
+        collectedScripts?.test
       );
 
       // `pm.collectionVariables.set/unset` from either script persist to the

@@ -122,6 +122,11 @@ export async function evaluateResponseVariables(
     const value = run.collectionMutations?.value;
     if (typeof value === 'string') {
       writes.all[name] = value;
+      // Of two rows that keep the same name, the later one says where.
+      if (row.scope !== 'request') {
+        for (const scope of ['runtime', 'environment', 'collection'] as const)
+          delete writes[scope][name];
+      }
       writes[row.scope][name] = value;
       writes.outcomes.push({ name, scope: row.scope, set: true });
       continue;

@@ -189,7 +189,7 @@ function applyScriptOutcome(tabId: string, outcome: ScriptOutcome, target: Scrip
   }
   const { runtimeKey } = target;
   if (runtimeKey !== undefined) {
-    useRuntimeVariablesStore.getState().absorb({ ...target, runtimeKey }, scriptResult);
+    useRuntimeVariablesStore.getState().absorb({ ...target, runtimeKey }, scriptResult?.test);
   }
   if (target.collectionId && outcome.collectionVarsMutations) {
     useCollectionStore

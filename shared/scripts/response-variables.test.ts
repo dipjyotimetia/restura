@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CLI_SCOPE_POLICY, RunScope } from '../collection-run/scope';
+import { APP_SCOPE_POLICY, CLI_SCOPE_POLICY, RunScope } from '../collection-run/scope';
 import type { ResponseVariable, ResponseVariableScope } from '../types/scripts';
 import { evaluateResponseVariables } from './response-variables';
 import { runScriptPhase } from './script-phase';
@@ -46,6 +46,7 @@ describe('response variable expressions', () => {
     ['res.body.items.map((i) => i.id).join(",")', '1,2'],
     ["'Bearer ' + res.body.token", 'Bearer t-1'],
     ['res.body.token;', 't-1'],
+    ["JSON.parse(atob('eyJzdWIiOiJ1LTEifQ==')).sub", 'u-1'],
     ["res('user.id')", '7'],
     ["res('items[0].name')", 'one'],
     ["res('items.id')", '[1,2]'],
@@ -182,22 +183,49 @@ describe('runScriptPhase — response variables', () => {
     expect(result.runtimeWrites).toEqual({ a: 't-1' });
   });
 
-  it('a script overwriting a collection value wins for later requests in a CLI run', async () => {
-    const collection: Record<string, string> = {};
-    const iteration = new RunScope({ policy: CLI_SCOPE_POLICY, collection }).beginIteration({});
-    const before = iteration.requestVars();
-    const { result } = await run(
-      "rs.collectionVariables.set('c', 'script');",
-      [row('c', 'res.status', 'collection')],
-      before
+  describe.each([
+    ['app', APP_SCOPE_POLICY],
+    ['CLI', CLI_SCOPE_POLICY],
+  ])('what a later request of a run sees (%s)', (_name, policy) => {
+    const chain = async (...sends: Array<[string, ResponseVariable[]]>) => {
+      const scope = new RunScope({ policy, collection: {} });
+      const iteration = scope.beginIteration({});
+      for (const [script, rows] of sends) {
+        const before = iteration.requestVars();
+        const { result } = await run(script, rows, before);
+        iteration.absorb([
+          {
+            before,
+            after: result.variables ?? {},
+            collectionMutations: result.collectionMutations,
+            responseVariables: result.responseVariables,
+          },
+        ]);
+      }
+      return iteration.requestVars().c;
+    };
+    const session = row('c', 'res.status');
+    const collection = row('c', 'res.body.token', 'collection');
+    const move = "rs.collectionVariables.set('c', 'moved');";
+
+    it.each([
+      ['a script overwrites a collection value', [[move, [collection]]], 'moved'],
+      ['a script moves a session value to the collection', [[move, [session]]], 'moved'],
+      [
+        'a later request keeps the name in the collection',
+        [
+          ['', [session]],
+          ['', [collection]],
+        ],
+        't-1',
+      ],
+      ['a later row keeps the name in the collection', [['', [session, collection]]], 't-1'],
+      ['a later row keeps the name for the session', [['', [collection, session]]], '200'],
+    ] as Array<[string, Array<[string, ResponseVariable[]]>, string]>)(
+      '%s',
+      async (_n, sends, seen) => {
+        expect(await chain(...sends)).toBe(seen);
+      }
     );
-    iteration.absorb([
-      {
-        before,
-        after: result.variables ?? {},
-        collectionMutations: result.collectionMutations,
-      },
-    ]);
-    expect(iteration.requestVars().c).toBe('script');
   });
 });

@@ -5,6 +5,7 @@
  * policy, body construction, and sign-at-wire auth. The renderer must
  * never speak HTTP to a user-supplied upstream directly.
  */
+
 import {
   PROXY_UPSTREAM_HEADERS_HEADER,
   PROXY_UPSTREAM_STATUS_HEADER,
@@ -24,6 +25,7 @@ import type {
   ProxyConfig,
 } from '@/types';
 import { getElectronAPI, isElectron, workerAuthHeaders, workerBaseUrl } from './platform';
+import { markProxyError } from './proxyReply';
 
 /** Buffered JSON response shape returned by the Worker's `/api/proxy`. */
 export interface ProxyJsonResponse {
@@ -150,7 +152,7 @@ export async function executeProxiedStreamingRequest(
  */
 export function restoreUpstreamStatus(response: Response): Response {
   const rawStatus = response.headers.get(PROXY_UPSTREAM_STATUS_HEADER);
-  if (rawStatus === null) return response;
+  if (rawStatus === null) return response.ok ? response : markProxyError(response);
   const status = Number(rawStatus);
   const headers = new Headers(response.headers);
   headers.delete(PROXY_UPSTREAM_STATUS_HEADER);

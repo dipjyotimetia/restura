@@ -35,7 +35,9 @@ export function brunoResponseVariableLosses(
   const kept = rows.filter(writable);
   const losses = [
     ...(rows.length > kept.length
-      ? ['response variables whose name has characters other than letters, digits, _ . -']
+      ? [
+          'response variables with a multi-line expression, or a name with characters other than letters, digits, _ . -',
+        ]
       : []),
     ...(kept.some((v) => v.scope === 'environment' || v.scope === 'collection')
       ? ['the environment / collection scope of response variables (kept for the session)']

@@ -11,40 +11,42 @@ const phase = (extra: Partial<ScriptResult>): ScriptResult => ({
 });
 const held = () => useRuntimeVariablesStore.getState().byScope.k;
 
-describe('useRuntimeVariablesStore.absorb — the last write wins', () => {
+const nowhere = { runtimeKey: 'k', environmentId: undefined, collectionId: undefined };
+
+describe('useRuntimeVariablesStore.absorb', () => {
   beforeEach(() => useRuntimeVariablesStore.setState({ byScope: { k: { token: 'old' } } }));
 
-  it('a value saved to the environment or collection replaces the session one', () => {
+  it('a row that keeps the name elsewhere replaces the session value, if it was saved', () => {
     const { absorb } = useRuntimeVariablesStore.getState();
-    // Nowhere to save it: the session value stays.
-    absorb({ runtimeKey: 'k' }, { test: phase({ environmentMutations: { token: 'new' } }) });
+    const test = phase({
+      responseVariables: [{ name: 'token', scope: 'environment', set: true }],
+      environmentMutations: { token: 'new' },
+    });
+    absorb(nowhere, test);
     expect(held()).toEqual({ token: 'old' });
-    absorb(
-      { runtimeKey: 'k', environmentId: 'e' },
-      { preRequest: phase({ environmentMutations: { token: 'new' } }) }
-    );
+    absorb({ ...nowhere, environmentId: 'e' }, test);
     expect(held()).toEqual({});
+  });
+
+  it('a script write elsewhere leaves the session value', () => {
+    const target = { ...nowhere, environmentId: 'e', collectionId: 'c' };
+    const before = useRuntimeVariablesStore.getState();
+    before.absorb(target, phase({ environmentMutations: { token: 'new' } }));
+    before.absorb(target, undefined);
+    expect(useRuntimeVariablesStore.getState()).toBe(before);
   });
 
   it('keeps new values and forgets one the script unset', () => {
     useRuntimeVariablesStore.getState().absorb(
-      { runtimeKey: 'k' },
-      {
-        test: phase({
-          responseVariables: [
-            { name: 'token', scope: 'runtime', set: true },
-            { name: 'id', scope: 'runtime', set: true },
-          ],
-          runtimeWrites: { id: '7' },
-        }),
-      }
+      nowhere,
+      phase({
+        responseVariables: [
+          { name: 'token', scope: 'runtime', set: true },
+          { name: 'id', scope: 'runtime', set: true },
+        ],
+        runtimeWrites: { id: '7' },
+      })
     );
     expect(held()).toEqual({ id: '7' });
-  });
-
-  it('a send that sets nothing changes nothing', () => {
-    const before = useRuntimeVariablesStore.getState();
-    before.absorb({ runtimeKey: 'k' }, undefined);
-    expect(useRuntimeVariablesStore.getState()).toBe(before);
   });
 });

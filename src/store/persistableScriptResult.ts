@@ -2,17 +2,18 @@ import type { ScriptResult } from '@shared/scripts/script-executor-types';
 
 type TabScriptResult = { preRequest?: ScriptResult; test?: ScriptResult } | null | undefined;
 
-/** A phase without the values it read or wrote: those are often tokens. */
-function withoutValues(phase: ScriptResult): ScriptResult {
-  const {
-    runtimeWrites: _runtime,
-    environmentMutations: _environment,
-    collectionMutations: _collection,
-    globalsMutations: _globals,
-    ...rest
-  } = phase;
-  return { ...rest, variables: {} };
-}
+/**
+ * Listed field by field: the rest (variables, writes, edited headers and
+ * metadata, visualizer data) holds values, which are often tokens.
+ */
+const withoutValues = (phase: ScriptResult): ScriptResult => ({
+  success: phase.success,
+  logs: phase.logs,
+  errors: phase.errors,
+  variables: {},
+  ...(phase.tests ? { tests: phase.tests } : {}),
+  ...(phase.responseVariables ? { responseVariables: phase.responseVariables } : {}),
+});
 
 /** What a tab saves of its last script run: tests, logs and errors, no variable values. */
 export function persistableScriptResult(result: TabScriptResult): TabScriptResult {

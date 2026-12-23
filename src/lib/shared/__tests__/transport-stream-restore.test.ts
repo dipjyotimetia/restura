@@ -7,6 +7,7 @@ vi.mock('../platform', () => ({
   workerBaseUrl: () => 'http://worker.test',
 }));
 
+import { isProxyError } from '../proxyReply';
 import { executeProxiedStreamingRequest, restoreUpstreamStatus } from '../transport';
 
 const SPEC = { method: 'GET', url: 'https://api.example.test/' } as never;
@@ -15,6 +16,9 @@ describe('restoreUpstreamStatus', () => {
   it('passes replies without the side channel through untouched', () => {
     const r = new Response('x', { status: 400 });
     expect(restoreUpstreamStatus(r)).toBe(r);
+    // Unmarked and failed means the proxy wrote it, not the upstream.
+    expect(isProxyError(r)).toBe(true);
+    expect(isProxyError(restoreUpstreamStatus(new Response('x')))).toBe(false);
   });
 
   it('restores the real status, reason phrase and withheld headers', async () => {

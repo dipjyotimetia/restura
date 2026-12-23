@@ -305,7 +305,8 @@ class ScriptExecutor {
     // want the basic pm.test / pm.variables surface to function for
     // diagnostics.
     try {
-      if (this.libraries) this.loadLibraryBundle(vm, await loadSandboxLibraries());
+      const bundle = await loadSandboxLibraries();
+      this.loadLibraryBundle(vm, this.libraries ? bundle : { ...bundle, sources: {} });
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       this.addLog('error', `Failed to load sandbox library bundle: ${msg}`);

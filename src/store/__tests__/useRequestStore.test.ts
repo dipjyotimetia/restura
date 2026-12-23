@@ -792,6 +792,9 @@ describe('useRequestStore — tabs', () => {
         collectionMutations: { token: 'tok-secret' },
         globalsMutations: { token: 'tok-secret' },
         runtimeWrites: { token: 'tok-secret' },
+        requestHeaders: { Authorization: 'Bearer tok-secret' },
+        requestMetadata: { authorization: 'Bearer tok-secret' },
+        visualization: { template: '', data: 'tok-secret' },
       };
       const state = useRequestStore.getState();
       const saved = JSON.stringify(

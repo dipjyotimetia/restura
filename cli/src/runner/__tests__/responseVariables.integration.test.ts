@@ -70,4 +70,32 @@ items:
       'Response variable "absent" was not set: the expression found no value',
     ]);
   });
+
+  it('a failed connection leaves the value an earlier response set', async () => {
+    const file = join(tmp, 'unreachable.yml');
+    const actions = `runtime: { actions: [{ type: set-variable, phase: after-response, selector: { expression: "'v' + res.status", method: jsonq }, variable: { name: token, scope: runtime } }] }`;
+    await writeFile(
+      file,
+      `opencollection: '1.0.0'
+info: { name: Unreachable }
+bundled: true
+items:
+  - info: { type: http, name: Login }
+    http: { method: POST, url: 'http://127.0.0.1:${port}/login' }
+    ${actions}
+  - info: { type: http, name: Down }
+    http: { method: GET, url: 'http://127.0.0.1:1/' }
+    ${actions}
+  - info: { type: http, name: Me }
+    http:
+      method: GET
+      url: 'http://127.0.0.1:${port}/me'
+      headers: [{ name: Authorization, value: 'Bearer {{token}}' }]
+`
+    );
+    const run = { bail: false, timeoutMs: 5000, allowLocalhost: true, envVars: {} };
+    const result = await runCollection(file, run, { onEnd() {} });
+    expect(result.requests[1]?.passed).toBe(false);
+    expect(authorizations.at(-1)).toBe('Bearer v200');
+  });
 });

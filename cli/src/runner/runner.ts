@@ -39,6 +39,7 @@ import { protocolResultFields } from './resultFields.js';
 import { DEFAULT_RETRY, isIdempotentRequest, type RetryOptions, withRetry } from './retry.js';
 import {
   applyPreRequestMetadata,
+  isNoAnswer,
   type RunScriptResult,
   runPreRequestScript,
   runTestScript,
@@ -509,6 +510,7 @@ async function runCollectionWithSessions(
             {
               before: perRequestVars,
               after: test.scriptVariables,
+              responseVariables: test.responseVariables,
               collectionMutations: test.collectionMutations,
             },
           ]);
@@ -666,14 +668,4 @@ function skippedRunItems(
       status: 'skipped',
       reason: s.reason,
     }));
-}
-
-/**
- * True when no genuine upstream answer came back: a transport failure, a CLI
- * refusal, or nothing received at all (status 0 / no response metadata).
- */
-function isNoAnswer(outcome: ExecuteOutcome): boolean {
-  if (outcome.transportError || outcome.refused) return true;
-  if (outcome.status === 0) return true;
-  return outcome.responseHeaders === undefined && outcome.grpcStatus === undefined;
 }
