@@ -40,7 +40,7 @@ vi.mock('../handlers/git-runtime', async (importOriginal) => {
 
 import { loadCollectionFromDir } from '@shared/opencollection/node/fs-reader';
 import { saveCollectionToDir } from '@shared/opencollection/node/fs-writer';
-import { gitWorktreeFingerprint, setGitDirectoryAllowlist } from '../handlers/git-handler';
+import { gitPush, gitWorktreeFingerprint, setGitDirectoryAllowlist } from '../handlers/git-handler';
 import { GitError } from '../handlers/git-runtime';
 import { gitSync } from '../handlers/git-sync-handler';
 
@@ -213,6 +213,51 @@ describe.skipIf(!gitAvailable)('git sync against real git (network stubbed)', ()
         publishedUpstream: true,
       });
       expect(net.calls.at(-1)).toEqual(['push', '--set-upstream', 'origin', 'feature']);
+    });
+
+    it('publishes a freshly initialised repository that has no commit yet', async () => {
+      git(['update-ref', '-d', 'refs/heads/main']);
+      git(['update-ref', '-d', 'refs/remotes/origin/main']);
+      git(['config', '--unset', 'branch.main.remote']);
+      git(['config', '--unset', 'branch.main.merge']);
+      git(['rm', '-r', '-q', '--cached', '.']);
+      await expect(gitSync(dir)).resolves.toMatchObject({
+        status: 'synced',
+        pushed: true,
+        publishedUpstream: true,
+        committed: { changes: 3 },
+      });
+      expect(git(['rev-list', '--count', 'HEAD'])).toBe('1');
+    });
+
+    it.each(['with local commits', 'before the first commit'])(
+      'explains a remote with its own history instead of half-syncing (%s)',
+      async (state) => {
+        const tree = git(['hash-object', '-w', '-t', 'tree', '/dev/null']);
+        git(['update-ref', 'refs/remotes/origin/main', git(['commit-tree', tree, '-m', 'README'])]);
+        if (state === 'before the first commit') git(['update-ref', '-d', 'refs/heads/main']);
+        write('users/get-users.yaml', requestYaml('https://edited.example/users'));
+        const before = git(['for-each-ref', '--format=%(refname) %(objectname)']);
+        await expect(gitSync(dir)).rejects.toMatchObject({
+          code: 'unrelated-histories',
+          message: expect.stringContaining('origin/main'),
+        });
+        expect(git(['for-each-ref', '--format=%(refname) %(objectname)'])).toBe(before);
+        expect(net.calls.some((c) => c[0] === 'push')).toBe(false);
+      }
+    );
+
+    it('only blames newer remote history for a push the remote refused for that reason', async () => {
+      const refuse = (reason: string) => () => {
+        throw new GitError(`! [${reason}\nerror: failed to push some refs`, 'git-error');
+      };
+      net.push = refuse('rejected] main -> main (fetch first)');
+      await expect(gitPush(dir)).rejects.toMatchObject({ code: 'push-rejected' });
+      net.push = refuse('remote rejected] main -> main (protected branch hook declined)');
+      await expect(gitPush(dir)).rejects.toMatchObject({
+        code: 'git-error',
+        message: expect.stringContaining('protected branch hook declined'),
+      });
     });
 
     it('refuses a local upstream', async () => {
@@ -555,6 +600,24 @@ describe.skipIf(!gitAvailable)('git sync against real git (network stubbed)', ()
       },
       5000
     );
+
+    it('cancels a merge that conflicts outside the collection; the local commit stays', async () => {
+      writeFileSync(path.join(root, 'app.txt'), 'base\n');
+      git(['add', '-A']);
+      git(['commit', '-q', '-m', 'app']);
+      git(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+      remoteCommit({ '../app.txt': 'remote\n' });
+      writeFileSync(path.join(root, 'app.txt'), 'local\n');
+      git(['commit', '-q', '-am', 'local app']);
+      write('users/get-users.yaml', requestYaml('https://edited.example/users'));
+      await expect(gitSync(dir)).rejects.toMatchObject({
+        code: 'outside-conflicts',
+        message: expect.stringContaining('app.txt'),
+      });
+      expect(existsSync(path.join(root, '.git', 'MERGE_HEAD'))).toBe(false);
+      expect(subjects()[0]).toBe('Sync from Restura: 1 change');
+      expect(git(['status', '--porcelain'])).toBe('');
+    });
 
     it('refuses before committing when a merge is needed and outside files are dirty', async () => {
       remoteCommit({ 'users/new.yaml': requestYaml('https://x.example/new') });

@@ -355,6 +355,52 @@ describe('desktop bucket sync IPC', () => {
     expect(await queued).toEqual({ ok: false, error: 'Sync cancelled.' });
   });
 
+  it('binding another bucket voids a sync that ran against the old one', async () => {
+    await ipc(IPC.s3Sync.bind, bindInput);
+    const payload = { collectionId: 'col-1', collection: collection('https://api.test/a') };
+    const done = await ipc(IPC.s3Sync.sync, payload);
+    let started!: () => void;
+    const hung = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    const working = b.fetcher;
+    b.fetcher = (req) =>
+      new URL(req.url).pathname.startsWith('/other/')
+        ? working(req)
+        : new Promise((_resolve, reject) => {
+            started();
+            req.signal?.addEventListener('abort', () => reject(new Error('aborted')), {
+              once: true,
+            });
+          });
+    const running = ipc(IPC.s3Sync.sync, payload);
+    await hung;
+    expect((await ipc(IPC.s3Sync.bind, { ...bindInput, bucket: 'other' })).ok).toBe(true);
+    expect(await running).toEqual({ ok: false, error: 'Sync cancelled.' });
+    expect(
+      await ipc(IPC.s3Sync.commit, { collectionId: 'col-1', commitToken: done.result?.commitToken })
+    ).toEqual({ ok: false, error: 'This sync result is out of date; sync again.' });
+    const listed = await ipc(IPC.s3Sync.list, {});
+    expect(listed.result?.[0]).toMatchObject({ bucket: 'other' });
+    expect(listed.result?.[0]).not.toHaveProperty('lastRevision');
+  });
+
+  it('a commit racing a bind to another bucket never writes the old merge base', async () => {
+    await ipc(IPC.s3Sync.bind, bindInput);
+    const done = await ipc(IPC.s3Sync.sync, {
+      collectionId: 'col-1',
+      collection: collection('https://api.test/a'),
+    });
+    await Promise.all([
+      ipc(IPC.s3Sync.bind, { ...bindInput, bucket: 'other' }),
+      ipc(IPC.s3Sync.commit, { collectionId: 'col-1', commitToken: done.result?.commitToken }),
+    ]);
+    const listed = await ipc(IPC.s3Sync.list, {});
+    expect(listed.result?.[0]).toMatchObject({ bucket: 'other' });
+    expect(listed.result?.[0]).not.toHaveProperty('lastRevision');
+    await expect(readFile(path.join(dir, 'base', 'col-1.json'), 'utf8')).rejects.toThrow();
+  });
+
   it('a closed window cancels its runs and drops its uncommitted results', async () => {
     await ipc(IPC.s3Sync.bind, bindInput);
     const destroyed: Array<() => void> = [];

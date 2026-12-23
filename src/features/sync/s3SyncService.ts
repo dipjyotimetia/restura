@@ -40,6 +40,7 @@ import type {
   S3SyncBindingInfo,
   S3SyncRunResult,
 } from '@shared/sync/s3/ipc-types';
+import { sameS3Location } from '@shared/sync/s3/same-location';
 import { SyncChannelInUseError } from '@shared/sync/types';
 import type { Collection } from '@shared/types';
 import { getElectronAPI, workerAuthHeaders, workerBaseUrl } from '@/lib/shared/platform';
@@ -48,6 +49,7 @@ import {
   subscribeCollectionSyncAllowed,
 } from '@/store/lib/collectionSyncAllowed';
 import {
+  isCollectionSaved,
   readPersistedCollectionIds,
   useCollectionStore,
   waitForCollectionHydration,
@@ -97,17 +99,6 @@ async function rememberBinding(info: S3SyncBindingInfo): Promise<void> {
   if (!getElectronAPI()) await saveBindingInfo(info);
 }
 
-function sameLocation(a: S3SyncBindingInfo, b: S3SyncBindingInfo): boolean {
-  return (
-    a.endpoint === b.endpoint &&
-    a.region === b.region &&
-    a.bucket === b.bucket &&
-    a.prefix === b.prefix &&
-    a.addressing === b.addressing &&
-    a.encrypt === b.encrypt
-  );
-}
-
 interface SessionSecrets {
   credentials: S3Credentials;
   passphrase?: string;
@@ -153,6 +144,7 @@ export async function bindCollectionToBucket(input: S3SyncBindInput): Promise<S3
   let info: S3SyncBindingInfo;
   if (electron) {
     info = unwrap(await electron.s3Sync.bind({ ...input, network: networkSettings() }));
+    dropUncommitted(input.collectionId);
   } else {
     // Validate early (bucket name, endpoint shape); the Worker re-validates.
     resolveS3ObjectUrl(input, '', { allowLocalhost: true, allowPrivateIPs: true });
@@ -169,6 +161,7 @@ export async function bindCollectionToBucket(input: S3SyncBindInput): Promise<S3
       input.prefix,
       s3ProviderLabel(input.endpoint)
     );
+    dropUncommitted(input.collectionId);
     sessionSecrets.set(input.collectionId, {
       credentials,
       ...(input.encrypt && input.passphrase ? { passphrase: input.passphrase } : {}),
@@ -179,7 +172,7 @@ export async function bindCollectionToBucket(input: S3SyncBindInput): Promise<S3
       useSyncStore.getState().bindings[input.collectionId] ??
       (await loadBindingInfos()).find((b) => b.collectionId === input.collectionId);
     info = toInfo(input);
-    if (previous && sameLocation(previous, info)) {
+    if (previous && sameS3Location(previous, info)) {
       if (previous.lastSyncedAt) info.lastSyncedAt = previous.lastSyncedAt;
       if (previous.lastSyncedEtag) info.lastSyncedEtag = previous.lastSyncedEtag;
       if (previous.lastRevision !== undefined) info.lastRevision = previous.lastRevision;
@@ -191,24 +184,22 @@ export async function bindCollectionToBucket(input: S3SyncBindInput): Promise<S3
   return info;
 }
 
-/** Web: re-enter credentials after a reload (they are never persisted). */
-export function unlockSessionCredentials(
-  collectionId: string,
-  credentials: S3Credentials,
-  passphrase?: string
-): void {
-  sessionSecrets.set(collectionId, { credentials, ...(passphrase ? { passphrase } : {}) });
+/**
+ * Stops a running sync and drops a result still waiting to be applied, so
+ * neither can commit against a binding that was replaced or removed.
+ */
+function dropUncommitted(collectionId: string): void {
+  cancelSync(collectionId);
+  pendingApply.delete(collectionId);
+  pendingWeb.delete(collectionId);
+  useSyncStore.getState().setRuntime(collectionId, { busy: false });
 }
 
 export async function unbindCollection(collectionId: string): Promise<void> {
-  // Stop a running sync first, and drop a held apply, so nothing commits
-  // (or re-creates the binding) after the unbind.
-  cancelSync(collectionId);
-  pendingApply.delete(collectionId);
+  dropUncommitted(collectionId);
   const electron = getElectronAPI();
   if (electron) unwrap(await electron.s3Sync.unbind(collectionId));
   sessionSecrets.delete(collectionId);
-  pendingWeb.delete(collectionId);
   await clearSyncBase(collectionId);
   if (!electron) await deleteBindingInfo(collectionId);
   useSyncStore.getState().removeBinding(collectionId);
@@ -299,8 +290,15 @@ async function commitWeb(collectionId: string, token: string): Promise<void> {
   }
   pendingWeb.delete(collectionId);
   await saveSyncBase(collectionId, pending.base);
+  const current = useSyncStore.getState().bindings[collectionId];
+  if (!current || !sameS3Location(current, pending.binding)) {
+    // Bound elsewhere or removed while the base was written: it describes the old bucket.
+    await clearSyncBase(collectionId);
+    if (!current) return;
+    throw new Error('This sync result is out of date; sync again.');
+  }
   await rememberBinding({
-    ...pending.binding,
+    ...current,
     lastSyncedAt: pending.lastSyncedAt,
     lastSyncedEtag: pending.etag,
     lastRevision: pending.revision,
@@ -419,6 +417,13 @@ async function applyPulledCollection(
       logNoticeWriteFailure
     );
   }
+  // Recording the sync over an unsaved pull would make the next sync push the
+  // old version back as if it were a local edit.
+  if (!(await isCollectionSaved(sent.id))) {
+    throw new Error(
+      'The pulled changes could not be saved on this device, so the sync was not recorded. Free up storage or close other Restura tabs, then reload and sync again.'
+    );
+  }
   return [];
 }
 
@@ -463,6 +468,12 @@ export async function syncNow(
   const controller = new AbortController();
   inFlight.set(collection.id, controller);
   try {
+    if (!(await isCollectionSaved(collection.id))) {
+      throw new Error(
+        'This collection was changed in another tab or window, or could not be saved here. Reload Restura, then sync again.'
+      );
+    }
+    controller.signal.throwIfAborted();
     let result: S3SyncRunResult;
     if (electron) {
       result = unwrap(

@@ -49,6 +49,7 @@ import {
 import {
   ensureDirectoryAllowed,
   GitError,
+  PUSH_REJECTED_RE,
   resolveWithin,
   runGit,
   sanitiseCloneDirectoryName,
@@ -56,6 +57,7 @@ import {
   sanitiseRemoteUrl,
   withGitLock as withLock,
 } from './git-runtime';
+import { assertNothingStagedOutside, parsePorcelainV2, statusFromGit } from './git-status';
 import { gitSetRemote, gitSync } from './git-sync-handler';
 
 export {
@@ -64,6 +66,7 @@ export {
   sanitiseRemoteUrl,
   setGitDirectoryAllowlist,
 } from './git-runtime';
+export { parsePorcelainV2 };
 
 const log = createLogger('git');
 
@@ -71,50 +74,6 @@ const log = createLogger('git');
 export const gitRateLimiter = createKeyedRateLimiter(120, 60_000);
 
 export type { GitBranch, GitCommit, GitStatus, GitStatusFile };
-
-/**
- * Parse `git status --porcelain=v2 --branch -z`. Records are NUL-terminated and
- * paths are verbatim (no C-quoting of non-ASCII / special characters). A rename
- * or copy (`2`) record is followed by one extra NUL field: the original path.
- */
-export function parsePorcelainV2(raw: string): GitStatus {
-  const files: GitStatusFile[] = [];
-  let branch: string | null = null;
-  let ahead = 0;
-  let behind = 0;
-
-  const records = raw.split('\0');
-  for (let i = 0; i < records.length; i++) {
-    const line = records[i] ?? '';
-    if (line.startsWith('# branch.head ')) {
-      const name = line.slice('# branch.head '.length).trim();
-      branch = name === '(detached)' ? null : name;
-    } else if (line.startsWith('# branch.ab ')) {
-      const parts = line.slice('# branch.ab '.length).trim().split(' ');
-      ahead = Number((parts[0] ?? '+0').replace(/[+-]/g, '')) || 0;
-      behind = Number((parts[1] ?? '-0').replace(/[+-]/g, '')) || 0;
-    } else if (line.startsWith('1 ') || line.startsWith('2 ') || line.startsWith('u ')) {
-      const fields = line.split(' ');
-      const xy = fields[1] ?? '..';
-      const isRename = line.startsWith('2 ');
-      const isUnmerged = line.startsWith('u ');
-      // Report the current (new) path; skip the rename's original-path field.
-      if (isRename) i++;
-      const filePath = fields.slice(isRename ? 9 : isUnmerged ? 10 : 8).join(' ');
-      if (filePath) {
-        files.push({
-          path: filePath,
-          staged: xy.charAt(0),
-          unstaged: xy.charAt(1),
-        });
-      }
-    } else if (line.startsWith('? ')) {
-      files.push({ path: line.slice(2), staged: '?', unstaged: '?' });
-    }
-  }
-
-  return { files, branch, ahead, behind, clean: files.length === 0 };
-}
 
 /**
  * Parse `git log --pretty=format:%H%x01%h%x01%an%x01%ae%x01%at%x01%s`.
@@ -203,11 +162,6 @@ export async function gitStatus(directoryPath: string): Promise<GitStatus> {
   return withLock(dir, async () => {
     return statusFromGit(dir);
   });
-}
-
-async function statusFromGit(dir: string): Promise<GitStatus> {
-  const raw = await runGit(dir, ['status', '--porcelain=v2', '--branch', '-z']);
-  return parsePorcelainV2(raw);
 }
 
 /**
@@ -358,7 +312,8 @@ export async function gitCommit(
   const dir = ensureDirectoryAllowed(directoryPath);
   if (options.paths) for (const p of options.paths) resolveWithin(dir, p);
   return withLock(dir, async () => {
-    if (options.all) await runGit(dir, ['add', '-A']);
+    if (options.all) await runGit(dir, ['add', '-A', '--', '.']);
+    if (!options.paths?.length) await assertNothingStagedOutside(dir);
     const args = ['commit', '-m', message];
     if (options.paths && options.paths.length > 0) args.push('--', ...options.paths);
     await runGit(dir, args);
@@ -504,10 +459,7 @@ export async function gitPush(directoryPath: string): Promise<{ remote: string; 
           : ['push', '--set-upstream', remote, safeBranch]
       );
     } catch (error) {
-      if (
-        error instanceof GitError &&
-        /non-fast-forward|rejected|fetch first/i.test(error.message)
-      ) {
+      if (error instanceof GitError && PUSH_REJECTED_RE.test(error.message)) {
         throw new GitError(
           'Push was rejected because the remote branch has newer history. Pull and resolve it externally first.',
           'push-rejected'

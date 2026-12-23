@@ -116,17 +116,19 @@ export class S3SyncProvider implements CollectionSyncProvider {
     signal?: AbortSignal
   ): Promise<string> {
     const key = `${this.root}manifest.json`;
-    const { etag } = await this.client.putObject(
-      key,
-      new TextEncoder().encode(JSON.stringify(manifest)),
-      {
-        contentType: 'application/json',
-        ...(options.ifMatch === null
-          ? { ifNoneMatch: '*' as const }
-          : { ifMatch: options.ifMatch }),
-        ...(signal ? { signal } : {}),
-      }
-    );
+    const bytes = new TextEncoder().encode(JSON.stringify(manifest));
+    // Same cap as getManifest: past it no device could read the collection again.
+    if (bytes.byteLength > MAX_MANIFEST_BYTES) {
+      throw new S3Error(
+        'too-large',
+        'This collection has too many requests and folders to sync. Split it into smaller collections.'
+      );
+    }
+    const { etag } = await this.client.putObject(key, bytes, {
+      contentType: 'application/json',
+      ...(options.ifMatch === null ? { ifNoneMatch: '*' as const } : { ifMatch: options.ifMatch }),
+      ...(signal ? { signal } : {}),
+    });
     // A HEAD fallback could read a newer writer's ETag and break the CAS chain.
     if (!etag) {
       throw new S3Error(

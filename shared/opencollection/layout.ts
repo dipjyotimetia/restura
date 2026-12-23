@@ -81,6 +81,12 @@ function isFolder(item: Record<string, unknown>): boolean {
 }
 
 /**
+ * File systems allow 255 bytes in a name; the rest is for `.yaml`, a `-12`
+ * suffix and the writer's temporary name. The full name stays in the file.
+ */
+const MAX_SLUG_LENGTH = 240;
+
+/**
  * Convert a human-readable name to a filesystem-safe slug.
  * Collisions ("User" and "User & Me" both → "user") are deduplicated
  * by the caller via {@link uniqueSlug}.
@@ -97,6 +103,7 @@ function slugify(name: string): string {
       // older minifiers that don't support `\u{...}` escapes.
       .replace(/[̀-ͯ]/g, '')
       .replace(/[^a-z0-9]+/g, '-')
+      .slice(0, MAX_SLUG_LENGTH)
       .replace(/^-+|-+$/g, '') || 'item'
   );
 }

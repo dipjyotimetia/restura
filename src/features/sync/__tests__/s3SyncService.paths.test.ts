@@ -15,9 +15,9 @@ import {
   resolveApplyConflicts,
   syncNow,
   unbindCollection,
-  unlockSessionCredentials,
 } from '../s3SyncService';
 import { loadBindingInfos } from '../syncBaseDb';
+import { workerBucket } from './workerBucket';
 
 const binding: S3SyncBindingInfo = {
   collectionId: 'col-x',
@@ -31,6 +31,12 @@ const binding: S3SyncBindingInfo = {
 };
 
 const bindInput = { ...binding, secretAccessKey: 'SECRET' };
+
+/** Web: a binding with its session credentials, checked against a working bucket. */
+async function bindOnWeb(collectionId: string, encrypt = false) {
+  vi.stubGlobal('fetch', workerBucket().fetchImpl);
+  await bindCollectionToBucket({ ...bindInput, collectionId, encrypt });
+}
 
 const collection = (id = 'col-x'): Collection =>
   ({
@@ -243,8 +249,7 @@ describe('web bucket sync error paths', () => {
   });
 
   it('needs the passphrase for an encrypted binding', async () => {
-    useSyncStore.getState().setBinding({ ...binding, collectionId: 'col-enc', encrypt: true });
-    unlockSessionCredentials('col-enc', { accessKeyId: 'a', secretAccessKey: 'b' });
+    await bindOnWeb('col-enc', true);
     await expect(syncNow(collection('col-enc'))).rejects.toThrow(
       'Enter the sync passphrase first.'
     );
@@ -252,8 +257,7 @@ describe('web bucket sync error paths', () => {
   });
 
   it('surfaces the Worker route error, or a generic one when it names none', async () => {
-    useSyncStore.getState().setBinding({ ...binding, collectionId: 'col-err' });
-    unlockSessionCredentials('col-err', { accessKeyId: 'a', secretAccessKey: 'b' });
+    await bindOnWeb('col-err');
     const fetchImpl = vi
       .fn()
       .mockResolvedValueOnce(
@@ -269,8 +273,7 @@ describe('web bucket sync error paths', () => {
   it('waits until an HTTP-date Retry-After, or backs off exponentially without one', async () => {
     const sleeps: number[] = [];
     __setSyncSleepForTests(async (ms) => void sleeps.push(ms));
-    useSyncStore.getState().setBinding({ ...binding, collectionId: 'col-429' });
-    unlockSessionCredentials('col-429', { accessKeyId: 'a', secretAccessKey: 'b' });
+    await bindOnWeb('col-429');
     const date = new Date(Date.now() + 30_000).toUTCString();
     const throttled = (headers: Record<string, string>) =>
       new Response(JSON.stringify({ error: 'Too many requests' }), { status: 429, headers });

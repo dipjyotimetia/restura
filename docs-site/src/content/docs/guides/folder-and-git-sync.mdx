@@ -52,6 +52,12 @@ In order, Sync:
 
 If there is no remote, Sync asks for a remote URL and then continues. If the merge has conflicts, Sync pauses; resolve them in the dialog and choose **Continue sync**. If the push is rejected because the remote moved, sync again to merge the new commits. Sync also refuses a detached HEAD.
 
+If the remote was created with its own first commit (a README or license, say), it shares no history with your collection. Sync says so before it commits anything: start from an empty remote repository, or clone the remote and add the collection there.
+
+### A collection inside a larger repository
+
+The collection can live in a subfolder, next to application code. The Git dialog then lists, stages, compares and discards only the collection's own files, and says how many files changed elsewhere in the repository. Restura never commits those files: Sync stops and lists them, and **Commit** stops when any of them are already staged. A merge that conflicts in a file outside the collection is cancelled, because Restura cannot show that file; finish that merge with your Git client.
+
 ### Secret refusal
 
 Sync **refuses to commit or push inline secrets**: tokens, passwords or secret variables stored as plain values. The error says how many it found; move them to the [vault](/guides/secrets/) or an environment, then sync again. The check also covers commits you made earlier but have not pushed. Removing a secret in a later commit is not enough, because the earlier commit would still be pushed. Rewrite the unpushed history first (for example amend, or `git reset --soft` to the remote branch), then sync again.

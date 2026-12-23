@@ -9,6 +9,7 @@ import type { StructuredMerge } from './git-merge';
 import type { OpenCollectionMergeFileKind } from './opencollection/merge-file';
 
 export interface GitStatusFile {
+  /** Relative to the collection folder, so it can be passed back to stage, diff or discard. */
   path: string;
   /** Index status code from `git status --porcelain` (e.g. 'M', 'A', 'D', '?'). */
   staged: string;
@@ -20,7 +21,10 @@ export interface GitStatus {
   branch: string | null;
   ahead: number;
   behind: number;
+  /** No change anywhere in the repository (outside the collection folder included). */
   clean: boolean;
+  /** Changed files outside the collection folder, when it is a repository subfolder. */
+  outsideChanges?: number;
 }
 
 export interface GitBranch {
@@ -41,7 +45,8 @@ export interface GitCommit {
   subject: string;
 }
 
-export type GitMergeOperation = 'rebase' | 'cherry-pick' | 'revert' | 'unknown';
+/** `merge`: started outside Restura, with conflicts outside the collection folder. */
+export type GitMergeOperation = 'merge' | 'rebase' | 'cherry-pick' | 'revert' | 'unknown';
 
 export interface GitMergeConflictSummary {
   id: string;

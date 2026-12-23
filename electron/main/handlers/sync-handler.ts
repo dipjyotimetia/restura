@@ -25,7 +25,6 @@ import {
   ensureSyncKdf,
   probeConditionalWrites,
   resolveS3ObjectUrl,
-  S3Error,
   type S3Location,
   S3SyncProvider,
   s3ProviderLabel,
@@ -36,6 +35,7 @@ import type {
   S3SyncNetwork,
   S3SyncRunResult,
 } from '@shared/sync/s3/ipc-types';
+import { sameS3Location } from '@shared/sync/s3/same-location';
 import type { Collection } from '@shared/types';
 import { app, ipcMain, type WebContents } from 'electron';
 import type { z } from 'zod';
@@ -63,6 +63,7 @@ import {
   assertCollectionSyncAllowed,
   onCollectionSyncGateClosed,
 } from '../sync/collection-sync-gate';
+import { pinningError } from '../sync/pinning-error';
 import { makeFetchFetcher } from './fetch-fetcher';
 
 const SECRET_SCOPE = 'internal:s3-sync';
@@ -108,6 +109,8 @@ interface PendingCommit {
   etag: string;
   revision: number;
   lastSyncedAt: string;
+  /** The binding the sync ran against; the result is void once it points elsewhere. */
+  binding: S3SyncBindingInfo;
   /** The webContents id that ran the sync; its window closing drops the entry. */
   owner: number;
 }
@@ -276,17 +279,6 @@ function pinnedFetcher(network: S3SyncNetwork): { fetcher: Fetcher; close: () =>
   };
 }
 
-function sameLocation(a: S3SyncBindingInfo, b: S3SyncBindingInfo): boolean {
-  return (
-    a.endpoint === b.endpoint &&
-    a.region === b.region &&
-    a.bucket === b.bucket &&
-    a.prefix === b.prefix &&
-    a.addressing === b.addressing &&
-    a.encrypt === b.encrypt
-  );
-}
-
 function handleId(collectionId: string, what: string): string {
   return `s3-sync:${collectionId}:${what}`;
 }
@@ -349,7 +341,7 @@ export async function s3SyncBind(
     // Re-binding the same location (new keys, unlock) keeps the rollback state
     // and the merge base; a new location starts from scratch.
     const previous = bindings[input.collectionId];
-    const keep = previous && sameLocation(previous, record);
+    const keep = previous && sameS3Location(previous, record);
     if (keep) {
       if (previous.lastSyncedAt) record.lastSyncedAt = previous.lastSyncedAt;
       if (previous.lastSyncedEtag) record.lastSyncedEtag = previous.lastSyncedEtag;
@@ -361,7 +353,7 @@ export async function s3SyncBind(
       : record;
     await saveBindings(state);
     if (!keep) await rm(baseFile(input.collectionId), { force: true });
-    pendingCommits.delete(input.collectionId);
+    dropUncommitted(input.collectionId);
     return toInfo(record);
   });
 }
@@ -379,7 +371,7 @@ export async function s3SyncUnbind(collectionId: string): Promise<true> {
       deleteSecretHandle(handleId(collectionId, what));
     }
     await rm(baseFile(collectionId), { force: true });
-    pendingCommits.delete(collectionId);
+    dropUncommitted(collectionId);
     return true as const;
   });
 }
@@ -399,6 +391,16 @@ export function s3SyncCancel(collectionId: string, owner = 0): boolean {
   for (const controller of controllers) controller.abort(new Error('Sync cancelled.'));
   inFlight.delete(key);
   return true;
+}
+
+/** The binding was replaced or removed: no window's earlier sync may commit against it. */
+function dropUncommitted(collectionId: string): void {
+  for (const key of [...inFlight.keys()]) {
+    if (key.endsWith(`:${collectionId}`)) {
+      s3SyncCancel(collectionId, Number(key.slice(0, -collectionId.length - 1)));
+    }
+  }
+  pendingCommits.delete(collectionId);
 }
 
 /** Aborts every running and queued sync of every window (the sync gate closed). */
@@ -518,6 +520,7 @@ export async function s3SyncRun(input: {
     if (result.status === 'conflicts') {
       return { status: 'conflicts', conflicts: result.conflicts };
     }
+    signal.throwIfAborted();
     const lastSyncedAt = new Date().toISOString();
     const commitToken = randomBytes(16).toString('hex');
     pendingCommits.set(input.collectionId, {
@@ -526,6 +529,7 @@ export async function s3SyncRun(input: {
       etag: result.etag,
       revision: result.revision,
       lastSyncedAt,
+      binding: toInfo(record),
       owner: input.owner ?? 0,
     });
     return {
@@ -556,8 +560,12 @@ export async function s3SyncCommit(input: {
     pendingCommits.delete(input.collectionId);
     await serialised('bindings', async () => {
       const state = await loadBindingsState();
+      const current = state.valid[input.collectionId];
       // Unbound meanwhile: no-op, and never recreate base/<id>.json.
-      if (!state.valid[input.collectionId]) return;
+      if (!current) return;
+      if (!sameS3Location(current, pending.binding)) {
+        throw new Error('This sync result is out of date; sync again.');
+      }
       await writeJsonAtomic(baseFile(input.collectionId), pending.base);
       // The stored record, unknown fields included, with the rollback state advanced.
       state.raw[input.collectionId] = {
@@ -663,23 +671,4 @@ export function registerS3SyncIPC(): void {
 
 export function unregisterS3SyncIPC(): void {
   for (const channel of Object.values(IPC.s3Sync)) ipcMain.removeHandler(channel);
-}
-
-/**
- * DNS pinning fails two ways. A guard rejection (metadata, private or blocked
- * address) is a plain Error with no `code`: that is "not allowed". A DNS or
- * socket failure carries a Node error code (ENOTFOUND, EAI_AGAIN, ECONNREFUSED…),
- * or resolves to no records: that is an unreachable endpoint, not a policy
- * decision. Only the code is reported for those, never the host or URL.
- */
-function pinningError(error: unknown): S3Error {
-  const code = (error as { code?: unknown } | null)?.code;
-  if (typeof code === 'string' && /^E[A-Z_]+$/.test(code)) {
-    return new S3Error('http', `Could not reach the bucket endpoint (${code}).`);
-  }
-  const message = error instanceof Error ? error.message : '';
-  if (/^DNS resolution returned no records/.test(message)) {
-    return new S3Error('http', 'Could not reach the bucket endpoint (no DNS records).');
-  }
-  return new S3Error('invalid-config', `The endpoint is not allowed: ${message || 'blocked'}.`);
 }

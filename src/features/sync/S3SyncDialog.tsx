@@ -10,24 +10,24 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { getElectronAPI } from '@/lib/shared/platform';
 import { useSyncStore } from '@/store/useSyncStore';
 import { DisconnectedBindingsCleanup } from './DisconnectedBindingsCleanup';
+import { S3CredentialsForm } from './S3CredentialsForm';
 import { S3SyncStatus } from './S3SyncStatus';
+import { SyncField } from './SyncField';
 import { S3_PRESETS, type S3PresetId } from './s3Presets';
 import {
   bindCollectionToBucket,
   hasSessionCredentials,
   pullCollectionFromBucket,
-  unlockSessionCredentials,
 } from './s3SyncService';
 
 /**
- * With `collection`: bind it (or, once bound, show status / Sync now; on web
- * re-enter the session credentials after a reload). Without: the pull flow,
+ * With `collection`: bind it, or once bound show status / Sync now and the
+ * credentials form (always on web after a reload, on request otherwise). Without: the pull flow,
  * which creates the collection from the bucket under its remote id.
  */
 export function S3SyncDialog({
@@ -54,6 +54,7 @@ export function S3SyncDialog({
   const [passphrase, setPassphrase] = useState('');
   const [confirm, setConfirm] = useState('');
   const [busy, setBusy] = useState(false);
+  const [editingCredentials, setEditingCredentials] = useState(false);
   const desktop = Boolean(getElectronAPI());
 
   const choosePreset = (id: S3PresetId) => {
@@ -74,29 +75,11 @@ export function S3SyncDialog({
     passphraseOk &&
     (collection || remoteId.trim()) &&
     !busy;
-  const locked = Boolean(binding && collection && !hasSessionCredentials(collection.id));
 
   const submit = async () => {
     if (!preset) return;
     setBusy(true);
     try {
-      if (locked && binding && collection) {
-        unlockSessionCredentials(
-          collection.id,
-          {
-            accessKeyId: accessKeyId.trim(),
-            secretAccessKey,
-            ...(sessionToken ? { sessionToken } : {}),
-          },
-          binding.encrypt ? passphrase : undefined
-        );
-        setSecretAccessKey('');
-        setSessionToken('');
-        setPassphrase('');
-        setConfirm('');
-        toast.success('Credentials entered for this session.');
-        return;
-      }
       const input = {
         collectionId: collection ? collection.id : remoteId.trim(),
         endpoint: endpoint.trim(),
@@ -129,7 +112,8 @@ export function S3SyncDialog({
     }
   };
 
-  if (binding && collection && !locked) {
+  if (binding && collection) {
+    const locked = !hasSessionCredentials(collection.id);
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent className="max-w-lg">
@@ -137,7 +121,17 @@ export function S3SyncDialog({
             <DialogTitle>Bucket sync</DialogTitle>
             <DialogDescription>"{collection.name}" is bound to a bucket.</DialogDescription>
           </DialogHeader>
-          <S3SyncStatus collection={collection} />
+          <S3SyncStatus
+            collection={collection}
+            onUpdateCredentials={() => setEditingCredentials(true)}
+          />
+          {(locked || editingCredentials) && (
+            <S3CredentialsForm
+              binding={binding}
+              onDone={() => setEditingCredentials(false)}
+              {...(locked ? {} : { onCancel: () => setEditingCredentials(false) })}
+            />
+          )}
         </DialogContent>
       </Dialog>
     );
@@ -178,28 +172,33 @@ export function S3SyncDialog({
           </div>
           <p className="text-xs text-muted-foreground">{preset?.hint}</p>
           {!collection && (
-            <Field
+            <SyncField
               id="s3-remote-id"
-              label="Collection id (shown in the binding of the device that synced it)"
+              label="Collection id (shown under Bucket sync on the device that synced it)"
               value={remoteId}
               onChange={setRemoteId}
             />
           )}
-          <Field id="s3-endpoint" label="Endpoint" value={endpoint} onChange={setEndpoint} />
+          <SyncField id="s3-endpoint" label="Endpoint" value={endpoint} onChange={setEndpoint} />
           <div className="grid grid-cols-2 gap-2">
-            <Field id="s3-region" label="Region" value={region} onChange={setRegion} />
-            <Field id="s3-bucket" label="Bucket" value={bucket} onChange={setBucket} />
+            <SyncField id="s3-region" label="Region" value={region} onChange={setRegion} />
+            <SyncField id="s3-bucket" label="Bucket" value={bucket} onChange={setBucket} />
           </div>
-          <Field id="s3-prefix" label="Prefix" value={prefix} onChange={setPrefix} />
-          <Field id="s3-akid" label="Access key ID" value={accessKeyId} onChange={setAccessKeyId} />
-          <Field
+          <SyncField id="s3-prefix" label="Prefix" value={prefix} onChange={setPrefix} />
+          <SyncField
+            id="s3-akid"
+            label="Access key ID"
+            value={accessKeyId}
+            onChange={setAccessKeyId}
+          />
+          <SyncField
             id="s3-secret"
             label="Secret access key"
             type="password"
             value={secretAccessKey}
             onChange={setSecretAccessKey}
           />
-          <Field
+          <SyncField
             id="s3-token"
             label="Session token (optional)"
             type="password"
@@ -212,14 +211,14 @@ export function S3SyncDialog({
           </div>
           {encrypt && (
             <>
-              <Field
+              <SyncField
                 id="s3-passphrase"
                 label="Passphrase (8+ characters)"
                 type="password"
                 value={passphrase}
                 onChange={setPassphrase}
               />
-              <Field
+              <SyncField
                 id="s3-passphrase-confirm"
                 label="Confirm passphrase"
                 type="password"
@@ -243,38 +242,10 @@ export function S3SyncDialog({
             Cancel
           </Button>
           <Button onClick={submit} disabled={!canSubmit}>
-            {busy ? 'Working…' : locked ? 'Unlock' : collection ? 'Bind bucket' : 'Pull'}
+            {busy ? 'Working…' : collection ? 'Bind bucket' : 'Pull'}
           </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function Field({
-  id,
-  label,
-  value,
-  onChange,
-  type = 'text',
-}: {
-  id: string;
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  type?: 'text' | 'password';
-}) {
-  return (
-    <div className="grid gap-1">
-      <Label htmlFor={id}>{label}</Label>
-      <Input
-        id={id}
-        type={type}
-        value={value}
-        autoComplete="off"
-        spellCheck={false}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </div>
   );
 }

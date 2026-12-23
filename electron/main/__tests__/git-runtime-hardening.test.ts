@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { gitAddFiles, gitCommit, gitDiff, setGitDirectoryAllowlist } from '../handlers/git-handler';
 import { runGit } from '../handlers/git-runtime';
 
@@ -41,6 +41,18 @@ describe.skipIf(!gitAvailable || process.platform === 'win32')('runGit hardening
     writeFileSync(hook, `#!/bin/sh\ntouch '${marker}'\n`);
     chmodSync(hook, 0o755);
   }
+
+  it('keeps git output in English whatever the user locale is (errors are matched on it)', async () => {
+    vi.stubEnv('LC_ALL', 'de_DE.UTF-8');
+    vi.stubEnv('LANGUAGE', 'de');
+    try {
+      const env = (await runGit(dir, ['-c', 'alias.show-env=!env', 'show-env'])).split('\n');
+      expect(env).toContain('LC_ALL=C.UTF-8');
+      expect(env).toContain('LANGUAGE=');
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
 
   it('does not run repo hooks from .git/hooks', async () => {
     plantHook(path.join(dir, '.git', 'hooks'));

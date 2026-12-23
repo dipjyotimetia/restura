@@ -13,6 +13,7 @@ import { persist } from 'zustand/middleware';
 import { redactMcpCollectionsForWebPersistence } from '@/lib/shared/mcpWebPersistence';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { readPersistedItem } from '@/lib/shared/persistence/hydrationGate';
+import { whenPersistWritesSettled } from '@/lib/shared/persistence/pendingWrites';
 import { createRewriteAfterHydrate } from '@/lib/shared/persistence/rewriteAfterHydrate';
 import {
   isPersistedRecord,
@@ -386,6 +387,38 @@ export async function waitForCollectionHydration(): Promise<void> {
       resolve();
     });
   });
+}
+
+/**
+ * Whether the collection in memory is the one on disk, once every write issued
+ * so far has landed. False when a write was refused or failed (storage full)
+ * or when another tab saved a different version: this store does not follow
+ * other tabs. A store with no row at all has nothing to disagree with.
+ */
+export async function isCollectionSaved(collectionId: string): Promise<boolean> {
+  const { storage, name, partialize } = useCollectionStore.persist.getOptions();
+  if (!storage || !name || !partialize) return true;
+  const inMemory = () =>
+    useCollectionStore.getState().collections.find((c) => c.id === collectionId);
+  const find = (state: unknown): unknown => {
+    const collections: unknown = isPersistedRecord(state) ? state.collections : undefined;
+    return Array.isArray(collections)
+      ? collections.find((c: unknown) => isPersistedRecord(c) && c.id === collectionId)
+      : undefined;
+  };
+  // An edit made while the row is being read is not a mismatch: look again.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    await whenPersistWritesSettled();
+    const before = inMemory();
+    const row = await readPersistedItem(storage, name);
+    if (!row) return true;
+    if (inMemory() !== before) continue;
+    return (
+      JSON.stringify(find(partialize(useCollectionStore.getState()))) ===
+      JSON.stringify(find(row.state))
+    );
+  }
+  return false;
 }
 
 /** Inspect the cross-tab row without triggering a hydration read or writing it back. */
