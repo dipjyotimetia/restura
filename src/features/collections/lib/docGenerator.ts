@@ -209,15 +209,18 @@ function codeBlock(text: string): string[] {
 
 /** One table cell: a `|` would start another, and a line break would end the table. */
 function cell(text: string): string {
-  return text.replace(/\|/g, '\\|').replace(/\r\n?|\n/g, '<br>');
+  return text.replace(/[\\|]/g, '\\$&').replace(/\r\n?|\n/g, '<br>');
+}
+
+/** A name as code, or as text when it has a backslash, which can't be escaped inside code. */
+function nameCell(name: string): string {
+  return cell(name.includes('\\') ? name : codeSpan(name));
 }
 
 function paramTable(rows: DocParam[]): string {
   const lines = ['| Name | Value | Description |', '| --- | --- | --- |'];
   for (const r of rows) {
-    lines.push(
-      `| ${cell(codeSpan(r.name))} | ${cell(r.value || '—')} | ${cell(r.description ?? '')} |`
-    );
+    lines.push(`| ${nameCell(r.name)} | ${cell(r.value || '—')} | ${cell(r.description ?? '')} |`);
   }
   return lines.join('\n');
 }

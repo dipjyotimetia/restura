@@ -242,7 +242,11 @@ describe('generated docs', () => {
   const model = buildDocModel(
     collection([
       request('Upload', {
-        headers: [{ ...row('X-Mode', 'a|b\nc'), description: 'one | two' }, row('X`Y', '1')],
+        headers: [
+          { ...row('X-Mode', 'a|b\nc'), description: 'one | two' },
+          row('X`Y', '1'),
+          row('X\\Z', 'c\\|d'),
+        ],
         body: {
           type: 'form-data',
           formData: [
@@ -266,6 +270,7 @@ describe('generated docs', () => {
     const md = docModelToMarkdown(described);
     expect(md).toContain('| `X-Mode` | a\\|b<br>c | one \\| two |');
     expect(md).toContain('| `` X`Y `` | 1 |  |');
+    expect(md).toContain('| X\\\\Z | c\\\\\\|d |  |');
     expect(md).toContain('````\nbefore\n```\nafter\n````');
     expect(md).toContain('> one\n> two');
   });
