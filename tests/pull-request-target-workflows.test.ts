@@ -43,7 +43,7 @@ describe('pull_request_target workflows', () => {
 
     // Anthropic's OIDC exchange rejects pull_request_target runs with "Invalid
     // OIDC token" (anthropics/claude-code-action#713). The job token skips it.
-    it(`${name} gives claude-code-action the job token instead of OIDC`, () => {
+    it(`${name} never relies on OIDC for a Claude step`, () => {
       const claudeSteps = [
         ...body.matchAll(/uses: anthropics\/claude-code-action@[^\n]*\n(?:(?: {8,}.*)?\n)*/g),
       ].map(([step]) => step);
