@@ -40,4 +40,31 @@ describe('OpenCollection set-variable actions', () => {
     ).toBeUndefined();
     expect(responseVariablesToOC(undefined)).toBeUndefined();
   });
+
+  it('reads descriptions in both forms, a missing phase, and malformed containers', () => {
+    const { phase: _phase, ...noPhase } = action();
+    const { rows, unsupported } = responseVariablesFromOC({
+      actions: [
+        action({ description: 'plain' }),
+        action({ description: { content: 'rich', type: 'text/markdown' } }),
+        action({ description: { content: '' } }),
+        action({ description: { content: 5 } }),
+        action({ description: '' }),
+        noPhase,
+        { type: 'set-variable' },
+      ],
+    });
+    expect(rows.map((r) => r.description)).toEqual([
+      'plain',
+      'rich',
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+    ]);
+    expect(unsupported).toBe(1);
+    for (const runtime of [undefined, null, {}, { actions: 'no' }]) {
+      expect(responseVariablesFromOC(runtime)).toEqual({ rows: [], unsupported: 0 });
+    }
+  });
 });

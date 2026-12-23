@@ -115,4 +115,67 @@ describe('ResponseVariablesEditor', () => {
     expect(screen.getByText(/found no value/)).toBeInTheDocument();
     expect(screen.queryByText(/secret-value/)).not.toBeInTheDocument();
   });
+
+  it('says when there is no collection to save to, and nothing once the environment exists', () => {
+    const { unmount } = render(
+      <Harness
+        initial={[
+          { id: '1', name: 'a', expression: 'res.status', scope: 'collection', enabled: true },
+        ]}
+      />
+    );
+    open();
+    expect(screen.getByRole('status')).toHaveTextContent(/not in a collection/);
+    unmount();
+
+    useEnvironmentStore.setState({
+      environments: [{ id: 'e', name: 'Dev', variables: [] }],
+      activeEnvironmentId: 'e',
+    });
+    render(
+      <Harness
+        initial={[
+          { id: '1', name: 'a', expression: 'res.status', scope: 'environment', enabled: true },
+          { id: '2', name: '', expression: '', scope: 'collection', enabled: false },
+        ]}
+      />
+    );
+    open();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('edits only the row that was touched', () => {
+    const onRows = vi.fn();
+    const first: ResponseVariable = {
+      id: '1',
+      name: 'a',
+      expression: 'res.status',
+      scope: 'runtime',
+      enabled: true,
+    };
+    render(<Harness onRows={onRows} initial={[first, { ...first, id: '2', name: 'b' }]} />);
+    open();
+    fireEvent.change(screen.getByLabelText('Expression for b'), { target: { value: 'res.url' } });
+    expect(onRows).toHaveBeenLastCalledWith([
+      first,
+      { ...first, id: '2', name: 'b', expression: 'res.url' },
+    ]);
+  });
+
+  it('the Tests panel falls back to plain wording when there is no error text', () => {
+    render(
+      <ResponseTestsPanel
+        result={{
+          success: false,
+          logs: [],
+          errors: ['✗ is ok: Test failed'],
+          variables: {},
+          tests: [{ name: 'is ok', passed: false }],
+          responseVariables: [{ id: 'x', name: 'x', scope: 'request', set: false }],
+        }}
+      />
+    );
+    expect(screen.getByText(/not set: no value/)).toBeInTheDocument();
+    expect(screen.queryByText('✗ is ok: Test failed')).not.toBeInTheDocument();
+  });
 });
