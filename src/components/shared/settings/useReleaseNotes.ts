@@ -69,6 +69,7 @@ export function useReleaseNotes(channel: ReleaseNotesChannel) {
 
     const requestVersion = requestVersionRef.current;
     setLoadingMore(true);
+    setError(null);
     let request!: Promise<void>;
     request = (async () => {
       try {

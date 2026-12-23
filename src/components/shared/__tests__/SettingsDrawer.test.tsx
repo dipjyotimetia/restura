@@ -165,8 +165,9 @@ describe('SettingsDrawer', () => {
 
 ## Fixed
 
-- **HTTP:** Fixed redirect handling.
-- ![tracker](https://tracker.example/pixel.png)`,
+- **HTTP:** Fixed redirect handling. (#1541) ([\`2777122\`](https://github.com/dipjyotimetia/restura/commit/2777122bab96))
+- ![tracker](https://tracker.example/pixel.png)
+${Array.from({ length: 8 }, (_, i) => `- Small fix ${i + 1}`).join('\n')}`,
                 html_url: 'https://github.com/dipjyotimetia/restura/releases/tag/v1.4.0',
                 published_at: '2026-07-12T00:00:00Z',
                 prerelease: false,
@@ -184,11 +185,18 @@ describe('SettingsDrawer', () => {
     expect(screen.getByText(/in-app release notes/i)).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: /^highlights$/i })).toBeInTheDocument();
     expect(screen.getByText(/no action required/i)).toBeInTheDocument();
-    const fixedSection = screen.getByRole('button', { name: /fixed\s*2\s*changes/i });
-    expect(fixedSection).toHaveAttribute('aria-expanded', 'false');
-    await user.click(fixedSection);
-    expect(fixedSection).toHaveAttribute('aria-expanded', 'true');
+    // Changes are readable without a click; only the tail of a long list is folded.
     expect(screen.getByText(/fixed redirect handling/i)).toBeInTheDocument();
+    expect(screen.queryByText('2777122')).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /open #1541 on github/i })).toHaveAttribute(
+      'href',
+      'https://github.com/dipjyotimetia/restura/pull/1541'
+    );
+    expect(screen.queryByText('Small fix 8')).not.toBeInTheDocument();
+    const showAll = screen.getByRole('button', { name: /show all 10 in fixed/i });
+    expect(showAll).toHaveAttribute('aria-expanded', 'false');
+    await user.click(showAll);
+    expect(screen.getByText('Small fix 8')).toBeInTheDocument();
     expect(screen.queryByAltText('tracker')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: /open v1\.4\.0 on github/i })).toHaveAttribute(
       'href',

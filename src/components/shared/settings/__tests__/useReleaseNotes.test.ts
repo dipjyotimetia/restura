@@ -222,6 +222,13 @@ describe('useReleaseNotes', () => {
     expect(result.current.error).toBe('Release notes are unavailable right now.');
     expect(result.current.loadingMore).toBe(false);
     expect(result.current.releases).toEqual([release(2, 'v1.1.0')]);
+
+    mockFetchReleaseNotesPage.mockResolvedValueOnce(page([release(1, 'v1.0.0')]));
+    await act(async () => {
+      await result.current.loadMore();
+    });
+    expect(result.current.error).toBeNull();
+    expect(result.current.releases).toHaveLength(2);
   });
 
   it('does nothing when there is no next page', async () => {
