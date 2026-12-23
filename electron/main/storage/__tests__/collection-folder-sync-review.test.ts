@@ -183,7 +183,9 @@ describe('folder sync review round 1 (real save path)', () => {
     );
     await fsp.writeFile(copy, copyOf(t0Text, [['"GET"', '"POST"']]));
     fire('add', copy);
-    await vi.waitFor(async () => expect(await disk()).toContain('POST'));
+    // Removing the copy is the last step: the merged file and both archives come before it.
+    await vi.waitFor(() => expect(fsp.access(copy)).rejects.toThrow());
+    expect(await disk()).toContain('POST');
     expect({
       local: (await disk()).includes('local-edit.test'),
       copyGone: await fsp.stat(copy).then(
@@ -275,7 +277,8 @@ describe('folder sync review round 1 (real save path)', () => {
     // Remote changed the method; local did not save yet.
     await fsp.writeFile(copy, copyOf(t0Text, [['"GET"', '"POST"']]));
     fire('add', copy);
-    await vi.waitFor(async () => expect(await disk()).toContain('POST'));
+    await vi.waitFor(() => expect(fsp.access(copy)).rejects.toThrow());
+    expect(await disk()).toContain('POST');
     const afterMerge = await disk();
 
     const dirty = structuredClone(t0);
