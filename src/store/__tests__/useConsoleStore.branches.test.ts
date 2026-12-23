@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Response as ApiResponse, HttpRequest } from '@/types';
 import {
   type ConsoleEntry,
@@ -395,6 +395,18 @@ describe('what a capture keeps', () => {
     const after = useConsoleStore.getState().entries;
     expect(after[0]!.scriptLogs).toBeUndefined();
     expect(after[1]).toBe(second);
+  });
+
+  it('leaves out what it cannot make safe, and keeps the rest', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const frame = { protocol: 'sse', direction: 'in', payload: 'x', timestamp: 1 } as const;
+    const broken = { ...frame, payload: undefined } as never;
+    expect(() => add({ headers: null as never })).not.toThrow();
+    useConsoleStore.getState().addFrame(broken);
+    useConsoleStore.getState().addFrames([broken, frame]);
+    expect(useConsoleStore.getState().entries).toHaveLength(0);
+    expect(useConsoleStore.getState().frames.map((f) => f.payload)).toEqual(['x']);
+    vi.restoreAllMocks();
   });
 
   it('records nothing while capture is paused', () => {

@@ -5,7 +5,7 @@ import {
   useConsoleStore,
 } from '@/store/useConsoleStore';
 import type { Response as ApiResponse, HttpRequest } from '@/types';
-import { mirrorGraphQLCallToConsole } from '../graphqlConsoleMirror';
+import { mirrorGraphQLCallToConsole, mirrorSubscriptionMessage } from '../graphqlConsoleMirror';
 
 beforeEach(() => useConsoleStore.setState({ entries: [], captureEnabled: true }));
 
@@ -79,4 +79,30 @@ it('has no body for a GET', () => {
   expect(entry.request.body).toBeUndefined();
   expect(entryToGraphqlRequest(entry)?.method).toBe('GET');
   expect(entryToCodeRequest(entry)?.url).toBe('https://x.test/?query=%7Ba%7D');
+});
+
+it('describes each step of a subscription, with or without its details', () => {
+  useConsoleStore.setState({ frames: [] });
+  const send = (message: object) =>
+    mirrorSubscriptionMessage('c', null, 'https://a.test/', { timestamp: 1, ...message } as never);
+  send({ type: 'connected', protocol: 'graphql-transport-ws' });
+  send({ type: 'connected' });
+  send({ type: 'data', payload: { n: 1 } });
+  send({ type: 'data' });
+  send({ type: 'error', error: 'denied' });
+  send({ type: 'error' });
+  send({ type: 'complete' });
+  send({ type: 'cancelled' });
+  const { frames } = useConsoleStore.getState();
+  expect(frames.map((frame) => frame.payload)).toEqual([
+    'Connected to https://a.test/ (graphql-transport-ws)',
+    'Connected to https://a.test/',
+    '{\n  "n": 1\n}',
+    '',
+    'denied',
+    'Subscription error',
+    'Subscription completed',
+    'Subscription cancelled',
+  ]);
+  expect(frames[0]!.label).toBe('subscription');
 });

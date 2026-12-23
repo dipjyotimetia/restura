@@ -1,7 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { ConsoleEntry } from '@/store/useConsoleStore';
 import {
   buildExportFile,
+  downloadExportFile,
   entriesToCurlBatch,
   entriesToHar,
   entriesToNdjson,
@@ -379,6 +380,21 @@ describe('multipart requests', () => {
     });
     expect(postData({ 'Content-Type': 'multipart/mixed' })?.mimeType).toBe('multipart/mixed');
   });
+});
+
+it('downloads the file under its own name and lets go of the blob', () => {
+  const clicked: string[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (
+    this: HTMLAnchorElement
+  ) {
+    clicked.push(this.download);
+  });
+  URL.createObjectURL = vi.fn(() => 'blob:x');
+  URL.revokeObjectURL = vi.fn();
+  downloadExportFile(buildExportFile('ndjson', [makeEntry()]));
+  expect(clicked).toEqual([expect.stringMatching(/\.ndjson$/)]);
+  expect(document.querySelector('a[download]')).toBeNull();
+  vi.restoreAllMocks();
 });
 
 it('counts the entries a cURL batch cannot hold', () => {

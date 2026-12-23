@@ -403,6 +403,13 @@ describe('panel', () => {
     expect(height()).toBe(200);
   });
 
+  it('fills a phone screen, with nothing to drag', () => {
+    const phone = { matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    vi.stubGlobal('matchMedia', () => phone);
+    render(<NetworkConsole />);
+    expect(screen.queryByRole('separator', { name: 'Resize console panel' })).toBeNull();
+  });
+
   it('pauses and resumes capture', () => {
     render(<NetworkConsole />);
     fireEvent.click(screen.getByRole('button', { name: 'Pause capture' }));
@@ -469,6 +476,19 @@ describe('Scripts output', () => {
     writeText.mockRejectedValue(new Error('denied'));
     fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
     await waitFor(() => expect(toast.error).toHaveBeenCalledWith('Failed to copy'));
+  });
+
+  it('clears output that belongs to no captured request', () => {
+    const onClear = vi.fn();
+    useConsoleStore.setState({ activeTab: 'scripts' });
+    render(
+      <NetworkConsole
+        scriptLogs={[{ type: 'log', message: 'live', timestamp: 1 }]}
+        onClearScripts={onClear}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Clear script output' }));
+    expect(onClear).toHaveBeenCalledOnce();
   });
 
   it('says so when nothing ran', () => {

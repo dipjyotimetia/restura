@@ -5,6 +5,7 @@ import { useMcpStore } from '@/features/mcp/store/useMcpStore';
 import { type ConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import NetworkTab from '../NetworkTab';
+import RequestEntryItem from '../RequestEntryItem';
 import { entry, response } from './entry';
 
 vi.mock('@/components/shared/CodeEditor', () => ({
@@ -190,6 +191,23 @@ describe('request list', () => {
     expect(bare).toHaveTextContent('Ping');
     expect(ping).toHaveTextContent('mcp.test');
   });
+});
+
+it('treats an entry saved before protocols were recorded as HTTP', () => {
+  show([entry('old', { protocol: undefined }), entry('feed', { protocol: 'sse' })]);
+  act(() => store().setProtocolFilter('http'));
+  expect(rows()).toHaveLength(1);
+  expect(rows()[0]).toHaveTextContent('/old');
+});
+
+it('shows a row on its own, without anything to compare it with', () => {
+  const alone = entry('alone', { response: response('alone', { time: 0 }) });
+  render(<RequestEntryItem entry={alone} isSelected={false} onClick={() => {}} maxTime={0} />);
+  expect(button('GET /alone')).toBeInTheDocument();
+  expect(screen.queryByRole('checkbox')).toBeNull();
+  fireEvent.contextMenu(button('GET /alone'));
+  expect(screen.getByRole('menuitem', { name: 'Copy URL' })).toBeInTheDocument();
+  expect(screen.queryByRole('menuitem', { name: /for compare/ })).toBeNull();
 });
 
 describe('row actions', () => {
@@ -469,5 +487,41 @@ describe('request detail', () => {
     fireEvent.click(button(/^Compare/));
     const dialog = await screen.findByRole('dialog', { name: 'Compare entries' });
     expect(within(dialog).getAllByText('No headers')).toHaveLength(4);
+  });
+});
+
+describe('entries that go away while they are open', () => {
+  const tick = (index: number) =>
+    fireEvent.click(screen.getAllByRole('checkbox', { name: 'Select for compare' })[index]!);
+
+  it('closes the full-screen view', async () => {
+    show([entry('one'), entry('two')]);
+    fireEvent.click(button('Expand entry'));
+    await screen.findByRole('dialog');
+    act(() => store().removeEntry('one'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('closes the comparison', async () => {
+    show([entry('one'), entry('two')]);
+    tick(0);
+    tick(1);
+    fireEvent.click(button(/^Compare/));
+    await screen.findByRole('dialog', { name: 'Compare entries' });
+    act(() => store().removeEntry('two'));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('keeps the newest two when a third is ticked', async () => {
+    show([entry('one'), entry('two'), entry('three')]);
+    tick(0);
+    tick(1);
+    tick(2);
+    const ticked = screen.getAllByRole('checkbox', { name: 'Select for compare' });
+    expect(ticked.map((box) => box.getAttribute('aria-checked'))).toEqual([
+      'false',
+      'true',
+      'true',
+    ]);
   });
 });

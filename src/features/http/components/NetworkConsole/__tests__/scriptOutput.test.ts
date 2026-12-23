@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { type ConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import {
+  isCapturedOn,
   type ScriptOutput,
   scriptOutputText,
   shownScriptOutput,
@@ -83,6 +84,20 @@ describe('shown script output', () => {
     act(() => useRequestStore.setState({ activeTabId: 'tab-2' }));
     expect(result.current.entry?.id).toBe('old');
   });
+});
+
+it('tells whether live output is already on a request', () => {
+  expect(isCapturedOn(undefined, NOTHING)).toBe(false);
+  expect(isCapturedOn(entry('plain', 1), NOTHING)).toBe(true);
+  expect(isCapturedOn(entry('plain', 1), TESTS_ONLY)).toBe(false);
+});
+
+it('takes a result without tests as nothing new', () => {
+  const { result, rerender } = renderHook(({ logs }) => useLiveScriptsNewer(logs, undefined), {
+    initialProps: { logs: [] as ScriptOutput['logs'] },
+  });
+  rerender({ logs: [] });
+  expect(result.current).toBe(false);
 });
 
 it('formats tests and logs as text', () => {

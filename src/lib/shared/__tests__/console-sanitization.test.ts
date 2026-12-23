@@ -188,3 +188,16 @@ it('masks credentials in form bodies by field name', () => {
     { name: 'note', value: 'hi' },
   ]);
 });
+
+it.each([
+  ['spaces before the separator', '{"token": "hidden" \t, "limit": {{n}}}', '"limit": {{n}}'],
+  ['a line break instead of a comma', '{"token": "hidden"\n "limit": 1,', '"limit": 1'],
+  ['a cut-off object', '{"token": {"a": ["hidden"', ''],
+  ['a bare word for a value', '{"token": hidden "limit": {{n}}}', '"limit": {{n}}'],
+  ['nothing before the closing brace', '{"limit": {{n}}, "token":}', '"limit": {{n}}'],
+  ['no value at all', '{"token":, "limit": {{n}}}', '"limit": {{n}}'],
+  ['a nested object', '{"token": {"a": {"b": "hidden"}}, "limit": {{n}}}', '"limit": {{n}}'],
+])('keeps what follows a secret with %s', (_name, text, kept) => {
+  expect(sanitizeConsoleText(text)).not.toContain('hidden');
+  expect(sanitizeConsoleText(text)).toContain(kept);
+});

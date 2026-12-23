@@ -155,3 +155,33 @@ describe('httpConsoleEntry', () => {
     expect(text).toBe('a=%7B%7Bx&b=y%7D%7D&c={{ my var }}');
   });
 });
+
+describe('bodies with nothing or something odd in them', () => {
+  it('leaves the operation of a GraphQL GET to its URL', () => {
+    expect(captureRequestBody({ type: 'graphql', raw: '{ me }' }, 'get')).toEqual({});
+  });
+
+  it('shows a GraphQL body as typed when its variables are not JSON', () => {
+    const body = { type: 'graphql', raw: '{ me }', graphqlVariables: '{oops' } as const;
+    expect(captureRequestBody(body).text).toBe('{ me }');
+    expect(captureRequestBody({ type: 'graphql', graphqlVariables: '{oops' }).text).toBe('');
+  });
+
+  it('records empty bodies without text', () => {
+    expect(captureRequestBody({ type: 'none' })).toEqual({});
+    expect(captureRequestBody({ type: 'json', raw: '' }).text).toBeUndefined();
+    expect(captureRequestBody({ type: 'form-data' }).formData ?? []).toEqual([]);
+    expect(captureRequestBody({ type: 'text', raw: 'hi' })).toMatchObject({ text: 'hi' });
+    const file = captureRequestBody({ type: 'binary' });
+    expect(file.text).toBeUndefined();
+  });
+
+  it('adds no Host for a URL that has none, and keeps a typed one', () => {
+    const hostFor = (url: string, headers: Record<string, string> = {}) =>
+      httpConsoleEntry({ request: request({ url }), response, evidence: { url, headers } }).request
+        .headers;
+    expect(hostFor('{{base}}/x')).not.toHaveProperty('Host');
+    expect(hostFor('file:///x')).not.toHaveProperty('Host');
+    expect(hostFor('https://a.test/', { host: 'b.test' })).toEqual({ host: 'b.test' });
+  });
+});
