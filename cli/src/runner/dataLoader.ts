@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
+import { withoutBlankEdgeLines } from '@shared/collections/data-file-lines';
 import { parse as parseCsv } from 'csv-parse/sync';
 
 export type CliIterationRow = Record<string, string>;
@@ -65,14 +66,15 @@ async function parseIterationFile(path: string): Promise<CliIterationRow[]> {
   }
 
   // CSV (default for .csv and anything that does not look like JSON)
+  const table = withoutBlankEdgeLines(text);
   let records: Array<Record<string, string>>;
   try {
     // Same shape as the app's `Papa.parse(text, { header: true, skipEmptyLines:
     // true })`: the delimiter is detected, and values are not trimmed.
-    records = parseCsv(text, {
+    records = parseCsv(table, {
       columns: true,
       skip_empty_lines: true,
-      delimiter: detectCsvDelimiter(text),
+      delimiter: detectCsvDelimiter(table),
     }) as Array<Record<string, string>>;
   } catch (err) {
     throw new Error(

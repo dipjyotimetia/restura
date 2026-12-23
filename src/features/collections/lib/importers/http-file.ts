@@ -243,7 +243,20 @@ function parseBlock(
     if (bodyFile) warnings.push({ kind: 'unresolved-file', option: requestName, path: bodyFile });
     else bodyLines.push(line);
   }
-  const bodyText = withoutResponseLinks(bodyLines).join('\n').trim();
+  const ownLines = withoutResponseLinks(bodyLines);
+  const bodyText = ownLines.join('\n').trim();
+  // A link can name any file, so one that reads like prose may have been body text.
+  const prose = bodyLines
+    .slice(ownLines.length)
+    .find((line) => !FILE_TARGET.test(RESPONSE_LINK.exec(line.trim())?.[1] ?? './'));
+  if (prose !== undefined) {
+    warnings.push({
+      kind: 'unmodelled-construct',
+      construct: 'response link',
+      requestName,
+      detail: `left out of the body: ${prose.trim()}`,
+    });
+  }
 
   const contentTypeHeader = headers.find((h) => h.key.toLowerCase() === 'content-type');
   const bodyType = inferBodyType(contentTypeHeader?.value, bodyText);

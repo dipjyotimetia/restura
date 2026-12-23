@@ -30,4 +30,12 @@ describe('sessionToHar', () => {
     expect(har.log.entries[0]?.request.url).toBe('https://api.example.com/users');
     expect(har.log.entries[0]?.response.status).toBe(201);
   });
+
+  it('takes the body type from the headers when the capture has none', () => {
+    const [ex] = session.exchanges;
+    if (!ex) throw new Error('no exchange');
+    const captured = { ...ex, request: { ...ex.request, body: { text: 'a=1' } } };
+    const har = sessionToHar({ ...session, exchanges: [captured] });
+    expect(har.log.entries[0]?.request.postData?.mimeType).toBe('application/json');
+  });
 });

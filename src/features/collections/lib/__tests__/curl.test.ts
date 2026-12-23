@@ -125,6 +125,39 @@ describe('importCurlCommand', () => {
     );
   });
 
+  it('accepts a command that starts with curl.exe', () => {
+    const { collection } = importCurlCommand('curl.exe https://a.test/x');
+    expect((collection.items[0]!.request as HttpRequest).url).toBe('https://a.test/x');
+  });
+
+  it('reads -F field options and quotes as curl does, not as part of the value', () => {
+    const { collection, warnings } = importCurlCommand(
+      `curl https://a.test -F 'meta={"a":1};type=application/json' -F 'q="x;type=y \\"z\\""' -F 'plain=a;b' -F 'f=@"a;b.png";type=image/png'`
+    );
+    const { body } = collection.items[0]!.request as HttpRequest;
+    expect(body.formData?.map((f) => [f.key, f.value, f.type])).toEqual([
+      ['meta', '{"a":1}', 'text'],
+      ['q', 'x;type=y "z"', 'text'],
+      ['plain', 'a;b', 'text'],
+      ['f', '', 'file'],
+    ]);
+    expect(warnings).toContainEqual({
+      kind: 'unsupported-option',
+      option: '-F meta=…;type=application/json',
+    });
+    expect(warnings).toContainEqual(expect.objectContaining({ path: 'a;b.png' }));
+  });
+
+  it.each([
+    [String.raw`$'caf\xc3\xa9'`, 'café'],
+    [String.raw`$'caf\xe9'`, 'café'],
+    [String.raw`$'\303\251\U0001F600\u00e9'`, 'é😀é'],
+    [String.raw`$'a\x41\q\0101'`, 'aA\\q\b1'],
+  ])('decodes the ANSI-C escapes in %s', (word, text) => {
+    const { collection } = importCurlCommand(`curl https://a.test --data-raw ${word}`);
+    expect((collection.items[0]!.request as HttpRequest).body.raw).toBe(text);
+  });
+
   it('handles aliases, defaulting, TLS settings, and downgraded methods', () => {
     const result = importCurlCommand(
       'curl --url https://api.example.com --header malformed --cookie a=1 --cookie b=2 --user ada --request TRACE --proxy socks5://proxy.example.com --max-redirs 0 --max-time 1.5 --tlsv1.2 --tlsv1.3'

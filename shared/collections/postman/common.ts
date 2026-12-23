@@ -191,6 +191,19 @@ export function reportExplicitNoauth(
     ctx.report.unmodelled('explicit-noauth', ownerName);
 }
 
+/**
+ * A row as URL text, as Restura sends it: `&` and `#` (and `=` in a key) are
+ * escaped, or they would split the row in two or start the fragment. Everything
+ * else, `{{var}}` included, is Postman's to encode. With the request's URL
+ * encoding off (`encode: false`) the row goes out as typed.
+ */
+export function queryPair(key: string, value: string, encode: boolean, bareKey = false): string {
+  const escapeText = (text: string) =>
+    encode ? text.replace(/&/g, '%26').replace(/#/g, '%23') : text;
+  const name = encode ? escapeText(key).replace(/=/g, '%3D') : key;
+  return bareKey && value === '' ? name : `${name}=${escapeText(value)}`;
+}
+
 export function parseQueryString(qs: string): KeyValue[] {
   if (!qs) return [];
   return qs

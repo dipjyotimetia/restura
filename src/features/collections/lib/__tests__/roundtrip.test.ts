@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Collection, CollectionItem, HttpRequest } from '@/types';
-import { exportToInsomnia, exportToPostman } from '../exporters';
+import { exportToHAR, exportToInsomnia, exportToPostman } from '../exporters';
 import { importInsomniaCollection } from '../importers/insomnia';
 import { importPostmanCollection } from '../importers/postman';
 import { validateImportedCollection } from '../importers/validateImported';
@@ -177,4 +177,91 @@ describe('Insomnia export → import round trip', () => {
     expect(list?.auth.apiKey?.key).toBe('X-Key');
     expect(list?.auth.apiKey?.value).toBe('k-123');
   });
+});
+
+describe('query rows whose text would re-parse', () => {
+  const collection: Collection = {
+    id: 'q',
+    name: 'Q',
+    items: [
+      {
+        id: 'q1',
+        name: 'Search',
+        type: 'request',
+        request: httpRequest('Search', {
+          method: 'GET',
+          url: 'https://a.test/p#top',
+          params: [
+            { id: 'p1', key: 'q', value: 'a=b&c#d', enabled: true },
+            { id: 'p2', key: 'k=1', value: '{{v}}', enabled: true },
+            { id: 'p3', key: 'sig', value: 'abc=', enabled: true },
+          ],
+          body: { type: 'none' },
+        }),
+      },
+    ],
+  };
+  const pairs = [
+    ['q', 'a=b&c#d'],
+    ['k=1', '{{v}}'],
+    ['sig', 'abc='],
+  ];
+
+  it('keeps each row whole in the Postman v2.1 URL', async () => {
+    const back = await importPostmanCollection(exportToPostman(collection));
+    const request = findRequest(back.items, 'Search');
+    expect(request?.url).toBe('https://a.test/p#top');
+    // The escapes stay as text: they are what Restura sends for these rows.
+    expect(request?.params.map((p) => [p.key, p.value])).toEqual([
+      ['q', 'a=b%26c%23d'],
+      ['k%3D1', '{{v}}'],
+      ['sig', 'abc='],
+    ]);
+  });
+
+  it('leaves escapes and raw text alone when URL encoding is off', async () => {
+    const typed = structuredClone(collection);
+    const request = findRequest(typed.items, 'Search');
+    if (!request) throw new Error('no request');
+    request.settings = { encodeUrlAutomatically: false } as NonNullable<HttpRequest['settings']>;
+    request.params = [{ id: 'p', key: 'q', value: 'a%26b%23c', enabled: true }];
+    const exported = exportToPostman(typed);
+    const back = findRequest((await importPostmanCollection(exported)).items, 'Search');
+    expect(back?.params.map((p) => p.value)).toEqual(['a%26b%23c']);
+    request.params = [{ id: 'p', key: 'q', value: 'a&b', enabled: true }];
+    expect(JSON.stringify(exportToPostman(typed))).toContain('q=a&b#top');
+  });
+
+  it('puts the HAR query before the fragment', () => {
+    const har = exportToHAR(collection) as { log: { entries: { request: { url: string } }[] } };
+    const url = new URL(har.log.entries[0]?.request.url ?? '');
+    expect(url.hash).toBe('#top');
+    expect([...url.searchParams]).toEqual(pairs);
+  });
+});
+
+it('keeps row descriptions through Insomnia', () => {
+  const described = [{ id: 'd', key: 'A', value: '1', enabled: true, description: 'why' }];
+  const back = importInsomniaCollection(
+    exportToInsomnia({
+      id: 'd',
+      name: 'D',
+      items: [
+        {
+          id: 'd1',
+          name: 'Described',
+          type: 'request',
+          request: httpRequest('Described', {
+            headers: described,
+            params: described,
+            body: { type: 'form-data', formData: described.map((d) => ({ ...d, type: 'text' })) },
+          }),
+        },
+      ],
+    })
+  );
+  const request = findRequest(back.collection.items, 'Described');
+  expect(
+    [request?.headers, request?.params, request?.body.formData].map((r) => r?.[0]?.description)
+  ).toEqual(['why', 'why', 'why']);
 });

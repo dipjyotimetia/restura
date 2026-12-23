@@ -18,7 +18,8 @@ export interface ParsedCsv {
 const MAX_ROWS = 5000;
 
 export function parseCsv(body: string): ParsedCsv {
-  const result = Papa.parse<string[]>(body.trim(), {
+  // Not trimmed: a leading tab is an empty first cell. `greedy` skips blank lines.
+  const result = Papa.parse<string[]>(body, {
     skipEmptyLines: 'greedy',
     // Tab/semicolon/pipe are auto-detected by Papa when delimiter is empty.
     delimiter: '',

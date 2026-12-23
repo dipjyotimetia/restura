@@ -186,6 +186,8 @@ export function EvalBuilder() {
       return;
     }
     const promptId = upsertPrompt({
+      // Same eval, same prompt record: a new one per run was never cleaned up.
+      ...(savedConfig ? { id: savedConfig.promptId } : {}),
       name: `${draft.name} prompt`,
       system: draft.system,
       user: draft.user,

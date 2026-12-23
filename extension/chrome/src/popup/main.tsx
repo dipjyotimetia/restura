@@ -1,13 +1,14 @@
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Logo } from '../lib/Logo';
-import { sendToWorker } from '../lib/runtime';
+import { sendToWorker, startCapture } from '../lib/runtime';
 import '../styles.css';
 
 function Popup(): React.JSX.Element {
   const [capturing, setCapturing] = useState(false);
   const [count, setCount] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
   const refresh = useCallback(async (): Promise<void> => {
     const state = await sendToWorker({ type: 'capture:get' });
@@ -21,12 +22,14 @@ function Popup(): React.JSX.Element {
 
   const toggle = async (): Promise<void> => {
     setBusy(true);
+    setError('');
     try {
       if (capturing) {
         await sendToWorker({ type: 'capture:stop' });
       } else {
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-        if (tab?.id != null) await sendToWorker({ type: 'capture:start', tabId: tab.id });
+        const reason = tab?.id == null ? 'no active tab' : await startCapture(tab.id);
+        if (reason) setError(`Couldn't capture this page: ${reason}`);
       }
       await refresh();
     } finally {
@@ -57,6 +60,12 @@ function Popup(): React.JSX.Element {
           <span>Idle</span>
         )}
       </div>
+
+      {error && (
+        <p className="rc-note rc-note--error" role="alert">
+          {error}
+        </p>
+      )}
 
       <div className="rc-popup__actions">
         <button

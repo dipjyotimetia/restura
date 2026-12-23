@@ -171,6 +171,10 @@ async function startDownload(): Promise<{ ok: boolean; error?: string }> {
     // genuine failure.
     if (token.cancelled) {
       cancelledVersion = lastUpdateInfo?.version ?? null;
+      // A cancel fires neither `update-downloaded` nor `error`, which clear the bar.
+      for (const w of BrowserWindowCtor.getAllWindows()) {
+        if (!w.isDestroyed()) w.setProgressBar(-1);
+      }
       broadcast(
         lastUpdateInfo
           ? { state: 'available', version: lastUpdateInfo.version }

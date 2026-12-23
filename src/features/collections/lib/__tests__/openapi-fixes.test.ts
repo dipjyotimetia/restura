@@ -3,6 +3,7 @@ import type { HttpRequest } from '@/types';
 import { importOpenAPICollection } from '../importers';
 import { generateExampleFromSchema } from '../importers/openapi';
 import type { ImportWarning } from '../importers/types';
+import { validateImportedCollection } from '../importers/validateImported';
 
 function firstRequest(c: Awaited<ReturnType<typeof importOpenAPICollection>>): HttpRequest {
   const item = c.items[0];
@@ -246,5 +247,48 @@ describe('OpenAPI parameter and form values', () => {
     });
     expect(c.items).toHaveLength(1);
     expect(firstRequest(c).params).toEqual([]);
+  });
+
+  it('reads unquoted YAML numbers, a blank title and a blank property schema', async () => {
+    const c = await importOpenAPICollection({
+      openapi: 3.1,
+      info: { title: null, version: 1 },
+      paths: {
+        '/x': {
+          post: {
+            summary: 404,
+            tags: [2024],
+            parameters: [{ name: 7, in: 'query', schema: { type: 'string', example: 5 } }],
+            requestBody: {
+              content: {
+                'application/json': {
+                  schema: { type: 'object', properties: { id: { type: 'integer' }, note: null } },
+                },
+              },
+            },
+            responses: {},
+          },
+        },
+      },
+    });
+    expect(validateImportedCollection(c)).toEqual({ ok: true });
+    expect(c.name).toBe('Imported API');
+    expect(c.items[0]?.name).toBe('2024');
+    expect(c.items[0]?.items?.[0]?.name).toBe('404');
+    const request = c.items[0]?.items?.[0]?.request as HttpRequest;
+    expect(request.params.map((p) => [p.key, p.value])).toEqual([['7', '5']]);
+    expect(JSON.parse(request.body.raw ?? '')).toMatchObject({ id: 0 });
+  });
+
+  it.each([
+    [2, 'swagger'],
+    [3, 'openapi'],
+  ])('accepts an unquoted `%s.0` %s version', async (version, field) => {
+    const c = await importOpenAPICollection({
+      [field]: version,
+      info: { title: 'T', version: 1.5 },
+      paths: { '/a': { get: { responses: {} } } },
+    });
+    expect(c.items).toHaveLength(1);
   });
 });

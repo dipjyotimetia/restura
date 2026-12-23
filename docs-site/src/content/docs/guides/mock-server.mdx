@@ -31,7 +31,7 @@ The **Runs** panel shows the live server: running state, the **base URL** (one c
 | trailing `*` | the rest of the path |
 | literal text | itself |
 
-The first route whose method (or `*`) and path pattern match wins, with exact paths preferred. Each route carries a status, headers, and a body (text, or base64 for binary), plus an optional artificial `delayMs` to simulate latency.
+When several routes match a request, the most specific path wins (an exact path, then literal segments over `:id`, then a trailing `*`), and the first listed route breaks a tie. Each route carries a status, headers, and a body (text, or base64 for binary), plus an optional artificial `delayMs` to simulate latency.
 
 <Aside type="note">
 Responses are fixed replays, with no scripting and no state. For dynamic flows, drive a real backend through a [workflow](/guides/workflows/).

@@ -1,5 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useAgentRunLiveStore } from '../../run-engine/agentRunService';
 import type { AiLabReportEnvelope } from '../../run-engine/reportEnvelope';
 import { useAiLabStore } from '../../store/useAiLabStore';
 import { useAiLabUiStore } from '../../store/useAiLabUiStore';
@@ -174,6 +175,7 @@ const REPORT: AiLabReportEnvelope = {
 describe('ReportView agent reports', () => {
   beforeEach(() => {
     useEvalRunStore.setState({ runs: {} });
+    useAgentRunLiveStore.setState({ completedReport: null });
     useAiLabStore.setState({ runReports: { [REPORT.id]: REPORT } });
     useAiLabUiStore.setState({ reportRunId: REPORT.id, reportDrillCaseId: null });
   });
@@ -196,6 +198,23 @@ describe('ReportView agent reports', () => {
     expect(screen.getByText(/model\.completed/)).toBeInTheDocument();
     expect(screen.getByText(/user asserted.*tools enabled/i)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'JSON' })).toBeInTheDocument();
+  });
+
+  it('a deleted report does not come back from the run that just finished', async () => {
+    useAgentRunLiveStore.setState({
+      completedReport: REPORT as Extract<AiLabReportEnvelope, { kind: 'agent-suite' }>,
+    });
+    // No report database in jsdom.
+    useAiLabStore.setState({
+      removeRunReport: async () => {
+        useAiLabStore.setState({ runReports: {} });
+      },
+    });
+    render(<ReportView />);
+    fireEvent.click(screen.getByRole('button', { name: 'Delete run' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(screen.getByText(/No reports yet/)).toBeInTheDocument());
+    expect(useAgentRunLiveStore.getState().completedReport).toBeNull();
   });
 
   it('saves a failed trial as a regression case once', () => {

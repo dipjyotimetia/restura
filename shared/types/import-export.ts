@@ -8,6 +8,7 @@ export interface InsomniaBodyParam {
   disabled?: boolean;
   type?: 'file';
   fileName?: string;
+  description?: string;
 }
 
 // Insomnia Collection Format (simplified)
@@ -22,11 +23,13 @@ export interface InsomniaResource {
     name: string;
     value: string;
     disabled?: boolean;
+    description?: string;
   }>;
   parameters?: Array<{
     name: string;
     value: string;
     disabled?: boolean;
+    description?: string;
   }>;
   /** `mimeType` is absent on a `grpc_request` body (`{ text }`). */
   body?: {

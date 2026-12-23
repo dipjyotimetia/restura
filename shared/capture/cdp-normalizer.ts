@@ -78,6 +78,11 @@ export class CdpNormalizer {
     }
   }
 
+  /** Forget the exchanges; the clock anchor stays, so later frames keep real times. */
+  clear(): void {
+    this.byId.clear();
+  }
+
   getExchanges(): CapturedExchange[] {
     return [...this.byId.values()];
   }
@@ -118,7 +123,8 @@ export class CdpNormalizer {
       requestHeaders: headers,
       ...(bodyText !== undefined ? { requestBodyText: bodyText } : {}),
     });
-    // Seed only the fields preserved across a redirect re-fire (id, start time);
+    if (params.redirectResponse) this.settleRedirect(requestId, params.redirectResponse);
+    // Seed only the fields preserved when the event repeats (id, start time);
     // the request-derived fields are assigned once below as the single source.
     const ex = this.ensure(requestId, () => ({
       id: requestId,
@@ -134,6 +140,22 @@ export class CdpNormalizer {
     ex.request.headers = headers;
     if (bodyText !== undefined) ex.request.body = { text: bodyText };
     if (graphql) ex.graphql = graphql;
+  }
+
+  /**
+   * Chrome reports every hop of a redirect under one requestId. Move the hop
+   * that answered with the redirect to an id of its own, so a `POST /login` is
+   * not replaced by the page it leads to (which would also inherit its body).
+   */
+  private settleRedirect(requestId: string, rawResponse: unknown): void {
+    const hop = this.byId.get(requestId);
+    if (!hop) return;
+    this.onResponse(requestId, { response: rawResponse });
+    let n = 1;
+    while (this.byId.has(`${requestId}:redirect-${n}`)) n++;
+    const id = `${requestId}:redirect-${n}`;
+    this.byId.delete(requestId);
+    this.byId.set(id, { ...hop, id });
   }
 
   private onWebSocketHandshake(requestId: string | undefined, params: Params): void {

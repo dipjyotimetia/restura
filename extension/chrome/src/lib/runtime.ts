@@ -23,6 +23,13 @@ export async function sendToWorker(request: CaptureRequest): Promise<CaptureStat
   return parsed.success ? parsed.data : null;
 }
 
+/** Start capturing a tab. Returns why it failed, or null once it is running. */
+export async function startCapture(tabId: number): Promise<string | null> {
+  const request: CaptureRequest = { type: 'capture:start', tabId };
+  const res = (await chrome.runtime.sendMessage(request)) as WorkerResponse | undefined;
+  return res?.ok ? null : (res?.error ?? 'no answer from the extension');
+}
+
 export function subscribeToCaptureState(listener: (state: CaptureState) => void): () => void {
   const onMessage = (message: unknown) => {
     const parsed = captureStateUpdateSchema.safeParse(message);

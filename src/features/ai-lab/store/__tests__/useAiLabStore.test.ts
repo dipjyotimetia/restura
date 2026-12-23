@@ -779,7 +779,7 @@ describe('useAiLabStore — eval configs', () => {
     expect(useAiLabStore.getState().evalConfigs[id]).toBeUndefined();
   });
 
-  it('persists the pass threshold and the unredacted-cloud override (#1024)', () => {
+  it('persists every run setting: threshold, unredacted-cloud override (#1024), effort, batch', () => {
     const id = useAiLabStore.getState().upsertEvalConfig({
       name: 'e',
       promptId: 'p',
@@ -789,10 +789,14 @@ describe('useAiLabStore — eval configs', () => {
       concurrency: 4,
       passThreshold: 0.8,
       sendUnredactedToCloud: true,
+      effort: 'high',
+      batch: true,
     });
     expect(useAiLabStore.getState().evalConfigs[id]).toMatchObject({
       passThreshold: 0.8,
       sendUnredactedToCloud: true,
+      effort: 'high',
+      batch: true,
     });
   });
 });

@@ -44,6 +44,20 @@ describe('matchRoute', () => {
     expect(matchRoute(verbs, 'POST', '/v1/projects/x/docs')).toBeNull();
   });
 
+  it('picks the most specific pattern, whatever the order', () => {
+    const paths = ['/*', '/v1/:p/:doc', '/v1/:p/{doc}:commit', '/v1/shop/:doc'];
+    const best = (pathname: string) =>
+      matchRoute(
+        paths.map((path) => ({ method: 'GET', path, status: 200, headers: {}, body: '' })),
+        'GET',
+        pathname
+      )?.path;
+    expect(best('/v1/x/d:commit')).toBe('/v1/:p/{doc}:commit');
+    expect(best('/v1/shop/d')).toBe('/v1/shop/:doc');
+    expect(best('/v1/x/d')).toBe('/v1/:p/:doc');
+    expect(best('/other')).toBe('/*');
+  });
+
   it('matches method + exact path', () => {
     expect(matchRoute(routes, 'GET', '/users')?.method).toBe('GET');
     expect(matchRoute(routes, 'POST', '/users')?.method).toBe('POST');

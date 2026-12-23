@@ -20,7 +20,7 @@ export interface ClassifyResult {
   graphql?: CapturedGraphql;
 }
 
-function headerValue(headers: CapturedHeader[], name: string): string | undefined {
+export function headerValue(headers: readonly CapturedHeader[], name: string): string | undefined {
   const lower = name.toLowerCase();
   return headers.find((header) => header.name.toLowerCase() === lower)?.value;
 }

@@ -1,6 +1,14 @@
 import type { HttpRequest, RequestSettingsOverride, ScopedVariable } from '../../types';
 import { compact } from './auth';
-import { arr, isObj, parseQueryString, postmanVariableKey, type Raw, str } from './common';
+import {
+  arr,
+  isObj,
+  parseQueryString,
+  postmanVariableKey,
+  queryPair,
+  type Raw,
+  str,
+} from './common';
 import { type ExportContext, exportPathVariables, kvRows } from './export-v3-shared';
 import type { PostmanSidecar } from './sidecar';
 import type {
@@ -264,9 +272,10 @@ export function v21Url(
   const fragment = hash === -1 ? '' : req.url.slice(hash);
   const beforeHash = hash === -1 ? req.url : req.url.slice(0, hash);
   const rows = kvRows(req.params, owner, ctx);
+  const encode = req.settings?.encodeUrlAutomatically !== false;
   const qs = rows
     .filter((r) => r.disabled !== true && str(r.key) !== '')
-    .map((r) => `${str(r.key)}=${str(r.value)}`)
+    .map((r) => queryPair(str(r.key), str(r.value), encode))
     .join('&');
   const raw = qs ? `${beforeHash}${beforeHash.includes('?') ? '&' : '?'}${qs}${fragment}` : req.url;
   const variable = urlVariables(req, sidecar, owner, ctx);

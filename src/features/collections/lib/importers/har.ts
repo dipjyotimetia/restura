@@ -435,7 +435,7 @@ function isAssetRequest(request: HttpRequest): boolean {
   const type = request.headers.find((header) => header.key.toLowerCase() === 'accept')?.value ?? '';
   return (
     /text\/(css|javascript)|image\/|font\//i.test(type) ||
-    /\.(?:css|js|map|png|jpe?g|gif|svg|ico|woff2?)$/i.test(request.url)
+    /\.(?:css|js|map|png|jpe?g|gif|svg|ico|woff2?)(?:[?#]|$)/i.test(request.url)
   );
 }
 

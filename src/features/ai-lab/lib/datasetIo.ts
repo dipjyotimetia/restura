@@ -66,7 +66,8 @@ export function casesToCsv(cases: DatasetCaseInput[]): string {
 }
 
 export function casesFromCsv(text: string): DatasetCaseInput[] {
-  const parsed = Papa.parse<string[]>(text.trim(), { skipEmptyLines: 'greedy' });
+  // Not trimmed: a leading tab is an empty first cell. `greedy` skips blank lines.
+  const parsed = Papa.parse<string[]>(text, { skipEmptyLines: 'greedy' });
   const rows = (parsed.data ?? []).filter((r): r is string[] => Array.isArray(r));
   const header = rows[0];
   if (!header) return [];

@@ -4,6 +4,7 @@ import {
   type PostmanV21Export,
 } from '@shared/collections/postman';
 import { redactVariableValue } from '@shared/collections/postman/text-redaction';
+import { appendQueryPairs } from '@shared/protocol/request-spec';
 import { v4 as uuidv4 } from 'uuid';
 import { internalToOC, serializeOpenCollectionYAML } from '@/lib/opencollection';
 import { urlEncodedRaw } from '@/lib/shared/urlEncodedBody';
@@ -36,25 +37,6 @@ export function exportToPostman(collection: Collection): PostmanV21Collection {
 /** Postman v2.1 collection JSON plus the structured export report. */
 export function exportToPostmanV21(collection: Collection): PostmanV21Export {
   return exportPostmanV21(collection);
-}
-
-/**
- * Append a request's enabled params to its URL as a query string. `encode`
- * percent-encodes keys/values (HAR wants encoded URLs).
- */
-function appendQueryString(
-  url: string,
-  params: HttpRequest['params'],
-  { encode = false }: { encode?: boolean } = {}
-): string {
-  const enabled = params.filter((p) => p.enabled && p.key);
-  if (enabled.length === 0) return url;
-  const qs = enabled
-    .map((p) =>
-      encode ? `${encodeURIComponent(p.key)}=${encodeURIComponent(p.value)}` : `${p.key}=${p.value}`
-    )
-    .join('&');
-  return `${url}${url.includes('?') ? '&' : '?'}${qs}`;
 }
 
 export function exportToInsomnia(collection: Collection): {
@@ -119,11 +101,13 @@ export function exportToInsomnia(collection: Collection): {
           name: h.key,
           value: h.value,
           disabled: !h.enabled,
+          ...(h.description ? { description: h.description } : {}),
         })),
         parameters: request.params.map((p) => ({
           name: p.key,
           value: p.value,
           disabled: !p.enabled,
+          ...(p.description ? { description: p.description } : {}),
         })),
         ...(body ? { body } : {}),
         ...(request.pathVariables?.length
@@ -156,6 +140,7 @@ interface InsomniaBody {
     disabled: boolean;
     type?: 'file';
     fileName?: string;
+    description?: string;
   }>;
 }
 
@@ -189,7 +174,12 @@ function convertBodyToInsomnia(body: HttpRequest['body']): InsomniaBody | undefi
                   type: 'file' as const,
                   disabled: !f.enabled,
                 }
-              : { name: f.key, value: f.value, disabled: !f.enabled }
+              : {
+                  name: f.key,
+                  value: f.value,
+                  disabled: !f.enabled,
+                  ...(f.description ? { description: f.description } : {}),
+                }
           ),
         }
       : {}),
@@ -235,7 +225,10 @@ export function exportToHAR(collection: Collection): object {
         const headers = req.headers
           .filter((h) => h.enabled && h.key)
           .map((h) => ({ name: h.key, value: h.value }));
-        const fullUrl = appendQueryString(req.url, req.params, { encode: true });
+        const fullUrl = appendQueryPairs(
+          req.url,
+          req.params.filter((p) => p.enabled && p.key).map((p) => [p.key, p.value, true] as const)
+        );
 
         entries.push({
           startedDateTime: '',

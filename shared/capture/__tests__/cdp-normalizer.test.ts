@@ -72,4 +72,38 @@ describe('CdpNormalizer', () => {
     expect(ids).toContain('seed-1');
     expect(ids).toContain('100.1');
   });
+
+  const request = (method: string, url: string, extra: object = {}) => ({
+    method: 'Network.requestWillBeSent',
+    params: { requestId: '7', timestamp: 5, wallTime: 1005, request: { method, url }, ...extra },
+  });
+
+  it('keeps each hop of a redirect, without passing the POST body on', () => {
+    const post = request('POST', 'https://a.test/login');
+    Object.assign(post.params.request, { postData: 'user=ada' });
+    const redirectResponse = { status: 302, headers: { Location: '/home' } };
+    const [login, home] = run([
+      post,
+      request('GET', 'https://a.test/home', { redirectResponse }),
+    ]).getExchanges();
+    expect(login).toMatchObject({ method: 'POST', url: 'https://a.test/login' });
+    expect(login?.request.body?.text).toBe('user=ada');
+    expect(login?.response?.status).toBe(302);
+    expect(home).toMatchObject({ id: '7', method: 'GET', url: 'https://a.test/home' });
+    expect(home?.request.body).toBeUndefined();
+    expect(home?.response).toBeUndefined();
+  });
+
+  it('clear() forgets exchanges but keeps the clock', () => {
+    const n = run([request('GET', 'https://a.test/old')]);
+    n.clear();
+    expect(n.getExchanges()).toEqual([]);
+    n.ingest('Network.webSocketCreated', { requestId: 'w', url: 'wss://a.test' });
+    n.ingest('Network.webSocketFrameReceived', {
+      requestId: 'w',
+      timestamp: 6,
+      response: { payloadData: 'hi' },
+    });
+    expect(n.getExchanges()[0]?.frames?.[0]?.at).toBe(1_006_000);
+  });
 });

@@ -74,6 +74,12 @@ describe('AI Lab report exports', () => {
     expect(markdown).toContain('| c | beta | — | 5ms |  |');
   });
 
+  it('keeps a pipe or a line break in a name inside its Markdown cell', () => {
+    const [first] = RUN.cells;
+    const markdown = runToMarkdown({ ...RUN, cells: [{ ...first!, caseId: 'a|b\nc' }] });
+    expect(markdown).toContain('| a\\|b c | alpha | ✓ |');
+  });
+
   it('redacts tokens from http-exec outputs and bounds long outputs in every export format', () => {
     const tokenBody = '{"access_token":"live-access-token-123456","ok":true}';
     const run: EvalRun = {

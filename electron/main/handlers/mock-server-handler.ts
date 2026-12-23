@@ -54,7 +54,17 @@ function pathToRegExp(pattern: string): RegExp {
   return new RegExp(`^${segments.join('/')}/?$`);
 }
 
-/** First route whose method (or '*') and path pattern match. Exact paths win. */
+/** Sorts literal segments before partly literal ones, then placeholders, then `*`. */
+function specificity(pattern: string): string {
+  const rank = (seg: string) => {
+    if (seg === '*') return '0';
+    if (/^(?::.*|\{[^}]+\})$/.test(seg)) return '1';
+    return seg.includes('{') ? '2' : '3';
+  };
+  return pattern.split('/').map(rank).join('');
+}
+
+/** The route whose method (or '*') and path match best: exact paths, then the most specific. */
 export function matchRoute(
   routes: MockRoute[],
   method: string,
@@ -66,10 +76,13 @@ export function matchRoute(
   // Prefer an exact path match before falling back to pattern matching.
   const exact = candidates.find((r) => r.path === pathname);
   if (exact) return exact;
-  for (const r of candidates) {
-    if (/[:{*]/.test(r.path) && pathToRegExp(r.path).test(pathname)) return r;
-  }
-  return null;
+  const matches = candidates.filter(
+    (r) => /[:{*]/.test(r.path) && pathToRegExp(r.path).test(pathname)
+  );
+  return matches.reduce<MockRoute | null>(
+    (best, r) => (best && specificity(best.path) >= specificity(r.path) ? best : r),
+    null
+  );
 }
 
 /** Expand a small set of dynamic tokens so mock bodies can vary per request. */

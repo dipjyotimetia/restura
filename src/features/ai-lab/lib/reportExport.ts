@@ -51,6 +51,14 @@ export function runToJson(run: EvalRun): string {
   return JSON.stringify(sanitizeEvalRunForExport(run), null, 2);
 }
 
+/** A table cell: a `|` or a line break in a name would shift or end the row. */
+function cellText(text: string): string {
+  return text
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|')
+    .replace(/\s*[\r\n]+\s*/g, ' ');
+}
+
 /** Human-readable Markdown summary: per-model pass rates + a cells table. */
 export function runToMarkdown(input: EvalRun): string {
   const run = sanitizeEvalRunForExport(input);
@@ -78,7 +86,7 @@ export function runToMarkdown(input: EvalRun): string {
   lines.push('| --- | --- |');
   for (const [label, e] of byModel) {
     const rate = e.total ? Math.round((e.passed / e.total) * 100) : 0;
-    lines.push(`| ${label} | ${rate}% (${e.passed}/${e.total}) |`);
+    lines.push(`| ${cellText(label)} | ${rate}% (${e.passed}/${e.total}) |`);
   }
   lines.push('');
 
@@ -90,7 +98,7 @@ export function runToMarkdown(input: EvalRun): string {
     const scores = cell.scores.map((s) => `${s.kind}:${s.passed ? '✓' : '✗'}`).join(' ');
     const status = cell.notEvaluated ? '—' : cell.passed ? '✓' : '✗';
     lines.push(
-      `| ${cell.caseId} | ${modelLabel(cell)} | ${status} | ${Math.round(cell.latencyMs)}ms | ${scores} |`
+      `| ${cellText(cell.caseId)} | ${cellText(modelLabel(cell))} | ${status} | ${Math.round(cell.latencyMs)}ms | ${scores} |`
     );
   }
   lines.push('');

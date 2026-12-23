@@ -317,6 +317,18 @@ GET https://api.example.com/unnamed
       expect(bodyOf(tail)).toBe('hello');
     });
 
+    it('warns when the link it leaves out reads like body text', () => {
+      const imported = (tail: string) =>
+        importHttpFile(`POST https://a.test\n\nhello\n\n${tail}\n`);
+      expect(imported('>> see you at noon').warnings).toEqual([
+        expect.objectContaining({
+          construct: 'response link',
+          detail: expect.stringContaining('noon'),
+        }),
+      ]);
+      expect(imported('<> ./2024.json').warnings).toEqual([]);
+    });
+
     it.each(['>> see you at example.com', '>> quoted', '# not a comment'])(
       'keeps %j, which is content',
       (tail) => {

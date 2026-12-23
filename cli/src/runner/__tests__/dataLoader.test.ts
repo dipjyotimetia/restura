@@ -38,6 +38,19 @@ describe('loadIterationData', () => {
     expect(await loadIterationData(file)).toEqual([{ name: 'Alice', city: 'Sydney' }]);
   });
 
+  // Parity with the app's `withoutBlankEdgeLines` (shared).
+  it('ignores blank lines around the table but keeps empty TSV cells', async () => {
+    const file = join(dir, 'rows.csv');
+    await writeFile(file, '  \r\na,b\r\n1,2\r\n  \r\n');
+    expect(await loadIterationData(file)).toEqual([{ a: '1', b: '2' }]);
+    await writeFile(file, 'a\tb\n1\t2\n3\t\n\t\n');
+    expect(await loadIterationData(file)).toEqual([
+      { a: '1', b: '2' },
+      { a: '3', b: '' },
+      { a: '', b: '' },
+    ]);
+  });
+
   it('ignores delimiters inside quoted header fields', async () => {
     const file = join(dir, 'rows.csv');
     await writeFile(file, '"a;b",c\n"x;y",z\n');

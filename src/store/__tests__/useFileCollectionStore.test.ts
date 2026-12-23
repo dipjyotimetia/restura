@@ -871,6 +871,38 @@ describe('file collection operations', () => {
     expect(info()?.hasUnsavedChanges).toBeUndefined();
   });
 
+  it('saves of one collection take turns, so an edit between them is written or stays unsaved', async () => {
+    const { useFileCollectionStore, syncFileCollection, initFileCollectionWatcher } = await import(
+      '../useFileCollectionStore'
+    );
+    const { useCollectionStore } = await import('../useCollectionStore');
+    const written: string[] = [];
+    const finish: Array<() => void> = [];
+    installElectronCollections({
+      saveToDirectory: vi.fn((collection: { name: string }) => {
+        written.push(collection.name);
+        return new Promise((resolve) => finish.push(() => resolve({ success: true })));
+      }) as never,
+      onFileChanged: vi.fn(() => vi.fn()),
+    });
+    useCollectionStore.setState({ collections: [{ id: 'c1', name: 'One', items: [] }] });
+    useFileCollectionStore.getState().registerFileCollection('c1', '/tmp/demo');
+    initFileCollectionWatcher();
+    const rename = (name: string) => useCollectionStore.getState().updateCollection('c1', { name });
+    const info = () => useFileCollectionStore.getState().getFileInfo('c1');
+
+    const first = syncFileCollection('c1');
+    const second = syncFileCollection('c1');
+    rename('Two');
+    finish[0]?.();
+    await first;
+    await vi.waitFor(() => expect(written).toEqual(['One', 'Two']));
+    rename('Three');
+    finish[1]?.();
+    await second;
+    expect(info()).toMatchObject({ syncState: 'modified', hasUnsavedChanges: true });
+  });
+
   it('keeps an edit made while a collection is first written to a folder unsaved', async () => {
     const { useFileCollectionStore, exportCollectionToFiles } = await import(
       '../useFileCollectionStore'

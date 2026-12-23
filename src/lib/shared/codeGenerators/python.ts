@@ -62,7 +62,9 @@ export const generatePython = (options: GenerateOptions): string => {
     if (request.body.type === 'json') {
       python += `json_data = json.loads(${pythonString(request.body.raw)})\n\n`;
     } else {
-      python += `data = ${pythonString(request.body.raw)}\n\n`;
+      // `requests` can send a str body as Latin-1, which fails past é.
+      const encode = /[\u0080-\uffff]/.test(request.body.raw) ? '.encode("utf-8")' : '';
+      python += `data = ${pythonString(request.body.raw)}${encode}\n\n`;
     }
   }
 

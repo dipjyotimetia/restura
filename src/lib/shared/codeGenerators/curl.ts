@@ -16,12 +16,15 @@ export const generateCurl = (options: GenerateOptions): string => {
   let curl = head ? 'curl --head' : `curl -X ${shellMethodWord(request.method)}`;
 
   const urlStr = resolvedUrl || 'https://api.example.com';
+  let target = urlStr;
   try {
-    const url = new URL(urlStr);
-    curl += ` ${escapeShell(urlWithParams(url, resolvedParams))}`;
+    target = urlWithParams(new URL(urlStr), resolvedParams);
   } catch {
-    curl += ` ${escapeShell(urlStr)}`;
+    // Not a full URL yet: shown as typed.
   }
+  // curl expands `[1-3]` and `{a,b}` in a URL, so `?filter[name]=x` is an error.
+  if (/[[\]{}]/.test(target.replace(/^\w+:\/\/\[[^\]]*\]/, ''))) curl += ' --globoff';
+  curl += ` ${escapeShell(target)}`;
 
   Object.entries(resolvedHeaders).forEach(([key, value]) => {
     // `-H 'Key:'` tells curl to REMOVE the header; `Key;` sends it empty.
