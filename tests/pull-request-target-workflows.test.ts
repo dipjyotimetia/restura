@@ -40,5 +40,21 @@ describe('pull_request_target workflows', () => {
       expect(body).not.toMatch(/\bgit (checkout|switch|worktree add)\b/);
       expect(body).not.toMatch(/\bgh pr checkout\b/);
     });
+
+    // Anthropic's OIDC exchange rejects pull_request_target runs with "Invalid
+    // OIDC token" (anthropics/claude-code-action#713). The job token skips it.
+    it(`${name} never relies on OIDC for a Claude step`, () => {
+      const claudeSteps = [
+        ...body.matchAll(/uses: anthropics\/claude-code-action@[^\n]*\n(?:(?: {8,}.*)?\n)*/g),
+      ].map(([step]) => step);
+      expect(claudeSteps).toHaveLength(name === 'claude-code-review.yml' ? 2 : 0);
+      for (const step of claudeSteps) {
+        expect(step).toMatch(/^ {10}github_token: \$\{\{ github\.token \}\}$/m);
+      }
+      if (claudeSteps.length > 0) {
+        expect(body).not.toMatch(/^\s+id-token: write\b/m);
+        expect(body).not.toMatch(/^\s+contents: write\b/m);
+      }
+    });
   }
 });

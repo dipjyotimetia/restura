@@ -168,6 +168,7 @@ These can't be committed. The maintainer applies them; each has its own issue.
 | `v*` tag ruleset, signed commits on `main`, fork-PR approval, default read-only token, allowed-actions list (add `zizmorcore`) | [#1289](https://github.com/dipjyotimetia/restura/issues/1289) | After this lands. Tags are pushed by **GitHub Actions** (`GITHUB_TOKEN`), and a retry deletes an unpublished tag, so the bypass must cover GitHub Actions |
 | CodeQL default setup: add the `actions` language and the `security-extended` suite | [#1295](https://github.com/dipjyotimetia/restura/issues/1295) | Any time |
 | Make the `zizmor` check required on `main` | [#1296](https://github.com/dipjyotimetia/restura/issues/1296) | Once its first run is clean |
+| Settings → Actions → Policies: allow `pull_request_target` for the three workflows that use it (docs/CI_CD.md, "Required repository setting") | none | Now. Without it those runs end in `startup_failure` |
 
 ---
 
