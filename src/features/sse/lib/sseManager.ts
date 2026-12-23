@@ -3,6 +3,7 @@ import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
 import { isReconnectableSseResponse } from '@shared/protocol/sse-parser';
 import { bufferSseEvent, flushSseEvents, useSseStore } from '@/features/sse/store/useSseStore';
 import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
+import { ipcErrorMessage } from '@/lib/shared/ipcErrorMessage';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { createChannelBinder } from '@/lib/shared/streaming/channelBinding';
 import {
@@ -534,7 +535,7 @@ class SseManager {
         }
       })
       .catch((err: unknown) => {
-        const msg = err instanceof Error ? err.message : 'Connection failed';
+        const msg = ipcErrorMessage(err, 'Connection failed');
         finish({ message: `Failed to connect: ${msg}`, fatal: true });
       });
   }

@@ -12,6 +12,7 @@ import {
 } from '@/features/websocket/store/useWebSocketStore';
 import { checkBrowserSocketTargetFromSettings } from '@/lib/shared/browserSocketPolicy';
 import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
+import { ipcErrorMessage } from '@/lib/shared/ipcErrorMessage';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { createChannelBinder } from '@/lib/shared/streaming/channelBinding';
 import { connectionChannels } from '@/lib/shared/streaming/desktopStreamAdapter';
@@ -511,7 +512,7 @@ class WebSocketManager {
       .then((res) => {
         if (res && !res.success) fail(res.error ?? 'Connection failed');
       })
-      .catch((err: unknown) => fail(err instanceof Error ? err.message : 'Connection failed'));
+      .catch((err: unknown) => fail(ipcErrorMessage(err, 'Connection failed')));
   }
 
   private releaseElectron(connectionId: string): void {

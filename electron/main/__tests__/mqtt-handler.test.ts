@@ -479,6 +479,16 @@ describe('mqtt-handler', () => {
     expect(after).toEqual({ success: false, error: 'Not connected' });
   });
 
+  it('logs a connect the user cancelled before the broker answered', async () => {
+    const { event } = makeEvent();
+    await handlerFor(IPC.mqtt.connect)(event, validConnect('c1'));
+    expect(mockOnComplete).not.toHaveBeenCalled();
+    await handlerFor(IPC.mqtt.disconnect)(event, { connectionId: 'c1' });
+    expect(mockOnComplete).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ status: 500, error: 'Cancelled before the broker answered' })
+    );
+  });
+
   it('ends and drops a connection the broker refused at CONNACK (no retry follows)', async () => {
     const { event, senderId } = makeEvent();
     await handlerFor(IPC.mqtt.connect)(event, validConnect('c1'));

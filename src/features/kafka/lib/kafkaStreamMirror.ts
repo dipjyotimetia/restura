@@ -23,6 +23,12 @@ export function toConsoleFrame(connectionId: string, m: KafkaMessage): Omit<Cons
   };
 }
 
+/** A producer can write any number, such as nanoseconds, that is no valid date. */
+function recordTime(timestamp: number): string {
+  const date = new Date(timestamp);
+  return Number.isNaN(date.getTime()) ? String(timestamp) : date.toISOString();
+}
+
 export function emitKafkaTimeline(connectionId: string, m: KafkaMessage): void {
   emitStreamEvent({
     ts: Date.now(),
@@ -37,7 +43,7 @@ export function emitKafkaTimeline(connectionId: string, m: KafkaMessage): void {
       offset: m.offset,
       key: m.key,
       tombstone: m.tombstone,
-      ...(m.direction === 'received' && { recordTime: new Date(m.timestamp).toISOString() }),
+      ...(m.direction === 'received' && { recordTime: recordTime(m.timestamp) }),
     },
   });
 }

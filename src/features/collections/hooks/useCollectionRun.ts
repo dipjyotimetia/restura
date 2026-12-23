@@ -22,7 +22,13 @@ import {
   createProtocolConsoleEntry,
   useConsoleStore,
 } from '@/store/useConsoleStore';
-import type { Response as ApiResponse, Collection, GrpcResponse, HttpRequest } from '@/types';
+import {
+  type Response as ApiResponse,
+  type Collection,
+  type GrpcResponse,
+  GrpcStatusCode,
+  type HttpRequest,
+} from '@/types';
 import {
   type CollectionRunResult,
   type RequestCompleteInfo,
@@ -50,13 +56,14 @@ export interface StartRunArgs {
 // for existing callers.
 export { buildBaseVars, type RunVariables } from '../lib/runVariables';
 
-/** The status-0 response a request that never got one is shown with. */
+/** What a request that never got a response is shown with: status 0, or gRPC's UNKNOWN. */
 function failedResponse({ request, result, failure }: RequestCompleteInfo): ApiResponse {
   const body = result.error ?? (failure instanceof Error ? failure.message : 'Request failed');
   return {
     id: uuidv4(),
     requestId: request.id,
-    status: 0,
+    // Status 0 means OK in gRPC.
+    status: request.type === 'grpc' ? GrpcStatusCode.UNKNOWN : 0,
     statusText: 'Error',
     headers: {},
     body,

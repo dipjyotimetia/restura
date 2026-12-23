@@ -606,7 +606,7 @@ class SocketIOManager {
       })
       .catch((err: unknown) => {
         if (stale()) return;
-        const msg = err instanceof Error ? err.message : 'Connection failed';
+        const msg = ipcErrorMessage(err, 'Connection failed');
         this.handleElectronConnectFailure(connectionId, msg);
       });
   }

@@ -42,19 +42,24 @@ function redactJson(value: unknown): unknown {
   );
 }
 
-/** Index just past the JSON string that opens at `start`; the text's end when it is cut off. */
-function stringEnd(text: string, start: number): number {
+/** Index just past the JSON string that opens at `start`; `limit` when it does not close before. */
+function stringEnd(text: string, start: number, limit = text.length): number {
   let i = start + 1;
-  while (i < text.length) {
+  while (i < limit) {
     if (text[i] === '"') return i + 1;
     i += text[i] === '\\' ? 2 : 1;
   }
-  return text.length;
+  return limit;
 }
 
 /** Index just past the value at `start`: a string, `{{token}}`, object, array or bare word. */
 function valueEnd(text: string, start: number): number {
-  if (text[start] === '"') return stringEnd(text, start);
+  if (text[start] === '"') {
+    let end = stringEnd(text, start);
+    // `"hun"ter2"`: an unescaped quote inside the value does not end it.
+    while (end < text.length && !/[\s,}\]]/.test(text[end] as string)) end = stringEnd(text, end);
+    return end;
+  }
   let depth = 0;
   let i = start;
   while (i < text.length) {
@@ -87,23 +92,24 @@ const MAX_FIELD_NAME = 200;
  * Mask what follows a secret-looking `"name":` in text that does not parse as
  * JSON, whole objects and arrays included, as `redactJson` does. A scanner, not
  * a pattern: a body can be tens of MB, which overflows the regex stack.
+ * Every quote is tried as the start of a name, so a stray one can't put the scan
+ * out of step with the names after it.
  */
 function redactJsonLikeFields(text: string): string {
   let out = '';
   let copied = 0;
   let i = text.indexOf('"');
   while (i !== -1) {
-    const nameEnd = stringEnd(text, i);
+    const nameEnd = stringEnd(text, i, Math.min(text.length, i + MAX_FIELD_NAME));
     const colon = skipSpace(text, nameEnd);
-    const isField = text[colon] === ':' && nameEnd - i <= MAX_FIELD_NAME;
-    if (isField && isSecretFieldName(text.slice(i + 1, nameEnd - 1))) {
+    if (text[colon] === ':' && isSecretFieldName(text.slice(i + 1, nameEnd - 1))) {
       const start = skipSpace(text, colon + 1);
       const end = valueEnd(text, start);
       if (end > start) out += `${text.slice(copied, start)}"${CONSOLE_REDACTED}"`;
       copied = end > start ? end : copied;
       i = text.indexOf('"', end);
     } else {
-      i = text.indexOf('"', nameEnd);
+      i = text.indexOf('"', i + 1);
     }
   }
   return out + text.slice(copied);

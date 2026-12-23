@@ -2,6 +2,7 @@
  * Ending an mqtt.js client without hanging on unacked QoS 1/2 messages.
  */
 import type { MqttClient } from 'mqtt';
+import { reportCancelledConnect } from './connect-outcome';
 
 /**
  * How long a graceful end (DISCONNECT after in-flight QoS 1/2 acks drain) may
@@ -23,6 +24,7 @@ export function endMqttClient(client: MqttClient, force = true): Promise<void> {
       resolve();
     };
     try {
+      reportCancelledConnect(client);
       client.removeAllListeners();
       // removeAllListeners also strips mqtt.js's own close listener that clears
       // the connack timer; if it later fires, an 'error' with no listener would

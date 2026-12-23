@@ -363,6 +363,25 @@ describe('useCollectionRun lifecycle', () => {
       ).toBeUndefined();
     });
 
+    it('records a gRPC call that never got an answer as failed, not as status 0 (OK)', () => {
+      const request = {
+        id: 'g',
+        name: 'G',
+        auth: { type: 'none' as const },
+        type: 'grpc' as const,
+        methodType: 'unary' as const,
+        url: 'http://grpc.test',
+        service: 'greet.v1.Greeter',
+        method: 'SayHello',
+        metadata: [],
+        message: '{}',
+      };
+      expect(record({ request, failure: new Error('Bad URL') })).toMatchObject({
+        protocol: 'grpc',
+        response: { status: 2, body: 'Bad URL' },
+      });
+    });
+
     const graphql = (patch: Partial<HttpRequest['body']> = {}): HttpRequest => ({
       ...(requestCompleteInfo().request as HttpRequest),
       method: 'PUT',

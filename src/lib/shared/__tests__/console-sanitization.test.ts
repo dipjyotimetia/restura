@@ -153,6 +153,19 @@ describe('secret values that are not plain strings', () => {
   });
 });
 
+it.each([
+  ['a stray quote in a value', '{"size": 5", "password": "hunter2"}'],
+  ['an unescaped quote', '{"note": "5" tall", "password": "hunter2"}'],
+  ['a quote in a comment', '{ // 5" wide\n "password": "hunter2"}'],
+  ['a missing closing quote', '{"note": "abc,\n "password": "hunter2"}'],
+  ['a quote inside the secret', '{"password": "a"hunter2", "limit": {{n}}}'],
+  ['an escaped quote', '{"path": "C:\\", "password": "hunter2", "limit": {{n}}}'],
+  ['a stray backslash', '{"a": 1 \\"password": "hunter2"}'],
+  ['a lone quote at the end', '{"password": "hunter2"} "'],
+])('masks a secret after %s', (_name, text) => {
+  expect(sanitizeConsoleText(text)).not.toContain('hunter2');
+});
+
 it('masks credentials in form bodies by field name', () => {
   const request = { method: 'POST', url: 'https://a.test/', headers: {} };
   const sanitized = (patch: object) =>
