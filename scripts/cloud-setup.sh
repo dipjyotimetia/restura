@@ -53,6 +53,22 @@ if [ -d "$IMG" ]; then
 fi
 export PATH=$DIR/bin:$PATH
 
-[ "$(npm -v)" = "$NPM" ] || npm install -g "npm@$NPM"
+# Swap the npm bundled with Node for the pinned one, checked against the hash
+# below. Update the hash with the packageManager pin:
+#   npm view npm@<version> dist.integrity
+NPM_INTEGRITY='12.1.0 sha512-Fyhu62pNx70YCs/5+dEmJQTFVmSKwvo5CA0qvBkGDRpob42MJ6G2RQ2tdxeKM4nYnIZDqkYAxEgqtoejn9QGtQ=='
+if [ "$(npm -v)" != "$NPM" ]; then
+  [ "${NPM_INTEGRITY%% *}" = "$NPM" ] || { echo "cloud-setup: NPM_INTEGRITY is not for npm $NPM" >&2; exit 1; }
+  tmp=$(mktemp -d /opt/.node-setup.XXXXXX)
+  trap 'rm -rf "$tmp"' EXIT
+  curl -fsSL -o "$tmp/npm.tgz" "https://registry.npmjs.org/npm/-/npm-$NPM.tgz"
+  got=sha512-$(openssl dgst -sha512 -binary "$tmp/npm.tgz" | base64 -w0)
+  [ "$got" = "${NPM_INTEGRITY#* }" ] || { echo "cloud-setup: npm $NPM checksum mismatch" >&2; exit 1; }
+  mkdir "$tmp/npm"
+  tar -xzf "$tmp/npm.tgz" -C "$tmp/npm" --strip-components=1
+  rm -rf "$DIR/lib/node_modules/npm"
+  mv "$tmp/npm" "$DIR/lib/node_modules/npm"
+  rm -rf "$tmp"
+fi
 (cd "$REPO" && npm ci --ignore-scripts)
 echo "cloud-setup: node $(node -v), npm $(npm -v), dependencies installed"
