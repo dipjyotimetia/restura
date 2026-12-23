@@ -24,6 +24,12 @@ export const PLATFORM_CAPABILITIES = {
     notes:
       'Desktop resolves references in the main process from profiles under Settings → Keychain secrets (identity locations only; provider credentials stay with the provider SDK). The CLI resolves them with --external-secrets-config; web has no resolver',
   },
+  'console.diskLog': {
+    label: 'Persistent request log on disk (console Disk tab)',
+    web: false,
+    desktop: true,
+    notes: 'The main process records method, URL without its query, status and timing',
+  },
   'native.shell': { label: 'Native shell.openExternal', web: false, desktop: true },
   'native.notifications': { label: 'Native OS notifications', web: false, desktop: true },
   'native.tray': { label: 'System tray icon', web: false, desktop: true },

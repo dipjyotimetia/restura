@@ -35,7 +35,12 @@ import {
 } from '@shared/scripts/grpc-script-metadata';
 import { runScriptPhase } from '@shared/scripts/script-phase';
 import { SecretVariableReferenceError } from '@shared/variables/secret-variable-token';
-import type { ProtocolModule } from '@/features/registry/types';
+import {
+  absorbMutations,
+  attachScriptOutcome,
+  newScriptMutations,
+} from '@/features/http/lib/requestScriptPhases';
+import type { ProtocolModule, RunContext } from '@/features/registry/types';
 import type { PmRunContextOptions } from '@/features/scripts/lib/pmRunContextOptions';
 import {
   readPmRunContextOptions,
@@ -46,7 +51,7 @@ import { makeRendererScriptHost } from '@/features/scripts/lib/scriptPhaseHost.r
 import { escapeRegExp } from '@/lib/shared/escapeRegExp';
 import { isElectron } from '@/lib/shared/platform';
 import { resolveMapText } from '@/lib/shared/resolveRequestScope';
-import type { Response as ApiResponse, GrpcRequest, GrpcResponse } from '@/types';
+import type { Response as ApiResponse, GrpcRequest, GrpcResponse, Request } from '@/types';
 import { makeElectronGrpcRequest, makeProxyGrpcRequest } from './lib/grpcClient';
 import { reflectionCredentialsFor } from './lib/grpcReflection';
 import { discoverDescriptorsForRequest } from './lib/grpcSchemaSnapshot';
@@ -139,7 +144,8 @@ async function runGrpcPreRequestScript(
   request: GrpcRequest,
   variables: Record<string, string>,
   opts: GrpcProtocolOptions,
-  secretNames: readonly string[] | undefined
+  secretNames: readonly string[] | undefined,
+  onResult: (result: ScriptResult) => void
 ): Promise<{
   request: GrpcRequest;
   scriptEnvVars: Record<string, string>;
@@ -172,6 +178,7 @@ async function runGrpcPreRequestScript(
     }),
     absorb: { into: scriptEnvVars, variables: 'always' },
   });
+  onResult(preRequestResult); // before the refusal below, which must not lose it
   const skipping = opts.honorSkipRequest && preRequestResult.execution?.skipRequested;
   if (preRequestResult.requestMetadata && !skipping) {
     const written = findScriptWrittenToken(
@@ -255,154 +262,179 @@ async function runGrpcTestScript(
   return testResult;
 }
 
+async function runGrpcRequest(
+  rawRequest: Request,
+  ctx: RunContext,
+  onPreRequest: (result: ScriptResult) => void
+): Promise<ApiResponse> {
+  if (rawRequest.type !== 'grpc') {
+    throw new Error(`gRPC protocol cannot run ${rawRequest.type} request`);
+  }
+  let request: GrpcRequest = rawRequest;
+  if (ctx.signal.aborted) {
+    throw new DOMException('Request aborted', 'AbortError');
+  }
+
+  const variables = ctx.variables ?? {};
+  const opts = readProtocolOptions(ctx.protocolOptions);
+  // Streams: 0 = no deadline (kept). Unary: always a positive deadline.
+  const timeoutMs =
+    request.methodType !== 'unary' && opts.timeoutMs === 0
+      ? 0
+      : opts.timeoutMs && opts.timeoutMs > 0
+        ? opts.timeoutMs
+        : 30000;
+
+  // Pre-request script — populated env vars merge into the script-side
+  // sandbox only (we don't mutate the parent caller's `variables` map).
+  const pre = await runGrpcPreRequestScript(
+    request,
+    variables,
+    opts,
+    ctx.secretNames,
+    onPreRequest
+  );
+  const { scriptEnvVars, scriptInfo, preRequestResult } = pre;
+  request = pre.request;
+
+  // `pm.execution.skipRequest()` in a Collection run: nothing is sent and no
+  // test script runs.
+  if (opts.honorSkipRequest && preRequestResult?.execution?.skipRequested) {
+    ctx.onScriptResult?.({ preRequest: preRequestResult });
+    return skippedPlaceholderResponse(request.id);
+  }
+
+  let response: GrpcResponse;
+  let streamMessages: unknown[] | undefined;
+  const resolve = (text: string) =>
+    resolveMapText(text, scriptEnvVars, ctx.secretNames, defaultResolveVariables);
+  // The unary request as sent: service / method may be templated like the
+  // URL (`{{service}}`), and auth fields resolve `{{vars}}` with the same
+  // scope as the URL / metadata (secret-variable tokens and keychain handles
+  // stay opaque), as HTTP, GraphQL, MCP, gRPC reflection and the CLI do.
+  // Streams resolve the same fields once, inside startGrpcStream (which the
+  // streaming panel also calls directly), so they get the unresolved request.
+  const send: GrpcRequest = {
+    ...request,
+    service: resolve(request.service),
+    method: resolve(request.method),
+    auth: resolveAuthVariables(request.auth, resolve),
+  };
+  // Electron needs a schema; a request without one (e.g. a saved request run
+  // from a collection with no snapshot) falls back to server reflection,
+  // which throws an actionable error ("reflect or upload a .proto").
+  let descriptors = opts.descriptors?.length ? opts.descriptors : undefined;
+  if (isElectron() && !descriptors && (!opts.protoContent || !opts.protoFileName)) {
+    descriptors = await discoverDescriptorsForRequest(
+      resolve(request.url),
+      send.service,
+      reflectionCredentialsFor(send, resolve)
+    );
+  }
+  const isStream = request.methodType !== 'unary';
+  // #925 / #944: unary request keys are checked before anything is sent —
+  // refused (block) or stripped (warn / off). On web the message is relayed
+  // as JSON, so this is the only place a typo is caught. Only authoritative
+  // schemas count: descriptors or the saved snapshot, never the lossy
+  // `.proto` text reconstructed from reflection. Streams apply the same
+  // policy per message inside the streaming client.
+  const policy: ReturnType<typeof applyUnknownFieldPolicy> = isStream
+    ? { request: send }
+    : applyUnknownFieldPolicy(
+        send,
+        descriptors ? { descriptors } : schemaSourceFromSnapshot(request.schema),
+        resolve
+      );
+  if (isStream) {
+    ({ response, messages: streamMessages } = await runGrpcStreamCall({
+      request,
+      resolveVariables: resolve,
+      signal: ctx.signal,
+      ...(ctx.stream ? { hooks: ctx.stream } : {}),
+      ...(opts.protoContent ? { protoContent: opts.protoContent } : {}),
+      ...(opts.protoFileName ? { protoFileName: opts.protoFileName } : {}),
+      ...(descriptors ? { descriptors } : {}),
+      timeoutMs,
+      ...(opts.useCompression !== undefined ? { useCompression: opts.useCompression } : {}),
+    }));
+  } else if (policy.refused) {
+    response = policy.refused;
+  } else if (isElectron()) {
+    // The signal sends grpc:cancel-request so main cancels the transport;
+    // the run itself still settles the moment the signal aborts.
+    response = await rejectOnAbort(
+      makeElectronGrpcRequest(
+        policy.request,
+        opts.protoContent ?? '',
+        opts.protoFileName ?? 'generated.proto',
+        resolve,
+        timeoutMs,
+        opts.useCompression ?? false,
+        descriptors,
+        ctx.signal
+      ),
+      ctx.signal
+    );
+  } else if (isGrpcWebWire(send.wireProtocol)) {
+    // gRPC-Web through the Worker's /api/grpc-web relay — needs the schema
+    // to encode/decode protobuf (live builder state or the saved snapshot).
+    response = await rejectOnAbort(
+      makeGrpcWebRequest(
+        policy.request,
+        resolve,
+        timeoutMs,
+        {
+          ...(descriptors?.length ? { descriptors } : {}),
+          ...(opts.protoContent ? { protoContent: opts.protoContent } : {}),
+        },
+        ctx.signal
+      ),
+      ctx.signal
+    );
+  } else {
+    response = await rejectOnAbort(
+      makeProxyGrpcRequest(policy.request, resolve, timeoutMs, ctx.signal),
+      ctx.signal
+    );
+  }
+
+  // Test script — receives the response so users can assert on
+  // grpcStatus, body, response metadata (headers) and trailers.
+  const testResult = await runGrpcTestScript(
+    request,
+    response,
+    streamMessages,
+    scriptEnvVars,
+    scriptInfo,
+    opts,
+    ctx.secretNames
+  );
+
+  if (ctx.onScriptResult && (preRequestResult || testResult)) {
+    const result: { preRequest?: ScriptResult; test?: ScriptResult } = {};
+    if (preRequestResult) result.preRequest = preRequestResult;
+    if (testResult) result.test = testResult;
+    ctx.onScriptResult(result);
+  }
+
+  return response;
+}
+
 export const grpcProtocol: ProtocolModule = {
   ...grpcProtocolMeta,
-  runRequest: async (rawRequest, ctx): Promise<ApiResponse> => {
-    if (rawRequest.type !== 'grpc') {
-      throw new Error(`gRPC protocol cannot run ${rawRequest.type} request`);
+  runRequest: async (request, ctx): Promise<ApiResponse> => {
+    let preRequest: ScriptResult | undefined;
+    try {
+      return await runGrpcRequest(request, ctx, (result) => {
+        preRequest = result;
+      });
+    } catch (err) {
+      // The script's output and writes survive a call that never opened, as for HTTP.
+      const mutations = newScriptMutations();
+      if (preRequest) absorbMutations(mutations, preRequest);
+      attachScriptOutcome(err, preRequest, mutations);
+      throw err;
     }
-    let request: GrpcRequest = rawRequest;
-    if (ctx.signal.aborted) {
-      throw new DOMException('Request aborted', 'AbortError');
-    }
-
-    const variables = ctx.variables ?? {};
-    const opts = readProtocolOptions(ctx.protocolOptions);
-    // Streams: 0 = no deadline (kept). Unary: always a positive deadline.
-    const timeoutMs =
-      request.methodType !== 'unary' && opts.timeoutMs === 0
-        ? 0
-        : opts.timeoutMs && opts.timeoutMs > 0
-          ? opts.timeoutMs
-          : 30000;
-
-    // Pre-request script — populated env vars merge into the script-side
-    // sandbox only (we don't mutate the parent caller's `variables` map).
-    const pre = await runGrpcPreRequestScript(request, variables, opts, ctx.secretNames);
-    const { scriptEnvVars, scriptInfo, preRequestResult } = pre;
-    request = pre.request;
-
-    // `pm.execution.skipRequest()` in a Collection run: nothing is sent and no
-    // test script runs.
-    if (opts.honorSkipRequest && preRequestResult?.execution?.skipRequested) {
-      ctx.onScriptResult?.({ preRequest: preRequestResult });
-      return skippedPlaceholderResponse(request.id);
-    }
-
-    let response: GrpcResponse;
-    let streamMessages: unknown[] | undefined;
-    const resolve = (text: string) =>
-      resolveMapText(text, scriptEnvVars, ctx.secretNames, defaultResolveVariables);
-    // The unary request as sent: service / method may be templated like the
-    // URL (`{{service}}`), and auth fields resolve `{{vars}}` with the same
-    // scope as the URL / metadata (secret-variable tokens and keychain handles
-    // stay opaque), as HTTP, GraphQL, MCP, gRPC reflection and the CLI do.
-    // Streams resolve the same fields once, inside startGrpcStream (which the
-    // streaming panel also calls directly), so they get the unresolved request.
-    const send: GrpcRequest = {
-      ...request,
-      service: resolve(request.service),
-      method: resolve(request.method),
-      auth: resolveAuthVariables(request.auth, resolve),
-    };
-    // Electron needs a schema; a request without one (e.g. a saved request run
-    // from a collection with no snapshot) falls back to server reflection,
-    // which throws an actionable error ("reflect or upload a .proto").
-    let descriptors = opts.descriptors?.length ? opts.descriptors : undefined;
-    if (isElectron() && !descriptors && (!opts.protoContent || !opts.protoFileName)) {
-      descriptors = await discoverDescriptorsForRequest(
-        resolve(request.url),
-        send.service,
-        reflectionCredentialsFor(send, resolve)
-      );
-    }
-    const isStream = request.methodType !== 'unary';
-    // #925 / #944: unary request keys are checked before anything is sent —
-    // refused (block) or stripped (warn / off). On web the message is relayed
-    // as JSON, so this is the only place a typo is caught. Only authoritative
-    // schemas count: descriptors or the saved snapshot, never the lossy
-    // `.proto` text reconstructed from reflection. Streams apply the same
-    // policy per message inside the streaming client.
-    const policy: ReturnType<typeof applyUnknownFieldPolicy> = isStream
-      ? { request: send }
-      : applyUnknownFieldPolicy(
-          send,
-          descriptors ? { descriptors } : schemaSourceFromSnapshot(request.schema),
-          resolve
-        );
-    if (isStream) {
-      ({ response, messages: streamMessages } = await runGrpcStreamCall({
-        request,
-        resolveVariables: resolve,
-        signal: ctx.signal,
-        ...(ctx.stream ? { hooks: ctx.stream } : {}),
-        ...(opts.protoContent ? { protoContent: opts.protoContent } : {}),
-        ...(opts.protoFileName ? { protoFileName: opts.protoFileName } : {}),
-        ...(descriptors ? { descriptors } : {}),
-        timeoutMs,
-        ...(opts.useCompression !== undefined ? { useCompression: opts.useCompression } : {}),
-      }));
-    } else if (policy.refused) {
-      response = policy.refused;
-    } else if (isElectron()) {
-      // The signal sends grpc:cancel-request so main cancels the transport;
-      // the run itself still settles the moment the signal aborts.
-      response = await rejectOnAbort(
-        makeElectronGrpcRequest(
-          policy.request,
-          opts.protoContent ?? '',
-          opts.protoFileName ?? 'generated.proto',
-          resolve,
-          timeoutMs,
-          opts.useCompression ?? false,
-          descriptors,
-          ctx.signal
-        ),
-        ctx.signal
-      );
-    } else if (isGrpcWebWire(send.wireProtocol)) {
-      // gRPC-Web through the Worker's /api/grpc-web relay — needs the schema
-      // to encode/decode protobuf (live builder state or the saved snapshot).
-      response = await rejectOnAbort(
-        makeGrpcWebRequest(
-          policy.request,
-          resolve,
-          timeoutMs,
-          {
-            ...(descriptors?.length ? { descriptors } : {}),
-            ...(opts.protoContent ? { protoContent: opts.protoContent } : {}),
-          },
-          ctx.signal
-        ),
-        ctx.signal
-      );
-    } else {
-      response = await rejectOnAbort(
-        makeProxyGrpcRequest(policy.request, resolve, timeoutMs, ctx.signal),
-        ctx.signal
-      );
-    }
-
-    // Test script — receives the response so users can assert on
-    // grpcStatus, body, response metadata (headers) and trailers.
-    const testResult = await runGrpcTestScript(
-      request,
-      response,
-      streamMessages,
-      scriptEnvVars,
-      scriptInfo,
-      opts,
-      ctx.secretNames
-    );
-
-    if (ctx.onScriptResult && (preRequestResult || testResult)) {
-      const result: { preRequest?: ScriptResult; test?: ScriptResult } = {};
-      if (preRequestResult) result.preRequest = preRequestResult;
-      if (testResult) result.test = testResult;
-      ctx.onScriptResult(result);
-    }
-
-    return response;
   },
 };
 

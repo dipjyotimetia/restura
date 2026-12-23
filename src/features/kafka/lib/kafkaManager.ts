@@ -28,6 +28,7 @@ import {
 import { brokerSecretRef, ensureBrokerSecret } from '@/lib/shared/broker-secrets';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
+import { ipcErrorMessage } from '@/lib/shared/ipcErrorMessage';
 import { MAX_MESSAGES_PER_CONNECTION } from '@/lib/shared/message-cap';
 import { getElectronAPI } from '@/lib/shared/platform';
 import { connectionChannels } from '@/lib/shared/streaming/desktopStreamAdapter';
@@ -256,6 +257,15 @@ async function resolveAuth(connectionId: string, auth: KafkaAuth): Promise<Kafka
 
 export type { KafkaSubjectSelection };
 
+function systemRow(connectionId: string, value: string, isError = false): void {
+  useKafkaStore.getState().addMessage(connectionId, {
+    direction: 'system',
+    topic: '',
+    value,
+    ...(isError ? { error: value } : {}),
+  });
+}
+
 class KafkaManager {
   private subscribed: Set<string> = new Set();
   /** Batches consumed records into one store update per connection per tick; connect attempt tokens. */
@@ -370,7 +380,7 @@ class KafkaManager {
           : {}),
       });
     } catch (err) {
-      result = { success: false, error: err instanceof Error ? err.message : 'Produce failed' };
+      result = { success: false, error: ipcErrorMessage(err, 'Produce failed') };
     }
 
     if (!result.success || !result.ack) {
@@ -466,7 +476,7 @@ class KafkaManager {
         browse ? toBrowseSubscribe(payload, consumer ?? {}) : payload
       );
     } catch (err) {
-      result = { success: false, error: err instanceof Error ? err.message : 'Subscribe failed' };
+      result = { success: false, error: ipcErrorMessage(err, 'Subscribe failed') };
     }
     if (!subAttempt.isCurrent()) {
       return { ok: false, error: 'Subscribe attempt was superseded.' };
@@ -474,12 +484,7 @@ class KafkaManager {
     if (!result.success) {
       store.updateConsumer(params.connectionId, { status: 'error' });
       const msg = result.error ?? 'Subscribe failed';
-      store.addMessage(params.connectionId, {
-        direction: 'system',
-        topic: '',
-        value: msg,
-        error: msg,
-      });
+      systemRow(params.connectionId, msg, true);
       this.unbindMessageListener(params.connectionId);
       return { ok: false, error: msg };
     }
@@ -505,13 +510,13 @@ class KafkaManager {
       // Main still holds the consumer (or the connection is gone): don't show
       // an idle consumer that a re-subscribe would then be refused against.
       const msg = result.error ?? 'Unsubscribe failed';
-      store.addMessage(connectionId, { direction: 'system', topic: '', value: msg, error: msg });
+      systemRow(connectionId, msg, true);
       if (result.error !== 'Not connected') return;
     }
     this.subscribed.delete(connectionId);
     this.unbindMessageListener(connectionId);
     store.updateConsumer(connectionId, { status: 'idle' });
-    store.addMessage(connectionId, { direction: 'system', topic: '', value: 'Unsubscribed' });
+    systemRow(connectionId, 'Unsubscribed');
   }
 
   async disconnect(connectionId: string): Promise<void> {
@@ -527,8 +532,11 @@ class KafkaManager {
         this.unbindMessageListener(connectionId);
         this.lifecycle.unbind(connectionId);
         const store = useKafkaStore.getState();
+        // Main's close event usually lands first and has logged the end already.
+        const unlogged = store.connections[connectionId]?.status === 'connected';
         store.updateStatus(connectionId, 'disconnected');
         store.updateConsumer(connectionId, { status: 'idle' });
+        if (unlogged) systemRow(connectionId, 'Disconnected');
       },
     });
   }
@@ -673,11 +681,7 @@ class KafkaManager {
         store.updateStatus(connectionId, 'disconnected');
         // A closed connection has no consumer: never leave (disconnected, subscribed).
         store.updateConsumer(connectionId, { status: 'idle' });
-        store.addMessage(connectionId, {
-          direction: 'system',
-          topic: '',
-          value: 'Connection closed',
-        });
+        systemRow(connectionId, 'Connection closed');
       },
       error: (payload) => {
         this.session.flush(connectionId);
@@ -698,11 +702,7 @@ class KafkaManager {
         if (store.connections[connectionId]?.consumer.status === 'subscribing') return;
         this.subscribed.delete(connectionId);
         store.updateConsumer(connectionId, { status: 'idle' });
-        store.addMessage(connectionId, {
-          direction: 'system',
-          topic: '',
-          value: 'Consumer closed',
-        });
+        systemRow(connectionId, 'Consumer closed');
       },
       consumerStatus: (payload) => {
         const status = payload as { state?: string };

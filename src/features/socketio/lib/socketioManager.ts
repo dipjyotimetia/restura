@@ -15,6 +15,7 @@ import {
 } from '@/features/socketio/store/useSocketIOStore';
 import { checkBrowserSocketTargetFromSettings } from '@/lib/shared/browserSocketPolicy';
 import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
+import { ipcErrorMessage } from '@/lib/shared/ipcErrorMessage';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { SessionLifecycle } from '@/lib/shared/streaming/sessionLifecycle';
 import { keyValuePairsToRecord } from '@/lib/shared/utils';
@@ -107,6 +108,10 @@ class SocketIOManager {
     useSocketIOStore.getState().addEvent(connectionId, event);
   }
 
+  private logSystem(connectionId: string, text: string): void {
+    this.logEvent(connectionId, { direction: 'system', eventName: '<system>', args: [text] });
+  }
+
   /** Settle acks still waiting when the connection goes away; nothing will answer them. */
   private settlePendingAcks(connectionId: string): void {
     const events = useSocketIOStore.getState().connections[connectionId]?.events ?? [];
@@ -129,11 +134,7 @@ class SocketIOManager {
     this.disconnect(connectionId);
 
     const fail = (message: string) => {
-      this.logEvent(connectionId, {
-        direction: 'system',
-        eventName: '<system>',
-        args: [`Connection failed: ${message}`],
-      });
+      this.logSystem(connectionId, `Connection failed: ${message}`);
       store.updateConnectionStatus(connectionId, 'disconnected');
     };
 
@@ -240,11 +241,7 @@ class SocketIOManager {
       // settle the ack, which main never registered and so never answers.
       const failEmit = (reason: string) => {
         const state = useSocketIOStore.getState();
-        this.logEvent(connectionId, {
-          direction: 'system',
-          eventName: '<system>',
-          args: [`Emit failed: ${reason}`],
-        });
+        this.logSystem(connectionId, `Emit failed: ${reason}`);
         if (ackId) state.resolveAck(connectionId, ackId, [], 'timeout');
       };
       api.socketio
@@ -260,17 +257,13 @@ class SocketIOManager {
         .then((res) => {
           if (!res?.success) failEmit(res?.error ?? 'unknown error');
         })
-        .catch((err: unknown) => failEmit(err instanceof Error ? err.message : 'IPC error'));
+        .catch((err: unknown) => failEmit(ipcErrorMessage(err, 'IPC error')));
       return;
     }
 
     const socket = this.browserSockets.get(connectionId);
     if (!socket?.connected) {
-      this.logEvent(connectionId, {
-        direction: 'system',
-        eventName: '<system>',
-        args: ['Cannot emit: socket is not connected'],
-      });
+      this.logSystem(connectionId, 'Cannot emit: socket is not connected');
       return;
     }
 
@@ -334,11 +327,7 @@ class SocketIOManager {
       });
     };
     const logFailure = (message: string) =>
-      this.logEvent(connectionId, {
-        direction: 'system',
-        eventName: '<system>',
-        args: [`Ack reply failed: ${message}`],
-      });
+      this.logSystem(connectionId, `Ack reply failed: ${message}`);
 
     if (this.electronConnections.has(connectionId)) {
       const api = getElectronAPI();
@@ -353,7 +342,7 @@ class SocketIOManager {
           ...(secretVariables ? { secretVariables } : {}),
         })
         .then((res) => (res?.success ? logReply() : logFailure(res?.error ?? 'unknown error')))
-        .catch((err: unknown) => logFailure(err instanceof Error ? err.message : 'IPC error'))
+        .catch((err: unknown) => logFailure(ipcErrorMessage(err, 'IPC error')))
         .finally(() => this.inFlightServerAckReplies.delete(serverAckId));
       return;
     }
@@ -388,6 +377,9 @@ class SocketIOManager {
     // Invalidate any in-flight connect so its late result is ignored (T-1).
     this.session.attempts.invalidate(connectionId);
     this.session.flush(connectionId);
+    if (store.connections[connectionId]?.status === 'connected') {
+      this.logSystem(connectionId, 'Disconnected');
+    }
 
     if (this.electronConnections.has(connectionId)) {
       const api = getElectronAPI();
@@ -444,11 +436,7 @@ class SocketIOManager {
     // Browser-direct: the Worker's SSRF guard never sees this socket (#898).
     const target = checkBrowserSocketTargetFromSettings(url);
     if (!target.ok) {
-      this.logEvent(connectionId, {
-        direction: 'system',
-        eventName: '<system>',
-        args: [`Connection refused: ${target.error}`],
-      });
+      this.logSystem(connectionId, `Connection refused: ${target.error}`);
       store.updateConnectionStatus(connectionId, 'disconnected');
       return;
     }
@@ -477,11 +465,7 @@ class SocketIOManager {
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to construct socket';
-      this.logEvent(connectionId, {
-        direction: 'system',
-        eventName: '<system>',
-        args: [`Connection failed: ${msg}`],
-      });
+      this.logSystem(connectionId, `Connection failed: ${msg}`);
       store.updateConnectionStatus(connectionId, 'disconnected');
       return;
     }
@@ -531,11 +515,7 @@ class SocketIOManager {
     const api = getElectronAPI();
     if (!api?.socketio) {
       const s = useSocketIOStore.getState();
-      this.logEvent(connectionId, {
-        direction: 'system',
-        eventName: '<system>',
-        args: ['Electron Socket.IO API is unavailable.'],
-      });
+      this.logSystem(connectionId, 'Electron Socket.IO API is unavailable.');
       s.updateConnectionStatus(connectionId, 'disconnected');
       return;
     }
@@ -626,7 +606,7 @@ class SocketIOManager {
       })
       .catch((err: unknown) => {
         if (stale()) return;
-        const msg = err instanceof Error ? err.message : 'Connection failed';
+        const msg = ipcErrorMessage(err, 'Connection failed');
         this.handleElectronConnectFailure(connectionId, msg);
       });
   }
@@ -672,11 +652,7 @@ class SocketIOManager {
 
   private handleElectronConnectFailure(connectionId: string, message: string): void {
     const s = useSocketIOStore.getState();
-    this.logEvent(connectionId, {
-      direction: 'system',
-      eventName: '<system>',
-      args: [`Failed to connect: ${message}`],
-    });
+    this.logSystem(connectionId, `Failed to connect: ${message}`);
     s.updateConnectionStatus(connectionId, 'disconnected');
     this.electronConnections.delete(connectionId);
     this.events.unbind(connectionId);

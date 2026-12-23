@@ -1,4 +1,5 @@
 import type { SecretValue } from '@shared/secrets/secret-ref';
+import type { RequestEvidence } from '@/features/http/lib/requestEvidence';
 import type { ConnectionLifecycle } from '@/lib/shared/connection-lifecycle';
 import type { AuthConfig, Request, RequestType, Response, ScriptResult } from '@/types';
 
@@ -52,6 +53,8 @@ export interface RunContext {
    * whatever the scripts asserted (CLI parity: `settleVerdict.transportError`).
    */
   onTransportError?: (message: string) => void;
+  /** Optional sink for the URL and headers as sent, secret values masked (the console's view). */
+  onRequestSent?: (sent: RequestEvidence) => void;
   /**
    * Per-protocol options that don't fit on the `Request` shape itself —
    * e.g. gRPC's transient proto content, or future cert overrides. Each

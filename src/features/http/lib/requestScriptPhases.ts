@@ -43,7 +43,7 @@ export function newScriptMutations(): ScriptMutations {
   return { collectionVarsMutations: {}, environmentMutations: {} };
 }
 
-function absorbMutations(into: ScriptMutations, result: ScriptResult): void {
+export function absorbMutations(into: ScriptMutations, result: ScriptResult): void {
   if (result.collectionMutations) {
     Object.assign(into.collectionVarsMutations, result.collectionMutations);
   }

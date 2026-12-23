@@ -1,10 +1,14 @@
 import NetworkConsole from '@/features/http/components/NetworkConsole';
+import { useLiveScriptsNewer } from '@/features/http/components/NetworkConsole/scriptOutput';
 import { useKeybindings } from '@/hooks/useKeybindings';
 import { isElectron } from '@/lib/shared/platform';
 import { shortcutCombo } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
 import type { ConsoleLog, ConsoleTest } from '@/store/useConsoleStore';
 import { useConsoleStore } from '@/store/useConsoleStore';
+
+/** One identity, so "no logs" never looks like a new result. */
+const NO_LOGS: ConsoleLog[] = [];
 
 interface ConsoleDrawerProps {
   scriptLogs?: ConsoleLog[];
@@ -19,12 +23,13 @@ interface ConsoleDrawerProps {
  * and opens it.
  */
 export default function ConsoleDrawer({
-  scriptLogs = [],
+  scriptLogs = NO_LOGS,
   tests,
   onClearScripts,
 }: ConsoleDrawerProps) {
   const isExpanded = useConsoleStore((s) => s.isExpanded);
   const setExpanded = useConsoleStore((s) => s.setExpanded);
+  const liveScriptsNewer = useLiveScriptsNewer(scriptLogs, tests);
 
   // The registry's toggle-console combo (desktop Cmd/Ctrl+Shift+C; web
   // Alt+Shift+C, since Ctrl/Cmd+Shift+C is the browser's DevTools picker)
@@ -59,6 +64,7 @@ export default function ConsoleDrawer({
       <div id="console-drawer-body" className="flex flex-col min-h-0">
         <NetworkConsole
           scriptLogs={scriptLogs}
+          liveScriptsNewer={liveScriptsNewer}
           {...(tests !== undefined && { tests })}
           {...(onClearScripts !== undefined && { onClearScripts })}
         />

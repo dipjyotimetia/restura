@@ -1,37 +1,31 @@
 'use client';
 
-import { ArrowDownLeft, ArrowUpRight, Cable, Copy, Info, Layers, Search, X } from 'lucide-react';
-import { memo, useMemo, useState } from 'react';
+import {
+  ArrowDownLeft,
+  ArrowUpRight,
+  Cable,
+  Copy,
+  Download,
+  Info,
+  Layers,
+  Search,
+  X,
+} from 'lucide-react';
+import { memo, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { useShallow } from 'zustand/react/shallow';
 import { type LogRowProps, LogRows } from '@/components/shared/messageLog/LogRows';
+import { JumpToLatestPill } from '@/components/shared/messageLog/MessageLogControls';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { protocolLabel } from '@/components/ui/spatial';
+import { useStickToBottom } from '@/hooks/useStickToBottom';
+import { downloadExportFile, entriesToNdjson } from '@/lib/shared/console-export';
 import { formatBytes, formatClockTime } from '@/lib/shared/console-format';
 import { cn } from '@/lib/shared/utils';
 import { type ConsoleFrame, type FrameProtocol, useConsoleStore } from '@/store/useConsoleStore';
-
-const PROTOCOL_FILTERS: Array<{ value: FrameProtocol | 'all'; label: string }> = [
-  { value: 'all', label: 'All' },
-  { value: 'websocket', label: 'WS' },
-  { value: 'socketio', label: 'Socket.IO' },
-  { value: 'kafka', label: 'Kafka' },
-  { value: 'mqtt', label: 'MQTT' },
-  { value: 'sse', label: 'SSE' },
-  { value: 'grpc', label: 'gRPC' },
-];
-
-/** Short badge label per frame protocol. */
-const PROTOCOL_BADGES: Record<FrameProtocol, string> = {
-  websocket: 'WS',
-  socketio: 'SIO',
-  kafka: 'KAFKA',
-  mqtt: 'MQTT',
-  sse: 'SSE',
-  grpc: 'gRPC',
-};
+import { filterChip } from './filterChip';
 
 const frameBytes = (frame: ConsoleFrame): number =>
   frame.bytes ?? (frame.payload ? new Blob([frame.payload]).size : 0);
@@ -73,14 +67,14 @@ const FrameRow = memo(function FrameRow({
       <div className="flex items-center gap-2 mb-0.5">
         {directionIcon(frame.direction)}
         <Badge variant="outline" className="text-sp-11 px-1 py-0 uppercase">
-          {PROTOCOL_BADGES[frame.protocol] ?? frame.protocol.toUpperCase()}
+          {protocolLabel(frame.protocol)}
         </Badge>
         {frame.label && (
           <span className="text-sp-11 font-mono text-sp-muted truncate max-w-[120px]">
             {frame.label}
           </span>
         )}
-        <span className="text-sp-11 text-muted-foreground ml-auto tabular-nums">
+        <span className="shrink-0 text-sp-11 text-muted-foreground ml-auto tabular-nums">
           {formatClockTime(frame.timestamp)}
         </span>
       </div>
@@ -91,12 +85,22 @@ const FrameRow = memo(function FrameRow({
   );
 });
 
+/**
+ * A number that grows with every arrival. The buffer is capped, so its length
+ * stops changing once full; the newest frame's id does not.
+ */
+function useArrivals(newestId: string | undefined): number {
+  const seen = useRef({ id: newestId, count: newestId === undefined ? 0 : 1 });
+  if (seen.current.id !== newestId) {
+    seen.current = { id: newestId, count: newestId === undefined ? 0 : seen.current.count + 1 };
+  }
+  return seen.current.count;
+}
+
 export default function FramesTab() {
   // Scoped subscription — keeps entry-list churn (and search-filter keystrokes
   // in the Network tab) from re-rendering this tab.
-  const { frames, clearFrames } = useConsoleStore(
-    useShallow((s) => ({ frames: s.frames, clearFrames: s.clearFrames }))
-  );
+  const frames = useConsoleStore((s) => s.frames);
   const [search, setSearch] = useState('');
   const [protocolFilter, setProtocolFilter] = useState<FrameProtocol | 'all'>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
@@ -114,6 +118,17 @@ export default function FramesTab() {
       );
     });
   }, [frames, search, protocolFilter]);
+
+  const follow = useStickToBottom(useArrivals(filtered.at(-1)?.id));
+
+  // Only protocols that produced a frame get a chip, plus the active filter so
+  // it can always be switched off.
+  const protocols = useMemo(() => {
+    const present = new Set<FrameProtocol>();
+    for (const f of frames) present.add(f.protocol);
+    if (protocolFilter !== 'all') present.add(protocolFilter);
+    return [...present];
+  }, [frames, protocolFilter]);
 
   // Distinct connections present — the Group-by toggle only earns its space
   // when more than one connection has ever produced a frame.
@@ -149,8 +164,8 @@ export default function FramesTab() {
         <Cable className="h-6 w-6 mb-2.5 text-sp-dim" />
         <p className="font-medium text-sm">No frames yet</p>
         <p className="text-xs mt-1">
-          Streaming messages — WebSocket, Socket.IO, Kafka, MQTT, SSE, and gRPC streams — appear
-          here as they're sent or received.
+          WebSocket, Socket.IO, SSE, Kafka and MQTT messages, gRPC streams and GraphQL subscriptions
+          appear here as they're sent or received. Frames last until you reload; they aren't saved.
         </p>
       </div>
     );
@@ -165,136 +180,141 @@ export default function FramesTab() {
     }
   };
 
+  const handleExport = () => {
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+    downloadExportFile({
+      filename: `restura-frames-${stamp}.ndjson`,
+      mimeType: 'application/x-ndjson',
+      contents: entriesToNdjson([], filtered),
+      excludedEntries: 0,
+    });
+    toast.success(`Exported ${filtered.length} frames`);
+  };
+
   return (
     <div className="flex h-full max-sm:flex-col">
       {/* List */}
       <div className="w-[320px] border-r border-border flex-shrink-0 max-sm:h-1/2 max-sm:w-full max-sm:border-r-0 max-sm:border-b flex flex-col">
-        <div className="p-2 border-b border-border space-y-2">
-          <div className="relative">
-            <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Filter frames..."
-              className="h-7 pl-7 pr-7 text-xs"
-            />
-            {search && (
+        <div className="p-2 border-b border-border space-y-1.5">
+          <div className="flex items-center gap-1">
+            <div className="relative min-w-0 flex-1">
+              <Search className="absolute left-2 top-1/2 -translate-y-1/2 h-3 w-3 text-muted-foreground" />
+              <Input
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Filter frames..."
+                className="h-7 pl-7 pr-7 text-xs"
+              />
+              {search && (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="absolute right-0.5 top-1/2 -translate-y-1/2 h-6 w-6"
+                  onClick={() => setSearch('')}
+                  aria-label="Clear search"
+                >
+                  <X className="h-3 w-3" />
+                </Button>
+              )}
+            </div>
+            {/* Only useful once a second connection has produced a frame. */}
+            {connectionCount > 1 && (
               <Button
                 variant="ghost"
                 size="icon"
-                className="absolute right-0.5 top-1/2 -translate-y-1/2 h-6 w-6"
-                onClick={() => setSearch('')}
-                aria-label="Clear search"
+                className={cn('h-7 w-7 shrink-0', groupByConnection && 'bg-sp-active text-sp-text')}
+                onClick={() => setGroupByConnection((v) => !v)}
+                aria-pressed={groupByConnection}
+                aria-label="Group by connection"
+                title="Group by connection"
               >
-                <X className="h-3 w-3" />
+                <Layers className="h-3.5 w-3.5" />
               </Button>
             )}
+            <Button
+              variant="ghost"
+              size="icon"
+              className="h-7 w-7 shrink-0"
+              onClick={handleExport}
+              disabled={filtered.length === 0}
+              aria-label="Export frames"
+              title="Export the frames shown (NDJSON)"
+            >
+              <Download className="h-3.5 w-3.5" />
+            </Button>
           </div>
-          <div className="flex flex-wrap gap-1 items-center justify-between">
+          {(protocols.length > 1 || protocolFilter !== 'all') && (
             <div className="flex flex-wrap gap-1">
-              {PROTOCOL_FILTERS.map((f) => (
+              {(['all', ...protocols] as const).map((value) => (
                 <button
-                  key={f.value}
+                  key={value}
                   type="button"
-                  onClick={() => setProtocolFilter(f.value)}
-                  className={cn(
-                    'text-sp-11 font-mono h-6 pointer-coarse:h-8 px-1.5 rounded-sp-chip border transition-colors',
-                    protocolFilter === f.value
-                      ? 'sp-lozenge border-transparent text-sp-text'
-                      : 'border-transparent text-muted-foreground hover:bg-sp-hover hover:text-foreground'
-                  )}
+                  onClick={() => setProtocolFilter(value)}
+                  aria-pressed={protocolFilter === value}
+                  className={filterChip(protocolFilter === value)}
                 >
-                  {f.label}
+                  {value === 'all' ? 'All' : protocolLabel(value)}
                 </button>
               ))}
             </div>
-            <div className="flex items-center gap-2">
-              {/* Group-by-connection toggle — only shows when multiple
-                  connections have produced frames, so a single-WS session
-                  doesn't get an empty switch. */}
-              {connectionCount > 1 && (
-                <button
-                  type="button"
-                  onClick={() => setGroupByConnection((v) => !v)}
-                  className={cn(
-                    'inline-flex items-center gap-1 text-sp-11 font-mono h-6 pointer-coarse:h-8 px-1.5 rounded-sp-chip border transition-colors',
-                    groupByConnection
-                      ? 'sp-lozenge border-transparent text-sp-text'
-                      : 'border-transparent text-muted-foreground hover:bg-sp-hover hover:text-foreground'
-                  )}
-                  aria-pressed={groupByConnection}
-                  title="Group frames by their connectionId"
-                >
-                  <Layers className="h-3 w-3" />
-                  Group
-                </button>
-              )}
-              <button
-                type="button"
-                className="text-sp-11 underline text-muted-foreground hover:text-foreground"
-                onClick={() => {
-                  clearFrames();
-                  setSelectedId(null);
-                }}
-              >
-                Clear
-              </button>
-            </div>
-          </div>
-          {/* Frames live only in memory — make the expectation explicit so a
-              user closing the app and coming back isn't surprised. */}
-          <p className="text-sp-11 text-sp-muted leading-snug">
-            Frames are session-only — they aren't persisted across reload.
-          </p>
-        </div>
-        <ScrollArea className="flex-1">
-          {filtered.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-8 text-muted-foreground text-center px-4">
-              <Search className="h-5 w-5 mb-2 text-sp-dim" />
-              <p className="text-sp-11">No matching frames</p>
-            </div>
-          ) : grouped ? (
-            grouped.map((group) => (
-              <div key={group.id}>
-                <div
-                  role="heading"
-                  aria-level={3}
-                  className="sticky top-0 z-[1] flex items-center gap-2 px-3 py-1 bg-sp-solid border-y border-border/60 text-sp-11 font-mono uppercase text-muted-foreground"
-                >
-                  <Cable className="h-3 w-3" aria-hidden="true" />
-                  <span className="truncate max-w-[200px]">{group.id}</span>
-                  <Badge variant="secondary" className="ml-auto text-sp-11 h-4 px-1 tabular-nums">
-                    {group.items.length}
-                  </Badge>
-                </div>
-                <LogRows
-                  items={group.items}
-                  Row={FrameRow}
-                  rowHeight={48}
-                  selectedId={selectedId}
-                  onSelect={setSelectedId}
-                />
-              </div>
-            ))
-          ) : (
-            <LogRows
-              items={filtered}
-              Row={FrameRow}
-              rowHeight={48}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
-            />
           )}
-        </ScrollArea>
+        </div>
+        <div className="relative min-h-0 flex-1">
+          <div ref={follow.ref} onScroll={follow.onScroll} className="h-full overflow-y-auto">
+            {filtered.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-8 text-muted-foreground text-center px-4">
+                <Search className="h-5 w-5 mb-2 text-sp-dim" />
+                <p className="text-sp-11">No matching frames</p>
+              </div>
+            ) : grouped ? (
+              grouped.map((group) => (
+                <div key={group.id}>
+                  <div
+                    role="heading"
+                    aria-level={3}
+                    className="sticky top-0 z-[1] flex items-center gap-2 px-3 py-1 bg-sp-solid border-y border-border/60 text-sp-11 font-mono uppercase text-muted-foreground"
+                  >
+                    <Cable className="h-3 w-3" aria-hidden="true" />
+                    <span className="shrink-0">
+                      {group.items[0] ? protocolLabel(group.items[0].protocol) : ''}
+                    </span>
+                    <span className="truncate" title={group.id}>
+                      {group.id}
+                    </span>
+                    <Badge variant="secondary" className="ml-auto text-sp-11 h-4 px-1 tabular-nums">
+                      {group.items.length}
+                    </Badge>
+                  </div>
+                  <LogRows
+                    items={group.items}
+                    Row={FrameRow}
+                    rowHeight={48}
+                    selectedId={selectedId}
+                    onSelect={setSelectedId}
+                  />
+                </div>
+              ))
+            ) : (
+              <LogRows
+                items={filtered}
+                Row={FrameRow}
+                rowHeight={48}
+                selectedId={selectedId}
+                onSelect={setSelectedId}
+              />
+            )}
+          </div>
+          <JumpToLatestPill visible={follow.showJump} onClick={follow.jumpToLatest} />
+        </div>
       </div>
 
       {/* Detail */}
-      <div className="flex-1 min-w-0">
+      <div className="flex-1 min-w-0 min-h-0">
         {selectedFrame ? (
           <div className="h-full flex flex-col">
             <div className="px-4 py-2 border-b border-border flex items-center gap-2 text-xs">
               {directionIcon(selectedFrame.direction)}
-              <span className="font-semibold uppercase">{selectedFrame.protocol}</span>
+              <span className="font-semibold">{protocolLabel(selectedFrame.protocol)}</span>
               {selectedFrame.label && (
                 <span className="font-mono text-muted-foreground">{selectedFrame.label}</span>
               )}

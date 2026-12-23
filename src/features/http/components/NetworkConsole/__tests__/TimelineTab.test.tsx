@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useConsoleStore } from '@/store/useConsoleStore';
 import { emitStreamEvent, useStreamTimelineStore } from '@/store/useStreamTimelineStore';
 import TimelineTab from '../TimelineTab';
 
@@ -70,7 +71,7 @@ describe('TimelineTab', () => {
   beforeEach(() => {
     download.mockReset();
     useStreamTimelineStore.getState().clear();
-    useStreamTimelineStore.getState().setPaused(false);
+    useConsoleStore.getState().setCaptureEnabled(true);
   });
 
   it('shows the empty state before any stream traffic', () => {
@@ -172,9 +173,11 @@ describe('TimelineTab', () => {
     expect(rows()).toHaveLength(1);
     fireEvent.click(mqtt());
     expect(rows()).toHaveLength(3);
-    for (const name of ['WS', 'SIO', 'SSE', 'Kafka', 'MQTT']) {
+    for (const name of ['WS', 'Kafka', 'MQTT']) {
       fireEvent.click(screen.getByRole('button', { name }));
     }
+    // Protocols without events have no chip.
+    expect(screen.queryByRole('button', { name: 'SSE' })).toBeNull();
     // Selecting every protocol is the same as All — no chip stays pressed.
     expect(screen.getByRole('button', { name: 'MQTT' })).toHaveAttribute('aria-pressed', 'false');
     expect(rows()).toHaveLength(3);
@@ -225,11 +228,39 @@ describe('TimelineTab', () => {
     }
   });
 
-  it('toggles pause', () => {
+  it('drops a connection filter whose events are gone', () => {
+    seed();
     render(<TimelineTab />);
-    fireEvent.click(screen.getByRole('button', { name: 'Pause timeline capture' }));
-    expect(useStreamTimelineStore.getState().paused).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: 'Resume timeline capture' }));
-    expect(useStreamTimelineStore.getState().paused).toBe(false);
+    fireEvent.change(screen.getByLabelText('Filter by connection'), {
+      target: { value: 'kafka-conn-1' },
+    });
+    const total = useStreamTimelineStore.getState().events.length;
+    expect(rows().length).toBeLessThan(total);
+    act(() => {
+      useStreamTimelineStore.getState().clear();
+      emitStreamEvent({ protocol: 'grpc', connectionId: 'g1', direction: 'in', payload: 'hi' });
+      useStreamTimelineStore.getState().flush();
+    });
+    expect(rows()).toHaveLength(1);
+    expect(screen.getByLabelText('Filter by connection')).toHaveValue('all');
+  });
+
+  it('clears every filter from the no-match state', () => {
+    seed();
+    render(<TimelineTab />);
+    fireEvent.change(screen.getByLabelText('Search timeline'), { target: { value: 'no-such' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(rows()).toHaveLength(3);
+  });
+
+  it('copies the selected payload', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
+    seed();
+    render(<TimelineTab />);
+    fireEvent.click(rows().at(-1)!);
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('broker down'));
+    vi.unstubAllGlobals();
   });
 });

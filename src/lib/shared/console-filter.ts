@@ -6,15 +6,19 @@
  *                        statusText / either body / any header name or value)
  *   "quoted text"      → same, but preserves spaces
  *   key:value          → field-scoped match (case-insensitive)
- *   key:~regex         → regex match on the named field (url / body)
+ *   key:~regex         → regex match on the named field (url / host / body)
  *   -<anything above>  → negation (entry must NOT match)
  *
- * Supported keys: status, method, url, protocol, host, has, run.
+ * Supported keys: status, method, url, protocol, host, body, has, run.
  *   status:200 / status:2xx / status:5xx / status:errored
  *   method:POST
  *   url:/users         host:api.example.com
+ *   body:orderId       (request or response body, form fields included)
  *   protocol:graphql   run:smoke
  *   has:body | has:cookie | has:test | has:script
+ *
+ * URLs match as typed and as sent, so `url:` finds both `{{baseUrl}}` and the
+ * address it resolved to.
  *
  * Multiple tokens AND together (matching DevTools' "filter expressions").
  *
@@ -26,13 +30,14 @@
 import { httpLikeStatus } from '@/lib/shared/console-format';
 import type { ConsoleEntry, ConsoleStatusFilter } from '@/store/useConsoleStore';
 
-type FieldKey = 'status' | 'method' | 'url' | 'protocol' | 'host' | 'has' | 'run';
+type FieldKey = 'status' | 'method' | 'url' | 'protocol' | 'host' | 'body' | 'has' | 'run';
 const FIELD_KEYS: ReadonlySet<string> = new Set([
   'status',
   'method',
   'url',
   'protocol',
   'host',
+  'body',
   'has',
   'run',
 ]);
@@ -136,6 +141,33 @@ function statusToken(status: number, raw: string): boolean {
   return false;
 }
 
+/** The URL as typed and, when a `{{variable}}` was in it, as sent. */
+function urlsOf(entry: ConsoleEntry): string[] {
+  const { url } = entry.request;
+  const sent = entry.resolvedUrl;
+  return sent === undefined || sent === url ? [url] : [url, sent];
+}
+
+/** Every body text of an entry: request, multipart fields and response. */
+function bodiesOf(entry: ConsoleEntry): string[] {
+  const { body, formData } = entry.request;
+  return [
+    ...(body ? [body] : []),
+    ...(formData ?? []).map((field) => `${field.name}=${field.fileName ?? field.value}`),
+    entry.response.body,
+  ];
+}
+
+/** Bodies can be megabytes; a regex only reads the start so typing stays responsive. */
+const REGEX_BODY_LIMIT = 64 * 1024;
+
+function textHit(texts: string[], token: FilterToken): boolean {
+  const { regex } = token;
+  if (regex) return texts.some((text) => regex.test(text.slice(0, REGEX_BODY_LIMIT)));
+  const needle = token.value.toLowerCase();
+  return texts.some((text) => text.toLowerCase().includes(needle));
+}
+
 function hostOf(url: string): string {
   try {
     return new URL(url).host.toLowerCase();
@@ -178,7 +210,8 @@ function tokenMatches(entry: ConsoleEntry, t: FilterToken): boolean {
       entry.request.method.toLowerCase() === v || entry.request.method.toLowerCase().includes(v)
     );
   if (t.field === 'protocol') return (entry.protocol ?? 'http').toLowerCase() === v;
-  if (t.field === 'host') return hostOf(entry.request.url).includes(v);
+  if (t.field === 'host') return textHit(urlsOf(entry).map(hostOf), t);
+  if (t.field === 'body') return textHit(bodiesOf(entry), t);
   if (t.field === 'run') {
     // Match either the label or the id — labels are user-friendly, ids are
     // shareable in URLs; `run:` should accept whichever the user happens to
@@ -188,7 +221,7 @@ function tokenMatches(entry: ConsoleEntry, t: FilterToken): boolean {
     return label.includes(v) || id.includes(v);
   }
   if (t.field === 'has') {
-    if (v === 'body') return !!entry.request.body || entry.response.body.length > 0;
+    if (v === 'body') return bodiesOf(entry).some((text) => text.length > 0);
     if (v === 'cookie')
       return (
         hasCookieHeader(entry.request.headers as Record<string, string | string[]>) ||
@@ -198,20 +231,16 @@ function tokenMatches(entry: ConsoleEntry, t: FilterToken): boolean {
     if (v === 'script') return (entry.scriptLogs?.length ?? 0) > 0;
     return false;
   }
-  if (t.field === 'url') {
-    if (t.regex) return t.regex.test(entry.request.url);
-    return entry.request.url.toLowerCase().includes(v);
-  }
+  if (t.field === 'url') return textHit(urlsOf(entry), t);
 
   // Free-text — broad surface scan (same as the prior literal-substring matcher).
-  if (t.regex) return t.regex.test(entry.request.url);
+  if (t.regex) return textHit(urlsOf(entry), t);
   if (!v) return true; // empty token after parsing → no-op
-  if (entry.request.url.toLowerCase().includes(v)) return true;
+  if (textHit(urlsOf(entry), t)) return true;
   if (entry.request.method.toLowerCase().includes(v)) return true;
   if (httpLikeStatus(entry.protocol, entry.response.status).toString().includes(v)) return true;
   if (entry.response.statusText.toLowerCase().includes(v)) return true;
-  if (entry.request.body?.toLowerCase().includes(v)) return true;
-  if (entry.response.body.toLowerCase().includes(v)) return true;
+  if (textHit(bodiesOf(entry), t)) return true;
   if (headerHit(entry.request.headers as Record<string, string | string[]>, v)) return true;
   if (headerHit(entry.response.headers, v)) return true;
   return false;

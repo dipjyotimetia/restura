@@ -29,10 +29,11 @@ function relativeTime(timestamp: number): string {
  * console costs the workspace no height.
  */
 export function ConsoleToggle() {
-  const { entries, isExpanded, setExpanded } = useConsoleStore(
+  const { entries, isExpanded, captureEnabled, setExpanded } = useConsoleStore(
     useShallow((s) => ({
       entries: s.entries,
       isExpanded: s.isExpanded,
+      captureEnabled: s.captureEnabled,
       setExpanded: s.setExpanded,
     }))
   );
@@ -70,6 +71,9 @@ export function ConsoleToggle() {
         <span aria-hidden="true">{total}</span>
         <span className="sr-only">{`${total} total entries`}</span>
       </span>
+
+      {/* A paused console drops traffic, so say it even while the pane is closed. */}
+      {!captureEnabled && <span className="text-warning">paused</span>}
 
       {/* Status-class summary: only non-zero classes render. */}
       {total > 0 && (

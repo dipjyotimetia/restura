@@ -1,4 +1,5 @@
 import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
+import { ipcErrorMessage } from '@/lib/shared/ipcErrorMessage';
 
 /**
  * Main answers ws:send asynchronously; the frame is logged as sent when handed
@@ -17,6 +18,6 @@ export function reportRefusedSend(
     (res) => {
       if (!res?.success) report(res?.error ?? 'refused by the desktop app');
     },
-    (err: unknown) => report(err instanceof Error ? err.message : String(err))
+    (err: unknown) => report(ipcErrorMessage(err, String(err)))
   );
 }

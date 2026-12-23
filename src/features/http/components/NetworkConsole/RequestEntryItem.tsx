@@ -35,7 +35,7 @@ import {
   getConsoleEntryActions,
   useConsoleStore,
 } from '@/store/useConsoleStore';
-import { useRequestStore } from '@/store/useRequestStore';
+import { openHttpDraft } from './openDraft';
 
 interface RequestEntryItemProps {
   entry: ConsoleEntry;
@@ -55,6 +55,42 @@ interface RequestEntryItemProps {
 
 const formatDuration = (ms: number) => (ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(2)}s`);
 
+/**
+ * What a row leads with. HTTP shows the path, since the host repeats from row to
+ * row. gRPC and MCP put a method name where the verb goes, so their second line
+ * says which server it went to, and gRPC keeps the short method name: the full
+ * `package.Service/Method` never fits the chip.
+ */
+function rowLabel(
+  protocol: ConsoleEntry['protocol'],
+  request: ConsoleEntry['request'],
+  fullUrl: string
+): { method: string; target: string } {
+  let path = fullUrl;
+  let host = fullUrl;
+  try {
+    const url = new URL(fullUrl);
+    path = url.pathname + url.search;
+    host = url.host || fullUrl;
+  } catch {
+    // Unresolved templates and bare `host:port` targets are shown as they are.
+  }
+  if (protocol === 'grpc') {
+    const [service = '', method] = request.method.split('/');
+    return method
+      ? { method, target: `${host} · ${service}` }
+      : { method: request.method, target: host };
+  }
+  if (protocol === 'mcp') {
+    // `tools/call:echo`: the tool is what tells rows apart, so it leads.
+    const [operation = '', name] = request.method.split(/:(.*)/s);
+    return name
+      ? { method: name, target: `${host} · ${operation}` }
+      : { method: request.method, target: host };
+  }
+  return { method: request.method, target: path };
+}
+
 export default function RequestEntryItem({
   entry,
   isSelected,
@@ -70,31 +106,17 @@ export default function RequestEntryItem({
   const statusColor = getStatusTextColor(displayStatus);
   const removeEntry = useConsoleStore((s) => s.removeEntry);
   const togglePin = useConsoleStore((s) => s.togglePin);
-  const openTab = useRequestStore((s) => s.openTab);
 
   const isSlow = response.time >= slowThresholdMs;
   const barPct = maxTime && maxTime > 0 ? Math.max(2, (response.time / maxTime) * 100) : 0;
   const passedTests = entry.tests?.filter((t) => t.passed).length ?? 0;
   const totalTests = entry.tests?.length ?? 0;
-  const updateRequest = useRequestStore((s) => s.updateRequest);
   const actions = getConsoleEntryActions(entry);
   const canOpenHttpDraft = actions.openNativeDraft && entry.nativeDraft?.kind === 'http';
 
-  // Extract pathname from URL for display — prefer the resolved URL (falls
-  // back to the raw, possibly templated `request.url` for older entries).
+  // Prefer the URL as sent; older entries only have the typed, possibly templated one.
   const fullUrl = entry.resolvedUrl ?? request.url;
-  let displayUrl = fullUrl;
-  try {
-    const url = new URL(fullUrl);
-    displayUrl = url.pathname + url.search;
-    if (displayUrl.length > 40) {
-      displayUrl = `${displayUrl.substring(0, 37)}...`;
-    }
-  } catch {
-    if (displayUrl.length > 40) {
-      displayUrl = `${displayUrl.substring(0, 37)}...`;
-    }
-  }
+  const { method: displayMethod, target: displayUrl } = rowLabel(entry.protocol, request, fullUrl);
 
   const handleCopyCurl = async () => {
     try {
@@ -114,34 +136,9 @@ export default function RequestEntryItem({
     }
   };
 
-  const handleOpenSafeDraftInNewTab = () => {
-    const req = entryToHttpRequest(entry);
-    if (!req) return;
-    openTab(req, { switchTo: true });
-    toast.success('Opened safe HTTP draft.');
-  };
-
-  const handleOpenSafeDraftInActiveTab = () => {
-    // Only safe for HTTP tabs — other protocols have different request shapes.
-    // Read at click time: subscribing to the active tab would re-render every
-    // console row (up to 100) on each keystroke in the request editor.
-    const { tabs, activeTabId } = useRequestStore.getState();
-    const activeTab = tabs.find((t) => t.id === activeTabId);
-    if (activeTab?.request.type !== 'http') {
-      handleOpenSafeDraftInNewTab();
-      return;
-    }
-    const req = entryToHttpRequest(entry);
-    if (!req) return;
-    updateRequest({
-      method: req.method,
-      url: req.url,
-      headers: req.headers,
-      params: req.params,
-      body: req.body,
-      auth: req.auth,
-    });
-    toast.success('Opened safe HTTP draft.');
+  const handleOpenSafeDraft = (target: 'new-tab' | 'current-tab') => {
+    const draft = entryToHttpRequest(entry);
+    if (draft) openHttpDraft(draft, target);
   };
 
   return (
@@ -173,7 +170,7 @@ export default function RequestEntryItem({
               {/* gRPC "methods" are full service paths — truncate rather than
                   push the status and protocol badges out of the row. */}
               <MethodChip
-                method={request.method}
+                method={displayMethod}
                 size="sm"
                 title={request.method}
                 className="min-w-0 shrink"
@@ -196,7 +193,9 @@ export default function RequestEntryItem({
                 {formatRelativeTime(timestamp)}
               </span>
             </div>
-            <div className="text-xs text-sp-muted truncate font-mono">{displayUrl}</div>
+            <div className="text-xs text-sp-muted truncate font-mono" title={fullUrl}>
+              {displayUrl}
+            </div>
             {/* Waterfall bar — duration relative to the slowest entry in view. */}
             {barPct > 0 && (
               <div className="mt-1 h-1 rounded-full bg-sp-line overflow-hidden">
@@ -266,15 +265,15 @@ export default function RequestEntryItem({
       </ContextMenuTrigger>
       <ContextMenuContent className="w-56">
         {canOpenHttpDraft && (
-          <ContextMenuItem onClick={handleOpenSafeDraftInActiveTab}>
-            <RotateCw className="h-3.5 w-3.5 mr-2" />
-            Open safe HTTP draft
+          <ContextMenuItem onClick={() => handleOpenSafeDraft('new-tab')}>
+            <ExternalLink className="h-3.5 w-3.5 mr-2" />
+            Open safe draft in new tab
           </ContextMenuItem>
         )}
         {canOpenHttpDraft && (
-          <ContextMenuItem onClick={handleOpenSafeDraftInNewTab}>
-            <ExternalLink className="h-3.5 w-3.5 mr-2" />
-            Open safe HTTP draft in new tab
+          <ContextMenuItem onClick={() => handleOpenSafeDraft('current-tab')}>
+            <RotateCw className="h-3.5 w-3.5 mr-2" />
+            Load safe draft into current tab
           </ContextMenuItem>
         )}
         {actions.copyCode && (

@@ -2,6 +2,7 @@
 
 import type { ScriptResult } from '@/features/scripts/lib/scriptExecutor';
 import type { Response as ApiResponse, HttpRequest } from '@/types';
+import type { RequestEvidence } from './requestEvidence';
 import type { HttpStreamEvent } from './streamingResponseReader';
 
 export interface RequestExecutionResult {
@@ -21,6 +22,8 @@ export interface RequestExecutionResult {
    */
   sentUrl: string;
   sentHeaders: Record<string, string>;
+  /** The full URL and headers for the console, secret values masked. Absent when nothing was sent. */
+  evidence?: RequestEvidence;
   /**
    * The raw-text body as sent, after `{{var}}` substitution (desktop secret
    * tokens stay opaque). Lets callers map server coordinates — e.g. GraphQL
@@ -69,6 +72,7 @@ export interface StreamingExecutionResult {
   /** The URL / headers handed to the transport (as on `RequestExecutionResult`). */
   sentUrl: string;
   sentHeaders: Record<string, string>;
+  evidence?: RequestEvidence;
   refreshedAuth?: HttpRequest['auth'];
   /** Non-fatal problems to surface (e.g. a failed OAuth2 token refresh). */
   warnings?: string[];

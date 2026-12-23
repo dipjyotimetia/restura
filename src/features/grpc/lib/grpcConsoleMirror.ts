@@ -1,26 +1,25 @@
+import { consoleScriptOutput } from '@/features/registry/consoleScriptOutput';
 import type { ProtocolScriptResult } from '@/features/registry/types';
-import { createProtocolConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
+import {
+  type ConsoleRunContext,
+  createProtocolConsoleEntry,
+  useConsoleStore,
+} from '@/store/useConsoleStore';
 import type { GrpcRequest, GrpcResponse } from '@/types';
 
 /**
- * Mirror an interactive unary call into the unified console (interactive
- * sends previously only appeared when run via a collection). Callers mirror
- * the final attempt only — one entry per user action.
+ * Mirror one gRPC call (unary or a whole stream) into the unified
+ * console, failures included. Callers mirror the final attempt only: one entry
+ * per user action.
  */
 export function mirrorGrpcCallToConsole(
   request: GrpcRequest,
   response: GrpcResponse,
-  scriptResult: ProtocolScriptResult | undefined
+  scriptResult?: ProtocolScriptResult,
+  run?: ConsoleRunContext
 ): void {
-  const consoleLogs = [
-    ...(scriptResult?.preRequest?.logs ?? []),
-    ...(scriptResult?.test?.logs ?? []),
-  ];
-  const consoleTests = (scriptResult?.test?.tests ?? []).map((t) => ({
-    name: t.name,
-    passed: t.passed,
-    ...(t.error ? { error: t.error } : {}),
-  }));
+  const { logs, tests: scriptTests } = consoleScriptOutput(scriptResult);
+  const tests = run?.tests ?? scriptTests;
   const sentMetadata: Record<string, string> = {};
   for (const m of request.metadata) {
     if (m.enabled && m.key) sentMetadata[m.key] = m.value;
@@ -33,8 +32,9 @@ export function mirrorGrpcCallToConsole(
       headers: sentMetadata,
       ...(request.message ? { body: request.message } : {}),
       response,
-      ...(consoleLogs.length > 0 && { scriptLogs: consoleLogs }),
-      ...(consoleTests.length > 0 && { tests: consoleTests }),
+      ...(logs.length > 0 && { scriptLogs: logs }),
+      ...(tests.length > 0 && { tests }),
+      ...(run && { extra: run.tags }),
       nativeDraft: {
         kind: 'grpc',
         credentialsOmitted: true,
@@ -43,6 +43,7 @@ export function mirrorGrpcCallToConsole(
         method: request.method,
         message: request.message,
         metadata: sentMetadata,
+        methodType: request.methodType,
       },
     })
   );

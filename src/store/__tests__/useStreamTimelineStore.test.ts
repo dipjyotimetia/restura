@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useConsoleStore } from '@/store/useConsoleStore';
 import {
   emitStreamEvent,
   TIMELINE_FLUSH_MS,
@@ -11,7 +12,7 @@ describe('useStreamTimelineStore', () => {
   beforeEach(() => {
     vi.useFakeTimers();
     useStreamTimelineStore.getState().clear();
-    useStreamTimelineStore.getState().setPaused(false);
+    useConsoleStore.getState().setCaptureEnabled(true);
   });
 
   afterEach(() => {
@@ -64,13 +65,13 @@ describe('useStreamTimelineStore', () => {
     expect(s.events.at(-1)!.meta.offset).toBe(String(count - 1));
   });
 
-  it('drops emits while paused and clear resets the buffer and pending queue', () => {
-    useStreamTimelineStore.getState().setPaused(true);
+  it('drops emits while the console is paused and clear resets the buffer and pending queue', () => {
+    useConsoleStore.getState().setCaptureEnabled(false);
     emitStreamEvent({ protocol: 'sse', connectionId: 's', direction: 'in', payload: 'x' });
     vi.advanceTimersByTime(TIMELINE_FLUSH_MS);
     expect(useStreamTimelineStore.getState().events).toHaveLength(0);
 
-    useStreamTimelineStore.getState().setPaused(false);
+    useConsoleStore.getState().setCaptureEnabled(true);
     emitStreamEvent({ protocol: 'sse', connectionId: 's', direction: 'in', payload: 'y' });
     useStreamTimelineStore.getState().clear();
     vi.advanceTimersByTime(TIMELINE_FLUSH_MS);

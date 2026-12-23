@@ -12,6 +12,7 @@ import {
 } from '@/features/websocket/store/useWebSocketStore';
 import { checkBrowserSocketTargetFromSettings } from '@/lib/shared/browserSocketPolicy';
 import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
+import { ipcErrorMessage } from '@/lib/shared/ipcErrorMessage';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { createChannelBinder } from '@/lib/shared/streaming/channelBinding';
 import { connectionChannels } from '@/lib/shared/streaming/desktopStreamAdapter';
@@ -260,6 +261,8 @@ class WebSocketManager {
 
   /** `close` (#915): optional RFC 6455 close code/reason; default 1000 "Client disconnected". */
   disconnect(connectionId: string, clearReconnect = true, close?: WsCloseOptions): void {
+    const wasConnected =
+      useWebSocketStore.getState().connections[connectionId]?.status === 'connected';
     clearPingRtt(connectionId);
     this.clearStabilityTimer(connectionId);
     // Land frames that arrived before the teardown.
@@ -294,6 +297,7 @@ class WebSocketManager {
       this.releaseElectron(connectionId);
       const state = useWebSocketStore.getState();
       if (close) state.addMessage(connectionId, 'system', describeClose(close));
+      else if (wasConnected) state.addMessage(connectionId, 'system', 'Disconnected');
       state.updateConnectionStatus(connectionId, 'disconnected');
       state.setReconnectAttempts(connectionId, 0);
       return;
@@ -308,6 +312,7 @@ class WebSocketManager {
 
       const state = useWebSocketStore.getState();
       if (close) state.addMessage(connectionId, 'system', describeClose(close));
+      else if (wasConnected) state.addMessage(connectionId, 'system', 'Disconnected');
       state.updateConnectionStatus(connectionId, 'disconnected');
       state.setReconnectAttempts(connectionId, 0);
     }
@@ -507,7 +512,7 @@ class WebSocketManager {
       .then((res) => {
         if (res && !res.success) fail(res.error ?? 'Connection failed');
       })
-      .catch((err: unknown) => fail(err instanceof Error ? err.message : 'Connection failed'));
+      .catch((err: unknown) => fail(ipcErrorMessage(err, 'Connection failed')));
   }
 
   private releaseElectron(connectionId: string): void {

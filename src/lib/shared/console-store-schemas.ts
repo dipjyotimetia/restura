@@ -28,6 +28,10 @@ export const ConsoleNativeDraftSchema = z.discriminatedUnion('kind', [
     method: z.string(),
     message: z.string(),
     metadata: z.record(z.string(), z.string()),
+    methodType: z
+      .enum(['unary', 'server-streaming', 'client-streaming', 'bidirectional-streaming'])
+      .optional()
+      .catch(undefined),
   }),
   z.object({
     kind: z.literal('mcp'),
@@ -61,7 +65,7 @@ export const ConsoleFrameSchema = z.object({
   id: z.string(),
   timestamp: z.number(),
   // Keep in sync with FrameProtocol in useConsoleStore.ts.
-  protocol: z.enum(['websocket', 'socketio', 'kafka', 'mqtt', 'sse', 'grpc']),
+  protocol: z.enum(['websocket', 'socketio', 'kafka', 'mqtt', 'sse', 'grpc', 'graphql']),
   direction: z.enum(['in', 'out', 'system']),
   connectionId: z.string().optional(),
   label: z.string().optional(),
@@ -92,6 +96,25 @@ export const ConsoleEntrySchema = z.object({
     url: z.string(),
     headers: z.record(z.string(), z.string()),
     body: z.string().optional(),
+    bodyType: z
+      .enum([
+        'none',
+        'json',
+        'xml',
+        'form-data',
+        'x-www-form-urlencoded',
+        'binary',
+        'protobuf',
+        'graphql',
+        'text',
+        'multipart-mixed',
+      ])
+      .optional()
+      .catch(undefined),
+    formData: z
+      .array(z.object({ name: z.string(), value: z.string(), fileName: z.string().optional() }))
+      .optional()
+      .catch(undefined),
   }),
   // Request URL with `{{variables}}` substituted — see ConsoleEntry.resolvedUrl.
   resolvedUrl: z.string().optional(),

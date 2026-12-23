@@ -141,14 +141,21 @@ describe('graphqlProtocol envelope', () => {
 
   it('hands the substituted sent body to an onSentBody protocol option', async () => {
     const sentBody = '{"query":"{ user(id: \\"1\\") { id } }","variables":{}}';
-    executeRequestMock.mockResolvedValue({ response: { status: 200 }, sentBody });
+    executeRequestMock.mockResolvedValue({
+      response: { status: 200 },
+      sentBody,
+      evidence: { url: 'https://api.test/graphql', headers: {} },
+    });
     const onSentBody = vi.fn();
     await graphqlProtocol.runRequest(gqlRequest(ENVELOPE), {
       signal: new AbortController().signal,
       variables: {},
       protocolOptions: { onSentBody },
     } as never);
-    expect(onSentBody).toHaveBeenCalledWith(sentBody);
+    expect(onSentBody).toHaveBeenCalledWith(sentBody, {
+      url: 'https://api.test/graphql',
+      headers: {},
+    });
 
     // No option, or no body → nothing to call / no crash.
     executeRequestMock.mockResolvedValue({ response: { status: 200 } });
@@ -205,7 +212,8 @@ describe('graphqlProtocol envelope', () => {
       protocolOptions: { onSentBody },
     } as never);
     expect(onSentBody).toHaveBeenCalledWith(
-      JSON.stringify({ query: 'query Q { item(id: "42") { name } }' })
+      JSON.stringify({ query: 'query Q { item(id: "42") { name } }' }),
+      undefined
     );
 
     // A POST never falls back to URL params.

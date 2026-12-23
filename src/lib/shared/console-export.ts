@@ -24,6 +24,12 @@ interface HarHeader {
   value: string;
 }
 
+interface HarPostParam {
+  name: string;
+  value?: string;
+  fileName?: string;
+}
+
 interface HarLog {
   log: {
     version: '1.2';
@@ -44,7 +50,7 @@ interface HarEntry {
     cookies: [];
     headersSize: -1;
     bodySize: -1;
-    postData?: { mimeType: string; text: string };
+    postData?: { mimeType: string; text: string; params?: HarPostParam[] };
   };
   response: {
     status: number;
@@ -116,6 +122,15 @@ export function entriesToHar(entries: ConsoleEntry[]): HarLog {
             cookies: [],
             headersSize: -1,
             bodySize: -1,
+            ...(entry.request.formData !== undefined && {
+              postData: {
+                mimeType: reqContentType || 'multipart/form-data',
+                text: '',
+                params: entry.request.formData.map(({ name, value, fileName }) =>
+                  fileName === undefined ? { name, value } : { name, fileName }
+                ),
+              },
+            }),
             ...(entry.request.body !== undefined && {
               postData: {
                 mimeType: reqContentType || 'text/plain',

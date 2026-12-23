@@ -20,10 +20,11 @@ import {
   type LogDirection,
   type LogEntry,
 } from '@/lib/shared/messageLog';
-import { useConsoleStore } from '@/store/useConsoleStore';
+import { mirrorStreamMessage } from '@/store/streamMirror';
 import type { GrpcRequest, GrpcStatusCode } from '@/types';
 import { GrpcStatusCodeName } from '@/types';
-import { lazyGrpcInputSchema } from '../lib/grpcClient';
+import { createErrorResponse, lazyGrpcInputSchema } from '../lib/grpcClient';
+import { mirrorGrpcCallToConsole } from '../lib/grpcConsoleMirror';
 import { grpcDeadlineMs } from '../lib/grpcDeadline';
 import { type GrpcStreamingHandle, startGrpcStream } from '../lib/grpcStreamingClient';
 import { StreamDroppedNotice } from './GrpcStreamingControls';
@@ -123,18 +124,32 @@ export function GrpcStreamingPanel({
   // Mirror streaming traffic into the unified console Frames tab so web gRPC
   // streams show up alongside the desktop path (GrpcRequestBuilder) and the
   // other streaming protocols. Same connection id + method label conventions.
-  const streamFrame = (direction: 'in' | 'out' | 'system', payload: string) =>
-    useConsoleStore.getState().addFrame({
-      timestamp: Date.now(),
+  const streamFrame = (direction: 'in' | 'out' | 'system', payload: string, error = false) =>
+    mirrorStreamMessage({
       protocol: 'grpc',
       direction,
       connectionId: streamConnIdRef.current,
       label: `${request.service}/${request.method}`,
       payload,
-      // System frames are lifecycle markers, not wire payloads — leave `bytes`
-      // unset so the UI doesn't show a meaningless size for them.
-      ...(direction === 'system' ? {} : { bytes: new TextEncoder().encode(payload).length }),
+      error,
     });
+  // One Network entry per stream, as the desktop path writes.
+  const recordStream = (startedAt: number, received: unknown[], status: number, text: string) => {
+    const body = received.length > 0 ? JSON.stringify(received, null, 2) : '';
+    mirrorGrpcCallToConsole(request, {
+      id: uuidv4(),
+      requestId: request.id,
+      status,
+      statusText: text,
+      headers: {},
+      body,
+      size: new TextEncoder().encode(body).length,
+      time: Date.now() - startedAt,
+      timestamp: Date.now(),
+      grpcStatus: status as GrpcStatusCode,
+      grpcStatusText: text,
+    });
+  };
 
   const start = async () => {
     setLog(EMPTY_LOG);
@@ -144,6 +159,8 @@ export function GrpcStreamingPanel({
     setStatus('streaming');
     userCancelledRef.current = false;
     streamConnIdRef.current = `grpc-${uuidv4().slice(0, 8)}`;
+    const startedAt = Date.now();
+    const received: unknown[] = [];
     try {
       const handle = await startGrpcStream({
         request,
@@ -165,6 +182,8 @@ export function GrpcStreamingPanel({
         try {
           for await (const msg of handle.messages) {
             pushFrame('in', msg);
+            received.push(msg);
+            if (received.length > MAX_MESSAGES) received.shift();
             streamFrame('in', JSON.stringify(msg, null, 2));
             if (clientStream) {
               // Client-streaming returns a single response after closeSend(); once we
@@ -173,6 +192,8 @@ export function GrpcStreamingPanel({
             }
           }
           const final = await handle.done;
+          const statusName = GrpcStatusCodeName[final.status as GrpcStatusCode] ?? 'UNKNOWN';
+          recordStream(startedAt, received, final.status, final.statusMessage || statusName);
           if (final.status === 0) {
             streamFrame('system', 'stream completed — OK');
             setStatus((cur) => (cur === 'error' ? cur : 'closed'));
@@ -183,19 +204,23 @@ export function GrpcStreamingPanel({
           } else {
             // A non-OK trailer is a failed call, not a clean close.
             const description = describeGrpcFinalStatus(final.status, final.statusMessage);
-            streamFrame('system', `stream closed — ${description}`);
+            streamFrame('system', `stream closed — ${description}`, true);
             setError(description);
             setStatus('error');
           }
         } catch (err) {
           const message = err instanceof Error ? err.message : 'Stream failed';
-          streamFrame('system', `stream error — ${message}`);
+          streamFrame('system', `stream error — ${message}`, true);
+          mirrorGrpcCallToConsole(request, createErrorResponse(request.id, err, startedAt));
           setError(message);
           setStatus('error');
         }
       })();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to start stream');
+      const message = err instanceof Error ? err.message : 'Failed to start stream';
+      streamFrame('system', `stream error — ${message}`, true);
+      mirrorGrpcCallToConsole(request, createErrorResponse(request.id, err, startedAt));
+      setError(message);
       setStatus('error');
     }
   };

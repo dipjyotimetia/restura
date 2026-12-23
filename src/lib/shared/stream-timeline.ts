@@ -1,8 +1,8 @@
 /**
  * Unified streaming timeline (issue #971) — the pure half.
  *
- * Every streaming protocol store (WebSocket, Socket.IO, SSE, Kafka, MQTT)
- * emits a `StreamEvent` envelope into one cross-protocol timeline. This
+ * Every streaming protocol (WebSocket, Socket.IO, SSE, Kafka, MQTT, gRPC
+ * streams, GraphQL subscriptions) emits a `StreamEvent` envelope into one cross-protocol timeline. This
  * module owns the envelope shape, the byte/count-capped ring-buffer append,
  * search compilation (text / guarded regex / JSONPath), filtering and JSONL
  * export. The batched Zustand store lives in `@/store/useStreamTimelineStore`.
@@ -15,7 +15,8 @@ import { JSONPath } from 'jsonpath-plus';
 import { sanitizeConsoleText } from '@/lib/shared/console-sanitization';
 import { truncateForPersist } from '@/lib/shared/utils';
 
-export type StreamProtocol = 'websocket' | 'socketio' | 'sse' | 'kafka' | 'mqtt';
+export type StreamProtocol =
+  'websocket' | 'socketio' | 'sse' | 'kafka' | 'mqtt' | 'grpc' | 'graphql';
 export type StreamDirection = 'in' | 'out' | 'system';
 export type StreamEventKind = 'message' | 'system' | 'ack' | 'error';
 export type StreamMetaValue = string | number | boolean;
@@ -26,6 +27,8 @@ export const STREAM_PROTOCOLS: readonly StreamProtocol[] = [
   'sse',
   'kafka',
   'mqtt',
+  'grpc',
+  'graphql',
 ];
 
 /** What a protocol store hands to `emitStreamEvent` — one call, no ids. */

@@ -406,8 +406,7 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
             )}
             {!running && (
               <p className="text-sp-11 text-muted-foreground leading-relaxed">
-                Stop finishes the in-flight request, then halts. SSE / WebSocket / MCP requests are
-                skipped.
+                Stop finishes the in-flight request, then halts.
                 {skippedPresets.length > 0 &&
                   ` ${skippedPresets.length} connection preset${skippedPresets.length === 1 ? '' : 's'} (Kafka / MQTT / WebSocket / Socket.IO) skipped (they open in their panel and are not run).`}
               </p>

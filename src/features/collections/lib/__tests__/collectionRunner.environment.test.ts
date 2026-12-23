@@ -49,6 +49,7 @@ vi.mock('@/features/registry/registry', () => ({
 }));
 
 import { resetScriptEnvironmentApprovals } from '@/features/environments/lib/scriptEnvironmentMutations';
+import { attachScriptOutcome } from '@/features/http/lib/requestScriptPhases';
 import { runCollection } from '../collectionRunner';
 
 function runnable(id: string): RunnableRequest {
@@ -147,6 +148,83 @@ describe('runCollection — pm.environment writes', () => {
       stale: 'x',
       base: 'b',
     });
+  });
+
+  const runTwo = (signal = new AbortController().signal) =>
+    runCollection(
+      {
+        collection,
+        scopeName: 'C',
+        runnables: [runnable('login'), runnable('me')],
+        baseVars: { stale: 'x', base: 'b' },
+        environmentVars: { stale: 'x', base: 'b' },
+        environmentId: 'env1',
+        environmentName: 'Env',
+        iterations: 1,
+        dataRows: [],
+        delayMs: 0,
+        stopOnFailure: false,
+      },
+      () => {},
+      signal
+    );
+  const preRequest = {
+    success: true,
+    logs: [],
+    errors: [],
+    tests: [{ name: 'has token', passed: true }],
+    variables: { stale: 'x', base: 'b', token: 't-1' },
+    environmentMutations: { token: 't-1' },
+    collectionMutations: { shared: 's-1' },
+  };
+  const savedToken = () =>
+    useEnvironmentStore.getState().environments[0]?.variables.find((v) => v.key === 'token')?.value;
+
+  it.each([
+    [
+      'reported',
+      (ctx: RunContext) => {
+        ctx.onScriptResult?.({ preRequest } as never);
+        return new Error('offline');
+      },
+    ],
+    [
+      'riding on the error',
+      () => {
+        const error = new Error('offline');
+        attachScriptOutcome(error, preRequest as never, {
+          collectionVarsMutations: {},
+          environmentMutations: {},
+        });
+        return error;
+      },
+    ],
+  ])('keeps the pre-request writes of a request that failed (%s)', async (_how, fail) => {
+    runRequestMock.mockImplementationOnce(async (_req, ctx) => {
+      throw fail(ctx);
+    });
+    const { requests } = await runTwo();
+    expect(requests[0]).toMatchObject({
+      status: 'failed',
+      error: 'offline',
+      assertions: [{ name: 'has token', passed: true }],
+    });
+    expect(seenVariables[0]?.token).toBe('t-1');
+    expect(savedToken()).toBe('t-1');
+    expect(useCollectionStore.getState().collections[0]?.variables).toMatchObject([
+      { key: 'shared', value: 's-1' },
+    ]);
+  });
+
+  it('writes nothing for a request that was stopped', async () => {
+    const ctrl = new AbortController();
+    runRequestMock.mockImplementationOnce(async (_req, ctx) => {
+      ctx.onScriptResult?.({ preRequest } as never);
+      ctrl.abort();
+      throw new DOMException('Request aborted', 'AbortError');
+    });
+    await runTwo(ctrl.signal);
+    expect(savedToken()).toBeUndefined();
   });
 
   it('does not write anywhere when the run has no environment', async () => {

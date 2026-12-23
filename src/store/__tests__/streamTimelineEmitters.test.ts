@@ -4,13 +4,14 @@ import { useMqttStore } from '@/features/mqtt/store/useMqttStore';
 import { useSocketIOStore } from '@/features/socketio/store/useSocketIOStore';
 import { useSseStore } from '@/features/sse/store/useSseStore';
 import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
+import { useConsoleStore } from '@/store/useConsoleStore';
 import { useStreamTimelineStore } from '@/store/useStreamTimelineStore';
 
 /** Acceptance: all five streaming protocols emit into the shared timeline. */
 describe('streaming stores emit into the unified timeline', () => {
   beforeEach(() => {
     useStreamTimelineStore.getState().clear();
-    useStreamTimelineStore.getState().setPaused(false);
+    useConsoleStore.getState().setCaptureEnabled(true);
   });
 
   const flushed = () => {

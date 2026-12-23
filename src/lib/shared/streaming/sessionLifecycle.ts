@@ -1,3 +1,4 @@
+import { ipcErrorMessage } from '@/lib/shared/ipcErrorMessage';
 import { type ChannelBinder, createChannelBinder, type EventBridge } from './channelBinding';
 import { CoalescingBuffer } from './coalescingBuffer';
 
@@ -166,7 +167,7 @@ export class SessionLifecycle<In> {
       payload = await steps.resolve();
     } catch (err) {
       if (!attempt.isCurrent()) return superseded();
-      return fail(err instanceof Error ? err.message : steps.resolveError);
+      return fail(ipcErrorMessage(err, steps.resolveError));
     }
     if (!attempt.isCurrent()) return superseded();
     if (payload === null) return fail(steps.missingError);
@@ -178,7 +179,7 @@ export class SessionLifecycle<In> {
       result = await steps.dial(payload);
     } catch (err) {
       if (!attempt.isCurrent()) return superseded();
-      const failed = fail(err instanceof Error ? err.message : steps.dialError);
+      const failed = fail(ipcErrorMessage(err, steps.dialError));
       steps.unbind();
       return failed;
     }

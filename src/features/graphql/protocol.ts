@@ -22,6 +22,7 @@ import {
   graphqlEnvelopeFromBody,
   normalizeGraphQLResponse,
 } from '@/features/graphql/lib/graphqlHttp';
+import type { RequestEvidence } from '@/features/http/lib/requestEvidence';
 import { executeRequest } from '@/features/http/lib/requestExecutor';
 import { reportTransportError } from '@/features/http/lib/transportOutcome';
 import type { ProtocolModule } from '@/features/registry/types';
@@ -103,6 +104,7 @@ export const graphqlProtocol: ProtocolModule = {
       ctx.onScriptResult(result.scriptResult);
     }
     reportTransportError(result, ctx);
+    if (result.evidence) ctx.onRequestSent?.(result.evidence);
     // The Builder maps error locations against the substituted query text.
     // A GraphQL GET carries the query in the URL, not the body: report it in
     // the same `{ query }` envelope shape so location mapping works for both.
@@ -112,7 +114,7 @@ export const graphqlProtocol: ProtocolModule = {
       result.sentBody ??
       (sentGetQuery !== undefined ? JSON.stringify({ query: sentGetQuery }) : undefined);
     if (typeof onSentBody === 'function' && sentBody !== undefined) {
-      (onSentBody as (body: string) => void)(sentBody);
+      (onSentBody as (body: string, sent?: RequestEvidence) => void)(sentBody, result.evidence);
     }
     if (ctx.onAuthRefreshed && result.refreshedAuth) {
       ctx.onAuthRefreshed(result.refreshedAuth);

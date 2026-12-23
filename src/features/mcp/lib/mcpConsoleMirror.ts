@@ -5,8 +5,13 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { McpCall } from '@/features/mcp/lib/mcpClient';
 import { keyValuePairsToRecord } from '@/lib/shared/utils';
-import { createProtocolConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
-import type { McpRequest } from '@/types';
+import {
+  type ConsoleLog,
+  type ConsoleRunContext,
+  createProtocolConsoleEntry,
+  useConsoleStore,
+} from '@/store/useConsoleStore';
+import type { Response as ApiResponse, McpRequest } from '@/types';
 
 export interface McpConsoleCall {
   method: string;
@@ -27,6 +32,9 @@ export function mirrorMcpCallToConsole({
   requestId,
   request,
 }: McpConsoleCall): void {
+  // A tool can fail inside a successful JSON-RPC reply; that is not an OK row.
+  const toolError = result.ok && isToolError(result.result);
+  const failed = !result.ok || toolError;
   const body = JSON.stringify(
     result.ok ? result.result : { error: result.error, jsonRpcError: result.jsonRpcError },
     null,
@@ -41,8 +49,14 @@ export function mirrorMcpCallToConsole({
       response: {
         id: uuidv4(),
         requestId,
-        status: result.ok ? 200 : 0,
-        statusText: result.ok ? 'OK' : result.cancelled ? 'Cancelled' : (result.error ?? 'Error'),
+        status: failed ? 0 : 200,
+        statusText: toolError
+          ? 'Tool error'
+          : result.ok
+            ? 'OK'
+            : result.cancelled
+              ? 'Cancelled'
+              : (result.error ?? 'Error'),
         headers: {},
         body: body ?? '',
         size: body ? new TextEncoder().encode(body).length : 0,
@@ -60,6 +74,46 @@ export function mirrorMcpCallToConsole({
       },
     })
   );
+}
+
+/** Mirror one saved MCP request of a collection run, `{{variables}}` as typed. */
+export function mirrorMcpRunToConsole(
+  request: McpRequest,
+  response: ApiResponse,
+  logs: ConsoleLog[],
+  run: ConsoleRunContext
+): void {
+  const method = request.defaultMethod?.trim() || 'MCP';
+  const params = request.defaultParams?.trim() || undefined;
+  const headers = keyValuePairsToRecord(request.headers);
+  // The envelope is HTTP 200 even when the call failed inside it.
+  const failed = response.mcpOutcome !== undefined && response.mcpOutcome !== 'result';
+  useConsoleStore.getState().addEntry(
+    createProtocolConsoleEntry({
+      protocol: 'mcp',
+      method,
+      url: request.url,
+      headers,
+      ...(params !== undefined && { body: params }),
+      response: failed ? { ...response, status: 0 } : response,
+      ...(logs.length > 0 && { scriptLogs: logs }),
+      ...(run.tests.length > 0 && { tests: run.tests }),
+      extra: run.tags,
+      nativeDraft: {
+        kind: 'mcp',
+        credentialsOmitted: true,
+        url: request.url,
+        transport: request.transport,
+        headers,
+        ...(request.defaultMethod?.trim() && { method }),
+        ...(params !== undefined && { params }),
+      },
+    })
+  );
+}
+
+function isToolError(result: unknown): boolean {
+  return (result as { isError?: unknown } | null)?.isError === true;
 }
 
 /** The announcer methods a tool-call announcement needs. */
@@ -81,7 +135,6 @@ export function announceMcpToolResult(
     else announcer.announceError(`Tool ${name} failed: ${result.error}`);
     return;
   }
-  const toolError = (result.result as { isError?: unknown } | null)?.isError === true;
-  if (toolError) announcer.announceError(`Tool ${name} returned an error`);
+  if (isToolError(result.result)) announcer.announceError(`Tool ${name} returned an error`);
   else announcer.announceSuccess(`Tool ${name} finished in ${Math.round(result.durationMs)} ms`);
 }

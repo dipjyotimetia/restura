@@ -46,12 +46,28 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+it('counts a script result that arrived while the console was closed as the newest', () => {
+  useConsoleStore.setState({ entries: [entry(200, 1)], selectedEntryId: entry(200, 1).id });
+  const { rerender } = render(<ConsoleDrawer scriptLogs={[]} />);
+  rerender(<ConsoleDrawer scriptLogs={[{ type: 'log', message: 'skipped send', timestamp: 1 }]} />);
+  act(() => useConsoleStore.setState({ isExpanded: true }));
+  expect(networkConsoleProps.last?.liveScriptsNewer).toBe(true);
+});
+
 describe('ConsoleToggle summary', () => {
   it('shows a zero total and no status classes when empty', () => {
     render(<ConsoleToggle />);
     expect(screen.getByText('0 total entries')).toBeInTheDocument();
     expect(screen.queryByText(/last:/)).toBeNull();
     expect(screen.queryByText(/ ok$/)).toBeNull();
+  });
+
+  it('says so when capture is paused', () => {
+    useConsoleStore.setState({ captureEnabled: false });
+    render(<ConsoleToggle />);
+    expect(screen.getByText('paused')).toBeInTheDocument();
+    act(() => useConsoleStore.setState({ captureEnabled: true }));
+    expect(screen.queryByText('paused')).toBeNull();
   });
 
   it('counts ok / redirect / errored entries and shows the newest status', () => {
@@ -104,7 +120,12 @@ describe('ConsoleToggle summary', () => {
     fireEvent.click(screen.getByRole('button', { name: /Console/ }));
     expect(useConsoleStore.getState().isExpanded).toBe(true);
     expect(screen.getByTestId('network-console')).toBeInTheDocument();
-    expect(networkConsoleProps.last).toEqual({ scriptLogs: [], tests, onClearScripts });
+    expect(networkConsoleProps.last).toEqual({
+      scriptLogs: [],
+      liveScriptsNewer: false,
+      tests,
+      onClearScripts,
+    });
     const toggle = screen.getByRole('button', { name: /Console/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     fireEvent.click(toggle);
@@ -113,6 +134,6 @@ describe('ConsoleToggle summary', () => {
     unmount();
 
     render(<ConsoleDrawer />);
-    expect(networkConsoleProps.last).toEqual({ scriptLogs: [] });
+    expect(networkConsoleProps.last).toEqual({ scriptLogs: [], liveScriptsNewer: false });
   });
 });

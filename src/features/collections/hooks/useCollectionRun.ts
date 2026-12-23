@@ -1,14 +1,34 @@
 import type { ResponseRetentionMode } from '@shared/collection-run/evidence';
+import {
+  buildGraphQLWireRequest,
+  type GraphQLEnvelope,
+  graphqlEnvelopeFromBody,
+} from '@shared/graphql/wire';
+import { isAbortError } from '@shared/protocol/abort-error';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { v4 as uuidv4 } from 'uuid';
+import { mirrorGraphQLCallToConsole } from '@/features/graphql/lib/graphqlConsoleMirror';
+import { mirrorGrpcCallToConsole } from '@/features/grpc/lib/grpcConsoleMirror';
+import { httpConsoleEntry } from '@/features/http/lib/httpConsoleEntry';
+import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
+import { buildDisplayUrl } from '@/features/http/lib/urlQuery';
+import { mirrorMcpRunToConsole } from '@/features/mcp/lib/mcpConsoleMirror';
+import { consoleScriptOutput } from '@/features/registry/consoleScriptOutput';
+import { keyValuePairsToRecord } from '@/lib/shared/utils';
 import { useCollectionRunStore } from '@/store/useCollectionRunStore';
 import {
-  type ConsoleLog,
-  type ConsoleProtocol,
   type ConsoleTest,
+  createProtocolConsoleEntry,
   useConsoleStore,
 } from '@/store/useConsoleStore';
-import type { Collection } from '@/types';
+import {
+  type Response as ApiResponse,
+  type Collection,
+  type GrpcResponse,
+  GrpcStatusCode,
+  type HttpRequest,
+} from '@/types';
 import {
   type CollectionRunResult,
   type RequestCompleteInfo,
@@ -36,42 +56,110 @@ export interface StartRunArgs {
 // for existing callers.
 export { buildBaseVars, type RunVariables } from '../lib/runVariables';
 
+/** What a request that never got a response is shown with: status 0, or gRPC's UNKNOWN. */
+function failedResponse({ request, result, failure }: RequestCompleteInfo): ApiResponse {
+  const body = result.error ?? (failure instanceof Error ? failure.message : 'Request failed');
+  return {
+    id: uuidv4(),
+    requestId: request.id,
+    // Status 0 means OK in gRPC.
+    status: request.type === 'grpc' ? GrpcStatusCode.UNKNOWN : 0,
+    statusText: 'Error',
+    headers: {},
+    body,
+    size: new Blob([body]).size,
+    time: result.durationMs ?? 0,
+    timestamp: Date.now(),
+  };
+}
+
 /** Mirror a finished runner request into the Console, tagged by run. */
 function pushConsoleEntry(info: RequestCompleteInfo): void {
-  if (!info.response) return; // skipped / never-ran requests don't get a network entry
-  const req = info.request;
-  const headers: Record<string, string> = {};
-  if ('headers' in req && Array.isArray(req.headers)) {
-    for (const h of req.headers) if (h.enabled && h.key) headers[h.key] = h.value;
-  }
-  const body = req.type === 'http' && req.body.type !== 'none' ? req.body.raw : undefined;
-
-  const logs: ConsoleLog[] = [
-    ...(info.scripts?.preRequest?.logs ?? []),
-    ...(info.scripts?.test?.logs ?? []),
-  ];
+  const { request, sent } = info;
+  // Stopping a run is not a failed request.
+  if (!info.response && isAbortError(info.failure)) return;
+  const response = info.response ?? failedResponse(info);
+  const scripts = info.scripts ?? scriptOutcomeOf(info.failure)?.scriptResult;
+  const { logs } = consoleScriptOutput(scripts);
   const tests: ConsoleTest[] = info.result.assertions.map((a) => ({
     name: a.name,
     passed: a.passed,
     ...(a.error ? { error: a.error } : {}),
   }));
-
-  useConsoleStore.getState().addEntry({
-    timestamp: Date.now(),
-    protocol: req.type as ConsoleProtocol,
-    request: {
-      method: req.type === 'http' ? req.method : req.type.toUpperCase(),
-      url: 'url' in req ? req.url : '',
-      headers,
-      ...(body !== undefined && { body }),
-    },
-    response: info.response,
-    ...(logs.length > 0 && { scriptLogs: logs }),
-    ...(tests.length > 0 && { tests }),
+  const tags = {
     runId: info.runId,
     runLabel: info.scopeName,
     iteration: info.result.iteration,
-  });
+  };
+  const run = { tags, tests };
+
+  if (request.type === 'http' && request.body.type === 'graphql') {
+    const typed = typedGraphQL(request);
+    mirrorGraphQLCallToConsole({
+      ...typed,
+      typedUrl: buildDisplayUrl(request.url, request.params),
+      response,
+      sent,
+      scripts,
+      run,
+    });
+    return;
+  }
+  if (request.type === 'http') {
+    useConsoleStore
+      .getState()
+      .addEntry(httpConsoleEntry({ request, response, evidence: sent, logs, tests, extra: tags }));
+    return;
+  }
+
+  if (request.type === 'grpc') {
+    mirrorGrpcCallToConsole(request, response as GrpcResponse, scripts, run);
+    return;
+  }
+  if (request.type === 'mcp') {
+    mirrorMcpRunToConsole(request, response, logs, run);
+    return;
+  }
+  // SSE: no draft, its panel is not a request tab the console can open.
+  useConsoleStore.getState().addEntry(
+    createProtocolConsoleEntry({
+      protocol: 'sse',
+      method: 'SSE',
+      url: request.url,
+      headers: keyValuePairsToRecord(request.headers),
+      response,
+      ...(logs.length > 0 && { scriptLogs: logs }),
+      ...(tests.length > 0 && { tests }),
+      extra: tags,
+    })
+  );
+}
+
+/** A saved GraphQL request as the GraphQL module shapes it, `{{variables}}` as typed. */
+function typedGraphQL(request: HttpRequest) {
+  const text = request.body.graphqlVariables ?? '';
+  let envelope: GraphQLEnvelope;
+  let variables: string;
+  let body: string;
+  try {
+    envelope = graphqlEnvelopeFromBody(request.body);
+    variables = JSON.stringify(envelope.variables ?? {});
+    body = JSON.stringify(envelope);
+  } catch {
+    // `{"limit": {{limit}}}` is JSON only once its variables are filled in.
+    envelope = graphqlEnvelopeFromBody({ ...request.body, graphqlVariables: '' });
+    variables = text;
+    const rest = JSON.stringify({ ...envelope, variables: undefined });
+    body = `${rest.slice(0, -1)},"variables":${text}}`;
+  }
+  const wire = buildGraphQLWireRequest(request, envelope);
+  return {
+    request: wire.ok ? wire.request : request,
+    body,
+    query: envelope.query,
+    variables,
+    operationName: envelope.operationName,
+  };
 }
 
 /**

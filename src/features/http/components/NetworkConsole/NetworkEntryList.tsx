@@ -12,15 +12,11 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { protocolLabel } from '@/components/ui/spatial';
 import { cn } from '@/lib/shared/utils';
 import type { ConsoleEntry, ConsoleProtocol, ConsoleStatusFilter } from '@/store/useConsoleStore';
 import RequestEntryItem from './RequestEntryItem';
-import {
-  type NetworkSort,
-  PROTOCOL_FILTERS,
-  SORT_OPTIONS,
-  STATUS_FILTERS,
-} from './useNetworkFilters';
+import { type NetworkSort, SORT_OPTIONS, STATUS_FILTERS } from './useNetworkFilters';
 
 interface NetworkEntryListProps {
   classCounts: Partial<Record<ConsoleStatusFilter, number>>;
@@ -29,8 +25,9 @@ interface NetworkEntryListProps {
   filteredEntries: ConsoleEntry[];
   maxTime: number;
   protocolFilter: ConsoleProtocol | 'all';
-  protocolsPresent: Set<string>;
+  protocolsPresent: ConsoleProtocol[];
   removeEntry: (id: string) => void;
+  totalCount: number;
   runFilter: string;
   runs: Array<{ id: string; label: string }>;
   searchFilter: string;
@@ -70,8 +67,16 @@ export default function NetworkEntryList({
   statusFilter,
   toggleCompare,
   togglePin,
+  totalCount,
   selectEntry,
 }: NetworkEntryListProps) {
+  const clearFilters = () => {
+    setSearchFilter('');
+    setStatusFilter('all');
+    setProtocolFilter('all');
+    setRunFilter('all');
+  };
+
   const listRef = useRef<HTMLDivElement>(null);
 
   const moveSelection = useCallback(
@@ -99,9 +104,10 @@ export default function NetworkEntryList({
         event.preventDefault();
         moveSelection(-1);
       } else if (event.key === 'Delete' || event.key === 'Backspace') {
-        if (!selectedEntryId) return;
-        event.preventDefault();
         const index = filteredEntries.findIndex((entry) => entry.id === selectedEntryId);
+        // Never delete an entry the filter is hiding.
+        if (!selectedEntryId || index < 0) return;
+        event.preventDefault();
         const replacement = filteredEntries[index + 1] ?? filteredEntries[index - 1];
         removeEntry(selectedEntryId);
         if (replacement) selectEntry(replacement.id);
@@ -144,6 +150,7 @@ export default function NetworkEntryList({
                 '  status:5xx | 200   → status class or number\n' +
                 '  method:POST        → HTTP method\n' +
                 '  url:/users         url:~regex\n' +
+                '  body:orderId       body:~regex\n' +
                 '  host:api.foo.com   protocol:graphql\n' +
                 '  has:body | cookie | test | script\n' +
                 '  -<token>           → negate\n' +
@@ -195,7 +202,7 @@ export default function NetworkEntryList({
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>
-              {protocolsPresent.size > 1 && (
+              {(protocolsPresent.length > 1 || protocolFilter !== 'all') && (
                 <>
                   <DropdownMenuSeparator />
                   <DropdownMenuLabel className="text-sp-11">Protocol</DropdownMenuLabel>
@@ -203,13 +210,9 @@ export default function NetworkEntryList({
                     value={protocolFilter}
                     onValueChange={(value) => setProtocolFilter(value as ConsoleProtocol | 'all')}
                   >
-                    {PROTOCOL_FILTERS.map((option) => (
-                      <DropdownMenuRadioItem
-                        key={option.value}
-                        value={option.value}
-                        className="text-xs"
-                      >
-                        {option.label}
+                    {(['all', ...protocolsPresent] as const).map((value) => (
+                      <DropdownMenuRadioItem key={value} value={value} className="text-xs">
+                        {value === 'all' ? 'All' : protocolLabel(value)}
                       </DropdownMenuRadioItem>
                     ))}
                   </DropdownMenuRadioGroup>
@@ -284,7 +287,20 @@ export default function NetworkEntryList({
           </div>
         )}
       </div>
-      <ScrollArea className="flex-1">
+      {/* Filters survive a reload, so say what they hide. The empty list has its own button. */}
+      {filtersActive && filteredEntries.length > 0 && (
+        <div className="flex items-center justify-between border-b border-border px-3 py-1 text-sp-11 text-muted-foreground">
+          <span className="tabular-nums">
+            Showing {filteredEntries.length} of {totalCount}
+            {protocolFilter !== 'all' && ` · ${protocolLabel(protocolFilter)} only`}
+          </span>
+          <button type="button" className="text-primary underline" onClick={clearFilters}>
+            Clear filters
+          </button>
+        </div>
+      )}
+      {/* Radix sizes this to its content (display: table), so long rows would never truncate. */}
+      <ScrollArea className="flex-1 [&>[data-radix-scroll-area-viewport]>div]:block!">
         <div
           ref={listRef}
           tabIndex={0}
@@ -304,12 +320,7 @@ export default function NetworkEntryList({
                 <button
                   type="button"
                   className="text-sp-11 underline mt-2 text-primary"
-                  onClick={() => {
-                    setSearchFilter('');
-                    setStatusFilter('all');
-                    setProtocolFilter('all');
-                    setRunFilter('all');
-                  }}
+                  onClick={clearFilters}
                 >
                   Clear filters
                 </button>

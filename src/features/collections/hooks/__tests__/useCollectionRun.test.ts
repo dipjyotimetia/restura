@@ -21,7 +21,8 @@ vi.mock('../../lib/collectionRunner', () => ({
 vi.mock('@/store/useCollectionRunStore', () => ({
   useCollectionRunStore: { getState: () => ({ addRun: mocks.addRun }) },
 }));
-vi.mock('@/store/useConsoleStore', () => ({
+vi.mock('@/store/useConsoleStore', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/store/useConsoleStore')>()),
   useConsoleStore: { getState: () => ({ addEntry: mocks.addConsoleEntry }) },
 }));
 vi.mock('@/store/useEnvironmentStore', () => ({
@@ -318,6 +319,164 @@ describe('useCollectionRun lifecycle', () => {
     expect(result.current.running).toBe(false);
     expect(result.current.progress).toEqual(progress(true));
     expect(mocks.addRun).toHaveBeenCalledWith(aborted);
+  });
+
+  describe('console entries', () => {
+    const record = (info: Partial<RequestCompleteInfo>) => {
+      mocks.runCollection.mockReturnValue(deferred<CollectionRunResult>().promise);
+      const { result, unmount } = renderHook(() => useCollectionRun());
+      act(() => result.current.start(startArgs()));
+      const { response, ...base } = requestCompleteInfo();
+      mocks.runCollection.mock.calls[0]?.[3]({
+        ...base,
+        ...(info.failure ? {} : { response }),
+        ...info,
+      });
+      unmount();
+      return mocks.addConsoleEntry.mock.calls[0]?.[0];
+    };
+
+    it('records the URL and headers that were sent', () => {
+      const entry = record({
+        sent: { url: 'https://api.test/users', headers: { Authorization: '[REDACTED]' } },
+      });
+      expect(entry).toMatchObject({
+        runId: 'run',
+        resolvedUrl: 'https://api.test/users',
+        request: { headers: { Authorization: '[REDACTED]', Host: 'api.test' } },
+      });
+    });
+
+    it('records a request that failed before a response, but not a stopped one', () => {
+      const result = {
+        ...requestCompleteInfo().result,
+        status: 'failed' as const,
+        error: 'Bad URL',
+      };
+      expect(record({ result, failure: new Error('Bad URL') })).toMatchObject({
+        response: { status: 0, body: 'Bad URL' },
+      });
+      mocks.addConsoleEntry.mockReset();
+      mocks.runCollection.mockReset();
+      expect(
+        record({ failure: Object.assign(new Error('Aborted'), { name: 'AbortError' }) })
+      ).toBeUndefined();
+    });
+
+    it('records a gRPC call that never got an answer as failed, not as status 0 (OK)', () => {
+      const request = {
+        id: 'g',
+        name: 'G',
+        auth: { type: 'none' as const },
+        type: 'grpc' as const,
+        methodType: 'unary' as const,
+        url: 'http://grpc.test',
+        service: 'greet.v1.Greeter',
+        method: 'SayHello',
+        metadata: [],
+        message: '{}',
+      };
+      expect(record({ request, failure: new Error('Bad URL') })).toMatchObject({
+        protocol: 'grpc',
+        response: { status: 2, body: 'Bad URL' },
+      });
+    });
+
+    const graphql = (patch: Partial<HttpRequest['body']> = {}): HttpRequest => ({
+      ...(requestCompleteInfo().request as HttpRequest),
+      method: 'PUT',
+      params: [{ id: 'p', key: 'v', value: '2', enabled: true }],
+      body: { type: 'graphql', raw: 'query Me { me }', graphqlVariables: '{"a":1}', ...patch },
+    });
+
+    it('records a saved GraphQL request in the shape it was sent', () => {
+      expect(record({ request: graphql() })).toMatchObject({
+        protocol: 'graphql',
+        runId: 'run',
+        request: {
+          method: 'POST',
+          url: 'https://example.test?v=2',
+          headers: { 'Content-Type': 'application/json' },
+        },
+        nativeDraft: { kind: 'graphql', query: 'query Me { me }', variables: '{"a":1}' },
+      });
+    });
+
+    const base = { id: 'x', name: 'X', auth: { type: 'none' as const } };
+    const row = (key: string, value: string) => ({ id: key, key, value, enabled: true });
+
+    it('records a saved gRPC request with a draft', () => {
+      const request = {
+        ...base,
+        type: 'grpc' as const,
+        methodType: 'unary' as const,
+        url: 'http://{{host}}',
+        service: 'greet.v1.Greeter',
+        method: 'SayHello',
+        metadata: [row('x-trace', 'abc')],
+        message: '{"name":"{{who}}"}',
+      };
+      expect(record({ request })).toMatchObject({
+        protocol: 'grpc',
+        runId: 'run',
+        request: { method: 'greet.v1.Greeter/SayHello' },
+        nativeDraft: {
+          kind: 'grpc',
+          url: 'http://{{host}}',
+          service: 'greet.v1.Greeter',
+          method: 'SayHello',
+          message: '{"name":"{{who}}"}',
+        },
+      });
+    });
+
+    it('records a saved MCP request with its method, params and a draft', () => {
+      const request = {
+        ...base,
+        type: 'mcp' as const,
+        transport: 'streamable-http' as const,
+        url: 'https://mcp.test/mcp',
+        headers: [row('x-team', 'a')],
+        defaultMethod: 'tools/call',
+        defaultParams: '{"name":"echo"}',
+      };
+      const response = {
+        ...requestCompleteInfo().response!,
+        statusText: 'Tool error',
+        mcpOutcome: 'tool-error' as const,
+      };
+      expect(record({ request, response })).toMatchObject({
+        protocol: 'mcp',
+        runId: 'run',
+        request: { method: 'tools/call', body: '{"name":"echo"}' },
+        response: { status: 0, statusText: 'Tool error' },
+        nativeDraft: { kind: 'mcp', method: 'tools/call', params: '{"name":"echo"}' },
+      });
+    });
+
+    it('records a saved SSE request', () => {
+      const request = {
+        ...base,
+        type: 'sse' as const,
+        url: 'https://sse.test',
+        headers: [row('x-team', 'a')],
+      };
+      expect(record({ request } as Partial<RequestCompleteInfo>)).toMatchObject({
+        protocol: 'sse',
+        runId: 'run',
+        request: { method: 'SSE', url: 'https://sse.test', headers: { 'x-team': 'a' } },
+      });
+    });
+
+    it('keeps GraphQL variables that are JSON only after substitution', () => {
+      const entry = record({
+        request: graphql({ graphqlVariables: '{"n": {{n}}}', graphqlOperationName: 'Me' }),
+      });
+      expect(entry.request.body).toBe(
+        '{"query":"query Me { me }","operationName":"Me","variables":{"n": {{n}}}}'
+      );
+      expect(entry.nativeDraft.variables).toBe('{"n": {{n}}}');
+    });
   });
 
   it('stores a naturally completed run', async () => {

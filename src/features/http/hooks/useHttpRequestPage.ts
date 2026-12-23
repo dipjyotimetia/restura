@@ -14,6 +14,7 @@ import {
 } from '@/features/environments/lib/scriptEnvironmentMutations';
 import { failureTitle } from '@/features/http/lib/classifyRequestError';
 import { delayedLoadingToast } from '@/features/http/lib/delayedLoadingToast';
+import { httpConsoleEntry } from '@/features/http/lib/httpConsoleEntry';
 import { httpUrlPatch, pathVariablesPatch } from '@/features/http/lib/pathVariableRows';
 import { proxyOverrideSeed } from '@/features/http/lib/proxyHelper';
 import {
@@ -43,7 +44,7 @@ import { urlEncodedRaw } from '@/lib/shared/urlEncodedBody';
 import { buildValueMap } from '@/lib/shared/variableScopes';
 import { readActiveHttpRequest, useActiveRequest } from '@/store/selectors';
 import { useCollectionStore } from '@/store/useCollectionStore';
-import { createConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
+import { useConsoleStore } from '@/store/useConsoleStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -60,29 +61,6 @@ import type {
   RequestSettings,
 } from '@/types';
 import { ensureTabCloseWatcher, inFlightSends } from './inFlightSends';
-
-/**
- * Capture the headers the request actually went out with for the Console:
- * the resolved sent-header map from the shared executor (user + auth +
- * cookie merge) plus a synthesised deterministic `Host` from the target URL.
- * These are the headers the *client* sent — a proxied upstream may add its
- * own — but it's far more useful than the bare user-defined set.
- */
-function captureSentHeaders(
-  sent: Record<string, string>,
-  targetUrl: string | undefined
-): Record<string, string> {
-  const out: Record<string, string> = { ...sent };
-  if (targetUrl) {
-    try {
-      const host = new URL(targetUrl).host;
-      if (host && !Object.keys(out).some((k) => k.toLowerCase() === 'host')) out.Host = host;
-    } catch {
-      /* malformed URL — skip Host */
-    }
-  }
-  return out;
-}
 
 /**
  * The required request-settings fields, taken from the global defaults. Used
@@ -223,7 +201,7 @@ function applyScriptOutcome(
 function recordSend(
   request: HttpRequest,
   response: ApiResponse,
-  sent: Record<string, string>,
+  evidence: RequestExecutionResult['evidence'],
   scriptResult: RequestExecutionResult['scriptResult'],
   resolvedUrl: string
 ): void {
@@ -232,23 +210,11 @@ function recordSend(
   // active; `resolvedUrl` is recorded alongside for accurate history/
   // console display (see HistoryItem.resolvedUrl / ConsoleEntry.resolvedUrl).
   useHistoryStore.getState().addHistoryItem(request, response, resolvedUrl);
-  const scriptLogs = [
-    ...(scriptResult?.preRequest?.logs || []),
-    ...(scriptResult?.test?.logs || []),
-  ];
+  const logs = [...(scriptResult?.preRequest?.logs ?? []), ...(scriptResult?.test?.logs ?? [])];
+  const tests = scriptResult?.test?.tests;
   useConsoleStore
     .getState()
-    .addEntry(
-      createConsoleEntry(
-        request,
-        response,
-        captureSentHeaders(sent, resolvedUrl),
-        scriptLogs,
-        scriptResult?.test?.tests,
-        'http',
-        { resolvedUrl }
-      )
-    );
+    .addEntry(httpConsoleEntry({ request, response, evidence, resolvedUrl, logs, tests }));
 }
 
 export function useHttpRequestPage() {
@@ -472,7 +438,7 @@ export function useHttpRequestPage() {
             updateRequestForTab(originTabId, { auth })
           );
           applyScriptOutcome(originTabId, done, scriptTarget);
-          recordSend(request, done.response, done.sentHeaders, done.scriptResult, resolvedUrl);
+          recordSend(request, done.response, streaming.evidence, done.scriptResult, resolvedUrl);
         } finally {
           useActiveStreamStore.getState().end(originTabId, stopStream);
         }
@@ -525,7 +491,7 @@ export function useHttpRequestPage() {
         });
       }
       setCurrentResponseForTab(originTabId, responseData);
-      recordSend(request, responseData, result.sentHeaders, scriptResult, resolvedUrl);
+      recordSend(request, responseData, result.evidence, scriptResult, resolvedUrl);
       // Contract: validate against the spec attached to the owning collection or
       // folder (nothing when none is attached) and add the result to the shown
       // response once ready, so a slow spec fetch never delays the response. A
@@ -590,15 +556,12 @@ export function useHttpRequestPage() {
       // template-preserving `request`, not in place of it.
       addHistoryItem(request, errorResponse, resolvedUrl);
       addEntry(
-        createConsoleEntry(
+        httpConsoleEntry({
           request,
-          errorResponse,
-          captureSentHeaders({}, resolvedUrl),
-          failedOutcome?.scriptResult?.preRequest?.logs ?? [],
-          undefined,
-          'http',
-          { resolvedUrl }
-        )
+          response: errorResponse,
+          resolvedUrl,
+          logs: failedOutcome?.scriptResult?.preRequest?.logs ?? [],
+        })
       );
       reportFailure(originTabId, errorMessage, announceRequestFailed);
     } finally {

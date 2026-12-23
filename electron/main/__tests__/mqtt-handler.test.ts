@@ -58,6 +58,8 @@ function deferred<T>() {
 // lib through a lazy bare `require('mqtt')`, which vitest's ESM-level mocking
 // does not intercept — so it goes in through the __setMqttForTests seam.
 type Cb = (...args: unknown[]) => void;
+const mockOnComplete = vi.fn();
+
 class FakeMqttClient {
   static instances: FakeMqttClient[] = [];
   url: string;
@@ -174,7 +176,8 @@ describe('mqtt-handler', () => {
       certificates: { clientCertificates: [], caCertificates: [] },
     });
     __setMqttForTests(fakeMqttLib);
-    registerMqttHandlerIPC();
+    mockOnComplete.mockClear();
+    registerMqttHandlerIPC(mockOnComplete);
   });
   afterEach(async () => {
     await stopMqttCleanup();
@@ -262,6 +265,25 @@ describe('mqtt-handler', () => {
     expect(mockEmitTo).toHaveBeenCalledWith(senderId, 'mqtt:error:c1', {
       message: 'broker unreachable',
     });
+  });
+
+  it('logs the connect once, with the first outcome the broker gave', async () => {
+    const { event } = makeEvent();
+    await handlerFor(IPC.mqtt.connect)(event, validConnect('ok'));
+    await handlerFor(IPC.mqtt.connect)(event, validConnect('down'));
+    expect(mockOnComplete).not.toHaveBeenCalled();
+
+    const [ok, down] = FakeMqttClient.instances;
+    ok!.fire('connect', { sessionPresent: false });
+    ok!.fire('error', new Error('dropped later'));
+    down!.fire('error', new Error('connect ECONNREFUSED'));
+    down!.fire('close');
+    expect(
+      mockOnComplete.mock.calls.map(([line]) => [line.requestId, line.status, line.error])
+    ).toEqual([
+      ['ok', 0, undefined],
+      ['down', 500, 'connect ECONNREFUSED'],
+    ]);
   });
 
   it('maps a broker-guard rejection to { success: false } without constructing a client', async () => {
@@ -455,6 +477,16 @@ describe('mqtt-handler', () => {
     expect(FakeMqttClient.instances).toHaveLength(0);
     const after = await handlerFor(IPC.mqtt.publish)(event, validPublish('pending'));
     expect(after).toEqual({ success: false, error: 'Not connected' });
+  });
+
+  it('logs a connect the user cancelled before the broker answered', async () => {
+    const { event } = makeEvent();
+    await handlerFor(IPC.mqtt.connect)(event, validConnect('c1'));
+    expect(mockOnComplete).not.toHaveBeenCalled();
+    await handlerFor(IPC.mqtt.disconnect)(event, { connectionId: 'c1' });
+    expect(mockOnComplete).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ status: 500, error: 'Cancelled before the broker answered' })
+    );
   });
 
   it('ends and drops a connection the broker refused at CONNACK (no retry follows)', async () => {

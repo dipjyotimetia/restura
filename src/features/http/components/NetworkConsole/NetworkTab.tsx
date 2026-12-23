@@ -7,8 +7,12 @@ import { v4 as uuidv4 } from 'uuid';
 import { useShallow } from 'zustand/react/shallow';
 import { useMcpStore } from '@/features/mcp/store/useMcpStore';
 import { type CodeGeneratorType, codeGenerators } from '@/lib/shared/codeGenerators';
-import { useActiveTabField } from '@/store/selectors';
+import { FORM_DATA_LANGUAGES } from '@/lib/shared/codeGenerators/prepare';
+import { isMaskedRow } from '@/lib/shared/console-sanitization';
+import { lazyComponent } from '@/lib/shared/lazyComponent';
 import {
+  entryToCodeForm,
+  entryToCodeRequest,
   entryToCurl,
   entryToGraphqlRequest,
   entryToGrpcRequest,
@@ -18,11 +22,14 @@ import {
 } from '@/store/useConsoleStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { McpRequest } from '@/types';
-import EntryCompareDialog from './EntryCompareDialog';
-import EntryExpandDialog from './EntryExpandDialog';
 import NetworkEntryDetail from './NetworkEntryDetail';
 import NetworkEntryList from './NetworkEntryList';
+import { DRAFT_CREDENTIALS_NOTE, openHttpDraft } from './openDraft';
 import { useNetworkFilters } from './useNetworkFilters';
+
+// Opened on demand, so they stay out of the entry chunk.
+const EntryCompareDialog = lazyComponent(() => import('./EntryCompareDialog'));
+const EntryExpandDialog = lazyComponent(() => import('./EntryExpandDialog'));
 
 export default function NetworkTab() {
   // This tab intentionally subscribes only to its store slice. Frames can update
@@ -60,13 +67,9 @@ export default function NetworkTab() {
   );
   const openTab = useRequestStore((state) => state.openTab);
   const openTabWithMode = useRequestStore((state) => state.openTabWithMode);
-  const updateRequest = useRequestStore((state) => state.updateRequest);
   const updateRequestForTab = useRequestStore((state) => state.updateRequestForTab);
   const createMcpConnection = useMcpStore((state) => state.createConnection);
   const appendMcpLog = useMcpStore((state) => state.appendLog);
-  // Primitive selector: only the request type matters here, so typing in the
-  // request editor doesn't re-render the console list.
-  const activeTabIsHttp = useActiveTabField((tab) => tab?.request.type === 'http');
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [compareDialogOpen, setCompareDialogOpen] = useState(false);
   const [expandOpen, setExpandOpen] = useState(false);
@@ -91,7 +94,9 @@ export default function NetworkTab() {
   );
 
   const toggleCompare = (id: string) => {
-    setCompareIds((previous) => {
+    setCompareIds((selected) => {
+      // Entries removed or cleared since then must not take up one of the two places.
+      const previous = selected.filter((current) => entries.some((entry) => entry.id === current));
       if (previous.includes(id)) return previous.filter((current) => current !== id);
       return previous.length >= 2 ? [previous[1]!, id] : [...previous, id];
     });
@@ -100,19 +105,21 @@ export default function NetworkTab() {
   const handleCopyAsCode = async (generatorKey: CodeGeneratorType) => {
     if (!selectedEntry || !getConsoleEntryActions(selectedEntry).copyCode) return;
     try {
-      const request = entryToHttpRequest(selectedEntry) ?? entryToGraphqlRequest(selectedEntry);
+      const request = entryToCodeRequest(selectedEntry);
       if (!request) return;
-      const resolvedParams: Record<string, string> = {};
-      try {
-        for (const [key, value] of new URL(request.url).searchParams) resolvedParams[key] = value;
-      } catch {
-        // Generators already handle an empty parameter map for malformed URLs.
+      const form = entryToCodeForm(selectedEntry);
+      if (form && !FORM_DATA_LANGUAGES.has(generatorKey)) {
+        toast.error(`${codeGenerators[generatorKey].name} snippets can't hold a multipart body`, {
+          description: 'Copy it as cURL, Python or JavaScript instead.',
+        });
+        return;
       }
       const code = codeGenerators[generatorKey].generate({
         request,
         resolvedUrl: request.url,
-        resolvedHeaders: selectedEntry.request.headers,
-        resolvedParams,
+        resolvedHeaders: form?.headers ?? selectedEntry.request.headers,
+        resolvedParams: {}, // the captured URL already has its query
+        ...(form && { formData: form.formData }),
       });
       await navigator.clipboard.writeText(code);
       toast.success(`Copied as ${codeGenerators[generatorKey].name}`);
@@ -129,19 +136,7 @@ export default function NetworkTab() {
     if (draft.kind === 'http') {
       const request = entryToHttpRequest(selectedEntry);
       if (!request) return;
-      if (!activeTabIsHttp) {
-        openTab(request, { switchTo: true });
-      } else {
-        updateRequest({
-          method: request.method,
-          url: request.url,
-          headers: request.headers,
-          params: request.params,
-          body: request.body,
-          auth: request.auth,
-        });
-      }
-      toast.success('Opened safe HTTP draft');
+      openHttpDraft(request);
       return;
     }
 
@@ -150,7 +145,7 @@ export default function NetworkTab() {
       if (!request) return;
       const tabId = openTabWithMode('graphql');
       updateRequestForTab(tabId, request);
-      toast.success('Opened safe GraphQL draft');
+      toast.success('Opened safe GraphQL draft', { description: DRAFT_CREDENTIALS_NOTE });
       return;
     }
 
@@ -158,7 +153,9 @@ export default function NetworkTab() {
       const request = entryToGrpcRequest(selectedEntry);
       if (!request) return;
       openTab(request, { switchTo: true });
-      toast.success('Opened gRPC draft — load reflection or a proto before sending');
+      toast.success('Opened gRPC draft', {
+        description: `Load reflection or a proto first. ${DRAFT_CREDENTIALS_NOTE}`,
+      });
       return;
     }
 
@@ -169,7 +166,7 @@ export default function NetworkTab() {
         id: uuidv4(),
         key,
         value,
-        enabled: true,
+        enabled: !isMaskedRow(key, value),
       }))
     );
     if (draft.method) {
@@ -190,12 +187,12 @@ export default function NetworkTab() {
         id: uuidv4(),
         key,
         value,
-        enabled: true,
+        enabled: !isMaskedRow(key, value),
       })),
       auth: { type: 'none' },
     };
     openTab(request, { switchTo: true });
-    toast.success('Created disconnected MCP draft');
+    toast.success('Created disconnected MCP draft', { description: DRAFT_CREDENTIALS_NOTE });
   };
 
   const handleCopyCurl = async () => {
@@ -236,6 +233,7 @@ export default function NetworkTab() {
         statusFilter={statusFilter}
         toggleCompare={toggleCompare}
         togglePin={togglePin}
+        totalCount={entries.length}
       />
       <div className="flex-1 min-w-0 min-h-0">
         <NetworkEntryDetail
@@ -248,17 +246,17 @@ export default function NetworkTab() {
           onOpenSafeDraft={handleOpenSafeDraft}
         />
       </div>
-      <EntryCompareDialog
-        open={compareDialogOpen}
-        onOpenChange={setCompareDialogOpen}
-        left={compareEntries[0] ?? null}
-        right={compareEntries[1] ?? null}
-      />
-      <EntryExpandDialog
-        open={expandOpen}
-        onOpenChange={setExpandOpen}
-        entry={selectedEntry ?? null}
-      />
+      {compareDialogOpen && (
+        <EntryCompareDialog
+          open
+          onOpenChange={setCompareDialogOpen}
+          left={compareEntries[0] ?? null}
+          right={compareEntries[1] ?? null}
+        />
+      )}
+      {expandOpen && (
+        <EntryExpandDialog open onOpenChange={setExpandOpen} entry={selectedEntry ?? null} />
+      )}
     </div>
   );
 }
