@@ -1,8 +1,9 @@
-import type { CollectionItem, McpRequest, SseRequest } from '../types';
+import type { CollectionItem, McpRequest, ResponseVariable, SseRequest } from '../types';
 import { authFromInternal } from './auth-from-internal';
 import { kafkaToOC, mqttToOC } from './broker-items';
 import { kvFromInternal } from './key-value';
 import { mcpStdioToOC } from './mcp-stdio-extension';
+import { responseVariablesToOC } from './response-variables';
 import { socketIoToOC } from './stream-items';
 
 /**
@@ -104,7 +105,7 @@ function sseToOC(name: string, r: SseRequest): unknown {
   const auth = authFromInternal(r.auth);
   if (auth) sse.auth = auth;
   const out: Record<string, unknown> = { info: { type: 'sse', name }, sse };
-  const runtime = runtimeFromInternal(r.preRequestScript, r.testScript);
+  const runtime = runtimeFromInternal(r);
   if (runtime) out.runtime = runtime;
   return out;
 }
@@ -121,7 +122,7 @@ function mcpToOC(name: string, r: McpRequest): unknown {
   const auth = authFromInternal(r.auth);
   if (auth) mcp.auth = auth;
   const out: Record<string, unknown> = { info: { type: 'mcp', name }, mcp };
-  const runtime = runtimeFromInternal(r.preRequestScript, r.testScript);
+  const runtime = runtimeFromInternal(r);
   if (runtime) out.runtime = runtime;
   return out;
 }
@@ -146,15 +147,21 @@ export function buildScripts(
   return scripts.length === 0 ? undefined : scripts;
 }
 
+interface ScriptedRequest {
+  preRequestScript?: string | undefined;
+  testScript?: string | undefined;
+  responseVariables?: readonly ResponseVariable[] | undefined;
+}
+
 /**
- * Build a request-level `runtime` object with `scripts: Script[]` from the
- * internal preRequestScript / testScript fields. Returns undefined if neither
- * is set, so the caller can omit the `runtime` key entirely.
+ * Build a request-level `runtime` object: `scripts` from the internal
+ * preRequestScript / testScript fields and `actions` from the response
+ * variables. Returns undefined if none is set, so the caller can omit the
+ * `runtime` key entirely.
  */
-export function runtimeFromInternal(
-  preRequest?: string,
-  test?: string
-): Record<string, unknown> | undefined {
-  const scripts = buildScripts(preRequest, test);
-  return scripts ? { scripts } : undefined;
+export function runtimeFromInternal(request: ScriptedRequest): Record<string, unknown> | undefined {
+  const scripts = buildScripts(request.preRequestScript, request.testScript);
+  const actions = responseVariablesToOC(request.responseVariables);
+  if (!scripts && !actions) return undefined;
+  return { ...(scripts ? { scripts } : {}), ...(actions ? { actions } : {}) };
 }

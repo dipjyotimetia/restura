@@ -113,6 +113,7 @@ rather than discover it experimentally.
 | Native OS notifications | ❌ | ✅ |  |
 | System tray icon | ❌ | ✅ |  |
 | Pre-request / test scripts (rs.* sandbox) | ✅ | ✅ |  |
+| Response variables (set a variable from a response without a script) | ✅ | ✅ | HTTP and GraphQL; also in collection runs and `restura run` |
 | rs.sendRequest sub-requests inside scripts | ✅ | ✅ | Routes through the same SSRF-guarded proxy as a top-level send |
 | rs.cookies read/write against the cookie jar | ✅ | ✅ |  |
 | rs.execution.setNextRequest / skipRequest runner flow control | ✅ | ✅ |  |

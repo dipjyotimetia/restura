@@ -108,6 +108,18 @@ export function describeSavedRequest(item: CollectionItem, path: string[]) {
         url: redactUrlCredentials(req.url),
         headers: redactKeyValues(req.headers),
         params: redactKeyValues(req.params),
+        ...(req.responseVariables?.length
+          ? {
+              responseVariables: req.responseVariables.map(
+                ({ name, expression, scope, enabled }) => ({
+                  name,
+                  expression,
+                  scope,
+                  enabled,
+                })
+              ),
+            }
+          : {}),
         body: {
           type: req.body.type,
           ...(req.body.raw !== undefined

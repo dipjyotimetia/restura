@@ -707,3 +707,17 @@ describe('v2.1 export — remaining edges', () => {
     ).toEqual({ type: 'noauth' });
   });
 });
+
+describe('v2.1 export — response variables', () => {
+  it('reports the rows Postman has no place for, and stays quiet about blank ones', () => {
+    const row = { id: '1', scope: 'runtime' as const, enabled: true };
+    const filled = { ...row, name: 'token', expression: 'res.body.token' };
+    expect(constructs(one(http('Login', { responseVariables: [filled] })).out)).toContain(
+      'response-variables'
+    );
+    const blank = { ...row, name: '', expression: '' };
+    expect(constructs(one(http('Login', { responseVariables: [blank] })).out)).not.toContain(
+      'response-variables'
+    );
+  });
+});

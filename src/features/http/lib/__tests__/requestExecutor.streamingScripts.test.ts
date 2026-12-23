@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCookieStore } from '@/features/http/store/useCookieStore';
+import { markProxyError } from '@/lib/shared/proxyReply';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { HttpRequest } from '@/types';
 import type { HttpStreamEvent } from '../streamingResponseReader';
@@ -145,5 +146,25 @@ describe('createStreamCapture', () => {
       bytesKept: 5,
       truncated: true,
     });
+  });
+
+  it("the proxy's own error does not set a response variable; the upstream's does", async () => {
+    const send = async (response: Response) => {
+      executeProxiedStreamingRequestMock.mockResolvedValue(response);
+      const result = await executeStreamingRequest(
+        options(
+          makeRequest({
+            responseVariables: [
+              { id: 'a', name: 'body', expression: 'res.body', scope: 'runtime', enabled: true },
+            ],
+          })
+        )
+      );
+      await drain(result.events);
+      return (await result.finish(undefined)).scriptResult?.test?.runtimeWrites;
+    };
+    const reply = () => new Response('unreachable', { status: 502 });
+    expect(await send(markProxyError(reply()))).toBeUndefined();
+    expect(await send(reply())).toEqual({ body: 'unreachable' });
   });
 });

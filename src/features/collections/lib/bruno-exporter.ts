@@ -25,6 +25,7 @@ import type {
   RequestBody,
 } from '@/types';
 import { loadBrunoLang } from './bruno-lang';
+import { brunoResponseVariableLosses, brunoResponseVariables } from './brunoResponseVariables';
 import { BrunoProtoFiles, brunoStreamJson } from './brunoStreamExport';
 import { streamExportLosses } from './streamExportLosses';
 
@@ -259,6 +260,7 @@ export async function exportBrunoCollection(
           entries.push({ relativePath: relPath, content: lang.jsonToBruV2(stub) });
           continue;
         }
+        warnings.push(...brunoResponseVariableLosses(req, relPath, item.name));
         const json = httpRequestToBruJson(req, item.name, seq++);
         entries.push({ relativePath: relPath, content: lang.jsonToBruV2(json) });
       }
@@ -315,6 +317,7 @@ function httpRequestToBruJson(
       : {}),
     ...(bodyJson !== undefined ? { body: bodyJson } : {}),
     ...(auth ? { auth: auth.blocks } : {}),
+    ...brunoResponseVariables(request),
     ...(request.preRequestScript || request.testScript
       ? {
           script: {

@@ -47,6 +47,7 @@ vi.mock('@/lib/shared/activeRequestScopes', () => ({
     secretNames: [],
     sendSecretNames: [],
     collectionId: null,
+    runtimeKey: 'none',
   })),
   collectionScopedResolver: vi.fn(() => (text: string) => text),
 }));
@@ -314,6 +315,7 @@ describe('runLoadTest', () => {
       secretNames: [],
       sendSecretNames: ['apiKey', 'token'],
       collectionId: 'c1',
+      runtimeKey: 'c1',
     });
     activeCollection.current = {
       id: 'c1',
@@ -448,6 +450,7 @@ describe('runLoadTest — OAuth2 refresh near expiry', () => {
       secretNames: [],
       sendSecretNames: [],
       collectionId: null,
+      runtimeKey: 'none',
     });
     await runLoadTest(
       req(),

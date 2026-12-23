@@ -30,7 +30,9 @@ import { applyHttpExtension, HTTP_EXTENSION_KEY } from './http-settings-extensio
 import { kvToInternal, splitParams } from './key-value';
 import { mcpStdioFromOC, mcpTransportFromOC } from './mcp-stdio-extension';
 import { MULTIPART_MIXED_BODY_KEY, multipartMixedFromOC } from './multipart-mixed-body';
+import { responseVariablesFromOC } from './response-variables';
 import type { OpenCollection } from './schemas';
+import { groupScripts } from './script-groups';
 import {
   applyWebSocketExtension,
   SOCKETIO_EXTENSION_KEY,
@@ -275,6 +277,7 @@ function httpToInternal(item: Record<string, unknown>): HttpRequest {
     auth: authToInternal(http.auth),
     ...(scripts.preRequest ? { preRequestScript: scripts.preRequest } : {}),
     ...(scripts.test ? { testScript: scripts.test } : {}),
+    ...extractResponseVariables(item, name),
     ...(description ? { description } : {}),
   };
 }
@@ -307,6 +310,7 @@ function graphqlToHttpRequest(item: Record<string, unknown>): HttpRequest {
     auth: authToInternal(gql.auth),
     ...(scripts.preRequest ? { preRequestScript: scripts.preRequest } : {}),
     ...(scripts.test ? { testScript: scripts.test } : {}),
+    ...extractResponseVariables(item, name),
     ...(description ? { description } : {}),
   };
 }
@@ -317,6 +321,9 @@ function grpcToInternal(item: Record<string, unknown>): GrpcRequest {
   const name = info.name ?? 'gRPC';
   const message = grpc.message;
   const scripts = extractScripts(item, name);
+  const { rows, unsupported } = responseVariablesFromOC(item.runtime);
+  for (let i = 0; i < rows.length + unsupported; i++)
+    unrecognizedScriptDetails.push({ type: 'action', requestName: name });
   return {
     id: uuid(),
     name,
@@ -330,51 +337,6 @@ function grpcToInternal(item: Record<string, unknown>): GrpcRequest {
     auth: authToInternal(grpc.auth),
     ...(scripts.preRequest ? { preRequestScript: scripts.preRequest } : {}),
     ...(scripts.test ? { testScript: scripts.test } : {}),
-  };
-}
-
-const SCRIPT_SEP = '\n\n// --- next script ---\n\n';
-
-/**
- * Group an OpenCollection `Script[]` by lifecycle stage into Restura's
- * `preRequest` / `test` strings. Multiple scripts of the same type concatenate
- * with a clear separator. Unsupported types (`after-response`, `hooks`) are
- * returned in `unrecognized` for the caller to surface — kept side-effect-free
- * so `from-internal.ts` can reuse it for export-time staleness comparison
- * without polluting the import counters. Shared by both the request-level
- * `runtime.scripts` and the collection/folder-level `request.scripts`
- * (RequestDefaults) containers.
- */
-export function groupScripts(scripts: unknown): {
-  preRequest?: string;
-  test?: string;
-  unrecognized: string[];
-} {
-  if (!Array.isArray(scripts)) return { unrecognized: [] };
-  const pre: string[] = [];
-  const test: string[] = [];
-  const unrecognized: string[] = [];
-  for (const s of scripts) {
-    const script = (s ?? {}) as { type?: string; code?: string; file?: { path?: string } };
-    const code = typeof script.code === 'string' ? script.code : '';
-    if (!code) continue; // file-ref scripts (script.file.path) deferred to Phase 1
-    switch (script.type) {
-      case 'before-request':
-        pre.push(code);
-        break;
-      case 'tests':
-        test.push(code);
-        break;
-      case 'after-response':
-      case 'hooks':
-        unrecognized.push(script.type);
-        break;
-    }
-  }
-  return {
-    ...(pre.length > 0 ? { preRequest: pre.join(SCRIPT_SEP) } : {}),
-    ...(test.length > 0 ? { test: test.join(SCRIPT_SEP) } : {}),
-    unrecognized,
   };
 }
 
@@ -399,6 +361,17 @@ function extractScripts(
   requestName: string
 ): { preRequest?: string; test?: string } {
   return collectScripts((item.runtime as { scripts?: unknown } | undefined)?.scripts, requestName);
+}
+
+/** Pull response variables from an item's `runtime.actions`; actions Restura can't run are counted. */
+function extractResponseVariables(
+  item: Record<string, unknown>,
+  requestName: string
+): Pick<HttpRequest, 'responseVariables'> {
+  const { rows, unsupported } = responseVariablesFromOC(item.runtime);
+  for (let i = 0; i < unsupported; i++)
+    unrecognizedScriptDetails.push({ type: 'action', requestName });
+  return rows.length > 0 ? { responseVariables: rows } : {};
 }
 
 /**

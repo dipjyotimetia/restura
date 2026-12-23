@@ -47,6 +47,7 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import { useConsoleStore } from '@/store/useConsoleStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import { useRequestStore } from '@/store/useRequestStore';
+import { useRuntimeVariablesStore } from '@/store/useRuntimeVariablesStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useUiStore } from '@/store/useUiStore';
 import type {
@@ -59,6 +60,7 @@ import type {
   KeyValue,
   RequestBody,
   RequestSettings,
+  ResponseVariable,
 } from '@/types';
 import { ensureTabCloseWatcher, inFlightSends } from './inFlightSends';
 
@@ -168,18 +170,26 @@ type ScriptOutcome = Pick<
   'scriptResult' | 'collectionVarsMutations' | 'environmentMutations'
 >;
 
+/** Where a send's script and response-variable writes go, captured when it starts. */
+interface ScriptTarget {
+  collectionId: string | undefined;
+  environmentId: string | undefined;
+  /** The session's runtime variables for this collection and environment. */
+  runtimeKey: string | undefined;
+}
+
 /**
  * A finished send's script output (Tests / Visualize tabs) and its
  * `pm.collectionVariables` / `pm.environment` writes — buffered or streamed.
  */
-function applyScriptOutcome(
-  tabId: string,
-  outcome: ScriptOutcome,
-  target: { collectionId: string | undefined; environmentId: string | undefined }
-): void {
+function applyScriptOutcome(tabId: string, outcome: ScriptOutcome, target: ScriptTarget): void {
   const { scriptResult } = outcome;
   if (scriptResult && (scriptResult.preRequest || scriptResult.test)) {
     useRequestStore.getState().setScriptResultForTab(tabId, scriptResult);
+  }
+  const { runtimeKey } = target;
+  if (runtimeKey !== undefined) {
+    useRuntimeVariablesStore.getState().absorb({ ...target, runtimeKey }, scriptResult?.test);
   }
   if (target.collectionId && outcome.collectionVarsMutations) {
     useCollectionStore
@@ -319,9 +329,10 @@ export function useHttpRequestPage() {
     let resolvedUrl: string = request.url;
     // Hoisted for the catch handler: a send that fails before the wire still applies
     // its pre-request script's variable writes.
-    let scriptTarget: { collectionId: string | undefined; environmentId: string | undefined } = {
+    let scriptTarget: ScriptTarget = {
       collectionId: undefined,
       environmentId: undefined,
+      runtimeKey: undefined,
     };
 
     try {
@@ -334,6 +345,7 @@ export function useHttpRequestPage() {
         secretVariables,
         sendSecretNames,
         collectionId,
+        runtimeKey,
       } = buildActiveRequestVariableResolution(originTabId);
 
       // Resolve the owning collection (if this request is saved in one) so
@@ -358,7 +370,11 @@ export function useHttpRequestPage() {
       const requestForExec =
         effectiveAuth === request.auth ? request : { ...request, auth: effectiveAuth };
 
-      scriptTarget = { collectionId: collection?.id, environmentId: scriptEnvironmentId };
+      scriptTarget = {
+        collectionId: collection?.id,
+        environmentId: scriptEnvironmentId,
+        runtimeKey,
+      };
       // The store pass is pinned to the SENDING tab's collection, captured now.
       // The executor resolves after awaiting the pre-request script; unscoped,
       // it would read whichever tab is active by then and let another
@@ -748,6 +764,8 @@ export function useHttpRequestPage() {
     },
     changePreRequestScript: (script: string) => updateRequest({ preRequestScript: script }),
     changeTestScript: (script: string) => updateRequest({ testScript: script }),
+    changeResponseVariables: (responseVariables: ResponseVariable[]) =>
+      updateRequest({ responseVariables }),
     addParam,
     updateParam,
     removeParam,

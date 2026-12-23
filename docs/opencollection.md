@@ -120,6 +120,10 @@ Collection- and folder-level **default auth** round-trips through OC's native `r
 
 Request-level pre-request/test scripts round-trip through OC's `runtime.scripts`. Collection- and folder-level scripts — which run against every descendant request on a collection run (collection → folder → request) — round-trip through OC's native `request.scripts` (RequestDefaults) at the document root and on folder items, the same `Script[]` container, with no vendor extension. `before-request` scripts map to Restura's pre-request script and `tests` to the test script; multiple scripts of one type concatenate with a separator comment. Unsupported lifecycle stages (`after-response`, `hooks`) are surfaced via the import-time unrecognized-script counter rather than silently dropped.
 
+## Response variables
+
+A request's response variables (**Scripts → Response variables**) are OC's native `runtime.actions`: `type: set-variable`, `phase: after-response`, `selector: { expression, method: jsonq }` and `variable: { name, scope }`. Bruno writes its post-response variables the same way, so they work in both apps with no vendor extension. The scopes `runtime`, `request`, `environment` and `collection` are supported on HTTP and GraphQL items. An action Restura can't run (another phase, method or the `folder` scope) is reported on import, and survives only while the item is unedited.
+
 ## Importing & exporting
 
 - **Import:** Click the import-collection button in the toolbar, choose the **OpenCollection** tab, then drop a bundled YAML file or click to browse.

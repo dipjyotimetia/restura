@@ -108,6 +108,8 @@ const HTTP_FIELDS = {
   auth: 'roundtrip',
   preRequestScript: 'roundtrip',
   testScript: 'roundtrip',
+  // OC `runtime.actions` (`set-variable`).
+  responseVariables: 'roundtrip',
   description: 'roundtrip',
   // Not yet carried by the OC serializer — out of scope for #863/#869.
   settings: 'known-gap',
@@ -137,6 +139,23 @@ const HTTP_FIXTURE: Required<HttpRequest> = {
   auth: AUTHS.oauth1,
   preRequestScript: 'rs.variables.set("a", 1);',
   testScript: 'rs.test("ok", () => {});',
+  responseVariables: [
+    {
+      id: 'rv-1',
+      name: 'userId',
+      expression: 'res.body.id',
+      scope: 'runtime',
+      enabled: true,
+      description: 'the new user',
+    },
+    {
+      id: 'rv-2',
+      name: 'trace',
+      expression: "res.headers['x-trace']",
+      scope: 'environment',
+      enabled: false,
+    },
+  ],
   description: 'Creates a user',
   settings: { timeout: 1000, followRedirects: true, maxRedirects: 5, verifySsl: true },
   contractRef: { operationId: 'createUser' },

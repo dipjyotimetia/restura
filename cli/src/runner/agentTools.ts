@@ -10,6 +10,7 @@ import {
   type ToolSource,
 } from '@shared/agent-lab';
 import { readBoundedText } from '@shared/protocol/ai/bounded-read';
+import { hasResponseVariables } from '@shared/scripts/response-variable-rows';
 import type { AgentRuntimeManifest } from '../commands/agentRuntime.js';
 import { connectCliMcpClient } from './agentMcpClient.js';
 import { AgentPreflightError } from './agentPreflightError.js';
@@ -131,9 +132,13 @@ export async function resolveCliAgentTools(
 
       // Desktop classes a scripted request as a mutation and runs its scripts;
       // the CLI never runs them, so the two harnesses would diverge silently.
-      if (request.preRequestScript?.trim() || request.testScript?.trim()) {
+      if (
+        request.preRequestScript?.trim() ||
+        request.testScript?.trim() ||
+        hasResponseVariables(request)
+      ) {
         throw new AgentPreflightError(
-          `agent request tool ${requestId} has pre-request or test scripts (own or inherited); ` +
+          `agent request tool ${requestId} has pre-request or test scripts (own or inherited) or response variables; ` +
             'the CLI does not run scripts for agent tools, so use an unscripted request'
         );
       }

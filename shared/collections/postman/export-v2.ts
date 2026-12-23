@@ -1,3 +1,4 @@
+import { filledResponseVariables } from '../../scripts/response-variable-rows';
 import type { AuthConfig, Collection, CollectionItem, HttpRequest } from '../../types';
 import { compact } from './auth';
 import { arr, hasUnsupportedPostmanAuth, isObj } from './common';
@@ -100,6 +101,8 @@ function exportHttpItem(
   if (req.graphqlSchema || req.graphqlSubscriptionProtocol) {
     ctx.report.dropped('graphql-extras', name);
   }
+  if (filledResponseVariables(req.responseVariables).length > 0)
+    ctx.report.dropped('response-variables', name);
   // An unsendable method imported as GET: restore the original.
   const method =
     typeof sidecar?.method === 'string' && req.method === 'GET' ? sidecar.method : req.method;

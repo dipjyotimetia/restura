@@ -92,6 +92,7 @@ const UNSENT_REQUEST_KEYS: ReadonlySet<string> = new Set([
   'examples',
   'preRequestScript',
   'testScript',
+  'responseVariables',
 ]);
 
 /** The `AuthConfig` property that holds the settings for each auth type. */

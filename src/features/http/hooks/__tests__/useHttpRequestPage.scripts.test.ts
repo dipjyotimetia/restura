@@ -81,6 +81,69 @@ describe('useHttpRequestPage — script environment writes', () => {
     });
   });
 
+  it('sends a value one response set in the next request, with no script or environment', async () => {
+    const { useRequestStore } = await import('@/store/useRequestStore');
+    const axios = (await import('axios')).default as unknown as {
+      post: ReturnType<typeof vi.fn>;
+    };
+    axios.post.mockClear();
+    const base = {
+      type: 'http' as const,
+      method: 'GET' as const,
+      headers: [],
+      params: [],
+      body: { type: 'none' as const },
+      auth: { type: 'none' as const },
+    };
+    useRequestStore.setState({
+      tabs: [
+        {
+          id: 'login',
+          isDirty: false,
+          request: {
+            ...base,
+            id: 'r1',
+            name: 'Login',
+            url: 'https://example.com/login',
+            responseVariables: [
+              {
+                id: 'a',
+                name: 'userId',
+                expression: 'res.body.id',
+                scope: 'runtime',
+                enabled: true,
+              },
+              { id: 'b', name: 'gone', expression: 'res.body.no', scope: 'runtime', enabled: true },
+            ],
+          },
+        },
+        {
+          id: 'next',
+          isDirty: false,
+          request: { ...base, id: 'r2', name: 'User', url: 'https://example.com/users/{{userId}}' },
+        },
+      ],
+      activeTabId: 'login',
+      isLoading: false,
+    });
+    const { useHttpRequestPage } = await import('../useHttpRequestPage');
+    const { result } = renderHook(() => useHttpRequestPage());
+    await act(async () => {
+      await result.current.handlers.sendRequest();
+    });
+    const outcome = useRequestStore.getState().tabs[0]?.scriptResult?.test?.responseVariables;
+    expect(outcome?.map((o) => [o.name, o.set])).toEqual([
+      ['userId', true],
+      ['gone', false],
+    ]);
+
+    act(() => useRequestStore.setState({ activeTabId: 'next' }));
+    await act(async () => {
+      await result.current.handlers.sendRequest();
+    });
+    expect(JSON.stringify(axios.post.mock.calls.at(-1))).toContain('https://example.com/users/u-7');
+  });
+
   it('writes to the environment active at send time when the user switches mid-request', async () => {
     const { useEnvironmentStore } = await import('@/store/useEnvironmentStore');
     const { useRequestStore } = await import('@/store/useRequestStore');

@@ -16,6 +16,16 @@ import { substituteVariables } from '@shared/variables/resolver';
 import type { LoadedRequest } from './collectionLoader.js';
 import type { ExecuteOutcome } from './executors/types.js';
 
+/**
+ * True when no genuine upstream answer came back: a transport failure, a CLI
+ * refusal, or nothing received at all (status 0 / no response metadata).
+ */
+export function isNoAnswer(outcome: ExecuteOutcome): boolean {
+  if (outcome.transportError || outcome.refused) return true;
+  if (outcome.status === 0) return true;
+  return outcome.responseHeaders === undefined && outcome.grpcStatus === undefined;
+}
+
 export interface RunScriptResult {
   /** All `pm.test(...)` outcomes; empty if the script defined no tests. */
   assertions: Array<{ name: string; passed: boolean; error?: string; skipped?: boolean }>;
@@ -41,6 +51,8 @@ export interface RunScriptResult {
   collectionMutations?: Record<string, string | null>;
   /** `pm.environment.set/unset` writes (`null` = unset), for the run's environment view. */
   environmentMutations?: Record<string, string | null>;
+  /** What the request's response variables did. */
+  responseVariables?: ScriptResult['responseVariables'];
   /** gRPC: the pre-request script's edited `rs.request.metadata`, when it changed it. */
   requestMetadata?: Record<string, string>;
   /** HTTP: the pre-request script's edited `rs.request.headers`, when it changed them. */
@@ -178,6 +190,9 @@ export async function runTestScript(
   const phase = await runScriptPhase({
     phase: 'test',
     script,
+    ...(item.type === 'http' && !isNoAnswer(outcome)
+      ? { responseVariables: item.request.responseVariables }
+      : {}),
     request: buildRequestContext(item, vars, 'test'),
     response: responseCtx,
     ...phaseScopes(item, vars, runCtx, into),
@@ -303,6 +318,7 @@ function toRunScriptResult(
     scriptVariables,
     ...(result.execution ? { execution: result.execution } : {}),
     ...(result.collectionMutations ? { collectionMutations: result.collectionMutations } : {}),
+    ...(result.responseVariables ? { responseVariables: result.responseVariables } : {}),
     ...(result.environmentMutations ? { environmentMutations: result.environmentMutations } : {}),
     ...(result.requestMetadata ? { requestMetadata: result.requestMetadata } : {}),
     ...(result.requestHeaders ? { requestHeaders: result.requestHeaders } : {}),

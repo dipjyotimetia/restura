@@ -3,6 +3,7 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { useRequestStore } from '@/store/useRequestStore';
+import { useRuntimeVariablesStore } from '@/store/useRuntimeVariablesStore';
 import type { HttpRequest } from '@/types/http';
 import {
   buildActiveRequestValueMap,
@@ -205,6 +206,7 @@ describe('buildActiveRequestValueMap', () => {
       secretNames: [],
       sendSecretNames: ['token'],
       collectionId: null,
+      runtimeKey: expect.any(String),
     });
 
     useEnvironmentStore.getState().setActiveEnvironment('sub');
@@ -216,6 +218,7 @@ describe('buildActiveRequestValueMap', () => {
       secretNames: [],
       sendSecretNames: [],
       collectionId: null,
+      runtimeKey: expect.any(String),
     });
   });
 
@@ -249,6 +252,38 @@ describe('buildActiveRequestValueMap', () => {
     expect(values.token).toBe('tv');
     expect(values.overridden).toBe('plain');
     expect(secretNames).toEqual(['token']);
+  });
+
+  it('a session response variable wins, only in the collection and environment it was set in', () => {
+    useEnvironmentStore.setState({
+      environments: [
+        {
+          id: 'staging',
+          name: 'Staging',
+          variables: [{ id: 's', key: 'token', value: 'old', enabled: true, secret: true }],
+        },
+        { id: 'prod', name: 'Prod', variables: [] },
+      ],
+      activeEnvironmentId: 'staging',
+    });
+    useRequestStore.getState().openTab(makeRequest());
+    const { runtimeKey } = buildActiveRequestVariableResolution();
+    useRuntimeVariablesStore.setState({
+      byScope: { [runtimeKey]: { token: 'from-response' } },
+    });
+
+    const staging = buildActiveRequestVariableResolution();
+    expect(staging.values.token).toBe('from-response');
+    // It replaces a secret, so it is masked and guarded like one.
+    expect(staging.secretNames).toEqual(['token']);
+
+    // A staging token must not be sent to production.
+    useEnvironmentStore.setState({ activeEnvironmentId: 'prod' });
+    expect(buildActiveRequestVariableResolution().values.token).toBeUndefined();
+
+    useEnvironmentStore.setState({ activeEnvironmentId: 'staging' });
+    useRuntimeVariablesStore.getState().clear(runtimeKey);
+    expect(buildActiveRequestVariableResolution().values.token).toBe('old');
   });
 
   it('returns no ancestors for an empty folder subtree', () => {

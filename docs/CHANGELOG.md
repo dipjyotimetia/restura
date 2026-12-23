@@ -15,6 +15,14 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Added
 
+- **Response variables**: set a variable from an HTTP or GraphQL response with
+  an expression such as `res.body.token`, no script needed (**Scripts →
+  Response variables**). Keep the value for the session, or save it to the
+  active environment or the collection. Works in single sends, collection runs
+  and `restura run`, reads and writes Bruno's post-response variables (`.bru`
+  and OpenCollection YAML), and is reported as not exported to Postman or
+  Insomnia. The Bruno import now also names request variables and assertions it
+  cannot keep.
 - **Per-message assertions for Socket.IO, MQTT and Kafka** (#936): the
   WebSocket frame-assertion script now runs on received Socket.IO events
   (args as a JSON array, event name in `pm.response.headers`), MQTT messages

@@ -1,13 +1,6 @@
 import { useCallback, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { deleteCollectionWithCleanup } from '@/features/collections/lib/deleteCollection';
-import {
-  downloadJSON,
-  downloadText,
-  exportToInsomnia,
-  exportToOpenCollection,
-  getCollectionExportWarnings,
-} from '@/features/collections/lib/exporters';
 import { loadContractSpec } from '@/features/contracts/lib/specLoader';
 import { countCollectionInlineSecrets } from '@/lib/shared/collection-secret-redaction';
 import { downloadBlob } from '@/lib/shared/file-utils';
@@ -28,14 +21,13 @@ import type { RunnerScope } from '../components/CollectionRunnerDialog';
 import type { SettingsTarget } from '../components/CollectionSettingsDialog';
 import type { ExportFormat } from '../components/SidebarCollectionsPanel';
 import { copyBrokerPresetSecrets, DUPLICATE_CREDENTIALS_FAILED } from '../lib/brokerPresets';
-import { formatExportWarningsToast, summarizeBrunoExportWarnings } from '../lib/exportWarnings';
 import { duplicateCollection } from '../lib/itemFactory';
 import { buildMockRoutes, buildMockRoutesFromSpec, mergeMockRoutes } from '../lib/mockRoutes';
 import { isNameTaken, siblingNamesOfItem, uniqueName } from '../lib/names';
-import { savePostmanV3Export, savePostmanV21Export } from '../lib/postmanV3Export';
 
 /** One toast per export that lists every warning line (each names its items, #909). */
-function showExportWarnings(warnings: readonly string[], label: string): void {
+async function showExportWarnings(warnings: readonly string[], label: string): Promise<void> {
+  const { formatExportWarningsToast } = await import('../lib/exportWarnings');
   const formatted = formatExportWarningsToast(warnings, label);
   if (!formatted) return;
   toast.warning(formatted.title, {
@@ -192,6 +184,15 @@ export function useCollectionSidebarCommands() {
 
   const performExport = useCallback(
     async (collection: Collection, format: ExportFormat) => {
+      // Loaded on demand: the exporters are not needed to start the app.
+      const {
+        downloadJSON,
+        downloadText,
+        exportToInsomnia,
+        exportToOpenCollection,
+        getCollectionExportWarnings,
+      } = await import('@/features/collections/lib/exporters');
+      const { savePostmanV3Export, savePostmanV21Export } = await import('../lib/postmanV3Export');
       // Postman v2.1 / v3 show the structured export report instead.
       if (format === 'insomnia' || format === 'opencollection') {
         const warnings = getCollectionExportWarnings(
@@ -199,7 +200,7 @@ export function useCollectionSidebarCommands() {
           format,
           useEnvironmentStore.getState().environments
         );
-        showExportWarnings(
+        await showExportWarnings(
           warnings,
           format === 'insomnia' ? 'Insomnia export' : 'OpenCollection export'
         );
@@ -225,7 +226,7 @@ export function useCollectionSidebarCommands() {
           ? exportCollectionAsHar(collection)
           : exportCollectionAsOpenApi(collection);
         downloadJSON(exported.data, `${collection.name}.${har ? 'har' : 'openapi.json'}`);
-        showExportWarnings(exported.warnings, har ? 'HAR export' : 'OpenAPI export');
+        await showExportWarnings(exported.warnings, har ? 'HAR export' : 'OpenAPI export');
       } else {
         const { exportBrunoCollection } = await import('../lib/bruno-exporter');
         const exported = await exportBrunoCollection(collection, {
@@ -256,7 +257,8 @@ export function useCollectionSidebarCommands() {
             'application/zip'
           );
         }
-        showExportWarnings(summarizeBrunoExportWarnings(exported.warnings), 'Bruno export');
+        const { summarizeBrunoExportWarnings } = await import('../lib/exportWarnings');
+        await showExportWarnings(summarizeBrunoExportWarnings(exported.warnings), 'Bruno export');
       }
       warnAboutOmittedWorkflows(collection);
     },

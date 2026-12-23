@@ -8,6 +8,12 @@ export const SCRIPTS_CAPABILITIES = {
     web: true,
     desktop: true,
   },
+  'scripts.responseVariables': {
+    label: 'Response variables (set a variable from a response without a script)',
+    web: true,
+    desktop: true,
+    notes: 'HTTP and GraphQL; also in collection runs and `restura run`',
+  },
   'scripts.sendRequest': {
     label: 'rs.sendRequest sub-requests inside scripts',
     web: true,

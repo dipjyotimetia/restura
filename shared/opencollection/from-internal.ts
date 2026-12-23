@@ -27,6 +27,7 @@ import { buildHttpExtension, HTTP_EXTENSION_KEY } from './http-settings-extensio
 import { kvFromInternal } from './key-value';
 import { multipartMixedToOC } from './multipart-mixed-body';
 import type { OpenCollection } from './schemas';
+import { scriptsUnchanged } from './script-groups';
 import { isOcBagStale, isOcFolderBag } from './stale-bag';
 import {
   buildWebSocketExtension,
@@ -34,7 +35,7 @@ import {
   WEBSOCKET_EXTENSION_KEY,
   webSocketToOC,
 } from './stream-items';
-import { authToInternal, groupScripts, ocVariableToKeyValue } from './to-internal';
+import { authToInternal, ocVariableToKeyValue } from './to-internal';
 
 /**
  * Bridge from Restura internal `Collection` (and its `_oc` passthrough bags) →
@@ -351,7 +352,7 @@ function requestFromInternal(name: string, r: CollectionRequest): unknown {
         const info: Record<string, unknown> = { type: 'graphql', name };
         if (hr.description) info.description = hr.description;
         const out: Record<string, unknown> = { info, graphql };
-        const runtime = runtimeFromInternal(hr.preRequestScript, hr.testScript);
+        const runtime = runtimeFromInternal(hr);
         if (runtime) out.runtime = runtime;
         return out;
       }
@@ -381,7 +382,7 @@ function requestFromInternal(name: string, r: CollectionRequest): unknown {
       const info: Record<string, unknown> = { type: 'http', name };
       if (hr.description) info.description = hr.description;
       const out: Record<string, unknown> = { info, http };
-      const runtime = runtimeFromInternal(hr.preRequestScript, hr.testScript);
+      const runtime = runtimeFromInternal(hr);
       if (runtime) out.runtime = runtime;
       return out;
     }
@@ -400,7 +401,7 @@ function requestFromInternal(name: string, r: CollectionRequest): unknown {
       const auth = authFromInternal(gr.auth);
       if (auth) grpc.auth = auth;
       const out: Record<string, unknown> = { info: { type: 'grpc', name }, grpc };
-      const runtime = runtimeFromInternal(gr.preRequestScript, gr.testScript);
+      const runtime = runtimeFromInternal(gr);
       if (runtime) out.runtime = runtime;
       return out;
     }
@@ -634,25 +635,6 @@ function comparableVariables(variables: KeyValue[]) {
     ...(description ? { description } : {}),
     ...(secret ? { secret: true } : {}),
   }));
-}
-
-/**
- * Export-time staleness check for collection/folder scripts, mirroring
- * {@link authUnchanged}. Converts the cached `_oc` bag's `request.scripts`
- * through the SAME import grouping (`groupScripts`) and compares the resulting
- * pre/test strings against the current internal fields. Equal → cached bytes
- * are still true (emit verbatim); different → scripts were edited in-app and
- * the cached doc must be rebuilt. `groupScripts` is side-effect-free, so this
- * never touches the import-time unrecognized-script counters.
- */
-function scriptsUnchanged(
-  cachedNode: unknown,
-  preRequest: string | undefined,
-  test: string | undefined
-): boolean {
-  const cachedRequest = (cachedNode as { request?: unknown } | undefined)?.request;
-  const cached = groupScripts((cachedRequest as { scripts?: unknown } | undefined)?.scripts);
-  return (cached.preRequest ?? '') === (preRequest ?? '') && (cached.test ?? '') === (test ?? '');
 }
 
 /**

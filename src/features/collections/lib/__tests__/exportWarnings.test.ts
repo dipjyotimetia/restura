@@ -123,4 +123,20 @@ describe('formatExportWarningsToast', () => {
     const toast = formatExportWarningsToast(['a', 'b', 'c', 'd', 'e'], 'Insomnia export');
     expect(toast?.description).toMatch(/…and 1 more warning$/);
   });
+
+  it('Insomnia: names requests whose response variables are left out', () => {
+    const row = { id: '1', name: 'token', expression: 'res.body.t', scope: 'runtime' };
+    const collection: Collection = {
+      id: 'c',
+      name: 'C',
+      items: [
+        http('Login', { responseVariables: [{ ...row, enabled: true }] }),
+        http('Plain', { responseVariables: [] }),
+      ],
+    };
+    const warnings = getCollectionExportWarnings(collection, 'insomnia').join('\n');
+    expect(warnings).toContain('Insomnia export omits response variables');
+    expect(warnings).toContain('Login');
+    expect(warnings).not.toContain('Plain');
+  });
 });

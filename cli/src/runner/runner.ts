@@ -9,6 +9,7 @@ import {
 } from '@shared/collection-run/sequencer';
 import { foldScriptPhases, settleVerdict, skipVerdict } from '@shared/collection-run/verdict';
 import { applyVarMutations } from '@shared/collections/variable-mutations';
+import { hasResponseVariables } from '@shared/scripts/response-variable-rows';
 import type { ExternalSecretResolver } from '@shared/secrets/external-secret-resolver';
 import { substituteVariables } from '@shared/variables/resolver';
 import type {
@@ -38,6 +39,7 @@ import { protocolResultFields } from './resultFields.js';
 import { DEFAULT_RETRY, isIdempotentRequest, type RetryOptions, withRetry } from './retry.js';
 import {
   applyPreRequestMetadata,
+  isNoAnswer,
   type RunScriptResult,
   runPreRequestScript,
   runTestScript,
@@ -348,6 +350,7 @@ async function runCollectionWithSessions(
 
       const preScript = item.request.preRequestScript;
       const testScript = item.request.testScript;
+      const setsVariables = item.type === 'http' && hasResponseVariables(item.request);
       // Precedence matches the app's runner except where `CLI_SCOPE_POLICY`
       // says otherwise: env + collection < folder vars < `--env-var` < earlier
       // iterations' script writes < iteration row < script writes this iteration.
@@ -492,15 +495,22 @@ async function runCollectionWithSessions(
         })
       );
 
-      if (testScript) {
+      if (testScript || setsVariables) {
         try {
-          const test = await runTestScript(testScript, sendItem, outcome, perRequestVars, runCtx);
+          const test = await runTestScript(
+            testScript ?? '',
+            sendItem,
+            outcome,
+            perRequestVars,
+            runCtx
+          );
           testResult = test;
           applyVarMutations(runEnvironment, test.environmentMutations);
           iterScope.absorb([
             {
               before: perRequestVars,
               after: test.scriptVariables,
+              responseVariables: test.responseVariables,
               collectionMutations: test.collectionMutations,
             },
           ]);
@@ -658,14 +668,4 @@ function skippedRunItems(
       status: 'skipped',
       reason: s.reason,
     }));
-}
-
-/**
- * True when no genuine upstream answer came back: a transport failure, a CLI
- * refusal, or nothing received at all (status 0 / no response metadata).
- */
-function isNoAnswer(outcome: ExecuteOutcome): boolean {
-  if (outcome.transportError || outcome.refused) return true;
-  if (outcome.status === 0) return true;
-  return outcome.responseHeaders === undefined && outcome.grpcStatus === undefined;
 }

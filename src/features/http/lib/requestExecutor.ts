@@ -41,6 +41,7 @@ import { assertResolvedUrlHost } from '@/features/http/lib/unresolvedHost';
 import { validateURL } from '@/features/http/lib/urlValidator';
 import { useCookieStore } from '@/features/http/store/useCookieStore';
 import { isElectron } from '@/lib/shared/platform';
+import { isProxyError } from '@/lib/shared/proxyReply';
 import { resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
 import {
   type DesktopTransportConfig,
@@ -558,6 +559,7 @@ export async function executeRequest(
       parentUrl: spec.url,
       sentHeaders,
       response: responseData,
+      transportFailed: !transportOk,
     },
     mutations
   );
@@ -703,7 +705,11 @@ export async function executeStreamingRequest(
         : streamed;
       const test = await runTestStep(
         options,
-        { info, sentUrl, scriptHeaders, parentUrl: spec.url, sentHeaders, response: finalResponse },
+        {
+          ...{ info, sentUrl, scriptHeaders, parentUrl: spec.url, sentHeaders },
+          response: finalResponse,
+          transportFailed: isProxyError(response) || terminal?.type === 'error',
+        },
         mutations
       );
       signal?.throwIfAborted();

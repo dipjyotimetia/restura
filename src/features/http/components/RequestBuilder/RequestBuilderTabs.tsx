@@ -1,5 +1,6 @@
 'use client';
 
+import { hasResponseVariables } from '@shared/scripts/response-variable-rows';
 import { WandSparkles } from 'lucide-react';
 import { useMemo } from 'react';
 import { toast } from 'sonner';
@@ -99,14 +100,16 @@ function userContentType(headers: HttpRequest['headers']): string | undefined {
   return value;
 }
 
-/** Short tab badge for which script phases are set ("Pre", "Test", "Pre+Test"). */
+/** Short tab badge for which script phases are set ("Pre", "Test", "Pre+Test+Vars"). */
 function scriptsBadge(request: HttpRequest): string | undefined {
   const pre = Boolean(request.preRequestScript?.trim());
   const test = Boolean(request.testScript?.trim());
-  if (pre && test) return 'Pre+Test';
-  if (pre) return 'Pre';
-  if (test) return 'Test';
-  return undefined;
+  const parts = [
+    ...(pre ? ['Pre'] : []),
+    ...(test ? ['Test'] : []),
+    ...(hasResponseVariables(request) ? ['Vars'] : []),
+  ];
+  return parts.length > 0 ? parts.join('+') : undefined;
 }
 
 function formatBytes(n: number): string {
@@ -389,6 +392,8 @@ export function RequestBuilderTabs({
               testScript={request.testScript || ''}
               onPreRequestScriptChange={handlers.changePreRequestScript}
               onTestScriptChange={handlers.changeTestScript}
+              responseVariables={request.responseVariables}
+              onResponseVariablesChange={handlers.changeResponseVariables}
             />
           </div>
         )}

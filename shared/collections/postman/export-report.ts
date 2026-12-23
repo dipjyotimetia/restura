@@ -26,6 +26,7 @@ export type PostmanExportConstruct =
   | 'grpc-extras'
   | 'mcp-transport'
   | 'mcp-scripts'
+  | 'response-variables'
   | 'mcp-stdio-extras'
   | 'mcp-params'
   | 'mqtt-extras'
@@ -81,6 +82,8 @@ const DETAIL: Record<PostmanExportConstruct, string> = {
     'gRPC schema snapshot, deadline, wire protocol and streaming kind are Restura-only; not exported',
   'mcp-transport':
     'Postman v3 only models the SSE remote MCP transport; Streamable HTTP was exported as SSE',
+  'response-variables':
+    'Postman has no response variables; not exported (set them in a test script instead)',
   'mcp-scripts': 'Postman v3 MCP requests have no scripts; not exported',
   'mcp-stdio-extras':
     'Working directory or arguments that cannot be quoted in one command line were not exported',

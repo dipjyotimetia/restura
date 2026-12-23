@@ -13,6 +13,7 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { useRequestStore } from '@/store/useRequestStore';
+import { runtimeVariablesKey, useRuntimeVariablesStore } from '@/store/useRuntimeVariablesStore';
 import type { CollectionItem, ScopedVariable } from '@/types';
 import { resolveRequestScopeText } from './resolveRequestScope';
 import { buildValueMap, environmentScriptValues, secretVariableNames } from './variableScopes';
@@ -75,6 +76,8 @@ export interface RequestVariableResolution {
    * even if the active tab changes before it runs.
    */
   collectionId: string | null;
+  /** Where this request's `runtime` response variables are kept (`useRuntimeVariablesStore`). */
+  runtimeKey: string;
 }
 
 /**
@@ -116,12 +119,18 @@ export function buildSavedRequestVariableResolution(
     savedRequestId && collectionOwner
       ? findAncestorFolderVariables(collectionOwner.items, savedRequestId)
       : undefined;
+  const runtimeKey = runtimeVariablesKey(
+    collectionOwner?.id,
+    useEnvironmentStore.getState().activeEnvironmentId
+  );
+  const runtime = useRuntimeVariablesStore.getState().byScope[runtimeKey];
   const values = buildValueMap({
     globals,
     baseEnvironment: baseEnvironment?.variables,
     subEnvironment: subEnvironment?.variables,
     collection: collectionRecord,
     folders,
+    runtime,
   });
   const environmentValues = environmentScriptValues(
     baseEnvironment?.variables,
@@ -152,6 +161,13 @@ export function buildSavedRequestVariableResolution(
       }
     }
   }
+  // A runtime value wins over a handle or secret of the same name, and stays a
+  // secret: it is what that variable now holds.
+  for (const [key, value] of Object.entries(runtime ?? {})) {
+    if (secretVariables[key]) secretNames.add(key);
+    delete secretVariables[key];
+    values[key] = value;
+  }
   const sendSecretNames = new Set([
     ...secretNames,
     ...Object.keys(secretVariables),
@@ -164,6 +180,7 @@ export function buildSavedRequestVariableResolution(
     secretNames: [...secretNames],
     sendSecretNames: [...sendSecretNames],
     collectionId: collectionOwner?.id ?? null,
+    runtimeKey,
   };
 }
 

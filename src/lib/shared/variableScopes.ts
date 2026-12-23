@@ -14,7 +14,7 @@
  *
  * Precedence (lowest → highest, later wins on key collision): globals < base
  * environment < selected sub-environment < collection < ancestor folders <
- * data row, with script mutations applied on top at the send site.
+ * runtime (response variables kept for the session) < data row, with script mutations applied on top at the send site.
  * This mirrors Restura's existing collection-runner / CLI order (collection
  * overrides env); it is intentionally not strict Postman order.
  */
@@ -33,6 +33,8 @@ export interface ScopeInputs {
   collection?: KeyValue[] | undefined;
   /** Folder variables from outermost ancestor to the request's direct parent. */
   folders?: ReadonlyArray<KeyValue[] | undefined> | undefined;
+  /** Values `runtime` response variables set earlier this session (`useRuntimeVariablesStore`). */
+  runtime?: Record<string, string> | undefined;
   /** Data-row variables (collection-runner iterations). */
   dataRow?: Record<string, string> | undefined;
   /** Literal keys statically parsed from a pre-request script (names only). */
@@ -40,7 +42,13 @@ export interface ScopeInputs {
 }
 
 export type VariableProvenance =
-  'global' | 'base-environment' | 'sub-environment' | 'collection' | 'folder' | 'data-row';
+  | 'global'
+  | 'base-environment'
+  | 'sub-environment'
+  | 'collection'
+  | 'folder'
+  | 'runtime'
+  | 'data-row';
 
 export interface ScopedVariableResolution {
   values: Record<string, string>;
@@ -127,6 +135,7 @@ export function buildScopedVariableResolution(inputs: ScopeInputs): ScopedVariab
   assign(enabledEntries(inputs.subEnvironment), 'sub-environment');
   assign(enabledEntries(inputs.collection), 'collection');
   for (const folder of inputs.folders ?? []) assign(enabledEntries(folder), 'folder');
+  assign(Object.entries(inputs.runtime ?? {}), 'runtime');
   assign(Object.entries(inputs.dataRow ?? {}), 'data-row');
   return { values, provenance };
 }
@@ -147,6 +156,7 @@ export function buildKnownNames(inputs: ScopeInputs): Set<string> {
     for (const [k] of enabledEntries(folder)) add(k);
   }
   for (const k of Object.keys(inputs.globals ?? {})) add(k);
+  for (const k of Object.keys(inputs.runtime ?? {})) add(k);
   for (const k of Object.keys(inputs.dataRow ?? {})) add(k);
   for (const k of inputs.scriptSetKeys ?? []) add(k);
   return names;
@@ -187,6 +197,12 @@ export function describeVariables(inputs: ScopeInputs): VariableDetail[] {
       else handleOnly.delete(key);
     }
   }
+  for (const rawKey of Object.keys(inputs.runtime ?? {})) {
+    const key = rawKey.trim();
+    // Usually a token from a response, so its value stays masked.
+    secret[key] = true;
+    handleOnly.delete(key);
+  }
   for (const rawKey of Object.keys(inputs.dataRow ?? {})) {
     const key = rawKey.trim();
     secret[key] = false;
@@ -211,6 +227,7 @@ const SOURCE_LABELS: Record<VariableDetail['source'], string> = {
   'sub-environment': 'Sub-environment',
   collection: 'Collection',
   folder: 'Folder',
+  runtime: 'Response variable',
   'data-row': 'Data row',
   script: 'Pre-request script',
 };

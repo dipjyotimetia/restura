@@ -13,6 +13,7 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { useRequestStore } from '@/store/useRequestStore';
+import { runtimeVariablesKey, useRuntimeVariablesStore } from '@/store/useRuntimeVariablesStore';
 
 /**
  * Returns a classifier for `{{var}}` references used by the variable-highlight
@@ -71,6 +72,10 @@ function useActiveScopeInputs(scope: VariableScope): ScopeInputs {
     savedRequestId ? s.getCollectionByItemId(savedRequestId) : undefined
   );
 
+  const runtime = useRuntimeVariablesStore(
+    (s) => s.byScope[runtimeVariablesKey(collection?.id, activeEnvironmentId)]
+  );
+
   const environmentChain = useMemo(() => {
     const active = environments.find((environment) => environment.id === activeEnvironmentId);
     if (!active) return [];
@@ -107,8 +112,9 @@ function useActiveScopeInputs(scope: VariableScope): ScopeInputs {
               savedRequestId && collection
                 ? findAncestorFolderVariables(collection.items, savedRequestId)
                 : undefined,
+            runtime,
             scriptSetKeys: parseScriptSetKeys(preRequestScript),
           },
-    [scope, environmentChain, globals, collection, preRequestScript, savedRequestId]
+    [scope, environmentChain, globals, collection, runtime, preRequestScript, savedRequestId]
   );
 }

@@ -14,9 +14,11 @@ import {
   bruAuthToInternal,
   bruHeaders,
   bruLostAuth,
+  bruResponseVariables,
   bruScripts,
   isRecord,
   unmodelled,
+  warnUnmappedBruBlocks,
 } from './brunoParts';
 import { type BrunoFileReader, bruStreamRequest } from './brunoStreaming';
 import { guardLostAuth, type LostAuth, mergeInheritedHeaders } from './hoppscotch';
@@ -381,6 +383,7 @@ function bruRequestToItem(
   // HttpRequests; any other type is downgraded and named in a warning.
   const metaType = typeof meta.type === 'string' ? meta.type : 'http';
   if (metaType === 'grpc' || metaType === 'ws') {
+    warnUnmappedBruBlocks(bru, name, warnings, false);
     const { request, lost } = bruStreamRequest(
       bru,
       metaType,
@@ -479,6 +482,8 @@ function bruToHttpRequest(
     }
   }
   const url = substitutePathParams(rawUrl, pathParams, name, warnings);
+  const responseVariables = bruResponseVariables(bru);
+  warnUnmappedBruBlocks(bru, name, warnings, true);
 
   const declaredAuthType = typeof httpMeta.auth === 'string' ? httpMeta.auth : undefined;
   const authBlocks = isRecord(bru.auth) ? bru.auth : undefined;
@@ -497,6 +502,7 @@ function bruToHttpRequest(
     body: bruBodyToInternal(bru.body, name, warnings),
     auth: bruAuthToInternal(authBlocks, declaredAuthType, name, warnings),
     ...bruScripts(bru),
+    ...(responseVariables.length > 0 ? { responseVariables } : {}),
   };
 }
 

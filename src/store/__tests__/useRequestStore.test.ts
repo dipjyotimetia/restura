@@ -780,6 +780,41 @@ describe('useRequestStore — tabs', () => {
       expect(persisted.tabs[0]!.response == null).toBe(true);
     });
 
+    it('saves script results without the variable values, which are often tokens', () => {
+      const { partialize } = useRequestStore.persist.getOptions();
+      const phase = {
+        success: true,
+        logs: [],
+        errors: [],
+        tests: [{ name: 't', passed: true }],
+        variables: { token: 'tok-secret' },
+        environmentMutations: { token: 'tok-secret' },
+        collectionMutations: { token: 'tok-secret' },
+        globalsMutations: { token: 'tok-secret' },
+        runtimeWrites: { token: 'tok-secret' },
+        requestHeaders: { Authorization: 'Bearer tok-secret' },
+        requestMetadata: { authorization: 'Bearer tok-secret' },
+        visualization: { template: '', data: 'tok-secret' },
+      };
+      const state = useRequestStore.getState();
+      const saved = JSON.stringify(
+        partialize?.({
+          ...state,
+          activeTabId: 't1',
+          tabs: [
+            {
+              id: 't1',
+              isDirty: false,
+              request: makeHttp({ id: 'r1', url: 'https://x' }),
+              scriptResult: { preRequest: phase, test: phase },
+            },
+          ],
+        } as typeof state)
+      );
+      expect(saved).toContain('"passed":true');
+      expect(saved).not.toContain('tok-secret');
+    });
+
     it('preserves request and other tab fields in persisted state', () => {
       const opts = useRequestStore.persist.getOptions();
       const partialize = opts.partialize as (s: unknown) => unknown;

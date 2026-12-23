@@ -1,4 +1,5 @@
 import { isConfiguredAuth } from '../../auth/inheritance';
+import { filledResponseVariables } from '../../scripts/response-variable-rows';
 import type { AuthConfig, GrpcRequest, HttpRequest, RequestSettingsOverride } from '../../types';
 import { arr, isObj, type Raw, str } from './common';
 import {
@@ -304,6 +305,8 @@ export function exportHttp(
   if (req.graphqlSchema || req.graphqlSubscriptionProtocol) {
     ctx.report.dropped('graphql-extras', name);
   }
+  if (filledResponseVariables(req.responseVariables).length > 0)
+    ctx.report.dropped('response-variables', name);
   if (isNativeGraphql(req)) {
     // Kept examples are v2 HTTP responses; a graphql-request holds only
     // graphql-examples, so they are reported instead of silently lost.

@@ -7,6 +7,7 @@
 
 import { canCreateCollection, canEdit, setCollectionConsent } from '@shared/mcp-server/consent';
 import { type ControlToolInput, MAX_AGENT_SCRIPT_CHARS } from '@shared/mcp-server/control-tools';
+import { listResponseVariables } from '@shared/scripts/response-variable-rows';
 import { load } from 'js-yaml';
 import { v4 as uuidv4 } from 'uuid';
 import { deleteCollectionWithCleanup } from '@/features/collections/lib/deleteCollection';
@@ -28,7 +29,7 @@ import { useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSyncStore } from '@/store/useSyncStore';
 import { useWorkflowStore } from '@/store/useWorkflowStore';
-import type { AuthConfig, Collection, CollectionItem } from '@/types';
+import type { AuthConfig, Collection, CollectionItem, HttpRequest } from '@/types';
 import { isBrokerRequest } from '@/types';
 import {
   authAt,
@@ -111,12 +112,15 @@ function folderInCollection(collection: Collection, folderId: string | undefined
   return { ok: true as const };
 }
 
-type MaybeScripted = { preRequestScript?: string; testScript?: string } | undefined;
+type MaybeScripted =
+  Partial<Pick<HttpRequest, 'preRequestScript' | 'testScript' | 'responseVariables'>> | undefined;
 
 function scriptLines(label: string, node: MaybeScripted): string[] {
   return [
     ...scriptDetails(`${label} pre-request script`, node?.preRequestScript),
     ...scriptDetails(`${label} test script`, node?.testScript),
+    // Expressions are code too, and can write saved variables.
+    ...scriptDetails(`${label} response variables`, listResponseVariables(node?.responseVariables)),
   ];
 }
 

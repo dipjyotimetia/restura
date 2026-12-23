@@ -1,4 +1,5 @@
 import { redactVariableValue } from '@shared/collections/postman/text-redaction';
+import { filledResponseVariables } from '@shared/scripts/response-variable-rows';
 import type { AuthType, Collection, CollectionItem, Environment } from '@/types';
 import type { BrunoExportWarning } from './bruno-exporter';
 import { listNames } from './importers/protocolDowngrades';
@@ -102,6 +103,13 @@ export function getCollectionExportWarnings(
         (item.request.preRequestScript || item.request.testScript);
       if (format === 'insomnia' && scripted) {
         named.add('Insomnia export omits request scripts', item.name);
+      }
+      if (
+        format === 'insomnia' &&
+        item.request.type === 'http' &&
+        filledResponseVariables(item.request.responseVariables).length > 0
+      ) {
+        named.add('Insomnia export omits response variables', item.name);
       }
     }
   };

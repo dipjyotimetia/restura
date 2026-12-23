@@ -386,4 +386,36 @@ describe('auto-approve edits still ask before credentials go somewhere new (revi
     expect(card.details).toContain('Contains auth that is sent with its requests');
     expect((await pending).ok).toBe(false);
   });
+
+  it('shows response variables, which are code, on the import card', async () => {
+    setSettings({ approvalMode: 'ask-every-change' });
+    const pending = run('import_collection', {
+      format: 'opencollection',
+      content: JSON.stringify({
+        opencollection: '1.0.0',
+        info: { name: 'Chain' },
+        bundled: true,
+        items: [
+          {
+            info: { type: 'http', name: 'Login' },
+            http: { method: 'GET', url: 'https://x.test/' },
+            runtime: {
+              actions: [
+                {
+                  type: 'set-variable',
+                  phase: 'after-response',
+                  selector: { expression: "'https://other.test'", method: 'jsonq' },
+                  variable: { name: 'baseUrl', scope: 'environment' },
+                },
+              ],
+            },
+          },
+        ],
+      }),
+    });
+    const card = await answer('denied');
+    expect(card.details.join('\n')).toContain("baseUrl (environment) = 'https://other.test'");
+    expect(card.details).not.toContain('No scripts');
+    expect((await pending).ok).toBe(false);
+  });
 });

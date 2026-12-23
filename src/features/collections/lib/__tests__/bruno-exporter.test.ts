@@ -9,7 +9,14 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import type { Collection, CollectionItem, Environment, HttpRequest, RequestBody } from '@/types';
+import type {
+  Collection,
+  CollectionItem,
+  Environment,
+  HttpRequest,
+  RequestBody,
+  ResponseVariable,
+} from '@/types';
 import { requestOf } from '../../../../../tests/helpers/requestOf';
 import { exportBrunoCollection, exportBrunoRequest } from '../bruno-exporter';
 import { importBrunoCollection } from '../importers/bruno';
@@ -41,6 +48,59 @@ function makeCollection(items: CollectionItem[], variables?: Collection['variabl
 }
 
 describe('Bruno exporter — round trip', () => {
+  it('preserves response variables, naming the scopes Bruno does not have', async () => {
+    const row = (name: string, scope: ResponseVariable['scope'], enabled = true) => ({
+      id: name,
+      name,
+      expression: `res.body.${name}`,
+      scope,
+      enabled,
+    });
+    const source = makeCollection([
+      {
+        id: 'i-1',
+        name: 'login',
+        type: 'request',
+        request: {
+          id: 'r-1',
+          name: 'login',
+          type: 'http',
+          method: 'POST',
+          url: 'https://api.example.com/login',
+          headers: [],
+          params: [],
+          body: { type: 'none' },
+          auth: { type: 'none' },
+          responseVariables: [
+            row('token', 'runtime'),
+            row('off', 'runtime', false),
+            row('once', 'request'),
+            row('saved', 'environment'),
+            row('my token', 'runtime'),
+            { id: 'blank', name: '', expression: '', scope: 'runtime', enabled: true },
+          ],
+        },
+      },
+    ]);
+    const exported = await exportBrunoCollection(source);
+    if (exported.kind !== 'directory') throw new Error('expected directory output');
+    expect(exported.warnings.map((w) => [w.kind, w.itemName])).toEqual([
+      ['lossy-field', 'login'],
+      ['lossy-field', 'login'],
+    ]);
+    const back = await importBrunoCollection({ kind: 'directory', entries: exported.entries });
+    const request = back.collection.items[0]?.request as HttpRequest;
+    const scopes = Object.fromEntries(
+      (request.responseVariables ?? []).map((v) => [v.name, [v.expression, v.scope, v.enabled]])
+    );
+    expect(scopes).toEqual({
+      token: ['res.body.token', 'runtime', true],
+      off: ['res.body.off', 'runtime', false],
+      once: ['res.body.once', 'request', true],
+      saved: ['res.body.saved', 'runtime', true],
+    });
+  });
+
   it('preserves a simple GET request with headers and query params', async () => {
     const source = makeCollection([
       {
