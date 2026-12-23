@@ -48,7 +48,7 @@ function mapFields(
 
 function tidyRows(value: unknown): Record<string, unknown>[] {
   return records(value).map((row) => ({
-    ...row,
+    ...mapFields(row, ['description'], text),
     name: text(row.name) ?? '',
     value: text(row.value) ?? '',
   }));

@@ -191,6 +191,19 @@ export function reportExplicitNoauth(
     ctx.report.unmodelled('explicit-noauth', ownerName);
 }
 
+/**
+ * A row as URL text. Only `&` and `#` (and `=` in a key) are escaped: left as
+ * they are, they would split the row in two or start the fragment. Everything
+ * else, `{{var}}` included, is Postman's to encode.
+ */
+export function queryPair(key: string, value: string): string {
+  const escapeText = (text: string) => text.replace(/&/g, '%26').replace(/#/g, '%23');
+  return `${escapeText(key).replace(/=/g, '%3D')}=${escapeText(value)}`;
+}
+
+/** Undo {@link queryPair}'s escapes; the sender writes them again. */
+const unescapeQuery = (text: string) => text.replace(/%26/g, '&').replace(/%23/g, '#');
+
 export function parseQueryString(qs: string): KeyValue[] {
   if (!qs) return [];
   return qs
@@ -199,8 +212,8 @@ export function parseQueryString(qs: string): KeyValue[] {
     .map((part) => {
       const eq = part.indexOf('=');
       return keyValue({
-        key: eq === -1 ? part : part.slice(0, eq),
-        value: eq === -1 ? '' : part.slice(eq + 1),
+        key: unescapeQuery(eq === -1 ? part : part.slice(0, eq)).replace(/%3D/gi, '='),
+        value: unescapeQuery(eq === -1 ? '' : part.slice(eq + 1)),
       });
     });
 }

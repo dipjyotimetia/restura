@@ -38,23 +38,16 @@ export function exportToPostmanV21(collection: Collection): PostmanV21Export {
   return exportPostmanV21(collection);
 }
 
-/**
- * Append a request's enabled params to its URL as a query string. `encode`
- * percent-encodes keys/values (HAR wants encoded URLs).
- */
-function appendQueryString(
-  url: string,
-  params: HttpRequest['params'],
-  { encode = false }: { encode?: boolean } = {}
-): string {
+/** A request's URL with its enabled params as an encoded query, before any `#fragment`. */
+function appendQueryString(url: string, params: HttpRequest['params']): string {
   const enabled = params.filter((p) => p.enabled && p.key);
   if (enabled.length === 0) return url;
   const qs = enabled
-    .map((p) =>
-      encode ? `${encodeURIComponent(p.key)}=${encodeURIComponent(p.value)}` : `${p.key}=${p.value}`
-    )
+    .map((p) => `${encodeURIComponent(p.key)}=${encodeURIComponent(p.value)}`)
     .join('&');
-  return `${url}${url.includes('?') ? '&' : '?'}${qs}`;
+  const hash = url.indexOf('#');
+  const base = hash === -1 ? url : url.slice(0, hash);
+  return `${base}${base.includes('?') ? '&' : '?'}${qs}${url.slice(base.length)}`;
 }
 
 export function exportToInsomnia(collection: Collection): {
@@ -119,11 +112,13 @@ export function exportToInsomnia(collection: Collection): {
           name: h.key,
           value: h.value,
           disabled: !h.enabled,
+          ...(h.description ? { description: h.description } : {}),
         })),
         parameters: request.params.map((p) => ({
           name: p.key,
           value: p.value,
           disabled: !p.enabled,
+          ...(p.description ? { description: p.description } : {}),
         })),
         ...(body ? { body } : {}),
         ...(request.pathVariables?.length
@@ -156,6 +151,7 @@ interface InsomniaBody {
     disabled: boolean;
     type?: 'file';
     fileName?: string;
+    description?: string;
   }>;
 }
 
@@ -189,7 +185,12 @@ function convertBodyToInsomnia(body: HttpRequest['body']): InsomniaBody | undefi
                   type: 'file' as const,
                   disabled: !f.enabled,
                 }
-              : { name: f.key, value: f.value, disabled: !f.enabled }
+              : {
+                  name: f.key,
+                  value: f.value,
+                  disabled: !f.enabled,
+                  ...(f.description ? { description: f.description } : {}),
+                }
           ),
         }
       : {}),
@@ -235,7 +236,7 @@ export function exportToHAR(collection: Collection): object {
         const headers = req.headers
           .filter((h) => h.enabled && h.key)
           .map((h) => ({ name: h.key, value: h.value }));
-        const fullUrl = appendQueryString(req.url, req.params, { encode: true });
+        const fullUrl = appendQueryString(req.url, req.params);
 
         entries.push({
           startedDateTime: '',

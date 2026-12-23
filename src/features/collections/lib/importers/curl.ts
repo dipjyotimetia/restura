@@ -218,7 +218,7 @@ export function parseCurlCommand(source: string): {
   explicitSettings: Partial<RequestSettings>;
 } {
   const tokens = lexPosix(source);
-  if (tokens[0]?.toLowerCase() !== 'curl') {
+  if (!/^curl(?:\.exe)?$/i.test(tokens[0] ?? '')) {
     throw new Error('Expected one POSIX cURL command beginning with "curl".');
   }
 
@@ -382,21 +382,20 @@ export function parseCurlCommand(source: string): {
         const formValue = equal === -1 ? '' : value.slice(equal + 1);
         // --form-string is literal: a leading '@' or '<' is data, never a file.
         const literal = name === 'form-string';
-        const filePath =
-          !literal && formValue.startsWith('@')
-            ? (formValue.slice(1).split(';', 1)[0] ?? '')
-            : undefined;
-        const contentPath =
-          !literal && formValue.startsWith('<')
-            ? (formValue.slice(1).split(';', 1)[0] ?? '')
-            : undefined;
+        const part = literal ? { content: formValue } : parseFormPart(formValue);
+        const reference = literal ? '' : formValue.charAt(0);
+        const filePath = reference === '@' ? part.content : undefined;
+        const contentPath = reference === '<' ? part.content : undefined;
+        if (part.options && !filePath && !contentPath) {
+          warnings.push({ kind: 'unsupported-option', option: `${flag} ${key}=…${part.options}` });
+        }
         if (filePath) warnings.push({ kind: 'unresolved-file', option: flag, path: filePath });
         if (contentPath)
           warnings.push({ kind: 'unresolved-file', option: flag, path: contentPath });
         formData.push({
           id: uuid(),
           key,
-          value: filePath || contentPath ? '' : formValue,
+          value: filePath || contentPath ? '' : part.content,
           enabled: true,
           type: filePath ? 'file' : 'text',
         });
@@ -602,6 +601,25 @@ function positiveSeconds(value: string, option: string): number {
   if (!Number.isFinite(parsed) || parsed < 0)
     throw new Error(`cURL option ${option} must be a non-negative number.`);
   return Math.round(parsed * 1000);
+}
+
+/**
+ * A `-F` value the way curl reads it: `"…"` quotes the content, and trailing
+ * `;type=…` / `;filename=…` parts describe the field instead of being sent.
+ * The content of an `@file` / `<file` reference is the path.
+ */
+function parseFormPart(value: string): { content: string; options?: string } {
+  const text = /^[@<]/.test(value) ? value.slice(1) : value;
+  const quoted = /^"((?:[^"\\]|\\.)*)"\s*(;.*)?$/s.exec(text);
+  if (quoted) {
+    return {
+      content: (quoted[1] ?? '').replace(/\\(["\\])/g, '$1'),
+      ...(quoted[2] ? { options: quoted[2] } : {}),
+    };
+  }
+  const options = /;\s*(?:type|filename|headers|encoder)=/i.exec(text);
+  if (options) return { content: text.slice(0, options.index), options: text.slice(options.index) };
+  return { content: text === value ? value : (text.split(';', 1)[0] ?? '') };
 }
 
 /** Split a query string into rows without decoding values (see the caller). */

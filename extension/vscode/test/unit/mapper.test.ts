@@ -73,9 +73,9 @@ describe('mapHttpElementToSpec', () => {
       },
     };
     const { spec } = mapHttpElementToSpec(doc, VARS);
-    expect(spec.url).toBe('https://api.example.com/posts');
+    expect(spec.url).toBe('https://api.example.com/posts?q=hi');
     expect(spec.headers).toEqual({ Accept: 'application/json' });
-    expect(spec.params).toEqual({ q: 'hi' });
+    expect(spec.params).toEqual({});
   });
 
   it('applies bearer auth as an Authorization header with resolved vars', () => {
@@ -221,8 +221,18 @@ describe('mapHttpElementToSpec bodies and rows', () => {
         { name: 'q', value: '1', type: 'query' },
       ],
     });
-    expect(spec.url).toBe('https://x.test/users/abc123/posts');
-    expect(spec.params).toEqual({ q: '1' });
+    expect(spec.url).toBe('https://x.test/users/abc123/posts?q=1');
+  });
+
+  it('sends repeated query names and typed characters as the app does', () => {
+    const params = [
+      { name: 'id', value: '1' },
+      { name: 'id', value: '2,3' },
+      { name: 'q', value: 'a%20b' },
+    ];
+    expect(map({ url: 'https://x.test/a#top', params }).spec.url).toBe(
+      'https://x.test/a?id=1&id=2,3&q=a%20b#top'
+    );
   });
 
   it('sends a request without a method as GET, as the app does', () => {

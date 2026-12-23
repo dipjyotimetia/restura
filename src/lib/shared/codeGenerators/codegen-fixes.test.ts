@@ -103,3 +103,19 @@ describe('fetch snippet GET/HEAD with body', () => {
     expect(out).toMatch(/^\s*body:/m);
   });
 });
+
+describe('text the target tool would read as syntax', () => {
+  it('turns off curl URL globbing only when the URL has brackets or braces', () => {
+    const curl = (resolvedUrl: string) => generateCurl(opts({ resolvedUrl }));
+    expect(curl('https://api.dev/x?filter[name]=a')).toContain('--globoff');
+    expect(curl('https://api.dev/x?a=1')).not.toContain('--globoff');
+    expect(curl('http://[::1]:8080/x')).not.toContain('--globoff');
+  });
+
+  it('encodes a non-ASCII Python text body as UTF-8', () => {
+    const python = (raw: string) =>
+      generatePython(opts({ request: request({ body: { type: 'text', raw } }) }));
+    expect(python('日本')).toContain('.encode("utf-8")');
+    expect(python('plain\n')).not.toContain('.encode');
+  });
+});

@@ -7,6 +7,7 @@ import {
 } from '../../../../shared/opencollection/spec-body';
 import type { FormField, ProxyBodyType } from '../../../../shared/protocol/body-builder';
 import { applyPathVariables } from '../../../../shared/protocol/path-variables';
+import { appendQueryPairs } from '../../../../shared/protocol/request-spec';
 import type { ProtocolAuthConfig, RequestSpec } from '../../../../shared/protocol/types';
 import { isRecord } from '../util/oc';
 
@@ -40,15 +41,15 @@ export function resolveVars(text: string, vars: Record<string, string>): string 
   );
 }
 
-function collectEnabled(list: unknown, vars: Record<string, string>): Record<string, string> {
-  const out: Record<string, string> = {};
+function enabledPairs(list: unknown, vars: Record<string, string>): Array<[string, string]> {
+  const out: Array<[string, string]> = [];
   if (!Array.isArray(list)) return out;
   for (const raw of list as NameValue[]) {
     if (!isRecord(raw)) continue;
     if (!isOcRowEnabled(raw)) continue;
     const name = ocText(raw.name);
     if (name === '') continue;
-    out[name] = resolveVars(ocText(raw.value), vars);
+    out.push([name, resolveVars(ocText(raw.value), vars)]);
   }
   return out;
 }
@@ -211,14 +212,16 @@ export function mapHttpElementToSpec(doc: unknown, vars: Record<string, string>)
   }
 
   const warnings: string[] = [];
-  const headers = collectEnabled(http.headers, vars);
+  const headers = Object.fromEntries(enabledPairs(http.headers, vars));
   // `type: path` rows fill `:name` segments of the URL; the rest are the query.
   const rows = Array.isArray(http.params) ? http.params : [];
   const { pathVariables } = splitParams(rows);
-  const params = collectEnabled(
+  const query = enabledPairs(
     rows.filter((row) => !isRecord(row) || row.type !== 'path'),
     vars
   );
+  // Only an auth-added credential goes here; it is escaped in full.
+  const params: Record<string, string> = {};
 
   const auth = applyAuth(http.auth, headers, params, vars);
   warnings.push(...auth.warnings);
@@ -229,11 +232,15 @@ export function mapHttpElementToSpec(doc: unknown, vars: Record<string, string>)
   const spec: RequestSpec = {
     // The spec makes the method optional; the app reads its absence as GET too.
     method: ocText(http.method) || 'GET',
-    url: resolveVars(
-      applyPathVariables(http.url, pathVariables, {
-        resolve: (row) => resolveVars(asString(row.value), vars),
-      }),
-      vars
+    // Typed rows go in the URL as in the app: repeated names and `a,b` survive.
+    url: appendQueryPairs(
+      resolveVars(
+        applyPathVariables(http.url, pathVariables, {
+          resolve: (row) => resolveVars(asString(row.value), vars),
+        }),
+        vars
+      ),
+      query
     ),
     headers,
     params,

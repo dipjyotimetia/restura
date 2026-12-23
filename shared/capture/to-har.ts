@@ -4,7 +4,7 @@
  * field (the same convention Chrome DevTools uses).
  */
 import { redactExchange } from './secret-extractor';
-import type { CapturedExchange, CapturedHeader, CaptureSession } from './types';
+import type { CapturedBody, CapturedExchange, CapturedHeader, CaptureSession } from './types';
 
 interface HarNameValue {
   name: string;
@@ -53,6 +53,10 @@ function headers(list: CapturedHeader[]): HarNameValue[] {
   return list.map((h) => ({ name: h.name, value: h.value }));
 }
 
+function contentType(body: CapturedBody | undefined, list: CapturedHeader[] = []): string {
+  return body?.mimeType ?? list.find((h) => h.name.toLowerCase() === 'content-type')?.value ?? '';
+}
+
 function queryString(url: string): HarNameValue[] {
   try {
     const parsed = new URL(url);
@@ -78,7 +82,9 @@ function toEntry(ex: CapturedExchange): HarEntry {
       headersSize: -1,
       bodySize: reqBody.length,
       ...(ex.request.body
-        ? { postData: { mimeType: ex.request.body.mimeType ?? '', text: reqBody } }
+        ? {
+            postData: { mimeType: contentType(ex.request.body, ex.request.headers), text: reqBody },
+          }
         : {}),
     },
     response: {
@@ -89,7 +95,7 @@ function toEntry(ex: CapturedExchange): HarEntry {
       cookies: [],
       content: {
         size: resBody?.length ?? 0,
-        mimeType: ex.response?.body?.mimeType ?? '',
+        mimeType: contentType(ex.response?.body, ex.response?.headers),
         ...(resBody !== undefined ? { text: resBody } : {}),
       },
       redirectURL: '',

@@ -87,6 +87,22 @@ describe('HAR importer', () => {
     });
   });
 
+  it('leaves a script with a cache-busting query unselected', () => {
+    const entry = (url: string) => ({
+      request: { method: 'GET', url, headers: [], cookies: [] },
+      response: { status: 200, headers: [], content: {} },
+    });
+    const preview = parseHarImport(
+      JSON.stringify({
+        log: {
+          version: '1.2',
+          entries: [entry('https://a.test/app.js?v=3'), entry('https://a.test/users?file=app.js1')],
+        },
+      })
+    );
+    expect(preview.groups[0]?.entries.map((e) => e.selected)).toEqual([false, true]);
+  });
+
   it('rejects malformed or oversized HAR input before constructing a preview', () => {
     expect(() => parseHarImport('{"log": {"version": "1.1"}}')).toThrow(/HAR 1.2/i);
     expect(() => parseHarImport('x'.repeat(16 * 1024 * 1024 + 1))).toThrow(/maximum size/i);

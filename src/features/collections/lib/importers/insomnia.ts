@@ -501,14 +501,14 @@ function convertRequest(source: InsomniaRequestLike, warnings: ImportWarning[]):
     type: 'http',
     method: coerceHttpMethod(raw.method, name, warnings),
     url: raw.url || '',
-    headers: convertInsomniaHeaders(raw.headers || []),
-    params: convertInsomniaParams(raw.parameters || []),
+    headers: convertInsomniaRows(raw.headers || []),
+    params: convertInsomniaRows(raw.parameters || []),
     body: convertInsomniaBody(raw.body, name, warnings),
     auth: convertInsomniaAuth(raw.authentication, name, warnings),
   };
 
   if (raw.pathParameters?.length) {
-    httpRequest.pathVariables = convertInsomniaParams(raw.pathParameters);
+    httpRequest.pathVariables = convertInsomniaRows(raw.pathParameters);
   }
 
   // Scripts: Insomnia uses Postman's pm.* namespace; normalize to native rs.*.
@@ -519,30 +519,25 @@ function convertRequest(source: InsomniaRequestLike, warnings: ImportWarning[]):
   return httpRequest;
 }
 
-function convertInsomniaHeaders(
-  headers: Array<{ name: string; value: string; disabled?: boolean }>
+function convertInsomniaRows(
+  rows: Array<{ name: string; value: string; disabled?: boolean; description?: string }>
 ): KeyValue[] {
-  return headers.map((header) => ({
+  return rows.map((row) => ({
     id: uuidv4(),
-    key: header.name,
-    value: header.value,
-    enabled: !header.disabled,
-  }));
-}
-
-function convertInsomniaParams(
-  params: Array<{ name: string; value: string; disabled?: boolean }>
-): KeyValue[] {
-  return params.map((param) => ({
-    id: uuidv4(),
-    key: param.name,
-    value: param.value,
-    enabled: !param.disabled,
+    key: row.name,
+    value: row.value,
+    enabled: !row.disabled,
+    ...(row.description ? { description: row.description } : {}),
   }));
 }
 
 function convertInsomniaBodyParam(param: InsomniaBodyParam, multipart: boolean): FormDataItem {
-  const base = { id: uuidv4(), key: param.name, enabled: !param.disabled };
+  const base = {
+    id: uuidv4(),
+    key: param.name,
+    enabled: !param.disabled,
+    ...(param.description ? { description: param.description } : {}),
+  };
   // A file field's bytes don't travel through Insomnia (it references files by
   // path), so `value` — Restura's base64 file bytes — starts empty.
   if (multipart && param.type === 'file') {

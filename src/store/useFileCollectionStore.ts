@@ -18,6 +18,7 @@ import { whenCollectionSyncGateReady } from './lib/collectionSyncGate';
 import { diskReloadUpdates } from './lib/diskReloadUpdates';
 import { fileCollectionPersistOptions, keepUnsavedAtLaunch } from './lib/fileCollectionPersistence';
 import { createFolderSyncActions } from './lib/folderSyncActions';
+import { runInTurn } from './lib/runInTurn';
 import { notifySaveRedactions } from './lib/saveRedactionNotice';
 import { whenSettingsHydrated } from './lib/whenSettingsHydrated';
 import { useCollectionStore } from './useCollectionStore';
@@ -470,10 +471,7 @@ export async function saveCollectionToDirectory(
   if (result.success) {
     fileStore.markAsSynced(collection.id);
     notifySaveRedactions(collection.id, result.redactions);
-  } else {
-    fileStore.updateSyncState(collection.id, 'error', result.error);
-    fileStore.markUnsavedChanges(collection.id); // the edits are still only in memory
-  }
+  } else saveFailed(collection.id, result.error ?? 'Save failed');
 
   return result;
 }
@@ -498,19 +496,32 @@ export async function keepLocalVersion(
   return result.success ? { success: true } : { success: false, error: result.error };
 }
 
-// Sync a file collection (save current state to disk)
-export async function syncFileCollection(collectionId: string): Promise<{
-  success: boolean;
-  error?: string;
-}> {
+/** Part of a save failed: the edits are still only in memory. */
+function saveFailed(collectionId: string, cause: unknown): SyncResult {
+  const error = cause instanceof Error ? cause.message : String(cause);
   const fileStore = useFileCollectionStore.getState();
-  const fileInfo = fileStore.getFileInfo(collectionId);
+  fileStore.updateSyncState(collectionId, 'error', error);
+  fileStore.markUnsavedChanges(collectionId);
+  return { success: false, error };
+}
+
+type SyncResult = { success: boolean; error?: string };
+
+/**
+ * Save a file collection's current state to disk. Saves of one collection take turns: a
+ * second one starting mid-save would clear the marker of an edit neither has written.
+ */
+export function syncFileCollection(collectionId: string): Promise<SyncResult> {
+  return runInTurn(collectionId, () => saveCurrentState(collectionId));
+}
+
+async function saveCurrentState(collectionId: string): Promise<SyncResult> {
+  const fileInfo = useFileCollectionStore.getState().getFileInfo(collectionId);
   if (!fileInfo) {
     return { success: false, error: 'Not a file collection' };
   }
 
-  const collectionStore = useCollectionStore.getState();
-  const collection = collectionStore.getCollectionById(collectionId);
+  const collection = useCollectionStore.getState().getCollectionById(collectionId);
   if (!collection) {
     return { success: false, error: 'Collection not found' };
   }
@@ -521,10 +532,7 @@ export async function syncFileCollection(collectionId: string): Promise<{
     await saveOwsWorkspaceForCollection(fileInfo.directoryPath, collectionId);
     return result;
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    fileStore.updateSyncState(collectionId, 'error', message);
-    fileStore.markUnsavedChanges(collectionId);
-    return { success: false, error: message };
+    return saveFailed(collectionId, error);
   }
 }
 
@@ -562,8 +570,7 @@ export async function exportCollectionToFiles(
   collectionId: string,
   directoryPath: string
 ): Promise<{ success: boolean; error?: string }> {
-  const collectionStore = useCollectionStore.getState();
-  const collection = collectionStore.getCollectionById(collectionId);
+  const collection = useCollectionStore.getState().getCollectionById(collectionId);
   if (!collection) {
     return { success: false, error: 'Collection not found' };
   }
@@ -584,7 +591,7 @@ export async function exportCollectionToFiles(
     try {
       await saveOwsWorkspaceForCollection(directoryPath, collectionId);
     } catch (error) {
-      return { success: false, error: error instanceof Error ? error.message : String(error) };
+      return saveFailed(collectionId, error);
     }
   }
 

@@ -19,7 +19,7 @@ import {
 } from '../lib/regressionCase';
 import { formatReliability, METRIC_HELP } from '../lib/reliabilityFormat';
 import { runToCsv, runToJson, runToMarkdown } from '../lib/reportExport';
-import { useAgentRunLiveStore } from '../run-engine/agentRunService';
+import { dismissAgentReport, useAgentRunLiveStore } from '../run-engine/agentRunService';
 import { type AiLabReportEnvelope, adaptEvalRunReport } from '../run-engine/reportEnvelope';
 import { useAiLabStore } from '../store/useAiLabStore';
 import { useAiLabUiStore } from '../store/useAiLabUiStore';
@@ -452,6 +452,8 @@ export function ReportView() {
     if (selected.kind === 'eval') deleteRun(selected.id);
     if (selected.kind === 'arena') deleteArenaRun(selected.id);
     if (runReports[selected.id]) await removeRunReport(selected.id);
+    // The run that just finished is also held live, and would come straight back.
+    if (liveAgentReport?.id === selected.id) dismissAgentReport();
     setActiveId(null); // also clears the drill-down (store invariant)
   };
 

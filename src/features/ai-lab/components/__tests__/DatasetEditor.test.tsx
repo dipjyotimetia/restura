@@ -75,6 +75,18 @@ describe('DatasetEditor', () => {
     expect(lab().datasets[id]?.cases).toEqual([{ id: 'a', vars: { r: '2' }, turns }]);
   });
 
+  it('keeps both variables while one name passes through the other', async () => {
+    const id = add('Set', [{ id: 'a', vars: { q: '1', other: '2' } }]);
+    open(id);
+    const name = (row: number) => screen.getAllByLabelText('Variable name')[row]!;
+    fireEvent.change(name(1), { target: { value: 'q' } });
+    expect(screen.getByText(/Duplicate variable name \(q\)/)).toBeInTheDocument();
+    fireEvent.change(name(1), { target: { value: '2' } });
+    expect(name(0)).toHaveValue('q');
+    await click('Save dataset');
+    expect(lab().datasets[id]?.cases[0]?.vars).toEqual({ q: '1', 2: '2' });
+  });
+
   it('collapses and expands a row, and all rows of a long dataset', async () => {
     const id = add(
       'Long',

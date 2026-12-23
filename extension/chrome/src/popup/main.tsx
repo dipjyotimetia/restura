@@ -8,6 +8,7 @@ function Popup(): React.JSX.Element {
   const [capturing, setCapturing] = useState(false);
   const [count, setCount] = useState(0);
   const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
 
   const refresh = useCallback(async (): Promise<void> => {
     const state = await sendToWorker({ type: 'capture:get' });
@@ -21,12 +22,15 @@ function Popup(): React.JSX.Element {
 
   const toggle = async (): Promise<void> => {
     setBusy(true);
+    setError('');
     try {
       if (capturing) {
         await sendToWorker({ type: 'capture:stop' });
       } else {
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-        if (tab?.id != null) await sendToWorker({ type: 'capture:start', tabId: tab.id });
+        const started =
+          tab?.id != null && (await sendToWorker({ type: 'capture:start', tabId: tab.id }));
+        if (!started) setError("Chrome doesn't allow capturing this page.");
       }
       await refresh();
     } finally {
@@ -57,6 +61,12 @@ function Popup(): React.JSX.Element {
           <span>Idle</span>
         )}
       </div>
+
+      {error && (
+        <p className="rc-note rc-note--error" role="alert">
+          {error}
+        </p>
+      )}
 
       <div className="rc-popup__actions">
         <button

@@ -1,13 +1,38 @@
 /** Splits a pasted POSIX-shell cURL command into its words, as the shell would. */
 
 const ANSI_C_SIMPLE_ESCAPES: Readonly<Record<string, string>> = {
+  a: '\x07',
+  b: '\b',
+  e: '\x1b',
+  E: '\x1b',
+  f: '\f',
   n: '\n',
-  t: '\t',
   r: '\r',
+  t: '\t',
+  v: '\v',
+  '?': '?',
   '\\': '\\',
   "'": "'",
   '"': '"',
 };
+
+/**
+ * A run of `\xHH` / `\NNN` escapes. The shell writes them as bytes, so a UTF-8
+ * sequence is one character; Firefox's "Copy as cURL" writes the code point
+ * instead (`\xe9` for é), which is not valid UTF-8 on its own.
+ */
+function decodeEscapedBytes(run: string): string {
+  const codes = Array.from(run.matchAll(/\\(?:x([0-9a-fA-F]{1,2})|([0-7]{1,3}))/g), (m) =>
+    m[1] === undefined ? Number.parseInt(m[2] ?? '0', 8) & 0xff : Number.parseInt(m[1], 16)
+  );
+  try {
+    return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(
+      Uint8Array.from(codes)
+    );
+  } catch {
+    return String.fromCharCode(...codes);
+  }
+}
 
 /**
  * Decode one bash ANSI-C (`$'…'`) escape whose backslash sits at `start`.
@@ -18,14 +43,14 @@ function decodeAnsiCEscape(source: string, start: number): { text: string; end: 
   const kind = source[start + 1] ?? '';
   const simple = ANSI_C_SIMPLE_ESCAPES[kind];
   if (simple !== undefined) return { text: simple, end: start + 1 };
-  const width = kind === 'x' ? 2 : kind === 'u' ? 4 : 0;
+  const bytes = /^(?:\\(?:x[0-9a-fA-F]{1,2}|[0-7]{1,3}))+/.exec(source.slice(start))?.[0];
+  if (bytes) return { text: decodeEscapedBytes(bytes), end: start + bytes.length - 1 };
+  const width = kind === 'u' ? 4 : kind === 'U' ? 8 : 0;
   if (width > 0) {
     const digits = /^[0-9a-fA-F]+/.exec(source.slice(start + 2, start + 2 + width))?.[0];
-    if (digits) {
-      return {
-        text: String.fromCodePoint(Number.parseInt(digits, 16)),
-        end: start + 1 + digits.length,
-      };
+    const code = digits ? Number.parseInt(digits, 16) : Number.POSITIVE_INFINITY;
+    if (digits && code <= 0x10ffff) {
+      return { text: String.fromCodePoint(code), end: start + 1 + digits.length };
     }
   }
   return { text: `\\${kind}`, end: start + 1 };

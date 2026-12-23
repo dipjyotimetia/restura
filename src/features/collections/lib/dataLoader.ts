@@ -60,7 +60,8 @@ export function parseDataFile(text: string, format?: 'csv' | 'json'): IterationR
   const trimmed = text.trim();
   if (!trimmed) return [];
   const kind = format ?? (trimmed.startsWith('[') ? 'json' : 'csv');
-  return kind === 'json' ? parseJson(trimmed) : parseCsv(trimmed);
+  // CSV keeps its edges: an empty first header or last cell of a TSV is a tab.
+  return kind === 'json' ? parseJson(trimmed) : parseCsv(text);
 }
 
 /** Read + parse a picked `File`, inferring format from its extension. */

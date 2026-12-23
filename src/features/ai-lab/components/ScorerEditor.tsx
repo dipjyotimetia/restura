@@ -15,6 +15,7 @@ import { Floater } from '@/components/ui/spatial';
 import { Textarea } from '@/components/ui/textarea';
 import { type ModelOption, modelKey, parseModelKey } from '../lib/modelOptions';
 import type { ModelRef, ScorerConfig, ScorerKind } from '../types';
+import { DraftNumberInput } from './DraftNumberInput';
 import { JudgeAnchorsEditor } from './JudgeAnchorsEditor';
 
 const SCORER_KINDS: Array<{ kind: ScorerKind; label: string }> = [
@@ -299,11 +300,11 @@ function ScorerRow({
             onChange={(judgeModel) => onChange({ judgeModel })}
           />
           <label
-            htmlFor="eval-scorer-swap-positions"
+            htmlFor={`eval-scorer-swap-positions-${scorer.id}`}
             className="flex items-center gap-2 text-sp-12 text-sp-text"
           >
             <Checkbox
-              id="eval-scorer-swap-positions"
+              id={`eval-scorer-swap-positions-${scorer.id}`}
               checked={scorer.swapPositions ?? false}
               onCheckedChange={(value) => onChange({ swapPositions: value === true })}
             />
@@ -387,25 +388,23 @@ function JudgeScorerEditor({
                 value={criterion.name}
                 onChange={(event) => setCriterion(index, { name: event.target.value })}
               />
-              <Input
+              <DraftNumberInput
                 className="w-16"
-                type="number"
                 step={0.5}
                 min={0}
                 aria-label="Criterion weight"
                 title="Weight: how much this criterion counts toward the overall score"
                 value={criterion.weight ?? 1}
-                onChange={(event) =>
-                  setCriterion(index, { weight: Number(event.target.value) || 1 })
-                }
+                toSaved={(weight) => (weight > 0 ? weight : undefined)}
+                onValueChange={(weight) => setCriterion(index, { weight })}
               />
               <label
-                htmlFor={`eval-criterion-gate-${index}`}
+                htmlFor={`eval-criterion-gate-${scorer.id}-${index}`}
                 className="flex shrink-0 items-center gap-1.5 text-sp-12 text-sp-muted"
                 title="A failing gate criterion fails the cell regardless of the weighted score"
               >
                 <Checkbox
-                  id={`eval-criterion-gate-${index}`}
+                  id={`eval-criterion-gate-${scorer.id}-${index}`}
                   checked={!!criterion.gate}
                   onCheckedChange={(value) => setCriterion(index, { gate: value === true })}
                 />
@@ -443,13 +442,13 @@ function JudgeScorerEditor({
       <JudgeAnchorsEditor anchors={scorer.anchors} onChange={(anchors) => onChange({ anchors })} />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <label
-          htmlFor="eval-judge-pass-threshold"
+          htmlFor={`eval-judge-pass-threshold-${scorer.id}`}
           className="flex items-center gap-2 text-sp-12 text-sp-muted"
           title="Per-criterion score bar (0–1)"
         >
           pass ≥
           <Input
-            id="eval-judge-pass-threshold"
+            id={`eval-judge-pass-threshold-${scorer.id}`}
             className="w-16"
             type="number"
             step={0.05}
@@ -460,21 +459,19 @@ function JudgeScorerEditor({
           />
         </label>
         <label
-          htmlFor="eval-judge-samples"
+          htmlFor={`eval-judge-samples-${scorer.id}`}
           className="flex items-center gap-2 text-sp-12 text-sp-muted"
           title="Self-consistency: run the judge N times, take the median, report variance"
         >
           samples
-          <Input
-            id="eval-judge-samples"
+          <DraftNumberInput
+            id={`eval-judge-samples-${scorer.id}`}
             className="w-16"
-            type="number"
             min={1}
             max={5}
             value={samples}
-            onChange={(event) =>
-              onChange({ samples: Math.max(1, Math.min(5, Number(event.target.value) || 1)) })
-            }
+            toSaved={(count) => Math.max(1, Math.min(5, Math.floor(count)))}
+            onValueChange={(count) => onChange({ samples: count })}
           />
         </label>
       </div>

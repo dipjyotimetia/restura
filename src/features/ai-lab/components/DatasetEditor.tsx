@@ -33,6 +33,7 @@ import {
 import { casesFromCsv, casesFromJsonl, casesToCsv, casesToJsonl } from '../lib/datasetIo';
 import { toggleSetKey } from '../lib/modelOptions';
 import { plural } from '../lib/plural';
+import { useVarRows } from '../lib/useVarRows';
 import { useAiLabStore } from '../store/useAiLabStore';
 import { useAiLabUiStore } from '../store/useAiLabUiStore';
 import type { DatasetCase } from '../types';
@@ -498,6 +499,7 @@ const CaseRow = memo(function CaseRow({
   onRemove: (key: string) => void;
   onToggle: (key: string) => void;
 }) {
+  const [entries, setVars] = useVarRows(c.vars, (vars) => onUpdate(c._key, { vars }));
   const removeButton = (
     <Button
       variant="ghost"
@@ -529,9 +531,6 @@ const CaseRow = memo(function CaseRow({
     );
   }
 
-  const entries = Object.entries(c.vars);
-  const setVars = (nextEntries: Array<[string, string]>) =>
-    onUpdate(c._key, { vars: Object.fromEntries(nextEntries) });
   const keyCounts = new Map<string, number>();
   for (const [k] of entries) keyCounts.set(k, (keyCounts.get(k) ?? 0) + 1);
   const dupKeys = [...keyCounts.entries()].filter(([k, n]) => k && n > 1).map(([k]) => k);

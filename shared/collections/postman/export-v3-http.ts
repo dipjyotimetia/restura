@@ -1,7 +1,7 @@
 import { isConfiguredAuth } from '../../auth/inheritance';
 import { filledResponseVariables } from '../../scripts/response-variable-rows';
 import type { AuthConfig, GrpcRequest, HttpRequest, RequestSettingsOverride } from '../../types';
-import { arr, isObj, type Raw, str } from './common';
+import { arr, isObj, queryPair, type Raw, str } from './common';
 import {
   AUTH_TYPES,
   defined,
@@ -65,7 +65,7 @@ function urlWithQuery(req: HttpRequest, owner: string, ctx: ExportContext) {
   const rows = kvRows(req.params, owner, ctx);
   const qs = rows
     .filter((r) => r.disabled !== true)
-    .map((r) => (r.value === '' ? str(r.key) : `${str(r.key)}=${str(r.value)}`))
+    .map((r) => queryPair(str(r.key), str(r.value)).slice(0, r.value === '' ? -1 : undefined))
     .join('&');
   const url = qs ? `${base}${base.includes('?') ? '&' : '?'}${qs}${fragment}` : req.url;
   return { url, queryParams: rows.length > 0 ? rows : undefined };

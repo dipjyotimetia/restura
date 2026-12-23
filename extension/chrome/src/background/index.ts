@@ -153,6 +153,25 @@ async function stopCapture(): Promise<void> {
 }
 
 /**
+ * Drop everything captured so far. While capturing, the normalizer is the
+ * source of truth: clearing only the stored session would bring every request
+ * back with the next event.
+ */
+async function clearCapture(): Promise<void> {
+  if (!activeCapture) {
+    await saveSession(null);
+    await clearMeta();
+    await publishCaptureState(null);
+    return;
+  }
+  activeCapture.normalizer.clear();
+  activeCapture.fetchedBodies.clear();
+  const session = buildSession(activeCapture);
+  await saveSession(session);
+  await publishCaptureState(session);
+}
+
+/**
  * Resume a capture after an MV3 worker restart. The redacted session and a
  * `CaptureMeta` survive in `chrome.storage.session`; re-seed the normalizer from
  * the stored exchanges (redaction is idempotent) and re-attach the debugger. If
@@ -200,7 +219,7 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 });
 
 // Re-attach an in-flight capture after the MV3 worker was recycled.
-void rehydrate();
+const rehydrated = rehydrate().catch(() => undefined);
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   const parsed = requestSchema.safeParse(message);
@@ -209,6 +228,8 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     return false;
   }
   void (async () => {
+    // A message that wakes the worker must not overtake the capture's resume.
+    await rehydrated;
     switch (parsed.data.type) {
       case 'capture:start':
         await startCapture(parsed.data.tabId);
@@ -217,9 +238,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
         await stopCapture();
         break;
       case 'capture:clear':
-        await saveSession(null);
-        await clearMeta();
-        await publishCaptureState(null);
+        await clearCapture();
         break;
       case 'capture:get':
         break;
@@ -230,6 +249,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       session: await loadSession(),
     };
     sendResponse({ ok: true, state });
-  })();
+  })().catch((err: unknown) => {
+    // Without an answer the popup would wait on a page Chrome won't let us attach to.
+    sendResponse({ ok: false, error: err instanceof Error ? err.message : String(err) });
+  });
   return true; // async response
 });

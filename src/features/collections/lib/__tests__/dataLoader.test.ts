@@ -2,6 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { loadDataFile, parseDataFile } from '../dataLoader';
 
 describe('parseDataFile', () => {
+  it('keeps empty cells at the edges of a tab-separated file', () => {
+    expect(parseDataFile('a\tb\n1\t2\n3\t')).toEqual([
+      { a: '1', b: '2' },
+      { a: '3', b: '' },
+    ]);
+  });
+
   it('parses a CSV with a header row into string rows', () => {
     const rows = parseDataFile('name,age\nAda,36\nGrace,40');
     expect(rows).toEqual([

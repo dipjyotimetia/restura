@@ -18,7 +18,7 @@ export interface CliAssertionResult {
 export interface CliLoadedRequest {
   relativePath: string;
   folderPath: string[];
-  type: 'http' | 'grpc' | 'sse' | 'mcp';
+  type: 'http' | 'grpc' | 'sse' | 'mcp' | 'websocket';
   request: { id?: string; name: string; url?: string };
 }
 

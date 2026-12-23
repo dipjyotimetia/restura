@@ -20,6 +20,7 @@ import {
   type OpenAPISchema31,
   valueText,
 } from './openapiExamples';
+import { normalizeOpenApiScalars } from './openapiScalars';
 import { dereferenceOpenAPI } from './swaggerParser';
 import { coerceHttpMethod, type ImportWarning } from './types';
 
@@ -116,7 +117,7 @@ export async function importOpenAPICollection(
 
   let api: OpenAPIDocument;
   try {
-    api = await dereferenceOpenAPI(doc);
+    api = await dereferenceOpenAPI(normalizeOpenApiScalars(doc));
   } catch (error) {
     throw new Error(
       `Failed to parse OpenAPI document: ${error instanceof Error ? error.message : 'Unknown parsing error'}`

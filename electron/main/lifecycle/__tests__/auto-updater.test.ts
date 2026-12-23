@@ -56,13 +56,13 @@ const electronMock = vi.hoisted(() => {
       return nativeAutoUpdater;
     }),
   };
-  return { ipcHandlers, nativeAutoUpdater, nativeListeners };
+  return { ipcHandlers, nativeAutoUpdater, nativeListeners, windows: [] as unknown[] };
 });
 
 vi.mock('electron', () => ({
   app: { getVersion: vi.fn(() => '1.0.0') },
   autoUpdater: electronMock.nativeAutoUpdater,
-  BrowserWindow: { getAllWindows: vi.fn(() => []) },
+  BrowserWindow: { getAllWindows: vi.fn(() => electronMock.windows) },
   ipcMain: {
     handle: vi.fn((channel: string, handler: (...args: unknown[]) => unknown) => {
       electronMock.ipcHandlers.set(channel, handler);
@@ -296,10 +296,19 @@ describe('auto-updater configuration', () => {
     expect(updaterMock.autoUpdater.downloadUpdate).toHaveBeenCalledOnce();
     expect(token).toBeDefined();
 
+    const setProgressBar = vi.fn();
+    electronMock.windows.push({
+      isDestroyed: () => false,
+      webContents: { send: vi.fn() },
+      setProgressBar,
+    });
     await electronMock.ipcHandlers.get('updater:cancel')?.();
     expect(token?.cancelled).toBe(true);
     await vi.advanceTimersByTimeAsync(10);
     expect(getUpdaterStatus()).toEqual({ state: 'available', version: '1.4.0' });
+    // Nothing else clears the taskbar progress after a cancel.
+    expect(setProgressBar).toHaveBeenLastCalledWith(-1);
+    electronMock.windows.length = 0;
   });
 
   it('does not auto-download when the user turned auto-download off', () => {

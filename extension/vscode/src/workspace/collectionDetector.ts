@@ -24,7 +24,7 @@ export type OcRequestType = (typeof OC_REQUEST_TYPES)[number];
  * extension can do with each protocol.
  *
  *  - `runnableByCli` — the CLI test runner can execute it. GraphQL runs as an
- *    HTTP request; WebSocket is surfaced as a folder (not runnable).
+ *    HTTP request.
  *  - `sendable` — the inline Send path can map it to a `RequestSpec`. Only the
  *    `http` element shape is mapped today.
  */
@@ -35,7 +35,7 @@ export const REQUEST_CAPABILITIES: Record<
   http: { runnableByCli: true, sendable: true },
   graphql: { runnableByCli: true, sendable: false },
   grpc: { runnableByCli: true, sendable: false },
-  websocket: { runnableByCli: false, sendable: false },
+  websocket: { runnableByCli: true, sendable: false },
 };
 
 const FOLDER_META = '_folder.yaml';

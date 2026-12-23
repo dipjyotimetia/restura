@@ -46,6 +46,15 @@ describe('parseCsv', () => {
     expect(out.totalRows).toBe(2);
   });
 
+  it('keeps an empty first header and trailing empty cells of a TSV aligned', () => {
+    const parsed = parseCsv('\n\ta\tb\n0\t1\t2\n1\t3\t\n\n');
+    expect(parsed.headers).toEqual(['', 'a', 'b']);
+    expect(parsed.rows).toEqual([
+      ['0', '1', '2'],
+      ['1', '3', ''],
+    ]);
+  });
+
   it('handles quoted fields with embedded commas', () => {
     const out = parseCsv('a,b\n"x, y",z');
     expect(out.rows[0]).toEqual(['x, y', 'z']);
