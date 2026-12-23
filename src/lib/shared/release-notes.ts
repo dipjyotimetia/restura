@@ -72,7 +72,16 @@ const CHANGELOG_SECTION_TITLES = [
   'Security',
 ] as const;
 
-type ChangelogSectionTitle = (typeof CHANGELOG_SECTION_TITLES)[number];
+export type ChangelogSectionTitle = (typeof CHANGELOG_SECTION_TITLES)[number];
+
+/** Group names used by releases before v1.11, which had their own cliff.toml. */
+const LEGACY_SECTION_TITLES: Record<string, ChangelogSectionTitle> = {
+  features: 'Added',
+  'bug fixes': 'Fixed',
+  performance: 'Changed',
+  refactoring: 'Changed',
+  documentation: 'Changed',
+};
 
 export interface ReleaseNoteSection {
   title: ChangelogSectionTitle;
@@ -95,6 +104,15 @@ export interface ReleaseNoteContent {
   /** Prose after a trailing thematic break (e.g. the SBOM note release.yml appends). */
   footer: string | null;
   fallbackBody: string | null;
+}
+
+/** One bullet of a release section, with its trailing references split off. */
+export interface ReleaseNoteItem {
+  /** Markdown without the commit/PR references. */
+  text: string;
+  breaking: boolean;
+  /** The pull request, or the commit when the change has no pull request. */
+  reference: { label: string; url: string } | null;
 }
 
 interface FetchReleaseNotesOptions {
@@ -148,7 +166,9 @@ function markdownSections(markdown: string): ParsedMarkdownSections {
 
   for (const line of markdown.split('\n')) {
     if (activeFence == null) {
-      const heading = line.match(/^##\s+(.+?)\s*$/);
+      const legacyHeading = line.match(/^###\s+(.+?)\s*$/)?.[1]?.toLowerCase();
+      const legacyTitle = legacyHeading ? LEGACY_SECTION_TITLES[legacyHeading] : undefined;
+      const heading = legacyTitle ? [line, legacyTitle] : line.match(/^##\s+(.+?)\s*$/);
       if (heading) {
         restoreFooter();
         const headingTitle = heading[1]!.trim();
@@ -188,15 +208,38 @@ function markdownSections(markdown: string): ParsedMarkdownSections {
 }
 
 /**
+ * The note release.yml adds to every release: at the end, after a `---`, or
+ * above the changes in v0.2.x. It says nothing about what changed.
+ */
+const SBOM_NOTE =
+  /(?:^-{3}\n)?^A CycloneDX SBOM of the production[^\n]*\n\(`restura\.cdx\.json`[^\n]*$/m;
+/** A body that is only the version heading has no notes to show. */
+const LONE_VERSION_HEADING = /^##\s+v?\d+\.\d+\.\d+[^\n]*$/;
+
+/** Release body without the generated boilerplate; empty when nothing else is left. */
+export function stripReleaseBoilerplate(body: string): string {
+  const stripped = body.replace(/\r\n/g, '\n').replace(SBOM_NOTE, '').trim();
+  return LONE_VERSION_HEADING.test(stripped) ? '' : stripped;
+}
+
+/**
  * Converts the documented release-body template into display sections while
  * retaining unstructured historical releases as Markdown fallback content.
  */
-export function parseReleaseNoteContent(body: string): ReleaseNoteContent {
+export function parseReleaseNoteContent(rawBody: string): ReleaseNoteContent {
+  const body = rawBody.replace(/\r\n/g, '\n');
   const parsed = markdownSections(body);
   const { preamble, sections: parsedSections, footer } = parsed;
-  const sectionByTitle = new Map(
-    parsedSections.map((section) => [section.title.toLowerCase(), section])
-  );
+  const sectionByTitle = new Map<string, MarkdownSection>();
+  for (const section of parsedSections) {
+    const key = section.title.toLowerCase();
+    const earlier = sectionByTitle.get(key);
+    // Several legacy groups map to one title, so join them rather than keep the last.
+    sectionByTitle.set(
+      key,
+      earlier ? { ...earlier, body: `${earlier.body}\n\n${section.body}`.trim() } : section
+    );
+  }
   const highlights = sectionByTitle.get('highlights')?.body || null;
   const upgradeNotes = sectionByTitle.get('upgrade notes')?.body || null;
   const sections = CHANGELOG_SECTION_TITLES.flatMap((title) => {
@@ -227,6 +270,53 @@ export function parseReleaseNoteContent(body: string): ReleaseNoteContent {
     footer: isStructured ? footer : null,
     fallbackBody: isStructured ? null : body.trim() || null,
   };
+}
+
+const REPO_URL = 'https://github.com/dipjyotimetia/restura';
+const COMMIT_SUFFIX =
+  /\s*\(\[`([0-9a-f]{7,40})`\]\(https:\/\/github\.com\/dipjyotimetia\/restura\/commit\/([0-9a-f]{7,40})\)\)$/;
+const PULL_SUFFIX = /\s*\(#(\d+)\)$/;
+/** GitHub's auto-generated "What's Changed" bullets. */
+const GENERATED_PULL_SUFFIX =
+  /\s+by @\S+ in https:\/\/github\.com\/dipjyotimetia\/restura\/pull\/(\d+)$/;
+/** GitHub's closing compare link; the panel already links to the release. */
+const FULL_CHANGELOG = /^\*\*Full Changelog\*\*:/;
+/** A pull request titled `## Description` must not render as a heading. */
+const HEADING_PREFIX = /^#{1,6}\s+/;
+const BREAKING_PREFIX = /^\*\*BREAKING\*\*\s*/;
+
+function parseReleaseNoteItem(markdown: string): ReleaseNoteItem {
+  let text = markdown.trim();
+  const breaking = BREAKING_PREFIX.test(text);
+  text = text.replace(BREAKING_PREFIX, '').replace(HEADING_PREFIX, '');
+
+  const commit = text.match(COMMIT_SUFFIX);
+  if (commit) text = text.slice(0, commit.index);
+  const pull = text.match(PULL_SUFFIX) ?? text.match(GENERATED_PULL_SUFFIX);
+  if (pull) text = text.slice(0, pull.index);
+
+  let reference: ReleaseNoteItem['reference'] = null;
+  if (pull) reference = { label: `#${pull[1]}`, url: `${REPO_URL}/pull/${pull[1]}` };
+  else if (commit)
+    reference = { label: commit[1]!.slice(0, 7), url: `${REPO_URL}/commit/${commit[2]}` };
+  return { text, breaking, reference };
+}
+
+/**
+ * Splits a section that is one flat bullet list into items. Returns null for
+ * anything else (prose, code blocks, ordered lists), which must render as Markdown.
+ */
+export function parseReleaseNoteItems(body: string): ReleaseNoteItem[] | null {
+  const items: string[] = [];
+  for (const line of body.split('\n')) {
+    const bullet = line.match(/^[-*+] (.*)$/);
+    if (bullet) items.push(bullet[1]!);
+    else if (line.trim() === '' || FULL_CHANGELOG.test(line)) continue;
+    else if (/^ {2,}[^\s\-*+`~\d]/.test(line) && items.length > 0)
+      items[items.length - 1] += ` ${line.trim()}`;
+    else return null;
+  }
+  return items.length > 0 ? items.map(parseReleaseNoteItem) : null;
 }
 
 /**

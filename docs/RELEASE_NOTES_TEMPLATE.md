@@ -11,16 +11,19 @@ replacement.
 
 ## Added
 
-- Add a new capability ([`abcdef0`](https://github.com/dipjyotimetia/restura/commit/abcdef0))
+- Add a new capability (#1234)
 
 ## Changed
 
-- Improve an existing workflow ([`1234567`](https://github.com/dipjyotimetia/restura/commit/1234567))
+- Improve an existing workflow (#1235)
 
 ## Fixed
 
 - Correct a user-visible regression ([`7654321`](https://github.com/dipjyotimetia/restura/commit/7654321))
 ```
+
+A change shows its pull request number, which GitHub turns into a link. The
+commit link appears only when the subject has no pull request number.
 
 ## How the app reads release notes
 
@@ -36,7 +39,8 @@ betas published since the oldest of them; older history stays on GitHub. Edit a 
 
 The generator omits empty groups and filters maintenance-only commits according
 to `cliff.toml`. The app renders the generated groups as structured release
-history; genuinely curated sections and older free-form bodies remain readable
+history: each bullet becomes one line with its pull request (or commit) link on
+the right. The SBOM note is left out of the app. Genuinely curated sections and older free-form bodies remain readable
 as Markdown.
 
 ## Verify this release
