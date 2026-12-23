@@ -100,7 +100,13 @@ describe('ResponseVariablesEditor', () => {
           variables: { token: 'secret-value' },
           responseVariables: [
             { id: 'token', name: 'token', scope: 'runtime', set: true },
-            { id: 'id', name: 'id', scope: 'runtime', set: false, error: 'the expression found no value' },
+            {
+              id: 'id',
+              name: 'id',
+              scope: 'runtime',
+              set: false,
+              error: 'the expression found no value',
+            },
           ],
         }}
       />
