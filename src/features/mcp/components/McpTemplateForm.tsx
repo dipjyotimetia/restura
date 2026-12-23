@@ -89,7 +89,7 @@ export function McpTemplateForm({ template, onRead, onComplete }: McpTemplateFor
           Read
         </Button>
       </div>
-      <ScrollArea className="flex-1 min-h-0">
+      <ScrollArea fitWidth className="flex-1 min-h-0">
         <div className="p-3 space-y-3">
           {template.description && (
             <p className="text-sp-12 text-sp-muted">{template.description}</p>
