@@ -132,6 +132,15 @@ graphql: { method: GET, url: "{{base}}/graphql", query: "${query}", variables: '
     await expect(send('users/m.yaml', doc('mutation { go }'))).rejects.toThrow();
   });
 
+  it('puts variables into a GraphQL POST once, escaped', async () => {
+    const env = write('q.env.json', JSON.stringify({ a: '{{b}}', b: 'x"y' }));
+    const doc = `info: { type: graphql, name: P }
+graphql: { method: POST, url: "{{base}}/graphql", query: "{ me }", variables: '{"s":"{{a}}","t":"{{b}}"}' }
+`;
+    const { echo } = await send('p.yaml', doc, env);
+    expect(JSON.parse(echo.body).variables).toEqual({ s: '{{b}}', t: 'x"y' });
+  });
+
   it('names a missing variable wherever it is used', async () => {
     const { warnings } = await send(
       'x.yaml',

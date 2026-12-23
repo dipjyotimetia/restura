@@ -117,9 +117,11 @@ function buildBody(source: unknown, scope: Scope): BuiltBody {
   if (spec) return spec;
 
   if (isRecord(body.raw)) {
-    const raw = body.raw as { format?: string; value?: unknown };
+    const raw = body.raw as { format?: string; value?: unknown; resolved?: boolean };
     const bodyType = RAW_FORMAT_TO_BODY[raw.format ?? 'text'] ?? 'text';
-    return { bodyType, data: resolve(asString(raw.value), scope) };
+    // `graphqlAsHttp` hands over finished JSON; a value put in again would not be escaped.
+    const data = asString(raw.value);
+    return { bodyType, data: raw.resolved === true ? data : resolve(data, scope) };
   }
   if (isRecord(body.graphql)) {
     return { bodyType: 'json', data: resolve(JSON.stringify(body.graphql), scope) };
@@ -327,7 +329,7 @@ function graphqlAsHttp(graphql: Record<string, unknown>, scope: Scope): Record<s
     headers: rows(headers),
     params: [...(Array.isArray(graphql.params) ? graphql.params : []), ...rows(params)],
     ...(wire.request.body.type === 'json'
-      ? { body: { raw: { format: 'json', value: wire.request.body.raw } } }
+      ? { body: { raw: { format: 'json', value: wire.request.body.raw, resolved: true } } }
       : {}),
   };
 }

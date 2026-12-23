@@ -256,6 +256,35 @@ describe('redactExchange', () => {
     expect(form).toMatch(/&x=1$/);
   });
 
+  it.each([
+    ['{"credentials":[{"type":"password","value":"pw!"}]}', '"type":"password"'],
+    ['{"secret":{"value":"pw!","token":"t1"}}', '{{token}}'],
+    ['{"password":{"value":"p}pw!","meta":{"a":"kept"}}}', '"a":"kept"'],
+    ['{"password":["pw!",null,[1]],"b":"kept"}', '"b":"kept"'],
+  ])('redacts a nested credential and declares it again on export: %s', (body, kept) => {
+    const once = redactRequestBody(body, 'application/json');
+    expect(once.text).not.toContain('pw!');
+    expect(once.text).toContain(kept);
+    expect(() => JSON.parse(once.text)).not.toThrow();
+    const twice = redactRequestBody(once.text, 'application/json');
+    expect(twice.text).toBe(once.text);
+    expect([...twice.names].sort()).toEqual([...once.names].sort());
+  });
+
+  it('leaves JSON that was not URL-encoded as it was written', () => {
+    const { text } = redactRequestBody('q={"password":"x","phone":"+4512&1"}', 'text/plain');
+    expect(text).toBe('q={"password":"{{password}}","phone":"+4512&1"}');
+  });
+
+  it('is not put out of step by quotes, colons and separators inside strings', () => {
+    const body = '{"a":[17,":"],"password":"pw!","b":[["&",{"password":"x{=&"}]]}';
+    const safe = '{"a":[17,":"],"password":"{{password}}","b":[["&",{"password":"{{password}}"}]]}';
+    expect(redactRequestBody(body, 'application/json').text).toBe(safe);
+    expect(redactRequestBody(`q=${body}&n=1`, 'text/plain').text).toBe(`q=${safe}&n=1`);
+    // Cut short in the middle of the value.
+    expect(redactRequestBody('{"password":"pw!', 'application/json').text).not.toContain('pw!');
+  });
+
   it('handles a string value of many megabytes', () => {
     const image = 'A'.repeat(20_000_000);
     const { text } = redactRequestBody(`{"image":"${image}","password":"pw!"}`, 'application/json');
@@ -264,7 +293,17 @@ describe('redactExchange', () => {
 
   it('handles a long hostile body in linear time', () => {
     const started = performance.now();
-    for (const unit of ['"a":"', '"a":["', '"a":{', '\\"', 'password: \\"', '--b\r\nname="', 'a://b', '"', 'a_']) {
+    for (const unit of [
+      '"a":"',
+      '"a":["',
+      '"a":{',
+      '\\"',
+      'password: \\"',
+      '--b\r\nname="',
+      'a://b',
+      '"',
+      'a_',
+    ]) {
       redactRequestBody(unit.repeat(40_000), 'application/json');
       redactRequestBody(`--b\r\n${unit.repeat(40_000)}`, 'multipart/form-data');
     }

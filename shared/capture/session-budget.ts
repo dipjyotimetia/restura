@@ -119,6 +119,15 @@ export interface FittedSession {
   trimmed: boolean;
 }
 
+function wasCut({ request, response, frames, framesTruncated }: CapturedExchange): boolean {
+  return Boolean(
+    request.body?.truncated ||
+      response?.body?.truncated ||
+      framesTruncated ||
+      frames?.some((frame) => frame.payload.truncated)
+  );
+}
+
 /** Newest first: every request that fits, then every payload that fits. */
 export function fitToBudget(
   measured: readonly MeasuredExchange[],
@@ -131,11 +140,7 @@ export function fitToBudget(
     left -= entry.requestBytes;
     kept.push(entry);
   }
-  let trimmed =
-    kept.length < measured.length ||
-    kept.some(
-      ({ exchange }) => exchange.request.body?.truncated || exchange.response?.body?.truncated
-    );
+  let trimmed = kept.length < measured.length || kept.some(({ exchange }) => wasCut(exchange));
   const exchanges = kept.map(({ exchange, payloadBytes }) => {
     if (payloadBytes <= left) {
       left -= payloadBytes;

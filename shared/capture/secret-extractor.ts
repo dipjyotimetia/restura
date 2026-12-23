@@ -114,19 +114,52 @@ function encodeKeepingRefs(text: string): string {
   return encodeURIComponent(text).replace(/%7B%7B(\w+)%7D%7D/g, '{{$1}}');
 }
 
+/** The end of the JSON value at `start`, or of the text when it is cut short. */
+function jsonEnd(text: string, start: number): number {
+  const tokens = new RegExp(JSON_TOKEN);
+  tokens.lastIndex = start;
+  let depth = 0;
+  for (let token = tokens.exec(text); token; token = tokens.exec(text)) {
+    if (token[0] === '{' || token[0] === '[') depth++;
+    else if (token[0] === '}' || token[0] === ']') depth--;
+    if (depth === 0) return tokens.lastIndex;
+  }
+  return text.length;
+}
+
+/** Split at each `&`, except inside a value that is JSON as written (not URL-encoded). */
+function splitPairs(text: string): string[] {
+  const pairs: string[] = [];
+  let start = 0;
+  while (start <= text.length) {
+    const lead = /[=&]/g;
+    lead.lastIndex = start;
+    const eq = lead.exec(text)?.index ?? text.length;
+    const isJson = text[eq] === '=' && /[[{]/.test(text[eq + 1] ?? '');
+    const amp = text.indexOf('&', isJson ? jsonEnd(text, eq + 1) : start);
+    const end = amp === -1 ? text.length : amp;
+    pairs.push(text.slice(start, end));
+    start = end + 1;
+  }
+  return pairs;
+}
+
 /**
  * Replace credential values in an `a=1&b=2` string. Every other byte is kept, so
  * repeated names and the original escaping survive.
  */
 function redactPairs(text: string, isDenied: (name: string) => boolean, replace: Replace): string {
-  return text
-    .split('&')
+  return splitPairs(text)
     .map((pair) => {
       const eq = pair.indexOf('=');
       if (eq === -1 || eq === pair.length - 1) return pair;
       const name = decodeName(pair.slice(0, eq));
       const value = pair.slice(eq + 1);
       if (isDenied(name)) return `${pair.slice(0, eq + 1)}${replace(name)}`;
+      // JSON that was not URL-encoded is changed in place and stays that way.
+      if (/^[[{]/.test(value)) {
+        return `${pair.slice(0, eq + 1)}${maskText(redactJsonFields(value, replace))}`;
+      }
       const decoded = decodeName(value);
       const byField = /^\s*[[{]/.test(decoded) ? redactJsonFields(decoded, replace) : decoded;
       if (maskText(byField) !== byField) return `${pair.slice(0, eq + 1)}${replace(name)}`;
@@ -185,15 +218,17 @@ function redactUserInfo(userInfo: string, replace: Replace): string {
  */
 const JSON_FIELD =
   /"([^"\\]{1,128})"(\s{0,16}:\s{0,16})(?:"([^"\\]*(?:\\[\s\S][^"\\]*)*)"|(-?\d[\d.eE+-]*))/g;
-/** `"name": ["a", "b"]`, a list of strings. */
-const JSON_LIST =
-  /"([^"\\]{1,128})"(\s{0,16}:\s{0,16}\[)((?:[\s,]|"[^"\\]*(?:\\[\s\S][^"\\]*)*")*)\]/g;
-/** `"name": { … }` without further nesting, such as `"secret": {"value": "x"}`. */
-const JSON_OBJECT = /"([^"\\]{1,128})"(\s{0,16}:\s{0,16}\{)([^{}]*)\}/g;
-const JSON_STRING = /"[^"\\]*(?:\\[\s\S][^"\\]*)*"/g;
+/**
+ * A string (with the colon that makes it a key), a bracket, or what is between
+ * them. A string that never ends runs to the end of the text.
+ */
+const JSON_TOKEN = /"([^"\\]*(?:\\[\s\S][^"\\]*)*)(?:"(\s{0,16}:)?|\\?$)|[{}[\]]|[^"{}[\]]+/g;
 /** The field of a credential object that holds the credential itself. */
-const OBJECT_VALUE =
-  /("(?:value|data|raw|text|plaintext)"\s{0,16}:\s{0,16})"[^"\\]*(?:\\[\s\S][^"\\]*)*"/gi;
+const VALUE_KEY = /^(?:value|data|raw|text|plaintext)$/i;
+const NUMBER = /^(\s*)(-?\d[\d.eE+-]*)/;
+/** `tokenCount: 512` is a number; a numeric password or PIN is still a secret. */
+const COUNTED_NAME = /token|key|session/i;
+
 /**
  * The same inside a JSON string: a stringified payload (`\"password\":\"x\"`) or
  * a literal argument in a GraphQL document (`password: \"x\"`).
@@ -201,29 +236,72 @@ const OBJECT_VALUE =
 const NESTED_FIELD =
   /(?<![\w-])([A-Za-z_][\w-]{0,127})((?:\\")?\s{0,16}:\s{0,16}\\")([^"\\]*(?:\\(?!")[\s\S][^"\\]*)*)\\"/g;
 
-/** Matched as text, not parsed, so truncated, streamed and line-delimited JSON is covered too. */
+/**
+ * Redact the values of credential-named JSON fields, and the credentials inside
+ * a list or object with such a name: `"passwords": ["a"]`,
+ * `"credentials": [{"type": "password", "value": "a"}]`. Goes token by token, so
+ * brackets and colons inside a string are never read as structure.
+ */
+function redactJsonTokens(
+  text: string,
+  isDenied: (name: string) => boolean,
+  replace: Replace
+): string {
+  let out = '';
+  let copied = 0;
+  const put = (from: number, to: number, name: string): void => {
+    out += `${text.slice(copied, from)}"${replace(name)}"`;
+    copied = to;
+  };
+  /** Each open bracket, with the credential name it is under ('' for none). */
+  const open: Array<{ isList: boolean; name: string }> = [];
+  let key = '';
+  for (const token of text.matchAll(JSON_TOKEN)) {
+    const [part, content, colon] = token;
+    const end = token.index + part.length;
+    if (colon !== undefined) {
+      key = content ?? '';
+      continue;
+    }
+    const inside = open.at(-1);
+    const named = key !== '' && key.length <= 128 && isDenied(key) ? key : '';
+    if (content !== undefined) {
+      const isCredential = inside?.isList || VALUE_KEY.test(key);
+      const name = named || (isCredential ? inside?.name : '');
+      if (content !== '' && name) put(token.index, end, name);
+    } else if (part === '{' || part === '[') {
+      open.push({ isList: part === '[', name: named || (inside?.name ?? '') });
+    } else if (part === '}' || part === ']') {
+      open.pop();
+    } else {
+      if (part.trim() === '') continue;
+      const [, space = '', digits = ''] = NUMBER.exec(part) ?? [];
+      if (digits && named && !COUNTED_NAME.test(named)) {
+        const from = token.index + space.length;
+        put(from, from + digits.length, named);
+      }
+    }
+    key = '';
+  }
+  return out + text.slice(copied);
+}
+
+/**
+ * Matched as text, not parsed, so truncated, streamed and line-delimited JSON is
+ * covered too. The patterns after the token pass catch JSON inside other text,
+ * where a stray quote puts the tokens out of step.
+ */
 function redactJsonFields(text: string, replace: Replace): string {
   // OAuth's `code` is a credential only in a token request; elsewhere it is an error code.
   const isTokenRequest = text.includes('"grant_type"');
   const isDenied = (name: string): boolean =>
     bodyFieldIsDenied(name) || (isTokenRequest && QUERY_PARAM_DENYLIST.some((re) => re.test(name)));
-  return text
+  return redactJsonTokens(text, isDenied, replace)
     .replace(JSON_FIELD, (match, name: string, sep: string, value?: string, num?: string) => {
       if (value === '' || !isDenied(name)) return match;
-      // `tokenCount: 512` is a number; a numeric password or PIN is still a secret.
-      if (num !== undefined && /token|key|session/i.test(name)) return match;
+      if (num !== undefined && COUNTED_NAME.test(name)) return match;
       return `"${name}"${sep}"${replace(name)}"`;
     })
-    .replace(JSON_LIST, (match, name: string, open: string, items: string) =>
-      isDenied(name)
-        ? `"${name}"${open}${items.replace(JSON_STRING, () => `"${replace(name)}"`)}]`
-        : match
-    )
-    .replace(JSON_OBJECT, (match, name: string, open: string, fields: string) =>
-      isDenied(name)
-        ? `"${name}"${open}${fields.replace(OBJECT_VALUE, (_m, key: string) => `${key}"${replace(name)}"`)}}`
-        : match
-    )
     .replace(NESTED_FIELD, (match, name: string, sep: string, value: string) =>
       value !== '' && isDenied(name) ? `${name}${sep}${replace(name)}\\"` : match
     );
