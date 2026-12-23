@@ -43,7 +43,10 @@ import { completeMergeInLock, mergeStateInLock, startMergeInLock } from './git-m
 import {
   ensureDirectoryAllowed,
   GitError,
+  listPaths,
   MAX_GIT_OUTPUT_BYTES,
+  PUSH_REJECTED_RE,
+  repositoryPrefix,
   runGit,
   sanitiseRefName,
   sanitiseRemoteUrl,
@@ -58,7 +61,6 @@ export interface GitSyncOptions {
 }
 
 const MAX_ERROR_SUMMARY = 800;
-const MAX_LISTED_PATHS = 20;
 /** Beyond this many outgoing commits, only the collection at HEAD is scanned. */
 const MAX_SCANNED_COMMITS = 200;
 const YAML_RE = /\.ya?ml$/i;
@@ -93,14 +95,6 @@ export function scrubGitOutput(text: string): string {
 
 const AUTH_FAILURE_RE =
   /authentication failed|could not read (username|password)|permission denied \(publickey|terminal prompts disabled|invalid username or password|returned error: 40[13]|access denied/i;
-const PUSH_REJECTED_RE = /\((?:non-fast-forward|fetch first)\)|\bnon-fast-forward\b/i;
-
-function listPaths(paths: string[]): string {
-  const shown = paths.slice(0, MAX_LISTED_PATHS).join(', ');
-  return paths.length > MAX_LISTED_PATHS
-    ? `${shown} and ${paths.length - MAX_LISTED_PATHS} more`
-    : shown;
-}
 
 /** Run a network command, turning raw git failures into coded errors. */
 async function networkGit(dir: string, args: string[]): Promise<string> {
@@ -624,7 +618,7 @@ async function syncInLock(dir: string, options: GitSyncOptions): Promise<GitSync
 
   const layout: Layout = {
     top: (await runGit(dir, ['rev-parse', '--show-toplevel'])).trim(),
-    prefix: (await runGit(dir, ['rev-parse', '--show-prefix'])).trim(),
+    prefix: await repositoryPrefix(dir),
   };
   const changed = parseChangedPaths(
     await runGit(dir, ['status', '--porcelain=v2', '-z', '--untracked-files=all'])
@@ -652,6 +646,12 @@ async function syncInLock(dir: string, options: GitSyncOptions): Promise<GitSync
     ? `refs/remotes/${fetchRemote}/${sanitiseRefName(trackName)}`
     : null;
 
+  if (track && (await tryGit(dir, ['merge-base', 'HEAD', track])) === null) {
+    throw new GitError(
+      `Sync cannot combine this collection with ${fetchRemote}/${trackName}: the two have no history in common (for example, the remote was created with a README). Use an empty remote repository, or clone the remote and move the collection into it. Nothing was committed.`,
+      'unrelated-histories'
+    );
+  }
   const before = track ? await aheadBehind(dir, track) : { ahead: 0, behind: 0 };
   const needsMerge = before.behind > 0 && (before.ahead > 0 || toCommit.length > 0);
   if (needsMerge && outside.length > 0) {

@@ -103,6 +103,17 @@ describe('saveCollectionToDir', () => {
     expect(files.some((f) => f.startsWith('users/') || f.startsWith('Users/'))).toBe(false);
   });
 
+  it('saves items whose names are longer than a file name may be, without collisions', async () => {
+    const long = 'Very long name '.repeat(30);
+    const { managedFiles } = await saveCollectionToDir(
+      oc([request('r1', long), request('r2', long), folder('f', long, [request('r3', long)])]),
+      dir
+    );
+    // The root file, two requests, the folder's metadata and its request.
+    expect(new Set(managedFiles).size).toBe(5);
+    expect((await tree()).filter((f) => f !== MANIFEST)).toEqual([...managedFiles].sort());
+  });
+
   it('tolerates a stale file that was already deleted', async () => {
     const first = await saveCollectionToDir(
       oc([request('r1', 'Ping'), request('r2', 'Gone')]),

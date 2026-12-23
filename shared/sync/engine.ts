@@ -6,7 +6,7 @@
  *    local collection into OpenCollection layout files.
  * 2. The remote manifest is read; files whose hash differs from the last
  *    synced base are downloaded, verified against their hash and decrypted.
- * 3. Each file merges with `createStructuredMerge(base, local, remote)`.
+ * 3. Each file merges 3-way (`engine-merge.ts`); positions merge per folder.
  *    Unresolved conflicts return `{ status: 'conflicts' }`; nothing is written.
  *    A resolution is bound to the remote hash it answered, so a remote that
  *    moved on re-raises the conflict instead of being overwritten.
@@ -28,13 +28,11 @@
  * the same revision under a different etag, or a manifest that vanished after
  * a successful sync, is refused.
  */
-import { JSON_SCHEMA, load } from 'js-yaml';
-import type { OpenCollection } from '../opencollection/schemas';
-import { serializeOpenCollectionYAML } from '../opencollection/serializer';
 import type { Collection } from '../types';
 import { decryptEnvelope, encryptEnvelope, parseEnvelope, serializeEnvelope } from './crypto';
 import { blobAddress, type SyncKeys, sameKdf, sha256Hex } from './engine-crypto';
 import { isSafeLayoutPath, layoutFilesToCollection } from './engine-layout';
+import { mergeFiles } from './engine-merge';
 import {
   isSyncBlobExistsError,
   type SyncFileConflict,
@@ -42,7 +40,6 @@ import {
   type SyncResolutions,
 } from './engine-types';
 import { prepareCollectionForSync } from './prepare-collection';
-import { createStructuredMerge } from './structured-merge';
 import {
   type CollectionSyncProvider,
   isSyncConflictError,
@@ -125,6 +122,14 @@ export class SyncIntegrityError extends Error {
   }
 }
 
+/** The collection is larger than a synced revision may be; nothing was uploaded. */
+export class SyncLimitError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SyncLimitError';
+  }
+}
+
 export class SyncEncryptionError extends Error {
   constructor(message: string) {
     super(message);
@@ -180,7 +185,12 @@ export async function syncCollection(input: SyncCollectionInput): Promise<SyncRe
       if (!remote) throw new SyncIntegrityError('There is no collection at this bucket location.');
       merged = new Map(remoteFiles);
     } else {
-      const result = mergeFiles(input.base, local, remoteFiles, remoteIndex);
+      const result = mergeFiles(
+        new Map(Object.entries(input.base).map(([path, { content }]) => [path, content])),
+        local,
+        remoteFiles,
+        (path) => remoteIndex.get(path)?.sha256 ?? null
+      );
       merged = result.merged;
       for (const conflict of result.conflicts) {
         conflict.localSha256 =
@@ -262,6 +272,7 @@ export async function syncCollection(input: SyncCollectionInput): Promise<SyncRe
       return done(remote.etag, remote.value.revision, 0);
     }
 
+    assertReadable(merged);
     try {
       const { manifest, uploaded } = await pushFiles(
         input,
@@ -358,7 +369,16 @@ async function readBlob(
   blob: string,
   aad?: Uint8Array<ArrayBuffer>
 ): Promise<Uint8Array> {
-  const bytes = await readStored(input, blob);
+  return openBlob(input, blob, await readStored(input, blob), aad);
+}
+
+/** Decrypts stored bytes. Kept apart from the read, so a failed request never reads as tampering. */
+async function openBlob(
+  input: SyncCollectionInput,
+  blob: string,
+  bytes: Uint8Array,
+  aad?: Uint8Array<ArrayBuffer>
+): Promise<Uint8Array> {
   if (!input.encryption) return bytes;
   const envelope = parseEnvelope(decoder.decode(bytes));
   return decryptEnvelope(
@@ -397,15 +417,16 @@ async function readIndex(
     if (!pointer || manifest.objects.length !== 1) {
       throw new SyncIntegrityError('Encrypted manifest has no object index.');
     }
+    const stored = await readStored(input, pointer.sha256);
     let plain: Uint8Array;
     try {
-      plain = await readBlob(
+      plain = await openBlob(
         input,
         pointer.sha256,
+        stored,
         indexAad(input.binding.collectionId, manifest.revision, pointer.sha256)
       );
-    } catch (error) {
-      if (error instanceof SyncIntegrityError) throw error;
+    } catch {
       throw new SyncIntegrityError(
         'Could not decrypt the object index: wrong passphrase, or the manifest was replayed or modified.',
         'index-auth'
@@ -463,55 +484,24 @@ async function fetchFile(input: SyncCollectionInput, entry: IndexEntry): Promise
   }
 }
 
-function parseYaml(text: string | undefined): unknown {
-  if (text === undefined) return undefined;
-  return load(text, { schema: JSON_SCHEMA });
-}
-
-function mergeFiles(
-  base: SyncBase,
-  local: Map<string, string>,
-  remote: Map<string, string>,
-  remoteIndex: Map<string, IndexEntry>
-): { merged: Map<string, string>; conflicts: SyncFileConflict[] } {
-  const merged = new Map<string, string>();
-  const conflicts: SyncFileConflict[] = [];
-  const baseOf = (path: string) => (Object.hasOwn(base, path) ? base[path]?.content : undefined);
-  // Local emission order first so the layout stays stable.
-  const ordered = [...local.keys()];
-  const rest = new Set<string>([...Object.keys(base), ...remote.keys()]);
-  for (const path of [...rest].filter((p) => !local.has(p)).sort()) ordered.push(path);
-  for (const path of ordered) {
-    const b = baseOf(path);
-    const l = local.get(path);
-    const r = remote.get(path);
-    const remoteSha256 = remoteIndex.get(path)?.sha256 ?? null;
-    let result: string | undefined;
-    if (l === r) result = l;
-    else if (l === b) result = r;
-    else if (r === b) result = l;
-    else if (l === undefined || r === undefined) {
-      conflicts.push({ path, ...defined(b, l, r), remoteSha256, localSha256: null });
-      continue;
-    } else {
-      const structured = createStructuredMerge(parseYaml(b), parseYaml(l), parseYaml(r));
-      if (structured.conflicts.length > 0) {
-        conflicts.push({ path, ...defined(b, l, r), remoteSha256, localSha256: null, structured });
-        continue;
-      }
-      result = serializeOpenCollectionYAML(structured.result as OpenCollection);
-    }
-    if (result !== undefined) merged.set(path, result);
+/**
+ * The limits `readIndex` enforces, checked before anything is uploaded: a
+ * manifest past them would lock every device out of the collection, this one
+ * included.
+ */
+function assertReadable(files: Map<string, string>): void {
+  if (files.size > MAX_FILES) {
+    throw new SyncLimitError(
+      `This collection has too many requests and folders to sync (${files.size} files, the limit is ${MAX_FILES}). Split it into smaller collections.`
+    );
   }
-  return { merged, conflicts };
-}
-
-function defined(base: string | undefined, local: string | undefined, remote: string | undefined) {
-  return {
-    ...(base !== undefined ? { base } : {}),
-    ...(local !== undefined ? { local } : {}),
-    ...(remote !== undefined ? { remote } : {}),
-  };
+  for (const path of files.keys()) {
+    if (!isSafeLayoutPath(path)) {
+      throw new SyncLimitError(
+        `A request or folder cannot be synced because its name or folder path is too long: ${path.slice(0, 80)}…. Shorten the names or nest it less deeply.`
+      );
+    }
+  }
 }
 
 function sameFiles(a: Map<string, string>, b: Map<string, string>): boolean {
@@ -526,9 +516,10 @@ async function verifyExistingBlob(
   blob: string,
   aad: Uint8Array<ArrayBuffer>
 ): Promise<void> {
+  const stored = await readStored(input, blob);
   let ok = false;
   try {
-    const plain = await readBlob(input, blob, aad);
+    const plain = await openBlob(input, blob, stored, aad);
     ok = (await blobAddress(input.encryption, plain)) === blob;
   } catch {
     ok = false;

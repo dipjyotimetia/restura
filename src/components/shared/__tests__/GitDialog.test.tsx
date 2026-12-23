@@ -554,6 +554,17 @@ describe('GitDialog', () => {
     expect(screen.getAllByText('branch-b')).toHaveLength(2);
     expect(screen.queryAllByText('branch-a')).toHaveLength(0);
   });
+  it('says when the repository has changes outside the collection', () => {
+    useGitMock.mockReturnValue({
+      ...git,
+      status: { ...git.status, files: [], clean: false, outsideChanges: 2 },
+    });
+    render(<GitDialog collectionName="API" directoryPath="/repo/api" open onClose={vi.fn()} />);
+    expect(screen.getByText(/2 changed files elsewhere in this repository/)).toBeInTheDocument();
+    expect(screen.getByText('No changes in this collection')).toBeInTheDocument();
+    expect(screen.queryByText('Working tree clean')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Pull' })).toBeDisabled();
+  });
 });
 
 type GitStatusResult = {

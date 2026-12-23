@@ -81,6 +81,8 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
 
   const changedFiles = useMemo(() => status?.files ?? [], [status]);
 
+  const outsideChanges = status?.outsideChanges ?? 0;
+
   const localBranches = branches.filter((b) => !b.isRemote);
   const stagedFiles = changedFiles.filter((file) => file.staged !== '.' && file.staged !== '?');
   const unstagedFiles = changedFiles.filter((file) => file.staged === '?' || file.unstaged !== '.');
@@ -354,8 +356,17 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
               {/* Changes + commit */}
               <section className="space-y-2">
                 <div className="sp-label">Changes ({changedFiles.length})</div>
+                {outsideChanges > 0 && (
+                  <p className="text-sp-12 text-sp-muted">
+                    {outsideChanges} changed file{outsideChanges === 1 ? '' : 's'} elsewhere in this
+                    repository. Commit or stash {outsideChanges === 1 ? 'it' : 'them'} with your Git
+                    client before you pull or merge.
+                  </p>
+                )}
                 {changedFiles.length === 0 ? (
-                  <p className="text-sp-12 text-sp-dim font-mono">Working tree clean</p>
+                  <p className="text-sp-12 text-sp-dim font-mono">
+                    {outsideChanges > 0 ? 'No changes in this collection' : 'Working tree clean'}
+                  </p>
                 ) : (
                   <>
                     <ChangeGroup

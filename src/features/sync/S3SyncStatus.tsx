@@ -20,10 +20,17 @@ import {
  * service reconciles any pulled collection into the collection store (local
  * ids, inline secrets and private variables kept) before committing the base.
  */
-export function S3SyncStatus({ collection }: { collection: Collection }) {
+export function S3SyncStatus({
+  collection,
+  onUpdateCredentials,
+}: {
+  collection: Collection;
+  onUpdateCredentials: () => void;
+}) {
   const binding = useSyncStore((s) => s.bindings[collection.id]);
   const runtime = useSyncStore((s) => s.runtime[collection.id]);
   if (!binding) return null;
+  const locked = !hasSessionCredentials(collection.id);
 
   const run = async (resolutions?: SyncResolutions) => {
     try {
@@ -58,6 +65,14 @@ export function S3SyncStatus({ collection }: { collection: Collection }) {
       toast.error(error instanceof Error ? error.message : 'Sync failed.');
     }
   };
+  const copyId = async () => {
+    try {
+      await navigator.clipboard.writeText(collection.id);
+      toast.success('Collection id copied.');
+    } catch {
+      toast.error('Could not copy. Select the id and copy it instead.');
+    }
+  };
   const disconnect = async () => {
     try {
       await unbindCollection(collection.id);
@@ -78,11 +93,11 @@ export function S3SyncStatus({ collection }: { collection: Collection }) {
             {binding.lastSyncedAt
               ? `Last synced ${new Date(binding.lastSyncedAt).toLocaleString()}`
               : 'Not synced yet'}
-            {!hasSessionCredentials(collection.id) && ' · credentials needed for this session'}
+            {locked && ' · credentials needed for this session'}
           </div>
         </div>
         <div className="flex gap-2">
-          <Button size="sm" onClick={() => run()} disabled={runtime?.busy}>
+          <Button size="sm" onClick={() => run()} disabled={runtime?.busy || locked}>
             {runtime?.busy ? 'Syncing…' : 'Sync now'}
           </Button>
           {runtime?.busy && (
@@ -94,6 +109,19 @@ export function S3SyncStatus({ collection }: { collection: Collection }) {
             Disconnect
           </Button>
         </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+        <span className="min-w-0 break-all">
+          Collection id <code className="select-all">{collection.id}</code>
+        </span>
+        <Button size="sm" variant="ghost" onClick={copyId}>
+          Copy id
+        </Button>
+        {!locked && (
+          <Button size="sm" variant="ghost" onClick={onUpdateCredentials} disabled={runtime?.busy}>
+            Update credentials
+          </Button>
+        )}
       </div>
       {runtime?.error && (
         <p className="text-xs text-destructive" role="alert">

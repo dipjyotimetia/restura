@@ -5,11 +5,11 @@ description: Opt-in, account-free collection sync through an S3-compatible bucke
 
 import { Aside } from '@astrojs/starlight/components';
 
-Bucket sync keeps one collection in step across people and machines through a bucket **you** own. There is no Restura account and Restura never stores your collection. It is off by default: turn on **Settings → General → Collection sync & sharing**, then use **Sync to bucket…** in an app-stored collection's menu. To start from a collection someone else synced, use **Pull a collection from a bucket** (the cloud icon next to **New collection**) and enter its collection id: Restura creates the collection locally and takes the bucket copy as is.
+Bucket sync keeps one collection in step across people and machines through a bucket **you** own. There is no Restura account and Restura never stores your collection. It is off by default: turn on **Settings → General → Collection sync & sharing**, then use **Sync to bucket…** in an app-stored collection's menu. To start from a collection someone else synced, use **Pull a collection from a bucket** (the cloud icon next to **New collection**) and enter its collection id (shown under **Bucket sync…** on a device that already syncs it, with **Copy id**): Restura creates the collection locally and takes the bucket copy as is.
 
 **Sync is not a historical backup.** A fresh pull reads the latest collection in the bucket, including any request deletions you already synced. Restura does not offer a version picker for that bucket. Before a change you may need to undo later, keep a separate [Restura backup](/guides/backup/) and verify that it contains the collections you need.
 
-A pulled change is applied to your collection first; only then does Restura record the new merge base. If applying fails, or you edit the collection while a sync is in flight, the next sync merges again instead of losing your edit. A pull never copies a local secret into a changed item. An item, folder or collection root the remote did not change stays exactly as it is locally, secrets and private variables included. If the remote changed, renamed, moved or deleted one that holds a secret or a private variable on this device, Restura stops and asks per item (or for all at once): **Keep local** or **Take remote** (for a removed item: **Keep local copy** or **Accept removal**). Taking the remote version leaves its secret fields blank; a notice in the collections sidebar lists each affected request and field, with a link to open it. The notice is saved in the browser's local database (on desktop too), so it stays across reloads until you dismiss it, disconnect the collection from the bucket, or delete the collection; it records only which fields to re-enter, never their values. Text you edit by hand in the merge resolver goes through the same redaction before it is uploaded.
+A pulled change is applied to your collection first; only then does Restura record the new merge base. If applying fails, or you edit the collection while a sync is in flight, the next sync merges again instead of losing your edit. The same holds when the pulled changes cannot be saved, for example because the browser's storage is full. If another tab or window changed the collection, Restura asks you to reload before it syncs, so an old copy is never uploaded over newer changes. A pull never copies a local secret into a changed item. An item, folder or collection root the remote did not change stays exactly as it is locally, secrets and private variables included. If the remote changed, renamed, moved or deleted one that holds a secret or a private variable on this device, Restura stops and asks per item (or for all at once): **Keep local** or **Take remote** (for a removed item: **Keep local copy** or **Accept removal**). Taking the remote version leaves its secret fields blank; a notice in the collections sidebar lists each affected request and field, with a link to open it. The notice is saved in the browser's local database (on desktop too), so it stays across reloads until you dismiss it, disconnect the collection from the bucket, or delete the collection; it records only which fields to re-enter, never their values. Text you edit by hand in the merge resolver goes through the same redaction before it is uploaded.
 
 Deleting a synced collection disconnects it fully: Restura removes its binding, merge base, notice and stored bucket credentials (session memory on web, the encrypted credential handles on desktop). The objects in the bucket are left alone. While the delete toast offers **Undo**, nothing is removed yet: Undo brings the collection back still bound, with its credentials and merge base. The sync state is removed when the toast closes, or at once for deletes that cannot be undone (for example a replacing import).
 
@@ -37,9 +37,15 @@ Bucket sync widens who can read literal values in request bodies and scripts: ev
 
 Two people syncing at once cannot overwrite each other: the second write fails its compare-and-swap, Restura pulls, merges per file (headers, params and variables merge per row) and retries. Real conflicts open the merge resolver; an answer you give is bound to the remote version you saw, so if the remote changes again before the retry, Restura asks again rather than reusing it.
 
+The order of requests and folders merges too. Adding, deleting or moving one request changes the position of those after it, and that alone never conflicts. Restura asks only when both sides moved the same requests to different places.
+
 ### Provider support is verified at bind time
 
 Correctness depends on the provider honouring `If-None-Match: *` and `If-Match` on `PutObject`. When you bind, Restura writes a uniquely named `<prefix>/restura-sync-probe-…` object, checks that both conditions are enforced, then deletes it; a provider or bucket configuration that ignores them is refused with a message naming it. AWS S3 and Cloudflare R2 support conditional writes; MinIO does in current releases. Other S3-compatible services (for example Backblaze B2 or Wasabi) work only if the probe passes, so the presets below are conveniences, not a support promise.
+
+### Limits
+
+One collection can hold up to 10,000 files (requests plus folders), and the folder path of a request up to 1,024 characters. Restura checks this before it uploads anything.
 
 ### Throttling
 
@@ -70,6 +76,8 @@ Without encryption, the bucket can read the redacted collection and the manifest
 | Desktop | System keychain (a main-process secret handle); requests are signed in the main process. |
 | Web and self-host | Memory for the current session only; never stored (re-enter them after a reload via **Bucket sync…**). Each request goes to the Restura server route `/api/sync/s3`, which validates the endpoint, signs, and forwards one restricted operation. |
 | CLI | The standard AWS credential chain (env vars, `AWS_PROFILE`, SSO, web identity, instance roles). |
+
+When keys are rotated, a session token expires or the passphrase was mistyped, use **Update credentials** in **Bucket sync…**. The collection stays bound and the next sync carries on from the last one. Binding to a different bucket or prefix starts over, and stops any sync still running against the old one.
 
 Because the server route talks to the bucket, **no bucket CORS configuration is needed**. The hosted web app refuses private-network endpoints; a self-hosted server allows them only with `ALLOW_PRIVATE_IPS=true`.
 

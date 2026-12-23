@@ -34,7 +34,10 @@ describe('bucket sync status', () => {
       runtime: { c1: { busy: true } },
     });
     render(
-      <S3SyncStatus collection={{ id: 'c1', name: 'Team', items: [] } as unknown as Collection} />
+      <S3SyncStatus
+        collection={{ id: 'c1', name: 'Team', items: [] } as unknown as Collection}
+        onUpdateCredentials={vi.fn()}
+      />
     );
     fireEvent.click(screen.getByRole('button', { name: 'Cancel sync' }));
     expect(cancelled).toEqual(['c1']);

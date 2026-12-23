@@ -81,7 +81,17 @@ export function sanitiseCloneDirectoryName(name: string): string {
 
 const dirLocks = new Map<string, Promise<unknown>>();
 
-export function withGitLock<T>(dir: string, fn: () => Promise<T>): Promise<T> {
+/** The nearest folder holding `.git` (a directory, or a file in a worktree), else `dir`. */
+function repositoryRootOf(dir: string): string {
+  for (let current = dir; ; current = path.dirname(current)) {
+    if (existsSync(path.join(current, '.git'))) return current;
+    if (current === path.dirname(current)) return dir;
+  }
+}
+
+/** One git operation at a time per repository: collections in one repository share its index. */
+export function withGitLock<T>(directory: string, fn: () => Promise<T>): Promise<T> {
+  const dir = repositoryRootOf(directory);
   const prev = dirLocks.get(dir) ?? Promise.resolve();
   const next = prev.catch(() => undefined).then(fn);
   dirLocks.set(dir, next);
@@ -206,7 +216,11 @@ export async function runGit(cwd: string, args: string[]): Promise<string> {
     );
     const env = {
       ...safeEnv,
+      // LC_ALL and LANGUAGE outrank LANG: a user's own values would translate the
+      // messages the auth, push-rejected and not-a-repo checks match on.
       LANG: 'C.UTF-8',
+      LC_ALL: 'C.UTF-8',
+      LANGUAGE: '',
       GIT_PAGER: 'cat',
       PAGER: 'cat',
       GIT_ALLOW_PROTOCOL: 'https:ssh',
@@ -232,6 +246,22 @@ export async function runGit(cwd: string, args: string[]): Promise<string> {
     throw normaliseGitError(error, cwd);
   }
 }
+
+/** The collection folder relative to its repository root: `''`, or with a trailing `/`. */
+export async function repositoryPrefix(dir: string): Promise<string> {
+  // Only the line ending is stripped: a folder name may end in a space.
+  return (await runGit(dir, ['rev-parse', '--show-prefix'])).replace(/\r?\n$/, '');
+}
+
+/** At most 20 paths, for an error message. */
+export function listPaths(paths: string[]): string {
+  const max = 20;
+  const shown = paths.slice(0, max).join(', ');
+  return paths.length > max ? `${shown} and ${paths.length - max} more` : shown;
+}
+
+/** Git's own words for a push the remote refused because it has newer commits. */
+export const PUSH_REJECTED_RE = /\((?:non-fast-forward|fetch first)\)|\bnon-fast-forward\b/i;
 
 export function resolveWithin(dir: string, filePath: string): string {
   const absolute = path.resolve(dir, filePath);

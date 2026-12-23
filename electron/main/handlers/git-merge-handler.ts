@@ -21,6 +21,8 @@ import { errorMessage } from '../ipc/ipc-utils';
 import {
   ensureDirectoryAllowed,
   GitError,
+  listPaths,
+  repositoryPrefix,
   resolveWithin,
   runGit,
   sanitiseRefName,
@@ -110,8 +112,19 @@ export async function startMergeInLock(
     }
 
     try {
-      await runGit(directory, ['merge', '--no-commit', '--no-edit', safeRef]);
+      // `--ff`: a user's `merge.ff = only` / `no` must not change what this does.
+      await runGit(directory, ['merge', '--ff', '--no-commit', '--no-edit', safeRef]);
     } catch (error) {
+      const outside = await outsideConflicts(directory);
+      if (outside.length > 0) {
+        // Restura may only write inside the collection folder, so it could never
+        // finish this merge. The worktree was clean before it, so abort is exact.
+        await runGit(directory, ['merge', '--abort']);
+        throw new GitError(
+          `This merge conflicts in files outside the collection: ${listPaths(outside)}. Restura cancelled it; merge with your Git client, then refresh.`,
+          'outside-conflicts'
+        );
+      }
       const state = await mergeStateFromGit(directory);
       if (state.phase !== 'conflicted') throw error;
       return { kind: 'conflicted', state };
@@ -281,6 +294,9 @@ async function mergeStateFromGit(directory: string): Promise<GitMergeState> {
         suggestedMessage,
       };
     }
+    if ((await outsideConflicts(directory)).length > 0) {
+      return { phase: 'blocked', branch, operation: 'merge' };
+    }
     if (!branch) throw new GitError('An active merge has a detached HEAD.', 'detached-head');
     return { phase: 'ready-to-commit', branch, mergeHead, suggestedMessage };
   }
@@ -300,6 +316,19 @@ async function currentConflict(directory: string, conflictId: string): Promise<C
     );
   }
   return conflict;
+}
+
+/** Unmerged files outside the collection folder (`ls-files` only sees the folder it runs in). */
+async function outsideConflicts(directory: string): Promise<string[]> {
+  const prefix = await repositoryPrefix(directory);
+  if (!prefix) return [];
+  const top = (await runGit(directory, ['rev-parse', '--show-toplevel'])).replace(/\r?\n$/, '');
+  const raw = await runGit(top, ['ls-files', '-u', '-z']);
+  const paths = raw
+    .split('\0')
+    .filter(Boolean)
+    .map((record) => record.slice(record.indexOf('\t') + 1));
+  return [...new Set(paths)].filter((file) => !file.startsWith(prefix));
 }
 
 async function readConflicts(directory: string): Promise<ConflictRecord[]> {

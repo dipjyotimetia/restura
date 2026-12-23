@@ -109,7 +109,8 @@ describe.skipIf(!gitAvailable)('git write operations (temp repo)', () => {
     await gitCommit(dir, 'add non-ascii');
     execFileSync('git', ['mv', 'café.yml', 'naïve renamed.yml'], { cwd: dir });
     expect((await gitStatus(dir)).files).toEqual([
-      { path: 'naïve renamed.yml', staged: 'R', unstaged: '.' },
+      { path: 'café.yml', staged: 'D', unstaged: '.' },
+      { path: 'naïve renamed.yml', staged: 'A', unstaged: '.' },
     ]);
     await gitCommit(dir, 'rename non-ascii');
   });

@@ -61,13 +61,15 @@ const syncButton = () => screen.getByRole('button', { name: 'Sync now' });
 describe('S3SyncStatus', () => {
   it('renders nothing for an unbound collection', () => {
     useSyncStore.setState({ bindings: {}, runtime: {} });
-    const { container } = render(<S3SyncStatus collection={collection} />);
+    const { container } = render(
+      <S3SyncStatus collection={collection} onUpdateCredentials={vi.fn()} />
+    );
     expect(container.innerHTML).toBe('');
   });
 
   it('shows the location, encryption, never-synced state and missing session credentials', () => {
     h.hasCreds = false;
-    render(<S3SyncStatus collection={collection} />);
+    render(<S3SyncStatus collection={collection} onUpdateCredentials={vi.fn()} />);
     expect(screen.getByText(/bkt\/team \(encrypted\)/)).toBeTruthy();
     expect(screen.getByText(/Not synced yet · credentials needed for this session/)).toBeTruthy();
   });
@@ -77,14 +79,14 @@ describe('S3SyncStatus', () => {
       bindings: { c1: { ...binding, encrypt: false, lastSyncedAt: '2026-01-02T03:04:05.000Z' } },
       runtime: { c1: { busy: false, error: 'Bucket unreachable' } },
     });
-    render(<S3SyncStatus collection={collection} />);
+    render(<S3SyncStatus collection={collection} onUpdateCredentials={vi.fn()} />);
     expect(screen.getByText(/^Last synced /)).toBeTruthy();
     expect(screen.getByRole('alert').textContent).toBe('Bucket unreachable');
   });
 
   it('announces a sync, mentioning secrets that stayed local', async () => {
     h.syncNow.mockResolvedValueOnce({ status: 'synced', revision: 4, redactedCount: 2 });
-    render(<S3SyncStatus collection={collection} />);
+    render(<S3SyncStatus collection={collection} onUpdateCredentials={vi.fn()} />);
     fireEvent.click(syncButton());
     await waitFor(() =>
       expect(h.toast.success).toHaveBeenCalledWith(
@@ -100,7 +102,7 @@ describe('S3SyncStatus', () => {
     h.syncNow
       .mockResolvedValueOnce({ status: 'conflicts', conflicts: [{}, {}] })
       .mockResolvedValueOnce({ status: 'secret-conflicts', conflicts: [{}] });
-    render(<S3SyncStatus collection={collection} />);
+    render(<S3SyncStatus collection={collection} onUpdateCredentials={vi.fn()} />);
     fireEvent.click(syncButton());
     await waitFor(() =>
       expect(h.toast.warning).toHaveBeenCalledWith(
@@ -117,7 +119,7 @@ describe('S3SyncStatus', () => {
 
   it('reports sync failures, with a generic message for non-errors', async () => {
     h.syncNow.mockRejectedValueOnce(new Error('Denied')).mockRejectedValueOnce('x');
-    render(<S3SyncStatus collection={collection} />);
+    render(<S3SyncStatus collection={collection} onUpdateCredentials={vi.fn()} />);
     fireEvent.click(syncButton());
     await waitFor(() => expect(h.toast.error).toHaveBeenCalledWith('Denied'));
     fireEvent.click(syncButton());
@@ -126,7 +128,7 @@ describe('S3SyncStatus', () => {
 
   it('disconnects, and reports a failed disconnect', async () => {
     h.unbindCollection.mockResolvedValueOnce(undefined).mockRejectedValueOnce('nope');
-    render(<S3SyncStatus collection={collection} />);
+    render(<S3SyncStatus collection={collection} onUpdateCredentials={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
     await waitFor(() =>
       expect(h.toast.success).toHaveBeenCalledWith(expect.stringMatching(/^Disconnected/))
@@ -148,7 +150,7 @@ describe('S3SyncStatus', () => {
     h.resolveApplyConflicts.mockImplementationOnce(async () => {
       useSyncStore.setState({ runtime: { c1: { busy: false } } });
     });
-    render(<S3SyncStatus collection={collection} />);
+    render(<S3SyncStatus collection={collection} onUpdateCredentials={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: 'Keep all local' }));
     await waitFor(() => expect(h.toast.success).toHaveBeenCalledWith('Sync finished.'));
     expect(h.resolveApplyConflicts).toHaveBeenCalledWith('c1', { '/request:A#0': 'local' });
@@ -161,7 +163,7 @@ describe('S3SyncStatus', () => {
       runtime: { c1: { busy: false, secretConflicts } },
     });
     h.resolveApplyConflicts.mockResolvedValueOnce(undefined).mockRejectedValueOnce('bad');
-    render(<S3SyncStatus collection={collection} />);
+    render(<S3SyncStatus collection={collection} onUpdateCredentials={vi.fn()} />);
     const takeAll = () => fireEvent.click(screen.getByRole('button', { name: 'Take all remote' }));
     takeAll();
     await waitFor(() => expect(h.resolveApplyConflicts).toHaveBeenCalledTimes(1));
@@ -181,7 +183,7 @@ describe('S3SyncStatus', () => {
       },
     });
     h.syncNow.mockResolvedValueOnce({ status: 'synced', revision: 9, redactedCount: 0 });
-    render(<S3SyncStatus collection={collection} />);
+    render(<S3SyncStatus collection={collection} onUpdateCredentials={vi.fn()} />);
     expect(screen.getByTestId('file-conflicts')).toBeTruthy();
     const resolutions = { 'a.yml': { content: 'x', remoteSha256: null, localSha256: null } };
     await h.resolverProps.at(-1)?.onResolved(resolutions);

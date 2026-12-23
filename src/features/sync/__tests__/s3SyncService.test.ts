@@ -1,12 +1,6 @@
 import 'fake-indexeddb/auto';
-import { base64UrlEncode } from '@shared/sync/crypto';
 import { syncCollection } from '@shared/sync/engine';
-import {
-  createS3Client,
-  createWorkerS3Transport,
-  S3SyncProvider,
-  type S3SyncWireRequest,
-} from '@shared/sync/s3';
+import { createS3Client, createWorkerS3Transport, S3SyncProvider } from '@shared/sync/s3';
 import { SyncChannelInUseError } from '@shared/sync/types';
 import type { Collection } from '@shared/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -36,63 +30,12 @@ import {
   loadSyncBase,
   saveBlankedNotice,
 } from '../syncBaseDb';
+import { workerBucket } from './workerBucket';
 
 vi.mock('../syncBaseDb', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../syncBaseDb')>();
   return { ...actual, saveBlankedNotice: vi.fn(actual.saveBlankedNotice) };
 });
-
-/** The Worker route in front of an in-memory bucket that honours conditional writes. */
-function workerBucket(
-  options: { honourConditions?: boolean; throttleOnce?: boolean; retryAfter?: string } = {}
-) {
-  const store = new Map<string, { body: string; etag: string }>();
-  let n = 0;
-  let throttled = false;
-  const reply = (status: number, json: unknown, headers: Record<string, string> = {}) =>
-    new Response(JSON.stringify(json), {
-      status,
-      headers: { 'content-type': 'application/json', ...headers },
-    });
-  const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
-    if (options.throttleOnce && !throttled) {
-      throttled = true;
-      return reply(
-        429,
-        { error: 'Too many requests' },
-        { 'retry-after': options.retryAfter ?? '2' }
-      );
-    }
-    const wire = JSON.parse(String(init.body)) as S3SyncWireRequest;
-    const current = store.get(wire.key);
-    if (wire.op === 'get' || wire.op === 'head') {
-      if (!current) return reply(200, { status: 404 });
-      return reply(200, {
-        status: 200,
-        etag: current.etag,
-        ...(wire.op === 'get' && current.body ? { body: current.body } : {}),
-      });
-    }
-    if (wire.op === 'put') {
-      const conflict =
-        (wire.ifNoneMatch === '*' && current) ||
-        (wire.ifMatch !== undefined && wire.ifMatch !== current?.etag);
-      if (conflict && options.honourConditions !== false) return reply(200, { status: 412 });
-      const etag = `"${++n}"`;
-      store.set(wire.key, { body: wire.body ?? '', etag });
-      return reply(200, { status: 200, etag });
-    }
-    if (wire.op === 'delete') {
-      store.delete(wire.key);
-      return reply(200, { status: 204 });
-    }
-    return reply(200, {
-      status: 200,
-      body: base64UrlEncode(new TextEncoder().encode('<ListBucketResult></ListBucketResult>')),
-    });
-  });
-  return { store, fetchImpl };
-}
 
 const sampleCollection = (): Collection =>
   ({
@@ -397,6 +340,48 @@ describe('web bucket sync service', () => {
     await outcome;
     expect(useSyncStore.getState().bindings).toEqual({});
     expect(await loadBindingInfos()).toEqual([]);
+    expect(await loadSyncBase('col-pull')).toBeUndefined();
+  });
+
+  it('binding to another bucket cancels a running sync, so it cannot commit against the new one', async () => {
+    useCollectionStore.getState().addCollection(sampleCollection());
+    await bindCollectionToBucket(plain);
+    // The first bucket answers the bind's probe, then hangs; the second works.
+    const other = workerBucket();
+    let started = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn((url: string, init: RequestInit) => {
+        const wire = JSON.parse(String(init.body)) as { location: { bucket: string } };
+        if (wire.location.bucket === 'other-bucket') return other.fetchImpl(url, init);
+        started = true;
+        return new Promise((_resolve, reject) => {
+          init.signal?.addEventListener('abort', () => reject(init.signal?.reason), { once: true });
+        });
+      })
+    );
+    const outcome = expect(
+      syncNow(useCollectionStore.getState().collections[0] as Collection)
+    ).rejects.toThrow('Sync cancelled.');
+    await vi.waitFor(() => expect(started).toBe(true));
+    await bindCollectionToBucket({ ...plain, bucket: 'other-bucket' });
+    await outcome;
+    expect(useSyncStore.getState().bindings['col-pull']?.bucket).toBe('other-bucket');
+    expect(await loadSyncBase('col-pull')).toBeUndefined();
+  });
+
+  it('binding to another bucket drops a pull still waiting on a keep/take decision', async () => {
+    await peerChangedSecretRequest();
+    const held = await syncNow(useCollectionStore.getState().collections[0] as Collection);
+    if (held.status !== 'secret-conflicts') throw new Error('expected secret conflicts');
+    await bindCollectionToBucket({ ...plain, bucket: 'other-bucket' });
+    expect(useSyncStore.getState().runtime['col-pull']?.secretConflicts).toBeUndefined();
+    await expect(
+      resolveApplyConflicts('col-pull', { [held.conflicts[0]?.id ?? '']: 'remote' })
+    ).rejects.toThrow(/out of date/);
+    const binding = useSyncStore.getState().bindings['col-pull'];
+    expect(binding?.bucket).toBe('other-bucket');
+    expect(binding?.lastRevision).toBeUndefined();
     expect(await loadSyncBase('col-pull')).toBeUndefined();
   });
 
