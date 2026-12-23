@@ -9,7 +9,7 @@ When a request doesn't behave the way you expect, these tools show what Restura 
 
 ## Console
 
-Expand the console at the bottom of the window (<kbd>⌘⇧C</kbd> / <kbd>Ctrl+Shift+C</kbd> on desktop, <kbd>Alt+Shift+C</kbd> on web). It has these tabs:
+Click **Console** in the status bar to open it (<kbd>⌘⇧C</kbd> / <kbd>Ctrl+Shift+C</kbd> on desktop, <kbd>Alt+Shift+C</kbd> on web). It has these tabs:
 
 - **Network**: every HTTP, GraphQL, gRPC and MCP request Restura sends, from the editor or a collection run, including the ones that fail before reaching a server. Each entry has the full URL with its query string, the headers, the body, the response and a timing breakdown. Bodies and gRPC metadata keep `{{variables}}` as you typed them. Form fields are listed by name, and an uploaded file shows its name only. A gRPC or GraphQL stream gets its messages in **Frames** and **Timeline**. Credentials are redacted in what the console shows and exports: credential and cookie headers, secret-looking query parameters and JSON fields, and recognisable tokens in bodies appear as `[REDACTED]`.
 - **Frames**: messages from WebSocket, Socket.IO, SSE, Kafka and MQTT connections, gRPC streams and GraphQL subscriptions. You can search them, filter by protocol, group them by connection and export what is shown as NDJSON.

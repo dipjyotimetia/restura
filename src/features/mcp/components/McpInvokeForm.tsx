@@ -390,7 +390,7 @@ function InvokeToolForm({
           onCancel={() => abortRef.current?.abort()}
         />
       </div>
-      <ScrollArea className="flex-1 min-h-0">
+      <ScrollArea fitWidth className="flex-1 min-h-0">
         <div className="p-3 space-y-3">
           <McpToolHintBadges tool={tool} />
           {tool.description && <p className="text-sp-12 text-sp-muted">{tool.description}</p>}
@@ -525,7 +525,7 @@ function InvokePromptForm({
           onCancel={() => abortRef.current?.abort()}
         />
       </div>
-      <ScrollArea className="flex-1 min-h-0">
+      <ScrollArea fitWidth className="flex-1 min-h-0">
         <div className="p-3 space-y-3">
           {prompt.description && <p className="text-sp-12 text-sp-muted">{prompt.description}</p>}
           {fields.length === 0 ? (
