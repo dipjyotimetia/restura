@@ -1,7 +1,7 @@
 import { StrictMode, useCallback, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Logo } from '../lib/Logo';
-import { sendToWorker } from '../lib/runtime';
+import { sendToWorker, startCapture } from '../lib/runtime';
 import '../styles.css';
 
 function Popup(): React.JSX.Element {
@@ -28,9 +28,8 @@ function Popup(): React.JSX.Element {
         await sendToWorker({ type: 'capture:stop' });
       } else {
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-        const started =
-          tab?.id != null && (await sendToWorker({ type: 'capture:start', tabId: tab.id }));
-        if (!started) setError("Chrome doesn't allow capturing this page.");
+        const reason = tab?.id == null ? 'no active tab' : await startCapture(tab.id);
+        if (reason) setError(`Couldn't capture this page: ${reason}`);
       }
       await refresh();
     } finally {

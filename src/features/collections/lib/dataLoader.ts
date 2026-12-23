@@ -52,6 +52,16 @@ function parseCsv(text: string): IterationRow[] {
   return result.data.map(coerceRow);
 }
 
+/** Drop blank lines around the table, but not a tab that marks an empty cell on a real line. */
+function withoutBlankEdgeLines(text: string): string {
+  const lines = text.split('\n');
+  const isRow = (line: string) => line.trim() !== '';
+  return lines
+    .slice(lines.findIndex(isRow), lines.findLastIndex(isRow) + 1)
+    .join('\n')
+    .replace(/\r$/, '');
+}
+
 /**
  * Parse raw data-file text into iteration rows. `format` is auto-detected from
  * the leading non-whitespace character when omitted (`[` ⇒ JSON, else CSV).
@@ -61,7 +71,7 @@ export function parseDataFile(text: string, format?: 'csv' | 'json'): IterationR
   if (!trimmed) return [];
   const kind = format ?? (trimmed.startsWith('[') ? 'json' : 'csv');
   // CSV keeps its edges: an empty first header or last cell of a TSV is a tab.
-  return kind === 'json' ? parseJson(trimmed) : parseCsv(text);
+  return kind === 'json' ? parseJson(trimmed) : parseCsv(withoutBlankEdgeLines(text));
 }
 
 /** Read + parse a picked `File`, inferring format from its extension. */

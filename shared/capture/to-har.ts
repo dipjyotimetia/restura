@@ -3,6 +3,7 @@
  * HAR slot, so they are attached under the non-standard `_webSocketMessages`
  * field (the same convention Chrome DevTools uses).
  */
+import { headerValue } from './protocol-classifier';
 import { redactExchange } from './secret-extractor';
 import type { CapturedBody, CapturedExchange, CapturedHeader, CaptureSession } from './types';
 
@@ -54,7 +55,7 @@ function headers(list: CapturedHeader[]): HarNameValue[] {
 }
 
 function contentType(body: CapturedBody | undefined, list: CapturedHeader[] = []): string {
-  return body?.mimeType ?? list.find((h) => h.name.toLowerCase() === 'content-type')?.value ?? '';
+  return body?.mimeType ?? headerValue(list, 'content-type') ?? '';
 }
 
 function queryString(url: string): HarNameValue[] {

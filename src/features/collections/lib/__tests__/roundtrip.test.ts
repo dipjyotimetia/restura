@@ -211,7 +211,25 @@ describe('query rows whose text would re-parse', () => {
     const back = await importPostmanCollection(exportToPostman(collection));
     const request = findRequest(back.items, 'Search');
     expect(request?.url).toBe('https://a.test/p#top');
-    expect(request?.params.map((p) => [p.key, p.value])).toEqual(pairs);
+    // The escapes stay as text: they are what Restura sends for these rows.
+    expect(request?.params.map((p) => [p.key, p.value])).toEqual([
+      ['q', 'a=b%26c%23d'],
+      ['k%3D1', '{{v}}'],
+      ['sig', 'abc='],
+    ]);
+  });
+
+  it('leaves escapes and raw text alone when URL encoding is off', async () => {
+    const typed = structuredClone(collection);
+    const request = findRequest(typed.items, 'Search');
+    if (!request) throw new Error('no request');
+    request.settings = { encodeUrlAutomatically: false } as NonNullable<HttpRequest['settings']>;
+    request.params = [{ id: 'p', key: 'q', value: 'a%26b%23c', enabled: true }];
+    const exported = exportToPostman(typed);
+    const back = findRequest((await importPostmanCollection(exported)).items, 'Search');
+    expect(back?.params.map((p) => p.value)).toEqual(['a%26b%23c']);
+    request.params = [{ id: 'p', key: 'q', value: 'a&b', enabled: true }];
+    expect(JSON.stringify(exportToPostman(typed))).toContain('q=a&b#top');
   });
 
   it('puts the HAR query before the fragment', () => {

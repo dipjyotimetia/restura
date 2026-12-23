@@ -240,7 +240,8 @@ export function mapHttpElementToSpec(doc: unknown, vars: Record<string, string>)
         }),
         vars
       ),
-      query
+      // As in the app, a query-placed credential replaces a typed row of its name.
+      query.filter(([name]) => !Object.hasOwn(params, name))
     ),
     headers,
     params,

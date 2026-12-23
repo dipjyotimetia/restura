@@ -224,6 +224,15 @@ describe('mapHttpElementToSpec bodies and rows', () => {
     expect(spec.url).toBe('https://x.test/users/abc123/posts?q=1');
   });
 
+  it('lets a query-placed API key replace a typed row of the same name', () => {
+    const { spec } = map({
+      url: 'https://x.test/a',
+      params: [{ name: 'api_key', value: 'typed' }],
+      auth: { type: 'apikey', key: 'api_key', value: 'real', placement: 'query' },
+    });
+    expect(spec).toMatchObject({ url: 'https://x.test/a', params: { api_key: 'real' } });
+  });
+
   it('sends repeated query names and typed characters as the app does', () => {
     const params = [
       { name: 'id', value: '1' },

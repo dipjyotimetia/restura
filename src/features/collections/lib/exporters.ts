@@ -4,6 +4,7 @@ import {
   type PostmanV21Export,
 } from '@shared/collections/postman';
 import { redactVariableValue } from '@shared/collections/postman/text-redaction';
+import { appendQueryPairs } from '@shared/protocol/request-spec';
 import { v4 as uuidv4 } from 'uuid';
 import { internalToOC, serializeOpenCollectionYAML } from '@/lib/opencollection';
 import { urlEncodedRaw } from '@/lib/shared/urlEncodedBody';
@@ -36,18 +37,6 @@ export function exportToPostman(collection: Collection): PostmanV21Collection {
 /** Postman v2.1 collection JSON plus the structured export report. */
 export function exportToPostmanV21(collection: Collection): PostmanV21Export {
   return exportPostmanV21(collection);
-}
-
-/** A request's URL with its enabled params as an encoded query, before any `#fragment`. */
-function appendQueryString(url: string, params: HttpRequest['params']): string {
-  const enabled = params.filter((p) => p.enabled && p.key);
-  if (enabled.length === 0) return url;
-  const qs = enabled
-    .map((p) => `${encodeURIComponent(p.key)}=${encodeURIComponent(p.value)}`)
-    .join('&');
-  const hash = url.indexOf('#');
-  const base = hash === -1 ? url : url.slice(0, hash);
-  return `${base}${base.includes('?') ? '&' : '?'}${qs}${url.slice(base.length)}`;
 }
 
 export function exportToInsomnia(collection: Collection): {
@@ -236,7 +225,10 @@ export function exportToHAR(collection: Collection): object {
         const headers = req.headers
           .filter((h) => h.enabled && h.key)
           .map((h) => ({ name: h.key, value: h.value }));
-        const fullUrl = appendQueryString(req.url, req.params);
+        const fullUrl = appendQueryPairs(
+          req.url,
+          req.params.filter((p) => p.enabled && p.key).map((p) => [p.key, p.value, true] as const)
+        );
 
         entries.push({
           startedDateTime: '',

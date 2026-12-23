@@ -116,6 +116,7 @@ describe('text the target tool would read as syntax', () => {
     const python = (raw: string) =>
       generatePython(opts({ request: request({ body: { type: 'text', raw } }) }));
     expect(python('日本')).toContain('.encode("utf-8")');
+    expect(python('a\u3000b')).toContain('.encode("utf-8")');
     expect(python('plain\n')).not.toContain('.encode');
   });
 });

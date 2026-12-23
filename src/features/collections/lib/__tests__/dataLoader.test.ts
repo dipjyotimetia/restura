@@ -2,6 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { loadDataFile, parseDataFile } from '../dataLoader';
 
 describe('parseDataFile', () => {
+  it('ignores whitespace-only lines around the table', () => {
+    expect(parseDataFile('  \r\na,b\r\n1,2\r\n  ')).toEqual([{ a: '1', b: '2' }]);
+    expect(parseDataFile('name\nAda\n  \n')).toEqual([{ name: 'Ada' }]);
+  });
+
   it('keeps empty cells at the edges of a tab-separated file', () => {
     expect(parseDataFile('a\tb\n1\t2\n3\t')).toEqual([
       { a: '1', b: '2' },

@@ -192,17 +192,17 @@ export function reportExplicitNoauth(
 }
 
 /**
- * A row as URL text. Only `&` and `#` (and `=` in a key) are escaped: left as
- * they are, they would split the row in two or start the fragment. Everything
- * else, `{{var}}` included, is Postman's to encode.
+ * A row as URL text, as Restura sends it: `&` and `#` (and `=` in a key) are
+ * escaped, or they would split the row in two or start the fragment. Everything
+ * else, `{{var}}` included, is Postman's to encode. With the request's URL
+ * encoding off (`encode: false`) the row goes out as typed.
  */
-export function queryPair(key: string, value: string): string {
-  const escapeText = (text: string) => text.replace(/&/g, '%26').replace(/#/g, '%23');
-  return `${escapeText(key).replace(/=/g, '%3D')}=${escapeText(value)}`;
+export function queryPair(key: string, value: string, encode: boolean, bareKey = false): string {
+  const escapeText = (text: string) =>
+    encode ? text.replace(/&/g, '%26').replace(/#/g, '%23') : text;
+  const name = encode ? escapeText(key).replace(/=/g, '%3D') : key;
+  return bareKey && value === '' ? name : `${name}=${escapeText(value)}`;
 }
-
-/** Undo {@link queryPair}'s escapes; the sender writes them again. */
-const unescapeQuery = (text: string) => text.replace(/%26/g, '&').replace(/%23/g, '#');
 
 export function parseQueryString(qs: string): KeyValue[] {
   if (!qs) return [];
@@ -212,8 +212,8 @@ export function parseQueryString(qs: string): KeyValue[] {
     .map((part) => {
       const eq = part.indexOf('=');
       return keyValue({
-        key: unescapeQuery(eq === -1 ? part : part.slice(0, eq)).replace(/%3D/gi, '='),
-        value: unescapeQuery(eq === -1 ? '' : part.slice(eq + 1)),
+        key: eq === -1 ? part : part.slice(0, eq),
+        value: eq === -1 ? '' : part.slice(eq + 1),
       });
     });
 }

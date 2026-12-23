@@ -85,3 +85,9 @@ describe('CSV round-trip', () => {
     expect(() => casesFromJsonl('[1,')).toThrow(/invalid JSONL line/);
   });
 });
+
+it('keeps the columns of a TSV with an empty first header aligned', () => {
+  const [row] = casesFromCsv('\ttopic\texpected\n0\tcats\tmeow\n');
+  expect(row?.vars).toMatchObject({ topic: 'cats' });
+  expect(row?.expected).toBe('meow');
+});
