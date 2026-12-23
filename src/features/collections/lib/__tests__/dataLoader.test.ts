@@ -8,9 +8,10 @@ describe('parseDataFile', () => {
   });
 
   it('keeps empty cells at the edges of a tab-separated file', () => {
-    expect(parseDataFile('a\tb\n1\t2\n3\t')).toEqual([
+    expect(parseDataFile('a\tb\n1\t2\n3\t\n\t\n')).toEqual([
       { a: '1', b: '2' },
       { a: '3', b: '' },
+      { a: '', b: '' },
     ]);
   });
 

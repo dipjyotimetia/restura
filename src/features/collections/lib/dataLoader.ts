@@ -1,3 +1,4 @@
+import { withoutBlankEdgeLines } from '@shared/collections/data-file-lines';
 import Papa from 'papaparse';
 
 /**
@@ -50,16 +51,6 @@ function parseCsv(text: string): IterationRow[] {
     throw new Error(`CSV parse error: ${fatal[0]?.message ?? 'unknown'}`);
   }
   return result.data.map(coerceRow);
-}
-
-/** Drop blank lines around the table, but not a tab that marks an empty cell on a real line. */
-function withoutBlankEdgeLines(text: string): string {
-  const lines = text.split('\n');
-  const isRow = (line: string) => line.trim() !== '';
-  return lines
-    .slice(lines.findIndex(isRow), lines.findLastIndex(isRow) + 1)
-    .join('\n')
-    .replace(/\r$/, '');
 }
 
 /**

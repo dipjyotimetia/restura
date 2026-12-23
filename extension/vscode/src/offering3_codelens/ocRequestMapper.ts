@@ -47,7 +47,7 @@ function enabledPairs(list: unknown, vars: Record<string, string>): Array<[strin
   for (const raw of list as NameValue[]) {
     if (!isRecord(raw)) continue;
     if (!isOcRowEnabled(raw)) continue;
-    const name = ocText(raw.name);
+    const name = resolveVars(ocText(raw.name), vars);
     if (name === '') continue;
     out.push([name, resolveVars(ocText(raw.value), vars)]);
   }

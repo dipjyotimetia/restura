@@ -238,9 +238,10 @@ describe('mapHttpElementToSpec bodies and rows', () => {
       { name: 'id', value: '1' },
       { name: 'id', value: '2,3' },
       { name: 'q', value: 'a%20b' },
+      { name: '{{TOKEN}}', value: '1' },
     ];
     expect(map({ url: 'https://x.test/a#top', params }).spec.url).toBe(
-      'https://x.test/a?id=1&id=2,3&q=a%20b#top'
+      'https://x.test/a?id=1&id=2,3&q=a%20b&abc123=1#top'
     );
   });
 
