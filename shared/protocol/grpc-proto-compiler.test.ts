@@ -341,3 +341,21 @@ message User { optional Outer.Inner pinned = 1; }`,
     expect(user?.field[0]?.jsonName).toBe('pinned');
   });
 });
+
+describe('relative imports', () => {
+  it('resolves `../` against the importer, not a root file of the same name', () => {
+    const type = (path: string, name: string) => ({
+      path,
+      content: `syntax = "proto3"; message ${name} { string id = 1; }`,
+    });
+    const files = compileProtoFiles([
+      {
+        path: 'a/b/main.proto',
+        content: `syntax = "proto3"; import "../c/t.proto"; message M { Near near = 1; }`,
+      },
+      type('c/t.proto', 'Far'),
+      type('a/c/t.proto', 'Near'),
+    ]);
+    expect(files.find((f) => f.name === 'a/b/main.proto')?.dependency).toEqual(['a/c/t.proto']);
+  });
+});

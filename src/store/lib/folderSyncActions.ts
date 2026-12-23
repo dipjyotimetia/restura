@@ -249,7 +249,7 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
       gitOpen || isGitOpActive(info.directoryPath) ? 'git' : origin;
     fileStore.addConflict({
       collectionId: info.collectionId,
-      itemName: filePath.split('/').pop() || 'Unknown',
+      itemName: filePath.split(/[\\/]/).pop() || 'Unknown',
       filePath,
       localModified: info.lastSynced,
       externalModified,

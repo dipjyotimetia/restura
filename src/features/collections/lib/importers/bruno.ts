@@ -552,7 +552,14 @@ function bruBodyToInternal(
   }
   if (typeof body.xml === 'string') return { type: 'xml', raw: body.xml };
   if (typeof body.text === 'string') return { type: 'text', raw: body.text };
-  if (typeof body.sparql === 'string') return { type: 'text', raw: body.sparql };
+  if (typeof body.sparql === 'string') {
+    if (body.sparql !== '') {
+      warnings.push(
+        unmodelled('body', requestName, 'A SPARQL body was imported as text; set its Content-Type')
+      );
+    }
+    return { type: 'text', raw: body.sparql };
+  }
   if (isRecord(body.graphql)) {
     // Bruno splits graphql into { query, variables }, matching Restura's model:
     // `raw` holds the query document and `graphqlVariables` the variables JSON.

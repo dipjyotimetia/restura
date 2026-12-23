@@ -7,13 +7,12 @@ import { countPostmanBagInlineSecrets, redactPostmanBag } from '../collections/p
 import { getPostmanSidecar } from '../collections/postman/sidecar';
 import {
   countUrlStringSecrets,
-  REFERENCE_ONLY_VALUE,
   redactUrlCredentialsForStorage,
   redactVariableValue,
 } from '../collections/postman/text-redaction';
 import type { Collection, CollectionItem, ScopedVariable } from '../types';
 import { hasUrlUserinfo, stripUrlUserinfo } from './broker-preset-redaction';
-import { isSecretFieldName } from './key-value-redaction';
+import { countOcRowSecrets, isOcRowList, isPlaintextSecretOcRow } from './oc-bag-rows';
 import {
   blankRequestSecrets,
   countAuthInlineSecrets,
@@ -180,9 +179,6 @@ function redactOcAuthBlock(auth: Record<string, unknown>): Record<string, unknow
   return next;
 }
 
-/** OC key/value row lists whose credential-named rows are blanked (typed-model parity). */
-const OC_ROW_LIST_KEYS = new Set(['headers', 'params', 'metadata']);
-
 /**
  * Blank credential-named OC `{ name, value }` rows. Without this a cached bag
  * re-emits e.g. an MCP `Authorization` header verbatim even though the typed
@@ -196,30 +192,6 @@ function redactOcRows(rows: unknown[]): unknown[] {
   });
 }
 
-/**
- * A cached OC `{ name, value }` row holding plaintext credential material.
- * A value that is entirely one `{{var}}` reference is left alone — it names
- * where the secret lives, and blanking it would needlessly rewrite the
- * git-native files of opaque (WebSocket / Socket.IO) items. Bag-only policy;
- * the typed model's `redactSecretKeyValues` is unchanged.
- */
-function isPlaintextSecretOcRow(row: Record<string, unknown>): boolean {
-  const name = typeof row.name === 'string' ? row.name : typeof row.key === 'string' ? row.key : '';
-  return (
-    typeof row.value === 'string' &&
-    row.value !== '' &&
-    !REFERENCE_ONLY_VALUE.test(row.value.trim()) &&
-    (row.secret === true || isSecretFieldName(name))
-  );
-}
-
-function countOcRowSecrets(rows: unknown[]): number {
-  return rows.reduce<number>(
-    (n, row) => (isPlainObject(row) && isPlaintextSecretOcRow(row) ? n + 1 : n),
-    0
-  );
-}
-
 /** Preserve unknown OC fields/extensions while blanking credentials in cached bags. */
 export function redactOcBag(node: unknown): unknown {
   if (!node || typeof node !== 'object') return node;
@@ -227,7 +199,7 @@ export function redactOcBag(node: unknown): unknown {
   const input = node as Record<string, unknown>;
   const output: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(input)) {
-    if (OC_ROW_LIST_KEYS.has(key) && Array.isArray(value)) {
+    if (isOcRowList(input, key) && Array.isArray(value)) {
       output[key] = redactOcRows(value);
     } else if (key === 'auth' && value && typeof value === 'object' && !Array.isArray(value)) {
       output[key] = redactOcAuthBlock(value as Record<string, unknown>);
@@ -291,7 +263,8 @@ function countNonEmptyStrings(obj: Record<string, unknown>, fields: Set<string>)
 // pre-#1209 placeholder folders still hold the whole item only in their bag.
 // For a typed WebSocket item its header rows are therefore counted twice
 // (typed + bag) — an over-count, the safe direction for the export warning.
-const MODELLED_OC_ITEM_TYPES = new Set(['http', 'graphql', 'grpc']);
+// `folder` is the spec's optional type of a plain folder, not an item.
+const MODELLED_OC_ITEM_TYPES = new Set(['http', 'graphql', 'grpc', 'folder']);
 
 /**
  * Modelled item types whose bag `auth` is counted as bag-only: a WebSocket
@@ -422,13 +395,16 @@ function countOcBagInlineSecrets(
     // Credential header / param / metadata rows. Only bag-only material
     // counts: a modelled node's rows are already counted on the typed request
     // (`countSecretKeyValues`), so counting the bag copy would double-report.
-    if (inOpaque && OC_ROW_LIST_KEYS.has(key) && Array.isArray(value)) {
+    if (inOpaque && isOcRowList(obj, key) && Array.isArray(value)) {
       count += countOcRowSecrets(value);
       continue;
     }
+    // Saved examples and body variants never reach the typed request (at most
+    // the selected variant does), so everything in them counts.
+    const bagOnly = key === 'examples' || (key === 'body' && Array.isArray(value));
     count += countOcBagInlineSecrets(
       value,
-      inOpaque,
+      inOpaque || bagOnly,
       MODELLED_OC_EXTENSION_LISTS.has(key),
       inAuthOpaque
     );

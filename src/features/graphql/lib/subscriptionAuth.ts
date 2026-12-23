@@ -15,7 +15,7 @@
  * all and are reported back as `unapplied` instead of being sent literally.
  */
 
-import { authHeaderNames } from '@shared/protocol/request-spec';
+import { authHeaderNames, withConnectionQuery } from '@shared/protocol/request-spec';
 import { signAtWireAuthLabel } from '@shared/protocol/sign-at-wire-auth';
 import type { SecretValue } from '@shared/secrets/secret-ref';
 import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
@@ -52,6 +52,8 @@ export interface SubscriptionHandshake {
   unapplied: string[];
   /** Auth-added header names, removed on a redirect to another origin. */
   stripOnOriginChange: string[];
+  /** Auth goes out with the subscription, as a header or in the query. */
+  credentialed: boolean;
 }
 
 export interface SubscriptionHandshakeInput {
@@ -103,23 +105,6 @@ function referencedSecrets(texts: string[], secretVariables: Record<string, Secr
   });
 }
 
-function appendQueryParams(url: string, params: Record<string, string>): string {
-  const entries = Object.entries(params);
-  if (entries.length === 0) return url;
-  try {
-    const parsed = new URL(url);
-    for (const [k, v] of entries) parsed.searchParams.append(k, v);
-    return parsed.toString();
-  } catch {
-    const query = entries
-      .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
-      .join('&');
-    const [base, hash] = url.split('#', 2);
-    const sep = base?.includes('?') ? '&' : '?';
-    return `${base}${sep}${query}${hash !== undefined ? `#${hash}` : ''}`;
-  }
-}
-
 /** Pure core — see {@link prepareSubscriptionHandshake} for the store-aware entry. */
 export function buildSubscriptionHandshake(
   input: SubscriptionHandshakeInput
@@ -153,6 +138,7 @@ export function buildSubscriptionHandshake(
     (text) => resolve(text, 'auth')
   );
   let mainSideAuth: AuthConfig | undefined;
+  let authApplied = false;
 
   const signLabel = signAtWireAuthLabel(effectiveAuth.type);
   if (signLabel) {
@@ -162,7 +148,13 @@ export function buildSubscriptionHandshake(
   } else if (effectiveAuth.type !== 'none') {
     const credential = buildAuthCredential(effectiveAuth);
     const authSecretRefs = referencedSecrets(authStrings(effectiveAuth), secretVariables);
-    if (credential.requiresMainSideApply || authSecretRefs.length > 0) {
+    // Adding a query credential re-serializes the URL and would encode a secret
+    // token main still has to resolve, so main adds the credential then too.
+    const queryNeedsMain =
+      desktop &&
+      Object.keys(credential.params).length > 0 &&
+      referencedSecrets([url], secretVariables).length > 0;
+    if (credential.requiresMainSideApply || authSecretRefs.length > 0 || queryNeedsMain) {
       if (desktop) {
         mainSideAuth = pickHeaderAuth(effectiveAuth);
       } else {
@@ -171,8 +163,9 @@ export function buildSubscriptionHandshake(
         );
       }
     } else {
+      authApplied = Object.keys({ ...credential.headers, ...credential.params }).length > 0;
       Object.assign(headers, credential.headers);
-      url = appendQueryParams(url, credential.params);
+      url = withConnectionQuery(url, [], credential.params);
     }
   }
 
@@ -217,6 +210,7 @@ export function buildSubscriptionHandshake(
     ...(mainSide ? { mainSide } : {}),
     unapplied,
     stripOnOriginChange: authHeaderNames(effectiveAuth),
+    credentialed: mainSide !== undefined || authApplied,
   };
 }
 

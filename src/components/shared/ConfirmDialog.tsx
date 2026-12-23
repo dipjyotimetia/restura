@@ -61,7 +61,13 @@ interface UseConfirmDialogOptions {
   variant?: 'default' | 'destructive';
 }
 
-export function useConfirmDialog(options: UseConfirmDialogOptions) {
+export function useConfirmDialog({
+  title,
+  description,
+  confirmText,
+  cancelText,
+  variant,
+}: UseConfirmDialogOptions) {
   const [isOpen, setIsOpen] = useState(false);
   const [resolveRef, setResolveRef] = useState<((value: boolean) => void) | null>(null);
 
@@ -82,6 +88,8 @@ export function useConfirmDialog(options: UseConfirmDialogOptions) {
     setIsOpen(false);
   }, [resolveRef]);
 
+  // Depends on the texts, not the options object: callers pass a new object per
+  // render, and a new component type would remount the open dialog and drop focus.
   const DialogComponent = useCallback(
     () => (
       <ConfirmDialog
@@ -91,15 +99,15 @@ export function useConfirmDialog(options: UseConfirmDialogOptions) {
             handleCancel();
           }
         }}
-        title={options.title}
-        description={options.description}
-        confirmText={options.confirmText}
-        cancelText={options.cancelText}
+        title={title}
+        description={description}
+        confirmText={confirmText}
+        cancelText={cancelText}
         onConfirm={handleConfirm}
-        variant={options.variant}
+        variant={variant}
       />
     ),
-    [isOpen, options, handleConfirm, handleCancel]
+    [isOpen, title, description, confirmText, cancelText, variant, handleConfirm, handleCancel]
   );
 
   return { confirm, DialogComponent };

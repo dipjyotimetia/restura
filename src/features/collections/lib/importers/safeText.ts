@@ -1,3 +1,4 @@
+import { YAML_IMPORT_SCHEMA } from '@shared/yaml/import-schema';
 import { load } from 'js-yaml';
 
 /** Same ceiling as the HAR importer's `MAX_INPUT_BYTES`. */
@@ -38,7 +39,7 @@ function assertBoundedYaml(value: unknown): void {
 /** Size-capped, alias-expansion-guarded YAML load for imports. */
 export function loadYamlBounded(text: string): unknown {
   assertImportTextSize(text);
-  const parsed = load(text);
+  const parsed = load(text, { schema: YAML_IMPORT_SCHEMA });
   assertBoundedYaml(parsed);
   return parsed;
 }

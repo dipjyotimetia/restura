@@ -33,9 +33,10 @@ import {
   createGrowingSecretRedactor,
   type GrowingSecretRedactor,
 } from '../security/ws-handshake-auth';
-import { onFirstConnectOutcome } from './mqtt/connect-outcome';
+import { isConnackRefusal, onFirstConnectOutcome } from './mqtt/connect-outcome';
 import { resolveMqttSecret } from './mqtt/credentials';
 import { endMqttClient } from './mqtt/end-client';
+import { PendingOps } from './mqtt/pending-ops';
 import { createMqttClient } from './mqtt/proxied-client';
 import { type PendingRequest, runMqttRequest } from './mqtt/request';
 import {
@@ -97,22 +98,13 @@ interface ActiveMqtt {
   topicAliasMaximum: number;
   /** In-flight MQTT 5 request/response exchanges, keyed by requestId. */
   pendingRequests: Map<string, PendingRequest>;
+  pendingOps: PendingOps;
   /** The broker refused CONNACK (bad credentials, not authorized): no retry follows. */
   refused?: string;
   /** mqtt.js retries after a drop only when this is set (reconnectPeriod > 0). */
   autoReconnect: boolean;
   /** Scrubs desktop secret variable values from what goes to the renderer (#890). */
   redactor: GrowingSecretRedactor;
-}
-
-/**
- * mqtt.js reports a CONNACK refusal as `Connection refused: <reason>` with the
- * numeric reason code, and suppresses its reconnect (unless
- * `reconnectOnConnackError`, never set here): the close that follows is final.
- */
-function isConnackRefusal(err: Error): boolean {
-  const code: unknown = (err as { code?: unknown }).code;
-  return typeof code === 'number' && err.message.startsWith('Connection refused');
 }
 
 // Shared connection bookkeeping (map + renderer-destroyed cleanup). Like Kafka,
@@ -241,9 +233,11 @@ function abortPendingRequests(entry: ActiveMqtt, error: string): void {
   }
 }
 
-export function endClient(entry: ActiveMqtt, force = true): Promise<void> {
+export async function endClient(entry: ActiveMqtt, force = true): Promise<void> {
   abortPendingRequests(entry, 'Connection closed');
-  return endMqttClient(entry.client, force);
+  await endMqttClient(entry.client, force);
+  // After the end: a graceful one still delivers the acknowledgements it waits for.
+  entry.pendingOps.settleAll();
 }
 
 export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): void {
@@ -382,6 +376,7 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
           clientId: cfg.clientId,
           topicAliasMaximum: 0,
           pendingRequests: new Map(),
+          pendingOps: new PendingOps(),
           autoReconnect: cfg.autoReconnect,
           redactor,
         };
@@ -439,7 +434,7 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
         const properties = publishProperties(cfg);
         const payload = decodeBinary(cfg.payload, cfg.payloadEncoding);
 
-        return new Promise<{
+        return entry.pendingOps.call<{
           success: boolean;
           ack?: {
             topic: string;
@@ -553,7 +548,7 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
           subscribeOpts.properties = { subscriptionIdentifier: cfg.subscriptionIdentifier };
         }
 
-        return new Promise<{ success: boolean; error?: string }>((resolve) => {
+        return entry.pendingOps.call<{ success: boolean; error?: string }>((resolve) => {
           entry.client.subscribe(cfg.topicFilter, subscribeOpts, (err, granted) => {
             if (activeConnections.get(cfg.connectionId, entry.webContentsId) !== entry) {
               resolve({ success: false, error: 'Not connected' });
@@ -598,7 +593,7 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
           const entry = activeConnections.getForOwner(cfg.connectionId, event.sender.id);
           if (!entry) return { success: false, error: 'Not connected' };
 
-          return new Promise<{ success: boolean; error?: string }>((resolve) => {
+          return entry.pendingOps.call<{ success: boolean; error?: string }>((resolve) => {
             entry.client.unsubscribe(cfg.topicFilter, (err) => {
               if (activeConnections.get(cfg.connectionId, entry.webContentsId) !== entry) {
                 resolve({ success: false, error: 'Not connected' });

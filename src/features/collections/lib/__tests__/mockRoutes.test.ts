@@ -17,6 +17,12 @@ describe('extractPath', () => {
     expect(extractPath('https://api.example/users/{{userId}}/posts')).toBe('/users/:userId/posts');
   });
 
+  it('keeps a variable inside a segment apart from literal text', () => {
+    expect(extractPath('https://a.test/v1/{{doc}}:commit')).toBe('/v1/{doc}:commit');
+    expect(extractPath('{{baseUrl}}/files/item-{{id}}.json')).toBe('/files/item-{id}.json');
+    expect(extractPath('https://a.test/v1/docs:commit')).toBe('/v1/docs:commit');
+  });
+
   it('handles bare paths', () => {
     expect(extractPath('/health')).toBe('/health');
   });
@@ -69,6 +75,18 @@ describe('buildMockRoutes', () => {
     const routes = buildMockRoutes(collection, []);
     expect(routes).toHaveLength(2);
     expect(routes.map((r) => r.path).sort()).toEqual(['/health', '/users']);
+  });
+
+  it('skips a failed send and replays the last answer a server gave', () => {
+    const entry = (status: number, body: string) =>
+      ({
+        id: `h${status}`,
+        timestamp: 0,
+        request: { id: 'r1' },
+        response: { status, headers: {}, body },
+      }) as unknown as HistoryItem;
+    const [route] = buildMockRoutes(collection, [entry(0, 'ECONNREFUSED'), entry(201, 'made')]);
+    expect(route).toMatchObject({ status: 201, body: 'made' });
   });
 
   it('stubs requests with no recorded response', () => {

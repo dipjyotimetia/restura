@@ -294,7 +294,7 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
       ...(base.collectionId ? { collectionId: base.collectionId } : {}),
     });
     addEnvironment(env);
-    setSelectedEnvId(env.id);
+    selectEnv(env.id);
   };
 
   const duplicateEnv = (source: Environment) => {
@@ -394,7 +394,7 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
                   aria-label="Environments"
                   className="w-[244px] shrink-0 border-r border-sp-line flex flex-col max-sm:max-h-[45%] max-sm:w-full max-sm:border-r-0 max-sm:border-b"
                 >
-                  {environments.length >= 4 && (
+                  {(environments.length >= 4 || searchQuery !== '') && (
                     <div className="px-3 pt-3 pb-2">
                       <div className="relative">
                         <Search

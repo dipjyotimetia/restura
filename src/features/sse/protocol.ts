@@ -23,6 +23,7 @@
  * / the same `sse:connect` IPC channel (desktop) so the SSRF/header/auth
  * pipeline applies uniformly either way.
  */
+import { withStreamScheme } from '@shared/protocol/default-scheme';
 import { authHeaderNames, withConnectionQuery } from '@shared/protocol/request-spec';
 import { readSseErrorBody } from '@shared/protocol/sse-run';
 import { v4 as uuidv4 } from 'uuid';
@@ -112,7 +113,7 @@ async function openSseStream(
     );
   }
   const url = withConnectionQuery(
-    sseReq.url,
+    withStreamScheme(sseReq.url),
     sseReq.params
       .filter((row) => row.enabled !== false && row.key)
       .map((row) => [row.key, row.value] as const),

@@ -38,12 +38,18 @@ const StartSchema = z.object({
 // Pure matching / templating (exported for tests)
 // ---------------------------------------------------------------------------
 
-/** Build a RegExp for a route path: `:p`/`{p}` → one segment, trailing `*` → rest. */
+/**
+ * Build a RegExp for a route path: `:p` is one segment, `{p}` one segment or a part of
+ * it, `*` the rest. A `:` inside a segment is literal (`documents:commit`).
+ */
 function pathToRegExp(pattern: string): RegExp {
   const segments = pattern.split('/').map((seg) => {
     if (seg === '*') return '.*';
-    if (/^[:{]/.test(seg)) return '[^/]+';
-    return seg.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (seg.startsWith(':')) return '[^/]+';
+    return seg
+      .split(/(\{[^}]+\})/)
+      .map((part, i) => (i % 2 === 1 ? '[^/]+' : part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
+      .join('');
   });
   return new RegExp(`^${segments.join('/')}/?$`);
 }

@@ -66,6 +66,11 @@ export function WorkflowManager({
     [workflows]
   );
 
+  const openNewDialog = () => {
+    // A cancelled rename leaves its name in the field the two dialogs share.
+    setWorkflowName('');
+    setShowNewDialog(true);
+  };
   const create = () => {
     if (!workflowName.trim()) return;
     // Stored names are slugs, so de-duplicate in slug space ("login-2", not
@@ -183,7 +188,7 @@ export function WorkflowManager({
             className="h-6 w-6"
             title="New workflow"
             aria-label="New workflow"
-            onClick={() => setShowNewDialog(true)}
+            onClick={openNewDialog}
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
           </Button>
@@ -194,7 +199,7 @@ export function WorkflowManager({
           <p className="text-sp-12 leading-relaxed text-sp-muted">
             Chain saved requests, passing values from one response into the next.
           </p>
-          <Button size="sm" variant="outline" onClick={() => setShowNewDialog(true)}>
+          <Button size="sm" variant="outline" onClick={openNewDialog}>
             <Plus className="h-4 w-4" aria-hidden="true" />
             New workflow
           </Button>
@@ -306,6 +311,7 @@ export function WorkflowManager({
           </DialogHeader>
           <Input
             autoFocus
+            aria-label="Workflow name"
             value={workflowName}
             onChange={(event) => setWorkflowName(event.target.value)}
             onKeyDown={(event) => isKeyPress(event, 'Enter') && rename()}

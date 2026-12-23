@@ -36,11 +36,17 @@ export interface OpenAPIImportOptions {
   sourceUrl?: string;
 }
 
+/** A `parameters` value without the empty entries a hand-edited spec may hold. */
+function parameterList(value: unknown): OpenAPIParameter[] {
+  return Array.isArray(value) ? value.filter((p) => p && typeof p === 'object') : [];
+}
+
 /** Substitute every `{name}` server variable with its default (or first enum value). */
 function applyServerVariables(
   url: string,
   variables: Record<string, { default?: string; enum?: string[] }> | undefined
 ): string {
+  if (typeof url !== 'string') return '';
   return url.replace(/\{([^}]+)\}/g, (match, name: string) => {
     const definition = variables?.[name];
     if (!definition) return match;
@@ -154,6 +160,7 @@ export async function importOpenAPICollection(
   const untaggedOperations: CollectionItem[] = [];
 
   for (const [path, pathItem] of Object.entries(api.paths)) {
+    if (!pathItem || typeof pathItem !== 'object') continue; // `/path:` with nothing under it
     const methods: Array<[string, OpenAPIOperation | undefined]> = [
       ['GET', pathItem.get],
       ['POST', pathItem.post],
@@ -170,7 +177,7 @@ export async function importOpenAPICollection(
 
       // Operation-level params override path-level ones with the same (in, name).
       const merged = new Map<string, OpenAPIParameter>();
-      for (const p of [...(pathItem.parameters || []), ...(operation.parameters || [])]) {
+      for (const p of [pathItem.parameters, operation.parameters].flatMap(parameterList)) {
         merged.set(`${p.in}:${p.name}`, p);
       }
       const allParams = [...merged.values()];

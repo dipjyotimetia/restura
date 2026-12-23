@@ -15,3 +15,13 @@ export function withDefaultScheme(url: string): string {
   if (HAS_SCHEME.test(trimmed)) return trimmed;
   return `${LOCAL_HOST.test(trimmed) ? 'http' : 'https'}://${trimmed}`;
 }
+
+/** {@link withDefaultScheme}, except that a blank URL stays blank for the caller to report. */
+export function withStreamScheme(url: string): string {
+  return url.trim() === '' ? url : withDefaultScheme(url);
+}
+
+/** {@link withStreamScheme} for a WebSocket: `ws` where a send uses `http`, `wss` for `https`. */
+export function withWebSocketScheme(url: string): string {
+  return HAS_SCHEME.test(url.trimStart()) ? url : withStreamScheme(url).replace(/^http/, 'ws');
+}

@@ -160,13 +160,15 @@ describe('sseProtocol.startStream (web)', () => {
     await handle.close();
   });
 
-  it('keeps the raw URL when params cannot be applied to it', async () => {
+  it('gives a scheme-less URL the default scheme, then its params', async () => {
     const c = controlled();
     mockExecute.mockResolvedValue(c.response);
     const handle = await start(
       req({ url: 'not-absolute', params: [{ id: '1', key: 'a', value: 'b', enabled: true }] })
     );
-    expect((mockExecute.mock.calls[0]?.[0] as { url: string }).url).toBe('not-absolute');
+    expect((mockExecute.mock.calls[0]?.[0] as { url: string }).url).toBe(
+      'https://not-absolute?a=b'
+    );
     c.end();
     await handle.close();
   });

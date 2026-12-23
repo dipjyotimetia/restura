@@ -368,6 +368,13 @@ export function ChatPanel({ onClose }: Props) {
     if (current) setAgentSession(onAgentStopped(current));
   };
 
+  // The stream, the agent run and its proposals belong to the chat being left.
+  const startNewChat = () => {
+    stopAgent();
+    setAgentSession(null);
+    newConversation();
+  };
+
   const applyToolCall = (tc: PendingToolCall) => {
     // Re-entrancy lock: a double-click would otherwise run the tool twice before
     // the card unmounts (setToolCalls is async).
@@ -543,12 +550,7 @@ export function ChatPanel({ onClose }: Props) {
           >
             <Bot className="h-4 w-4" />
           </Button>
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            onClick={() => newConversation()}
-            aria-label="New chat"
-          >
+          <Button size="icon-sm" variant="ghost" onClick={startNewChat} aria-label="New chat">
             <Plus className="h-4 w-4" />
           </Button>
           <Button size="icon-sm" variant="ghost" onClick={onClose} aria-label="Close AI panel">

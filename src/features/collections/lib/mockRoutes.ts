@@ -25,24 +25,27 @@ import type {
 import { generateExampleFromSchema } from './importers/openapi';
 
 /**
- * Extract a matchable pathname from a request URL. `{{token}}` segments become
- * `:token` wildcards (matchRoute treats `:seg`/`{seg}` as one-segment
- * wildcards) so path-param endpoints still match; a leading `{{baseUrl}}`
+ * Extract a matchable pathname from a request URL. A `{{token}}` segment becomes a
+ * `:token` wildcard and a token inside a segment `{token}` (see the mock server's
+ * `pathToRegExp`) so path-param endpoints still match; a leading `{{baseUrl}}`
  * collapses into the host and is dropped. Tolerates non-absolute / bad URLs.
  */
 export function extractPath(url: string): string {
   const withWildcards = url.trim().replace(/\{\{\s*([^}]*?)\s*\}\}/g, (_m, name: string) => {
     const clean = String(name).replace(/[^a-zA-Z0-9_]/g, '');
-    return `:${clean || 'param'}`;
+    return `{${clean || 'param'}}`;
   });
+  // The URL parser escapes the braces.
+  const asWildcards = (path: string) =>
+    path.replace(/(?:%7B|\{)(\w+)(?:%7D|\})/g, '{$1}').replace(/(?<=\/)\{(\w+)\}(?=\/|$)/g, ':$1');
   try {
-    return new URL(withWildcards).pathname || '/';
+    return asWildcards(new URL(withWildcards).pathname || '/');
   } catch {
-    // Not absolute (or a leading :token host) — strip scheme+host heuristically.
+    // Not absolute (or a leading {token} host) — strip scheme+host heuristically.
     const noScheme = withWildcards.replace(/^[a-z]+:\/\//i, '');
     const slash = noScheme.indexOf('/');
     const path = slash >= 0 ? noScheme.slice(slash) : '/';
-    return path.split('?')[0]?.split('#')[0] || '/';
+    return asWildcards(path.split('?')[0]?.split('#')[0] || '/');
   }
 }
 
@@ -58,9 +61,10 @@ function pickContentType(
 
 function latestResponseFor(requestId: string, history: HistoryItem[]) {
   // history is most-recent-first; find the first entry for this request that
-  // actually captured a response.
+  // actually captured one. A failed send is recorded with status 0 and the error
+  // as its body: that is not an answer a server gave.
   for (const h of history) {
-    if (h.request.id === requestId && h.response) return h.response;
+    if (h.request.id === requestId && h.response?.status) return h.response;
   }
   return undefined;
 }
@@ -74,7 +78,7 @@ function routeForHttpRequest(req: HttpRequest, history: HistoryItem[]): MockRout
     return {
       method: req.method,
       path,
-      status: recorded.status || 200,
+      status: recorded.status,
       headers: ct ? { 'content-type': ct } : { 'content-type': 'text/plain' },
       body: recorded.body,
       // Carry binary encoding so the server decodes base64 back to bytes
@@ -182,16 +186,16 @@ export function buildMockRoutesFromSpec(spec: OpenAPIDocument): MockRoute[] {
 }
 
 /**
- * History paths use `:param` (see `extractPath`); spec paths use OpenAPI's
- * `{param}`. Both mean "one wildcard segment" to the mock server's matcher
- * (`pathToRegExp`), so the dedup key must normalize them to the same
+ * History paths use `:param` for a whole segment (see `extractPath`); spec paths use
+ * OpenAPI's `{param}`, and both use `{param}` inside a segment. The mock server's
+ * matcher (`pathToRegExp`) reads them alike, so the dedup key must normalize them to the same
  * placeholder — otherwise `/users/:id` and `/users/{id}` look distinct and
  * every parameterized endpoint gets duplicated instead of deduped.
  */
 function routeKey(route: MockRoute): string {
   const normalizedPath = route.path
     .split('/')
-    .map((seg) => (/^[:{]/.test(seg) ? '{}' : seg))
+    .map((seg) => (seg.startsWith(':') ? '{}' : seg.replace(/\{[^}]+\}/g, '{}')))
     .join('/');
   return `${route.method.toUpperCase()}:${normalizedPath}`;
 }

@@ -16,6 +16,7 @@
  * every resolved plaintext from anything the caller sends back to the renderer.
  */
 
+import { withConnectionQuery } from '@shared/protocol/request-spec';
 import type { ProtocolAuthConfig, ProtocolSecretValue } from '@shared/protocol/types';
 import { isDeniedSseHeader, isDeniedWsHeader } from '../ipc/validators/core';
 import { applyNonSignAtWireAuth } from './auth-applier';
@@ -286,12 +287,7 @@ export async function materializeStreamingAuth(
       }
       headers[key] = value;
     }
-    const params = Object.entries(applied.params);
-    if (params.length > 0) {
-      const parsed = new URL(url);
-      for (const [key, value] of params) parsed.searchParams.append(key, value);
-      url = parsed.toString();
-    }
+    url = withConnectionQuery(url, [], applied.params);
   }
 
   for (const [key, value] of Object.entries(headers)) {

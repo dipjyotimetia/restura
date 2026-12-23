@@ -1,4 +1,5 @@
 import type { RequestBody } from '../types';
+import { isOcRowEnabled } from './spec-body';
 
 type FormRow = NonNullable<RequestBody['formData']>[number];
 
@@ -13,7 +14,12 @@ export function formRowsToInternal(form: unknown): FormRow[] {
   const parts = (form as { parts?: unknown } | null | undefined)?.parts;
   if (!Array.isArray(parts)) return [];
   return parts.map((part) => {
-    const row = (part && typeof part === 'object' ? part : {}) as FormRow;
-    return row.enabled === undefined ? { ...row, enabled: true } : row;
+    const source = (part && typeof part === 'object' ? part : {}) as FormRow & { name?: unknown };
+    // A hand-written part may be keyed `name`, like every other OC row. A row
+    // with no string key would break redaction and the form editor.
+    const key = [source.key, source.name].find((v) => typeof v === 'string');
+    const row: FormRow =
+      typeof source.key === 'string' ? source : { ...source, key: String(key ?? '') };
+    return row.enabled === undefined ? { ...row, enabled: isOcRowEnabled(row) } : row;
   });
 }

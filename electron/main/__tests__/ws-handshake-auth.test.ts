@@ -67,6 +67,18 @@ describe('materializeWsHandshakeAuth', () => {
     expect(out.headers).toEqual({});
   });
 
+  it('replaces a same-named query pair and keeps the typed query as written', async () => {
+    const out = await materializeWsHandshakeAuth({
+      url: 'wss://api.example.com/{{t}}?at=10:30&q=a%20b&api_key=old',
+      auth: {
+        type: 'api-key',
+        apiKey: { key: 'api_key', value: handle('h-token'), in: 'query' },
+      } as Auth,
+      secretVariables: { t: { kind: 'inline', value: 'room' } },
+    });
+    expect(out.url).toBe('wss://api.example.com/room?at=10:30&q=a%20b&api_key=keychain-token');
+  });
+
   it('resolves external-vault OAuth2 tokens', async () => {
     const out = await materializeWsHandshakeAuth({
       url: 'wss://api.example.com/graphql',

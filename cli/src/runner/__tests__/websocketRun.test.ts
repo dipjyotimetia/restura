@@ -18,6 +18,7 @@ let wss: WebSocketServer;
 let port: number;
 let dir: string;
 const upgradeHeaders: IncomingMessage['headers'][] = [];
+const upgradeUrls: (string | undefined)[] = [];
 
 const collection = (url: string) => `opencollection: "1.0.0"
 info:
@@ -45,6 +46,7 @@ beforeAll(async () => {
   port = (wss.address() as AddressInfo).port;
   wss.on('connection', (socket, req) => {
     upgradeHeaders.push(req.headers);
+    upgradeUrls.push(req.url);
     socket.send('hello');
     socket.on('message', (data) => socket.send(`echo:${data.toString()}`));
   });
@@ -117,7 +119,7 @@ items:
       type: websocket
       name: Authed
     websocket:
-      url: ws://127.0.0.1:${port}/?room=1
+      url: ws://127.0.0.1:${port}/?at=10:30&room=1
 ${itemAuth}`;
     const run = async (name: string, itemAuth: string) => {
       const file = join(dir, name);
@@ -149,6 +151,12 @@ ${itemAuth}`;
     );
     expect(own.sent.at(-1)?.['x-key']).toBe('own-key');
     expect(own.sent.at(-1)?.authorization).toBeUndefined();
+
+    await run(
+      'query.yaml',
+      '      auth:\n        type: apikey\n        key: room\n        value: a+b\n        placement: query\n'
+    );
+    expect(upgradeUrls.at(-1)).toBe('/?at=10:30&room=a%2Bb');
 
     const refused = await run(
       'wsse.yaml',

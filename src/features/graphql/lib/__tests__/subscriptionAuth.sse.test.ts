@@ -118,7 +118,7 @@ describe('graphql-sse subscription auth', () => {
       resolveVariables: (t) => t,
       desktop,
     });
-    expect(hs.stripOnOriginChange).toEqual(['X-Unusual']);
+    expect(hs).toMatchObject({ stripOnOriginChange: ['X-Unusual'], credentialed: true });
     const client = subscribe(hs);
     if (desktop) {
       await vi.waitFor(() => expect(connect).toHaveBeenCalledTimes(1));

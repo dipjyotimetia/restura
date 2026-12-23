@@ -240,7 +240,7 @@ function GraphQLRequestBuilder() {
 
     // ws:// / http:// sends auth in cleartext (#898): confirm first. Bail if
     // declined, or if another subscribe started while the dialog was open.
-    const creds = { headers: handshake.headers, force: handshake.mainSide !== undefined };
+    const creds = { headers: handshake.headers, force: handshake.credentialed };
     if (cleartextGuard.needsConfirm(resolvedUrl, creds)) {
       if (!(await cleartextGuard.confirm()) || subscriptionClientRef.current) return;
     }

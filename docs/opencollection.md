@@ -1,6 +1,8 @@
 # OpenCollection in Restura
 
-Restura speaks the [OpenCollection v1.0.0](https://spec.opencollection.com/) specification natively. Any tool that emits OpenCollection-compliant YAML — most notably **Bruno 3.1 and later** — produces files that Restura can open, edit, and write back without lossy conversion.
+Restura speaks the [OpenCollection v1.0.0](https://spec.opencollection.com/) specification natively. Any tool that emits OpenCollection-compliant YAML — most notably **Bruno 3.1 and later** — produces files that Restura can open and edit, and that are written back unchanged until you edit them.
+
+Request bodies and rows are read in both the specification's shape and Restura's own older one (`enabled: false` as well as `disabled: true`). An **edited** item is written in Restura's own body shape, which other OpenCollection tools may not read in full.
 
 The OpenCollection JSON Schema is vendored at `vendor/opencollection/v1.0.0/schema.json` (pinned to a specific upstream commit), and TypeScript types are auto-generated from it. The runtime parser uses Zod schemas and validates every loaded file. See [`shared/opencollection/`](../shared/opencollection/) for the implementation.
 

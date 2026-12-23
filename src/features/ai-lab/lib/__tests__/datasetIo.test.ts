@@ -71,4 +71,17 @@ describe('CSV round-trip', () => {
     const back = casesFromCsv(csv);
     expect(back[0]!.vars.q).toBe('say "hi"');
   });
+
+  it('reads a .json file that holds one array', () => {
+    const text = JSON.stringify(
+      [{ vars: { q: 'a' } }, { vars: { q: 'b' }, expected: 'x' }],
+      null,
+      2
+    );
+    expect(casesFromJsonl(text)).toEqual([
+      { vars: { q: 'a' } },
+      { vars: { q: 'b' }, expected: 'x' },
+    ]);
+    expect(() => casesFromJsonl('[1,')).toThrow(/invalid JSONL line/);
+  });
 });

@@ -145,7 +145,7 @@ describe('buildSubscriptionHandshake — API key in query (#882)', () => {
     expect(Object.keys(hs.headers)).not.toContain('api_key');
   });
 
-  it('falls back to string append for a non-parseable URL', () => {
+  it('leaves a URL that is not absolute yet for the connection to refuse', () => {
     const hs = buildSubscriptionHandshake(
       input({
         values: {},
@@ -156,7 +156,26 @@ describe('buildSubscriptionHandshake — API key in query (#882)', () => {
         }),
       })
     );
-    expect(hs.url).toBe('{{unset}}/graphql?k%20y=v%261#frag');
+    expect(hs.url).toBe('{{unset}}/graphql#frag');
+  });
+
+  it('leaves the key to the desktop main process when the URL still holds a secret token', () => {
+    const auth: AuthConfig = {
+      type: 'api-key',
+      apiKey: { key: 'k', value: '{{token}}', in: 'query' },
+    };
+    const hs = buildSubscriptionHandshake(
+      input({
+        desktop: true,
+        secretVariables: { room: handle },
+        request: request({ url: 'https://api.example.com/{{room}}', auth }),
+      })
+    );
+    expect(hs.url).toBe('https://api.example.com/{{room}}');
+    expect(hs.mainSide).toEqual({
+      auth: { type: 'api-key', apiKey: { key: 'k', value: 'tok-123', in: 'query' } },
+      secretVariables: { room: handle },
+    });
   });
 
   it('keeps a header API key as a header', () => {

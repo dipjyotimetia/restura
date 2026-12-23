@@ -381,3 +381,27 @@ describe('EnvironmentManager detail pane', () => {
     expect(vars[2]).toMatchObject({ key: '', value: '', enabled: true });
   });
 });
+
+describe('EnvironmentManager list', () => {
+  const env = (id: string, name: string): Environment => ({ id, name, variables: [] });
+
+  it('keeps the search box while a search hides environments', async () => {
+    const user = userEvent.setup();
+    seed([env('1', 'Dev'), env('2', 'Test'), env('3', 'Stage'), env('4', 'Prod')]);
+    renderManager();
+    await user.type(screen.getByRole('textbox', { name: 'Search environments' }), 'prod');
+    act(() => seed([env('1', 'Dev'), env('2', 'Test'), env('3', 'Stage')]));
+    // Below the four that show the box, but the filter still hides all of them.
+    await user.clear(screen.getByRole('textbox', { name: 'Search environments' }));
+    expect(within(rail()).getByRole('button', { name: /^Dev/ })).toBeInTheDocument();
+  });
+
+  it('shows a new sub-environment even when Globals was open', async () => {
+    const user = userEvent.setup();
+    seed([env('1', 'Dev')]);
+    renderManager();
+    await user.click(within(rail()).getByRole('button', { name: /^Globals/ }));
+    await user.click(screen.getByRole('button', { name: 'New sub-environment' }));
+    expect(screen.getByTitle('Click to rename')).toHaveTextContent('Dev sub-environment');
+  });
+});

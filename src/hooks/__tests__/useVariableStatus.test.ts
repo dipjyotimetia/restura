@@ -102,7 +102,7 @@ describe('useVariableStatus', () => {
     const { result: request } = renderHook(() => useVariableStatus('request'));
     for (const name of ['baseVar', 'subVar', 'folderVar', 'neverDefined']) {
       const spec = resolveWebSocketConnect({ url: `{{${name}}}`, headers: [] });
-      const substituted = spec.ok && spec.url !== `{{${name}}}`;
+      const substituted = spec.ok && !spec.url.includes(`{{${name}}}`);
       expect(request.current(name)).toBe(substituted ? 'resolved' : 'unresolved');
     }
   });

@@ -13,6 +13,7 @@
  * subprotocols field is unused in v1 — both are omitted from the
  * inline shape rather than silently dropped.
  */
+import { withWebSocketScheme } from '@shared/protocol/default-scheme';
 import { encodeWsBinaryFrame } from '@shared/protocol/ws-binary-codec';
 import { v4 as uuidv4 } from 'uuid';
 import type { ProtocolModule, ProtocolStreamHandle } from '@/features/registry/types';
@@ -62,6 +63,7 @@ async function websocketStartStream(
     throw new Error('WebSocket startStream expects an inline-websocket request');
   }
   if (!request.url.trim()) throw new Error('WebSocket request has no URL');
+  const url = withWebSocketScheme(request.url);
 
   // Desktop: packaged-app CSP allows `wss:` but not `ws:` (a bare `new
   // WebSocket('ws://...')` would fail with an opaque CSP error), and even
@@ -70,14 +72,14 @@ async function websocketStartStream(
   // relies on (`connectViaElectron` / electron/main/handlers/websocket-handler.ts).
   // Route wsExchange nodes through the same IPC bridge for parity.
   if (isElectron()) {
-    return websocketStartStreamElectron(request.url, ctx);
+    return websocketStartStreamElectron(url, ctx);
   }
 
   // Browser-direct: the Worker's SSRF guard never sees this socket (#898), so
   // apply the same scheme + target policy as the interactive websocketManager.
-  assertBrowserWsTarget(request.url);
+  assertBrowserWsTarget(url);
 
-  const socket = new WebSocket(request.url);
+  const socket = new WebSocket(url);
 
   const sequence = createStreamSequence<unknown>();
   let openError: Error | null = null;

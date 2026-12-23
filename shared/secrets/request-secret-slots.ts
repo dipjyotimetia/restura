@@ -222,6 +222,31 @@ const CLIENT_CERT_SLOT: SecretSlot = {
   },
 };
 
+function proxyAuthOf(
+  request: CollectionRequest
+): { settings: object; proxy: object; auth: Fields } | undefined {
+  const settings = readKey(request, 'settings');
+  if (typeof settings !== 'object' || settings === null) return undefined;
+  const proxy = readKey(settings, 'proxy');
+  if (typeof proxy !== 'object' || proxy === null) return undefined;
+  const auth = readKey(proxy, 'auth');
+  if (typeof auth !== 'object' || auth === null) return undefined;
+  return { settings, proxy, auth: auth as Fields };
+}
+
+/** The password of a per-request proxy. */
+const PROXY_PASSWORD_SLOT: SecretSlot = {
+  name: 'proxyPassword',
+  blank(request) {
+    const found = proxyAuthOf(request);
+    if (found?.auth.password === undefined) return request;
+    const auth = { ...found.auth, password: redactSecret(found.auth.password as SecretValue) };
+    return withKey(request, 'settings', { ...found.settings, proxy: { ...found.proxy, auth } });
+  },
+  count: (request) =>
+    isInlineWithValue(proxyAuthOf(request)?.auth.password as SecretValue | undefined) ? 1 : 0,
+};
+
 /** MCP stdio launch env (credential-named values, inline SecretRefs). */
 const STDIO_ENV_SLOT: SecretSlot = {
   name: 'stdioEnv',
@@ -244,6 +269,7 @@ export const REQUEST_SECRET_SLOTS: readonly SecretSlot[] = [
   FORM_BODY_SLOT,
   AUTH_SLOT,
   CLIENT_CERT_SLOT,
+  PROXY_PASSWORD_SLOT,
   STDIO_ENV_SLOT,
   ...BROKER_PRESET_SLOTS,
   ...STREAM_PRESET_SLOTS,

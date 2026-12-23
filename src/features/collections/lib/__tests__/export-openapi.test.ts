@@ -54,3 +54,50 @@ describe('exportToOpenAPI — extension methods (#857)', () => {
     expect(Object.keys(doc.paths['/items'] ?? {})).toEqual(['post']);
   });
 });
+
+describe('exportToOpenAPI: secrets and servers', () => {
+  const withBody = (type: 'json' | 'graphql' | 'x-www-form-urlencoded', raw: string) => {
+    const item = req('login', 'POST', 'https://api.example.com/login');
+    (item.request as HttpRequest).body = { type, raw };
+    return JSON.stringify(exportToOpenAPI(collection([item])));
+  };
+
+  it('leaves a credential in a JSON body out of the example, but not out of the schema', () => {
+    const doc = withBody('json', '{"user":"ann","password":"hunter2","list":[{"token":"t0p"}]}');
+    expect(doc).not.toMatch(/hunter2|t0p/);
+    expect(doc).toContain('"example":{"user":"ann","list":[{}]}');
+    expect(doc).toContain('"password":{"type":"string"}');
+  });
+
+  it('blanks what a credential field holds when it is a list or an object', () => {
+    const doc = withBody('json', '{"password":["hunter2"],"secret":{"value":"s3","n":[{"a":1}]}}');
+    expect(doc).not.toMatch(/hunter2|s3/);
+    expect(doc).toContain('"example":{"password":[],"secret":{"value":"","n":[]}}');
+  });
+
+  it('blanks a credential in a form body', () => {
+    const form = withBody('x-www-form-urlencoded', 'password=hunter2&user=ann');
+    expect(form).not.toContain('hunter2');
+    expect(form).toContain('user=ann');
+  });
+
+  it('leaves out a text body that gives a credential a value, and keeps any other', () => {
+    expect(withBody('graphql', 'mutation { login(password: "hunter2") { id } }')).not.toContain(
+      'example":'
+    );
+    expect(withBody('json', '{"id":{{id}},"user":"ann"}')).toContain('{{id}}');
+  });
+
+  it('warns when a request with an unknown server falls under another one', () => {
+    const warnings: string[] = [];
+    exportToOpenAPI(
+      collection([
+        req('known', 'GET', 'https://api.example.com/a'),
+        req('unknown', 'GET', '{{other}}/b'),
+      ]),
+      warnings
+    );
+    expect(warnings).toEqual([expect.stringContaining('"unknown"')]);
+    expect(warnings[0]).toContain('https://api.example.com');
+  });
+});

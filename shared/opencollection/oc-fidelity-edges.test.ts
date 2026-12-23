@@ -171,10 +171,10 @@ describe('authFromInternal sparse + external values', () => {
 });
 
 describe('authToInternal sparse OAuth1 / NTLM / WSSE blocks', () => {
-  it('defaults non-string credentials to empty and omits absent optionals', () => {
+  it('reads an unquoted number as text, defaults to empty and omits absent optionals', () => {
     expect(authToInternal({ type: 'ntlm', username: 5 })).toEqual({
       type: 'ntlm',
-      ntlm: { username: '', password: '' },
+      ntlm: { username: '5', password: '' },
     });
     expect(authToInternal({ type: 'wsse' })).toEqual({
       type: 'wsse',

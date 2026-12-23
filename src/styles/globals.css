@@ -351,8 +351,10 @@
     --radius: 0.625rem;
 
     /* Glass. A fixed blue gradient (glass-app-*.webp) sits behind the
-       window. Panes are translucent tints over it, so they cost no live blur;
+       window. Panes are near-opaque tints over it, so they cost no live blur;
        only overlays (menus, dialogs, drawers) blur what is really behind them.
+       Keep both at 0.94 or more: below that the gradient tints the content and
+       overlays show smears of the controls under them (glassContrast.test.ts).
          --sp-bg       the canvas under the picture
          --sp-pane     a floating pane on the canvas
          --sp-surface  raised step inside a pane (cards, selected rows)
@@ -362,8 +364,8 @@
                        underneath (sticky headers, hover actions) */
     --sp-bg: light-dark(#e6edfb, #080c18);
     --sp-solid: light-dark(#f7f9fe, #141a2b);
-    --sp-pane: light-dark(rgb(255 255 255 / 0.78), rgb(16 22 39 / 0.82));
-    --sp-overlay: light-dark(rgb(250 252 255 / 0.86), rgb(20 27 47 / 0.84));
+    --sp-pane: light-dark(rgb(255 255 255 / 0.94), rgb(16 22 39 / 0.95));
+    --sp-overlay: light-dark(rgb(250 252 255 / 0.97), rgb(20 27 47 / 0.97));
     --sp-surface: light-dark(rgb(255 255 255 / 0.66), rgb(255 255 255 / 0.045));
     --sp-surface-hi: light-dark(rgb(255 255 255 / 0.86), rgb(255 255 255 / 0.08));
     --sp-surface-lo: light-dark(rgb(28 52 120 / 0.055), rgb(2 5 14 / 0.3));

@@ -62,6 +62,15 @@ const SAMPLES: Record<string, { request: Record<string, unknown>; secrets: numbe
     },
     secrets: 3,
   },
+  proxyPassword: {
+    request: {
+      type: 'http',
+      settings: {
+        proxy: { type: 'http', host: 'p', auth: { username: 'u', password: 'PLAIN' } },
+      },
+    },
+    secrets: 1,
+  },
   stdioEnv: {
     request: { type: 'mcp', stdio: { env: [row('API_TOKEN', 'PLAIN')] } },
     secrets: 1,

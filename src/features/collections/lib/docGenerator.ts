@@ -11,6 +11,7 @@ import { redactUrlCredentialsForStorage } from '@shared/collections/postman/text
 import { isSecretFieldName } from '@shared/secrets/key-value-redaction';
 import type { Collection, CollectionItem, KeyValue, Request, RequestBody } from '@/types';
 import { isConnectionPresetRequest } from '@/types';
+import { namesCredentialValue } from './bodyCredentials';
 
 export interface DocParam {
   name: string;
@@ -59,7 +60,8 @@ function redactJsonValue(value: unknown): unknown {
 
 /**
  * Redact secret-named fields in an exported body. JSON bodies are redacted
- * recursively; urlencoded bodies by field name; anything else is left as-is.
+ * recursively; urlencoded bodies by field name; any other body that
+ * gives a credential a value is hidden whole, except plain text, which is left as-is.
  * `{{var}}` references are not resolved here, so they pass through untouched.
  */
 function redactBody(raw: string, bodyType: string): string {
@@ -89,7 +91,7 @@ function redactBody(raw: string, bodyType: string): string {
       })
       .join('&');
   }
-  return raw;
+  return bodyType !== 'text' && namesCredentialValue(raw) ? REDACTED : raw;
 }
 
 function enabledKeyValues(list: KeyValue[] | undefined): DocParam[] {

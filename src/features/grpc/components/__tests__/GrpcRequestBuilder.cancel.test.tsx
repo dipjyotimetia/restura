@@ -173,3 +173,47 @@ describe('GrpcRequestBuilder — unary cancel and announcements', () => {
     expect(screen.getByRole('button', { name: 'Invoke gRPC method' })).toBeEnabled();
   });
 });
+
+describe('GrpcRequestBuilder — one builder, many tabs', () => {
+  const other: GrpcRequest = { ...request, id: 'req-2', name: 'Other' };
+  const showTab = (id: string) => act(() => useRequestStore.setState({ activeTabId: id }));
+
+  beforeEach(() => {
+    runnerMocks.run.mockReset();
+    useRequestStore.setState({
+      tabs: [
+        { id: 'tab-1', request, isDirty: false },
+        { id: 'tab-2', request: other, isDirty: false },
+      ],
+      activeTabId: 'tab-1',
+      isLoading: false,
+    });
+  });
+
+  it('keeps a validation error on the tab it belongs to', () => {
+    renderBuilder();
+    const url = screen.getByRole('textbox', { name: /url/i });
+    fireEvent.change(url, { target: { value: 'ftp://nope' } });
+    expect(screen.getByRole('button', { name: 'Invoke gRPC method' })).toBeDisabled();
+
+    showTab('tab-2');
+    expect(screen.getByRole('button', { name: 'Invoke gRPC method' })).toBeEnabled();
+    showTab('tab-1');
+    expect(screen.getByRole('button', { name: 'Invoke gRPC method' })).toBeDisabled();
+  });
+
+  it("shows a stream's messages only on its own tab, and falls back from the Stream tab", async () => {
+    runnerMocks.run.mockResolvedValue({
+      response: { ...response(GrpcStatusCode.OK, 'OK'), messages: ['{"a":1}'] },
+    });
+    renderBuilder();
+    fireEvent.click(screen.getByRole('button', { name: 'Invoke gRPC method' }));
+    fireEvent.click(await screen.findByRole('tab', { name: /^Stream/ }));
+
+    showTab('tab-2');
+    expect(screen.queryByRole('tab', { name: /^Stream/ })).toBeNull();
+    expect(screen.getByRole('tab', { name: /^Message/ })).toHaveAttribute('aria-selected', 'true');
+    showTab('tab-1');
+    expect(screen.getByRole('tab', { name: /^Stream/ })).toBeInTheDocument();
+  });
+});

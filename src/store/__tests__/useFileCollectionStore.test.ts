@@ -836,6 +836,83 @@ describe('file collection operations', () => {
     });
   });
 
+  it('keeps an edit made while a save runs unsaved, and clears it with the next save', async () => {
+    const { useFileCollectionStore, initFileCollectionWatcher, syncFileCollection } = await import(
+      '../useFileCollectionStore'
+    );
+    const { useCollectionStore } = await import('../useCollectionStore');
+    let finishSave: (() => void) | undefined;
+    const saveToDirectory = vi.fn(
+      () =>
+        new Promise((resolve) => {
+          finishSave = () => resolve({ success: true });
+        })
+    );
+    installElectronCollections({
+      saveToDirectory: saveToDirectory as never,
+      onFileChanged: vi.fn(() => vi.fn()),
+    });
+    useCollectionStore.setState({ collections: [{ id: 'c1', name: 'Demo', items: [] }] });
+    useFileCollectionStore.getState().registerFileCollection('c1', '/tmp/demo');
+    initFileCollectionWatcher();
+    const info = () => useFileCollectionStore.getState().getFileInfo('c1');
+
+    useCollectionStore.getState().updateCollection('c1', { name: 'First edit' });
+    const first = syncFileCollection('c1');
+    useCollectionStore.getState().updateCollection('c1', { name: 'Typed during the save' });
+    finishSave?.();
+    await first;
+    expect(info()).toMatchObject({ syncState: 'modified', hasUnsavedChanges: true });
+
+    const second = syncFileCollection('c1');
+    finishSave?.();
+    await second;
+    expect(info()?.syncState).toBe('synced');
+    expect(info()?.hasUnsavedChanges).toBeUndefined();
+  });
+
+  it('keeps an edit made while a collection is first written to a folder unsaved', async () => {
+    const { useFileCollectionStore, exportCollectionToFiles } = await import(
+      '../useFileCollectionStore'
+    );
+    const { useCollectionStore } = await import('../useCollectionStore');
+    installElectronCollections({
+      saveToDirectory: vi.fn(async () => {
+        useCollectionStore.getState().updateCollection('c1', { name: 'Typed during the save' });
+        return { success: true };
+      }) as never,
+      watchDirectory: vi.fn().mockResolvedValue({ success: true }),
+    });
+    (window as unknown as { electron: { s3Sync: unknown } }).electron.s3Sync = {
+      list: vi.fn(async () => ({ ok: true, result: [] })),
+    };
+    useCollectionStore.setState({ collections: [{ id: 'c1', name: 'Demo', items: [] }] });
+    await expect(exportCollectionToFiles('c1', '/tmp/demo')).resolves.toMatchObject({
+      success: true,
+    });
+    expect(useFileCollectionStore.getState().getFileInfo('c1')?.syncState).toBe('modified');
+  });
+
+  it('a save call that rejects ends as a failed save, not as one still running', async () => {
+    const { useFileCollectionStore, syncFileCollection } = await import(
+      '../useFileCollectionStore'
+    );
+    const { useCollectionStore } = await import('../useCollectionStore');
+    installElectronCollections({
+      saveToDirectory: vi.fn().mockRejectedValue(new Error('Invalid IPC payload')),
+    });
+    useCollectionStore.setState({ collections: [{ id: 'c1', name: 'Demo', items: [] }] });
+    useFileCollectionStore.getState().registerFileCollection('c1', '/tmp/demo');
+    await expect(syncFileCollection('c1')).resolves.toEqual({
+      success: false,
+      error: 'Invalid IPC payload',
+    });
+    expect(useFileCollectionStore.getState().getFileInfo('c1')).toMatchObject({
+      syncState: 'error',
+      hasUnsavedChanges: true,
+    });
+  });
+
   it('marks local edits and external changes as conflicts through the watcher', async () => {
     const { useFileCollectionStore, initFileCollectionWatcher } = await import(
       '../useFileCollectionStore'

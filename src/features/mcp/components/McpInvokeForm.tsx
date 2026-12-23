@@ -30,6 +30,7 @@ import {
   resolveMcpFieldArguments,
   resolveMcpPromptArguments,
   resolveMcpRawArguments,
+  withUndeclaredArguments,
 } from '@/features/mcp/lib/mcpArgumentVariables';
 import { generateMcpTemplate } from '@/features/mcp/lib/mcpClient';
 import type { McpJsonSchema, McpPromptDescriptor, McpToolDescriptor } from '@/types';
@@ -317,7 +318,14 @@ function InvokeToolForm({
       return;
     }
     setValidationErrors({});
-    await submitCall(tool, resolved.call);
+    const full = withUndeclaredArguments(resolved.call, savedArgumentsRef.current, fields, resolve);
+    if (!full.ok) {
+      // Only Raw JSON mode shows an argument that has no field.
+      toggleRawMode(true);
+      setRawError(full.error);
+      return;
+    }
+    await submitCall(tool, full.call);
   };
 
   const submitCall = async (target: McpToolDescriptor, call: McpToolCall) => {

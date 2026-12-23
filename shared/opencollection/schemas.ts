@@ -1,226 +1,270 @@
 import { z } from 'zod';
 
-const description = z.union([
-  z.string(),
-  z.object({ content: z.string(), mimeType: z.string().optional() }),
-]);
+// Item-level objects are `z.looseObject`: what they hold is kept verbatim in the
+// `_oc` bag, so a field Restura does not model must survive the parse instead
+// of being dropped from the file on the next save.
 
-const author = z.object({
+const description = z.union([z.string(), z.null(), z.looseObject({ content: z.string() })]);
+
+/**
+ * Text in a row or URL. YAML reads an unquoted `8080` or `true` as a number or
+ * boolean and an empty `value:` as null; refusing the whole document over one
+ * of those helps nobody, so they become the text the author typed.
+ */
+const scalarText = z
+  .union([z.string(), z.number(), z.boolean(), z.null()])
+  .transform((value) => (value === null ? '' : String(value)));
+
+/** A key with nothing under it: null, or '' under YAML's JSON schema (files on disk). */
+const isBlank = (value: unknown) => value === null || value === '';
+
+// `preprocess`, not a union: a union would hide which entry of a list is wrong.
+/** A list whose key may have been left blank. */
+const listOf = <T extends z.ZodType>(entry: T) =>
+  z.preprocess((value) => (isBlank(value) ? [] : value), z.array(entry));
+
+/** An object whose key may have been left blank. */
+const mapOf = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (isBlank(value) ? {} : value), schema);
+
+const author = z.looseObject({
   name: z.string().optional(),
   email: z.string().optional(),
   url: z.string().optional(),
 });
 
-const info = z.object({
+const info = z.looseObject({
   name: z.string().min(1),
   summary: z.string().optional(),
   version: z.string().optional(),
-  authors: z.array(author).optional(),
+  authors: listOf(author).optional(),
 });
 
-const variableValue = z.union([z.string(), z.number(), z.boolean(), z.null()]);
+const variableValue = z.union([
+  z.string(),
+  z.number(),
+  z.boolean(),
+  z.null(),
+  // Spec typed value, e.g. `{ type: number, data: '3' }`.
+  z.looseObject({ type: z.string(), data: z.string() }),
+]);
 
-const variable = z.object({
+const variable = z.looseObject({
   name: z.string(),
   value: z
     .union([
       variableValue,
-      z.array(z.object({ name: z.string().optional(), value: variableValue })),
+      // Variants keep their `title` too, which the spec requires.
+      z.array(z.looseObject({ value: variableValue, selected: z.boolean().optional() })),
     ])
     .optional(),
   description: description.optional(),
   disabled: z.boolean().optional(),
 });
 
-const secretVariable = z.object({
+const secretVariable = z.looseObject({
   secret: z.literal(true),
   name: z.string(),
-  type: z.enum(['string', 'number', 'boolean']).optional(),
+  type: z.enum(['string', 'number', 'boolean', 'null', 'object']).optional(),
   description: description.optional(),
   disabled: z.boolean().optional(),
 });
 
-const environment = z.object({
+const environment = z.looseObject({
   name: z.string().min(1),
   color: z.string().optional(),
   description: description.optional(),
   // secretVariable must come first: it requires `secret: true`, so ordinary
   // variables still fall through to `variable`. With `variable` first, Zod
   // matched it for secret variables too and stripped the `secret` flag.
-  variables: z.array(z.union([secretVariable, variable])).optional(),
-  clientCertificates: z.array(z.unknown()).optional(),
+  variables: listOf(z.union([secretVariable, variable])).optional(),
+  clientCertificates: listOf(z.unknown()).optional(),
   extends: z.string().optional(),
   dotEnvFilePath: z.string().optional(),
 });
 
+// A row is off when the spec's `disabled` or Restura's own `enabled` says so.
 const httpHeader = z.object({
-  name: z.string(),
-  value: z.string(),
+  name: scalarText,
+  value: scalarText,
   enabled: z.boolean().optional(),
+  disabled: z.boolean().optional(),
   description: description.optional(),
 });
 
-const httpParam = z.object({
-  name: z.string(),
-  value: z.string(),
-  enabled: z.boolean().optional(),
-  description: description.optional(),
-  // Spec `HttpRequestParam.type`; absent reads as `query` (Restura's own
-  // exports before path variables carried none).
-  type: z.enum(['query', 'path']).optional(),
-});
+// Spec `HttpRequestParam.type`; absent reads as `query` (Restura's own exports
+// before path variables carried none).
+const httpParam = httpHeader.extend({ type: z.enum(['query', 'path']).optional() });
 
 // NOTE: discriminator literals match the upstream OpenCollection v1.0.0 schema
-// exactly: apikey (lowercase), awsv4, oauth1, oauth2, etc.
-const auth = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('none') }),
-  z.object({ type: z.literal('basic'), username: z.string(), password: z.string() }),
-  z.object({ type: z.literal('bearer'), token: z.string() }),
-  z.object({
-    type: z.literal('apikey'),
-    key: z.string(),
-    value: z.string(),
-    placement: z.enum(['header', 'query']),
-  }),
-  z.object({ type: z.literal('digest'), username: z.string(), password: z.string() }),
-  // OAuth1 / NTLM / WSSE map onto typed internal auth (#869). Only the
-  // upstream schema's fields are modelled; Restura-only knobs travel in the
-  // `x-restura-auth` extension. `.loose()` keeps any other spec field
-  // (e.g. OAuth1 `privateKey`, `callbackUrl`) in the `_oc` bag instead of
-  // silently stripping it on parse.
-  z
-    .object({
+// exactly: apikey (lowercase), awsv4, oauth1, oauth2, etc. Only `type` is
+// required by the schema, so a half-filled block is valid. Fields Restura has
+// no internal slot for (OAuth1 `privateKey`, AWS `profileName`, …) stay in the
+// `_oc` bag; the Restura-only knobs travel in the `x-restura-auth` extension.
+const optionalStrings = <K extends string>(...keys: K[]) =>
+  Object.fromEntries(keys.map((key) => [key, scalarText.optional()])) as Record<
+    K,
+    z.ZodOptional<typeof scalarText>
+  >;
+
+const authBlock = z.union([
+  // Same meaning as no block: the nearest folder's or collection's auth applies.
+  z.literal('inherit'),
+  z.discriminatedUnion('type', [
+    z.looseObject({ type: z.literal('none') }),
+    z.looseObject({ type: z.literal('basic'), ...optionalStrings('username', 'password') }),
+    z.looseObject({ type: z.literal('bearer'), ...optionalStrings('token') }),
+    z.looseObject({
+      type: z.literal('apikey'),
+      ...optionalStrings('key', 'value'),
+      placement: z.enum(['header', 'query']).optional(),
+    }),
+    z.looseObject({ type: z.literal('digest'), ...optionalStrings('username', 'password') }),
+    z.looseObject({
       type: z.literal('ntlm'),
-      username: z.string(),
-      password: z.string(),
-      domain: z.string().optional(),
-    })
-    .loose(),
-  z
-    .object({
+      ...optionalStrings('username', 'password', 'domain'),
+    }),
+    z.looseObject({
       type: z.literal('oauth1'),
-      consumerKey: z.string(),
-      consumerSecret: z.string(),
-      accessToken: z.string().optional(),
-      accessTokenSecret: z.string().optional(),
-      signatureMethod: z.string().optional(),
-      realm: z.string().optional(),
-      nonce: z.string().optional(),
-      timestamp: z.string().optional(),
-    })
-    .loose(),
-  z.object({ type: z.literal('oauth2') }).loose(),
-  z.object({
-    type: z.literal('awsv4'),
-    accessKeyId: z.string(),
-    secretAccessKey: z.string(),
-    region: z.string(),
-    service: z.string(),
-    sessionToken: z.string().optional(),
-  }),
-  z
-    .object({
-      type: z.literal('wsse'),
-      username: z.string(),
-      password: z.string(),
-    })
-    .loose(),
+      ...optionalStrings(
+        'consumerKey',
+        'consumerSecret',
+        'accessToken',
+        'accessTokenSecret',
+        'signatureMethod',
+        'realm',
+        'nonce',
+        'timestamp'
+      ),
+    }),
+    z.looseObject({ type: z.literal('oauth2') }),
+    z.looseObject({
+      type: z.literal('awsv4'),
+      ...optionalStrings(
+        'accessKeyId',
+        'secretAccessKey',
+        'region',
+        'service',
+        'sessionToken',
+        'profileName'
+      ),
+    }),
+    z.looseObject({ type: z.literal('wsse'), ...optionalStrings('username', 'password') }),
+  ]),
 ]);
 
-const httpRequestBody = z.object({}).loose();
+const auth = z.preprocess((value) => (isBlank(value) ? 'inherit' : value), authBlock);
 
-const httpRequestDetails = z.object({
-  method: z.string(),
-  url: z.string(),
-  headers: z.array(httpHeader).optional(),
-  params: z.array(httpParam).optional(),
-  body: z.union([httpRequestBody, z.array(httpRequestBody)]).optional(),
+const httpRequestBody = z.looseObject({});
+const requestBody = z.union([httpRequestBody, z.array(httpRequestBody), z.null(), z.literal('')]);
+
+const httpRequestDetails = z.looseObject({
+  method: z.string().optional(),
+  url: scalarText,
+  headers: listOf(httpHeader).optional(),
+  params: listOf(httpParam).optional(),
+  body: requestBody.optional(),
   auth: auth.optional(),
 });
 
-const httpRequest = z.object({
-  info: z.object({
+const httpRequest = z.looseObject({
+  info: z.looseObject({
     type: z.literal('http'),
     name: z.string().min(1),
     description: description.optional(),
     seq: z.number().optional(),
-    tags: z.array(z.string()).optional(),
+    tags: listOf(z.string()).optional(),
   }),
   http: httpRequestDetails,
-  runtime: z.object({}).loose().optional(),
-  settings: z.object({}).loose().optional(),
-  examples: z.array(z.unknown()).optional(),
+  runtime: mapOf(z.looseObject({})).optional(),
+  settings: mapOf(z.looseObject({})).optional(),
+  examples: listOf(z.unknown()).optional(),
   docs: z.string().optional(),
 });
 
-const grpcRequest = z.object({
-  info: z.object({
+const grpcRequest = z.looseObject({
+  info: z.looseObject({
     type: z.literal('grpc'),
     name: z.string().min(1),
     description: description.optional(),
     seq: z.number().optional(),
   }),
-  grpc: z.object({
-    url: z.string(),
-    service: z.string(),
+  grpc: z.looseObject({
+    url: scalarText,
+    // Restura's own key; the spec writes the full `/pkg.Service/Method` in `method`.
+    service: z.string().optional(),
     method: z.string(),
-    methodType: z.enum(['unary', 'serverStreaming', 'clientStreaming', 'bidirectional']).optional(),
+    methodType: z
+      .enum([
+        'unary',
+        // Restura's spellings, then the spec's.
+        'serverStreaming',
+        'clientStreaming',
+        'bidirectional',
+        'server-streaming',
+        'client-streaming',
+        'bidi-streaming',
+      ])
+      .optional(),
     message: z.union([z.string(), z.array(z.unknown())]).optional(),
     // metadata mirrors httpHeader so `enabled`/`description` survive the
     // roundtrip (a bare {name,value} schema silently stripped them).
-    metadata: z.array(httpHeader).optional(),
+    metadata: listOf(httpHeader).optional(),
     auth: auth.optional(),
   }),
   // Canonical OC models GrpcRequestRuntime; without this field the parser
   // stripped gRPC pre-request/test scripts before the importer could read them.
-  runtime: z.object({}).loose().optional(),
+  runtime: mapOf(z.looseObject({})).optional(),
 });
 
-const graphqlRequest = z.object({
-  info: z.object({
+const graphqlRequest = z.looseObject({
+  info: z.looseObject({
     type: z.literal('graphql'),
     name: z.string().min(1),
     description: description.optional(),
     seq: z.number().optional(),
-    tags: z.array(z.string()).optional(),
+    tags: listOf(z.string()).optional(),
   }),
-  graphql: z.object({
+  graphql: z.looseObject({
     // Spec GraphQLRequestDetails.method; Restura emits it only for GET (#885).
     method: z.string().optional(),
-    url: z.string(),
+    url: scalarText,
     query: z.string().optional(),
     variables: z.string().optional(),
-    headers: z.array(httpHeader).optional(),
+    // Spec home of the document: `{ query, variables }`, or titled variants of it.
+    body: requestBody.optional(),
+    headers: listOf(httpHeader).optional(),
+    params: listOf(httpParam).optional(),
     auth: auth.optional(),
   }),
   // Same as gRPC: without these the parser stripped a GraphQL item's
   // pre-request/test scripts (`runtime.scripts`), settings and docs on load,
   // so a saved GraphQL request silently ran with no scripts.
-  runtime: z.object({}).loose().optional(),
-  settings: z.object({}).loose().optional(),
+  runtime: mapOf(z.looseObject({})).optional(),
+  settings: mapOf(z.looseObject({})).optional(),
   docs: z.string().optional(),
 });
 
-const websocketMessage = z.object({ type: z.string(), data: z.string() });
+const websocketMessage = z.looseObject({ type: z.string(), data: z.string() });
 
 // Every spec WebSocketRequest field Restura reads or must keep in the verbatim
 // `_oc` bag (#1209): a bare schema stripped messages, auth and docs on parse.
-const websocketRequest = z.object({
-  info: z.object({
+const websocketRequest = z.looseObject({
+  info: z.looseObject({
     type: z.literal('websocket'),
     name: z.string().min(1),
     description: description.optional(),
     seq: z.number().optional(),
-    tags: z.array(z.string()).optional(),
+    tags: listOf(z.string()).optional(),
   }),
-  websocket: z.object({
-    url: z.string(),
-    headers: z.array(httpHeader).optional(),
+  websocket: z.looseObject({
+    url: scalarText,
+    headers: listOf(httpHeader).optional(),
     message: z
       .union([
         websocketMessage,
         z.array(
-          z.object({
+          z.looseObject({
             title: z.string(),
             selected: z.boolean().optional(),
             message: websocketMessage,
@@ -230,20 +274,20 @@ const websocketRequest = z.object({
       .optional(),
     auth: auth.optional(),
   }),
-  runtime: z.object({}).loose().optional(),
-  settings: z.object({}).loose().optional(),
+  runtime: mapOf(z.looseObject({})).optional(),
+  settings: mapOf(z.looseObject({})).optional(),
   docs: z.string().optional(),
 });
 
 const folder: z.ZodType<unknown> = z.lazy(() =>
-  z.object({
-    info: z.object({
+  z.looseObject({
+    info: z.looseObject({
       name: z.string().min(1),
       description: description.optional(),
       // Sibling position; the directory writer stamps it (fs-writer.ts).
       seq: z.number().optional(),
     }),
-    items: z.array(item).optional(),
+    items: listOf(item).optional(),
     request: z.unknown().optional(),
     docs: description.optional(),
   })
@@ -253,22 +297,22 @@ const item: z.ZodType<unknown> = z.lazy(() =>
   z.union([httpRequest, grpcRequest, graphqlRequest, websocketRequest, folder])
 );
 
-export const openCollectionSchema = z.object({
+export const openCollectionSchema = z.looseObject({
   opencollection: z.string(),
   info: info,
-  config: z
-    .object({
-      environments: z.array(environment).optional(),
+  config: mapOf(
+    z.object({
+      environments: listOf(environment).optional(),
       protobuf: z.unknown().optional(),
       proxy: z.unknown().optional(),
-      clientCertificates: z.array(z.unknown()).optional(),
+      clientCertificates: listOf(z.unknown()).optional(),
     })
-    .optional(),
-  items: z.array(item).optional(),
+  ).optional(),
+  items: listOf(item).optional(),
   request: z.unknown().optional(),
   docs: description.optional(),
   bundled: z.boolean().optional(),
-  extensions: z.record(z.string(), z.unknown()).optional(),
+  extensions: mapOf(z.record(z.string(), z.unknown())).optional(),
 });
 
 export type OpenCollection = z.infer<typeof openCollectionSchema>;

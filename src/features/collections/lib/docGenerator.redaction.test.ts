@@ -29,6 +29,13 @@ function docFor(body: { type: string; raw?: string }) {
 }
 
 describe('docGenerator body redaction', () => {
+  it('hides a JSON or GraphQL body it cannot parse when that names a credential', () => {
+    const shown = (type: string, raw: string) => JSON.stringify(docFor({ type, raw }));
+    expect(shown('json', '{"id":{{id}},"password":"hunter2"}')).not.toContain('hunter2');
+    expect(shown('graphql', 'mutation { login(password: "hunter2") }')).not.toContain('hunter2');
+    expect(shown('graphql', 'query { users { id } }')).toContain('users');
+  });
+
   it('redacts nested secret-named JSON keys, keeps others and {{var}}', () => {
     const op = docFor({
       type: 'json',

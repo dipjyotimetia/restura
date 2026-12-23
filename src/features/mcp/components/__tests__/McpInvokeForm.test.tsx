@@ -384,6 +384,56 @@ describe('McpInvokeForm schema-aware fields (M8)', () => {
   const rawBox = () =>
     screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Arguments (JSON)' });
 
+  it('sends saved arguments the schema does not declare from the form too, resolved', () => {
+    const onCall = vi.fn();
+    render(
+      <McpInvokeForm
+        tab="tools"
+        tool={richTool}
+        prompt={null}
+        onCall={onCall}
+        onGet={vi.fn()}
+        getResolver={() => (text) => ({
+          wire: text.replaceAll('{{who}}', 'ann'),
+          display: text.replaceAll('{{who}}', '***'),
+          unresolved: text.includes('{{gone}}') ? ['gone'] : [],
+          usedSecret: text.includes('{{who}}'),
+          secretRefs: [],
+        })}
+        toolArguments={{ mode: 'fast', extra: ['{{who}}', '{{gone}}'] }}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    expect(onCall).toHaveBeenCalledWith(
+      richTool,
+      { mode: 'fast', extra: ['ann', '{{gone}}'] },
+      expect.any(AbortSignal),
+      { display: { mode: 'fast', extra: ['***', '{{gone}}'] }, unresolved: ['gone'] }
+    );
+  });
+
+  it('opens Raw JSON with the reason when an undeclared argument cannot be resolved', () => {
+    const onCall = vi.fn();
+    render(
+      <McpInvokeForm
+        tab="tools"
+        tool={richTool}
+        prompt={null}
+        onCall={onCall}
+        onGet={vi.fn()}
+        getResolver={() => (text) => {
+          const wire = text.replace('{{bad}}', '"');
+          return { wire, display: wire, unresolved: [], usedSecret: false, secretRefs: [] };
+        }}
+        toolArguments={{ mode: 'fast', extra: '{{bad}}' }}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    expect(onCall).not.toHaveBeenCalled();
+    expect(JSON.parse(rawBox().value)).toEqual({ mode: 'fast', extra: '{{bad}}' });
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter valid JSON');
+  });
+
   it('shows saved arguments the schema does not declare in raw JSON', () => {
     renderSaved({ mode: 'fast', extra: [1] });
     fireEvent.click(rawSwitch());

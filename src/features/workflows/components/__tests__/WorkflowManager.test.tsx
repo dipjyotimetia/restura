@@ -80,4 +80,19 @@ describe('WorkflowManager names', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Save' }));
     expect(names()).toEqual(['my-flow', 'other']);
   });
+
+  it('opens New workflow empty after a cancelled rename', async () => {
+    const user = userEvent.setup();
+    const store = useWorkflowStore.getState();
+    store.addWorkflow(store.createNewWorkflow('other', 'c1'));
+    render(
+      <WorkflowManager collectionId="c1" onSelectWorkflow={vi.fn()} onRunWorkflow={vi.fn()} />
+    );
+    await user.click(screen.getByRole('button', { name: 'Workflow actions for other' }));
+    await user.click(await screen.findByRole('menuitem', { name: /Rename/ }));
+    await screen.findByRole('dialog', { name: 'Rename workflow' });
+    await user.keyboard('{Escape}');
+    await user.click(await screen.findByRole('button', { name: 'New workflow' }));
+    expect(within(await screen.findByRole('dialog')).getByRole('textbox')).toHaveValue('');
+  });
 });

@@ -165,6 +165,31 @@ export function resolveMcpFieldArguments<
   return { ok: true, call: { args, display, unresolved: tracker.unresolved } };
 }
 
+/**
+ * Add the saved arguments the form has no field for: the schema doesn't declare them,
+ * but the saved request holds them and Raw JSON mode sends them.
+ */
+export function withUndeclaredArguments(
+  call: McpToolCall,
+  saved: Record<string, unknown> | undefined,
+  fields: readonly { name: string }[],
+  resolve: McpTextResolver
+): { ok: true; call: McpToolCall } | { ok: false; error: string } {
+  const declared = new Set(fields.map((field) => field.name));
+  const rest = Object.entries(saved ?? {}).filter(([name]) => !declared.has(name));
+  if (rest.length === 0) return { ok: true, call };
+  const extra = resolveMcpRawArguments(JSON.stringify(Object.fromEntries(rest)), resolve);
+  if (!extra.ok) return extra;
+  return {
+    ok: true,
+    call: {
+      args: { ...extra.call.args, ...call.args },
+      display: { ...extra.call.display, ...call.display },
+      unresolved: [...new Set([...call.unresolved, ...extra.call.unresolved])],
+    },
+  };
+}
+
 /** Collects the unresolved names and secret use across several resolutions. */
 export class McpResolutionTracker {
   private readonly names: string[] = [];

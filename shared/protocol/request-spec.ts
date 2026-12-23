@@ -224,7 +224,7 @@ export function mapProxyBodyType(type: BodyType): ProxyBodyType {
 /**
  * A connection's URL with its query rows appended (repeated names all survive, as
  * on an HTTP send) and its query-placed credential last, replacing every pair of
- * that name. The app and the CLI both build their SSE URL here.
+ * that name. Every backend builds its SSE, WebSocket and subscription URL here.
  * Text that isn't an absolute URL yet comes back unchanged for the caller to refuse.
  */
 export function withConnectionQuery(

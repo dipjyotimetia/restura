@@ -33,6 +33,7 @@ import {
   translateQuietly,
   translateTemplated,
 } from './insomniaTemplate';
+import { tidyInsomniaNodes, tidyInsomniaV5 } from './insomniaTidy';
 import { importInsomniaV4Environments } from './insomniaV4Environments';
 import { mergeProtocolDowngrades, protocolDowngrade } from './protocolDowngrades';
 import { coerceHttpMethod, type ImportResult, type ImportWarning } from './types';
@@ -61,7 +62,10 @@ export function importInsomniaCollection(data: unknown): ImportResult {
     case 4:
       return importInsomniaV4(data as InsomniaCollection, warnings);
     case 5:
-      return importInsomniaV5(data as InsomniaV5Document, warnings);
+      return importInsomniaV5(
+        tidyInsomniaV5(data as Record<string, unknown>) as unknown as InsomniaV5Document,
+        warnings
+      );
     default:
       throw new Error(
         'Unrecognized Insomnia export — expected v4 (__export_format) or v5 (collection.insomnia.rest/5.0)'
@@ -90,12 +94,13 @@ function importInsomniaV4(
     throw new Error('Invalid Insomnia v4 export: missing "resources" array');
   }
 
-  const workspaces = insomniaData.resources.filter((r) => r._type === 'workspace');
-  const requests = insomniaV4Requests(insomniaData.resources); // + gRPC / WS / Socket.IO (#909)
-  // Spread copies turn the typed resources into index-signature nodes without a cast.
-  const streamParts = insomniaV4StreamParts(insomniaData.resources.map((r) => ({ ...r })));
-  const folders = insomniaData.resources.filter((r) => r._type === 'request_group');
-  const environments = insomniaData.resources.filter((r) => r._type === 'environment');
+  const nodes = tidyInsomniaNodes(insomniaData.resources);
+  const resources = nodes as unknown as InsomniaCollection['resources'];
+  const workspaces = resources.filter((r) => r._type === 'workspace');
+  const requests = insomniaV4Requests(resources); // + gRPC / WS / Socket.IO (#909)
+  const streamParts = insomniaV4StreamParts(nodes);
+  const folders = resources.filter((r) => r._type === 'request_group');
+  const environments = resources.filter((r) => r._type === 'environment');
 
   const workspace = workspaces[0];
 
@@ -570,7 +575,9 @@ function convertInsomniaBody(
     'application/octet-stream': 'binary',
   };
 
-  const bodyType = (body.mimeType && mimeTypeMap[body.mimeType]) || 'text';
+  // `Object.hasOwn`: a mime type is file input, so `constructor` must miss.
+  const mimeType = body.mimeType ?? '';
+  const bodyType = (Object.hasOwn(mimeTypeMap, mimeType) && mimeTypeMap[mimeType]) || 'text';
 
   if ((bodyType === 'form-data' || bodyType === 'x-www-form-urlencoded') && body.params) {
     const multipart = bodyType === 'form-data';

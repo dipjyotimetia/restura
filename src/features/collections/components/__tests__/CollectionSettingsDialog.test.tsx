@@ -253,7 +253,7 @@ describe('CollectionSettingsDialog', () => {
 
       await u.click(screen.getByRole('tab', { name: 'Variables' }));
       await u.click(screen.getByRole('button', { name: /Add variable/ }));
-      await u.type(screen.getByLabelText('variable key'), 'base');
+      await u.type(screen.getByLabelText('variable key'), ' base ');
       await u.type(screen.getByLabelText('variable value'), 'https://api');
       await u.click(screen.getByRole('button', { name: 'Keep local (exclude from export)' }));
 

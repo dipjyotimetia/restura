@@ -87,10 +87,13 @@ interface HoppRequest {
   requestVariables?: Record<string, unknown>[];
 }
 
+/** Hoppscotch lets a node have an empty name; Restura's store does not. */
+const nodeName = (fallback: string) => z.string().transform((name) => name || fallback);
+
 const hoppRequest: z.ZodType<HoppRequest> = z
   .object({
     v: z.union([z.string(), z.number()]).optional(),
-    name: z.string(),
+    name: nodeName('Unnamed Request'),
     method: z.string().default('GET'),
     endpoint: z.string().optional(),
     url: z.string().optional(),
@@ -136,7 +139,7 @@ const hoppCollection: z.ZodType<HoppCollection> = z.lazy(() =>
   z
     .object({
       v: z.union([z.string(), z.number()]).optional(),
-      name: z.string(),
+      name: nodeName('Unnamed Folder'),
       preRequestScript: z.string().default(''),
       testScript: z.string().default(''),
       folders: z.array(hoppCollection).default([]),

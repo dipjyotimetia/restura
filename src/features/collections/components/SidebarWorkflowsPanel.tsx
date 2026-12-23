@@ -9,6 +9,8 @@ interface SidebarWorkflowsPanelProps {
   /** Starts a new collection from the empty state (workflows need one). */
   onNewCollection?: () => void;
   collections: Collection[];
+  /** The list is narrowed by the search box, so an empty one means "no match". */
+  isSearching: boolean;
   collapsedGroups: Set<string>;
   workflowCounts: Record<string, number>;
   onRunWorkflow: (workflow: OwsStoredWorkflow) => void;
@@ -19,6 +21,7 @@ interface SidebarWorkflowsPanelProps {
 export function SidebarWorkflowsPanel({
   onNewCollection,
   collections,
+  isSearching,
   collapsedGroups,
   workflowCounts,
   onRunWorkflow,
@@ -30,11 +33,16 @@ export function SidebarWorkflowsPanel({
       {collections.length === 0 ? (
         <SidebarEmptyState
           icon={GitBranch}
-          title="No collections yet"
-          hint="Create a collection first to add workflows"
-          {...(onNewCollection && {
-            action: { label: 'New collection', onClick: onNewCollection },
-          })}
+          title={isSearching ? 'No workflows found' : 'No collections yet'}
+          hint={
+            isSearching
+              ? 'Try a different search term'
+              : 'Create a collection first to add workflows'
+          }
+          {...(!isSearching &&
+            onNewCollection && {
+              action: { label: 'New collection', onClick: onNewCollection },
+            })}
         />
       ) : (
         <div className="space-y-4">

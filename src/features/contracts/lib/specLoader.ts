@@ -18,6 +18,7 @@
  * stateless.
  */
 
+import { YAML_IMPORT_SCHEMA } from '@shared/yaml/import-schema';
 import { load as loadYaml } from 'js-yaml';
 import type { OpenAPIV3, OpenAPIV3_1 } from 'openapi-types';
 import { loadSwaggerParser } from '@/features/collections/lib/importers/swaggerParser';
@@ -62,7 +63,9 @@ export async function loadContractSpec(source: ContractSpecSource): Promise<Load
 
   let parsed: unknown;
   try {
-    parsed = raw.trimStart().startsWith('{') ? JSON.parse(raw) : loadYaml(raw);
+    parsed = raw.trimStart().startsWith('{')
+      ? JSON.parse(raw)
+      : loadYaml(raw, { schema: YAML_IMPORT_SCHEMA });
   } catch (err) {
     return {
       ok: false,

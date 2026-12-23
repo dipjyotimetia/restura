@@ -8,6 +8,7 @@
  * normaliser and the eval-free schema checker both tolerate.
  */
 import { load as loadYaml } from 'js-yaml';
+import { YAML_IMPORT_SCHEMA } from '../yaml/import-schema';
 import type { AnyOpenAPISpec } from './operationMatcher';
 
 export type ContractDialect = 'draft-07' | '2020-12';
@@ -93,7 +94,9 @@ function describeParseError(err: unknown): string {
 export function loadContractFromText(raw: string): LoadedContract {
   let parsed: unknown;
   try {
-    parsed = raw.trimStart().startsWith('{') ? JSON.parse(raw) : loadYaml(raw);
+    parsed = raw.trimStart().startsWith('{')
+      ? JSON.parse(raw)
+      : loadYaml(raw, { schema: YAML_IMPORT_SCHEMA });
   } catch (err) {
     throw new Error(`Failed to parse spec: ${describeParseError(err)}`);
   }

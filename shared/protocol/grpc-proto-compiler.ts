@@ -219,9 +219,11 @@ function makeResolver(uploaded: Map<string, string>) {
   return (importPath: string, importer: string): Resolved | null => {
     const want = normalizeProtoPath(importPath);
     if (Object.hasOwn(WKT_FILES, want)) return { kind: 'wkt', path: want };
-    if (uploaded.has(want)) return { kind: 'source', path: want };
-    const relative = normalizeProtoPath(`${dirname(importer)}/${want}`);
-    if (uploaded.has(relative)) return { kind: 'source', path: relative };
+    const relative = normalizeProtoPath(`${dirname(importer)}/${importPath}`);
+    // `../x.proto` means the importer's own neighbour, not a root file of that name.
+    const order = /^\.\.?\//.test(importPath) ? [relative, want] : [want, relative];
+    const exact = order.find((path) => uploaded.has(path));
+    if (exact !== undefined) return { kind: 'source', path: exact };
     const suffix = paths.filter((p) => p.endsWith(`/${want}`));
     if (suffix.length > 0) {
       // Several candidates: prefer the shortest (closest to an import root).

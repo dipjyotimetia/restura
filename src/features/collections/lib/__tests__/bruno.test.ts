@@ -1155,3 +1155,30 @@ get {
     expect(JSON.stringify(collection)).not.toContain('_postman');
   });
 });
+
+describe('Bruno SPARQL body', () => {
+  it('is imported as text, with a warning that says so', async () => {
+    const result = await importBrunoCollection({
+      kind: 'single',
+      content: `meta {
+  name: Q
+  type: http
+}
+
+post {
+  url: https://example.com/q
+  body: sparql
+}
+
+body:sparql {
+  SELECT * WHERE { ?s ?p ?o }
+}
+`,
+    });
+    const item = result.collection.items[0];
+    expect(item?.request).toMatchObject({ body: { type: 'text' } });
+    expect(result.warnings).toEqual([
+      expect.objectContaining({ detail: expect.stringContaining('SPARQL') }),
+    ]);
+  });
+});

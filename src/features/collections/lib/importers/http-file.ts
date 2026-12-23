@@ -22,8 +22,10 @@ const BARE_URL_LINE =
   /^((?:https?:\/\/|\/|\{\{|[\w-]+(?:\.[\w-]+)*[.:/])\S*)(?:\s+HTTP\/\d(?:\.\d)?)?\s*$/i;
 /** `< ./body.json` / `<@utf8 ./body.json`: a body read from a local file. */
 const BODY_FILE_LINE = /^<(?:@[\w-]*)?\s+(\S.*)$/;
-/** JetBrains' saved-response links: `<> ./response.json`, `>> ./my out.json`. The target must look like a file. */
-const RESPONSE_FILE_LINE = /^(?:<>|>>!?)\s+(?=\S)(?:[./~{\\].*|.*\.\w+)$/;
+/** JetBrains' saved-response links: `<> ./response.json`, `>> ./my out.json`, `>>! out`. */
+const RESPONSE_LINK = /^(?:<>|>>!?)\s+(\S.*)$/;
+/** A target that can only be a file: it starts like a path, or is one word with an extension. */
+const FILE_TARGET = /^(?:[./~\\]|[a-z]:[\\/]|\{\{)|^\S+\.\w+$/i;
 const HEADER_LINE = /^([^:\s][^:]*):\s?(.*)$/;
 const SCRIPT_OPEN = /^([<>])\s*\{%\s*(.*)$/;
 const DYNAMIC_VAR = /\{\{\$([A-Za-z0-9_]+)(?:\([^)]*\))?\}\}/g;
@@ -241,12 +243,7 @@ function parseBlock(
     if (bodyFile) warnings.push({ kind: 'unresolved-file', option: requestName, path: bodyFile });
     else bodyLines.push(line);
   }
-  // Response links follow the body; the same text inside it is content.
-  for (let last = bodyLines.at(-1)?.trim(); last !== undefined; last = bodyLines.at(-1)?.trim()) {
-    if (last !== '' && !RESPONSE_FILE_LINE.test(last)) break;
-    bodyLines.pop();
-  }
-  const bodyText = bodyLines.join('\n').trim();
+  const bodyText = withoutResponseLinks(bodyLines).join('\n').trim();
 
   const contentTypeHeader = headers.find((h) => h.key.toLowerCase() === 'content-type');
   const bodyType = inferBodyType(contentTypeHeader?.value, bodyText);
@@ -285,6 +282,24 @@ function parseBlock(
   }
 
   return { id: uuid(), name: requestName, type: 'request', request };
+}
+
+/**
+ * The body without the response links that follow it, and any comments after those.
+ * The same text inside the body is content. A link that has a blank line above it can
+ * name any file; one directly under a body line has to look like a file, or a quoted
+ * `>> see you there` would be taken for one.
+ */
+function withoutResponseLinks(lines: readonly string[]): string[] {
+  const text = lines.map((line) => line.trim());
+  let end = lines.length;
+  for (let i = end - 1; i >= 0; i--) {
+    const line = text[i] ?? '';
+    const target = RESPONSE_LINK.exec(line)?.[1];
+    if (target && (!text[i - 1] || FILE_TARGET.test(target))) end = i;
+    else if (line !== '' && !line.startsWith('#') && !line.startsWith('//')) break;
+  }
+  return lines.slice(0, end);
 }
 
 /**

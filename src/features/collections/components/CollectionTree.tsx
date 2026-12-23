@@ -38,7 +38,7 @@ import {
   DropdownMenuSubTrigger,
 } from '@/components/ui/dropdown-menu';
 import { RequestChip, requestChipProps } from '@/components/ui/spatial';
-import { isKeyPress } from '@/lib/shared/ime';
+import { handleRenameKeys } from '@/lib/shared/renameKeys';
 import { cn } from '@/lib/shared/utils';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import type { CollectionItem } from '@/types';
@@ -144,6 +144,8 @@ export function handleTreeKeyDown(
     setRovingRow(rows, row);
     row?.focus();
   };
+  const level = (row: HTMLElement | null | undefined) =>
+    Number(row?.getAttribute('aria-level') ?? 0);
   const isCollapsed = () =>
     type === 'collection'
       ? Boolean(id && extras.collapsedCollections?.has(id))
@@ -175,12 +177,23 @@ export function handleTreeKeyDown(
       if ((type === 'folder' || type === 'collection') && isCollapsed()) {
         e.preventDefault();
         toggle();
+      } else if (level(rows[idx + 1]) > level(active)) {
+        // Already open: on to its first child.
+        e.preventDefault();
+        focusRow(idx + 1);
       }
       break;
     case 'ArrowLeft':
       if ((type === 'folder' || type === 'collection') && !isCollapsed()) {
         e.preventDefault();
         toggle();
+      } else {
+        // Nothing to close: up to the parent.
+        const parent = rows.findLastIndex((row, i) => i < idx && level(row) < level(active));
+        if (parent !== -1) {
+          e.preventDefault();
+          focusRow(parent);
+        }
       }
       break;
     case 'Enter':
@@ -222,9 +235,12 @@ function RenameInput({ actions, collectionId, itemId, value, ariaLabel }: Rename
       onChange={(e) => actions.setRenameValue(e.target.value)}
       onBlur={() => actions.commitRename(collectionId, itemId)}
       onKeyDown={(e) => {
-        e.stopPropagation();
-        if (isKeyPress(e, 'Enter')) actions.commitRename(collectionId, itemId);
-        if (isKeyPress(e, 'Escape')) actions.cancelRename();
+        const row = e.currentTarget.closest<HTMLElement>('[data-tree-row]');
+        handleRenameKeys(e, {
+          commit: () => actions.commitRename(collectionId, itemId),
+          cancel: actions.cancelRename,
+          focusTarget: () => row,
+        });
       }}
       onClick={(e) => e.stopPropagation()}
       className="min-w-0 flex-1 rounded-sp-chip border border-sp-line-strong bg-sp-field px-1 -ml-1 outline-none focus-visible:ring-1 focus-visible:ring-sp-accent text-sp-11 text-foreground"
