@@ -491,10 +491,18 @@ a bypass on the `main` ruleset (check this when you edit the ruleset);
 restura-bot's bypass is used only by `release.yml` and the merge lane, which
 run no agent.
 
+**Required repository setting:** GitHub blocks `pull_request_target` in public
+repositories by default (the run ends in `startup_failure`). Settings → Actions
+→ Policies must hold an active policy that targets `claude-code-review.yml`,
+`merge-lane.yml` and `renovate-auto-approve.yml`, and allows
+`pull_request_target`, `push`, `schedule`, `workflow_dispatch` and
+`workflow_run`. Update it when a workflow gains or loses that trigger, or one
+of these three gains another event.
+
 | Workflow | Untrusted input it reads | Gating | Tokens it holds | Agent tools |
 |---|---|---|---|---|
 | `claude.yml` | Issue / PR / review text in the thread | `@claude` from OWNER, MEMBER or COLLABORATOR only; no bots | `GITHUB_TOKEN` read-only; Claude App token via OIDC (comments, branch pushes, never `main`) | `claude-code-action` defaults (no `--allowedTools` override), 30 turns |
-| `claude-code-review.yml` | PR diff and description | `pull_request_target`. Plugin job: same-repo, non-draft, non-bot. Skill job: `claude-review` label plus a true scope check, same-repo, non-bot (no draft skip) | `GITHUB_TOKEN` read-only; Claude App token via OIDC | Two allowlists, no general `Bash`. Plugin job: `gh pr view/diff/comment/list`, `gh issue view/list`, `gh search`, inline comments. Skill job: `Skill`, `Agent`, `Read`, `Glob`, `Grep`, `Write`, `git diff/log/rev-parse/show/ls-tree`, `gh pr view/comment`, `gh issue view`; working tree is the default branch |
+| `claude-code-review.yml` | PR diff and description | `pull_request_target`. Plugin job: same-repo, non-draft, non-bot. Skill job: `claude-review` label plus a true scope check, same-repo, non-bot (no draft skip) | Review jobs: `GITHUB_TOKEN` with `pull-requests: write`, everything else read-only (Anthropic's OIDC exchange rejects `pull_request_target`) | Two allowlists, no general `Bash`. Plugin job: `gh pr view/diff/comment/list`, `gh issue view/list`, `gh search`, inline comments. Skill job: `Skill`, `Agent`, `Read`, `Glob`, `Grep`, `Write`, `git diff/log/rev-parse/show/ls-tree`, `gh pr view/comment`, `gh issue view`; working tree is the default branch |
 | `claude-security-review.yml` | PR diff | `pull_request` (checks out the merge ref; not `pull_request_target`). Same-repo, non-draft, non-bot; label to re-run | `GITHUB_TOKEN` read-only; Claude App token via OIDC | `Agent`, `Read`, `Glob`, `Grep`, `Write`, `git diff/log/show`, `gh pr view/diff/comment`; no general `Bash` |
 | `dependabot-remediate.yml` | Dependabot alert and advisory text | Schedule / dispatch, `main` only | Remediate job: `contents: read`; the restura-bot token exists only in the later `publish` job, after a policy gate checks the patch | `Read/Glob/Grep`, `Edit` of `package.json` files only, `npm install/update --package-lock-only --ignore-scripts`, `npm ls/explain/view/audit` |
 | `eval-harness.yml` | Eval cases (repo content) and a same-repo PR | Dispatch (harness or routing), `eval-harness` label (harness test split only), or observe mode on a same-repo non-draft non-bot PR that touches `REVIEW.md`, `eval-harness.yml`, or the `code-review` skill | `contents: read`; Claude OAuth token | `Bash` inside the Claude Code sandbox, egress limited to the Claude API and the npm registry |

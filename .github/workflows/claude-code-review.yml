@@ -18,8 +18,11 @@ name: Claude Code Review
 #     the default branch's copies. A pull request cannot loosen REVIEW.md or
 #     the code-review skill and then be judged by that loosened copy.
 #
-# Comments are posted with the Claude GitHub App token obtained via OIDC
-# (`id-token: write`), so the workflow's own GITHUB_TOKEN stays read-only.
+# Comments are posted with the job's own GITHUB_TOKEN, as github-actions[bot].
+# Anthropic's exchange of an OIDC token for the Claude GitHub App token rejects
+# `pull_request_target` runs with "Invalid OIDC token"
+# (anthropics/claude-code-action#713), so passing `github_token` skips it. The
+# review jobs therefore hold `pull-requests: write`, but never contents write.
 #
 # Safety for pull_request_target (this run has secrets, and the workflow file
 # is the base branch's):
@@ -113,9 +116,8 @@ jobs:
     timeout-minutes: 20
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: write
       issues: read
-      id-token: write
 
     steps:
       # Default branch only. The plugin reads the pull request through gh, not
@@ -132,6 +134,7 @@ jobs:
         uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1.0.286
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
           settings: '{"disableAllHooks": true}'
           plugin_marketplaces: 'https://github.com/anthropics/claude-code.git'
           plugins: 'code-review@claude-code-plugins'
@@ -166,9 +169,8 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: read
-      pull-requests: read
+      pull-requests: write
       issues: read
-      id-token: write
 
     steps:
       # The working tree is the DEFAULT BRANCH, never PR code. Claude Code loads
@@ -202,6 +204,7 @@ jobs:
         uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1.0.286
         with:
           claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
           settings: '{"disableAllHooks": true}'
           prompt: |
             Use the `code-review` skill to review PR #${{ github.event.pull_request.number }}. You are running non-interactively in CI: never ask questions.
