@@ -268,11 +268,14 @@ describe('buildActiveRequestValueMap', () => {
     });
     useRequestStore.getState().openTab(makeRequest());
     const { runtimeKey } = buildActiveRequestVariableResolution();
-    useRuntimeVariablesStore.getState().write(runtimeKey, { token: 'from-response' });
+    useRuntimeVariablesStore.setState({
+      byScope: { [runtimeKey]: { token: 'from-response' } },
+    });
 
     const staging = buildActiveRequestVariableResolution();
     expect(staging.values.token).toBe('from-response');
-    expect(staging.secretNames).toEqual([]);
+    // It replaces a secret, so it is masked and guarded like one.
+    expect(staging.secretNames).toEqual(['token']);
 
     // A staging token must not be sent to production.
     useEnvironmentStore.setState({ activeEnvironmentId: 'prod' });

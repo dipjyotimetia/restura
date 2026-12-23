@@ -61,9 +61,9 @@ describe('ResponseVariablesEditor', () => {
   });
 
   it('says when a scope has nowhere to save, and forgets session values', () => {
-    useRuntimeVariablesStore
-      .getState()
-      .write(runtimeVariablesKey(undefined, null), { token: 'secret-value' });
+    useRuntimeVariablesStore.setState({
+      byScope: { [runtimeVariablesKey(undefined, null)]: { token: 'secret-value' } },
+    });
     render(
       <Harness
         initial={[

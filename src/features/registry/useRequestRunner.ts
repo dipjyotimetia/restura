@@ -253,9 +253,14 @@ export function useRequestRunner() {
         mutations: environmentMutations,
       });
 
-      if (collectedScripts?.test?.runtimeWrites) {
-        useRuntimeVariablesStore.getState().write(runtimeKey, collectedScripts.test.runtimeWrites);
-      }
+      useRuntimeVariablesStore.getState().absorb(
+        {
+          runtimeKey,
+          environmentId: scriptEnvironmentId,
+          collectionId: scriptCollectionId ?? undefined,
+        },
+        collectedScripts
+      );
 
       // `pm.collectionVariables.set/unset` from either script persist to the
       // owning collection (pre-request first, then test), as for HTTP.

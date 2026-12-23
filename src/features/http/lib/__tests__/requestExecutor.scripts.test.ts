@@ -104,4 +104,20 @@ describe('executeRequest — script variables and request edits', () => {
     expect(headers.Accept).toBe('application/json');
     expect(headers['X-Remove']).toBeUndefined();
   });
+
+  it('a proxy failure does not overwrite a response variable with its error text', async () => {
+    executeProxiedRequestMock.mockRejectedValue(new Error('upstream unreachable'));
+    const failed = await executeRequest({
+      request: makeRequest({
+        responseVariables: [
+          { id: 'a', name: 'token', expression: 'res.body', scope: 'runtime', enabled: true },
+        ],
+      }),
+      envVars: { path: 'x' },
+      globalSettings: settings,
+      resolveVariables: (text: string) => text,
+    });
+    expect(failed.transportOk).toBe(false);
+    expect(failed.scriptResult?.test?.runtimeWrites).toBeUndefined();
+  });
 });

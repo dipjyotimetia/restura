@@ -44,6 +44,7 @@ import {
   type LegacyRequestState,
   migrateLegacyStateToTabs,
 } from './lib/tabs';
+import { persistableScriptResult } from './persistableScriptResult';
 
 interface ScriptResults {
   preRequest?: ScriptResult;
@@ -696,8 +697,9 @@ export const useRequestStore = create<RequestState>()(
         // rehydrate with response: null so the tab is restorable but doesn't
         // carry stale data on the hot path of every tab switch / write.
         tabs: state.tabs.map(
-          ({ streamingEvents: _streamingEvents, response: _response, ...rest }) => ({
+          ({ streamingEvents: _streamingEvents, response: _response, scriptResult, ...rest }) => ({
             ...rest,
+            scriptResult: persistableScriptResult(scriptResult),
             // #896: MCP credentials never reach the browser's unencrypted IndexedDB.
             // Client-cert private material likewise (http.mtls capability).
             request: requestClientCertForPlatform(redactMcpRequestForWebPersistence(rest.request)),

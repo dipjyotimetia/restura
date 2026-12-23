@@ -78,6 +78,8 @@ export interface PmVaultAdapter {
 
 /** Full constructor shape for `new ScriptExecutor({...})`. */
 export interface ScriptExecutorOptions {
+  /** False skips the `require()` libraries and `pm.expect`, which take most of the start-up time. */
+  libraries?: boolean;
   /** The merged variable map (every scope); backs `pm.variables`. */
   envVars?: Record<string, string>;
   /**

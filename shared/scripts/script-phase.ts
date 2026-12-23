@@ -163,11 +163,22 @@ function mergeResponseVariables(
   startVars: Record<string, string>
 ): ScriptResult {
   const variables = { ...result.variables };
-  // `request` scope ends here: put back what the name held, unless the script wrote it.
-  for (const [name, value] of Object.entries(writes.request)) {
-    if (variables[name] !== value) continue;
-    if (Object.hasOwn(startVars, name)) variables[name] = startVars[name] as string;
+  // A `request` value ends here and a `collection` one lives in its own layer, so
+  // neither stays a variable write: put back what the name held, unless the
+  // script wrote it.
+  const below = { ...startVars, ...writes.environment, ...writes.runtime };
+  for (const name of Object.keys({ ...writes.request, ...writes.collection })) {
+    if (variables[name] !== writes.all[name]) continue;
+    if (Object.hasOwn(below, name)) variables[name] = below[name] as string;
     else delete variables[name];
+  }
+  // The session keeps what the script left: its overwrite, or nothing after an
+  // unset or a move to the collection.
+  const runtime: Record<string, string> = {};
+  for (const name of Object.keys(writes.runtime)) {
+    const value = variables[name];
+    if (value !== undefined && !Object.hasOwn(result.collectionMutations ?? {}, name))
+      runtime[name] = value;
   }
   const merged = <T>(own: Record<string, string>, script: Record<string, T> | undefined) => ({
     ...own,
@@ -180,7 +191,7 @@ function mergeResponseVariables(
     variables,
     logs: [...writes.logs, ...result.logs],
     responseVariables: writes.outcomes,
-    ...(Object.keys(writes.runtime).length > 0 ? { runtimeWrites: writes.runtime } : {}),
+    ...(Object.keys(runtime).length > 0 ? { runtimeWrites: runtime } : {}),
     ...(Object.keys(environment).length > 0 ? { environmentMutations: environment } : {}),
     ...(Object.keys(collection).length > 0 ? { collectionMutations: collection } : {}),
   };

@@ -115,7 +115,7 @@ export async function evaluateResponseVariables(
   };
   for (const row of active) {
     const name = row.name.trim();
-    const run = await new ScriptExecutor({ envVars: {} }).executeScript(
+    const run = await new ScriptExecutor({ envVars: {}, libraries: false }).executeScript(
       sandboxSource(row.expression),
       { response }
     );

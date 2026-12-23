@@ -161,10 +161,11 @@ export function buildSavedRequestVariableResolution(
       }
     }
   }
-  // A runtime value wins over a handle or secret of the same name.
+  // A runtime value wins over a handle or secret of the same name, and stays a
+  // secret: it is what that variable now holds.
   for (const [key, value] of Object.entries(runtime ?? {})) {
+    if (secretVariables[key]) secretNames.add(key);
     delete secretVariables[key];
-    secretNames.delete(key);
     values[key] = value;
   }
   const sendSecretNames = new Set([

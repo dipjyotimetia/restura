@@ -558,6 +558,7 @@ export async function executeRequest(
       parentUrl: spec.url,
       sentHeaders,
       response: responseData,
+      transportFailed: !transportOk,
     },
     mutations
   );

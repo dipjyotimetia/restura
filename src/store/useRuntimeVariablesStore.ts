@@ -6,12 +6,25 @@
  * not sent to production after switching environment. Requests that are not
  * saved in a collection share one set.
  */
+
+import type { ScriptResult } from '@shared/scripts/script-executor-types';
 import { create } from 'zustand';
 
 interface RuntimeVariablesState {
   byScope: Record<string, Record<string, string>>;
-  write: (scopeKey: string, values: Readonly<Record<string, string>>) => void;
   clear: (scopeKey: string) => void;
+  /**
+   * Keep what a finished send set. The last write wins: a value the send saved to
+   * the environment or collection instead replaces the session's older one.
+   */
+  absorb: (
+    target: {
+      runtimeKey: string;
+      environmentId?: string | undefined;
+      collectionId?: string | undefined;
+    },
+    phases: { preRequest?: ScriptResult | undefined; test?: ScriptResult | undefined } | undefined
+  ) => void;
 }
 
 export function runtimeVariablesKey(
@@ -23,13 +36,27 @@ export function runtimeVariablesKey(
 
 export const useRuntimeVariablesStore = create<RuntimeVariablesState>()((set) => ({
   byScope: {},
-  write: (scopeKey, values) =>
-    set((state) => ({
-      byScope: { ...state.byScope, [scopeKey]: { ...state.byScope[scopeKey], ...values } },
-    })),
   clear: (scopeKey) =>
     set((state) => {
       const { [scopeKey]: _removed, ...rest } = state.byScope;
       return { byScope: rest };
+    }),
+  absorb: (target, phases) =>
+    set((state) => {
+      const values = { ...state.byScope[target.runtimeKey] };
+      const before = JSON.stringify(values);
+      for (const phase of [phases?.preRequest, phases?.test]) {
+        const replaced = [
+          ...(target.environmentId ? Object.keys(phase?.environmentMutations ?? {}) : []),
+          ...(target.collectionId ? Object.keys(phase?.collectionMutations ?? {}) : []),
+          ...(phase?.responseVariables ?? [])
+            .filter((o) => o.set && o.scope === 'runtime')
+            .map((o) => o.name),
+        ];
+        for (const name of replaced) delete values[name];
+        Object.assign(values, phase?.runtimeWrites);
+      }
+      if (JSON.stringify(values) === before) return state;
+      return { byScope: { ...state.byScope, [target.runtimeKey]: values } };
     }),
 }));

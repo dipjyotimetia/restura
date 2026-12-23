@@ -321,6 +321,9 @@ function grpcToInternal(item: Record<string, unknown>): GrpcRequest {
   const name = info.name ?? 'gRPC';
   const message = grpc.message;
   const scripts = extractScripts(item, name);
+  const { rows, unsupported } = responseVariablesFromOC(item.runtime);
+  for (let i = 0; i < rows.length + unsupported; i++)
+    unrecognizedScriptDetails.push({ type: 'action', requestName: name });
   return {
     id: uuid(),
     name,

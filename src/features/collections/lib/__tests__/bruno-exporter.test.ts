@@ -76,13 +76,18 @@ describe('Bruno exporter — round trip', () => {
             row('off', 'runtime', false),
             row('once', 'request'),
             row('saved', 'environment'),
+            row('my token', 'runtime'),
+            { id: 'blank', name: '', expression: '', scope: 'runtime', enabled: true },
           ],
         },
       },
     ]);
     const exported = await exportBrunoCollection(source);
     if (exported.kind !== 'directory') throw new Error('expected directory output');
-    expect(exported.warnings.map((w) => [w.kind, w.itemName])).toEqual([['lossy-field', 'login']]);
+    expect(exported.warnings.map((w) => [w.kind, w.itemName])).toEqual([
+      ['lossy-field', 'login'],
+      ['lossy-field', 'login'],
+    ]);
     const back = await importBrunoCollection({ kind: 'directory', entries: exported.entries });
     const request = back.collection.items[0]?.request as HttpRequest;
     const scopes = Object.fromEntries(

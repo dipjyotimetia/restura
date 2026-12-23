@@ -187,8 +187,9 @@ function applyScriptOutcome(tabId: string, outcome: ScriptOutcome, target: Scrip
   if (scriptResult && (scriptResult.preRequest || scriptResult.test)) {
     useRequestStore.getState().setScriptResultForTab(tabId, scriptResult);
   }
-  if (target.runtimeKey !== undefined && scriptResult?.test?.runtimeWrites) {
-    useRuntimeVariablesStore.getState().write(target.runtimeKey, scriptResult.test.runtimeWrites);
+  const { runtimeKey } = target;
+  if (runtimeKey !== undefined) {
+    useRuntimeVariablesStore.getState().absorb({ ...target, runtimeKey }, scriptResult);
   }
   if (target.collectionId && outcome.collectionVarsMutations) {
     useCollectionStore

@@ -16,7 +16,7 @@ If all you need is to keep a value from the response, you don't need a script: u
 
 ## Set variables from a response without a script
 
-Open **Scripts → Response variables** on an HTTP or GraphQL request, add a name such as `token`, and an expression such as `res.body.token`. After each response Restura sets the variable, and the next request can use `{{token}}`. This is the same feature as Bruno's post-response variables, and the expressions are the same.
+Open **Scripts → Response variables** on an HTTP or GraphQL request, add a name such as `token`, and an expression such as `res.body.token`. After each response Restura sets the variable, and the next request can use `{{token}}`. This is the same feature as Bruno's post-response variables, with the same kind of expression. Bruno's filter queries (`res('items[?]', fn)`) are not supported: use JavaScript instead, such as `res.body.items.find((i) => i.ok).id`.
 
 | Expression | Reads |
 | --- | --- |
@@ -29,11 +29,13 @@ An expression is one line of JavaScript over `res`, run in the same sandbox as s
 
 Choose where each value is kept:
 
-- **This session** (the default): in memory until you close the app, for the same collection and the same active environment. It is never written to disk, and it wins over an environment, collection or folder variable of the same name. **Forget values** clears it. A collection run and `restura run` keep the value for the rest of that run, and don't read the ones set by single sends.
+- **This session** (the default): in memory until you close the app, for the same collection and the same active environment. It is never written to disk, and it wins over an environment, collection or folder variable of the same name until a later send saves that name to the environment or the collection. **Forget values** clears it. A collection run and `restura run` keep the value for the rest of that run, and don't read the ones set by single sends.
 - **Active environment** and **Collection**: saved, exactly as `rs.environment.set` and `rs.collectionVariables.set` are. A collection variable is part of the collection file, so don't put a token there if you commit it.
 - **Test script only**: for this request's test script.
 
-Values are set before the test script runs, so the script can read them, and a script that writes the same name wins. If an expression finds nothing or fails, the variable keeps its old value and the **Tests** tab and the console name it; the request doesn't fail. The value itself is never logged.
+Values are set before the test script runs, so the script can read them, and a script that writes the same name wins. If an expression finds nothing or fails, the variable keeps its old value and the **Tests** tab and the console name it; the request doesn't fail. The value itself is never logged. When the request gets no response, nothing is set.
+
+Workflows don't pass response variables from one step to the next; use the workflow's own outputs there. An AI Lab agent that sends a saved request keeps only the **Collection** values.
 
 ## `rs.*` and `pm.*` are the same API
 

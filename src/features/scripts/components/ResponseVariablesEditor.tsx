@@ -33,13 +33,19 @@ interface ResponseVariablesEditorProps {
 
 /** Why a row will not be saved where it says, in one line; undefined when it will. */
 function useScopeNotice(rows: ResponseVariable[]): string | undefined {
-  const hasEnvironment = useEnvironmentStore((s) => s.activeEnvironmentId !== null);
-  const saved = useRequestStore((s) => Boolean(s.getActiveTab()?.savedRequestId));
+  const savedRequestId = useRequestStore((s) => s.getActiveTab()?.savedRequestId);
+  const collectionId = useCollectionStore((s) =>
+    savedRequestId ? s.getCollectionByItemId(savedRequestId)?.id : undefined
+  );
+  const hasEnvironment = useEnvironmentStore((s) => {
+    const active = s.environments.find((e) => e.id === s.activeEnvironmentId);
+    return Boolean(active && (!active.collectionId || active.collectionId === collectionId));
+  });
   const uses = (scope: ResponseVariableScope) => rows.some((r) => r.enabled && r.scope === scope);
   if (uses('environment') && !hasEnvironment) {
-    return 'No environment is active, so “Active environment” values are not saved. Choose one first.';
+    return 'No environment is active for this request, so “Active environment” values are not saved. Choose one first.';
   }
-  if (uses('collection') && !saved) {
+  if (uses('collection') && !collectionId) {
     return 'This request is not in a collection, so “Collection” values are not saved. Save it first.';
   }
   return undefined;

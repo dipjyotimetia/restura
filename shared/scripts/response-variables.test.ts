@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { CLI_SCOPE_POLICY, RunScope } from '../collection-run/scope';
 import type { ResponseVariable, ResponseVariableScope } from '../types/scripts';
 import { evaluateResponseVariables } from './response-variables';
 import { runScriptPhase } from './script-phase';
@@ -120,7 +121,8 @@ describe('runScriptPhase — response variables', () => {
     expect(result.runtimeWrites).toEqual({ a: 't-1' });
     expect(result.environmentMutations).toEqual({ b: '7' });
     expect(result.collectionMutations).toEqual({ c: '200' });
-    expect(result.variables).toEqual({ a: 't-1', b: '7', c: '200' });
+    // A collection value lives in the collection layer, not as a variable write.
+    expect(result.variables).toEqual({ a: 't-1', b: '7' });
   });
 
   it('the test script reads the values and its own writes win', async () => {
@@ -157,5 +159,45 @@ describe('runScriptPhase — response variables', () => {
     expect(result.tests?.[0]?.passed).toBe(true);
     expect(result.variables).toEqual({ had: 'before' });
     expect(result.runtimeWrites).toBeUndefined();
+  });
+
+  it('keeps for the session what the script left', async () => {
+    const rows = [row('a', 'res.body.token'), row('b', 'res.status'), row('c', 'res.status')];
+    const { result } = await run(
+      `rs.variables.set('a', 'Bearer ' + rs.variables.get('a'));
+       rs.variables.unset('b');
+       rs.collectionVariables.set('c', 'moved');`,
+      rows
+    );
+    expect(result.runtimeWrites).toEqual({ a: 'Bearer t-1' });
+    expect(result.collectionMutations).toEqual({ c: 'moved' });
+  });
+
+  it('two rows of one name: a request value gives way to the session one', async () => {
+    const { result } = await run('', [
+      row('a', 'res.body.token'),
+      row('a', 'res.status', 'request'),
+    ]);
+    expect(result.variables).toEqual({ a: 't-1' });
+    expect(result.runtimeWrites).toEqual({ a: 't-1' });
+  });
+
+  it('a script overwriting a collection value wins for later requests in a CLI run', async () => {
+    const collection: Record<string, string> = {};
+    const iteration = new RunScope({ policy: CLI_SCOPE_POLICY, collection }).beginIteration({});
+    const before = iteration.requestVars();
+    const { result } = await run(
+      "rs.collectionVariables.set('c', 'script');",
+      [row('c', 'res.status', 'collection')],
+      before
+    );
+    iteration.absorb([
+      {
+        before,
+        after: result.variables ?? {},
+        collectionMutations: result.collectionMutations,
+      },
+    ]);
+    expect(iteration.requestVars().c).toBe('script');
   });
 });

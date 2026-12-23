@@ -1,4 +1,5 @@
 import { v4 as uuid } from 'uuid';
+import { filledResponseVariables } from '../scripts/response-variable-rows';
 import type { ResponseVariable, ResponseVariableScope } from '../types';
 
 /**
@@ -59,15 +60,13 @@ export function responseVariablesFromOC(runtime: unknown): {
 export function responseVariablesToOC(
   rows: readonly ResponseVariable[] | undefined
 ): Array<Record<string, unknown>> | undefined {
-  const actions = (rows ?? [])
-    .filter((row) => row.name.trim() !== '' || row.expression.trim() !== '')
-    .map((row) => ({
-      type: 'set-variable',
-      ...(row.description ? { description: row.description } : {}),
-      phase: 'after-response',
-      selector: { expression: row.expression, method: 'jsonq' },
-      variable: { name: row.name, scope: row.scope },
-      ...(row.enabled ? {} : { disabled: true }),
-    }));
+  const actions = filledResponseVariables(rows).map((row) => ({
+    type: 'set-variable',
+    ...(row.description ? { description: row.description } : {}),
+    phase: 'after-response',
+    selector: { expression: row.expression, method: 'jsonq' },
+    variable: { name: row.name, scope: row.scope },
+    ...(row.enabled ? {} : { disabled: true }),
+  }));
   return actions.length > 0 ? actions : undefined;
 }

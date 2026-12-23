@@ -11,6 +11,20 @@ export function hasResponseVariables(
   return activeResponseVariables(request?.responseVariables).length > 0;
 }
 
+/** The rows worth saving or exporting: everything but untouched blank ones. */
+export function filledResponseVariables(
+  rows: readonly ResponseVariable[] | undefined
+): ResponseVariable[] {
+  return (rows ?? []).filter((r) => r.name.trim() !== '' || r.expression.trim() !== '');
+}
+
+/** One `name (scope) = expression` line per row, for a review card. */
+export function listResponseVariables(rows: readonly ResponseVariable[] | undefined): string {
+  return filledResponseVariables(rows)
+    .map((r) => `${r.name} (${r.scope}) = ${r.expression}`)
+    .join('\n');
+}
+
 /** The rows a send evaluates: enabled, with a name and an expression. */
 export function activeResponseVariables(
   rows: readonly ResponseVariable[] | undefined

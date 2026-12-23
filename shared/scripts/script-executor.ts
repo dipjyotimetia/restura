@@ -79,6 +79,7 @@ class ScriptExecutor {
   private iterationData: Record<string, string>;
   /** Host-side bridges wired in by the caller (sendRequest, cookies, vault). */
   private host: ScriptHostBridges;
+  private readonly libraries: boolean;
   /** Default `pm.info` applied unless `eval(context.info)` overrides per-call. */
   private defaultInfo: PmRequestInfo;
   /** Default `pm.execution.location` applied unless overridden per-call. */
@@ -175,6 +176,7 @@ class ScriptExecutor {
     this.collectionVars = { ...(options.collectionVars ?? {}) };
     this.iterationData = { ...(options.iterationData ?? {}) };
     this.host = options.host ?? {};
+    this.libraries = options.libraries ?? true;
     this.defaultInfo = options.info ?? {};
     this.defaultLocation = options.location;
   }
@@ -303,8 +305,7 @@ class ScriptExecutor {
     // want the basic pm.test / pm.variables surface to function for
     // diagnostics.
     try {
-      const bundle = await loadSandboxLibraries();
-      this.loadLibraryBundle(vm, bundle);
+      if (this.libraries) this.loadLibraryBundle(vm, await loadSandboxLibraries());
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       this.addLog('error', `Failed to load sandbox library bundle: ${msg}`);

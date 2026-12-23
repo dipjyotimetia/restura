@@ -18,10 +18,11 @@ An environment is a named set of variables. Pick one in the top-right selector a
 When `{{base_url}}` is encountered, the most specific scope that defines it wins:
 
 1. **Data row**: the current CSV/JSON row in a collection run.
-2. **Folder variables**: the nearest folder first, then outer folders.
-3. **Collection variables**: defined in the collection's settings.
-4. **Active environment**: a sub-environment first, then the environment it extends.
-5. **Globals**: workspace-wide values.
+2. **Session [response variables](/guides/scripts/#set-variables-from-a-response-without-a-script)**: values an earlier response set in this session.
+3. **Folder variables**: the nearest folder first, then outer folders.
+4. **Collection variables**: defined in the collection's settings.
+5. **Active environment**: a sub-environment first, then the environment it extends.
+6. **Globals**: workspace-wide values.
 
 Pre-request scripts can set environment, collection and global values before the request is sent. If nothing matches, the placeholder is left as-is so you can spot the typo.
 

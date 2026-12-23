@@ -186,6 +186,8 @@ export interface TestStepInput {
   parentUrl: string;
   sentHeaders: Record<string, string>;
   response: ApiResponse;
+  /** True when `response` is a transport error, which must not set response variables. */
+  transportFailed?: boolean;
 }
 
 /** Set the response variables and run the test script (if any) against `input.response`. */
@@ -203,7 +205,7 @@ export async function runTestStep(
   const test = await runScriptPhase({
     phase: 'test',
     script: request.testScript ?? '',
-    responseVariables: request.responseVariables,
+    responseVariables: input.transportFailed ? undefined : request.responseVariables,
     // The request as sent: resolved URL and header-row values, as the CLI
     // gives its test phase (`cli/src/runner/scriptRunner.ts`).
     request: {
