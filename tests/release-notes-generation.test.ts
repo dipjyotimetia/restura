@@ -18,6 +18,11 @@ describe('release-note generation', () => {
     );
   });
 
+  it('links the commit only when the subject has no pull request number', () => {
+    // GitHub links `(#123)` itself; a second hash link on every line is noise.
+    expect(cliffConfig).toContain('{% if commit.message is not containing("(#") %} ([`');
+  });
+
   it('bases stable notes on the last published release, not the last git tag', () => {
     const workflow = readFileSync(resolve(process.cwd(), '.github/workflows/release.yml'), 'utf8');
     const rangeBlock = workflow.slice(

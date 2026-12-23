@@ -3,7 +3,9 @@ import {
   clearReleaseNotesCache,
   fetchReleaseNotesPage,
   parseReleaseNoteContent,
+  parseReleaseNoteItems,
   RELEASE_FEED_URL,
+  stripReleaseBoilerplate,
 } from '../release-notes';
 
 const releases = [
@@ -509,6 +511,96 @@ A CycloneDX SBOM of the production dependency tree is attached
         ],
         footer: null,
       })
+    );
+  });
+
+  it('maps the group headings of older releases and joins groups that share a title', () => {
+    const content = parseReleaseNoteContent(
+      '## 1.0.0 — 2026-07-05\r\n\r\n### Bug Fixes\r\n\r\n- One\r\n\r\n### Documentation\r\n\r\n- Two\r\n\r\n### Refactoring\r\n\r\n- Three'
+    );
+    expect(content.preamble).toBeNull();
+    expect(content.sections).toEqual([
+      { title: 'Changed', body: '- Two\n\n- Three', itemCount: 2 },
+      { title: 'Fixed', body: '- One', itemCount: 1 },
+    ]);
+  });
+});
+
+describe('parseReleaseNoteItems', () => {
+  const repo = 'https://github.com/dipjyotimetia/restura';
+
+  it('splits references off each bullet and prefers the pull request over the commit', () => {
+    expect(
+      parseReleaseNoteItems(`- Glass design (#1537) ([\`5d16189\`](${repo}/commit/5d16189abc))
+
+- **BREAKING** Drop \`v1\` files ([\`0f54a6d\`](${repo}/commit/0f54a6d00a))
+- feat: add proxy by @octocat in ${repo}/pull/3
+- ## Plain change (#1550)
+
+**Full Changelog**: ${repo}/compare/v1.0.0...v1.1.0`)
+    ).toEqual([
+      {
+        text: 'Glass design',
+        breaking: false,
+        reference: { label: '#1537', url: `${repo}/pull/1537` },
+      },
+      {
+        text: 'Drop `v1` files',
+        breaking: true,
+        reference: { label: '0f54a6d', url: `${repo}/commit/0f54a6d00a` },
+      },
+      {
+        text: 'feat: add proxy',
+        breaking: false,
+        reference: { label: '#3', url: `${repo}/pull/3` },
+      },
+      {
+        text: 'Plain change',
+        breaking: false,
+        reference: { label: '#1550', url: `${repo}/pull/1550` },
+      },
+    ]);
+  });
+
+  it('joins wrapped lines and keeps links to other repositories in the text', () => {
+    const text =
+      'Wrapped over two lines ([`5d16189`](https://github.com/other/repo/commit/5d16189))';
+    expect(
+      parseReleaseNoteItems(
+        '- Wrapped over\n  two lines ([`5d16189`](https://github.com/other/repo/commit/5d16189))'
+      )
+    ).toEqual([{ text, breaking: false, reference: null }]);
+  });
+
+  it.each(['Some prose.', 'Intro\n\n- One', '- One\n  - Nested', '- One\n\n```sh\nnpm i\n```', ''])(
+    'leaves %j to the Markdown renderer',
+    (body) => {
+      expect(parseReleaseNoteItems(body)).toBeNull();
+    }
+  );
+});
+
+describe('stripReleaseBoilerplate', () => {
+  const sbom =
+    'A CycloneDX SBOM of the production dependency tree is attached\n(`restura.cdx.json` / `.xml`).';
+
+  it('removes the SBOM note after or before the changes', () => {
+    expect(stripReleaseBoilerplate(`## Fixed\n\n- One\n\n\n---\n${sbom}\n`)).toBe(
+      '## Fixed\n\n- One'
+    );
+    expect(stripReleaseBoilerplate(`${sbom}\r\n\r\n## Fixed\r\n\r\n- One`)).toBe(
+      '## Fixed\n\n- One'
+    );
+  });
+
+  it('is empty when only the version heading or the note is left', () => {
+    expect(stripReleaseBoilerplate(sbom)).toBe('');
+    expect(stripReleaseBoilerplate(`## 0.2.18 — 2026-05-31\n\n---\n${sbom}`)).toBe('');
+  });
+
+  it('leaves other text alone', () => {
+    expect(stripReleaseBoilerplate('The CycloneDX SBOM moved.\n\n---\nBye')).toBe(
+      'The CycloneDX SBOM moved.\n\n---\nBye'
     );
   });
 });
