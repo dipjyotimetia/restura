@@ -29,7 +29,7 @@ An expression is one line of JavaScript over `res`, run in the same sandbox as s
 
 Choose where each value is kept:
 
-- **This session** (the default): in memory until you close the app, for the same collection and the same active environment. It is never written to disk, and it wins over an environment, collection or folder variable of the same name even one a script writes later. It ends when a response variable you send keeps that name in the environment or the collection instead, or when you choose **Forget values**. A collection run and `restura run` keep the value for the rest of that run, and don't read the ones set by single sends.
+- **This session** (the default): in memory until you close the app, for the same collection and the same active environment. It is never written to disk, and it wins over an environment, collection or folder variable of the same name even one a script writes later. It ends when a response variable you send keeps that name in the environment or the collection instead, or when you choose **Forget values**. A collection run and `restura run` keep the value for the rest of that run, and don't read the ones set by single sends. One difference: if a later request's script writes the same name with `rs.collectionVariables.set`, an app run uses the script's value and `restura run` keeps the session one, as it does for any script variable.
 - **Active environment** and **Collection**: saved, exactly as `rs.environment.set` and `rs.collectionVariables.set` are. A collection variable is part of the collection file, so don't put a token there if you commit it.
 - **Test script only**: for this request's test script.
 
