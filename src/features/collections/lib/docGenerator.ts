@@ -112,7 +112,7 @@ function formFields(body: RequestBody): DocParam[] {
       value:
         field.type === 'file'
           ? `file: ${field.fileName || 'not chosen'}`
-          : isSecretFieldName(field.key)
+          : field.secret || isSecretFieldName(field.key)
             ? REDACTED
             : field.value,
       ...(field.description ? { description: field.description } : {}),

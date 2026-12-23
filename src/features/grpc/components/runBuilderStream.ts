@@ -70,6 +70,11 @@ export async function runBuilderStream(args: RunBuilderStreamArgs): Promise<Grpc
   let cancelled = false;
   const hooks: StreamRunHooks = {
     onOpen: (controls) => {
+      // Cancelled while this attempt was opening: the button still held the last one.
+      if (cancelled) {
+        controls.cancel();
+        return;
+      }
       streamFrame('system', `stream opened — ${request.methodType}`);
       args.setStreamControl({
         sendMessage: (msg: unknown) => {

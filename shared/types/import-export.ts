@@ -31,6 +31,8 @@ export interface InsomniaResource {
   /** `mimeType` is absent on a `grpc_request` body (`{ text }`). */
   body?: {
     mimeType?: string;
+    /** The local file of an `application/octet-stream` body. */
+    fileName?: string;
     text: string;
     params?: InsomniaBodyParam[];
   };
@@ -84,6 +86,8 @@ export interface InsomniaV5Item {
   parameters?: Array<{ name: string; value: string; disabled?: boolean }>;
   body?: {
     mimeType?: string;
+    /** The local file of an `application/octet-stream` body. */
+    fileName?: string;
     text?: string;
     params?: InsomniaBodyParam[];
   };

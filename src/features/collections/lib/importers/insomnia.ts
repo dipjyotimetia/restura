@@ -389,7 +389,7 @@ interface InsomniaRequestLike {
   parameters?: Array<{ name: string; value: string; disabled?: boolean }>;
   pathParameters?: Array<{ name: string; value: string }>;
   environment?: Record<string, unknown>;
-  body?: { mimeType?: string; text?: string; params?: InsomniaBodyParam[] };
+  body?: { mimeType?: string; fileName?: string; text?: string; params?: InsomniaBodyParam[] };
   authentication?: { type?: string; [key: string]: unknown };
   // v4 scripts
   preRequestScript?: string;
@@ -498,7 +498,7 @@ function convertRequest(source: InsomniaRequestLike, warnings: ImportWarning[]):
     url: raw.url || '',
     headers: convertInsomniaHeaders(raw.headers || []),
     params: convertInsomniaParams(raw.parameters || []),
-    body: convertInsomniaBody(raw.body),
+    body: convertInsomniaBody(raw.body, name, warnings),
     auth: convertInsomniaAuth(raw.authentication, name, warnings),
   };
 
@@ -551,7 +551,11 @@ function convertInsomniaBodyParam(param: InsomniaBodyParam, multipart: boolean):
   return { ...base, value: param.value, type: 'text' };
 }
 
-function convertInsomniaBody(body: InsomniaRequestLike['body']): HttpRequest['body'] {
+function convertInsomniaBody(
+  body: InsomniaRequestLike['body'],
+  requestName: string,
+  warnings: ImportWarning[]
+): HttpRequest['body'] {
   // `body: {}` is how Insomnia stores "No Body".
   if (!body || (!body.mimeType && !body.text && !body.params)) return { type: 'none' };
 
@@ -574,7 +578,11 @@ function convertInsomniaBody(body: InsomniaRequestLike['body']): HttpRequest['bo
     return { type: bodyType, formData };
   }
 
-  if (bodyType === 'binary') return { type: 'binary' };
+  if (bodyType === 'binary') {
+    if (body.fileName)
+      warnings.push({ kind: 'unresolved-file', option: requestName, path: body.fileName });
+    return { type: 'binary' };
+  }
   if (bodyType === 'graphql') return convertInsomniaGraphqlBody(body.text);
 
   return { type: bodyType, raw: body.text };

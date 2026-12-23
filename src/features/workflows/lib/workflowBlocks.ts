@@ -14,16 +14,19 @@ export function uniqueBlockName(siblings: readonly WorkflowBlock[], prefix: stri
 }
 
 /**
- * `set` with its first key renamed in place, so the key being edited stays first.
+ * `set` with `from` renamed in place. JavaScript lists number-like keys first, so
+ * the caller names the key: "the first one" can change between two keystrokes.
  * Undefined when the name is blank or another key already holds it (renaming onto
  * that key would drop its value).
  */
-export function renameFirstSetKey(
+export function renameSetKey(
   set: Record<string, unknown>,
+  from: string,
   name: string
 ): Record<string, unknown> | undefined {
   const nextKey = name.trim();
-  const [first, ...rest] = Object.entries(set);
-  if (!nextKey || rest.some(([key]) => key === nextKey)) return undefined;
-  return Object.fromEntries([[nextKey, first ? first[1] : null], ...rest]);
+  if (!nextKey || (nextKey !== from && Object.hasOwn(set, nextKey))) return undefined;
+  const entries = Object.entries(set);
+  if (entries.length === 0) return { [nextKey]: null };
+  return Object.fromEntries(entries.map(([key, value]) => [key === from ? nextKey : key, value]));
 }

@@ -139,6 +139,7 @@ describe('Insomnia export', () => {
 
 describe('OpenAPI export', () => {
   type Operation = {
+    servers?: Array<{ url: string }>;
     parameters?: Array<{ name: string; in: string }>;
     requestBody?: { content: Record<string, { schema: object; example?: unknown }> };
   };
@@ -161,6 +162,12 @@ describe('OpenAPI export', () => {
     );
     expect(Object.keys(doc.paths)).toEqual(['/users/{userId}', '/items/{item-id}/{part}', '/']);
     expect(doc.servers.map((s) => s.url)).toEqual(['https://a.test/v1', 'https://b.test']);
+    // The first server is the default; any other is named on its operation.
+    expect(doc.paths['/users/{userId}']?.post?.servers).toBeUndefined();
+    expect(doc.paths['/items/{item-id}/{part}']?.post?.servers).toEqual([
+      { url: 'https://b.test' },
+    ]);
+    expect(doc.paths['/']?.post?.servers).toBeUndefined();
     expect(doc.paths['/items/{item-id}/{part}']?.post?.parameters).toEqual([
       expect.objectContaining({ name: 'item-id', in: 'path' }),
       expect.objectContaining({ name: 'part', in: 'path' }),
@@ -178,6 +185,7 @@ describe('OpenAPI export', () => {
               field('tag', 'one', { description: 'Labels' }),
               field('tag', 'two'),
               field('password', 'hunter2'),
+              field('code', 'hunter2', { secret: true }),
               field('photo', 'AAAA', { type: 'file', fileName: 'a.png' }),
               field('off', 'x', { enabled: false }),
             ],
@@ -198,6 +206,7 @@ describe('OpenAPI export', () => {
           description: 'Labels',
         },
         password: { type: 'string' },
+        code: { type: 'string' },
         photo: { type: 'string', format: 'binary' },
       },
     });
@@ -224,6 +233,7 @@ describe('generated docs', () => {
           formData: [
             field('note', 'hi', { description: 'Free text' }),
             field('api_key', 'hunter2'),
+            field('code', 'hunter2', { secret: true }),
             field('photo', 'BASE64', { type: 'file', fileName: 'a.png' }),
             field('other', 'BASE64', { type: 'file' }),
           ],

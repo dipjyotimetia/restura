@@ -163,6 +163,15 @@ describe('WorkflowCanvas', () => {
     expect(screen.getByLabelText('Store as')).toHaveValue('xy');
   });
 
+  it('keeps renaming the same key when another one looks like a number', () => {
+    const block = { id: 's', name: 'set-1', kind: 'set', position: { x: 0, y: 0 } } as const;
+    render(<Harness initial={{ blocks: [{ ...block, set: { '1': 'x', '2': 'y' } }] }} />);
+    fireEvent.click(screen.getByText('Set value · set-1'));
+    edit('Store as', 'a');
+    edit('Store as', 'ab');
+    expect(current.blocks[0]?.set).toEqual({ ab: 'x', '2': 'y' });
+  });
+
   it('never reuses the name of a block that is still there', () => {
     render(<Harness initial={EMPTY} />);
     add('Wait');

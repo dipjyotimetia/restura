@@ -12,6 +12,7 @@ import { fieldBodyItems } from './fieldBody';
  */
 export function exportToOpenAPI(collection: Collection, warnings?: string[]): object {
   const paths: Record<string, Record<string, unknown>> = {};
+  const servers = [...serversOf(collection.items, collection.variables)];
 
   function collectRequests(items: CollectionItem[]) {
     for (const item of items) {
@@ -126,28 +127,16 @@ export function exportToOpenAPI(collection: Collection, warnings?: string[]): ob
         const security = authToOpenAPISecurity(req.auth);
         if (security) operation['security'] = [security];
 
+        // Tools resolve a path against the first server, so name any other.
+        const server = serverOf(req.url, collection.variables);
+        if (server && server !== servers[0]) operation['servers'] = [{ url: server }];
+
         pathItem[method] = operation;
       }
     }
   }
 
   collectRequests(collection.items);
-
-  // Collect unique base URLs for servers
-  const urls = new Set<string>();
-  function extractUrls(items: CollectionItem[]) {
-    for (const item of items) {
-      if (item.type === 'folder') extractUrls(item.items || []);
-      else if (item.request?.type === 'http') {
-        try {
-          urls.add(serverOf(item.request.url, collection.variables));
-        } catch {
-          // invalid URL
-        }
-      }
-    }
-  }
-  extractUrls(collection.items);
 
   return {
     openapi: '3.0.3',
@@ -157,11 +146,19 @@ export function exportToOpenAPI(collection: Collection, warnings?: string[]): ob
       version: '1.0.0',
     },
     servers:
-      urls.size > 0
-        ? Array.from(urls).map((url) => ({ url }))
-        : [{ url: 'https://api.example.com' }],
+      servers.length > 0 ? servers.map((url) => ({ url })) : [{ url: 'https://api.example.com' }],
     paths,
   };
+}
+
+/** Every server the collection's HTTP requests go to, in order of appearance. */
+function serversOf(items: CollectionItem[], variables: Collection['variables']): Set<string> {
+  const urls = items.flatMap((item) => {
+    if (item.type === 'folder') return [...serversOf(item.items ?? [], variables)];
+    const url = item.request?.type === 'http' && serverOf(item.request.url, variables);
+    return url ? [url] : [];
+  });
+  return new Set(urls);
 }
 
 const FIELD_BODY_MIME: Partial<Record<HttpRequest['body']['type'], string>> = {
@@ -180,7 +177,9 @@ function fieldSchema(fields: readonly FormDataItem[]): Record<string, unknown> {
         ? { type: 'string', format: 'binary' }
         : {
             type: 'string',
-            ...(first?.value && !isSecretFieldName(name) ? { example: first.value } : {}),
+            ...(first?.value && !first.secret && !isSecretFieldName(name)
+              ? { example: first.value }
+              : {}),
           };
     properties[name] = {
       ...(rows.length > 1 ? { type: 'array', items: one } : one),
@@ -195,17 +194,16 @@ const LEADING_VARIABLE = /^\{\{\s*([^{}]+?)\s*\}\}(?=[/?#]|$)/;
 
 /**
  * The server a request goes to. A leading `{{baseUrl}}` stands for the collection
- * variable's value, base path included. Throws when that isn't an absolute URL.
+ * variable's value, base path included. Undefined when that isn't an absolute URL.
  */
-function serverOf(url: string, variables: Collection['variables']): string {
+function serverOf(url: string, variables: Collection['variables']): string | undefined {
   const base = LEADING_VARIABLE.exec(url)?.[1];
-  if (base === undefined) {
-    const u = new URL(url);
-    return `${u.protocol}//${u.host}`;
-  }
   const row = variables?.find((v) => v.enabled && !v.secret && v.key === base);
-  const u = new URL(row?.value ?? '');
-  return `${u.protocol}//${u.host}${u.pathname.replace(/\/+$/, '')}`;
+  const address = base === undefined ? url : (row?.value ?? '');
+  if (!URL.canParse(address)) return undefined;
+  const u = new URL(address);
+  const path = base === undefined ? '' : u.pathname.replace(/\/+$/, '');
+  return `${u.protocol}//${u.host}${path}`;
 }
 
 function toOpenAPIPath(url: string, pathVariables: HttpRequest['pathVariables'] = []): string {

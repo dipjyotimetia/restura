@@ -202,7 +202,8 @@ function toVariable(v: HoppVariable): KeyValue {
   return {
     id: uuid(),
     key: v.key,
-    value: v.currentValue ?? v.initialValue ?? v.value ?? '',
+    // Hoppscotch keeps `currentValue` on the device and exports it blank.
+    value: v.currentValue || v.initialValue || v.value || '',
     enabled: true,
     ...(v.secret ? { secret: true } : {}),
   };

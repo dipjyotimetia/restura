@@ -519,14 +519,25 @@ function bruToHttpRequest(
   };
 }
 
+const TEXT_MODES: ReadonlySet<string> = new Set(['json', 'xml', 'text', 'sparql']);
+const OTHER_MODES: ReadonlySet<string> = new Set([
+  'graphql',
+  'formUrlEncoded',
+  'multipartForm',
+  'file',
+]);
+
 /**
  * Bruno keeps the body of every mode the user has typed into and sends only the
  * one the request line names (`body: json`), or nothing for `body: none`.
  */
 function selectedBody(body: unknown, mode: unknown): unknown {
   if (mode === 'none') return undefined;
-  if (!isRecord(body) || typeof mode !== 'string' || !Object.hasOwn(body, mode)) return body;
-  return { [mode]: body[mode] };
+  if (typeof mode !== 'string') return body;
+  if (isRecord(body) && Object.hasOwn(body, mode)) return { [mode]: body[mode] };
+  // The mode was picked but nothing typed: another mode's leftover is not the body.
+  if (TEXT_MODES.has(mode)) return { [mode]: '' };
+  return OTHER_MODES.has(mode) ? undefined : body;
 }
 
 function bruBodyToInternal(

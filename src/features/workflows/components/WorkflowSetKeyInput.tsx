@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Input } from '@/components/ui/input';
-import { renameFirstSetKey } from '../lib/workflowBlocks';
+import { renameSetKey } from '../lib/workflowBlocks';
 
 interface WorkflowSetKeyInputProps {
   id: string;
@@ -14,21 +14,22 @@ interface WorkflowSetKeyInputProps {
  * block, and the field falls back to the stored key on blur.
  */
 export function WorkflowSetKeyInput({ id, set, onRename }: WorkflowSetKeyInputProps) {
-  const [draft, setDraft] = useState<string | null>(null);
-  const stored = Object.keys(set)[0] ?? 'value';
-  const invalid = draft !== null && renameFirstSetKey(set, draft) === undefined;
+  const [edit, setEdit] = useState<{ key: string; text: string } | null>(null);
+  const stored = edit?.key ?? Object.keys(set)[0] ?? 'value';
+  const invalid = edit !== null && renameSetKey(set, stored, edit.text) === undefined;
   return (
     <Input
       id={id}
       className="mt-1 font-mono text-xs"
-      value={draft ?? stored}
+      value={edit?.text ?? stored}
       aria-invalid={invalid}
       onChange={(event) => {
-        setDraft(event.target.value);
-        const next = renameFirstSetKey(set, event.target.value);
+        const text = event.target.value;
+        const next = renameSetKey(set, stored, text);
+        setEdit({ key: next ? text.trim() : stored, text });
         if (next) onRename(next);
       }}
-      onBlur={() => setDraft(null)}
+      onBlur={() => setEdit(null)}
     />
   );
 }

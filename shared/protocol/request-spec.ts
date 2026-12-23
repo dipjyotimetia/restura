@@ -223,7 +223,8 @@ export function mapProxyBodyType(type: BodyType): ProxyBodyType {
 
 /**
  * A connection's URL with its query rows appended (repeated names all survive, as
- * on an HTTP send) and its query-placed credential set, replacing rows of that name.
+ * on an HTTP send) and its query-placed credential last, replacing every pair of
+ * that name. The app and the CLI both build their SSE URL here.
  * Text that isn't an absolute URL yet comes back unchanged for the caller to refuse.
  */
 export function withConnectionQuery(
@@ -232,12 +233,23 @@ export function withConnectionQuery(
   authParams: Record<string, string>
 ): string {
   if (!URL.canParse(url)) return url;
-  const withRows = appendQueryPairs(url, rows);
   const credentials = Object.entries(authParams);
-  if (credentials.length === 0) return withRows;
-  const parsed = new URL(withRows);
-  for (const [key, value] of credentials) parsed.searchParams.set(key, value);
-  return parsed.toString();
+  if (credentials.length === 0) return appendQueryPairs(url, rows);
+  // `searchParams.set` would re-serialize every typed value (space to `+`, `:` to
+  // `%3A`), so same-named pairs are dropped from the text instead.
+  const parsed = new URL(url);
+  parsed.search = parsed.search
+    .slice(1)
+    .split('&')
+    .filter((pair) => {
+      const [name] = new URLSearchParams(pair).keys();
+      return name === undefined || !Object.hasOwn(authParams, name);
+    })
+    .join('&');
+  return appendQueryPairs(parsed.toString(), [
+    ...rows.filter(([key]) => !Object.hasOwn(authParams, key)),
+    ...credentials.map(([key, value]) => [key, value, true] as const),
+  ]);
 }
 
 export interface FormFieldHooks {

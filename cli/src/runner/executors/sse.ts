@@ -3,9 +3,9 @@ import { isAbortError } from '@shared/protocol/abort-error';
 import { withDefaultScheme } from '@shared/protocol/default-scheme';
 import { executeHttpProxyStreaming } from '@shared/protocol/http-proxy';
 import {
-  appendQueryPairs,
   authHeaderNames,
   collectQueryPairs,
+  withConnectionQuery,
 } from '@shared/protocol/request-spec';
 import { signAtWireAuthLabel } from '@shared/protocol/sign-at-wire-auth';
 import { SseParser } from '@shared/protocol/sse-parser';
@@ -135,11 +135,8 @@ export async function executeSse(
       );
     }
     applyAuthHeaders(resolvedAuth, headers, params);
-    // An API key sent in the query replaces same-named query rows.
-    const finalUrl = appendQueryPairs(
-      url,
-      queryPairs.filter(([key]) => !Object.hasOwn(params, key))
-    );
+    // An API key sent in the query replaces same-named query pairs.
+    const finalUrl = withConnectionQuery(url, queryPairs, params);
     timer = setTimeout(() => controller.abort(), durationMs);
     sent = true;
     const fetcher =
@@ -153,7 +150,6 @@ export async function executeSse(
         method: 'GET',
         url: finalUrl,
         headers,
-        params,
         // The duration timer bounds the whole stream, connect included (no
         // separate headers timeout, as before).
         timeout: 0,

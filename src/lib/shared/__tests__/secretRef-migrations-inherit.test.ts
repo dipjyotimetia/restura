@@ -327,3 +327,44 @@ describe('convertCollectionSecretsToHandles keeps Postman inheritance (#1226)', 
     expect(await convertCollectionSecretsToHandles(collection)).toBe(collection);
   });
 });
+
+describe('request proxy passwords', () => {
+  const withProxy = (password: string) =>
+    ({
+      id: 'c',
+      name: 'Col',
+      items: [
+        {
+          id: 'r',
+          name: 'Req',
+          type: 'request',
+          request: {
+            type: 'http',
+            auth: { type: 'none' },
+            settings: { proxy: { enabled: true, auth: { username: 'me', password } } },
+          },
+        },
+      ],
+    }) as unknown as Collection;
+
+  it('moves the password into the keychain', async () => {
+    const { convertCollectionSecretsToHandles, store } = await loadConverter();
+    const out = await convertCollectionSecretsToHandles(withProxy('s3cret'));
+    expect(JSON.stringify(out)).not.toContain('s3cret');
+    expect(out.items[0]?.request).toMatchObject({
+      settings: { proxy: { auth: { username: 'me', password: { kind: 'handle', id: 'h-1' } } } },
+    });
+    expect(store).toHaveBeenCalledWith({ value: 's3cret', label: 'Col/Req/proxy.password' });
+  });
+
+  it('leaves a blank or refused one as it is', async () => {
+    const { convertCollectionSecretsToHandles } = await loadConverter(async () => ({
+      ok: false,
+      error: 'locked',
+    }));
+    for (const password of ['', 's3cret']) {
+      const source = withProxy(password);
+      expect(await convertCollectionSecretsToHandles(source)).toEqual(source);
+    }
+  });
+});

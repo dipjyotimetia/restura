@@ -61,6 +61,12 @@ describe('Hoppscotch collections with variables (schema v10+)', () => {
     expect(warnings).toContainEqual(expect.objectContaining({ construct: 'secret-variable' }));
   });
 
+  it('uses the initial value when the current one was exported blank', () => {
+    const variables = [{ key: 'base', initialValue: 'https://x', currentValue: '', secret: false }];
+    const { collection } = importHoppscotchCollection({ ...source, variables });
+    expect(collection.variables?.[0]?.value).toBe('https://x');
+  });
+
   it('runs every ancestor script, outside in before the request and inside out after', () => {
     const { collection, warnings } = importHoppscotchCollection(source);
     const request = requestIn(collection.items[0]?.items?.[0]);
@@ -100,6 +106,17 @@ ${extra}`;
       content: bru('A', 1).replace('body: xml', 'body: none'),
     });
     expect(requestIn(none.collection.items[0]).body.type).toBe('none');
+    // Picked but never typed into: the leftovers of the other modes stay out.
+    for (const [mode, body] of [
+      ['text', { type: 'text', raw: '' }],
+      ['formUrlEncoded', { type: 'none' }],
+    ] as const) {
+      const { collection } = await importBrunoCollection({
+        kind: 'single',
+        content: bru('A', 1).replace('body: xml', `body: ${mode}`),
+      });
+      expect(requestIn(collection.items[0]).body).toEqual(body);
+    }
   });
 
   it('orders requests and folders by seq', async () => {
@@ -176,7 +193,7 @@ describe('Insomnia structure', () => {
       ['tab', ''],
     ]);
     expect(last.body).toEqual({ type: 'none' });
-    expect(warnings).toEqual([]);
+    expect(warnings).toEqual([{ kind: 'unresolved-file', option: 'First', path: '/x' }]);
   });
 
   it('orders v5 children by meta.sortKey', () => {
@@ -220,6 +237,13 @@ describe('.http request lines and files', () => {
     );
     expect(requestIn(collection.items[0]).body).toEqual({ type: 'none' });
     expect(warnings).toEqual([expect.objectContaining({ path: './body.json' })]);
+  });
+
+  it('drops response links after the body, not lines that look like one inside it', () => {
+    const { collection } = importHttpFile(
+      'POST https://a.test\nContent-Type: text/plain\n\nhi\n>> nested\nend\n>> a quote\n\n>> ./out.txt\n'
+    );
+    expect(requestIn(collection.items[0]).body.raw).toBe('hi\n>> nested\nend\n>> a quote');
   });
 });
 

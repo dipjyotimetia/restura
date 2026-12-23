@@ -23,7 +23,7 @@ const BARE_URL_LINE =
 /** `< ./body.json` / `<@utf8 ./body.json`: a body read from a local file. */
 const BODY_FILE_LINE = /^<(?:@[\w-]*)?\s+(\S.*)$/;
 /** JetBrains' saved-response links: `<> ./response.json`, `>> ./out.json`. */
-const RESPONSE_FILE_LINE = /^(?:<>|>>!?)\s+\S/;
+const RESPONSE_FILE_LINE = /^(?:<>|>>!?)\s+\S+$/;
 const HEADER_LINE = /^([^:\s][^:]*):\s?(.*)$/;
 const SCRIPT_OPEN = /^([<>])\s*\{%\s*(.*)$/;
 const DYNAMIC_VAR = /\{\{\$([A-Za-z0-9_]+)(?:\([^)]*\))?\}\}/g;
@@ -239,7 +239,12 @@ function parseBlock(
     cursor++;
     const bodyFile = BODY_FILE_LINE.exec(line.trim())?.[1];
     if (bodyFile) warnings.push({ kind: 'unresolved-file', option: requestName, path: bodyFile });
-    else if (!RESPONSE_FILE_LINE.test(line.trim())) bodyLines.push(line);
+    else bodyLines.push(line);
+  }
+  // Response links follow the body; the same text inside it is content.
+  for (let last = bodyLines.at(-1)?.trim(); last !== undefined; last = bodyLines.at(-1)?.trim()) {
+    if (last !== '' && !RESPONSE_FILE_LINE.test(last)) break;
+    bodyLines.pop();
   }
   const bodyText = bodyLines.join('\n').trim();
 
