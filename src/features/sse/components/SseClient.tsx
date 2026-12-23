@@ -125,8 +125,8 @@ export default function SseClient() {
       cleartextGuard.needsConfirm(spec.url, {
         url: spec.url,
         headers: spec.headers,
-        // Inherited auth counts too: its header may have any name.
-        force: request.auth.type !== 'none' || spec.stripOnOriginChange.length > 0,
+        // Inherited auth counts too: its header or query key may have any name.
+        force: spec.credentialed,
       }) &&
       !(await cleartextGuard.confirm())
     ) {

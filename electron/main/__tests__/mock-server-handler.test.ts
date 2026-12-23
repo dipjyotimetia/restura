@@ -26,10 +26,22 @@ describe('matchRoute', () => {
 
   it('matches a placeholder that is only part of a segment', () => {
     const routes = [
-      { method: 'GET', path: '/files/item-:id.json', status: 200, headers: {}, body: '' },
+      { method: 'GET', path: '/files/item-{id}.json', status: 200, headers: {}, body: '' },
     ];
     expect(matchRoute(routes, 'GET', '/files/item-7.json')).toBe(routes[0]);
     expect(matchRoute(routes, 'GET', '/files/other-7.json')).toBeNull();
+  });
+
+  it('reads a colon inside a segment as text, so custom verbs keep their own routes', () => {
+    const verbs = ['commit', 'runQuery'].map((verb) => ({
+      method: 'POST',
+      path: `/v1/projects/:p/{doc}:${verb}`,
+      status: 200,
+      headers: {},
+      body: verb,
+    }));
+    expect(matchRoute(verbs, 'POST', '/v1/projects/x/docs:runQuery')?.body).toBe('runQuery');
+    expect(matchRoute(verbs, 'POST', '/v1/projects/x/docs')).toBeNull();
   });
 
   it('matches method + exact path', () => {

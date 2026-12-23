@@ -25,24 +25,27 @@ import type {
 import { generateExampleFromSchema } from './importers/openapi';
 
 /**
- * Extract a matchable pathname from a request URL. `{{token}}` segments become
- * `:token` wildcards (matchRoute treats `:seg`/`{seg}` as one-segment
- * wildcards) so path-param endpoints still match; a leading `{{baseUrl}}`
+ * Extract a matchable pathname from a request URL. A `{{token}}` segment becomes a
+ * `:token` wildcard and a token inside a segment `{token}` (see the mock server's
+ * `pathToRegExp`) so path-param endpoints still match; a leading `{{baseUrl}}`
  * collapses into the host and is dropped. Tolerates non-absolute / bad URLs.
  */
 export function extractPath(url: string): string {
   const withWildcards = url.trim().replace(/\{\{\s*([^}]*?)\s*\}\}/g, (_m, name: string) => {
     const clean = String(name).replace(/[^a-zA-Z0-9_]/g, '');
-    return `:${clean || 'param'}`;
+    return `{${clean || 'param'}}`;
   });
+  // The URL parser escapes the braces.
+  const asWildcards = (path: string) =>
+    path.replace(/(?:%7B|\{)(\w+)(?:%7D|\})/g, '{$1}').replace(/(?<=\/)\{(\w+)\}(?=\/|$)/g, ':$1');
   try {
-    return new URL(withWildcards).pathname || '/';
+    return asWildcards(new URL(withWildcards).pathname || '/');
   } catch {
-    // Not absolute (or a leading :token host) — strip scheme+host heuristically.
+    // Not absolute (or a leading {token} host) — strip scheme+host heuristically.
     const noScheme = withWildcards.replace(/^[a-z]+:\/\//i, '');
     const slash = noScheme.indexOf('/');
     const path = slash >= 0 ? noScheme.slice(slash) : '/';
-    return path.split('?')[0]?.split('#')[0] || '/';
+    return asWildcards(path.split('?')[0]?.split('#')[0] || '/');
   }
 }
 
@@ -192,7 +195,7 @@ export function buildMockRoutesFromSpec(spec: OpenAPIDocument): MockRoute[] {
 function routeKey(route: MockRoute): string {
   const normalizedPath = route.path
     .split('/')
-    .map((seg) => (/^[:{]/.test(seg) ? '{}' : seg))
+    .map((seg) => (seg.startsWith(':') ? '{}' : seg.replace(/\{[^}]+\}/g, '{}')))
     .join('/');
   return `${route.method.toUpperCase()}:${normalizedPath}`;
 }

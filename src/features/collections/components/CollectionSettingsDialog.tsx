@@ -212,7 +212,6 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
       updateCollection(target.collection.id, {
         ...common,
         contractSpec: buildContractSpec(),
-
         description: description.trim() ? description : undefined,
       });
       writeCollectionScriptPermissions(target.collection.id, scriptPermissions);

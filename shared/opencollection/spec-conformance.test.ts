@@ -243,6 +243,33 @@ describe('spec-shaped OpenCollection documents', () => {
     expect(internalToOC(importDocument({ items: [item] })).items).toEqual([item]);
   });
 
+  it.each([
+    { type: 'oauth1', consumerKey: 'k', privateKey: { type: 'text', value: 'PEM' }, verifier: 'v' },
+    { type: 'ntlm', username: 'u', workstation: 'w' },
+    { type: 'awsv4', accessKeyId: 'a', extra: 'e' },
+    { type: 'apikey', key: 'k', value: 'v', extra: 'e' },
+  ])('keeps $type auth fields it does not model in an unedited item', (auth) => {
+    const item = { info: { type: 'http', name: 'R' }, http: { method: 'GET', url: 'u', auth } };
+    expect(internalToOC(importDocument({ items: [item] })).items).toEqual([item]);
+  });
+
+  it('reads an item without a method as GET, and an empty items list', () => {
+    const collection = importDocument({
+      items: [
+        {
+          info: { type: 'http', name: 'R' },
+          http: { url: 'u', headers: [{ name: 'X', value: 8 }] },
+        },
+        { info: { type: 'folder', name: 'F' }, items: null },
+      ],
+    });
+    expect(requestOf(collection.items[0])).toMatchObject({
+      method: 'GET',
+      headers: [{ key: 'X', value: '8' }],
+    });
+    expect(collection.items[1]).toMatchObject({ name: 'F', type: 'folder', items: [] });
+  });
+
   it('exports the params of an edited GraphQL request', () => {
     const request: HttpRequest = {
       ...importHttp({}),

@@ -185,6 +185,13 @@ function rowExample(row: KeyValue): string | undefined {
   return row.secret || isSecretFieldName(row.key) ? undefined : row.value || undefined;
 }
 
+/** The same shape with every value inside left out. */
+function blanked(value: unknown): unknown {
+  if (Array.isArray(value)) return [];
+  if (typeof value !== 'object' || value === null) return '';
+  return Object.fromEntries(Object.entries(value).map(([name, field]) => [name, blanked(field)]));
+}
+
 /** A JSON example without its credential-named fields, which the schema still lists. */
 function withoutSecretFields(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(withoutSecretFields);
@@ -192,7 +199,10 @@ function withoutSecretFields(value: unknown): unknown {
   return Object.fromEntries(
     Object.entries(value)
       .filter(([name, field]) => typeof field === 'object' || !isSecretFieldName(name))
-      .map(([name, field]) => [name, withoutSecretFields(field)])
+      .map(([name, field]) => [
+        name,
+        isSecretFieldName(name) ? blanked(field) : withoutSecretFields(field),
+      ])
   );
 }
 

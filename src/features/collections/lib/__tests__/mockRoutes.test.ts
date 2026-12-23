@@ -17,6 +17,12 @@ describe('extractPath', () => {
     expect(extractPath('https://api.example/users/{{userId}}/posts')).toBe('/users/:userId/posts');
   });
 
+  it('keeps a variable inside a segment apart from literal text', () => {
+    expect(extractPath('https://a.test/v1/{{doc}}:commit')).toBe('/v1/{doc}:commit');
+    expect(extractPath('{{baseUrl}}/files/item-{{id}}.json')).toBe('/files/item-{id}.json');
+    expect(extractPath('https://a.test/v1/docs:commit')).toBe('/v1/docs:commit');
+  });
+
   it('handles bare paths', () => {
     expect(extractPath('/health')).toBe('/health');
   });

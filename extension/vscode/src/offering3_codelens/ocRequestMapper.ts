@@ -1,5 +1,9 @@
 import { splitParams } from '../../../../shared/opencollection/key-value';
-import { selectedOcVariant, specBodyToInternal } from '../../../../shared/opencollection/spec-body';
+import {
+  isOcRowEnabled,
+  selectedOcVariant,
+  specBodyToInternal,
+} from '../../../../shared/opencollection/spec-body';
 import type { FormField, ProxyBodyType } from '../../../../shared/protocol/body-builder';
 import { applyPathVariables } from '../../../../shared/protocol/path-variables';
 import type { ProtocolAuthConfig, RequestSpec } from '../../../../shared/protocol/types';
@@ -16,11 +20,6 @@ interface NameValue {
   value?: string;
   enabled?: boolean;
   disabled?: boolean;
-}
-
-/** The spec turns a row off with `disabled: true`, Restura's exports with `enabled: false`. */
-function isEnabled(row: NameValue): boolean {
-  return row.enabled !== false && row.disabled !== true;
 }
 
 /** Coerce a parsed-YAML scalar to a string. Guards against non-string body /
@@ -45,7 +44,7 @@ function collectEnabled(list: unknown, vars: Record<string, string>): Record<str
   if (!Array.isArray(list)) return out;
   for (const raw of list as NameValue[]) {
     if (!isRecord(raw)) continue;
-    if (!isEnabled(raw)) continue;
+    if (!isOcRowEnabled(raw)) continue;
     if (typeof raw.name !== 'string' || raw.name === '') continue;
     out[raw.name] = resolveVars(typeof raw.value === 'string' ? raw.value : '', vars);
   }
@@ -109,7 +108,7 @@ function buildBody(source: unknown, vars: Record<string, string>): BuiltBody {
     const formData: FormField[] = parts
       // Restura's exports name a form row `key`.
       .map((p) => ({ ...p, name: p?.name ?? p?.key }))
-      .filter((p) => isEnabled(p) && typeof p.name === 'string' && p.name !== '')
+      .filter((p) => isOcRowEnabled(p) && typeof p.name === 'string' && p.name !== '')
       .map((p) => ({ name: p.name as string, value: resolveVars(asString(p.value), vars) }));
     return { bodyType: 'form-urlencoded', formData };
   }

@@ -69,6 +69,12 @@ describe('exportToOpenAPI: secrets and servers', () => {
     expect(doc).toContain('"password":{"type":"string"}');
   });
 
+  it('blanks what a credential field holds when it is a list or an object', () => {
+    const doc = withBody('json', '{"password":["hunter2"],"secret":{"value":"s3","n":[{"a":1}]}}');
+    expect(doc).not.toMatch(/hunter2|s3/);
+    expect(doc).toContain('"example":{"password":[],"secret":{"value":"","n":[]}}');
+  });
+
   it('blanks a credential in a body kept as text', () => {
     const json = withBody('json', '{"id":{{id}},"password":"hunter2","user":"ann"}');
     expect(json).not.toContain('hunter2');

@@ -159,6 +159,8 @@ export interface SseConnectSpec {
   headers: Record<string, string>;
   /** Auth-added header names, removed on a redirect to another origin. */
   stripOnOriginChange: string[];
+  /** Auth of the request or its folders goes out, as a header or in the query. */
+  credentialed: boolean;
 }
 
 /**
@@ -200,7 +202,13 @@ export function resolveSseConnect(
         .map((p) => [resolveField(scope, p.key), resolveField(scope, p.value)] as const),
       credential.params
     );
-    return { ok: true, url, headers, stripOnOriginChange: authHeaderNames(auth) };
+    return {
+      ok: true,
+      url,
+      headers,
+      stripOnOriginChange: authHeaderNames(auth),
+      credentialed: effective.auth !== undefined && effective.auth.type !== 'none',
+    };
   });
 }
 

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-// Item-level objects are ``: what they hold is kept verbatim in the
+// Item-level objects are `z.looseObject`: what they hold is kept verbatim in the
 // `_oc` bag, so a field Restura does not model must survive the parse instead
 // of being dropped from the file on the next save.
 
@@ -42,11 +42,8 @@ const variable = z.looseObject({
   value: z
     .union([
       variableValue,
-      z.array(
-        z
-          .object({ name: z.string().optional(), selected: z.boolean().optional() })
-          .extend({ value: variableValue })
-      ),
+      // Variants keep their `title` too, which the spec requires.
+      z.array(z.looseObject({ value: variableValue, selected: z.boolean().optional() })),
     ])
     .optional(),
   description: description.optional(),
@@ -105,14 +102,17 @@ const auth = z.union([
     z.looseObject({ type: z.literal('none') }),
     z.looseObject({ type: z.literal('basic'), ...optionalStrings('username', 'password') }),
     z.looseObject({ type: z.literal('bearer'), ...optionalStrings('token') }),
-    z.object({
+    z.looseObject({
       type: z.literal('apikey'),
       ...optionalStrings('key', 'value'),
       placement: z.enum(['header', 'query']).optional(),
     }),
     z.looseObject({ type: z.literal('digest'), ...optionalStrings('username', 'password') }),
-    z.object({ type: z.literal('ntlm'), ...optionalStrings('username', 'password', 'domain') }),
-    z.object({
+    z.looseObject({
+      type: z.literal('ntlm'),
+      ...optionalStrings('username', 'password', 'domain'),
+    }),
+    z.looseObject({
       type: z.literal('oauth1'),
       ...optionalStrings(
         'consumerKey',
@@ -126,7 +126,7 @@ const auth = z.union([
       ),
     }),
     z.looseObject({ type: z.literal('oauth2') }),
-    z.object({
+    z.looseObject({
       type: z.literal('awsv4'),
       ...optionalStrings(
         'accessKeyId',
@@ -144,7 +144,7 @@ const auth = z.union([
 const httpRequestBody = z.looseObject({});
 
 const httpRequestDetails = z.looseObject({
-  method: z.string(),
+  method: z.string().optional(),
   url: scalarText,
   headers: z.array(httpHeader).optional(),
   params: z.array(httpParam).optional(),
@@ -272,7 +272,7 @@ const folder: z.ZodType<unknown> = z.lazy(() =>
       // Sibling position; the directory writer stamps it (fs-writer.ts).
       seq: z.number().optional(),
     }),
-    items: z.array(item).optional(),
+    items: itemList.optional(),
     request: z.unknown().optional(),
     docs: description.optional(),
   })
@@ -281,6 +281,9 @@ const folder: z.ZodType<unknown> = z.lazy(() =>
 const item: z.ZodType<unknown> = z.lazy(() =>
   z.union([httpRequest, grpcRequest, graphqlRequest, websocketRequest, folder])
 );
+
+/** An `items:` with nothing under it reads as null in YAML. */
+const itemList = z.lazy(() => z.union([z.array(item), z.null().transform((): unknown[] => [])]));
 
 export const openCollectionSchema = z.looseObject({
   opencollection: z.string(),
@@ -293,7 +296,7 @@ export const openCollectionSchema = z.looseObject({
       clientCertificates: z.array(z.unknown()).optional(),
     })
     .optional(),
-  items: z.array(item).optional(),
+  items: itemList.optional(),
   request: z.unknown().optional(),
   docs: description.optional(),
   bundled: z.boolean().optional(),
