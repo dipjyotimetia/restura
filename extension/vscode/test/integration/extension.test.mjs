@@ -18,7 +18,12 @@ suite('Restura extension', () => {
     assert.ok(ext, 'extension is installed');
     await ext.activate();
     const cmds = await vscode.commands.getCommands(true);
-    for (const id of ['restura.sendRequest', 'restura.runRequestAsTest', 'restura.refreshTests']) {
+    for (const id of [
+      'restura.sendRequest',
+      'restura.selectEnvironment',
+      'restura.runRequestAsTest',
+      'restura.refreshTests',
+    ]) {
       assert.ok(cmds.includes(id), `command ${id} registered`);
     }
   });

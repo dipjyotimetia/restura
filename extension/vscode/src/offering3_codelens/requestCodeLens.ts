@@ -8,10 +8,56 @@ import { resolveCliCommand } from '../workspace/cliResolver';
 import { classifyOcFile, REQUEST_CAPABILITIES } from '../workspace/collectionDetector';
 import { findCollectionRoot } from '../workspace/collectionLocate';
 import { scanCollection } from '../workspace/collectionScanner';
+import { listEnvironments } from '../workspace/environments';
 import { showError, showResponse } from './responsePanel';
 import { sendRequest } from './sendInspect';
 
+/** The environment picked for Send, per collection. Kept with the workspace. */
+class EnvironmentChoice {
+  private readonly changed = new vscode.EventEmitter<void>();
+  readonly onDidChange = this.changed.event;
+  private readonly state: vscode.Memento;
+
+  constructor(state: vscode.Memento) {
+    this.state = state;
+  }
+
+  private key(root: string): string {
+    return `restura.environment:${root}`;
+  }
+
+  /** The picked environment while the collection still has it, else its first. */
+  current(root: string, names = listEnvironments(root)): string | undefined {
+    const picked = this.state.get<string>(this.key(root));
+    return picked !== undefined && names.includes(picked) ? picked : names[0];
+  }
+
+  async pick(root: string): Promise<void> {
+    const names = listEnvironments(root);
+    if (names.length === 0) {
+      void vscode.window.showInformationMessage('Restura: this collection has no environments.');
+      return;
+    }
+    const current = this.current(root, names);
+    const picked = await vscode.window.showQuickPick(
+      names.map((label) => ({ label, ...(label === current ? { description: 'current' } : {}) })),
+      { title: 'Environment for Send', placeHolder: 'Tests use the first environment' }
+    );
+    if (!picked) return;
+    await this.state.update(this.key(root), picked.label);
+    this.changed.fire();
+  }
+}
+
 class RequestCodeLensProvider implements vscode.CodeLensProvider {
+  readonly onDidChangeCodeLenses: vscode.Event<void>;
+  private readonly environment: EnvironmentChoice;
+
+  constructor(environment: EnvironmentChoice) {
+    this.environment = environment;
+    this.onDidChangeCodeLenses = environment.onDidChange;
+  }
+
   provideCodeLenses(document: vscode.TextDocument): vscode.CodeLens[] {
     if (document.uri.scheme !== 'file') return [];
     const classified = classifyOcFile(document.uri.fsPath, document.getText());
@@ -25,6 +71,18 @@ class RequestCodeLensProvider implements vscode.CodeLensProvider {
         new vscode.CodeLens(range, {
           title: '$(play) Send',
           command: 'restura.sendRequest',
+          arguments: [document.uri],
+        })
+      );
+    }
+    const root = caps.sendable ? findCollectionRoot(document.uri.fsPath) : undefined;
+    const environments = root ? listEnvironments(root) : [];
+    if (root && environments.length > 1) {
+      lenses.push(
+        new vscode.CodeLens(range, {
+          title: `$(server-environment) ${this.environment.current(root, environments)}`,
+          tooltip: 'Environment for Send',
+          command: 'restura.selectEnvironment',
           arguments: [document.uri],
         })
       );
@@ -50,12 +108,27 @@ async function resolveTargetUri(arg: unknown): Promise<vscode.TextDocument | und
 export function registerCodeLens(context: vscode.ExtensionContext): void {
   const output = vscode.window.createOutputChannel('Restura');
   context.subscriptions.push(output);
+  const environment = new EnvironmentChoice(context.workspaceState);
 
   context.subscriptions.push(
     vscode.languages.registerCodeLensProvider(
       { language: 'yaml', scheme: 'file' },
-      new RequestCodeLensProvider()
+      new RequestCodeLensProvider(environment)
     )
+  );
+
+  context.subscriptions.push(
+    vscode.commands.registerCommand('restura.selectEnvironment', async (arg: unknown) => {
+      const doc = await resolveTargetUri(arg);
+      if (!doc) return;
+      const root = findCollectionRoot(doc.uri.fsPath);
+      if (root) await environment.pick(root);
+      else {
+        void vscode.window.showWarningMessage(
+          'Restura: no opencollection.yml found for this file.'
+        );
+      }
+    })
   );
 
   context.subscriptions.push(
@@ -66,13 +139,22 @@ export function registerCodeLens(context: vscode.ExtensionContext): void {
       const name = classified.kind === 'request' ? classified.name : doc.uri.fsPath;
 
       await vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Window, title: `Restura: sending ${name}…` },
-        async () => {
-          const outcome = await sendRequest(
-            doc.uri.fsPath,
-            doc.getText(),
-            getResturaSettings(doc.uri.fsPath)
-          );
+        {
+          // The one location with a Cancel button.
+          location: vscode.ProgressLocation.Notification,
+          title: `Restura: sending ${name}…`,
+          cancellable: true,
+        },
+        async (_progress, token) => {
+          const controller = new AbortController();
+          token.onCancellationRequested(() => controller.abort());
+          const root = findCollectionRoot(doc.uri.fsPath);
+          const outcome = await sendRequest(doc.uri.fsPath, doc.getText(), {
+            ...getResturaSettings(doc.uri.fsPath),
+            environment: root ? environment.current(root) : undefined,
+            signal: controller.signal,
+          });
+          if (token.isCancellationRequested) return;
           if (outcome.ok) {
             showResponse(context, name, outcome.response, outcome.warnings, outcome.url);
           } else {

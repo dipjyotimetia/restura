@@ -351,11 +351,21 @@ function redactBody(body: CapturedBody | undefined, contentType: string, replace
   if (body.base64) {
     try {
       const decoded = atob(body.base64);
-      const masked = redactBodyText(decoded, contentType, replace);
+      // Masked, never `{{name}}`: a variable is not filled in inside a binary body.
+      const masked = redactBodyText(decoded, contentType, mask);
       if (masked !== decoded) body.base64 = btoa(masked.replaceAll(MASK, MASK_BYTES));
     } catch {
       /* not base64 — leave as-is */
     }
+  }
+}
+
+/** Whether a credential was masked in a binary body. */
+export function isMaskedBase64(base64: string): boolean {
+  try {
+    return atob(base64).includes(MASK_BYTES);
+  } catch {
+    return false;
   }
 }
 

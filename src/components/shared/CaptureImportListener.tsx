@@ -5,6 +5,7 @@
  * must confirm, because any local process holding the bridge token could push a
  * document (see ADR 0024). Desktop-only; renders nothing until a doc arrives.
  */
+import { countCapturedRequests } from '@shared/capture/to-opencollection';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
@@ -34,9 +35,7 @@ export function CaptureImportListener() {
     if (!api?.capture) return;
 
     const dispose = api.capture.onReceived((doc) => {
-      const items = (doc as { items?: unknown[] })?.items;
-      const itemCount = Array.isArray(items) ? items.length : 0;
-      setQueue((waiting) => [...waiting, { doc, itemCount }]);
+      setQueue((waiting) => [...waiting, { doc, itemCount: countCapturedRequests(doc) }]);
     });
     // A mocked/older bridge may not return the disposer promised by the
     // current preload contract. Never return a non-function from an effect —

@@ -56,7 +56,9 @@ function Popup(): React.JSX.Element {
             {count === 1 ? '' : 's'}
           </span>
         ) : (
-          <span>Idle</span>
+          <span>
+            {count > 0 ? `Stopped, ${count} request${count === 1 ? '' : 's'} kept` : 'Idle'}
+          </span>
         )}
       </div>
 

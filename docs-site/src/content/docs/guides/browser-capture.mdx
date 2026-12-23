@@ -65,6 +65,8 @@ To push a capture straight into the desktop app as a collection:
 
 - The debugger attaches only to the tab you select and detaches on stop, tab close, or extension teardown.
 - **Redaction happens before anything is persisted, exported, or transmitted.** Headers, URL parameters and form or JSON fields that are named like a credential are redacted, and so are JWT, Bearer and provider tokens anywhere in a body. Request secrets become `{{name}}` variables, response secrets are masked. It is the same redaction code the desktop app uses ([ADR 0007](/architecture/adrs/0007-secret-ref-pattern/)).
+- A new capture adds to the list. Click **Clear** to start over.
+- An event stream opened with GET is exported to OpenCollection as an SSE request, and a binary request body keeps its bytes.
 - A capture is limited to about 8 MB, held in memory. When it is full, the oldest response bodies are left out first, and the panel says so.
 - The desktop bridge is loopback-only, requires the per-pairing bearer token, checks `Origin` and `Host` to stop DNS-rebind and CSRF attacks, and caps the body size. The token is shown only in the trusted desktop UI.
 

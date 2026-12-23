@@ -39,6 +39,17 @@ describe('sessionToHar', () => {
     expect(har.log.entries[0]?.request.postData?.mimeType).toBe('application/json');
   });
 
+  it('writes a binary request body as base64', () => {
+    const [ex] = session.exchanges;
+    if (!ex) throw new Error('no exchange');
+    const request = { headers: [], body: { base64: 'AP8BAg==' } };
+    const har = sessionToHar({ ...session, exchanges: [{ ...ex, request }] });
+    expect(har.log.entries[0]?.request).toMatchObject({
+      bodySize: 4,
+      postData: { text: 'AP8BAg==', encoding: 'base64' },
+    });
+  });
+
   it('marks a binary response as base64 and counts bytes, not characters', () => {
     const [ex] = session.exchanges;
     if (!ex) throw new Error('no exchange');

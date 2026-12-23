@@ -434,6 +434,8 @@ function bodyFromInternal(body: RequestBody): unknown {
     case 'x-www-form-urlencoded':
       return { formUrlEncoded: { parts: body.formData ?? [] } };
     case 'binary': {
+      // The picked file's bytes as base64; `bodyToInternal` maps the raw format back.
+      if (body.raw) return { raw: { format: 'binary', value: body.raw } };
       if (!body.binary) return undefined;
       // A live DOM `File` is not YAML-serializable — dumping it throws and
       // takes the whole export down. Emit a portable descriptor (name + MIME)

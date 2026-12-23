@@ -25,7 +25,7 @@ interface HarEntry {
     cookies: HarNameValue[];
     headersSize: number;
     bodySize: number;
-    postData?: { mimeType: string; text: string; comment?: string };
+    postData?: { mimeType: string; text: string; encoding?: 'base64'; comment?: string };
   };
   response: {
     status: number;
@@ -79,11 +79,7 @@ function bodySize(body: CapturedBody | undefined): number {
 }
 
 /** HAR has an encoding slot for a response body but none for a request's. */
-function leftOutComment(body: CapturedBody): string {
-  return body.truncated ? 'Body too large to keep, not included.' : 'Binary body, not included.';
-}
-
-function responseContent(body: CapturedBody | undefined): { text?: string; encoding?: 'base64' } {
+function bodyContent(body: CapturedBody | undefined): { text?: string; encoding?: 'base64' } {
   if (body?.text !== undefined) return { text: body.text };
   if (body?.base64 !== undefined) return { text: body.base64, encoding: 'base64' };
   return {};
@@ -108,8 +104,9 @@ function toEntry(ex: CapturedExchange): HarEntry {
         ? {
             postData: {
               mimeType: contentType(reqBody, ex.request.headers),
-              text: reqBody.text ?? '',
-              ...(reqBody.text === undefined ? { comment: leftOutComment(reqBody) } : {}),
+              text: '',
+              ...bodyContent(reqBody),
+              ...(reqBody.truncated ? { comment: 'Body too large to keep, not included.' } : {}),
             },
           }
         : {}),
@@ -123,7 +120,7 @@ function toEntry(ex: CapturedExchange): HarEntry {
       content: {
         size: bodySize(resBody),
         mimeType: contentType(resBody, ex.response?.headers),
-        ...responseContent(resBody),
+        ...bodyContent(resBody),
         ...(resBody?.truncated ? { comment: 'The body was cut or left out to save space.' } : {}),
       },
       redirectURL: headerValue(ex.response?.headers ?? [], 'location') ?? '',

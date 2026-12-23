@@ -26,7 +26,7 @@ chrome.debugger (CDP)  →  shared/capture/cdp-normalizer  →  CapturedExchange
 ```
 
 - **Service worker** (`src/background/`) owns the single per-tab debugger attachment, feeds events through the shared normalizer, redacts secrets as exchanges complete, and persists the redacted session to `chrome.storage.session` so an MV3 worker restart mid-capture loses nothing (it re-seeds the normalizer and re-attaches on startup). That storage holds 10 MB, so [`session-budget`](../../shared/capture/session-budget.ts) keeps the session under 8 MB: response bodies are cut at 1 MB and larger request bodies left out, then the oldest response bodies are left out, then the oldest requests. The panel says when that happened.
-- **UI** — side panel (`src/sidepanel/`, the request list + start/stop; export and send use the requests the filters show, and page assets are hidden by default), popup (`src/popup/`), and options page (`src/options/`, where you paste the desktop pairing code).
+- **UI** — side panel (`src/sidepanel/`, the request list + start/stop; a new capture adds to the list until **Clear**, export and send use the requests the filters show, and page assets are hidden by default), popup (`src/popup/`), and options page (`src/options/`, where you paste the desktop pairing code).
 - **Sinks** (`src/lib/export-actions.ts`, `src/lib/bridge-client.ts`) — standalone OpenCollection/HAR download (no Restura required), or push to the running desktop app.
 
 ### Send to Desktop

@@ -3,7 +3,7 @@
 // module stays self-contained so `shared/` never imports from `src/`.
 import { describe, expect, it } from 'vitest';
 import { redactExchange } from '../secret-extractor';
-import { sessionToOpenCollection } from '../to-opencollection';
+import { countCapturedRequests, sessionToOpenCollection } from '../to-opencollection';
 import type { CaptureSession } from '../types';
 
 const rawSession: CaptureSession = {
@@ -132,11 +132,34 @@ describe('sessionToOpenCollection', () => {
     expect(doc.config?.environments?.[0]?.variables).toEqual([{ secret: true, name: 'cookie' }]);
   });
 
-  it('says when a binary body was left out', () => {
-    const [item] = single({
-      protocol: 'rest',
-      request: { headers: [], body: { base64: 'AP8=' } },
-    }).items;
-    expect(item?.info).toHaveProperty('description', expect.stringContaining('binary body'));
+  it('keeps the bytes of a binary body, and says when a credential was masked in it', () => {
+    const itemFor = (bytes: string) =>
+      single({ protocol: 'rest', request: { headers: [], body: { base64: btoa(bytes) } } })
+        .items[0];
+    expect(itemFor('\x00\xff')).toMatchObject({
+      http: { body: { raw: { format: 'binary', value: 'AP8=' } } },
+    });
+    expect(itemFor('\x00\xff')?.info).not.toHaveProperty('description');
+    const masked = itemFor('\x00\xff{"password":"p@ss!"}');
+    expect(masked?.info).toHaveProperty('description', expect.stringContaining('masked'));
+    expect(atob(JSON.parse(JSON.stringify(masked)).http.body.raw.value)).not.toContain('p@ss!');
+  });
+
+  it('exports a GET stream as an SSE request, and one that answers a POST as http', () => {
+    const headers = [{ name: 'Authorization', value: 'Bearer abcdefghijkl' }];
+    const stream = single({ protocol: 'sse', method: 'GET', request: { headers } });
+    expect(stream.items).toEqual([]);
+    expect(stream.extensions?.['x-restura-sse']).toMatchObject([
+      { sse: { headers: [{ name: 'Authorization', value: '{{authorization}}' }] } },
+    ]);
+    expect(stream.config?.environments?.[0]?.variables).toHaveLength(1);
+    expect(countCapturedRequests(stream)).toBe(1);
+    const post = single({
+      protocol: 'sse',
+      method: 'POST',
+      request: { headers: [], body: { text: '{}' } },
+    });
+    expect(post.items).toHaveLength(1);
+    expect(post.extensions).toBeUndefined();
   });
 });

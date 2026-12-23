@@ -1,3 +1,4 @@
+import { bodyFromBase64 } from '@shared/capture/cdp-normalizer';
 import { redactExchange } from '@shared/capture/secret-extractor';
 import type { CapturedExchange } from '@shared/capture/types';
 import { MAX_HTTP_METHOD_LENGTH, normalizeHttpMethod } from '@shared/protocol/http-method';
@@ -290,15 +291,27 @@ function toCapturedBody(raw: unknown, requestName: string, warnings: ImportWarni
   if (!isRecord(raw)) return undefined;
   const text = typeof raw.text === 'string' ? raw.text : undefined;
   if (text && text.length > MAX_BODY_CHARS) throw new Error(`${requestName} body exceeds 1 MiB`);
-  if (raw.encoding === 'base64') {
-    warnings.push({ kind: 'har-lossy-body', requestName, detail: 'base64 body retained as text' });
+  if (text === undefined) return undefined;
+  const mimeType = typeof raw.mimeType === 'string' ? { mimeType: raw.mimeType.slice(0, 256) } : {};
+  if (raw.encoding !== 'base64') return { text, ...mimeType };
+  if (!isBase64(text)) {
+    warnings.push({
+      kind: 'har-lossy-body',
+      requestName,
+      detail: 'body is not valid base64, so it was kept as text',
+    });
+    return { text, ...mimeType };
   }
-  return text === undefined
-    ? undefined
-    : {
-        text,
-        ...(typeof raw.mimeType === 'string' ? { mimeType: raw.mimeType.slice(0, 256) } : {}),
-      };
+  return { ...bodyFromBase64(text), ...mimeType };
+}
+
+function isBase64(text: string): boolean {
+  try {
+    atob(text);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function toHttpRequest(
@@ -318,7 +331,9 @@ function toHttpRequest(
   const raw = exchange.request.body?.text ?? '';
   let body: HttpRequest['body'] = { type: 'none' };
 
-  if (raw || postData) {
+  const { base64 } = exchange.request.body ?? {};
+  if (base64) body = { type: 'binary', raw: base64 };
+  else if (raw || postData) {
     if (mimeType.includes('application/json') || mimeType.endsWith('+json'))
       body = { type: 'json', raw };
     else if (mimeType.includes('xml')) body = { type: 'xml', raw };
@@ -327,15 +342,16 @@ function toHttpRequest(
         type: 'x-www-form-urlencoded',
         formData: formParts(
           postData,
-          typeof postData?.text === 'string' ? postData.text : raw,
+          // As sent, unless it was packed as base64: `raw` is that text unpacked.
+          typeof postData?.text === 'string' && postData.encoding !== 'base64'
+            ? postData.text
+            : raw,
           requestName,
           warnings
         ),
       };
     } else if (mimeType.includes('multipart/form-data')) {
       body = { type: 'form-data', formData: formParts(postData, raw, requestName, warnings) };
-    } else if (postData?.encoding === 'base64') {
-      body = { type: 'text', raw };
     } else body = { type: 'text', raw };
   }
 
@@ -366,9 +382,7 @@ function formParts(
   // `text` is what was sent. Exporters disagree on whether urlencoded `params`
   // are decoded, and some list none, so they only stand in for missing text.
   const textIsForm =
-    raw !== '' &&
-    postData?.encoding !== 'base64' &&
-    String(postData?.mimeType).toLowerCase().includes('x-www-form-urlencoded');
+    raw !== '' && String(postData?.mimeType).toLowerCase().includes('x-www-form-urlencoded');
   if (Array.isArray(postData?.params) && !textIsForm) {
     return postData.params.flatMap((param) => {
       if (!isRecord(param) || typeof param.name !== 'string') {

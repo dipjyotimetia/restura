@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sendRequest } from '../../src/offering3_codelens/sendInspect';
+import { listEnvironments } from '../../src/workspace/environments';
 
 let root: string;
 let server: Server;
@@ -173,5 +174,30 @@ http: { method: POST, url: "{{base}}/", body: { raw: { format: text, value: "{{a
     delete process.env.RESTURA_SEND_TEST;
     expect(echo.body).toBe('012 {{b}} from-shell');
     expect(warnings.join()).toContain('RESTURA_SEND_UNSET');
+  });
+
+  it('uses the picked environment, after the ones it extends', async () => {
+    const picked = 'opencollection: "1.0.0"\ninfo: { name: P }\n';
+    const envs = [
+      ['dev', '{ name: a, value: dev }, { name: b, value: dev }'],
+      ['base', '{ name: a, value: base }, { name: b, value: base }'],
+      ['staging', '{ name: a, value: staging }'],
+    ].map(
+      ([name, variables]) =>
+        `    - name: ${name}\n      variables: [${variables}]${name === 'staging' ? '\n      extends: base' : ''}\n`
+    );
+    write('picked/opencollection.yml', `${picked}config:\n  environments:\n${envs.join('')}`);
+    const root = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const text = `info: { type: http, name: E }\nhttp: { method: GET, url: "${root}/{{a}}/{{b}}" }\n`;
+    const path = write('picked/e.yaml', text);
+    const urlWith = async (environment?: string) => {
+      const options = { allowLocalhost: true, allowPrivateIPs: false, envFile: '', environment };
+      const outcome = await sendRequest(path, text, options);
+      return outcome.ok ? JSON.parse(outcome.response.body).url : outcome.error;
+    };
+    expect(await urlWith()).toBe('/dev/dev');
+    expect(await urlWith('staging')).toBe('/staging/base');
+    expect(await urlWith('gone')).toBe('/dev/dev');
+    expect(listEnvironments(join(path, '..'))).toEqual(['dev', 'base', 'staging']);
   });
 });

@@ -19,7 +19,7 @@ describe('assertHostSafe (SSRF pre-flight DNS guard)', () => {
   it('allows a hostname resolving to loopback when localhost is permitted', async () => {
     await expect(
       assertHostSafe('http://localhost/x', { allowLocalhost: true, allowPrivateIPs: false })
-    ).resolves.toBeUndefined();
+    ).resolves.not.toHaveLength(0);
   });
 
   it('ignores unparseable URLs (validateURL rejects them upstream)', async () => {

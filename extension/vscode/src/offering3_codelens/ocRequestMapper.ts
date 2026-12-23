@@ -348,7 +348,7 @@ export function mapRequestToSpec(doc: unknown, context: RequestContext): MappedR
   const mapped = mapHttpElementToSpec({ http: { ...source, auth } }, vars, missing);
   if (missing.size > 0) {
     mapped.warnings.push(
-      `No value for ${[...missing].map((name) => `{{${name}}}`).join(', ')}. Set it in the collection's default environment or in the restura.env file.`
+      `No value for ${[...missing].map((name) => `{{${name}}}`).join(', ')}. Set it in the collection's environment or in the restura.env file.`
     );
   }
   return mapped;

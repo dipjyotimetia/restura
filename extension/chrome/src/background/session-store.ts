@@ -18,6 +18,8 @@ export interface CaptureMeta {
   tabId: number;
   sessionId: string;
   createdAt: number;
+  /** Keeps this capture's request ids apart from those of an earlier one. */
+  runId: string;
 }
 
 export async function saveSession(session: CaptureSession | null): Promise<void> {

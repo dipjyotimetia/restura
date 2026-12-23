@@ -7,8 +7,8 @@
  * Callers MUST pass a session whose exchanges have been through
  * `redactExchange` so no plaintext secrets land in the export.
  */
-import { redactExchange } from './secret-extractor';
-import type { CapturedExchange, CaptureSession } from './types';
+import { isMaskedBase64, redactExchange } from './secret-extractor';
+import type { CapturedBody, CapturedExchange, CaptureSession } from './types';
 
 interface OcHeader {
   name: string;
@@ -35,6 +35,15 @@ interface OcWebsocketItem {
   websocket: { url: string; headers?: OcHeader[] };
 }
 
+/**
+ * An event stream, in the slot Restura's own exports use: OpenCollection has no
+ * item for one.
+ */
+interface OcSseEntry {
+  info: { name: string };
+  sse: { url: string; headers: OcHeader[] };
+}
+
 type OcItem = OcHttpItem | OcGraphqlItem | OcWebsocketItem;
 
 type OcVariable = { secret: true; name: string } | { name: string; value?: string };
@@ -44,6 +53,15 @@ export interface OpenCollectionDoc {
   info: { name: string };
   config?: { environments?: { name: string; variables?: OcVariable[] }[] };
   items: OcItem[];
+  extensions?: { 'x-restura-sse': OcSseEntry[] };
+}
+
+/** How many requests a captured document holds, event streams included. */
+export function countCapturedRequests(doc: unknown): number {
+  const { items, extensions } = (doc ?? {}) as { items?: unknown; extensions?: unknown };
+  const streams = (extensions as Record<string, unknown> | undefined)?.['x-restura-sse'];
+  const count = (list: unknown): number => (Array.isArray(list) ? list.length : 0);
+  return count(items) + count(streams);
 }
 
 function bodyFormat(ex: CapturedExchange): string {
@@ -98,6 +116,27 @@ function isTransportHeader(name: string): boolean {
   return name.startsWith(':') || TRANSPORT_HEADERS.has(name.toLowerCase());
 }
 
+/** Why the body is not the one that was sent. */
+function bodyNote(body: CapturedBody | undefined): string | undefined {
+  if (body?.truncated) {
+    return 'The captured request body was too large to keep, so it is not included.';
+  }
+  if (body?.base64 !== undefined && isMaskedBase64(body.base64)) {
+    return 'A credential in the binary request body was masked, so the body may not be readable.';
+  }
+  return undefined;
+}
+
+/** A stream the app can open again: its SSE client, like `EventSource`, only sends GET. */
+function isEventStream(ex: CapturedExchange): boolean {
+  return ex.protocol === 'sse' && ex.method === 'GET' && !ex.request.body;
+}
+
+function toSseEntry(ex: CapturedExchange): OcSseEntry {
+  const headers = ex.request.headers.map(({ name, value }) => ({ name, value }));
+  return { info: { name: itemName(ex) }, sse: { url: ex.url, headers } };
+}
+
 function toItem(ex: CapturedExchange): OcItem {
   const headers = ex.request.headers.map((h) => ({ name: h.name, value: h.value }));
   if (ex.protocol === 'graphql') {
@@ -114,28 +153,29 @@ function toItem(ex: CapturedExchange): OcItem {
   if (ex.protocol === 'websocket') {
     return { info: { type: 'websocket', name: itemName(ex) }, websocket: { url: ex.url, headers } };
   }
-  // rest, sse, grpc-web all export as an http item. grpc-web is HTTP at the wire
+  // rest, grpc-web and a stream answering a POST all export as an http item.
+  // grpc-web is HTTP at the wire
   // and a passive capture has no .proto descriptor to decode the binary frame
   // into an OC `grpc` item's `message`, so http is the faithful (replayable) target.
+  const { body } = ex.request;
+  const description = bodyNote(body);
+  const raw =
+    body?.base64 !== undefined
+      ? { format: 'binary', value: body.base64 }
+      : body?.text !== undefined
+        ? { format: bodyFormat(ex), value: body.text }
+        : undefined;
   return {
     info: {
       type: 'http',
       name: itemName(ex),
-      ...(ex.request.body && ex.request.body.text === undefined
-        ? {
-            description: ex.request.body.truncated
-              ? 'The captured request body was too large to keep, so it is not included.'
-              : 'The captured request had a binary body, which is not included.',
-          }
-        : {}),
+      ...(description ? { description } : {}),
     },
     http: {
       method: ex.method,
       url: ex.url,
       headers,
-      ...(ex.request.body?.text
-        ? { body: { raw: { format: bodyFormat(ex), value: ex.request.body.text } } }
-        : {}),
+      ...(raw?.value ? { body: { raw } } : {}),
     },
   };
 }
@@ -150,7 +190,9 @@ export function sessionToOpenCollection(
   opts: { name?: string } = {}
 ): OpenCollectionDoc {
   const secretNames = new Set<string>();
-  const items = session.exchanges.map((ex) => {
+  const items: OcItem[] = [];
+  const streams: OcSseEntry[] = [];
+  for (const ex of session.exchanges) {
     // Only the request side is exported, so only its secrets become variables.
     const { response: _response, frames: _frames, ...request } = ex;
     const { exchange, secrets } = redactExchange({
@@ -161,8 +203,9 @@ export function sessionToOpenCollection(
       },
     });
     for (const s of secrets) secretNames.add(s.name);
-    return toItem(exchange);
-  });
+    if (isEventStream(exchange)) streams.push(toSseEntry(exchange));
+    else items.push(toItem(exchange));
+  }
 
   const variables: OcVariable[] = [...secretNames].map((name) => ({ secret: true, name }));
 
@@ -173,5 +216,6 @@ export function sessionToOpenCollection(
       ? { config: { environments: [{ name: 'Captured', variables }] } }
       : {}),
     items,
+    ...(streams.length > 0 ? { extensions: { 'x-restura-sse': streams } } : {}),
   };
 }

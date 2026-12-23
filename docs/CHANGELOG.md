@@ -146,11 +146,17 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   unusual status code no longer blanks the panel. The panel gained Start and
   Stop, and exports what its filters show. Needs Chrome 125 and no longer asks
   for the `tabs` permission. A second Send to Desktop no longer replaces one
-  still waiting for review.
+  still waiting for review. A new capture adds to the list instead of replacing
+  it, event streams export as SSE requests, and binary request bodies keep
+  their bytes in OpenCollection and HAR exports.
+- **Binary request bodies** are kept when a request made in the app is exported
+  to OpenCollection, and when a HAR file holds one as base64.
 - **VS Code extension**: running one request in the Test Explorer runs only that
   request (it could also send others with a similar path). Send uses inherited
   auth, folder variables and the env file, supports GraphQL, and names
-  unresolved variables. Test runs follow the private-IP setting.
+  unresolved variables. Send has an environment picker and a Cancel button,
+  and connects only to the address it checked. Test runs follow the private-IP
+  setting.
 - UI/UX and correctness fixes from a multi-area review (#1422).
 - **State no longer follows you between broker and MCP connections**: a Kafka
   transaction or producer stream shows only on its own connection, the Kafka

@@ -13,6 +13,10 @@ export interface SendOptions {
   allowPrivateIPs: boolean;
   /** Path to an env file; '' = none. */
   envFile: string;
+  /** The collection environment to use; the first one when absent. */
+  environment?: string | undefined;
+  /** Cancels the request. */
+  signal?: AbortSignal;
 }
 
 export type SendOutcome =
@@ -23,7 +27,7 @@ export type SendOutcome =
  * Send a single OpenCollection HTTP or GraphQL request through the shared protocol core
  * (SSRF guard, header policy, body builder, redirect follower) using the Node
  * extension host as the fetcher backend. Variables come from the env file, the
- * collection's default environment and the folders above the request, and so
+ * collection's environment and the folders above the request, and so
  * does the auth of a request that has none of its own.
  */
 export async function sendRequest(
@@ -59,7 +63,7 @@ export async function sendRequest(
   }
   const root = findCollectionRoot(filePath);
   const context: RequestContext = root
-    ? loadRequestContext(filePath, root, envVars)
+    ? loadRequestContext(filePath, root, envVars, opts.environment)
     : { vars: envVars };
 
   let mapped: ReturnType<typeof mapRequestToSpec>;
@@ -82,6 +86,7 @@ export async function sendRequest(
   const result = await executeHttpProxy(mapped.spec, fetcher, {
     allowLocalhost: opts.allowLocalhost,
     allowPrivateIPs: opts.allowPrivateIPs,
+    ...(opts.signal ? { signal: opts.signal } : {}),
   });
 
   if (result.ok) {

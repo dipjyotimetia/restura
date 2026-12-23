@@ -91,6 +91,10 @@ CORS bridge for the web SPA are deferred.
 - `chrome.storage.session` holds 10 MB and rejects a write above that, so
   `shared/capture/session-budget.ts` keeps the session under a budget, giving up
   the oldest response bodies before any request.
+- A new capture records into the session there is, until it is cleared, so starting
+  one never loses the last.
+- A GET event stream exports under `x-restura-sse`, as the app's own exports do,
+  since OpenCollection has no item for one.
 - Send to Desktop carries the requests only; a collection has no place for the
   responses.
 

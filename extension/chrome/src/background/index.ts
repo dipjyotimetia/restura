@@ -21,7 +21,14 @@ import {
 } from '@shared/capture/session-budget';
 import type { CapturedBody, CapturedExchange, CaptureSession } from '@shared/capture/types';
 import { type CaptureState, requestSchema } from '../lib/messages';
-import { clearMeta, loadMeta, loadSession, saveMeta, saveSession } from './session-store';
+import {
+  type CaptureMeta,
+  clearMeta,
+  loadMeta,
+  loadSession,
+  saveMeta,
+  saveSession,
+} from './session-store';
 
 const CDP_VERSION = '1.3';
 
@@ -34,10 +41,7 @@ const BODY_GRACE_MS = 1000;
 /** Bodies that say nothing about an API and would fill the storage first. */
 const SKIPPED_BODY_TYPES = new Set(['Image', 'Media', 'Font']);
 
-interface ActiveCapture {
-  tabId: number;
-  sessionId: string;
-  createdAt: number;
+interface ActiveCapture extends CaptureMeta {
   normalizer: CdpNormalizer;
   /** Redacted form of each exchange, reused until the exchange changes. */
   redacted: Map<string, MeasuredExchange & { revision: number }>;
@@ -70,13 +74,9 @@ function announceChange(): void {
   chrome.runtime.sendMessage({ type: 'capture:changed' }).catch(() => undefined);
 }
 
-function newCapture(identity: {
-  tabId: number;
-  sessionId: string;
-  createdAt: number;
-}): ActiveCapture {
+function newCapture(meta: CaptureMeta): ActiveCapture {
   return {
-    ...identity,
+    ...meta,
     normalizer: new CdpNormalizer(),
     redacted: new Map(),
     budget: SESSION_BUDGET_BYTES,
@@ -256,8 +256,8 @@ function onDebuggerEvent(
   };
   const { requestId } = event;
   if (!method.startsWith('Network.') || !requestId) return;
-  // Request ids are only unique within a target.
-  const id = source.sessionId ? `${source.sessionId}:${requestId}` : requestId;
+  // Request ids are only unique within a target, and a later capture may reuse them.
+  const id = [capture.runId, source.sessionId, requestId].filter(Boolean).join(':');
   const { normalizer, skippedBodies } = capture;
   normalizer.ingest(method, { ...event, requestId: id });
   if (!normalizer.has(id)) return;
@@ -279,14 +279,18 @@ function onDebuggerEvent(
   scheduleSync(capture);
 }
 
+/** Records into the session there is, so an earlier capture stays until it is cleared. */
 async function startCapture(tabId: number): Promise<void> {
   await stopCapture();
-  const capture = newCapture({
+  const prior = await loadSession();
+  const meta: CaptureMeta = {
     tabId,
-    // crypto.randomUUID avoids Date.now() determinism concerns and gives a stable id.
-    sessionId: `cap_${crypto.randomUUID()}`,
-    createdAt: Date.now(),
-  });
+    sessionId: prior?.id ?? `cap_${crypto.randomUUID()}`,
+    createdAt: prior?.createdAt ?? Date.now(),
+    runId: crypto.randomUUID().slice(0, 8),
+  };
+  const capture = newCapture(meta);
+  if (prior) capture.normalizer.seed(prior.exchanges);
   // Set first: events arrive as soon as recording is on.
   activeCapture = capture;
   try {
@@ -295,8 +299,7 @@ async function startCapture(tabId: number): Promise<void> {
     activeCapture = null;
     throw err;
   }
-  const { sessionId, createdAt } = capture;
-  await saveMeta({ tabId, sessionId, createdAt });
+  await saveMeta(meta);
   await save(capture);
 }
 

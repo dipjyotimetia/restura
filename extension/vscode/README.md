@@ -19,7 +19,7 @@ Your collections appear in VS Code's native **Testing** view, mirroring the fold
 
 CodeLens actions above each request:
 
-- **▶ Send** (HTTP/GraphQL) — sends the request through Restura's shared protocol core (SSRF guard, header policy, redirect handling, wire-level auth) and shows the response in a side panel. Auth is inherited from the folder or collection like in the app. Variables resolve from the `restura.env` file, the collection's default environment and the folders above the request; Send names any that have no value. It does not run scripts.
+- **▶ Send** (HTTP/GraphQL) — sends the request through Restura's shared protocol core (SSRF guard, header policy, redirect handling, wire-level auth) and shows the response in a side panel. Auth is inherited from the folder or collection like in the app. Variables resolve from the `restura.env` file, the collection's environment and the folders above the request; Send names any that have no value. With more than one environment, pick the one for Send above the request (test runs use the first). A running Send can be cancelled. It does not run scripts.
 - **▶ Run test** — runs just that request through the CLI and reports assertions.
 
 ## Requirements

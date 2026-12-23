@@ -22,6 +22,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { type BrowserContext, chromium, expect, test } from '@playwright/test';
+import type { BrowserWindow } from 'electron';
 
 const EXT_DIR = join(__dirname, '..', 'extension', 'chrome');
 const DIST_DIR = join(EXT_DIR, 'dist');
@@ -119,6 +120,44 @@ test('options page persists a desktop pairing code', async () => {
   await expect(page.getByText('Paired with 127.0.0.1:7321')).toBeVisible();
 });
 
+test('sends a capture to the desktop bridge it is paired with', async () => {
+  // The desktop app's own receiver. Only its window is stood in for, and the
+  // `electron` module, which outside Electron would download the binary.
+  const electronPath = require.resolve('electron');
+  const stub = { id: electronPath, filename: electronPath, loaded: true, exports: {} };
+  require.cache[electronPath] = stub as unknown as NodeJS.Module;
+  const bridge = await import('../electron/main/handlers/capture-bridge-handler');
+  const received: { items: unknown[] }[] = [];
+  const webContents = {
+    isDestroyed: () => false,
+    send: (_channel: string, doc: { items: unknown[] }) => received.push(doc),
+  };
+  const window = { isDestroyed: () => false, webContents } as unknown as BrowserWindow;
+  const { status, token } = await bridge.startCaptureBridge(() => window);
+
+  try {
+    const options = await context.newPage();
+    await options.goto(`chrome-extension://${extensionId}/options.html`);
+    await options.getByPlaceholder('3000:abcdef…').fill(`${status.port}:${token}`);
+    await options.getByRole('button', { name: 'Save pairing' }).click();
+    await expect(options.getByText(`Paired with 127.0.0.1:${status.port}`)).toBeVisible();
+
+    const panel = await context.newPage();
+    await panel.goto(`chrome-extension://${extensionId}/sidepanel.html`);
+    await panel.evaluate(
+      (session) => chrome.storage.session.set({ 'restura:capture:session': session }),
+      SYNTHETIC_SESSION
+    );
+    await panel.getByPlaceholder('Filter URL…').fill('/users');
+    await panel.getByRole('button', { name: 'Send to Desktop' }).click();
+    await expect(panel.getByText('Sent to desktop ✓')).toBeVisible();
+    expect(received).toHaveLength(1);
+    expect(received[0]?.items).toMatchObject([{ http: { url: 'https://api.example.com/users' } }]);
+  } finally {
+    await bridge.stopCaptureBridge();
+  }
+});
+
 test('records a live page, its worker and more data than the storage holds', async () => {
   const server: Server = createServer((req, res) => {
     if (req.url === '/') {
@@ -173,10 +212,15 @@ test('records a live page, its worker and more data than the storage holds', asy
     expect(stored).not.toContain('p@ss!w0rd');
     expect(stored).not.toContain('plaintext-cookie');
 
-    // Stopping lets go of the tab, so it can be captured again.
+    // Stopping lets go of the tab, so it can be captured again. The next capture
+    // adds to the list, and only Clear empties it.
     await panel.getByRole('button', { name: 'Stop capture' }).click();
     await panel.getByRole('button', { name: 'Start capture on this tab' }).click();
     await expect(panel.getByRole('button', { name: 'Stop capture' })).toBeVisible();
+    await page.evaluate(() => fetch('/second-capture'));
+    await expect(panel.getByText('/second-capture')).toBeVisible();
+    await expect(panel.getByText('/login')).toBeVisible();
+    await panel.getByRole('button', { name: 'Clear' }).click();
     await expect(panel.getByText('No requests captured yet')).toBeVisible();
     await panel.getByRole('button', { name: 'Stop capture' }).click();
   } finally {

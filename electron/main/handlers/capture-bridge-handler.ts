@@ -12,7 +12,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import http from 'node:http';
-import { sessionToOpenCollection } from '@shared/capture/to-opencollection';
+import { countCapturedRequests, sessionToOpenCollection } from '@shared/capture/to-opencollection';
 import { type BrowserWindow, ipcMain } from 'electron';
 import { EVENT, IPC } from '../../shared/channels';
 import { createKeyedRateLimiter, rateLimited } from '../ipc/ipc-rate-limiter';
@@ -141,7 +141,7 @@ async function startCaptureBridgeNow(
         reply(503, { error: 'no window available to receive the capture' });
         return;
       }
-      reply(200, { ok: true, items: doc.items.length });
+      reply(200, { ok: true, items: countCapturedRequests(doc) });
     })();
   });
 

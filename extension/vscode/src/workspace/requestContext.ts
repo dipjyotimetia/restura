@@ -1,8 +1,8 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
-import { JSON_SCHEMA, load } from 'js-yaml';
 import { selectedOcVariant } from '../../../../shared/opencollection/spec-body';
 import { isRecord, ROOT_FILENAMES } from '../util/oc';
+import { environmentChain, readYaml } from './environments';
 
 /** What a request takes from its folders and collection when it is sent. */
 export interface RequestContext {
@@ -12,14 +12,6 @@ export interface RequestContext {
 }
 
 const FOLDER_META = '_folder.yaml';
-
-function readYaml(path: string): unknown {
-  try {
-    return load(readFileSync(path, 'utf8'), { schema: JSON_SCHEMA });
-  } catch {
-    return undefined;
-  }
-}
 
 /** An auth block that is actually set: `none`, `inherit` and no block all inherit. */
 export function isConfiguredOcAuth(auth: unknown): boolean {
@@ -40,29 +32,28 @@ function variableValues(list: unknown): Record<string, string> {
   return out;
 }
 
-/** The collection's default environment is its first, as in the app and the CLI. */
-function collectionVariables(root: unknown): Record<string, string> {
-  const config = isRecord(root) ? root.config : undefined;
-  const envs = isRecord(config) && Array.isArray(config.environments) ? config.environments : [];
-  const chosen: unknown = envs[0];
-  return isRecord(chosen) ? variableValues(chosen.variables) : {};
+function collectionVariables(root: unknown, environment?: string): Record<string, string> {
+  const chain = environmentChain(root, environment);
+  return Object.assign({}, ...chain.map((env) => variableValues(env.variables)));
 }
 
 /**
  * Gather what the app and the CLI would apply to the request in `filePath`.
  * Precedence is the CLI's: env file, then collection, then folders, inner last.
+ * `environment` names the collection environment to use in place of the first.
  */
 export function loadRequestContext(
   filePath: string,
   root: string,
-  envVars: Record<string, string> = {}
+  envVars: Record<string, string> = {},
+  environment?: string
 ): RequestContext {
   const rootFile = ROOT_FILENAMES.map((f) => join(root, f)).find((p) => existsSync(p));
   const rootDoc = rootFile ? readYaml(rootFile) : undefined;
   const depth = relative(root, dirname(filePath)).split(/[\\/]/).filter(Boolean);
   const folders = depth.map((_, i) => readYaml(join(root, ...depth.slice(0, i + 1), FOLDER_META)));
 
-  let vars = { ...envVars, ...collectionVariables(rootDoc) };
+  let vars = { ...envVars, ...collectionVariables(rootDoc, environment) };
   let inheritedAuth: unknown;
   for (const doc of [rootDoc, ...folders]) {
     const defaults = isRecord(doc) && isRecord(doc.request) ? doc.request : undefined;
