@@ -296,15 +296,7 @@ export function resolveWebSocketConnect(
       return { ok: true, url, headers, credentialed, mainSideAuth: pickHeaderAuth(auth), ...extra };
     }
     mergeAuthHeaders(headers, credential.headers);
-    if (Object.keys(credential.params).length > 0) {
-      try {
-        const u = new URL(url);
-        for (const [k, v] of Object.entries(credential.params)) u.searchParams.set(k, v);
-        url = u.toString();
-      } catch {
-        // Not yet an absolute URL: leave it for the manager's validation error.
-      }
-    }
+    url = withConnectionQuery(url, [], credential.params);
     return { ok: true, url, headers, credentialed, ...extra };
   });
 }

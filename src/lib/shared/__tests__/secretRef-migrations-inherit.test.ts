@@ -3,7 +3,9 @@ import {
   exportPostmanV21,
   importPostmanCollection,
 } from '@shared/collections/postman';
+import { collectionSchema } from '@shared/schemas/app';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { importCurlCommand } from '@/features/collections/lib/importers/curl';
 import type { AuthConfig, Collection, CollectionItem } from '@/types';
 
 /**
@@ -355,6 +357,16 @@ describe('request proxy passwords', () => {
       settings: { proxy: { auth: { username: 'me', password: { kind: 'handle', id: 'h-1' } } } },
     });
     expect(store).toHaveBeenCalledWith({ value: 's3cret', label: 'Col/Req/proxy.password' });
+  });
+
+  it('leaves an imported cURL command the collection store accepts', async () => {
+    const { convertCollectionSecretsToHandles } = await loadConverter();
+    const { collection } = importCurlCommand(
+      'curl -x http://me:s3cret@proxy.test:8080 https://a.test'
+    );
+    const out = await convertCollectionSecretsToHandles(collection);
+    expect(JSON.stringify(out)).toContain('"kind":"handle"');
+    expect(collectionSchema.safeParse(out).success).toBe(true);
   });
 
   it('leaves a blank or refused one as it is', async () => {

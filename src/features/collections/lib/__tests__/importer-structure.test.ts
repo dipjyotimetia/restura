@@ -241,7 +241,7 @@ describe('.http request lines and files', () => {
 
   it('drops response links after the body, not lines that look like one inside it', () => {
     const { collection } = importHttpFile(
-      'POST https://a.test\nContent-Type: text/plain\n\nhi\n>> nested\nend\n>> a quote\n\n>> ./out.txt\n'
+      'POST https://a.test\nContent-Type: text/plain\n\nhi\n>> nested\nend\n>> a quote\n\n>> ./my out.txt\n<> saved.200.json\n'
     );
     expect(requestIn(collection.items[0]).body.raw).toBe('hi\n>> nested\nend\n>> a quote');
   });

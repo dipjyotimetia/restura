@@ -216,6 +216,21 @@ describe('OpenAPI export', () => {
     });
   });
 
+  it('leaves secret rows without an example', () => {
+    const doc = exportDoc(
+      collection([
+        request('A', {
+          url: 'https://a.test/x',
+          params: [row('page', '1'), { ...row('code', 'hunter2'), secret: true }],
+          headers: [row('X-Api-Key', 'hunter2')],
+        }),
+      ])
+    );
+    expect(doc.paths['/x']?.post?.parameters).toHaveLength(3);
+    expect(JSON.stringify(doc)).not.toContain('hunter2');
+    expect(doc.paths['/x']?.post?.parameters?.[0]).toMatchObject({ example: '1' });
+  });
+
   it('reports a second request on the same operation', () => {
     const warnings: string[] = [];
     exportDoc(collection([request('First'), request('Second')]), warnings);

@@ -1,7 +1,14 @@
 import { isKnownHttpMethod, normalizeHttpMethod } from '@shared/protocol/http-method';
 import { isSecretFieldName } from '@shared/secrets/key-value-redaction';
 import { v4 as uuidv4 } from 'uuid';
-import type { AuthConfig, Collection, CollectionItem, FormDataItem, HttpRequest } from '@/types';
+import type {
+  AuthConfig,
+  Collection,
+  CollectionItem,
+  FormDataItem,
+  HttpRequest,
+  KeyValue,
+} from '@/types';
 import { fieldBodyItems } from './fieldBody';
 
 /**
@@ -59,7 +66,7 @@ export function exportToOpenAPI(collection: Collection, warnings?: string[]): ob
               in: 'query',
               required: false,
               schema: { type: 'string' },
-              example: p.value || undefined,
+              example: rowExample(p),
               description: p.description,
             });
           });
@@ -73,7 +80,7 @@ export function exportToOpenAPI(collection: Collection, warnings?: string[]): ob
               in: 'header',
               required: false,
               schema: { type: 'string' },
-              example: h.value || undefined,
+              example: rowExample(h),
             });
           });
 
@@ -165,6 +172,11 @@ const FIELD_BODY_MIME: Partial<Record<HttpRequest['body']['type'], string>> = {
   'x-www-form-urlencoded': 'application/x-www-form-urlencoded',
   'form-data': 'multipart/form-data',
 };
+
+/** A row's value as an example, unless it is a secret. */
+function rowExample(row: KeyValue): string | undefined {
+  return row.secret || isSecretFieldName(row.key) ? undefined : row.value || undefined;
+}
 
 /** Form fields as an object schema; a name used twice becomes a list. */
 function fieldSchema(fields: readonly FormDataItem[]): Record<string, unknown> {

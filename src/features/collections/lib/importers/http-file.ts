@@ -22,8 +22,8 @@ const BARE_URL_LINE =
   /^((?:https?:\/\/|\/|\{\{|[\w-]+(?:\.[\w-]+)*[.:/])\S*)(?:\s+HTTP\/\d(?:\.\d)?)?\s*$/i;
 /** `< ./body.json` / `<@utf8 ./body.json`: a body read from a local file. */
 const BODY_FILE_LINE = /^<(?:@[\w-]*)?\s+(\S.*)$/;
-/** JetBrains' saved-response links: `<> ./response.json`, `>> ./out.json`. */
-const RESPONSE_FILE_LINE = /^(?:<>|>>!?)\s+\S+$/;
+/** JetBrains' saved-response links: `<> ./response.json`, `>> ./my out.json`. The target must look like a file. */
+const RESPONSE_FILE_LINE = /^(?:<>|>>!?)\s+(?=\S)(?:[./~{\\].*|.*\.\w+)$/;
 const HEADER_LINE = /^([^:\s][^:]*):\s?(.*)$/;
 const SCRIPT_OPEN = /^([<>])\s*\{%\s*(.*)$/;
 const DYNAMIC_VAR = /\{\{\$([A-Za-z0-9_]+)(?:\([^)]*\))?\}\}/g;
