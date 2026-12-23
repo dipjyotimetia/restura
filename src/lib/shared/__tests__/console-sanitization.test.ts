@@ -159,6 +159,7 @@ it.each([
   ['a quote in a comment', '{ // 5" wide\n "password": "hunter2"}'],
   ['a missing closing quote', '{"note": "abc,\n "password": "hunter2"}'],
   ['a quote inside the secret', '{"password": "a"hunter2", "limit": {{n}}}'],
+  ['a quote and a space inside the secret', '{"password": "a" hunter2", "limit": {{n}}}'],
   ['an escaped quote', '{"path": "C:\\", "password": "hunter2", "limit": {{n}}}'],
   ['a stray backslash', '{"a": 1 \\"password": "hunter2"}'],
   ['a lone quote at the end', '{"password": "hunter2"} "'],

@@ -4,8 +4,10 @@
  * extensions (#923). Kept out of `websocketManager.ts` so the manager stays a
  * thin transport switch.
  */
+
 import { pingPayloadError } from '@shared/protocol/websocket-control';
 import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
+import { ipcErrorMessage } from '@/lib/shared/ipcErrorMessage';
 import type { getElectronAPI } from '@/lib/shared/platform';
 import { EVENT_PREFIX, eventChannel } from '../../../../electron/shared/channels';
 
@@ -108,6 +110,6 @@ export function sendElectronPing(connectionId: string, payload: string, api: Ele
     .then((res) => {
       if (!res.success) fail(res.error ?? 'unknown error');
     })
-    .catch((err: unknown) => fail(err instanceof Error ? err.message : 'unknown error'));
+    .catch((err: unknown) => fail(ipcErrorMessage(err, 'unknown error')));
   return true;
 }

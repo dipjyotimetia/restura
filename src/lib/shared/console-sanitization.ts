@@ -52,12 +52,19 @@ function stringEnd(text: string, start: number, limit = text.length): number {
   return limit;
 }
 
+/** Whether only spaces lie between `start` and a separator, a line break or the text's end. */
+function endsField(text: string, start: number): boolean {
+  let i = start;
+  while (text[i] === ' ' || text[i] === '\t') i++;
+  return i >= text.length || /[\r\n,}\]]/.test(text[i] as string);
+}
+
 /** Index just past the value at `start`: a string, `{{token}}`, object, array or bare word. */
 function valueEnd(text: string, start: number): number {
   if (text[start] === '"') {
     let end = stringEnd(text, start);
-    // `"hun"ter2"`: an unescaped quote inside the value does not end it.
-    while (end < text.length && !/[\s,}\]]/.test(text[end] as string)) end = stringEnd(text, end);
+    // `"hun" ter2"`: a quote ends the value only where a line or the field can end.
+    while (end < text.length && !endsField(text, end)) end = stringEnd(text, end);
     return end;
   }
   let depth = 0;

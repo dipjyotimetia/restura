@@ -1,4 +1,5 @@
 import type { SecretValue } from '@shared/secrets/secret-ref';
+import { ipcErrorMessage } from '@/lib/shared/ipcErrorMessage';
 import { getElectronAPI } from '@/lib/shared/platform';
 import type { AuthConfig } from '@/types';
 
@@ -118,7 +119,7 @@ export class ElectronGraphQLSocket {
       .then((res) => {
         if (!res.success) this.fail(res.error ?? 'Connection failed');
       })
-      .catch((err: unknown) => this.fail(err instanceof Error ? err.message : 'Connection failed'));
+      .catch((err: unknown) => this.fail(ipcErrorMessage(err, 'Connection failed')));
   }
 
   send(data: string): void {
