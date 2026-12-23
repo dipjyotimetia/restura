@@ -138,6 +138,7 @@ export function buildSubscriptionHandshake(
     (text) => resolve(text, 'auth')
   );
   let mainSideAuth: AuthConfig | undefined;
+  let authApplied = false;
 
   const signLabel = signAtWireAuthLabel(effectiveAuth.type);
   if (signLabel) {
@@ -162,6 +163,7 @@ export function buildSubscriptionHandshake(
         );
       }
     } else {
+      authApplied = Object.keys({ ...credential.headers, ...credential.params }).length > 0;
       Object.assign(headers, credential.headers);
       url = withConnectionQuery(url, [], credential.params);
     }
@@ -208,7 +210,7 @@ export function buildSubscriptionHandshake(
     ...(mainSide ? { mainSide } : {}),
     unapplied,
     stripOnOriginChange: authHeaderNames(effectiveAuth),
-    credentialed: mainSide !== undefined || (effectiveAuth.type !== 'none' && !signLabel),
+    credentialed: mainSide !== undefined || authApplied,
   };
 }
 

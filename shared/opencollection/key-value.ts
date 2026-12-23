@@ -1,6 +1,6 @@
 import { v4 as uuid } from 'uuid';
 import type { HttpRequest, KeyValue } from '../types';
-import { isOcRowEnabled } from './spec-body';
+import { isOcRowEnabled, ocText } from './spec-body';
 
 /** `T` with every key optional and `undefined` removed (sound under exactOptionalPropertyTypes). */
 export type Defined<T> = { [K in keyof T]?: Exclude<T[K], undefined> };
@@ -33,8 +33,8 @@ export function kvToInternal(kv: unknown): KeyValue {
   const out: KeyValue = {
     id: uuid(),
     // An item Restura could not validate still gets here with YAML numbers in its rows.
-    key: String(k.name ?? k.key ?? ''),
-    value: String(k.value ?? ''),
+    key: ocText(k.name ?? k.key),
+    value: ocText(k.value),
     enabled: isOcRowEnabled(k),
   };
   if (typeof k.description === 'string') out.description = k.description;

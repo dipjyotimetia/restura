@@ -75,27 +75,17 @@ describe('exportToOpenAPI: secrets and servers', () => {
     expect(doc).toContain('"example":{"password":[],"secret":{"value":"","n":[]}}');
   });
 
-  it('blanks a credential in a body kept as text', () => {
-    const json = withBody('json', '{"id":{{id}},"password":"hunter2","user":"ann"}');
-    expect(json).not.toContain('hunter2');
-    expect(json).toContain('ann');
+  it('blanks a credential in a form body', () => {
     const form = withBody('x-www-form-urlencoded', 'password=hunter2&user=ann');
     expect(form).not.toContain('hunter2');
     expect(form).toContain('user=ann');
   });
 
-  it('blanks lists, objects and numbers a credential field holds in text', () => {
-    const json = withBody(
-      'json',
-      '{"id":{{id}},"password":["hunter2","a]"],"secret":{"v":"s3"},"apiKey":12345,"token":{{t}},"user":"ann"}'
+  it('leaves out a text body that gives a credential a value, and keeps any other', () => {
+    expect(withBody('graphql', 'mutation { login(password: "hunter2") { id } }')).not.toContain(
+      'example":'
     );
-    expect(json).not.toMatch(/hunter2|s3|12345/);
-    expect(json).toContain(
-      JSON.stringify('{"id":{{id}},"password":"","secret":"","apiKey":"","token":"","user":"ann"}')
-    );
-    const graphql = withBody('graphql', '{"query":"q","variables":{"password":["hunter2"]}}');
-    expect(graphql).not.toContain('hunter2');
-    expect(withBody('json', '{"id":{{id}},"password":["hunter2"')).not.toContain('hunter2');
+    expect(withBody('json', '{"id":{{id}},"user":"ann"}')).toContain('{{id}}');
   });
 
   it('warns when a request with an unknown server falls under another one', () => {

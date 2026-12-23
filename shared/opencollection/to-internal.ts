@@ -33,7 +33,7 @@ import { MULTIPART_MIXED_BODY_KEY, multipartMixedFromOC } from './multipart-mixe
 import { responseVariablesFromOC } from './response-variables';
 import type { OpenCollection } from './schemas';
 import { groupScripts } from './script-groups';
-import { selectedOcVariant, specBodyToInternal } from './spec-body';
+import { selectedOcVariant, specBodyToInternal, withTextScalars } from './spec-body';
 import {
   applyWebSocketExtension,
   SOCKETIO_EXTENSION_KEY,
@@ -478,8 +478,8 @@ function bodyToInternal(source: unknown, context: string): RequestBody {
 // cached OC auth through the same function before comparing against the
 // (possibly edited) internal auth.
 export function authToInternal(auth: unknown): AuthConfig {
-  if (!auth) return { type: 'none' };
-  const a = auth as Record<string, unknown>;
+  if (typeof auth !== 'object' || !auth) return { type: 'none' };
+  const a = withTextScalars(auth);
   const type = a.type as string | undefined;
   if (!type || type === 'none') return { type: 'none' };
 

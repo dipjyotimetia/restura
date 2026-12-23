@@ -25,6 +25,22 @@ export function isOcRowEnabled(row: { enabled?: unknown; disabled?: unknown }): 
   return row.enabled !== false && row.disabled !== true;
 }
 
+/** The text of a YAML scalar: an unquoted `8080` or `true` is a number or boolean. */
+export function ocText(value: unknown): string {
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+  return typeof value === 'string' ? value : '';
+}
+
+/** A map with its unquoted YAML numbers and booleans as text. */
+export function withTextScalars(map: object): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(map).map(([key, value]) => [
+      key,
+      typeof value === 'number' || typeof value === 'boolean' ? String(value) : value,
+    ])
+  );
+}
+
 /**
  * The value under `key` of the variant in use: an OC `[{ title, selected, … }]`
  * list resolves to its selected entry, else its first. Anything else is returned as is.
@@ -75,8 +91,8 @@ export function specBodyToInternal(body: Obj): SpecBody | null {
 function textRow(row: Obj): FormDataItem {
   return {
     id: uuid(),
-    key: typeof row.name === 'string' ? row.name : '',
-    value: typeof row.value === 'string' ? row.value : '',
+    key: ocText(row.name),
+    value: ocText(row.value),
     enabled: isOcRowEnabled(row),
     type: 'text',
     ...(typeof row.description === 'string' ? { description: row.description } : {}),

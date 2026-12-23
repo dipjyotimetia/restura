@@ -1,6 +1,7 @@
 import { splitParams } from '../../../../shared/opencollection/key-value';
 import {
   isOcRowEnabled,
+  ocText,
   selectedOcVariant,
   specBodyToInternal,
 } from '../../../../shared/opencollection/spec-body';
@@ -45,8 +46,9 @@ function collectEnabled(list: unknown, vars: Record<string, string>): Record<str
   for (const raw of list as NameValue[]) {
     if (!isRecord(raw)) continue;
     if (!isOcRowEnabled(raw)) continue;
-    if (typeof raw.name !== 'string' || raw.name === '') continue;
-    out[raw.name] = resolveVars(typeof raw.value === 'string' ? raw.value : '', vars);
+    const name = ocText(raw.name);
+    if (name === '') continue;
+    out[name] = resolveVars(ocText(raw.value), vars);
   }
   return out;
 }
@@ -133,7 +135,7 @@ function applyAuth(
   if (!isRecord(auth) || typeof auth.type !== 'string' || auth.type === 'none') {
     return { warnings };
   }
-  const v = (s: unknown): string => resolveVars(typeof s === 'string' ? s : '', vars);
+  const v = (s: unknown): string => resolveVars(ocText(s), vars);
 
   switch (auth.type) {
     case 'basic': {
@@ -226,7 +228,7 @@ export function mapHttpElementToSpec(doc: unknown, vars: Record<string, string>)
 
   const spec: RequestSpec = {
     // The spec makes the method optional; the app reads its absence as GET too.
-    method: typeof http.method === 'string' ? http.method : 'GET',
+    method: ocText(http.method) || 'GET',
     url: resolveVars(
       applyPathVariables(http.url, pathVariables, {
         resolve: (row) => resolveVars(asString(row.value), vars),

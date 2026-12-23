@@ -10,6 +10,7 @@ import type {
   HttpRequest,
   KeyValue,
 } from '@/types';
+import { namesCredentialValue } from './bodyCredentials';
 import { fieldBodyItems } from './fieldBody';
 
 /**
@@ -116,7 +117,7 @@ export function exportToOpenAPI(collection: Collection, warnings?: string[]): ob
           };
           const mime = mimeMap[req.body.type] ?? 'text/plain';
           let schema: Record<string, unknown> = { type: 'string' };
-          let example: unknown = withoutTextSecrets(req.body.raw, req.body.type);
+          let example: unknown = textExample(req.body.raw, req.body.type);
           if (req.body.type === 'json') {
             try {
               const value: unknown = JSON.parse(req.body.raw);
@@ -128,7 +129,7 @@ export function exportToOpenAPI(collection: Collection, warnings?: string[]): ob
           }
           operation['requestBody'] = {
             required: true,
-            content: { [mime]: { schema, example } },
+            content: { [mime]: { schema, ...(example === undefined ? {} : { example }) } },
           };
         }
 
@@ -206,50 +207,13 @@ function withoutSecretFields(value: unknown): unknown {
   );
 }
 
-const JSON_STRING = String.raw`"(?:[^"\\]|\\.)*"`;
-/** `"name":` in text that isn't valid JSON (an unquoted `{{variable}}`, say). */
-const JSON_TEXT_NAME = new RegExp(String.raw`${JSON_STRING}\s*:\s*`, 'g');
-/** One token of a JSON value; a variable reference is whole, not two brackets. */
-const JSON_TEXT_TOKEN = new RegExp(
-  String.raw`${JSON_STRING}|\{\{[^{}]*\}\}|[[\]{},]|[^"[\]{},]+|"`,
-  'y'
-);
-
-/** Where the JSON-like value starting at `from` ends; the end of the text if it never does. */
-function jsonTextValueEnd(text: string, from: number): number {
-  let depth = 0;
-  JSON_TEXT_TOKEN.lastIndex = from;
-  for (let end = from; ; end = JSON_TEXT_TOKEN.lastIndex) {
-    const token = JSON_TEXT_TOKEN.exec(text)?.[0];
-    if (token === undefined) return text.length;
-    const closes = token === ']' || token === '}';
-    if (depth === 0 && (closes || token === ',')) return end;
-    if (token === '[' || token === '{') depth++;
-    else if (closes) depth--;
-  }
-}
-
-/** JSON-like text with the value of every credential-named field blanked. */
-function withoutJsonTextSecrets(text: string): string {
-  let out = '';
-  let done = 0;
-  for (const match of text.matchAll(JSON_TEXT_NAME)) {
-    const start = match.index + match[0].length;
-    const name = match[0].slice(1, match[0].lastIndexOf('"'));
-    if (match.index < done || !isSecretFieldName(name)) continue;
-    out += `${text.slice(done, start)}""`;
-    done = jsonTextValueEnd(text, start);
-  }
-  return out + text.slice(done);
-}
-
-/** A body kept as text, without the credentials it names. */
-function withoutTextSecrets(raw: string, type: HttpRequest['body']['type']): string {
+/** A body kept as text as an example, unless it gives a credential a value. */
+function textExample(raw: string, type: HttpRequest['body']['type']): string | undefined {
   // The first pair of a form body has no `?` or `&` to mark it as one.
   if (type === 'x-www-form-urlencoded') {
     return redactTextCredentials(`?${raw}`, undefined).slice(1);
   }
-  return withoutJsonTextSecrets(redactTextCredentials(raw, undefined));
+  return namesCredentialValue(raw) ? undefined : redactTextCredentials(raw, undefined);
 }
 
 /** Form fields as an object schema; a name used twice becomes a list. */

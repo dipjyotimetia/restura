@@ -16,11 +16,16 @@ const scalarText = z
   .transform((value) => (value === null ? '' : String(value)));
 
 /** A key with nothing under it: null, or '' under YAML's JSON schema (files on disk). */
-const blank = z.union([z.null(), z.literal('')]);
+const isBlank = (value: unknown) => value === null || value === '';
 
+// `preprocess`, not a union: a union would hide which entry of a list is wrong.
 /** A list whose key may have been left blank. */
 const listOf = <T extends z.ZodType>(entry: T) =>
-  z.union([z.array(entry), blank.transform((): z.output<T>[] => [])]);
+  z.preprocess((value) => (isBlank(value) ? [] : value), z.array(entry));
+
+/** An object whose key may have been left blank. */
+const mapOf = <T extends z.ZodType>(schema: T) =>
+  z.preprocess((value) => (isBlank(value) ? {} : value), schema);
 
 const author = z.looseObject({
   name: z.string().optional(),
@@ -97,15 +102,14 @@ const httpParam = httpHeader.extend({ type: z.enum(['query', 'path']).optional()
 // no internal slot for (OAuth1 `privateKey`, AWS `profileName`, …) stay in the
 // `_oc` bag; the Restura-only knobs travel in the `x-restura-auth` extension.
 const optionalStrings = <K extends string>(...keys: K[]) =>
-  Object.fromEntries(keys.map((key) => [key, z.string().optional()])) as Record<
+  Object.fromEntries(keys.map((key) => [key, scalarText.optional()])) as Record<
     K,
-    z.ZodOptional<z.ZodString>
+    z.ZodOptional<typeof scalarText>
   >;
 
-const auth = z.union([
+const authBlock = z.union([
   // Same meaning as no block: the nearest folder's or collection's auth applies.
   z.literal('inherit'),
-  blank.transform((): 'inherit' => 'inherit'),
   z.discriminatedUnion('type', [
     z.looseObject({ type: z.literal('none') }),
     z.looseObject({ type: z.literal('basic'), ...optionalStrings('username', 'password') }),
@@ -149,8 +153,10 @@ const auth = z.union([
   ]),
 ]);
 
+const auth = z.preprocess((value) => (isBlank(value) ? 'inherit' : value), authBlock);
+
 const httpRequestBody = z.looseObject({});
-const requestBody = z.union([httpRequestBody, z.array(httpRequestBody), blank]);
+const requestBody = z.union([httpRequestBody, z.array(httpRequestBody), z.null(), z.literal('')]);
 
 const httpRequestDetails = z.looseObject({
   method: z.string().optional(),
@@ -170,8 +176,8 @@ const httpRequest = z.looseObject({
     tags: listOf(z.string()).optional(),
   }),
   http: httpRequestDetails,
-  runtime: z.looseObject({}).optional(),
-  settings: z.looseObject({}).optional(),
+  runtime: mapOf(z.looseObject({})).optional(),
+  settings: mapOf(z.looseObject({})).optional(),
   examples: listOf(z.unknown()).optional(),
   docs: z.string().optional(),
 });
@@ -208,7 +214,7 @@ const grpcRequest = z.looseObject({
   }),
   // Canonical OC models GrpcRequestRuntime; without this field the parser
   // stripped gRPC pre-request/test scripts before the importer could read them.
-  runtime: z.looseObject({}).optional(),
+  runtime: mapOf(z.looseObject({})).optional(),
 });
 
 const graphqlRequest = z.looseObject({
@@ -234,8 +240,8 @@ const graphqlRequest = z.looseObject({
   // Same as gRPC: without these the parser stripped a GraphQL item's
   // pre-request/test scripts (`runtime.scripts`), settings and docs on load,
   // so a saved GraphQL request silently ran with no scripts.
-  runtime: z.looseObject({}).optional(),
-  settings: z.looseObject({}).optional(),
+  runtime: mapOf(z.looseObject({})).optional(),
+  settings: mapOf(z.looseObject({})).optional(),
   docs: z.string().optional(),
 });
 
@@ -268,8 +274,8 @@ const websocketRequest = z.looseObject({
       .optional(),
     auth: auth.optional(),
   }),
-  runtime: z.looseObject({}).optional(),
-  settings: z.looseObject({}).optional(),
+  runtime: mapOf(z.looseObject({})).optional(),
+  settings: mapOf(z.looseObject({})).optional(),
   docs: z.string().optional(),
 });
 
@@ -294,19 +300,19 @@ const item: z.ZodType<unknown> = z.lazy(() =>
 export const openCollectionSchema = z.looseObject({
   opencollection: z.string(),
   info: info,
-  config: z
-    .object({
+  config: mapOf(
+    z.object({
       environments: listOf(environment).optional(),
       protobuf: z.unknown().optional(),
       proxy: z.unknown().optional(),
       clientCertificates: listOf(z.unknown()).optional(),
     })
-    .optional(),
+  ).optional(),
   items: listOf(item).optional(),
   request: z.unknown().optional(),
   docs: description.optional(),
   bundled: z.boolean().optional(),
-  extensions: z.record(z.string(), z.unknown()).optional(),
+  extensions: mapOf(z.record(z.string(), z.unknown())).optional(),
 });
 
 export type OpenCollection = z.infer<typeof openCollectionSchema>;

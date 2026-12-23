@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { requestOf } from '../../tests/helpers/requestOf';
 import type { Collection, GrpcRequest, HttpRequest } from '../types';
 import { internalToOC } from './from-internal';
-import { openCollectionSchema } from './schemas';
+import { httpRequestSchema, openCollectionSchema } from './schemas';
 import { parseOpenCollectionYAML } from './serializer';
 import { getAndResetUnrecognizedBodyCount, ocToInternal } from './to-internal';
 
@@ -258,6 +258,8 @@ describe('spec-shaped OpenCollection documents', () => {
     const { items } = ocToInternal(
       parseOpenCollectionYAML(`opencollection: 1.0.0
 info: { name: C }
+config:${nothing}
+extensions:${nothing}
 items:
   - info: { type: http, name: R }
     http:
@@ -268,6 +270,8 @@ items:
       params:${nothing}
       body:${nothing}
       auth:${nothing}
+    runtime:${nothing}
+    settings:${nothing}
   - info: { type: folder, name: F }
     items:${nothing}
 `)
@@ -278,6 +282,29 @@ items:
       body: { type: 'none' },
     });
     expect(items[1]).toMatchObject({ name: 'F', items: [] });
+  });
+
+  it('reads unquoted YAML numbers in auth and form fields as text', () => {
+    const http = importHttp({
+      auth: { type: 'basic', username: 'u', password: 12345 },
+      body: { type: 'form-urlencoded', data: [{ name: 'age', value: 30 }] },
+    });
+    expect(http.auth.basic?.password).toBe('12345');
+    expect(http.body.formData?.[0]?.value).toBe('30');
+  });
+
+  it('names the row that is wrong, not just its list', () => {
+    const result = httpRequestSchema.safeParse({
+      info: { type: 'http', name: 'R' },
+      http: {
+        url: 'u',
+        headers: [
+          { name: 'A', value: '1' },
+          { name: 'B', value: '2', enabled: 'maybe' },
+        ],
+      },
+    });
+    expect(result.error?.issues[0]?.path).toEqual(['http', 'headers', 1, 'enabled']);
   });
 
   it('reads an item without a method as GET, and an empty items list', () => {

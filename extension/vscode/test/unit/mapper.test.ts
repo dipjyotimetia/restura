@@ -227,5 +227,11 @@ describe('mapHttpElementToSpec bodies and rows', () => {
 
   it('sends a request without a method as GET, as the app does', () => {
     expect(mapHttpElementToSpec({ http: { url: 'https://x.test' } }, {}).spec.method).toBe('GET');
+    expect(map({ url: 'https://x.test', method: '' }).spec.method).toBe('GET');
+  });
+
+  it('sends unquoted YAML numbers', () => {
+    const { spec } = map({ url: 'https://x.test', headers: [{ name: 'X-Version', value: 2 }] });
+    expect(spec.headers).toMatchObject({ 'X-Version': '2' });
   });
 });
