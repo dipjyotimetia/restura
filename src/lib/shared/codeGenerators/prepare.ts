@@ -3,6 +3,7 @@ import { applyPathVariables } from '@shared/protocol/path-variables';
 import {
   appendQueryPairs,
   applyBodyDefaultHeaders,
+  collectEnabledHeaders,
   collectQueryPairs,
   mapProxyBodyType,
   type QueryPair,
@@ -77,14 +78,19 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
   const request = shaped?.request ?? input.request;
   const builtParams = shaped?.builtParams;
 
-  const resolvedHeaders: Record<string, string> = {};
-  for (const h of request.headers)
-    if (h.enabled && h.key) resolvedHeaders[h.key] = resolve(h.value);
+  // Names resolve like values, and repeated headers combine, as in the app.
+  const resolvedHeaders = collectEnabledHeaders(
+    request.headers.map((h) => ({ ...h, key: resolve(h.key) })),
+    (h) => resolve(h.value)
+  );
   // Ordered pairs: repeated keys survive, and values go out as typed (rows the
   // app built itself, e.g. GraphQL GET params, are already resolved and are
   // fully percent-encoded, like the real send).
-  const queryPairs: QueryPair[] = collectQueryPairs(request.params, (p) =>
-    builtParams?.has(p) ? p.value : resolve(p.value)
+  const queryPairs: QueryPair[] = request.params.flatMap((p) =>
+    collectQueryPairs(
+      builtParams?.has(p) ? [p] : [{ ...p, key: resolve(p.key), value: resolve(p.value) }],
+      (row) => row.value
+    )
   );
 
   const secret = (value: SecretValue | undefined, placeholder: string): string => {
@@ -122,7 +128,7 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
       }
       break;
     case 'api-key': {
-      const key = auth.apiKey?.key;
+      const key = resolve(auth.apiKey?.key ?? '');
       if (key) {
         const value = secret(auth.apiKey?.value, '<api-key>');
         if (auth.apiKey?.in === 'query') queryPairs.push([key, value]);
@@ -150,8 +156,8 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
           .filter((f) => f.enabled && f.key)
           .map((f) =>
             f.type === 'file'
-              ? { key: f.key, value: f.fileName || 'file', type: 'file' as const }
-              : { key: f.key, value: resolve(f.value), type: 'text' as const }
+              ? { key: resolve(f.key), value: f.fileName || 'file', type: 'file' as const }
+              : { key: resolve(f.key), value: resolve(f.value), type: 'text' as const }
           )
       : undefined;
   if (body.type === 'binary')
@@ -168,7 +174,7 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
       ? body.raw
       : urlEncodedFields.length > 0
         ? serializeUrlEncoded(
-            urlEncodedFields.map((f) => ({ key: f.key, value: resolve(f.value) }))
+            urlEncodedFields.map((f) => ({ key: resolve(f.key), value: resolve(f.value) }))
           )
         : body.raw !== undefined
           ? resolve(body.raw)
@@ -222,7 +228,7 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
 }
 
 /** Keep `{{var}}` references readable: query escaping turns the braces into %7B%7B…%7D%7D. */
-const unbraceVariables = (url: string): string =>
+export const unbraceVariables = (url: string): string =>
   url.replace(/%7B%7B(.*?)%7D%7D/gi, (match, name: string) => {
     try {
       return `{{${decodeURIComponent(name)}}}`;

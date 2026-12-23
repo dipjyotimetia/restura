@@ -105,6 +105,18 @@ describe('ImportDialog review', () => {
     const harName = useCollectionStore.getState().collections[1]?.name ?? '';
     expect(screen.getByText(`Imported "${harName}"`)).toBeInTheDocument();
   });
+
+  it('a HAR capture replaces an import that was still waiting for review', async () => {
+    const user = userEvent.setup();
+    await stagePaste(user);
+    expect(screen.getByRole('button', { name: /confirm import/i })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /^HAR/ }));
+    fireEvent.change(document.querySelector('#file-upload-har') as Element, {
+      target: { files: [{ name: 'capture.har', text: async () => harCapture }] },
+    });
+    await screen.findByRole('region', { name: 'HAR review' });
+    expect(screen.queryByRole('button', { name: /confirm import/i })).toBeNull();
+  });
 });
 
 const harCapture = JSON.stringify({

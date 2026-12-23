@@ -221,6 +221,25 @@ export function mapProxyBodyType(type: BodyType): ProxyBodyType {
   }
 }
 
+/**
+ * A connection's URL with its query rows appended (repeated names all survive, as
+ * on an HTTP send) and its query-placed credential set, replacing rows of that name.
+ * Text that isn't an absolute URL yet comes back unchanged for the caller to refuse.
+ */
+export function withConnectionQuery(
+  url: string,
+  rows: ReadonlyArray<QueryPair>,
+  authParams: Record<string, string>
+): string {
+  if (!URL.canParse(url)) return url;
+  const withRows = appendQueryPairs(url, rows);
+  const credentials = Object.entries(authParams);
+  if (credentials.length === 0) return withRows;
+  const parsed = new URL(withRows);
+  for (const [key, value] of credentials) parsed.searchParams.set(key, value);
+  return parsed.toString();
+}
+
 export interface FormFieldHooks {
   /** Applied to a text row's value. File rows hold base64 bytes and are never touched. */
   resolveValue?: (text: string) => string;

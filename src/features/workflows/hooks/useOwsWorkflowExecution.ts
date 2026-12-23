@@ -41,8 +41,6 @@ function isGraphqlBinding(binding: { kind: string; call: string }): binding is {
  */
 export function useOwsWorkflowExecution() {
   const collections = useCollectionStore((state) => state.collections);
-  const environments = useEnvironmentStore((state) => state.environments);
-  const activeEnvironmentId = useEnvironmentStore((state) => state.activeEnvironmentId);
   const globalVariables = useGlobalsStore((state) => state.vars);
   const controllerRef = useRef<AbortController | null>(null);
   const runGenerationRef = useRef(0);
@@ -90,23 +88,15 @@ export function useOwsWorkflowExecution() {
           `Workflow contains GraphQL mutation steps (${mutations.map((mutation) => mutation.name).join(', ')}). Confirm before running.`
         );
       }
-      const activeEnvironment = environments.find(
-        (environment) => environment.id === activeEnvironmentId
-      );
-      const baseEnvironment = activeEnvironment?.parentId
-        ? environments.find(
-            (environment) =>
-              environment.id === activeEnvironment.parentId &&
-              environment.collectionId === collection.id
-          )
-        : activeEnvironment?.collectionId === undefined ||
-            activeEnvironment.collectionId === collection.id
-          ? activeEnvironment
-          : undefined;
-      const subEnvironment =
-        baseEnvironment && activeEnvironment?.id !== baseEnvironment.id
-          ? activeEnvironment
-          : undefined;
+      // The scope rule of a single send: the active environment over its base,
+      // global ones included, and never another collection's.
+      const [baseEnvironment, subEnvironment] = useEnvironmentStore
+        .getState()
+        .getActiveEnvironmentChain()
+        .filter(
+          (environment) =>
+            environment.collectionId === undefined || environment.collectionId === collection.id
+        );
       const initialVariables = buildValueMap({
         globals: globalVariables,
         baseEnvironment: baseEnvironment?.variables,
@@ -230,7 +220,7 @@ export function useOwsWorkflowExecution() {
         }
       }
     },
-    [activeEnvironmentId, collections, environments, globalVariables]
+    [collections, globalVariables]
   );
 
   const stop = useCallback(() => controllerRef.current?.abort(), []);

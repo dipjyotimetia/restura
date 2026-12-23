@@ -19,9 +19,11 @@ import { loadContractSpec } from './specLoader';
 
 /** URL sources are re-fetched after this long so an edited spec is picked up. */
 const CACHE_TTL_MS = 5 * 60_000;
+/** A spec that failed to load is tried again after this long. */
+const FAILED_TTL_MS = 10_000;
 
 interface CacheEntry {
-  at: number;
+  expiresAt: number;
   loaded: Promise<LoadedContract | { error: string }>;
 }
 const cache = new Map<string, CacheEntry>();
@@ -64,11 +66,16 @@ export function contractSourceFor(
 function loadCached(source: ContractSpecSource): Promise<LoadedContract | { error: string }> {
   const key = JSON.stringify(source);
   const hit = cache.get(key);
-  if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.loaded;
-  const loaded = loadContractSpec(source).then((r): LoadedContract | { error: string } =>
-    r.ok ? { spec: r.spec, schemaDialect: r.schemaDialect } : { error: r.error }
-  );
-  cache.set(key, { at: Date.now(), loaded });
+  if (hit && Date.now() < hit.expiresAt) return hit.loaded;
+  const loaded = loadContractSpec(source).then((r): LoadedContract | { error: string } => {
+    if (r.ok) return { spec: r.spec, schemaDialect: r.schemaDialect };
+    // The user fixes the spec or its server and sends again; a run of many
+    // requests still shares the one failure.
+    entry.expiresAt = Date.now() + FAILED_TTL_MS;
+    return { error: r.error };
+  });
+  const entry: CacheEntry = { expiresAt: Date.now() + CACHE_TTL_MS, loaded };
+  cache.set(key, entry);
   return loaded;
 }
 

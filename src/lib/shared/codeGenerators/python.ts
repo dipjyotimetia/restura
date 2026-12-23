@@ -32,28 +32,29 @@ export const generatePython = (options: GenerateOptions): string => {
     python += `}\n\n`;
   }
 
+  // Lists of pairs, not dicts: a form may repeat a field name.
   // `requests` only sends multipart when `files` is non-empty; text-only
   // form-data must go through `files` as (None, value) tuples or it silently
   // becomes urlencoded.
   const textOnlyMultipart = Boolean(formData) && fileFields.length === 0 && textFields.length > 0;
   if (formData) {
     if (textOnlyMultipart) {
-      python += `files = {\n`;
+      python += `files = [\n`;
       for (const f of textFields)
-        python += `    "${escapeJson(f.key)}": (None, "${escapeJson(f.value)}"),\n`;
-      python += `}\n\n`;
+        python += `    ("${escapeJson(f.key)}", (None, "${escapeJson(f.value)}")),\n`;
+      python += `]\n\n`;
     } else if (textFields.length > 0) {
-      python += `data = {\n`;
+      python += `data = [\n`;
       for (const f of textFields)
-        python += `    "${escapeJson(f.key)}": "${escapeJson(f.value)}",\n`;
-      python += `}\n\n`;
+        python += `    ("${escapeJson(f.key)}", "${escapeJson(f.value)}"),\n`;
+      python += `]\n\n`;
     }
     if (fileFields.length > 0) {
-      python += `files = {\n`;
+      python += `files = [\n`;
       for (const f of fileFields) {
-        python += `    "${escapeJson(f.key)}": open("${escapeJson(f.value)}", "rb"),\n`;
+        python += `    ("${escapeJson(f.key)}", open("${escapeJson(f.value)}", "rb")),\n`;
       }
-      python += `}\n\n`;
+      python += `]\n\n`;
     }
   } else if (request.body.type !== 'none' && request.body.raw) {
     // Parse JSON at runtime: dumping it as a Python literal turns

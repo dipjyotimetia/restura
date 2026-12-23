@@ -363,7 +363,13 @@ function formParts(
   requestName: string,
   warnings: ImportWarning[]
 ): FormDataItem[] {
-  if (Array.isArray(postData?.params)) {
+  // `text` is what was sent. Exporters disagree on whether urlencoded `params`
+  // are decoded, and some list none, so they only stand in for missing text.
+  const textIsForm =
+    raw !== '' &&
+    postData?.encoding !== 'base64' &&
+    String(postData?.mimeType).toLowerCase().includes('x-www-form-urlencoded');
+  if (Array.isArray(postData?.params) && !textIsForm) {
     return postData.params.flatMap((param) => {
       if (!isRecord(param) || typeof param.name !== 'string') {
         warnings.push({ kind: 'har-field-discarded', requestName, field: 'malformed form field' });

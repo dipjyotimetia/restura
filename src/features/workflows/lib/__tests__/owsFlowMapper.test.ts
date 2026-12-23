@@ -139,4 +139,20 @@ describe('OWS flow mapper', () => {
       )
     ).toThrow("Saved HTTP block 'request' needs a bound request.");
   });
+
+  it.each([{}, { as: 'e' }])('keeps a catch without steps: %j', (catchConfig) => {
+    const swallowing = {
+      document: document.document,
+      do: [{ attempt: { try: [{ pause: { wait: { milliseconds: 1 } } }], catch: catchConfig } }],
+    } as unknown as OwsWorkflow;
+
+    const model = deriveOwsFlowModel(
+      swallowing,
+      { version: 1, tasks: {} },
+      { version: 1, nodes: {} }
+    );
+
+    // Without its catch the workflow would start failing where it used to carry on.
+    expect(serializeOwsFlowModel(model, swallowing.document).document).toEqual(swallowing);
+  });
 });

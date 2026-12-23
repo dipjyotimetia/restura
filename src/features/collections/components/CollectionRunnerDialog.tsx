@@ -276,7 +276,11 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
                 accept=".csv,.json,text/csv,application/json"
                 aria-label="Data file (CSV / JSON)"
                 className="hidden"
-                onChange={(e) => void handleDataFile(e.target.files?.[0] ?? undefined)}
+                onChange={(e) => {
+                  void handleDataFile(e.target.files?.[0] ?? undefined);
+                  // Choosing the same file again, after editing it, must reload it.
+                  e.target.value = '';
+                }}
               />
               <div className="flex items-center gap-1.5">
                 <Button
@@ -552,6 +556,7 @@ function RunList({
               className="group flex items-center gap-2 px-3 py-1.5 text-xs hover:bg-sp-hover"
             >
               <Checkbox
+                aria-label={`Run ${r.name}`}
                 checked={selected.has(r.itemId)}
                 onCheckedChange={() => onToggle(r.itemId)}
               />

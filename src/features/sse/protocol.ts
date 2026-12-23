@@ -23,7 +23,7 @@
  * / the same `sse:connect` IPC channel (desktop) so the SSRF/header/auth
  * pipeline applies uniformly either way.
  */
-import { authHeaderNames } from '@shared/protocol/request-spec';
+import { authHeaderNames, withConnectionQuery } from '@shared/protocol/request-spec';
 import { readSseErrorBody } from '@shared/protocol/sse-run';
 import { v4 as uuidv4 } from 'uuid';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
@@ -54,21 +54,6 @@ function flattenHeaders(
   // Header-based auth (basic/bearer/api-key/oauth2). Sign-at-wire types no-op.
   Object.assign(out, authHeaders);
   return out;
-}
-
-function buildUrlWithParams(req: SseRequest, authParams: Record<string, string>): string {
-  const hasAuthParams = Object.keys(authParams).length > 0;
-  if (!req.params.length && !hasAuthParams) return req.url;
-  try {
-    const u = new URL(req.url);
-    for (const p of req.params) {
-      if (p.enabled !== false && p.key) u.searchParams.set(p.key, p.value);
-    }
-    for (const [k, v] of Object.entries(authParams)) u.searchParams.set(k, v);
-    return u.toString();
-  } catch {
-    return req.url;
-  }
 }
 
 /** An opened SSE answer; `httpError` is set for a non-2xx one. */
@@ -126,7 +111,13 @@ async function openSseStream(
       'This auth uses a keychain-stored or external secret, which SSE connections cannot apply yet. Enter the credential inline, or set auth on this request.'
     );
   }
-  const url = buildUrlWithParams(sseReq, credential.params);
+  const url = withConnectionQuery(
+    sseReq.url,
+    sseReq.params
+      .filter((row) => row.enabled !== false && row.key)
+      .map((row) => [row.key, row.value] as const),
+    credential.params
+  );
   const headers = flattenHeaders(sseReq, credential.headers);
   const authHeaders = authHeaderNames(sseReq.auth);
 

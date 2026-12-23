@@ -94,6 +94,8 @@ export async function runGrpcStreamCall(args: GrpcStreamRunArgs): Promise<GrpcSt
 
   const onAbort = () => handle.cancel();
   signal.addEventListener('abort', onAbort, { once: true });
+  // Aborted while the stream was opening: the listener above never fires.
+  if (signal.aborted) onAbort();
   // Bounded: a long-lived stream must not grow renderer memory without limit.
   const retained = new StreamMessageBuffer<{ msg: unknown; text: string }>();
   try {

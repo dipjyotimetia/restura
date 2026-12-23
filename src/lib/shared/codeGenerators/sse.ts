@@ -1,4 +1,6 @@
+import { appendQueryPairs, collectQueryPairs } from '@shared/protocol/request-spec';
 import type { SseRequest } from '@/types';
+import { unbraceVariables } from './prepare';
 import { escapeShell } from './types';
 
 export interface SseGenerateOptions {
@@ -13,10 +15,20 @@ function enabledHeaders(req: SseRequest): Record<string, string> {
   return out;
 }
 
+/** The stream's address with its Params rows; `{{variables}}` stay readable. */
+function urlOf(request: SseRequest): string {
+  return unbraceVariables(
+    appendQueryPairs(
+      request.url,
+      collectQueryPairs(request.params ?? [], (row) => row.value)
+    )
+  );
+}
+
 /** EventSource: simple, no headers — what most browsers can do natively */
 function generateEventSource({ request }: SseGenerateOptions): string {
   return `// Browser EventSource — no custom headers supported
-const source = new EventSource(${JSON.stringify(request.url)});
+const source = new EventSource(${JSON.stringify(urlOf(request))});
 
 source.onmessage = (event) => {
   console.log('event', event.data);
@@ -31,7 +43,7 @@ source.addEventListener('error', (err) => {
 function generateFetchStream({ request }: SseGenerateOptions): string {
   const headers = enabledHeaders(request);
   return `// fetch + ReadableStream — supports custom headers
-const response = await fetch(${JSON.stringify(request.url)}, {
+const response = await fetch(${JSON.stringify(urlOf(request))}, {
   method: 'GET',
   headers: ${JSON.stringify({ Accept: 'text/event-stream', ...headers }, null, 2).replace(/\n/g, '\n  ')},
 });
@@ -62,7 +74,7 @@ function generateCurl({ request }: SseGenerateOptions): string {
     .map(([k, v]) => `  -H ${escapeShell(`${k}: ${v}`)}`)
     .join(' \\\n');
   return `curl -N -H 'Accept: text/event-stream' \\
-${headerArgs ? `${headerArgs} \\\n` : ''}  ${escapeShell(request.url)}`;
+${headerArgs ? `${headerArgs} \\\n` : ''}  ${escapeShell(urlOf(request))}`;
 }
 
 export const sseCodeGenerators = {

@@ -110,11 +110,13 @@ describe('importHoppscotchCollection', () => {
     expect(httpReq.auth.type).toBe('bearer');
     expect(httpReq.auth.bearer?.token).toBe('{{TOKEN}}');
 
-    // The "Get user" request is inside the Users folder (which has empty scripts),
-    // so only the request's own scripts come through — folder is the immediate parent.
-    expect(httpReq.preRequestScript).toBe("console.log('req pre');");
+    // "Get user" sits in the Users folder (no scripts of its own): the collection's
+    // still apply, before the request for pre-request and after it for tests.
+    expect(httpReq.preRequestScript).toMatch(/collection pre[\s\S]*req pre/);
     // Hoppscotch uses pm.*; Restura normalizes to its native rs.* namespace on import.
-    expect(httpReq.testScript).toBe("rs.test('status', () => rs.response.to.have.status(200));");
+    expect(httpReq.testScript).toMatch(
+      /rs\.test\('status', \(\) => rs\.response\.to\.have\.status\(200\)\);[\s\S]*inherited/
+    );
 
     // Root-level request — its parent IS the root collection, so collection-level
     // scripts are inherited as a header comment.

@@ -1072,7 +1072,14 @@ describe('registry protocols', () => {
   it('leaves the map walk as it was when no name is secret', () => {
     expect(injectString('{{a}}', { a: '{{b}}', b: 'v' })).toBe('v');
     expect(injectString('{{a}}', { b: 'v', a: '{{b}}' })).toBe('{{b}}');
-    expect(injectString('{{ a }}', { a: 'v' })).toBe('{{ a }}');
+  });
+
+  it('reads spaces inside the braces the same with and without secret names', () => {
+    expect(injectString('{{ a }}', { a: 'v' })).toBe('v');
+    expect(injectString('{{ a }}', { a: 'v' }, secretNames)).toBe('v');
+    expect(() => injectString('{{ next }}', { next: '{{ sec }}', sec: 'P' }, secretNames)).toThrow(
+      /secret variable "sec"/
+    );
   });
 });
 

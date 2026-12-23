@@ -1,3 +1,4 @@
+import { isOwsTaskBinding, owsResourceId } from '@shared/ows/bindings';
 import { describe, expect, it } from 'vitest';
 import type { CollectionItem, HttpRequest } from '@/types';
 import {
@@ -175,8 +176,29 @@ describe('workflow collection helpers', () => {
     ] as never;
     const [summary] = flattenRequests(slashItems);
     expect(summary?.segments).toEqual(['A / B', 'Get / one']);
-    const reference = summary!.segments.map(encodeURIComponent).join('/');
+    const reference = owsResourceId(summary?.segments ?? []);
     expect(findRequestByReference(slashItems, reference)).toMatchObject({ id: 'http-9' });
     expect(findItemByReference(slashItems, reference)?.id).toBe('r');
+  });
+
+  it.each([
+    'Get user (v2)',
+    '[v2] Create',
+    '🚀 Deploy',
+    "Bob's *best* ~call!",
+    '_internal',
+    '.well-known',
+  ])('binds a request named %s', (name) => {
+    const items = [
+      { id: 'r', name, type: 'request', request: httpRequest('http-1', name) },
+    ] as CollectionItem[];
+    const resourceId = owsResourceId(flattenRequests(items)[0]?.segments ?? []);
+
+    expect(isOwsTaskBinding({ kind: 'saved-request', call: 'http', resourceId })).toBe(true);
+    expect(findItemByReference(items, resourceId)?.id).toBe('r');
+  });
+
+  it.each(['.', '..', 'Users/..'])('still refuses the dot segment in %s', (resourceId) => {
+    expect(isOwsTaskBinding({ kind: 'saved-request', call: 'http', resourceId })).toBe(false);
   });
 });

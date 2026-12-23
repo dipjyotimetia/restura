@@ -157,6 +157,53 @@ describe('GrpcStreamingPanel', () => {
     });
   });
 
+  it('cancels a stream that is still opening', async () => {
+    const { handle } = makeControlledHandle();
+    let open: (h: unknown) => void = () => {};
+    vi.mocked(streamingModule.startGrpcStream).mockReturnValue(
+      new Promise((resolve) => {
+        open = resolve as typeof open;
+      }) as never
+    );
+    render(<GrpcStreamingPanel request={mockRequest} />);
+    fireEvent.click(screen.getByRole('button', { name: /start stream/i }));
+    fireEvent.click(screen.getByRole('button', { name: /cancel stream/i }));
+    open(handle);
+    await waitFor(() => expect(handle.cancel).toHaveBeenCalled());
+    expect(screen.getByText('Closed')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('the end of a cancelled stream does not close the one started after it', async () => {
+    let endFirst: (final: unknown) => void = () => {};
+    async function* none() {}
+    const first = {
+      messages: none(),
+      send: vi.fn(),
+      closeSend: vi.fn(),
+      cancel: vi.fn(),
+      done: new Promise((resolve) => {
+        endFirst = resolve;
+      }),
+    };
+    const second = makeControlledHandle();
+    vi.mocked(streamingModule.startGrpcStream)
+      .mockResolvedValueOnce(first as never)
+      .mockResolvedValueOnce(second.handle as never);
+    render(<GrpcStreamingPanel request={mockRequest} />);
+    fireEvent.click(screen.getByRole('button', { name: /start stream/i }));
+    await waitFor(() => expect(useConsoleStore.getState().frames).toHaveLength(1));
+    fireEvent.click(screen.getByRole('button', { name: /cancel stream/i }));
+    fireEvent.click(screen.getByRole('button', { name: /start stream/i }));
+    await waitFor(() => expect(useConsoleStore.getState().frames).toHaveLength(2));
+    endFirst({ headers: {}, trailers: {}, status: 1 });
+    await waitFor(() =>
+      expect(useConsoleStore.getState().frames.map((f) => f.payload)).toContain('stream cancelled')
+    );
+    expect(screen.getByText('Streaming')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('a non-OK final status is an error, with code name and server message', async () => {
     async function* none() {}
     vi.mocked(streamingModule.startGrpcStream).mockResolvedValue({

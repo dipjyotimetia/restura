@@ -17,20 +17,28 @@ function enabledHeaders(req: McpRequest): Record<string, string> {
   return out;
 }
 
+/**
+ * The call's params as JSON text. Text that isn't JSON yet (half-typed, or with a
+ * bare `{{variable}}`) goes in as typed: the dialog must open while editing.
+ */
+function paramsText(opts: McpGenerateOptions): string | undefined {
+  if (opts.params !== undefined) return JSON.stringify(opts.params);
+  const typed = opts.request.defaultParams?.trim();
+  if (!typed) return undefined;
+  try {
+    return JSON.stringify(JSON.parse(typed));
+  } catch {
+    return typed;
+  }
+}
+
 function generateCurl(opts: McpGenerateOptions): string {
   if (opts.request.transport === 'stdio') {
     return '# The stdio transport talks to a local process over stdin/stdout; there is no HTTP request to express as cURL.';
   }
   const method = opts.method ?? opts.request.defaultMethod ?? 'tools/list';
-  const params =
-    opts.params ??
-    (opts.request.defaultParams ? JSON.parse(opts.request.defaultParams) : undefined);
-  const body = JSON.stringify({
-    jsonrpc: '2.0',
-    id: 1,
-    method,
-    ...(params !== undefined ? { params } : {}),
-  });
+  const params = paramsText(opts);
+  const body = `{"jsonrpc":"2.0","id":1,"method":${JSON.stringify(method)}${params ? `,"params":${params}` : ''}}`;
   const headerArgs = Object.entries({
     'Content-Type': 'application/json',
     Accept: 'application/json, text/event-stream',
@@ -46,9 +54,7 @@ ${headerArgs} \\
 
 function generateTypeScriptSdk(opts: McpGenerateOptions): string {
   const method = opts.method ?? opts.request.defaultMethod ?? 'tools/list';
-  const params =
-    opts.params ??
-    (opts.request.defaultParams ? JSON.parse(opts.request.defaultParams) : undefined);
+  const params = paramsText(opts);
   const stdio = opts.request.transport === 'stdio' ? opts.request.stdio : undefined;
   const transportClass =
     opts.request.transport === 'http-sse' ? 'SSEClientTransport' : 'StreamableHTTPClientTransport';
@@ -77,7 +83,7 @@ const client = new Client(
 await client.connect(transport);
 
 const result = await client.request(
-  { method: ${JSON.stringify(method)}${params !== undefined ? `, params: ${JSON.stringify(params)}` : ''} },
+  { method: ${JSON.stringify(method)}${params ? `, params: ${params}` : ''} },
   z.unknown()
 );
 console.log(result);

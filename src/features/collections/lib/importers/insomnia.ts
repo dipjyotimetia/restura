@@ -185,6 +185,21 @@ function importInsomniaV4(
     }
   });
 
+  // The flat export lists resources in no useful order; `metaSortKey` is the
+  // order the sidebar shows, folders and requests together.
+  const sortKeys = new Map<CollectionItem, number | undefined>();
+  folders.forEach((folder) => {
+    const item = folderMap.get(folder._id);
+    if (item) sortKeys.set(item, folder.metaSortKey);
+  });
+  requests.forEach((req, index) => {
+    const item = requestItems[index];
+    if (item) sortKeys.set(item, req.metaSortKey);
+  });
+  const inOrder = (items: CollectionItem[]) => sortBySortKey(items, (item) => sortKeys.get(item));
+  collection.items = inOrder(collection.items);
+  for (const item of folderMap.values()) item.items = inOrder(item.items ?? []);
+
   // Restura's `none` inherits, so an Insomnia "No Auth" / disabled / unsupported
   // auth below a folder with auth would send that folder's credential. Mark
   // such nodes so the shared send guard refuses them instead.
@@ -235,8 +250,14 @@ function importInsomniaV4(
 // v5 — nested collection[] + children; environments{data, subEnvironments}
 // ---------------------------------------------------------------------------
 
+/** Ascending by sort key when every sibling has one; otherwise the listed order stands. */
+function sortBySortKey<T>(items: T[], keyOf: (item: T) => unknown): T[] {
+  if (!items.every((item) => typeof keyOf(item) === 'number')) return items;
+  return items.toSorted((a, b) => Number(keyOf(a)) - Number(keyOf(b)));
+}
+
 function importInsomniaV5(doc: InsomniaV5Document, warnings: ImportWarning[]): ImportResult {
-  const items = (doc.collection ?? []).map((node) => mapV5Item(node, warnings, undefined));
+  const items = inV5Order(doc.collection ?? []).map((node) => mapV5Item(node, warnings, undefined));
 
   const collection: Collection = {
     id: uuidv4(),
@@ -272,6 +293,10 @@ function importInsomniaV5(doc: InsomniaV5Document, warnings: ImportWarning[]): I
   };
 }
 
+function inV5Order(nodes: InsomniaV5Item[]): InsomniaV5Item[] {
+  return sortBySortKey(nodes, (node) => node.meta?.sortKey);
+}
+
 function mapV5Item(
   node: InsomniaV5Item,
   warnings: ImportWarning[],
@@ -287,7 +312,7 @@ function mapV5Item(
       id: uuidv4(),
       name,
       type: 'folder',
-      items: node.children.map((child) => mapV5Item(child, warnings, childSource)),
+      items: inV5Order(node.children).map((child) => mapV5Item(child, warnings, childSource)),
       ...defaults,
     };
     const lost = insomniaLostAuth(node.authentication, folder.auth);
@@ -362,6 +387,8 @@ interface InsomniaRequestLike {
   url?: string;
   headers?: Array<{ name: string; value: string; disabled?: boolean }>;
   parameters?: Array<{ name: string; value: string; disabled?: boolean }>;
+  pathParameters?: Array<{ name: string; value: string }>;
+  environment?: Record<string, unknown>;
   body?: { mimeType?: string; text?: string; params?: InsomniaBodyParam[] };
   authentication?: { type?: string; [key: string]: unknown };
   // v4 scripts
@@ -371,23 +398,35 @@ interface InsomniaRequestLike {
   scripts?: { preRequest?: string; afterResponse?: string };
 }
 
+type FolderDefaults = Pick<
+  CollectionItem,
+  'auth' | 'variables' | 'preRequestScript' | 'testScript'
+>;
+
 /**
- * Folder-level defaults (v4 `request_group`, v5 folder node): auth and the
- * pre-request / after-response scripts that run for every descendant request.
+ * Folder-level defaults (v4 `request_group`, v5 folder node): auth, variables
+ * (Insomnia's folder environment) and the pre-request / after-response scripts that run for every descendant request.
  * Only configured auth lands on the folder, so `none` / disabled auth leaves
  * descendants inheriting from further up, as an absent folder auth does.
  */
 function convertFolderDefaults(
   source: Pick<
     InsomniaRequestLike,
-    'name' | 'authentication' | 'scripts' | 'preRequestScript' | 'afterResponseScript'
+    | 'name'
+    | 'authentication'
+    | 'scripts'
+    | 'preRequestScript'
+    | 'afterResponseScript'
+    | 'environment'
   >,
   warnings: ImportWarning[]
-): Pick<CollectionItem, 'auth' | 'preRequestScript' | 'testScript'> {
+): FolderDefaults {
   const name = source.name || 'Unnamed Folder';
-  const defaults: Pick<CollectionItem, 'auth' | 'preRequestScript' | 'testScript'> = {};
+  const defaults: FolderDefaults = {};
   const auth = convertInsomniaAuth(translateQuietly(source.authentication), name, warnings);
   if (auth.type !== 'none') defaults.auth = auth;
+  const variables = objectToKeyValues(source.environment ?? {});
+  if (variables.length > 0) defaults.variables = variables;
   const { preRequest, afterResponse } = insomniaScripts(source);
   if (preRequest) defaults.preRequestScript = preRequest;
   if (afterResponse) defaults.testScript = afterResponse;
@@ -463,6 +502,10 @@ function convertRequest(source: InsomniaRequestLike, warnings: ImportWarning[]):
     auth: convertInsomniaAuth(raw.authentication, name, warnings),
   };
 
+  if (raw.pathParameters?.length) {
+    httpRequest.pathVariables = convertInsomniaParams(raw.pathParameters);
+  }
+
   // Scripts: Insomnia uses Postman's pm.* namespace; normalize to native rs.*.
   const { preRequest, afterResponse } = insomniaScripts(raw);
   if (preRequest) httpRequest.preRequestScript = preRequest;
@@ -509,7 +552,8 @@ function convertInsomniaBodyParam(param: InsomniaBodyParam, multipart: boolean):
 }
 
 function convertInsomniaBody(body: InsomniaRequestLike['body']): HttpRequest['body'] {
-  if (!body) return { type: 'none' };
+  // `body: {}` is how Insomnia stores "No Body".
+  if (!body || (!body.mimeType && !body.text && !body.params)) return { type: 'none' };
 
   const mimeTypeMap: Record<string, HttpRequest['body']['type']> = {
     'application/json': 'json',
@@ -519,6 +563,7 @@ function convertInsomniaBody(body: InsomniaRequestLike['body']): HttpRequest['bo
     'application/x-www-form-urlencoded': 'x-www-form-urlencoded',
     'multipart/form-data': 'form-data',
     'application/graphql': 'graphql',
+    'application/octet-stream': 'binary',
   };
 
   const bodyType = (body.mimeType && mimeTypeMap[body.mimeType]) || 'text';
@@ -529,6 +574,7 @@ function convertInsomniaBody(body: InsomniaRequestLike['body']): HttpRequest['bo
     return { type: bodyType, formData };
   }
 
+  if (bodyType === 'binary') return { type: 'binary' };
   if (bodyType === 'graphql') return convertInsomniaGraphqlBody(body.text);
 
   return { type: bodyType, raw: body.text };

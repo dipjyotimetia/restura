@@ -10,7 +10,10 @@ import {
 export const generateCurl = (options: GenerateOptions): string => {
   const { request, resolvedUrl, resolvedHeaders, resolvedParams, settings, formData } = options;
 
-  let curl = `curl -X ${shellMethodWord(request.method)}`;
+  const hasBody = Boolean(formData?.length || (request.body.type !== 'none' && request.body.raw));
+  // `-X HEAD` waits for a body that never comes. curl refuses `--head` next to a body.
+  const head = request.method.toUpperCase() === 'HEAD' && !hasBody;
+  let curl = head ? 'curl --head' : `curl -X ${shellMethodWord(request.method)}`;
 
   const urlStr = resolvedUrl || 'https://api.example.com';
   try {

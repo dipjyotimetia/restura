@@ -67,6 +67,7 @@ export async function runBuilderStream(args: RunBuilderStreamArgs): Promise<Grpc
       error,
     });
 
+  let cancelled = false;
   const hooks: StreamRunHooks = {
     onOpen: (controls) => {
       streamFrame('system', `stream opened — ${request.methodType}`);
@@ -76,7 +77,10 @@ export async function runBuilderStream(args: RunBuilderStreamArgs): Promise<Grpc
           void controls.send(msg);
         },
         endStream: () => controls.closeSend(),
-        cancelStream: () => controls.cancel(),
+        cancelStream: () => {
+          cancelled = true;
+          controls.cancel();
+        },
         inputSchema: lazyGrpcInputSchema(request, {
           descriptors: stringArray(args.protocolOptions.descriptors),
           protoContent: optionalString(args.protocolOptions.protoContent),
@@ -101,11 +105,14 @@ export async function runBuilderStream(args: RunBuilderStreamArgs): Promise<Grpc
       for (
         let attempt = 2;
         attempt <= args.retryMaxAttempts &&
+        !cancelled &&
         grpcResponse.grpcStatus !== GrpcStatusCode.OK &&
         grpcResponse.grpcStatus !== GrpcStatusCode.CANCELLED;
         attempt++
       ) {
         if (args.retryDelayMs > 0) await new Promise((r) => setTimeout(r, args.retryDelayMs));
+        // Cancelled while waiting: that attempt is over, so only this stops the next.
+        if (cancelled) break;
         toast.info(`Retrying... (attempt ${attempt}/${args.retryMaxAttempts})`);
         args.onReset();
         ({ response, scriptResult } = await runOnce());

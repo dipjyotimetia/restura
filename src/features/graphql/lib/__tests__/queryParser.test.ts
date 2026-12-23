@@ -320,3 +320,12 @@ describe('validateGraphQLSyntax', () => {
     expect(result.valid).toBe(false);
   });
 });
+
+describe('scopeVariablesToOperation numbers', () => {
+  it('keeps an integer too large for a JavaScript number', () => {
+    const variables = parseVariables('query Q($id: ID!) { a(id: $id) }');
+    const next = scopeVariablesToOperation('{"id": 9007199254740993, "old": 1}', variables);
+    expect(next).toContain('9007199254740993');
+    expect(next).not.toContain('old');
+  });
+});

@@ -142,6 +142,37 @@ describe('WorkflowCanvas', () => {
     expect(current.blocks[0]?.set).toEqual({ token: 'text' });
   });
 
+  it('keeps renaming the same key when the block stores several', () => {
+    const block = { id: 's', name: 'set-1', kind: 'set', position: { x: 0, y: 0 } } as const;
+    render(<Harness initial={{ blocks: [{ ...block, set: { a: 1, b: 2 } }] }} />);
+    fireEvent.click(screen.getByText('Set value · set-1'));
+
+    edit('Store as', 'x');
+    edit('Store as', 'xy');
+    expect(Object.entries(current.blocks[0]?.set ?? {})).toEqual([
+      ['xy', 1],
+      ['b', 2],
+    ]);
+
+    // Another key's name is held in the field but never overwrites that key.
+    edit('Store as', 'b');
+    expect(current.blocks[0]?.set).toEqual({ xy: 1, b: 2 });
+    expect(screen.getByLabelText('Store as')).toHaveValue('b');
+    expect(screen.getByLabelText('Store as')).toBeInvalid();
+    fireEvent.blur(screen.getByLabelText('Store as'));
+    expect(screen.getByLabelText('Store as')).toHaveValue('xy');
+  });
+
+  it('never reuses the name of a block that is still there', () => {
+    render(<Harness initial={EMPTY} />);
+    add('Wait');
+    add('Wait');
+    fireEvent.click(screen.getByText('Wait · wait-1'));
+    add('Delete block');
+    add('Wait');
+    expect(current.blocks.map((block) => block.name)).toEqual(['wait-2', 'wait-1']);
+  });
+
   it('edits a loop and drops the index when its name is cleared', () => {
     render(<Harness initial={EMPTY} />);
     add('For each');

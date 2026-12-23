@@ -163,8 +163,8 @@ describe('generatePython', () => {
         ],
       })
     );
-    expect(out).toContain('"n": "v"');
-    expect(out).toContain('"f": open("a.pdf", "rb")');
+    expect(out).toContain('("n", "v")');
+    expect(out).toContain('("f", open("a.pdf", "rb"))');
     expect(out).toContain('data=data');
     expect(out).toContain('files=files');
   });
@@ -252,7 +252,8 @@ describe('extension HTTP methods (#857)', () => {
     expect(generatePython(custom('post'))).toContain('requests.post(');
     expect(generateRuby(custom('delete'))).toContain('Net::HTTP::Delete.new(uri)');
     expect(generateNodeJS(custom('Patch'))).toContain('method: "patch"');
-    expect(generatePhp(custom('get'))).not.toContain('CURLOPT_CUSTOMREQUEST');
+    // This request has a body, which would make PHP's cURL send a POST.
+    expect(generatePhp(custom('get'))).toContain("CURLOPT_CUSTOMREQUEST, 'GET'");
   });
 });
 

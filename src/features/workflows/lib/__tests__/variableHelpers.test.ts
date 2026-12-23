@@ -30,4 +30,12 @@ describe('injectString', () => {
   it('returns empty/falsy input unchanged', () => {
     expect(injectString('', { a: 'b' })).toBe('');
   });
+
+  it('accepts whitespace inside the braces, like every other resolver', () => {
+    expect(injectString('{{ host }}/{{host}}', { host: 'h' })).toBe('h/h');
+  });
+
+  it('lets a value pull in a variable defined after it', () => {
+    expect(injectString('{{url}}', { url: '{{ host }}/x', host: 'h' })).toBe('h/x');
+  });
 });

@@ -338,6 +338,19 @@ type TreeNode = {
   settings?: Record<string, unknown>;
 };
 
+/** Bruno's own order: `meta.seq` ascending, then files without one as listed. */
+function bySeq<T>(
+  nodes: readonly T[],
+  bruOf: (node: T) => Record<string, unknown> | undefined
+): T[] {
+  const seq = (node: T): number => {
+    const meta = bruOf(node)?.meta;
+    const value = Number(isRecord(meta) ? (meta.seq ?? NaN) : NaN);
+    return Number.isFinite(value) ? value : Number.MAX_SAFE_INTEGER;
+  };
+  return nodes.toSorted((a, b) => seq(a) - seq(b));
+}
+
 function treeToItems(
   node: TreeNode,
   scope: BrunoScope,
@@ -345,7 +358,7 @@ function treeToItems(
   warnings: ImportWarning[]
 ): CollectionItem[] {
   const out: CollectionItem[] = [];
-  for (const folder of node.folders.values()) {
+  for (const folder of bySeq([...node.folders.values()], (f) => f.settings)) {
     const meta = isRecord(folder.settings?.meta) ? folder.settings.meta : undefined;
     // folder.bru `meta.name` is the display name; the directory name is the fallback.
     const name = typeof meta?.name === 'string' && meta.name.length > 0 ? meta.name : folder.name;
@@ -363,7 +376,7 @@ function treeToItems(
     // ancestor: refuse to send that ancestor's credential to its requests.
     out.push(guardLostAuth(item, container?.lostAuth, 'Bruno', name, scope.authSource, warnings));
   }
-  for (const r of node.requests) {
+  for (const r of bySeq(node.requests, (request) => request.bru)) {
     out.push(bruRequestToItem(r.bru, r.name, scope, readFile, warnings));
   }
   return out;
@@ -499,11 +512,21 @@ function bruToHttpRequest(
     url,
     headers: mergeInheritedHeaders(scope.headers, bruHeaders(bru.headers)),
     params,
-    body: bruBodyToInternal(bru.body, name, warnings),
+    body: bruBodyToInternal(selectedBody(bru.body, httpMeta.body), name, warnings),
     auth: bruAuthToInternal(authBlocks, declaredAuthType, name, warnings),
     ...bruScripts(bru),
     ...(responseVariables.length > 0 ? { responseVariables } : {}),
   };
+}
+
+/**
+ * Bruno keeps the body of every mode the user has typed into and sends only the
+ * one the request line names (`body: json`), or nothing for `body: none`.
+ */
+function selectedBody(body: unknown, mode: unknown): unknown {
+  if (mode === 'none') return undefined;
+  if (!isRecord(body) || typeof mode !== 'string' || !Object.hasOwn(body, mode)) return body;
+  return { [mode]: body[mode] };
 }
 
 function bruBodyToInternal(
@@ -518,6 +541,7 @@ function bruBodyToInternal(
   }
   if (typeof body.xml === 'string') return { type: 'xml', raw: body.xml };
   if (typeof body.text === 'string') return { type: 'text', raw: body.text };
+  if (typeof body.sparql === 'string') return { type: 'text', raw: body.sparql };
   if (isRecord(body.graphql)) {
     // Bruno splits graphql into { query, variables }, matching Restura's model:
     // `raw` holds the query document and `graphqlVariables` the variables JSON.

@@ -86,6 +86,19 @@ beforeEach(() => {
 });
 
 describe('runBuilderStream', () => {
+  it('does not start the next retry after a cancel during the wait', async () => {
+    const run = vi.fn<RunFn>(async (_req, _id, options) => {
+      options?.stream?.onOpen?.({ send: vi.fn(), closeSend: vi.fn(), cancel: vi.fn() });
+      return result(response(GrpcStatusCode.UNAVAILABLE, 'down'));
+    });
+    const args = { ...baseArgs(run), retryMaxAttempts: 3, retryDelayMs: 20 };
+    const finished = runBuilderStream(args);
+    await vi.waitFor(() => expect(args.setStreamControl).toHaveBeenCalled());
+    args.setStreamControl.mock.calls[0]?.[0]?.cancelStream();
+    await finished;
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it('wires live messages and outbound controls, then records an OK stream', async () => {
     const controls: StreamRunControls = {
       send: vi.fn(async () => undefined),

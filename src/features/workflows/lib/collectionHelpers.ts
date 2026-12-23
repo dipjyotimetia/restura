@@ -6,6 +6,7 @@
  * each had its own recursive `findRequestInItems` / `traverse` walk;
  * `find` / `walk` here are the shared implementation.
  */
+import { owsResourceIdSegment } from '@shared/ows/bindings';
 import type { CollectionItem, CollectionRequest, Request } from '@/types';
 import { isConnectionPresetRequest } from '@/types';
 
@@ -54,7 +55,7 @@ export function findItemByReference(
   parentPath = ''
 ): (CollectionItem & { request: Request }) | undefined {
   for (const item of items) {
-    const segment = encodeURIComponent(item.name);
+    const segment = owsResourceIdSegment(item.name);
     const logicalPath = parentPath ? `${parentPath}/${segment}` : segment;
     if (item.type === 'request' && item.request && logicalPath === reference) {
       // Connection presets (Kafka / MQTT / WebSocket / Socket.IO) are not requests.

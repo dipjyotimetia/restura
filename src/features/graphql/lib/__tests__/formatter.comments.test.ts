@@ -50,3 +50,9 @@ describe('formatQuery with comments (G-11)', () => {
     expect(formatQuery(q)).toContain('\n');
   });
 });
+
+describe('minifyQuery strings', () => {
+  it('keeps the text of string arguments', () => {
+    expect(minifyQuery('{ a(x: "b  , c { d }") }')).toBe('{a(x:"b  , c { d }")}');
+  });
+});

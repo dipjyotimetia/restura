@@ -6,8 +6,17 @@ import {
 } from '@shared/collections/postman';
 import { collectPostmanFolderFiles } from '@shared/collections/postman/v3-folder';
 import { load } from 'js-yaml';
+import { validateImportedCollection } from '@/features/collections/lib/importers';
 import type { ImportWarning } from '@/features/collections/lib/importers/types';
 import { getElectronAPI, workerAuthHeaders, workerBaseUrl } from '@/lib/shared/platform';
+import type { Collection } from '@/types';
+
+/** Refuse a parsed collection the app's own schema rejects, before it is shown or saved. */
+export function assertImportable(collection: Collection): void {
+  const validation = validateImportedCollection(collection);
+  if (validation.ok) return;
+  throw new Error(`Imported collection failed validation — ${validation.issues.join('; ')}`);
+}
 
 export type ImportType =
   | 'postman'

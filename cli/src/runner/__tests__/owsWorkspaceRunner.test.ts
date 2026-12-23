@@ -8,7 +8,7 @@ import type { HttpRequest } from '@shared/types';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { LoadedCollection, LoadedRequest } from '../collectionLoader';
 import { executeHttp } from '../executors/http';
-import { runOwsWorkspaceWorkflow } from '../owsWorkspaceRunner';
+import { runOwsWorkspaceWorkflow, toOwsResourceId } from '../owsWorkspaceRunner';
 
 const roots: string[] = [];
 
@@ -221,11 +221,22 @@ describe('runOwsWorkspaceWorkflow', () => {
     expect(executeHttp).toHaveBeenCalledTimes(1);
   });
 
+  it('writes the same reference as the app for names with slashes and punctuation', () => {
+    const ref = (folderPath: string[], name: string) =>
+      toOwsResourceId({ folderPath, relativePath: [...folderPath, name].join('/') });
+
+    expect(ref([], 'Get / one')).toBe('Get%20%2F%20one');
+    expect(ref(['A/B'], 'Get user (v2)')).toBe('A%2FB/Get%20user%20%28v2%29');
+    // A path that does not start with its folders is taken as the name.
+    expect(toOwsResourceId({ folderPath: ['Users'], relativePath: 'Get' })).toBe('Users/Get');
+  });
+
   it('resolves percent-encoded logical OpenCollection request paths', async () => {
     const root = await createWorkspace('Users/Saved%20request');
     const nestedRequest: LoadedRequest = {
       ...request,
       relativePath: 'Users/Saved request',
+      folderPath: ['Users'],
     };
     const executeHttp = vi.fn().mockResolvedValue({
       status: 200,
