@@ -103,6 +103,13 @@ export function getCollectionExportWarnings(
       if (format === 'insomnia' && scripted) {
         named.add('Insomnia export omits request scripts', item.name);
       }
+      if (
+        format === 'insomnia' &&
+        item.request.type === 'http' &&
+        item.request.responseVariables?.length
+      ) {
+        named.add('Insomnia export omits response variables', item.name);
+      }
     }
   };
   visit(collection.items);

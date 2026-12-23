@@ -1,6 +1,7 @@
 'use client';
 
 import { parseJsonLossless } from '@shared/graphql/lossless-json';
+import { hasResponseVariables } from '@shared/scripts/response-variable-rows';
 import { CheckCircle } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -59,7 +60,6 @@ import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
 import { buildDisplayUrl } from '@/features/http/lib/urlQuery';
 import type { ProtocolScriptResult } from '@/features/registry/types';
 import { useRequestRunner } from '@/features/registry/useRequestRunner';
-import ScriptsEditor from '@/features/scripts/components/ScriptsEditor';
 import { useCleartextCredentialsGuard } from '@/hooks/useCleartextCredentialsGuard';
 import { useSendShortcut } from '@/hooks/useSendShortcut';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
@@ -83,6 +83,7 @@ import { GraphQLCodeDialog } from './GraphQLCodeDialog';
 import { GraphQLMethodToggle } from './GraphQLMethodToggle';
 import { GraphQLQueryToolbar } from './GraphQLQueryToolbar';
 import { GraphQLSchemaHint } from './GraphQLSchemaHint';
+import { GraphQLScriptsTab } from './GraphQLScriptsTab';
 import { GraphQLSubscriptionErrors } from './GraphQLSubscriptionErrors';
 import { GraphQLSubscriptionLog } from './GraphQLSubscriptionLog';
 import { GraphQLTargetBar } from './GraphQLTargetBar';
@@ -636,7 +637,9 @@ function GraphQLRequestBuilder() {
               ) : activeTab === 'auth' && httpRequest.auth.type !== 'none' ? (
                 <CheckCircle className="h-3 w-3 text-success" aria-hidden="true" />
               ) : activeTab === 'scripts' &&
-                (httpRequest.preRequestScript?.trim() || httpRequest.testScript?.trim()) ? (
+                (httpRequest.preRequestScript?.trim() ||
+                  httpRequest.testScript?.trim() ||
+                  hasResponseVariables(httpRequest)) ? (
                 <CheckCircle className="h-3 w-3 text-success" aria-hidden="true" />
               ) : null
             }
@@ -721,14 +724,7 @@ function GraphQLRequestBuilder() {
             )}
 
             {activeTab === 'scripts' && (
-              <div className="overflow-auto h-full">
-                <ScriptsEditor
-                  preRequestScript={httpRequest.preRequestScript || ''}
-                  testScript={httpRequest.testScript || ''}
-                  onPreRequestScriptChange={(script) => updateRequest({ preRequestScript: script })}
-                  onTestScriptChange={(script) => updateRequest({ testScript: script })}
-                />
-              </div>
+              <GraphQLScriptsTab request={httpRequest} onChange={updateRequest} />
             )}
 
             {activeTab === 'subscription' && isSubscription && (

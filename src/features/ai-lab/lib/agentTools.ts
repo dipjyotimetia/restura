@@ -2,6 +2,7 @@ import type { AgentTool, AgentToolSourceAdapter, ToolSource } from '@shared/agen
 import { postmanBlockedReasonFor } from '@shared/collections/postman/auth-guard';
 import { redactBody, redactHeaders } from '@shared/protocol/ai/redaction';
 import { redactToolUrl } from '@shared/protocol/ai/url-redaction';
+import { hasResponseVariables } from '@shared/scripts/response-variable-rows';
 import {
   findInheritedAuthWithSource,
   resolveEffectiveAuth,
@@ -84,6 +85,7 @@ function itemHasScripts(items: CollectionItem[], requestId: string, inherited = 
     if ((item.id === requestId || item.request?.id === requestId) && item.request) {
       return (
         scripted ||
+        (item.request.type === 'http' && hasResponseVariables(item.request)) ||
         ('preRequestScript' in item.request &&
           Boolean(item.request.preRequestScript?.trim() || item.request.testScript?.trim()))
       );

@@ -12,6 +12,29 @@ Every request can carry two kinds of script:
 
 Both run in an **isolated QuickJS WASM sandbox** with no DOM, no filesystem, and no raw `fetch`. To make a request from a script, call `rs.sendRequest` (or `pm.sendRequest`), which goes out through the same SSRF-guarded proxy as a normal send. Memory and execution time are capped.
 
+If all you need is to keep a value from the response, you don't need a script: use a response variable.
+
+## Set variables from a response without a script
+
+Open **Scripts → Response variables** on an HTTP or GraphQL request, add a name such as `token`, and an expression such as `res.body.token`. After each response Restura sets the variable, and the next request can use `{{token}}`. This is the same feature as Bruno's post-response variables, and the expressions are the same.
+
+| Expression | Reads |
+| --- | --- |
+| `res.body.data.token` | A field of a JSON body |
+| `res('items[0].id')` | A path; `res('items.id')` gives every `id` in the list, `res('..id')` searches at any depth |
+| `res.headers['x-request-id']` | A header, by lowercase name (or `res.getHeader('X-Request-Id')`) |
+| `res.status`, `res.responseTime` | The status code, the time in milliseconds |
+
+An expression is one line of JavaScript over `res`, run in the same sandbox as scripts. It can read the response and nothing else. Objects and lists are stored as JSON.
+
+Choose where each value is kept:
+
+- **This session** (the default): in memory until you close the app, for the same collection and the same active environment. It is never written to disk, and it wins over an environment, collection or folder variable of the same name. **Forget values** clears it. A collection run and `restura run` keep the value for the rest of that run, and don't read the ones set by single sends.
+- **Active environment** and **Collection**: saved, exactly as `rs.environment.set` and `rs.collectionVariables.set` are. A collection variable is part of the collection file, so don't put a token there if you commit it.
+- **Test script only**: for this request's test script.
+
+Values are set before the test script runs, so the script can read them, and a script that writes the same name wins. If an expression finds nothing or fails, the variable keeps its old value and the **Tests** tab and the console name it; the request doesn't fail. The value itself is never logged.
+
 ## `rs.*` and `pm.*` are the same API
 
 Scripts use the native **`rs.*`** namespace. **`pm`** is an alias of the *same* object, so `rs.expect(...)` and `pm.expect(...)` are identical. Most Postman scripts run, but not all of them run unchanged: `headers.get('Set-Cookie')` joins every cookie (Postman returns the last), `xml2Json` is absent, and `require` is a fixed library set. The [Postman compatibility reference](/reference/postman-compat/) lists the rest. The CLI rejects `pm.sendRequest`, `pm.cookies`, and `pm.vault`.

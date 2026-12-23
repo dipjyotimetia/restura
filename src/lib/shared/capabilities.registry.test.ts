@@ -140,6 +140,7 @@ describe('capability registry shape', () => {
         "native.notifications",
         "native.tray",
         "scripts.basic",
+        "scripts.responseVariables",
         "scripts.sendRequest",
         "scripts.cookies",
         "scripts.setNextRequest",

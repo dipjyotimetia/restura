@@ -50,6 +50,8 @@ Postman (import v2.0 / v2.1 / v3 folder, zip or file, with an import report; exp
 
 Pre-request and test scripts in a QuickJS WASM sandbox — memory and time capped, no DOM or filesystem. `pm.sendRequest`, cookies, `pm.vault`, and `rs.judge` are explicit host bridges; there is no raw `fetch`. Native `rs.*` API with a Postman `pm.*` alias. Known gaps (Set-Cookie `get` returns every cookie joined, no `xml2Json`, `require` is a fixed library set) are in [postman-compat.md](./postman-compat.md). The CLI does not wire `pm.sendRequest`, `pm.cookies`, or `pm.vault`.
 
+Response variables set a variable from an HTTP or GraphQL response with an expression (`res.body.token`) and no script, as Bruno's post-response variables do. They run on every target and in the CLI, and are saved as OpenCollection `set-variable` actions.
+
 ### Workflows
 
 Expand the safe OWS workflow profile only when each control has a bounded, policy-enforced runtime. The current profile supports sequential, guarded, loop, and recovery controls with typed bindings, timeout/cancellation, and saved HTTP or GraphQL calls. Unsupported transports and inline transport configuration are rejected before execution.

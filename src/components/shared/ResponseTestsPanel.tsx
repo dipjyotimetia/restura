@@ -1,9 +1,42 @@
 import { CheckCircle2, CircleDashed, XCircle } from 'lucide-react';
-import type { ScriptResult } from '@/types';
+import type { ResponseVariableOutcome, ScriptResult } from '@/types';
 
 interface ResponseTestsPanelProps {
   /** Result of the post-response (test) script for the active tab, if it ran. */
   result: ScriptResult | undefined;
+}
+
+const KEPT_IN: Record<ResponseVariableOutcome['scope'], string> = {
+  runtime: 'kept for this session',
+  request: 'for this test script only',
+  environment: 'environment variable',
+  collection: 'collection variable',
+};
+
+/** Which response variables were set, by name: the values are often credentials. */
+function ResponseVariableList({ outcomes }: { outcomes: ResponseVariableOutcome[] }) {
+  return (
+    <section aria-label="Response variables" className="space-y-1">
+      <p className="text-sp-12 text-sp-muted">Response variables</p>
+      <ul className="space-y-1">
+        {outcomes.map((o, i) => (
+          <li key={i} className="flex items-start gap-2 px-2 py-1 text-sp-12">
+            {o.set ? (
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-label="Set" />
+            ) : (
+              <XCircle className="h-4 w-4 shrink-0 text-danger" aria-label="Not set" />
+            )}
+            <span className="min-w-0 break-words">
+              <span className="font-mono text-sp-text">{o.name}</span>{' '}
+              <span className="text-sp-muted">
+                {o.set ? KEPT_IN[o.scope] : `not set: ${o.error ?? 'no value'}`}
+              </span>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 /** Pass/fail list for `pm.test(...)` assertions from the most recent send. */
@@ -16,7 +49,9 @@ export function ResponseTestsPanel({ result }: ResponseTestsPanelProps) {
   );
   const errors = (result?.errors ?? []).filter((e) => !failureLines.has(e));
 
-  if (tests.length === 0 && errors.length === 0) {
+  const outcomes = result?.responseVariables ?? [];
+
+  if (tests.length === 0 && errors.length === 0 && outcomes.length === 0) {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-1 text-center px-6">
         <p className="text-sp-12 text-sp-text">No tests ran for this response</p>
@@ -41,6 +76,7 @@ export function ResponseTestsPanel({ result }: ResponseTestsPanelProps) {
           {skipped > 0 && `, ${skipped} skipped`} · {tests.length} total
         </p>
       )}
+      {outcomes.length > 0 && <ResponseVariableList outcomes={outcomes} />}
       {errors.length > 0 && (
         <div
           role="alert"

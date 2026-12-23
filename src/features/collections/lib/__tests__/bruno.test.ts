@@ -107,6 +107,48 @@ tests {
       expect(req.preRequestScript).toContain("bru.setVar('foo', 'bar')");
       expect(req.testScript).toContain("console.log('done')");
       expect(req.testScript).toContain("test('returns user'");
+      // Restura has no request-level variables: say so instead of dropping them silently.
+      expect(result.warnings).toContainEqual(
+        expect.objectContaining({ construct: 'pre-request-vars', requestName: 'Get User' })
+      );
+    });
+
+    it('imports vars:post-response as response variables and names assertions it cannot keep', async () => {
+      const bru = `meta {
+  name: Login
+  type: http
+  seq: 1
+}
+
+post {
+  url: https://x.test/login
+  body: none
+  auth: none
+}
+
+vars:post-response {
+  token: res.body.token
+  ~unused: res('items[0].id')
+  @once: res.status
+}
+
+assert {
+  res.status: eq 200
+}
+`;
+      const { collection, warnings } = await importBrunoCollection({
+        kind: 'single',
+        content: bru,
+      });
+      const rows = asHttpRequest(collection.items[0]?.request).responseVariables ?? [];
+      expect(rows.map(({ id: _id, ...row }) => row)).toEqual(
+        expect.arrayContaining([
+          { name: 'token', expression: 'res.body.token', scope: 'runtime', enabled: true },
+          { name: 'unused', expression: "res('items[0].id')", scope: 'runtime', enabled: false },
+          { name: 'once', expression: 'res.status', scope: 'request', enabled: true },
+        ])
+      );
+      expect(warnings.map((w) => ('construct' in w ? w.construct : w.kind))).toEqual(['assert']);
     });
 
     it('parses bearer auth from a minimal request', async () => {

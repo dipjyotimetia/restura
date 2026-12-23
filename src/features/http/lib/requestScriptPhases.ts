@@ -5,6 +5,7 @@
  * header-edit rules, as a buffered one.
  */
 import { findScriptWrittenToken } from '@shared/scripts/grpc-script-metadata';
+import { hasResponseVariables } from '@shared/scripts/response-variable-rows';
 import { applyScriptHeaderEdits } from '@shared/scripts/script-executor-request';
 import { runScriptPhase } from '@shared/scripts/script-phase';
 import { SecretVariableReferenceError } from '@shared/variables/secret-variable-token';
@@ -187,7 +188,7 @@ export interface TestStepInput {
   response: ApiResponse;
 }
 
-/** Run the request's test script (if any) against `input.response`. */
+/** Set the response variables and run the test script (if any) against `input.response`. */
 export async function runTestStep(
   options: ScriptStepOptions,
   input: TestStepInput,
@@ -195,13 +196,14 @@ export async function runTestStep(
 ): Promise<ScriptResult | undefined> {
   const { request, envVars, environmentVars, collectionVars, iterationData, location, signal } =
     options;
-  if (!request.testScript) return undefined;
+  if (!request.testScript && !hasResponseVariables(request)) return undefined;
   signal?.throwIfAborted();
   const { response } = input;
   void useCookieStore; // keep the import side-effect for cookieAdapter's lazy store binding
   const test = await runScriptPhase({
     phase: 'test',
-    script: request.testScript,
+    script: request.testScript ?? '',
+    responseVariables: request.responseVariables,
     // The request as sent: resolved URL and header-row values, as the CLI
     // gives its test phase (`cli/src/runner/scriptRunner.ts`).
     request: {

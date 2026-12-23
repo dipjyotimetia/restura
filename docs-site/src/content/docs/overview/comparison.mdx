@@ -35,7 +35,7 @@ Legend: ✅ supported · ⚠️ partial / paid / behind sign-in · ❌ not suppo
 | **mTLS / custom CA** | ✅ desktop | ✅ | ❌ | ✅ | ✅ | ❌ | ⚠️ | ✅ |
 | **SOCKS / PAC proxies** | ✅ desktop | ✅ | ❌ | ⚠️ | ⚠️ | ❌ | ❌ | ⚠️ |
 | **OS keychain for secrets** | ✅ desktop | ❌ | ❌ | ❌ | ❌ | ❌ | ⚠️ | ❌ |
-| **Git-native collection layout** | ✅ OpenCollection dir | ❌ | ❌ | ✅ `.bru` files | ❌ | ⚠️ | ✅ | ❌ |
+| **Git-native collection layout** | ✅ OpenCollection dir | ❌ | ❌ | ✅ OpenCollection YAML or `.bru` | ❌ | ⚠️ | ✅ | ❌ |
 | **Postman import** | ✅ v2.x + v3 | — | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
 | **Real-time team collab** | ❌ | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ |
 | **Mock servers** | ⚠️ desktop | ✅ | ✅ | ❌ | ✅ | ❌ | ❌ | ❌ |
@@ -97,13 +97,13 @@ Hoppscotch is an open-source web app with real-time collaboration on shared work
 
 ### Bruno
 
-Bruno stores every request as a `.bru` file in a directory you commit, so your API collection lives in the repo next to the code. It's free, open source, and small.
+Bruno stores every request as a text file (OpenCollection YAML, or the older `.bru`) in a directory you commit, so your API collection lives in the repo next to the code. It's free, open source, and small.
 
 **Trade-off:** Bruno **focuses on HTTP, GraphQL, gRPC and WebSocket**. It has no Kafka, MCP, Socket.IO or SSE support, no web app, and private git providers and some git actions are on its paid Pro and Ultimate plans.
 
 **Pick Bruno if:** you keep API definitions in git next to the code and its protocols cover what you use.
 
-**Pick Restura if:** you also need SSE, Kafka, MQTT, MCP, an MCP server for your coding agent, or a web app. Restura imports Bruno collections, so you can switch without losing work.
+**Pick Restura if:** you also need SSE, Kafka, MQTT, MCP, an MCP server for your coding agent, or a web app. Restura opens Bruno's OpenCollection folders directly and imports `.bru` collections, post-response variables included.
 
 ### Insomnia
 

@@ -16,6 +16,7 @@ Postman, Insomnia, and Bruno each define their own format, so every switch betwe
 - Request-shaped protocols Restura can save and run: HTTP, GraphQL, gRPC, SSE, and MCP SSE and MCP are carried as `x-restura-*` extensions, described in [Restura extensions](#restura-extensions).
 - **WebSocket and Socket.IO connections** ([#1209](https://github.com/dipjyotimetia/restura/issues/1209)): a WebSocket item is the spec's native `websocket` item (URL, headers, handshake `auth`, message or message variants), with Restura-only fields in `x-restura-websocket`; Socket.IO rides in `x-restura-socketio`. The app's collection runner skips both; the CLI runs WebSocket items and skips Socket.IO. See [Restura extensions](#restura-extensions).
 - **Kafka and MQTT connection presets** (desktop): broker connection plus the produce / consume or publish / subscribe drafts, carried in `x-restura-kafka` and `x-restura-mqtt`. Credentials are never part of a preset; see [Restura extensions](#restura-extensions).
+- [Response variables](/guides/scripts/#set-variables-from-a-response-without-a-script) as native `set-variable` actions (`runtime.actions`), the same way Bruno writes them.
 - Nested folders with inherited auth, scripts, and variables (folder `request.variables`; variables marked **Keep local** are never written). Folder-level default headers in the spec aren't mapped yet.
 - Environments with scoped variables.
 - Scripts (pre-request and test), written in JavaScript that runs in any compatible sandbox.

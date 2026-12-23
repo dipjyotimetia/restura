@@ -437,7 +437,7 @@ export const features: Feature[] = [
     'automation',
     'scripts',
     'Sandboxed scripts',
-    'Run pre-request scripts and assertions in a bounded QuickJS sandbox with Postman compatibility.',
+    'Run pre-request scripts and assertions in a bounded QuickJS sandbox with Postman compatibility, or set variables from a response with an expression and no script.',
     'shipped',
     all,
     '/guides/scripts/'

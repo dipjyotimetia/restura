@@ -178,6 +178,7 @@ export async function runTestScript(
   const phase = await runScriptPhase({
     phase: 'test',
     script,
+    ...(item.type === 'http' ? { responseVariables: item.request.responseVariables } : {}),
     request: buildRequestContext(item, vars, 'test'),
     response: responseCtx,
     ...phaseScopes(item, vars, runCtx, into),

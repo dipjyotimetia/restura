@@ -29,6 +29,7 @@ import { buildValueMap } from '@/lib/shared/variableScopes';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import { useRequestStore } from '@/store/useRequestStore';
+import { useRuntimeVariablesStore } from '@/store/useRuntimeVariablesStore';
 import type { AuthConfig, Request, Response } from '@/types';
 import { protocolRegistry } from './registry';
 import type { ProtocolScriptResult, StreamRunHooks } from './types';
@@ -136,6 +137,7 @@ export function useRequestRunner() {
         environmentValues,
         secretVariables,
         sendSecretNames,
+        runtimeKey,
       } = buildActiveRequestVariableResolution(originTabId ?? undefined);
 
       // Capture script results emitted by the protocol so we can both push
@@ -250,6 +252,10 @@ export function useRequestRunner() {
         collectionId: scriptCollectionId,
         mutations: environmentMutations,
       });
+
+      if (collectedScripts?.test?.runtimeWrites) {
+        useRuntimeVariablesStore.getState().write(runtimeKey, collectedScripts.test.runtimeWrites);
+      }
 
       // `pm.collectionVariables.set/unset` from either script persist to the
       // owning collection (pre-request first, then test), as for HTTP.

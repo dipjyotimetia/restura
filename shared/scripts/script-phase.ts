@@ -15,6 +15,8 @@
 
 import type { PhaseOutcome } from '../collection-run/verdict';
 import { applyVarMutations } from '../collections/variable-mutations';
+import type { ResponseVariable } from '../types/scripts';
+import { evaluateResponseVariables, type ResponseVariableWrites } from './response-variables';
 import ScriptExecutor from './script-executor';
 import type {
   PmExecutionLocation,
@@ -41,7 +43,13 @@ export const NO_SCRIPT_HOST: ScriptPhaseHost = {};
 
 export interface ScriptPhaseInput {
   phase: ScriptPhaseName;
+  /** May be empty for a request that only sets response variables. */
   script: string;
+  /**
+   * Test phase: variables to set from the response before `script` runs, so the
+   * script and every later request see them.
+   */
+  responseVariables?: readonly ResponseVariable[] | undefined;
   /** What `rs.request` / `rs.response` expose. */
   request?: ScriptContext['request'];
   response?: ScriptContext['response'];
@@ -133,7 +141,54 @@ export function absorbGlobalsMutations(
   }
 }
 
-export async function runScriptPhase(input: ScriptPhaseInput): Promise<ScriptPhaseResult> {
+/** The input the script starts from once the response variables are set. */
+function withResponseVariables(
+  input: ScriptPhaseInput,
+  writes: ResponseVariableWrites
+): ScriptPhaseInput {
+  return {
+    ...input,
+    envVars: { ...input.envVars, ...writes.all },
+    ...(input.environmentVars
+      ? { environmentVars: { ...input.environmentVars, ...writes.environment } }
+      : {}),
+    collectionVars: { ...input.collectionVars, ...writes.collection },
+  };
+}
+
+/** Report the response variables on the script's result, a script write to the same key winning. */
+function mergeResponseVariables(
+  result: ScriptResult,
+  writes: ResponseVariableWrites,
+  startVars: Record<string, string>
+): ScriptResult {
+  const variables = { ...result.variables };
+  // `request` scope ends here: put back what the name held, unless the script wrote it.
+  for (const [name, value] of Object.entries(writes.request)) {
+    if (variables[name] !== value) continue;
+    if (Object.hasOwn(startVars, name)) variables[name] = startVars[name] as string;
+    else delete variables[name];
+  }
+  const merged = <T>(own: Record<string, string>, script: Record<string, T> | undefined) => ({
+    ...own,
+    ...script,
+  });
+  const environment = merged(writes.environment, result.environmentMutations);
+  const collection = merged(writes.collection, result.collectionMutations);
+  return {
+    ...result,
+    variables,
+    logs: [...writes.logs, ...result.logs],
+    responseVariables: writes.outcomes,
+    ...(Object.keys(writes.runtime).length > 0 ? { runtimeWrites: writes.runtime } : {}),
+    ...(Object.keys(environment).length > 0 ? { environmentMutations: environment } : {}),
+    ...(Object.keys(collection).length > 0 ? { collectionMutations: collection } : {}),
+  };
+}
+
+export async function runScriptPhase(phaseInput: ScriptPhaseInput): Promise<ScriptPhaseResult> {
+  const writes = await evaluateResponseVariables(phaseInput.responseVariables, phaseInput.response);
+  const input = writes ? withResponseVariables(phaseInput, writes) : phaseInput;
   const { host } = input;
   const globalVars = host.globals?.();
   const startVars = { ...input.envVars };
@@ -147,10 +202,13 @@ export async function runScriptPhase(input: ScriptPhaseInput): Promise<ScriptPha
     ...(input.location ? { location: input.location } : {}),
     ...(host.bridges ? { host: host.bridges } : {}),
   });
-  const result = await executor.executeScript(input.script, {
-    ...(input.request ? { request: input.request } : {}),
-    ...(input.response ? { response: input.response } : {}),
-  });
+  const ran: ScriptResult = input.script.trim()
+    ? await executor.executeScript(input.script, {
+        ...(input.request ? { request: input.request } : {}),
+        ...(input.response ? { response: input.response } : {}),
+      })
+    : { success: true, logs: [], errors: [], variables: startVars };
+  const result = writes ? mergeResponseVariables(ran, writes, phaseInput.envVars) : ran;
   input.afterRun?.();
 
   const { absorb } = input;
@@ -158,8 +216,8 @@ export async function runScriptPhase(input: ScriptPhaseInput): Promise<ScriptPha
     absorbScriptVariables(absorb.into, result.variables, result.environmentMutations);
     // A later phase of this request (the test script) sees this one's
     // `pm.environment` writes through its environment view too.
-    if (input.environmentVars)
-      applyVarMutations(input.environmentVars, result.environmentMutations);
+    if (phaseInput.environmentVars)
+      applyVarMutations(phaseInput.environmentVars, result.environmentMutations);
   }
   if (result.globalsMutations) {
     host.applyGlobalsMutations?.(result.globalsMutations);

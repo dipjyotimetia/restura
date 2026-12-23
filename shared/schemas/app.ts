@@ -150,6 +150,18 @@ export const httpRequestSchema = z.object({
   auth: authConfigSchema,
   preRequestScript: z.string().optional(),
   testScript: z.string().optional(),
+  responseVariables: z
+    .array(
+      z.object({
+        id: z.string(),
+        name: z.string(),
+        expression: z.string(),
+        scope: z.enum(['runtime', 'request', 'environment', 'collection']),
+        enabled: z.boolean(),
+        description: z.string().optional(),
+      })
+    )
+    .optional(),
   description: z.string().optional(),
   // Partial: omitted fields follow the workspace defaults (RequestSettingsOverride).
   settings: requestSettingsSchema.partial().optional(),

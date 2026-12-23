@@ -2,6 +2,7 @@ import type { ContractCheck } from '../contracts/check';
 import type { KnownHttpMethod } from '../protocol/http-method';
 import type { AuthConfig } from './auth';
 import type { KeyValue, MultipartPart } from './common';
+import type { ResponseVariable } from './scripts';
 import type { CaCert, ClientCert, MinTlsVersion, ProxyConfig } from './security';
 
 // HTTP Methods — the seven well-known methods plus any RFC 9110 token
@@ -118,6 +119,8 @@ export interface HttpRequest {
   auth: AuthConfig;
   preRequestScript?: string;
   testScript?: string;
+  /** Variables set from the response with an expression, before the test script runs. */
+  responseVariables?: ResponseVariable[];
   settings?: RequestSettingsOverride;
   /**
    * Human-readable, markdown documentation for this request. Surfaced in

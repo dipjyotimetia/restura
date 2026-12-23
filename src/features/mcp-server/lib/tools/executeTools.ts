@@ -14,6 +14,7 @@ import {
 } from '@shared/mcp-server/consent';
 import type { ControlToolInput } from '@shared/mcp-server/control-tools';
 import { redactBodyForAgent, redactHeadersForAgent } from '@shared/mcp-server/redaction';
+import { hasResponseVariables } from '@shared/scripts/response-variable-rows';
 import {
   type CollectionRunResult,
   type RequestCompleteInfo,
@@ -155,6 +156,8 @@ function scriptsForRequest(collection: Collection, itemId: string): string[] {
     add(`folder “${folder.name}”`, folder);
   const item = locateItem([collection], itemId)?.item;
   add('request', item?.request as { preRequestScript?: string; testScript?: string } | undefined);
+  if (item?.request?.type === 'http' && hasResponseVariables(item.request))
+    named.push('request response variables');
   return named;
 }
 

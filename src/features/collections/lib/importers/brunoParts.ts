@@ -1,6 +1,6 @@
 import { v4 as uuid } from 'uuid';
 import { migrateScriptPmToRs } from '@/features/scripts/lib/scriptMigrations';
-import type { AuthConfig, KeyValue } from '@/types';
+import type { AuthConfig, KeyValue, ResponseVariable } from '@/types';
 import type { LostAuth } from './hoppscotch';
 import type { ImportWarning } from './types';
 
@@ -52,6 +52,42 @@ export function bruScripts(bru: Record<string, unknown>): {
     ...(preReqScript ? { preRequestScript: migrateScriptPmToRs(preReqScript) } : {}),
     ...(testScript ? { testScript: migrateScriptPmToRs(testScript) } : {}),
   };
+}
+
+/** `vars:post-response` rows; `local` ones last for the request, the others for the session. */
+export function bruResponseVariables(bru: Record<string, unknown>): ResponseVariable[] {
+  const vars = isRecord(bru.vars) ? bru.vars.res : undefined;
+  if (!Array.isArray(vars)) return [];
+  return vars.filter(isRecord).map((v) => ({
+    id: uuid(),
+    name: typeof v.name === 'string' ? v.name : '',
+    expression: typeof v.value === 'string' ? v.value : '',
+    scope: v.local === true ? ('request' as const) : ('runtime' as const),
+    enabled: v.enabled !== false,
+  }));
+}
+
+/** Name the request-level Bruno blocks that have no Restura equivalent. */
+export function warnUnmappedBruBlocks(
+  bru: Record<string, unknown>,
+  name: string,
+  warnings: ImportWarning[],
+  mapsResponseVariables: boolean
+): void {
+  const vars = isRecord(bru.vars) ? bru.vars : {};
+  if (Array.isArray(vars.req) && vars.req.length > 0) {
+    warnings.push(
+      unmodelled('pre-request-vars', name, 'Bruno request variables were not imported')
+    );
+  }
+  if (!mapsResponseVariables && Array.isArray(vars.res) && vars.res.length > 0) {
+    warnings.push(
+      unmodelled('post-response-vars', name, 'Bruno post-response variables were not imported')
+    );
+  }
+  if (Array.isArray(bru.assertions) && bru.assertions.length > 0) {
+    warnings.push(unmodelled('assert', name, 'Bruno assertions were not imported'));
+  }
 }
 
 export function isRecord(v: unknown): v is Record<string, unknown> {
