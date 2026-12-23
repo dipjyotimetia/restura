@@ -1,11 +1,13 @@
-import { render } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
+import { useCollectionStore } from '@/store/useCollectionStore';
 import type { ElectronAPI } from '../../../../electron/types/electron-api';
 import { CaptureImportListener } from '../CaptureImportListener';
 
 const disposeCaptureSubscription = vi.fn();
 const capture = {
-  onReceived: vi.fn(() => disposeCaptureSubscription),
+  onReceived: vi.fn((_listener: (doc: unknown) => void) => disposeCaptureSubscription),
 };
 
 vi.mock('@/lib/shared/platform', async (importOriginal) => {
@@ -34,5 +36,35 @@ describe('CaptureImportListener', () => {
     capture.onReceived.mockReturnValueOnce(undefined as never);
 
     expect(() => render(<CaptureImportListener />)).not.toThrow();
+  });
+
+  it('asks about each arrival in turn', async () => {
+    render(<CaptureImportListener />);
+    const deliver = capture.onReceived.mock.lastCall?.[0];
+    const doc = (count: number) => ({
+      opencollection: '1.0.0',
+      info: { name: `Capture ${count}` },
+      items: Array.from({ length: count }, (_, i) => ({
+        info: { type: 'http', name: `r${i}` },
+        http: { method: 'GET', url: 'https://a.test' },
+      })),
+    });
+    act(() => {
+      deliver?.(doc(1));
+      deliver?.(doc(2));
+      deliver?.(doc(3));
+    });
+
+    expect(screen.getByText(/session with 1 request/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Import' }));
+    expect(await screen.findByText(/session with 2 request/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Discard' }));
+    expect(await screen.findByText(/session with 3 request/)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Import' }));
+    expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
+    expect(useCollectionStore.getState().collections.map((c) => c.name)).toEqual([
+      'Capture 1',
+      'Capture 3',
+    ]);
   });
 });

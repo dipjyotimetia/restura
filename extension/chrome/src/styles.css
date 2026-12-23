@@ -317,6 +317,19 @@ body {
 
 /* ---- Status note ---------------------------------------------------------- */
 
+.rc-check {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 10px;
+  color: var(--rc-fg-muted);
+  font-size: 11.5px;
+}
+.rc-count {
+  margin: 0 0 8px;
+  color: var(--rc-fg-muted);
+  font-size: 11.5px;
+}
 .rc-note {
   margin: 0 0 10px;
   padding: 6px 10px;

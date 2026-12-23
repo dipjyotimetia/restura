@@ -133,6 +133,16 @@ describe('capture bridge /ingest delivery', () => {
     expect(send).toHaveBeenCalledOnce();
   });
 
+  it('answers 413 to a body over the limit instead of dropping the connection', async () => {
+    const { status, token } = await startCaptureBridge(() => null);
+    const res = await fetch(`http://127.0.0.1:${status.port}/ingest`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}` },
+      body: 'x'.repeat(17 * 1024 * 1024),
+    });
+    expect(res.status).toBe(413);
+  });
+
   it('replies 503 when there is no window to receive the capture', async () => {
     const destroyed = {
       isDestroyed: () => true,

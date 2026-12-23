@@ -113,4 +113,127 @@ describe('redactExchange', () => {
     const h = exchange.request.headers.find((x) => x.name === 'X-Forwarded-Auth');
     expect(h?.value).not.toContain('eyJhbGciOiAns');
   });
+
+  /** The request body after redaction, with the names it was parameterised with. */
+  function redactRequestBody(text: string, contentType: string) {
+    const { exchange, secrets } = redactExchange({
+      ...baseExchange(),
+      method: 'POST',
+      request: { headers: [{ name: 'content-type', value: contentType }], body: { text } },
+    });
+    return { text: exchange.request.body?.text ?? '', names: secrets.map((s) => s.name) };
+  }
+
+  it('redacts JSON credentials by field name, whatever the value looks like', () => {
+    const { text, names } = redactRequestBody(
+      JSON.stringify({
+        user: 'ada',
+        password: 'p@ss "w0rd"!',
+        accessToken: 'short',
+        pin: { otp: 123456 },
+        nextPageToken: 'x',
+        key: 'colour',
+        code: 'US',
+        tokenCount: 512,
+        secret: '',
+      }),
+      'application/json'
+    );
+    expect(JSON.parse(text)).toEqual({
+      user: 'ada',
+      password: '{{password}}',
+      accessToken: '{{accessToken}}',
+      pin: { otp: '{{otp}}' },
+      nextPageToken: 'x',
+      key: 'colour',
+      code: 'US',
+      tokenCount: 512,
+      secret: '',
+    });
+    expect(names).toEqual(['password', 'accessToken', 'otp']);
+  });
+
+  it('keeps a JSON body parseable when only a token pattern matches', () => {
+    const { text } = redactRequestBody('{"next_page_token":"abcdefghijkl"}', 'application/json');
+    expect(JSON.parse(text)).toEqual({ next_page_token: '«redacted»' });
+  });
+
+  it('redacts literal arguments of a GraphQL document and nested JSON strings', () => {
+    const body = { query: 'mutation { login(name: "ada", password: "p@ss!") { id } }' };
+    const { text } = redactRequestBody(JSON.stringify(body), 'application/json');
+    expect(JSON.parse(text).query).toBe(
+      'mutation { login(name: "ada", password: "{{password}}") { id } }'
+    );
+    const nested = redactRequestBody(
+      JSON.stringify({ payload: JSON.stringify({ secret: 'a!b', n: 1 }) }),
+      'application/json'
+    );
+    expect(JSON.parse(JSON.parse(nested.text).payload)).toEqual({ secret: '{{secret}}', n: 1 });
+  });
+
+  it('redacts form fields and leaves the other bytes alone', () => {
+    expect(
+      redactRequestBody(
+        'user=a%20b&password=p%40ss%21&code=xyz&x=1&x=2',
+        'application/x-www-form-urlencoded'
+      ).text
+    ).toBe('user=a%20b&password={{password}}&code={{code}}&x=1&x=2');
+  });
+
+  it('redacts text parts of a multipart body but not files', () => {
+    const part = (name: string, value: string, extra = '') =>
+      `--b1\r\nContent-Disposition: form-data; name="${name}"${extra}\r\n\r\n${value}\r\n`;
+    const file = part('secret', 'file body', '; filename="a.txt"');
+    const { text } = redactRequestBody(
+      `${part('user', 'ada')}${part('password', 'p@ss!')}${file}--b1--\r\n`,
+      'multipart/form-data; boundary=b1'
+    );
+    expect(text).toBe(`${part('user', 'ada')}${part('password', '{{password}}')}${file}--b1--\r\n`);
+  });
+
+  it('redacts credentials in the URL userinfo, path and fragment', () => {
+    const jwt = 'eyJhbGciOiAns1.eyJzdWIiOiAns2.signaturepartxyz';
+    const ex = {
+      ...baseExchange(),
+      url: `https://ada:pw@a.test/reset/${jwt}#access_token=abc&x=1`,
+    };
+    const once = redactExchange(ex);
+    expect(once.exchange.url).toBe(
+      'https://ada:{{password}}@a.test/reset/{{pathToken}}#access_token={{accessToken}}&x=1'
+    );
+    // A second pass (every export runs one) changes nothing and still names them all.
+    const twice = redactExchange(once.exchange);
+    expect(twice.exchange).toEqual(once.exchange);
+    expect(twice.secrets.map((s) => s.name).sort()).toEqual(once.secrets.map((s) => s.name).sort());
+  });
+
+  it('leaves the rest of the query exactly as sent', () => {
+    const ex = { ...baseExchange(), url: 'https://a.test/?q=a%20b&token=1&token=2&page_token=c' };
+    expect(redactExchange(ex).exchange.url).toBe(
+      'https://a.test/?q=a%20b&token={{token}}&token={{token}}&page_token=c'
+    );
+  });
+
+  it('redacts session and token headers the exact list does not name', () => {
+    const ex = baseExchange();
+    ex.request.headers = [
+      { name: 'X-Session-Id', value: 'abc' },
+      { name: 'X-Token', value: 'abc' },
+      { name: 'Accept', value: 'text/html' },
+    ];
+    expect(redactExchange(ex).exchange.request.headers.map((h) => h.value)).toEqual([
+      '{{xSessionId}}',
+      '{{xToken}}',
+      'text/html',
+    ]);
+  });
+
+  it('handles a long hostile body in linear time', () => {
+    const started = performance.now();
+    for (const unit of ['"a":"', '\\"', 'password: \\"', '--b\r\nname="', 'a://b', '"', 'a_']) {
+      redactRequestBody(unit.repeat(40_000), 'application/json');
+      redactRequestBody(`--b\r\n${unit.repeat(40_000)}`, 'multipart/form-data');
+    }
+    expect(performance.now() - started).toBeLessThan(5000);
+  });
 });

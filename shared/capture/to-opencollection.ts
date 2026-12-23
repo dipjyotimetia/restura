@@ -16,7 +16,7 @@ interface OcHeader {
 }
 
 interface OcHttpItem {
-  info: { type: 'http'; name: string };
+  info: { type: 'http'; name: string; description?: string };
   http: {
     method: string;
     url: string;
@@ -78,13 +78,38 @@ function parseGraphqlBody(text: string | undefined): { query?: string; variables
   }
 }
 
+/**
+ * Headers the sender works out for each request. Replaying the captured value
+ * breaks the request (a stale length, the handshake key of a closed socket).
+ */
+const TRANSPORT_HEADERS = new Set([
+  'connection',
+  'content-length',
+  'host',
+  'keep-alive',
+  'sec-websocket-extensions',
+  'sec-websocket-key',
+  'sec-websocket-version',
+  'transfer-encoding',
+  'upgrade',
+]);
+
+function isTransportHeader(name: string): boolean {
+  return name.startsWith(':') || TRANSPORT_HEADERS.has(name.toLowerCase());
+}
+
 function toItem(ex: CapturedExchange): OcItem {
   const headers = ex.request.headers.map((h) => ({ name: h.name, value: h.value }));
   if (ex.protocol === 'graphql') {
-    return {
-      info: { type: 'graphql', name: itemName(ex) },
-      graphql: { url: ex.url, headers, ...parseGraphqlBody(ex.request.body?.text) },
-    };
+    // A batch, a persisted query or a GET has no document to put in a GraphQL
+    // item; those stay http items, which keep the whole request.
+    const document = parseGraphqlBody(ex.request.body?.text);
+    if (document.query !== undefined) {
+      return {
+        info: { type: 'graphql', name: itemName(ex) },
+        graphql: { url: ex.url, headers, ...document },
+      };
+    }
   }
   if (ex.protocol === 'websocket') {
     return { info: { type: 'websocket', name: itemName(ex) }, websocket: { url: ex.url, headers } };
@@ -93,7 +118,13 @@ function toItem(ex: CapturedExchange): OcItem {
   // and a passive capture has no .proto descriptor to decode the binary frame
   // into an OC `grpc` item's `message`, so http is the faithful (replayable) target.
   return {
-    info: { type: 'http', name: itemName(ex) },
+    info: {
+      type: 'http',
+      name: itemName(ex),
+      ...(ex.request.body && ex.request.body.text === undefined
+        ? { description: 'The captured request had a binary body, which is not included.' }
+        : {}),
+    },
     http: {
       method: ex.method,
       url: ex.url,
@@ -116,7 +147,15 @@ export function sessionToOpenCollection(
 ): OpenCollectionDoc {
   const secretNames = new Set<string>();
   const items = session.exchanges.map((ex) => {
-    const { exchange, secrets } = redactExchange(ex);
+    // Only the request side is exported, so only its secrets become variables.
+    const { response: _response, frames: _frames, ...request } = ex;
+    const { exchange, secrets } = redactExchange({
+      ...request,
+      request: {
+        ...request.request,
+        headers: request.request.headers.filter((h) => !isTransportHeader(h.name)),
+      },
+    });
     for (const s of secrets) secretNames.add(s.name);
     return toItem(exchange);
   });

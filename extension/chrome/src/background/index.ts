@@ -8,11 +8,17 @@
  *
  * Only ONE tab is captured at a time (the debugger banner makes multi-tab
  * capture hostile UX, and a single attachment keeps the privileged surface
- * minimal). Detaches on stop, on tab close, and on external detach.
+ * minimal; the workers and frames of that tab come with it). Detaches on stop, on tab close, and on external detach.
  */
-import { CdpNormalizer } from '@shared/capture/cdp-normalizer';
+import { bodyFromBase64, CdpNormalizer } from '@shared/capture/cdp-normalizer';
 import { redactExchange } from '@shared/capture/secret-extractor';
-import type { CaptureSession } from '@shared/capture/types';
+import {
+  fitToBudget,
+  type MeasuredExchange,
+  measureExchange,
+  SESSION_BUDGET_BYTES,
+} from '@shared/capture/session-budget';
+import type { CapturedBody, CaptureSession } from '@shared/capture/types';
 import { type CaptureState, requestSchema } from '../lib/messages';
 import { clearMeta, loadMeta, loadSession, saveMeta, saveSession } from './session-store';
 
@@ -21,44 +27,104 @@ const CDP_VERSION = '1.3';
 /** Coalesce a burst of CDP events into one redact-and-persist pass. */
 const SYNC_DEBOUNCE_MS = 150;
 
+/** How long "stop" waits for response bodies that are still being read. */
+const BODY_GRACE_MS = 1000;
+
+/** Bodies that say nothing about an API and would fill the storage first. */
+const SKIPPED_BODY_TYPES = new Set(['Image', 'Media', 'Font']);
+
 interface ActiveCapture {
   tabId: number;
   sessionId: string;
   createdAt: number;
   normalizer: CdpNormalizer;
-  /** CDP requestIds whose response body we've already requested. */
-  fetchedBodies: Set<string>;
+  /** Redacted form of each exchange, reused until the exchange changes. */
+  redacted: Map<string, MeasuredExchange & { revision: number }>;
+  /** Shrinks when Chrome rejects a write that should have fitted. */
+  budget: number;
+  /** Requests whose response body is not worth reading. */
+  skippedBodies: Set<string>;
+  /** Bodies being read from the browser. */
+  pendingBodies: Set<Promise<void>>;
   /** Pending coalesced flush, if any. */
   flushTimer: ReturnType<typeof setTimeout> | null;
+  /** The writes so far, in order; a later one never lands before an earlier one. */
+  saving: Promise<void>;
 }
 
 let activeCapture: ActiveCapture | null = null;
 
-async function publishCaptureState(session?: CaptureSession | null): Promise<void> {
-  const currentSession = session === undefined ? await loadSession() : session;
-  await chrome.runtime
-    .sendMessage({
-      type: 'capture:state',
-      state: {
-        capturing: activeCapture !== null,
-        tabId: activeCapture?.tabId ?? null,
-        session: currentSession,
-      },
-    })
-    .catch(() => undefined);
+// Start, stop, clear and an external detach all change `activeCapture` across
+// awaits (popup and side panel can both send them), so they run one at a time.
+let lifecycle: Promise<unknown> = Promise.resolve();
+
+function serialize<T>(task: () => Promise<T>): Promise<T> {
+  const run = lifecycle.then(task, task);
+  lifecycle = run.catch(() => undefined);
+  return run;
 }
 
-function newSessionId(): string {
-  // crypto.randomUUID avoids Date.now() determinism concerns and gives a stable id.
-  return `cap_${crypto.randomUUID()}`;
+/** Tell open extension pages to read the state again. */
+function announceChange(): void {
+  chrome.runtime.sendMessage({ type: 'capture:changed' }).catch(() => undefined);
+}
+
+function newCapture(identity: {
+  tabId: number;
+  sessionId: string;
+  createdAt: number;
+}): ActiveCapture {
+  return {
+    ...identity,
+    normalizer: new CdpNormalizer(),
+    redacted: new Map(),
+    budget: SESSION_BUDGET_BYTES,
+    skippedBodies: new Set(),
+    pendingBodies: new Set(),
+    flushTimer: null,
+    saving: Promise.resolve(),
+  };
 }
 
 function buildSession(capture: ActiveCapture): CaptureSession {
+  const { normalizer, redacted } = capture;
+  const measured = normalizer.getExchanges().map((ex) => {
+    const revision = normalizer.revisionOf(ex.id);
+    const known = redacted.get(ex.id);
+    if (known?.revision === revision) return known;
+    const entry = { ...measureExchange(redactExchange(ex).exchange), revision };
+    redacted.set(ex.id, entry);
+    return entry;
+  });
+  const { exchanges, trimmed } = fitToBudget(measured, capture.budget);
   return {
     id: capture.sessionId,
     createdAt: capture.createdAt,
-    exchanges: capture.normalizer.getExchanges().map((ex) => redactExchange(ex).exchange),
+    exchanges,
+    ...(trimmed ? { truncated: true } : {}),
   };
+}
+
+/**
+ * Redact and store the session. Chrome counts storage by its own measure, so a
+ * session inside the budget can still be refused: retry with half as much.
+ */
+async function persist(capture: ActiveCapture): Promise<void> {
+  for (;;) {
+    try {
+      await saveSession(buildSession(capture));
+      break;
+    } catch (err) {
+      if (capture.budget < 64 * 1024) throw err;
+      capture.budget = Math.floor(capture.budget / 2);
+    }
+  }
+  announceChange();
+}
+
+function save(capture: ActiveCapture): Promise<void> {
+  capture.saving = capture.saving.catch(() => undefined).then(() => persist(capture));
+  return capture.saving;
 }
 
 /**
@@ -67,15 +133,11 @@ function buildSession(capture: ActiveCapture): CaptureSession {
  * the session id/createdAt are cached on the capture, and the normalizer is the
  * source of truth for exchanges.
  */
-function scheduleSync(): void {
-  const capture = activeCapture;
-  if (!capture || capture.flushTimer) return;
+function scheduleSync(capture: ActiveCapture): void {
+  if (activeCapture !== capture || capture.flushTimer) return;
   capture.flushTimer = setTimeout(() => {
     capture.flushTimer = null;
-    if (activeCapture === capture) {
-      const session = buildSession(capture);
-      void saveSession(session).then(() => publishCaptureState(session));
-    }
+    if (activeCapture === capture) save(capture).catch(() => undefined);
   }, SYNC_DEBOUNCE_MS);
 }
 
@@ -86,70 +148,156 @@ function scheduleSync(): void {
  */
 async function finalizeCapture(capture: ActiveCapture): Promise<void> {
   if (capture.flushTimer) clearTimeout(capture.flushTimer);
-  const session = buildSession(capture);
-  await saveSession(session);
+  capture.flushTimer = null;
   await clearMeta();
-  await publishCaptureState(session);
+  await save(capture);
 }
 
-function onDebuggerEvent(source: chrome.debugger.Debuggee, method: string, params?: object): void {
-  if (!activeCapture || source.tabId !== activeCapture.tabId) return;
-  activeCapture.normalizer.ingest(method, params);
+/** Read a body from the browser in the background and hand it to `attach`. */
+function fetchBody(
+  capture: ActiveCapture,
+  target: chrome.debugger.DebuggerSession,
+  command: 'Network.getResponseBody' | 'Network.getRequestPostData',
+  requestId: string,
+  attach: (body: CapturedBody) => void
+): void {
+  const task = chrome.debugger
+    .sendCommand(target, command, { requestId })
+    .then((result) => {
+      const { body, postData, base64Encoded } = (result ?? {}) as {
+        body?: string;
+        postData?: string;
+        base64Encoded?: boolean;
+      };
+      const data = body ?? postData;
+      if (data === undefined) return;
+      attach(base64Encoded ? bodyFromBase64(data) : { text: data });
+      scheduleSync(capture);
+    })
+    // The page moved on and Chrome dropped the body.
+    .catch(() => undefined)
+    .finally(() => capture.pendingBodies.delete(task));
+  capture.pendingBodies.add(task);
+}
 
-  // Lazily pull response bodies once the response has fully loaded.
-  if (method === 'Network.loadingFinished' && params) {
-    const requestId = (params as { requestId?: string }).requestId;
-    if (requestId && !activeCapture.fetchedBodies.has(requestId)) {
-      activeCapture.fetchedBodies.add(requestId);
-      chrome.debugger.sendCommand(
-        { tabId: activeCapture.tabId },
-        'Network.getResponseBody',
-        { requestId },
-        (result?: object) => {
-          if (chrome.runtime.lastError || !result || !activeCapture) return;
-          const body = result as { body: string; base64Encoded: boolean };
-          activeCapture.normalizer.attachResponseBody(
-            requestId,
-            body.base64Encoded ? { base64: body.body } : { text: body.body }
-          );
-          scheduleSync();
-        }
+/**
+ * Record a target's network traffic, and that of the workers and cross-origin
+ * frames it starts: those are targets of their own, so the tab's own events
+ * leave them out. A new target waits until its recording is on, or its first
+ * requests would be missed.
+ */
+async function recordTarget(target: chrome.debugger.DebuggerSession): Promise<void> {
+  await chrome.debugger.sendCommand(target, 'Network.enable');
+  await chrome.debugger
+    .sendCommand(target, 'Target.setAutoAttach', {
+      autoAttach: true,
+      waitForDebuggerOnStart: true,
+      flatten: true,
+    })
+    // Not every kind of target can have children.
+    .catch(() => undefined);
+}
+
+async function recordChildTarget(target: chrome.debugger.DebuggerSession): Promise<void> {
+  try {
+    await recordTarget(target);
+  } catch {
+    /* the target is gone, or has no network of its own */
+  } finally {
+    await chrome.debugger
+      .sendCommand(target, 'Runtime.runIfWaitingForDebugger')
+      .catch(() => undefined);
+  }
+}
+
+async function attachAndRecord(tabId: number): Promise<void> {
+  await chrome.debugger.attach({ tabId }, CDP_VERSION);
+  try {
+    await recordTarget({ tabId });
+  } catch (err) {
+    // Left attached, the tab could not be captured again.
+    await chrome.debugger.detach({ tabId }).catch(() => undefined);
+    throw err;
+  }
+}
+
+function onDebuggerEvent(
+  source: chrome.debugger.DebuggerSession,
+  method: string,
+  params?: object
+): void {
+  const capture = activeCapture;
+  if (!capture || source.tabId !== capture.tabId) return;
+
+  if (method === 'Target.attachedToTarget') {
+    const { sessionId } = (params ?? {}) as { sessionId?: string };
+    if (sessionId) void recordChildTarget({ tabId: capture.tabId, sessionId });
+    return;
+  }
+
+  const event = (params ?? {}) as {
+    requestId?: string;
+    type?: string;
+    request?: { hasPostData?: boolean; postData?: string };
+  };
+  const { requestId } = event;
+  if (!method.startsWith('Network.') || !requestId) return;
+  // Request ids are only unique within a target.
+  const id = source.sessionId ? `${source.sessionId}:${requestId}` : requestId;
+  const { normalizer, skippedBodies } = capture;
+  normalizer.ingest(method, { ...event, requestId: id });
+  if (!normalizer.has(id)) return;
+
+  if (method === 'Network.requestWillBeSent') {
+    if (SKIPPED_BODY_TYPES.has(event.type ?? '')) skippedBodies.add(id);
+    // Chrome leaves a large body out of the event.
+    if (event.request?.hasPostData && event.request.postData === undefined) {
+      fetchBody(capture, source, 'Network.getRequestPostData', requestId, (body) =>
+        normalizer.attachRequestBody(id, body)
       );
     }
+  } else if (method === 'Network.loadingFinished' && !skippedBodies.delete(id)) {
+    // Lazily pull response bodies once the response has fully loaded.
+    fetchBody(capture, source, 'Network.getResponseBody', requestId, (body) =>
+      normalizer.attachResponseBody(id, body)
+    );
   }
-  scheduleSync();
+  scheduleSync(capture);
 }
 
 async function startCapture(tabId: number): Promise<void> {
   await stopCapture();
-  await chrome.debugger.attach({ tabId }, CDP_VERSION);
-  await chrome.debugger.sendCommand({ tabId }, 'Network.enable');
-  const createdAt = Date.now();
-  const sessionId = newSessionId();
-  activeCapture = {
+  const capture = newCapture({
     tabId,
-    sessionId,
-    createdAt,
-    normalizer: new CdpNormalizer(),
-    fetchedBodies: new Set(),
-    flushTimer: null,
-  };
+    // crypto.randomUUID avoids Date.now() determinism concerns and gives a stable id.
+    sessionId: `cap_${crypto.randomUUID()}`,
+    createdAt: Date.now(),
+  });
+  // Set first: events arrive as soon as recording is on.
+  activeCapture = capture;
+  try {
+    await attachAndRecord(tabId);
+  } catch (err) {
+    activeCapture = null;
+    throw err;
+  }
+  const { sessionId, createdAt } = capture;
   await saveMeta({ tabId, sessionId, createdAt });
-  const session = buildSession(activeCapture);
-  await saveSession(session);
-  await publishCaptureState(session);
+  await save(capture);
 }
 
 async function stopCapture(): Promise<void> {
   if (!activeCapture) return;
   const capture = activeCapture;
   activeCapture = null;
+  await Promise.race([
+    Promise.allSettled([...capture.pendingBodies]),
+    new Promise((resolve) => setTimeout(resolve, BODY_GRACE_MS)),
+  ]);
+  // Detach before saving, so a failed save can't leave the tab being debugged.
+  // It fails when the tab is already closed.
+  await chrome.debugger.detach({ tabId: capture.tabId }).catch(() => undefined);
   await finalizeCapture(capture);
-  try {
-    await chrome.debugger.detach({ tabId: capture.tabId });
-  } catch {
-    /* already detached (tab closed) */
-  }
 }
 
 /**
@@ -161,14 +309,13 @@ async function clearCapture(): Promise<void> {
   if (!activeCapture) {
     await saveSession(null);
     await clearMeta();
-    await publishCaptureState(null);
+    announceChange();
     return;
   }
   activeCapture.normalizer.clear();
-  activeCapture.fetchedBodies.clear();
-  const session = buildSession(activeCapture);
-  await saveSession(session);
-  await publishCaptureState(session);
+  activeCapture.redacted.clear();
+  activeCapture.budget = SESSION_BUDGET_BYTES;
+  await save(activeCapture);
 }
 
 /**
@@ -181,41 +328,33 @@ async function rehydrate(): Promise<void> {
   if (activeCapture) return;
   const meta = await loadMeta();
   if (!meta) return;
-  try {
-    await chrome.debugger.attach({ tabId: meta.tabId }, CDP_VERSION);
-    await chrome.debugger.sendCommand({ tabId: meta.tabId }, 'Network.enable');
-  } catch {
-    // Tab closed or already being debugged — drop the unrecoverable session.
-    await clearMeta();
-    return;
-  }
-  const normalizer = new CdpNormalizer();
+  const capture = newCapture(meta);
   const prior = await loadSession();
-  if (prior) normalizer.seed(prior.exchanges);
-  activeCapture = {
-    tabId: meta.tabId,
-    sessionId: meta.sessionId,
-    createdAt: meta.createdAt,
-    normalizer,
-    fetchedBodies: new Set(),
-    flushTimer: null,
-  };
+  if (prior) capture.normalizer.seed(prior.exchanges);
+  activeCapture = capture;
+  try {
+    await attachAndRecord(meta.tabId);
+  } catch {
+    // Tab closed or already being debugged: keep what was captured, stop there.
+    activeCapture = null;
+    await clearMeta();
+  }
 }
 
 chrome.debugger.onEvent.addListener(onDebuggerEvent);
-// External detach (DevTools opened on the tab, tab navigated/closed). The worker
-// is alive here, so finalize: flush the trailing window and clear resume meta so
-// a later restart doesn't fight the detach. (Pure SW termination fires no event,
-// leaving meta intact for `rehydrate`.)
+// External detach (banner cancelled, tab closed). The worker is alive here, so
+// finalize: flush the trailing window and clear resume meta so a later restart
+// doesn't fight the detach. (Pure SW termination fires no event, leaving meta
+// intact for `rehydrate`.)
 chrome.debugger.onDetach.addListener((source) => {
   const capture = activeCapture;
   if (capture && source.tabId === capture.tabId) {
     activeCapture = null;
-    void finalizeCapture(capture);
+    void serialize(() => finalizeCapture(capture)).catch(() => undefined);
   }
 });
 chrome.tabs.onRemoved.addListener((tabId) => {
-  if (activeCapture?.tabId === tabId) void stopCapture();
+  if (activeCapture?.tabId === tabId) void serialize(stopCapture).catch(() => undefined);
 });
 
 // Re-attach an in-flight capture after the MV3 worker was recycled.
@@ -231,14 +370,16 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     // A message that wakes the worker must not overtake the capture's resume.
     await rehydrated;
     switch (parsed.data.type) {
-      case 'capture:start':
-        await startCapture(parsed.data.tabId);
+      case 'capture:start': {
+        const { tabId } = parsed.data;
+        await serialize(() => startCapture(tabId));
         break;
+      }
       case 'capture:stop':
-        await stopCapture();
+        await serialize(stopCapture);
         break;
       case 'capture:clear':
-        await clearCapture();
+        await serialize(clearCapture);
         break;
       case 'capture:get':
         break;

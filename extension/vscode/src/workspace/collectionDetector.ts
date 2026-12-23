@@ -25,15 +25,14 @@ export type OcRequestType = (typeof OC_REQUEST_TYPES)[number];
  *
  *  - `runnableByCli` — the CLI test runner can execute it. GraphQL runs as an
  *    HTTP request.
- *  - `sendable` — the inline Send path can map it to a `RequestSpec`. Only the
- *    `http` element shape is mapped today.
+ *  - `sendable` — the inline Send path can map it to a `RequestSpec`.
  */
 export const REQUEST_CAPABILITIES: Record<
   OcRequestType,
   { runnableByCli: boolean; sendable: boolean }
 > = {
   http: { runnableByCli: true, sendable: true },
-  graphql: { runnableByCli: true, sendable: false },
+  graphql: { runnableByCli: true, sendable: true },
   grpc: { runnableByCli: true, sendable: false },
   websocket: { runnableByCli: true, sendable: false },
 };

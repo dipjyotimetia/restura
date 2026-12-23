@@ -1,7 +1,7 @@
-import { StrictMode, useCallback, useEffect, useState } from 'react';
+import { StrictMode, useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Logo } from '../lib/Logo';
-import { sendToWorker, startCapture } from '../lib/runtime';
+import { sendToWorker, startCapture, subscribeToCaptureState } from '../lib/runtime';
 import '../styles.css';
 
 function Popup(): React.JSX.Element {
@@ -10,15 +10,14 @@ function Popup(): React.JSX.Element {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
-  const refresh = useCallback(async (): Promise<void> => {
-    const state = await sendToWorker({ type: 'capture:get' });
-    setCapturing(state?.capturing ?? false);
-    setCount(state?.session?.exchanges.length ?? 0);
-  }, []);
-
-  useEffect(() => {
-    void refresh();
-  }, [refresh]);
+  useEffect(
+    () =>
+      subscribeToCaptureState((state) => {
+        setCapturing(state.capturing);
+        setCount(state.session?.exchanges.length ?? 0);
+      }),
+    []
+  );
 
   const toggle = async (): Promise<void> => {
     setBusy(true);
@@ -27,11 +26,11 @@ function Popup(): React.JSX.Element {
       if (capturing) {
         await sendToWorker({ type: 'capture:stop' });
       } else {
-        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-        const reason = tab?.id == null ? 'no active tab' : await startCapture(tab.id);
+        const reason = await startCapture();
         if (reason) setError(`Couldn't capture this page: ${reason}`);
       }
-      await refresh();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'The extension did not answer.');
     } finally {
       setBusy(false);
     }

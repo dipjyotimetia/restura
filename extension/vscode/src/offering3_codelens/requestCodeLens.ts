@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
-import { formatAssertion, resultKey, toRelativePath } from '../offering2_test/cliResult';
+import { formatAssertion, indexResults, resultKey } from '../offering2_test/cliResult';
 import { classifyOutcome } from '../offering2_test/outcome';
+import { selectRequests } from '../offering2_test/selection';
 import { runViaShell, ShellRunError } from '../offering2_test/shellRunner';
 import { getResturaSettings } from '../util/settings';
 import { resolveCliCommand } from '../workspace/cliResolver';
@@ -46,11 +47,6 @@ async function resolveTargetUri(arg: unknown): Promise<vscode.TextDocument | und
   return vscode.window.activeTextEditor?.document;
 }
 
-function sendOptions(): { allowLocalhost: boolean; allowPrivateIPs: boolean } {
-  const { allowLocalhost, allowPrivateIPs } = getResturaSettings();
-  return { allowLocalhost, allowPrivateIPs };
-}
-
 export function registerCodeLens(context: vscode.ExtensionContext): void {
   const output = vscode.window.createOutputChannel('Restura');
   context.subscriptions.push(output);
@@ -72,7 +68,11 @@ export function registerCodeLens(context: vscode.ExtensionContext): void {
       await vscode.window.withProgress(
         { location: vscode.ProgressLocation.Window, title: `Restura: sending ${name}…` },
         async () => {
-          const outcome = await sendRequest(doc.uri.fsPath, doc.getText(), sendOptions());
+          const outcome = await sendRequest(
+            doc.uri.fsPath,
+            doc.getText(),
+            getResturaSettings(doc.uri.fsPath)
+          );
           if (outcome.ok) {
             showResponse(context, name, outcome.response, outcome.warnings, outcome.url);
           } else {
@@ -103,24 +103,25 @@ export function registerCodeLens(context: vscode.ExtensionContext): void {
         return;
       }
 
-      const { allowLocalhost, envFile } = getResturaSettings();
-      const cliCommand = resolveCliCommand(vscode.workspace.workspaceFolders?.[0]);
+      const { allowLocalhost, allowPrivateIPs, envFile } = getResturaSettings(root);
+      const targetKey = resultKey(target.folderPath, target.name);
+      const occurrence = scanned
+        .filter((r) => resultKey(r.folderPath, r.name) === targetKey)
+        .indexOf(target);
 
       await vscode.window.withProgress(
         { location: vscode.ProgressLocation.Window, title: `Restura: running ${target.name}…` },
         async () => {
           try {
             const result = await runViaShell({
-              cliCommand,
+              cliCommand: resolveCliCommand(root),
               collectionDir: root,
               allowLocalhost,
-              include: [toRelativePath(target.folderPath, target.name)],
+              allowPrivateIPs,
+              ...selectRequests([target], scanned),
               ...(envFile ? { envFile } : {}),
             });
-            const targetKey = resultKey(target.folderPath, target.name);
-            const match = result.requests.find(
-              (r) => resultKey(r.request.folderPath, r.request.request.name) === targetKey
-            );
+            const match = indexResults(result.requests).get(targetKey)?.[occurrence];
             if (!match) {
               void vscode.window.showWarningMessage(`Restura: no result for ${target.name}.`);
               return;

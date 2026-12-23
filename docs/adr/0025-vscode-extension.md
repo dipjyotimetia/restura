@@ -19,7 +19,7 @@ Ship a focused **VS Code extension** (`extension/vscode`, a separate npm workspa
 
 - **Offering 2 — Test Explorer** (`offering2_test/`). Collections appear in VS Code's native **Testing** view, mirroring the folder structure. Runs **shell out to the `restura` CLI** so local results match CI exactly — no re-implemented assertion engine. CLI path auto-resolves (workspace `node_modules` → `PATH`), overridable via `restura.cliPath`.
 
-- **Offering 3 — Inline Send / Run test** (`offering3_codelens/`). CodeLens actions above each request. **▶ Send** (HTTP/GraphQL) runs through the **shared protocol core** (`executeHttpProxy`) with a **Node extension-host fetcher** (`util/nodeFetcher.ts`) and shows the response in a side panel; variables resolve from the collection's default environment. **▶ Run test** runs that one request through the CLI.
+- **Offering 3 — Inline Send / Run test** (`offering3_codelens/`). CodeLens actions above each request. **▶ Send** (HTTP/GraphQL) runs through the **shared protocol core** (`executeHttpProxy`) with a **Node extension-host fetcher** (`util/nodeFetcher.ts`) and shows the response in a side panel; auth and variables come from the env file, the collection's default environment and the folders above the request, with the CLI's precedence. **▶ Run test** runs that one request through the CLI.
 
 **Trust posture.** `extensionKind: ["workspace"]`; `untrustedWorkspaces` and `virtualWorkspaces` are **unsupported** — the extension spawns a CLI and makes network requests, so it only operates in trusted, local workspaces.
 

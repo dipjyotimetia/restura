@@ -13,11 +13,27 @@ import { z } from 'zod';
 /** ~8 MB per textual body; base64 inflates ~4/3 so the cap leaves headroom. */
 const MAX_BODY_CHARS = 8 * 1024 * 1024;
 
+/**
+ * Text limits the normalizer also cuts to. One over-long value would otherwise
+ * fail the whole session, not just the exchange that carries it.
+ */
+export const CAPTURE_LIMITS = {
+  headerName: 1024,
+  headerValue: 64 * 1024,
+  headers: 1000,
+  method: 16,
+  url: 64 * 1024,
+  statusText: 1024,
+  error: 1024,
+  operationName: 1024,
+  resourceType: 64,
+} as const;
+
 export const capturedProtocolSchema = z.enum(['rest', 'graphql', 'grpc-web', 'websocket', 'sse']);
 
 export const capturedHeaderSchema = z.object({
-  name: z.string().max(1024),
-  value: z.string().max(64 * 1024),
+  name: z.string().max(CAPTURE_LIMITS.headerName),
+  value: z.string().max(CAPTURE_LIMITS.headerValue),
 });
 
 export const capturedBodySchema = z.object({
@@ -35,30 +51,37 @@ export const capturedFrameSchema = z.object({
 });
 
 export const capturedGraphqlSchema = z.object({
-  operationName: z.string().max(1024).optional(),
+  operationName: z.string().max(CAPTURE_LIMITS.operationName).optional(),
   operationType: z.enum(['query', 'mutation', 'subscription']).optional(),
 });
 
 export const capturedExchangeSchema = z.object({
   id: z.string().min(1).max(256),
   protocol: capturedProtocolSchema,
-  method: z.string().min(1).max(16),
-  url: z.string().max(64 * 1024),
+  method: z.string().min(1).max(CAPTURE_LIMITS.method),
+  url: z.string().max(CAPTURE_LIMITS.url),
   startedAt: z.number(),
   request: z.object({
-    headers: z.array(capturedHeaderSchema).max(1000),
+    headers: z.array(capturedHeaderSchema).max(CAPTURE_LIMITS.headers),
     body: capturedBodySchema.optional(),
   }),
   response: z
     .object({
-      status: z.number().int().min(0).max(599),
-      statusText: z.string().max(1024).optional(),
-      headers: z.array(capturedHeaderSchema).max(1000),
+      // Any three digits: some sites answer with codes outside the registry (999).
+      status: z.number().int().min(0).max(999),
+      statusText: z.string().max(CAPTURE_LIMITS.statusText).optional(),
+      headers: z.array(capturedHeaderSchema).max(CAPTURE_LIMITS.headers),
       body: capturedBodySchema.optional(),
     })
     .optional(),
   frames: z.array(capturedFrameSchema).max(100_000).optional(),
+  /** Older frames were left out. */
+  framesTruncated: z.boolean().optional(),
   graphql: capturedGraphqlSchema.optional(),
+  /** CDP `Network.ResourceType` in lower case (`fetch`, `document`, `image`, …). */
+  resourceType: z.string().max(CAPTURE_LIMITS.resourceType).optional(),
+  /** Why no response arrived (`net::ERR_…`). */
+  error: z.string().max(CAPTURE_LIMITS.error).optional(),
 });
 
 export const captureSessionSchema = z.object({
@@ -66,4 +89,6 @@ export const captureSessionSchema = z.object({
   createdAt: z.number(),
   origin: z.string().max(2048).optional(),
   exchanges: z.array(capturedExchangeSchema).max(50_000),
+  /** Something was left out to keep the session within its size limit. */
+  truncated: z.boolean().optional(),
 });

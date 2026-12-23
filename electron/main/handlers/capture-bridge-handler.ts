@@ -53,8 +53,9 @@ function readBody(req: http.IncomingMessage): Promise<string> {
     req.on('data', (chunk: Buffer) => {
       size += chunk.length;
       if (size > MAX_BODY_BYTES) {
+        // Stop reading but keep the socket, so the 413 still reaches the sender.
+        req.pause();
         reject(new Error('payload too large'));
-        req.destroy();
         return;
       }
       chunks.push(chunk);
@@ -106,6 +107,8 @@ async function startCaptureBridgeNow(
       try {
         raw = await readBody(req);
       } catch {
+        res.setHeader('connection', 'close');
+        res.once('finish', () => req.destroy());
         reply(413, { error: 'payload too large' });
         return;
       }

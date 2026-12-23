@@ -1,3 +1,4 @@
+import { resolve } from 'node:path';
 import * as vscode from 'vscode';
 
 /** Resolved `restura.*` settings. Defaults live here only — keep them in sync
@@ -11,12 +12,30 @@ export interface ResturaSettings {
   envFile: string;
 }
 
-export function getResturaSettings(): ResturaSettings {
-  const c = vscode.workspace.getConfiguration('restura');
+/** The workspace folder a file belongs to, else the first one. */
+export function workspaceFolderOf(filePath: string): vscode.WorkspaceFolder | undefined {
+  return (
+    vscode.workspace.getWorkspaceFolder(vscode.Uri.file(filePath)) ??
+    vscode.workspace.workspaceFolders?.[0]
+  );
+}
+
+/**
+ * Settings for the workspace folder that holds `filePath`. Relative paths are
+ * relative to that folder: the extension host's own working directory is
+ * wherever VS Code was started from.
+ */
+export function getResturaSettings(filePath: string): ResturaSettings {
+  const folder = workspaceFolderOf(filePath);
+  const c = vscode.workspace.getConfiguration('restura', folder);
+  const inFolder = (path: string): string =>
+    path && folder ? resolve(folder.uri.fsPath, path) : path;
+  const cliPath = (c.get<string>('cliPath') ?? '').trim();
   return {
-    cliPath: (c.get<string>('cliPath') ?? '').trim(),
+    // A bare command name (`restura`) is looked up on PATH, not in the folder.
+    cliPath: /[\\/]/.test(cliPath) ? inFolder(cliPath) : cliPath,
     allowLocalhost: c.get<boolean>('allowLocalhost', true),
     allowPrivateIPs: c.get<boolean>('allowPrivateIPs', false),
-    envFile: (c.get<string>('env') ?? '').trim(),
+    envFile: inFolder((c.get<string>('env') ?? '').trim()),
   };
 }

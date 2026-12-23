@@ -80,4 +80,63 @@ describe('sessionToOpenCollection', () => {
       env?.variables?.some((v) => 'secret' in v && v.secret && v.name === 'authorization')
     ).toBe(true);
   });
+
+  const single = (over: Partial<CaptureSession['exchanges'][number]>) =>
+    sessionToOpenCollection({
+      id: 's',
+      createdAt: 0,
+      exchanges: [
+        {
+          id: '1',
+          protocol: 'graphql',
+          method: 'POST',
+          url: 'https://a.test/graphql',
+          startedAt: 0,
+          request: { headers: [] },
+          ...over,
+        },
+      ],
+    });
+
+  it('keeps a GraphQL batch or persisted query as an http item with its body', () => {
+    for (const text of ['[{"query":"{ a }"}]', '{"extensions":{"persistedQuery":{}}}']) {
+      const [item] = single({ request: { headers: [], body: { text } } }).items;
+      expect(item).toMatchObject({
+        info: { type: 'http' },
+        http: { body: { raw: { value: text } } },
+      });
+    }
+  });
+
+  it('leaves out headers the sender sets, and declares only request secrets', () => {
+    const doc = single({
+      protocol: 'websocket',
+      request: {
+        headers: [
+          { name: 'Sec-WebSocket-Key', value: 'k' },
+          { name: 'Host', value: 'a.test' },
+          { name: 'Sec-WebSocket-Protocol', value: 'chat' },
+          { name: 'Cookie', value: 'a=1' },
+        ],
+      },
+      response: { status: 101, headers: [{ name: 'Set-Cookie', value: 'b=2' }] },
+    });
+    expect(doc.items[0]).toMatchObject({
+      websocket: {
+        headers: [
+          { name: 'Sec-WebSocket-Protocol', value: 'chat' },
+          { name: 'Cookie', value: '{{cookie}}' },
+        ],
+      },
+    });
+    expect(doc.config?.environments?.[0]?.variables).toEqual([{ secret: true, name: 'cookie' }]);
+  });
+
+  it('says when a binary body was left out', () => {
+    const [item] = single({
+      protocol: 'rest',
+      request: { headers: [], body: { base64: 'AP8=' } },
+    }).items;
+    expect(item?.info).toHaveProperty('description', expect.stringContaining('binary body'));
+  });
 });

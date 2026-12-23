@@ -6,7 +6,8 @@ import { sendToDesktop } from '../lib/bridge-client';
 import { exportHar, exportOpenCollection } from '../lib/export-actions';
 import { Logo } from '../lib/Logo';
 import type { CaptureState } from '../lib/messages';
-import { sendToWorker, subscribeToCaptureState } from '../lib/runtime';
+import { filterExchanges } from '../lib/request-filter';
+import { sendToWorker, startCapture, subscribeToCaptureState } from '../lib/runtime';
 import { RequestList } from './RequestList';
 import '../styles.css';
 
@@ -16,26 +17,24 @@ const PROTOCOLS: (CapturedProtocol | 'all')[] = ['all', ...capturedProtocolSchem
 function App(): React.JSX.Element {
   const [state, setState] = useState<CaptureState | null>(null);
   const [filter, setFilter] = useState('');
+  const [hideAssets, setHideAssets] = useState(true);
+  const [busy, setBusy] = useState(false);
   const [protocol, setProtocol] = useState<CapturedProtocol | 'all'>('all');
   const [note, setNote] = useState('');
   const [noteError, setNoteError] = useState(false);
 
-  useEffect(() => {
-    void sendToWorker({ type: 'capture:get' }).then(setState);
-    return subscribeToCaptureState(setState);
-  }, []);
-
-  const exchanges = state?.session?.exchanges ?? [];
-  const filtered = useMemo(() => {
-    const needle = filter.toLowerCase();
-    return exchanges.filter(
-      (ex) =>
-        (protocol === 'all' || ex.protocol === protocol) &&
-        (needle === '' || ex.url.toLowerCase().includes(needle))
-    );
-  }, [exchanges, filter, protocol]);
+  useEffect(() => subscribeToCaptureState(setState), []);
 
   const session = state?.session ?? null;
+  const capturing = state?.capturing ?? false;
+  const total = session?.exchanges.length ?? 0;
+  const filtered = useMemo(
+    () => filterExchanges(session?.exchanges ?? [], { url: filter, protocol, hideAssets }),
+    [session, filter, protocol, hideAssets]
+  );
+  // Export and send act on what the list shows.
+  const shown = session && filtered.length > 0 ? { ...session, exchanges: filtered } : null;
+
   const run = (label: string, fn: () => void | Promise<void>) => async () => {
     try {
       await fn();
@@ -47,13 +46,31 @@ function App(): React.JSX.Element {
     }
   };
 
+  const toggle = async (): Promise<void> => {
+    setBusy(true);
+    setNote('');
+    try {
+      if (capturing) {
+        await sendToWorker({ type: 'capture:stop' });
+        return;
+      }
+      const reason = await startCapture();
+      if (reason) throw new Error(`Couldn't capture this page: ${reason}`);
+    } catch (err) {
+      setNote(err instanceof Error ? err.message : 'The extension did not answer.');
+      setNoteError(true);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   return (
     <div className="rc-panel-body">
       <div className="rc-header">
         <Logo />
         <h1 className="rc-header__title">Restura Capture</h1>
         <span className="rc-header__spacer" />
-        {state?.capturing && (
+        {capturing && (
           <span className="rc-rec">
             <span className="rc-rec__dot" />
             REC
@@ -61,6 +78,24 @@ function App(): React.JSX.Element {
         )}
       </div>
       <div className="rc-divider" />
+
+      <div className="rc-toolbar">
+        <button
+          type="button"
+          className={capturing ? 'rc-btn rc-btn--danger' : 'rc-btn rc-btn--primary'}
+          disabled={busy}
+          onClick={() => void toggle()}
+        >
+          {capturing ? 'Stop capture' : 'Start capture on this tab'}
+        </button>
+        <button
+          type="button"
+          className="rc-btn rc-btn--ghost"
+          onClick={() => void chrome.runtime.openOptionsPage()}
+        >
+          Pair desktop
+        </button>
+      </div>
 
       <div className="rc-controls">
         <span className="rc-search">
@@ -82,6 +117,7 @@ function App(): React.JSX.Element {
           </span>
           <input
             className="rc-input"
+            aria-label="Filter by URL"
             placeholder="Filter URL…"
             value={filter}
             onChange={(e) => setFilter(e.target.value)}
@@ -89,8 +125,9 @@ function App(): React.JSX.Element {
         </span>
         <select
           className="rc-select"
+          aria-label="Protocol"
           value={protocol}
-          onChange={(e) => setProtocol(e.target.value as CapturedProtocol)}
+          onChange={(e) => setProtocol(e.target.value as CapturedProtocol | 'all')}
         >
           {PROTOCOLS.map((p) => (
             <option key={p} value={p}>
@@ -100,13 +137,22 @@ function App(): React.JSX.Element {
         </select>
       </div>
 
+      <label className="rc-check">
+        <input
+          type="checkbox"
+          checked={hideAssets}
+          onChange={(e) => setHideAssets(e.target.checked)}
+        />
+        Hide page assets (images, scripts, styles)
+      </label>
+
       <div className="rc-toolbar">
         <button
           type="button"
-          className="rc-btn rc-btn--primary"
-          disabled={!session}
+          className="rc-btn rc-btn--ghost"
+          disabled={!shown}
           onClick={run('Sent to desktop', async () => {
-            if (session) await sendToDesktop(session);
+            if (shown) await sendToDesktop(shown);
           })}
         >
           Send to Desktop
@@ -114,9 +160,9 @@ function App(): React.JSX.Element {
         <button
           type="button"
           className="rc-btn rc-btn--ghost"
-          disabled={!session}
+          disabled={!shown}
           onClick={run('OpenCollection exported', () => {
-            if (session) exportOpenCollection(session);
+            if (shown) exportOpenCollection(shown);
           })}
         >
           Export OpenCollection
@@ -124,9 +170,9 @@ function App(): React.JSX.Element {
         <button
           type="button"
           className="rc-btn rc-btn--ghost"
-          disabled={!session}
+          disabled={!shown}
           onClick={run('HAR exported', () => {
-            if (session) exportHar(session);
+            if (shown) exportHar(shown);
           })}
         >
           Export HAR
@@ -137,15 +183,32 @@ function App(): React.JSX.Element {
           disabled={!session}
           onClick={run('Cleared', async () => {
             await sendToWorker({ type: 'capture:clear' });
-            setState(await sendToWorker({ type: 'capture:get' }));
           })}
         >
           Clear
         </button>
       </div>
 
-      {note && <p className={noteError ? 'rc-note rc-note--error' : 'rc-note'}>{note}</p>}
-      <RequestList exchanges={filtered} />
+      {note && (
+        <p
+          className={noteError ? 'rc-note rc-note--error' : 'rc-note'}
+          role={noteError ? 'alert' : 'status'}
+        >
+          {note}
+        </p>
+      )}
+      {session?.truncated && (
+        <p className="rc-note">
+          This capture reached its size limit. The oldest response bodies, and then the oldest
+          requests, are left out.
+        </p>
+      )}
+      {filtered.length < total && (
+        <p className="rc-count">
+          Showing {filtered.length} of {total} requests. Export and send use the ones shown.
+        </p>
+      )}
+      <RequestList exchanges={filtered} capturing={capturing} hidden={total - filtered.length} />
     </div>
   );
 }

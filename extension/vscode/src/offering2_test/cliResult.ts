@@ -53,12 +53,26 @@ export function resultKey(folderPath: string[], name: string): string {
 
 /**
  * The CLI's `relativePath` for a request (`folder/.../name`). Mirrors
- * `cli/src/runner/collectionLoader.ts`. Used as a precise `--include` pattern:
- * the CLI matches `--include` as a substring of name OR relativePath, so the
- * full path avoids selecting same-named requests in other folders.
+ * `cli/src/runner/collectionLoader.ts`. `selectRequests` builds the CLI filter
+ * from it.
  */
 export function toRelativePath(folderPath: string[], name: string): string {
   return [...folderPath, name].join('/') || name;
+}
+
+/**
+ * Results by `resultKey`, in run order. Two requests in one folder may share a
+ * name; the nth of them on disk is the nth result, since both sides sort alike.
+ */
+export function indexResults(
+  requests: readonly CliRequestRunResult[]
+): Map<string, CliRequestRunResult[]> {
+  const index = new Map<string, CliRequestRunResult[]>();
+  for (const result of requests) {
+    const key = resultKey(result.request.folderPath, result.request.request.name);
+    index.set(key, [...(index.get(key) ?? []), result]);
+  }
+  return index;
 }
 
 /** One-line `✓/✗ name — error` summary of an assertion (no leading indent). */

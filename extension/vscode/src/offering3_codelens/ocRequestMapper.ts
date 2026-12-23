@@ -1,4 +1,6 @@
-import { splitParams } from '../../../../shared/opencollection/key-value';
+import { buildGraphQLWireRequest, graphqlEnvelopeFromBody } from '../../../../shared/graphql/wire';
+import { graphqlMethodFromOC } from '../../../../shared/opencollection/graphql-item';
+import { kvListToInternal, splitParams } from '../../../../shared/opencollection/key-value';
 import {
   isOcRowEnabled,
   ocText,
@@ -10,6 +12,7 @@ import { applyPathVariables } from '../../../../shared/protocol/path-variables';
 import { appendQueryPairs } from '../../../../shared/protocol/request-spec';
 import type { ProtocolAuthConfig, RequestSpec } from '../../../../shared/protocol/types';
 import { isRecord } from '../util/oc';
+import { isConfiguredOcAuth, type RequestContext } from '../workspace/requestContext';
 
 export interface MappedRequest {
   spec: RequestSpec;
@@ -253,4 +256,84 @@ export function mapHttpElementToSpec(doc: unknown, vars: Record<string, string>)
   };
 
   return { spec, warnings };
+}
+
+/** The names of `{{ … }}` references left in the mapped request. */
+function unresolvedNames(spec: RequestSpec): string[] {
+  const names = JSON.stringify(spec).matchAll(/\{\{\s*([^{}"\\]+?)\s*\}\}/g);
+  return [...new Set(Array.from(names, ([, name = '']) => name))];
+}
+
+/**
+ * A GraphQL request as the HTTP request it is sent as, built by the same shared
+ * code as the app: operation name, Accept, and a GET's URL parameters.
+ */
+function graphqlAsHttp(
+  graphql: Record<string, unknown>,
+  vars: Record<string, string>
+): Record<string, unknown> {
+  const nested = selectedOcVariant(graphql.body, 'body');
+  const source = isRecord(nested) ? { ...nested, ...graphql } : graphql;
+  const { variables } = source;
+  // The variables are JSON, so a value put inside one of its strings is escaped.
+  const jsonVars = Object.fromEntries(
+    Object.entries(vars).map(([name, value]) => [name, JSON.stringify(value).slice(1, -1)])
+  );
+  const variablesText =
+    variables === undefined || typeof variables === 'string'
+      ? variables
+      : JSON.stringify(variables);
+  const body = {
+    type: 'graphql' as const,
+    raw: resolveVars(asString(source.query), vars),
+    ...(variablesText ? { graphqlVariables: resolveVars(variablesText, jsonVars) } : {}),
+  };
+  const wire = buildGraphQLWireRequest(
+    {
+      id: '',
+      name: '',
+      type: 'http',
+      method: graphqlMethodFromOC(graphql.method),
+      url: '',
+      headers: kvListToInternal(graphql.headers),
+      params: [],
+      body,
+      auth: { type: 'none' },
+    },
+    graphqlEnvelopeFromBody(body)
+  );
+  if (!wire.ok) throw new Error(wire.error);
+  const { method, headers, params } = wire.request;
+  const rows = (list: typeof params) =>
+    list.map(({ key, value, enabled }) => ({ name: key, value, enabled }));
+  return {
+    method,
+    url: graphql.url,
+    auth: graphql.auth,
+    headers: rows(headers),
+    params: [...(Array.isArray(graphql.params) ? graphql.params : []), ...rows(params)],
+    ...(wire.request.body.type === 'json'
+      ? { body: { raw: { format: 'json', value: wire.request.body.raw } } }
+      : {}),
+  };
+}
+
+/**
+ * Map an HTTP or GraphQL request document to what Send puts on the wire, with
+ * the auth it inherits and a warning for each variable that has no value.
+ */
+export function mapRequestToSpec(doc: unknown, context: RequestContext): MappedRequest {
+  if (!isRecord(doc)) throw new Error('Not a request document');
+  const { vars, inheritedAuth } = context;
+  const source = isRecord(doc.graphql) ? graphqlAsHttp(doc.graphql, vars) : doc.http;
+  if (!isRecord(source)) throw new Error('Send supports HTTP and GraphQL requests');
+  const auth = isConfiguredOcAuth(source.auth) ? source.auth : inheritedAuth;
+  const mapped = mapHttpElementToSpec({ http: { ...source, auth } }, vars);
+  const missing = unresolvedNames(mapped.spec);
+  if (missing.length > 0) {
+    mapped.warnings.push(
+      `No value for ${missing.map((name) => `{{${name}}}`).join(', ')}. Set it in the collection's default environment or in the restura.env file.`
+    );
+  }
+  return mapped;
 }

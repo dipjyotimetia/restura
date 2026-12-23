@@ -13,9 +13,12 @@ export interface ShellRunOptions {
   folder?: string;
   /** CLI --include patterns (substring/glob on name + relativePath). */
   include?: string[];
+  /** CLI --exclude patterns, applied after include. */
+  exclude?: string[];
   /** Path to an env file (CLI --env). */
   envFile?: string;
   allowLocalhost: boolean;
+  allowPrivateIPs: boolean;
   signal?: AbortSignal;
 }
 
@@ -77,8 +80,10 @@ export async function runViaShell(options: ShellRunOptions): Promise<CliRunResul
       `json=${outFile}`,
     ];
     if (options.allowLocalhost) args.push('--allow-localhost');
+    if (options.allowPrivateIPs) args.push('--allow-private-ips');
     if (options.folder) args.push('--folder', options.folder);
     for (const inc of options.include ?? []) args.push('--include', inc);
+    for (const exc of options.exclude ?? []) args.push('--exclude', exc);
     if (options.envFile) args.push('--env', options.envFile);
 
     const { command, args: leadingArgs } = options.cliCommand;

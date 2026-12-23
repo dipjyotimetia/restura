@@ -138,6 +138,19 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   client certificate off again. The CLI dropped them from legacy
   collections too. History, sync and redacted exports leave out the
   private key, `.pfx` bundle and inline passphrase.
+- **Browser capture extension**: passwords and other secrets are now redacted by
+  field name in form, multipart, JSON and URL data (one with punctuation could
+  be kept as plain text before), and a redacted JSON body stays valid JSON.
+  Requests from workers and cross-origin frames, cookies and binary frames are
+  captured. A large capture no longer leaves the debugger attached, and an
+  unusual status code no longer blanks the panel. The panel gained Start and
+  Stop, and exports what its filters show. Needs Chrome 125 and no longer asks
+  for the `tabs` permission. A second Send to Desktop no longer replaces one
+  still waiting for review.
+- **VS Code extension**: running one request in the Test Explorer runs only that
+  request (it could also send others with a similar path). Send uses inherited
+  auth, folder variables and the env file, supports GraphQL, and names
+  unresolved variables. Test runs follow the private-IP setting.
 - UI/UX and correctness fixes from a multi-area review (#1422).
 - **State no longer follows you between broker and MCP connections**: a Kafka
   transaction or producer stream shows only on its own connection, the Kafka

@@ -8,7 +8,7 @@ See [ADR 0024 — Browser Capture Extension](../../docs/adr/0024-browser-capture
 
 ## Why `chrome.debugger`
 
-MV3's `chrome.webRequest` cannot see response bodies, so rich capture uses the **Chrome DevTools Protocol** (`chrome.debugger`). A single, per-tab attachment streams CDP Network / WebSocket / EventSource events through Restura's shared capture pipeline. The yellow "is debugging this browser" banner is the visible cost of seeing response bodies.
+MV3's `chrome.webRequest` cannot see response bodies, so rich capture uses the **Chrome DevTools Protocol** (`chrome.debugger`). One attachment, to the tab you pick and the workers and cross-origin frames it starts, streams CDP Network / WebSocket / EventSource events through Restura's shared capture pipeline. The yellow "is debugging this browser" banner is the visible cost of seeing response bodies.
 
 ## How it works
 
@@ -25,37 +25,37 @@ chrome.debugger (CDP)  →  shared/capture/cdp-normalizer  →  CapturedExchange
                 shared/capture/to-har  (standalone file export)     (Send to Desktop)
 ```
 
-- **Service worker** (`src/background/`) owns the single per-tab debugger attachment, feeds events through the shared normalizer, redacts secrets as exchanges complete, and persists the redacted session to `chrome.storage.session` so an MV3 worker restart mid-capture loses nothing (it re-seeds the normalizer and re-attaches on startup).
-- **UI** — side panel (`src/sidepanel/`, the request list + start/stop), popup (`src/popup/`), and options page (`src/options/`, where you paste the desktop pairing code).
+- **Service worker** (`src/background/`) owns the single per-tab debugger attachment, feeds events through the shared normalizer, redacts secrets as exchanges complete, and persists the redacted session to `chrome.storage.session` so an MV3 worker restart mid-capture loses nothing (it re-seeds the normalizer and re-attaches on startup). That storage holds 10 MB, so [`session-budget`](../../shared/capture/session-budget.ts) keeps the session under 8 MB: bodies are cut at 1 MB, then the oldest response bodies are left out, then the oldest requests. The panel says when that happened.
+- **UI** — side panel (`src/sidepanel/`, the request list + start/stop; export and send use the requests the filters show, and page assets are hidden by default), popup (`src/popup/`), and options page (`src/options/`, where you paste the desktop pairing code).
 - **Sinks** (`src/lib/export-actions.ts`, `src/lib/bridge-client.ts`) — standalone OpenCollection/HAR download (no Restura required), or push to the running desktop app.
 
 ### Send to Desktop
 
-The desktop app (Settings → Data → Capture bridge) starts a **127.0.0.1-only** receiver and shows a one-time `<port>:<token>` pairing code. Paste it into this extension's options page; sessions are then POSTed to `http://127.0.0.1:<port>/ingest` with the bearer token. The token never leaves the extension except over loopback, and the desktop app shows a **confirmation dialog** before importing — never a silent import.
+The desktop app (Settings → Data → Capture bridge) starts a **127.0.0.1-only** receiver and shows a `<port>:<token>` pairing code, new each time the bridge starts. Paste it into this extension's options page (**Pair desktop** in the side panel); the requests of a session, without their responses, are then POSTed to `http://127.0.0.1:<port>/ingest` with the bearer token. The token never leaves the extension except over loopback, and the desktop app shows a **confirmation dialog** before importing — never a silent import.
 
 ## Security
 
 - `chrome.debugger` attaches only to the **user-selected tab** and detaches on stop, tab close, or worker teardown.
-- **Redaction precedes every persistence, export, and transmit.** `secret-extractor` strips the credential-header denylist, `x-*-(token|key|secret)` headers, and JWT / Bearer / `key=val` / prefixed-provider-token body patterns into `{{name}}` placeholders. Completeness is enforced by a security regression test (`tests/security/capture-redaction.test.ts`).
+- **Redaction precedes every persistence, export, and transmit.** `secret-extractor` works by name (headers, query, form, multipart and JSON fields that are named like a credential, using the app's own rule) and by shape (JWT / Bearer / `key=val` / prefixed provider tokens). Request secrets become `{{name}}` variables; the rest is masked. Completeness is enforced by a security regression test (`tests/security/capture-redaction.test.ts`).
 - The desktop bridge is hardened with loopback bind, per-pairing bearer token, `Origin`/`Host` loopback validation (DNS-rebind / CSRF defence), Zod payload validation, and a body-size cap.
 
 ## Permissions
 
-Declared in `public/manifest.json` (MV3, `minimum_chrome_version` 116):
+Declared in `public/manifest.json` (MV3, `minimum_chrome_version` 125, the first with debugger sessions for workers and frames):
 
 | Permission                             | Why                                                                                               |
 | -------------------------------------- | ------------------------------------------------------------------------------------------------- |
 | `debugger`                             | CDP capture of request/response bodies (the core capability). Needs no host permission to attach. |
 | `sidePanel`                            | The capture UI                                                                                    |
 | `storage`                              | Persist the in-progress session + the desktop pairing                                             |
-| `tabs`                                 | Resolve the active tab to attach to                                                               |
 | `host_permissions: http://127.0.0.1/*` | Loopback only — POST captured sessions to the Restura desktop bridge (Send to Desktop)            |
 
 > **Least privilege.** Capture itself runs through `chrome.debugger`, which needs
 > no host permission — so the extension does **not** request `<all_urls>`. The only
 > host permission is loopback (`127.0.0.1`) for the optional Send-to-Desktop bridge.
 > Cookie context is still captured via the CDP `Cookie`/`Set-Cookie` headers, so no
-> `cookies` permission is needed.
+> `cookies` permission is needed, and reading the active tab's id needs no `tabs`
+> permission.
 
 ## Development
 
@@ -73,7 +73,7 @@ npm run test:e2e:extension
 
 Then load the unpacked extension in Chrome: **chrome://extensions** → enable Developer mode → **Load unpacked** → select `extension/chrome/dist`.
 
-> **Note on e2e.** Live `chrome.debugger` capture is not end-to-end tested — Playwright is itself a CDP client, and a second debugger attach on the same target conflicts. `e2e/extension-capture.spec.ts` exercises the UI → storage → shared-export path; the CDP path is covered by normalizer fixtures in `shared/capture/`.
+> **Note on e2e.** `e2e/extension-capture.spec.ts` covers the UI → storage → shared-export path with an injected session, and records a live page through `chrome.debugger` (Chrome allows it next to Playwright's own CDP connection).
 
 ## License
 
