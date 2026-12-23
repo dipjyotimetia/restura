@@ -56,7 +56,7 @@ describe('exportToOpenAPI — extension methods (#857)', () => {
 });
 
 describe('exportToOpenAPI: secrets and servers', () => {
-  const withBody = (type: 'json' | 'x-www-form-urlencoded', raw: string) => {
+  const withBody = (type: 'json' | 'graphql' | 'x-www-form-urlencoded', raw: string) => {
     const item = req('login', 'POST', 'https://api.example.com/login');
     (item.request as HttpRequest).body = { type, raw };
     return JSON.stringify(exportToOpenAPI(collection([item])));
@@ -82,6 +82,20 @@ describe('exportToOpenAPI: secrets and servers', () => {
     const form = withBody('x-www-form-urlencoded', 'password=hunter2&user=ann');
     expect(form).not.toContain('hunter2');
     expect(form).toContain('user=ann');
+  });
+
+  it('blanks lists, objects and numbers a credential field holds in text', () => {
+    const json = withBody(
+      'json',
+      '{"id":{{id}},"password":["hunter2","a]"],"secret":{"v":"s3"},"apiKey":12345,"token":{{t}},"user":"ann"}'
+    );
+    expect(json).not.toMatch(/hunter2|s3|12345/);
+    expect(json).toContain(
+      JSON.stringify('{"id":{{id}},"password":"","secret":"","apiKey":"","token":"","user":"ann"}')
+    );
+    const graphql = withBody('graphql', '{"query":"q","variables":{"password":["hunter2"]}}');
+    expect(graphql).not.toContain('hunter2');
+    expect(withBody('json', '{"id":{{id}},"password":["hunter2"')).not.toContain('hunter2');
   });
 
   it('warns when a request with an unknown server falls under another one', () => {

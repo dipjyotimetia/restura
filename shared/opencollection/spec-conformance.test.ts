@@ -3,6 +3,7 @@ import { requestOf } from '../../tests/helpers/requestOf';
 import type { Collection, GrpcRequest, HttpRequest } from '../types';
 import { internalToOC } from './from-internal';
 import { openCollectionSchema } from './schemas';
+import { parseOpenCollectionYAML } from './serializer';
 import { getAndResetUnrecognizedBodyCount, ocToInternal } from './to-internal';
 
 /**
@@ -251,6 +252,32 @@ describe('spec-shaped OpenCollection documents', () => {
   ])('keeps $type auth fields it does not model in an unedited item', (auth) => {
     const item = { info: { type: 'http', name: 'R' }, http: { method: 'GET', url: 'u', auth } };
     expect(internalToOC(importDocument({ items: [item] })).items).toEqual([item]);
+  });
+
+  it.each(['', ' null'])('loads a file whose keys were left blank (`items:%s`)', (nothing) => {
+    const { items } = ocToInternal(
+      parseOpenCollectionYAML(`opencollection: 1.0.0
+info: { name: C }
+items:
+  - info: { type: http, name: R }
+    http:
+      method: GET
+      url: u
+      headers:
+        - { name: X, value: 8 }
+      params:${nothing}
+      body:${nothing}
+      auth:${nothing}
+  - info: { type: folder, name: F }
+    items:${nothing}
+`)
+    );
+    expect(requestOf(items[0])).toMatchObject({
+      headers: [{ key: 'X', value: '8' }],
+      params: [],
+      body: { type: 'none' },
+    });
+    expect(items[1]).toMatchObject({ name: 'F', items: [] });
   });
 
   it('reads an item without a method as GET, and an empty items list', () => {

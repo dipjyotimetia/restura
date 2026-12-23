@@ -15,6 +15,13 @@ const scalarText = z
   .union([z.string(), z.number(), z.boolean(), z.null()])
   .transform((value) => (value === null ? '' : String(value)));
 
+/** A key with nothing under it: null, or '' under YAML's JSON schema (files on disk). */
+const blank = z.union([z.null(), z.literal('')]);
+
+/** A list whose key may have been left blank. */
+const listOf = <T extends z.ZodType>(entry: T) =>
+  z.union([z.array(entry), blank.transform((): z.output<T>[] => [])]);
+
 const author = z.looseObject({
   name: z.string().optional(),
   email: z.string().optional(),
@@ -25,7 +32,7 @@ const info = z.looseObject({
   name: z.string().min(1),
   summary: z.string().optional(),
   version: z.string().optional(),
-  authors: z.array(author).optional(),
+  authors: listOf(author).optional(),
 });
 
 const variableValue = z.union([
@@ -65,8 +72,8 @@ const environment = z.looseObject({
   // secretVariable must come first: it requires `secret: true`, so ordinary
   // variables still fall through to `variable`. With `variable` first, Zod
   // matched it for secret variables too and stripped the `secret` flag.
-  variables: z.array(z.union([secretVariable, variable])).optional(),
-  clientCertificates: z.array(z.unknown()).optional(),
+  variables: listOf(z.union([secretVariable, variable])).optional(),
+  clientCertificates: listOf(z.unknown()).optional(),
   extends: z.string().optional(),
   dotEnvFilePath: z.string().optional(),
 });
@@ -98,6 +105,7 @@ const optionalStrings = <K extends string>(...keys: K[]) =>
 const auth = z.union([
   // Same meaning as no block: the nearest folder's or collection's auth applies.
   z.literal('inherit'),
+  blank.transform((): 'inherit' => 'inherit'),
   z.discriminatedUnion('type', [
     z.looseObject({ type: z.literal('none') }),
     z.looseObject({ type: z.literal('basic'), ...optionalStrings('username', 'password') }),
@@ -142,13 +150,14 @@ const auth = z.union([
 ]);
 
 const httpRequestBody = z.looseObject({});
+const requestBody = z.union([httpRequestBody, z.array(httpRequestBody), blank]);
 
 const httpRequestDetails = z.looseObject({
   method: z.string().optional(),
   url: scalarText,
-  headers: z.array(httpHeader).optional(),
-  params: z.array(httpParam).optional(),
-  body: z.union([httpRequestBody, z.array(httpRequestBody)]).optional(),
+  headers: listOf(httpHeader).optional(),
+  params: listOf(httpParam).optional(),
+  body: requestBody.optional(),
   auth: auth.optional(),
 });
 
@@ -158,12 +167,12 @@ const httpRequest = z.looseObject({
     name: z.string().min(1),
     description: description.optional(),
     seq: z.number().optional(),
-    tags: z.array(z.string()).optional(),
+    tags: listOf(z.string()).optional(),
   }),
   http: httpRequestDetails,
   runtime: z.looseObject({}).optional(),
   settings: z.looseObject({}).optional(),
-  examples: z.array(z.unknown()).optional(),
+  examples: listOf(z.unknown()).optional(),
   docs: z.string().optional(),
 });
 
@@ -194,7 +203,7 @@ const grpcRequest = z.looseObject({
     message: z.union([z.string(), z.array(z.unknown())]).optional(),
     // metadata mirrors httpHeader so `enabled`/`description` survive the
     // roundtrip (a bare {name,value} schema silently stripped them).
-    metadata: z.array(httpHeader).optional(),
+    metadata: listOf(httpHeader).optional(),
     auth: auth.optional(),
   }),
   // Canonical OC models GrpcRequestRuntime; without this field the parser
@@ -208,7 +217,7 @@ const graphqlRequest = z.looseObject({
     name: z.string().min(1),
     description: description.optional(),
     seq: z.number().optional(),
-    tags: z.array(z.string()).optional(),
+    tags: listOf(z.string()).optional(),
   }),
   graphql: z.looseObject({
     // Spec GraphQLRequestDetails.method; Restura emits it only for GET (#885).
@@ -217,9 +226,9 @@ const graphqlRequest = z.looseObject({
     query: z.string().optional(),
     variables: z.string().optional(),
     // Spec home of the document: `{ query, variables }`, or titled variants of it.
-    body: z.union([httpRequestBody, z.array(httpRequestBody)]).optional(),
-    headers: z.array(httpHeader).optional(),
-    params: z.array(httpParam).optional(),
+    body: requestBody.optional(),
+    headers: listOf(httpHeader).optional(),
+    params: listOf(httpParam).optional(),
     auth: auth.optional(),
   }),
   // Same as gRPC: without these the parser stripped a GraphQL item's
@@ -240,11 +249,11 @@ const websocketRequest = z.looseObject({
     name: z.string().min(1),
     description: description.optional(),
     seq: z.number().optional(),
-    tags: z.array(z.string()).optional(),
+    tags: listOf(z.string()).optional(),
   }),
   websocket: z.looseObject({
     url: scalarText,
-    headers: z.array(httpHeader).optional(),
+    headers: listOf(httpHeader).optional(),
     message: z
       .union([
         websocketMessage,
@@ -272,7 +281,7 @@ const folder: z.ZodType<unknown> = z.lazy(() =>
       // Sibling position; the directory writer stamps it (fs-writer.ts).
       seq: z.number().optional(),
     }),
-    items: itemList.optional(),
+    items: listOf(item).optional(),
     request: z.unknown().optional(),
     docs: description.optional(),
   })
@@ -282,21 +291,18 @@ const item: z.ZodType<unknown> = z.lazy(() =>
   z.union([httpRequest, grpcRequest, graphqlRequest, websocketRequest, folder])
 );
 
-/** An `items:` with nothing under it reads as null in YAML. */
-const itemList = z.lazy(() => z.union([z.array(item), z.null().transform((): unknown[] => [])]));
-
 export const openCollectionSchema = z.looseObject({
   opencollection: z.string(),
   info: info,
   config: z
     .object({
-      environments: z.array(environment).optional(),
+      environments: listOf(environment).optional(),
       protobuf: z.unknown().optional(),
       proxy: z.unknown().optional(),
-      clientCertificates: z.array(z.unknown()).optional(),
+      clientCertificates: listOf(z.unknown()).optional(),
     })
     .optional(),
-  items: itemList.optional(),
+  items: listOf(item).optional(),
   request: z.unknown().optional(),
   docs: description.optional(),
   bundled: z.boolean().optional(),

@@ -32,8 +32,9 @@ export function kvToInternal(kv: unknown): KeyValue {
   const k = (kv ?? {}) as Record<string, unknown>;
   const out: KeyValue = {
     id: uuid(),
-    key: (k.name as string) ?? (k.key as string) ?? '',
-    value: (k.value as string) ?? '',
+    // An item Restura could not validate still gets here with YAML numbers in its rows.
+    key: String(k.name ?? k.key ?? ''),
+    value: String(k.value ?? ''),
     enabled: isOcRowEnabled(k),
   };
   if (typeof k.description === 'string') out.description = k.description;

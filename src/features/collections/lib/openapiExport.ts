@@ -206,8 +206,42 @@ function withoutSecretFields(value: unknown): unknown {
   );
 }
 
-/** `"name": "value"` in text that isn't valid JSON (an unquoted `{{variable}}`, say). */
-const JSON_TEXT_FIELD = /"((?:[^"\\]|\\.)*)"(\s*:\s*)"(?:[^"\\]|\\.)*"/g;
+const JSON_STRING = String.raw`"(?:[^"\\]|\\.)*"`;
+/** `"name":` in text that isn't valid JSON (an unquoted `{{variable}}`, say). */
+const JSON_TEXT_NAME = new RegExp(String.raw`${JSON_STRING}\s*:\s*`, 'g');
+/** One token of a JSON value; a variable reference is whole, not two brackets. */
+const JSON_TEXT_TOKEN = new RegExp(
+  String.raw`${JSON_STRING}|\{\{[^{}]*\}\}|[[\]{},]|[^"[\]{},]+|"`,
+  'y'
+);
+
+/** Where the JSON-like value starting at `from` ends; the end of the text if it never does. */
+function jsonTextValueEnd(text: string, from: number): number {
+  let depth = 0;
+  JSON_TEXT_TOKEN.lastIndex = from;
+  for (let end = from; ; end = JSON_TEXT_TOKEN.lastIndex) {
+    const token = JSON_TEXT_TOKEN.exec(text)?.[0];
+    if (token === undefined) return text.length;
+    const closes = token === ']' || token === '}';
+    if (depth === 0 && (closes || token === ',')) return end;
+    if (token === '[' || token === '{') depth++;
+    else if (closes) depth--;
+  }
+}
+
+/** JSON-like text with the value of every credential-named field blanked. */
+function withoutJsonTextSecrets(text: string): string {
+  let out = '';
+  let done = 0;
+  for (const match of text.matchAll(JSON_TEXT_NAME)) {
+    const start = match.index + match[0].length;
+    const name = match[0].slice(1, match[0].lastIndexOf('"'));
+    if (match.index < done || !isSecretFieldName(name)) continue;
+    out += `${text.slice(done, start)}""`;
+    done = jsonTextValueEnd(text, start);
+  }
+  return out + text.slice(done);
+}
 
 /** A body kept as text, without the credentials it names. */
 function withoutTextSecrets(raw: string, type: HttpRequest['body']['type']): string {
@@ -215,11 +249,7 @@ function withoutTextSecrets(raw: string, type: HttpRequest['body']['type']): str
   if (type === 'x-www-form-urlencoded') {
     return redactTextCredentials(`?${raw}`, undefined).slice(1);
   }
-  return redactTextCredentials(raw, undefined).replace(
-    JSON_TEXT_FIELD,
-    (field, name: string, colon: string) =>
-      isSecretFieldName(name) ? `"${name}"${colon}""` : field
-  );
+  return withoutJsonTextSecrets(redactTextCredentials(raw, undefined));
 }
 
 /** Form fields as an object schema; a name used twice becomes a list. */

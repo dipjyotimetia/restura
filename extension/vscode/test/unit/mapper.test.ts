@@ -224,4 +224,8 @@ describe('mapHttpElementToSpec bodies and rows', () => {
     expect(spec.url).toBe('https://x.test/users/abc123/posts');
     expect(spec.params).toEqual({ q: '1' });
   });
+
+  it('sends a request without a method as GET, as the app does', () => {
+    expect(mapHttpElementToSpec({ http: { url: 'https://x.test' } }, {}).spec.method).toBe('GET');
+  });
 });

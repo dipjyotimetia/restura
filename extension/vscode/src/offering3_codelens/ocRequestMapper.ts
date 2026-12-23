@@ -197,15 +197,15 @@ function applyAuth(
 /**
  * Map a parsed OpenCollection request document (`{ info, http, ... }`) to a
  * shared-protocol `RequestSpec`. Pure + vscode-free for unit testing. Throws if
- * the document isn't an http request with a method + url.
+ * the document isn't an http request with a url.
  */
 export function mapHttpElementToSpec(doc: unknown, vars: Record<string, string>): MappedRequest {
   if (!isRecord(doc) || !isRecord(doc.http)) {
     throw new Error('Not an HTTP request document');
   }
   const http = doc.http;
-  if (typeof http.method !== 'string' || typeof http.url !== 'string') {
-    throw new Error('Request is missing http.method or http.url');
+  if (typeof http.url !== 'string') {
+    throw new Error('Request is missing http.url');
   }
 
   const warnings: string[] = [];
@@ -225,7 +225,8 @@ export function mapHttpElementToSpec(doc: unknown, vars: Record<string, string>)
   if (built.warning) warnings.push(built.warning);
 
   const spec: RequestSpec = {
-    method: http.method,
+    // The spec makes the method optional; the app reads its absence as GET too.
+    method: typeof http.method === 'string' ? http.method : 'GET',
     url: resolveVars(
       applyPathVariables(http.url, pathVariables, {
         resolve: (row) => resolveVars(asString(row.value), vars),

@@ -186,9 +186,9 @@ export function buildMockRoutesFromSpec(spec: OpenAPIDocument): MockRoute[] {
 }
 
 /**
- * History paths use `:param` (see `extractPath`); spec paths use OpenAPI's
- * `{param}`. Both mean "one wildcard segment" to the mock server's matcher
- * (`pathToRegExp`), so the dedup key must normalize them to the same
+ * History paths use `:param` for a whole segment (see `extractPath`); spec paths use
+ * OpenAPI's `{param}`, and both use `{param}` inside a segment. The mock server's
+ * matcher (`pathToRegExp`) reads them alike, so the dedup key must normalize them to the same
  * placeholder — otherwise `/users/:id` and `/users/{id}` look distinct and
  * every parameterized endpoint gets duplicated instead of deduped.
  */

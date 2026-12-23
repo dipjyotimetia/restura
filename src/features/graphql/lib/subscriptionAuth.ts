@@ -52,6 +52,8 @@ export interface SubscriptionHandshake {
   unapplied: string[];
   /** Auth-added header names, removed on a redirect to another origin. */
   stripOnOriginChange: string[];
+  /** Auth goes out with the subscription, as a header or in the query. */
+  credentialed: boolean;
 }
 
 export interface SubscriptionHandshakeInput {
@@ -206,6 +208,7 @@ export function buildSubscriptionHandshake(
     ...(mainSide ? { mainSide } : {}),
     unapplied,
     stripOnOriginChange: authHeaderNames(effectiveAuth),
+    credentialed: mainSide !== undefined || (effectiveAuth.type !== 'none' && !signLabel),
   };
 }
 
