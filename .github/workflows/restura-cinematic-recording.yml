@@ -7,41 +7,34 @@ permissions:
 jobs:
   record:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+      - uses: ./.github/actions/setup-node-npm
         with:
-          node-version: '24'
-          package-manager-cache: false
-      - name: Prepare virtual desktop and official release
+          node-version-file: '.nvmrc'
+          cache: 'npm'
+      - name: Install release source dependencies
+        run: npm ci --prefer-offline --no-audit --no-fund --ignore-scripts
+      - uses: ./.github/actions/fix-apt-microsoft-repos
+      - name: Prepare virtual desktop
         run: |
-          set -euo pipefail
-          sudo apt-get update
           sudo apt-get install -y xvfb xdotool ffmpeg
-          curl -fL --retry 3 --max-time 120 -o Restura.AppImage https://github.com/dipjyotimetia/restura/releases/download/v1.30.0/Restura-1.30.0.AppImage
-          echo "eafea40052e1a16686cd19eb8041d3ab2040a3e4637ea7e96085c533d28b63b7  Restura.AppImage" | sha256sum --check -
-          chmod +x Restura.AppImage
-          ./Restura.AppImage --appimage-extract > /dev/null
-          test -x squashfs-root/restura
-          mkdir -p /tmp/restura-cinematic
-          cp scripts/restura-cinematic-recording.mjs /tmp/restura-cinematic/record.mjs
-          cd /tmp/restura-cinematic
-          npm init -y
-          npm install --ignore-scripts --save-exact @playwright/test@1.66.1
           npx playwright install-deps chromium
+      - name: Build the exact release source and verify Electron
+        run: |
+          npm run test:e2e:electron:build
+          node -e "const p=require('electron'); if(typeof p!=='string'){throw new Error('electron binary path unresolved')} console.log('electron at', p)"
       - name: Record real Electron interactions
         env:
-          RESTURA_EXECUTABLE: ${{ github.workspace }}/squashfs-root/restura
-        run: |
-          cd /tmp/restura-cinematic
-          xvfb-run -a --server-args="-screen 0 1920x1080x24 -nolisten tcp" node record.mjs
+          DEBUG: pw:browser
+        run: xvfb-run -a --server-args="-screen 0 1920x1080x24 -nolisten tcp" node scripts/restura-cinematic-recording.mjs
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         if: always()
         with:
           name: restura-electron-camera-originals
-          path: /tmp/restura-cinematic/recording/
+          path: restura-recording/
           retention-days: 2
           if-no-files-found: error

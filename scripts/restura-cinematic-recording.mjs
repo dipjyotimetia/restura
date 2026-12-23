@@ -5,10 +5,10 @@ import { once } from 'node:events';
 import { resolve } from 'node:path';
 import http from 'node:http';
 
-const output=resolve('recording');
+const output=resolve('restura-recording');
 mkdirSync(output,{recursive:true});
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
-const manifest=[];
+const manifest=[];writeFileSync(resolve(output,'manifest.json'),JSON.stringify(manifest));
 let app,page;
 const local=http.createServer(async (req,res)=>{
   const m=req.url;
@@ -44,13 +44,13 @@ local.listen(0,'127.0.0.1');await once(local,'listening');
 const base='http://127.0.0.1:'+local.address().port;
 const record=async(name,fn)=>{
   let ended=false; let success=false; let err;
-  const path=resolve(output,name+'.mp4');
+  console.log('Recording',name);const path=resolve(output,name+'.mp4');
   const rec=spawn('ffmpeg',['-hide_banner','-loglevel','error','-y','-f','x11grab','-draw_mouse','1','-framerate','30','-video_size','1920x1080','-i',process.env.DISPLAY+'.0','-c:v','libx264','-preset','ultrafast','-crf','17','-pix_fmt','yuv420p','-movflags','+faststart',path],{stdio:['pipe','ignore','inherit']});
   const done=once(rec,'exit');rec.on('exit',()=>ended=true);await pause(800);
   try{if(ended)throw Error('Recording process exited before capture');await fn();await pause(1200);success=true;}
   catch(e){err=String(e);console.error(name,err);await pause(400);}
   finally{if(!ended)rec.stdin.write('q\n');await done;}
-  manifest.push({name,path,success,error:err});writeFileSync(resolve(output,'manifest.json'),JSON.stringify(manifest,null,2));
+  console.log('Recorded',name,success);manifest.push({name,path,success,error:err});writeFileSync(resolve(output,'manifest.json'),JSON.stringify(manifest,null,2));
   if(!success)await page.screenshot({path:resolve(output,name+'-error.png')}).catch(()=>{});
 };
 const button=(name)=>page.getByRole('button',{name,exact:true});
@@ -60,14 +60,16 @@ async function click(locator){
  const b=await locator.boundingBox();if(!b)throw Error('missing visible bounding box');
  const x=Math.round(b.x+b.width/2),y=Math.round(b.y+b.height/2);
  // Actual OS pointer movement in the full-screen Electron window.
- execFileSync('xdotool',['mousemove','--sync',String(x),String(y)]);
+ try {execFileSync('xdotool',['mousemove',String(x),String(y)],{timeout:1500});}catch(e){console.warn('Pointer presentation:',String(e));}
  await pause(250);await locator.click();await pause(300);
 }
 try{
-  app=await _electron.launch({executablePath:resolve(process.env.RESTURA_EXECUTABLE),args:[],env:{...process.env,RESTURA_DISABLE_AUTO_UPDATE:'true',RESTURA_USER_DATA_DIR:resolve('restura-profile'),NODE_ENV:'production'},timeout:45000});
-  page=await app.firstWindow();await page.waitForLoadState('domcontentloaded');
+  console.log('Launching source-built Electron at release commit');
+  app=await _electron.launch({args:[resolve('dist/electron/electron/main/main.js')],cwd:process.cwd(),env:{...process.env,RESTURA_DISABLE_AUTO_UPDATE:'true',RESTURA_USER_DATA_DIR:'/tmp/restura-cinematic-profile',XDG_CONFIG_HOME:'/tmp/restura-cinematic-config',NODE_ENV:'production'},timeout:60000});
+  console.log('Electron launch connected');
+  page=await app.firstWindow();await page.waitForLoadState('domcontentloaded');console.log('Renderer loaded');
   await app.evaluate(({BrowserWindow})=>{const w=BrowserWindow.getAllWindows()[0];w.setBounds({x:0,y:0,width:1920,height:1080});w.setFullScreen(true);});
-  await pause(1800);
+  await pause(1800);await page.screenshot({path:resolve(output,'boot.png')});
   if(!await page.evaluate(()=>Boolean(window.electron?.http && window.electron?.grpc && window.electron?.mcp)))throw Error('Native preload bridge not available');
   await record('01-workspace',async()=>{
     const start=page.getByRole('button',{name:/Open the sample collection/i});
@@ -87,7 +89,7 @@ try{
   });
   await record('03-graphql',async()=>{
     await click(text('GraphQL query'));await pause(500);
-    await click(button('Send request'));await expect(page.getByText('200',{exact:true}).filter({visible:true}).first()).toBeVisible({timeout:20000});await pause(1800);
+    await click(button('Send request'));await expect(page.getByText('200',{exact:true}).filter({visible:true}).first()).toBeVisible({timeout:20000});await pause(1800);await page.screenshot({path:resolve(output,'boot.png')});
   });
   await record('04-grpc',async()=>{
     await click(text('gRPC unary echo'));await pause(1000);
