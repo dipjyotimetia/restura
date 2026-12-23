@@ -162,6 +162,32 @@ describe('SseClient behaviour', () => {
     );
   });
 
+  it('asks before sending inherited auth over http, whatever its header is called', async () => {
+    const user = userEvent.setup();
+    openSse({ url: 'http://stream.example.com/events', params: [], headers: [] });
+    useCollectionStore.setState({
+      collections: [
+        {
+          id: 'c1',
+          name: 'Col',
+          auth: { type: 'api-key', apiKey: { key: 'X-Unusual', value: 'k', in: 'header' } },
+          items: [
+            {
+              id: 'item',
+              name: 'R',
+              type: 'request',
+              request: useRequestStore.getState().tabs[0]?.request as SseRequest,
+            },
+          ],
+        },
+      ],
+    });
+    render(<SseClient />);
+    await user.click(screen.getByRole('button', { name: 'Start SSE stream' }));
+    expect(await screen.findByRole('alertdialog')).toBeInTheDocument();
+    expect(manager.connect).not.toHaveBeenCalled();
+  });
+
   it('refuses to connect and says why when a variable cannot be resolved', async () => {
     const user = userEvent.setup();
     openSse({ params: [] });
@@ -194,12 +220,12 @@ describe('SseClient behaviour', () => {
     expect(manager.connect.mock.calls[0]?.[1]).toBe('https://stream.example.com/events?k=v');
   });
 
-  it('leaves an unparseable URL untouched for the manager to reject', async () => {
+  it('passes an unparseable URL on, with the default scheme, for the manager to reject', async () => {
     const user = userEvent.setup();
     openSse({ url: 'not a url' });
     render(<SseClient />);
     await user.click(screen.getByRole('button', { name: 'Start SSE stream' }));
-    expect(manager.connect.mock.calls[0]?.[1]).toBe('not a url');
+    expect(manager.connect.mock.calls[0]?.[1]).toBe('https://not a url');
   });
 
   it('passes the URL through when there are no query params', async () => {

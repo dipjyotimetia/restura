@@ -337,6 +337,24 @@ describe('mqtt-handler', () => {
     await expect(stalePublish).resolves.toEqual({ success: false, error: 'Not connected' });
   });
 
+  it('answers calls mqtt.js queued while offline once the connection ends', async () => {
+    const { event } = makeEvent();
+    await handlerFor(IPC.mqtt.connect)(event, validConnect('c1'));
+    const client = FakeMqttClient.instances[0]!;
+    // mqtt.js never calls back a packet still in its offline queue when the client ends.
+    client.publish.mockImplementationOnce(() => client);
+    client.subscribe.mockImplementationOnce(() => client);
+    client.unsubscribe.mockImplementationOnce(() => client);
+    const calls = [
+      handlerFor(IPC.mqtt.publish)(event, { ...validPublish('c1'), qos: 0 }),
+      handlerFor(IPC.mqtt.subscribe)(event, { connectionId: 'c1', topicFilter: 'a/#', qos: 0 }),
+      handlerFor(IPC.mqtt.unsubscribe)(event, { connectionId: 'c1', topicFilter: 'a/#' }),
+    ];
+    await handlerFor(IPC.mqtt.disconnect)(event, { connectionId: 'c1' });
+    const closed = { success: false, error: 'Not connected' };
+    await expect(Promise.all(calls)).resolves.toEqual([closed, closed, closed]);
+  });
+
   it('mqtt:subscribe emits SUBSCRIBED on grant and surfaces a broker rejection (qos 128)', async () => {
     const { event, senderId } = makeEvent();
     await handlerFor(IPC.mqtt.connect)(event, validConnect('c1'));

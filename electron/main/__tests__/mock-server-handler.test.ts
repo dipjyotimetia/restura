@@ -24,6 +24,14 @@ describe('matchRoute', () => {
     route({ method: '*', path: '/health' }),
   ];
 
+  it('matches a placeholder that is only part of a segment', () => {
+    const routes = [
+      { method: 'GET', path: '/files/item-:id.json', status: 200, headers: {}, body: '' },
+    ];
+    expect(matchRoute(routes, 'GET', '/files/item-7.json')).toBe(routes[0]);
+    expect(matchRoute(routes, 'GET', '/files/other-7.json')).toBeNull();
+  });
+
   it('matches method + exact path', () => {
     expect(matchRoute(routes, 'GET', '/users')?.method).toBe('GET');
     expect(matchRoute(routes, 'POST', '/users')?.method).toBe('POST');

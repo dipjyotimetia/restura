@@ -29,3 +29,13 @@ export function reportCancelledConnect(client: Client): void {
   const report = unanswered.get(client);
   if (unanswered.delete(client)) report?.(500, 'Cancelled before the broker answered');
 }
+
+/**
+ * mqtt.js reports a CONNACK refusal as `Connection refused: <reason>` with the
+ * numeric reason code, and suppresses its reconnect (unless
+ * `reconnectOnConnackError`, never set here): the close that follows is final.
+ */
+export function isConnackRefusal(err: Error): boolean {
+  const code: unknown = (err as { code?: unknown }).code;
+  return typeof code === 'number' && err.message.startsWith('Connection refused');
+}

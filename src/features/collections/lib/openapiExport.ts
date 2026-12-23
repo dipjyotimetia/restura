@@ -1,3 +1,4 @@
+import { redactTextCredentials } from '@shared/collections/postman/text-redaction';
 import { isKnownHttpMethod, normalizeHttpMethod } from '@shared/protocol/http-method';
 import { isSecretFieldName } from '@shared/secrets/key-value-redaction';
 import { v4 as uuidv4 } from 'uuid';
@@ -115,11 +116,12 @@ export function exportToOpenAPI(collection: Collection, warnings?: string[]): ob
           };
           const mime = mimeMap[req.body.type] ?? 'text/plain';
           let schema: Record<string, unknown> = { type: 'string' };
-          let example: unknown = req.body.raw;
+          let example: unknown = withoutTextSecrets(req.body.raw, req.body.type);
           if (req.body.type === 'json') {
             try {
-              example = JSON.parse(req.body.raw);
-              schema = jsonToSchema(example);
+              const value: unknown = JSON.parse(req.body.raw);
+              schema = jsonToSchema(value);
+              example = withoutSecretFields(value);
             } catch {
               // keep string schema
             }
@@ -137,6 +139,11 @@ export function exportToOpenAPI(collection: Collection, warnings?: string[]): ob
         // Tools resolve a path against the first server, so name any other.
         const server = serverOf(req.url, collection.variables);
         if (server && server !== servers[0]) operation['servers'] = [{ url: server }];
+        if (!server && servers[0]) {
+          warnings?.push(
+            `The server of "${item.name}" isn't known (its URL starts with a variable that has no address), so it is listed under ${servers[0]}`
+          );
+        }
 
         pathItem[method] = operation;
       }
@@ -178,21 +185,44 @@ function rowExample(row: KeyValue): string | undefined {
   return row.secret || isSecretFieldName(row.key) ? undefined : row.value || undefined;
 }
 
+/** A JSON example without its credential-named fields, which the schema still lists. */
+function withoutSecretFields(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(withoutSecretFields);
+  if (typeof value !== 'object' || value === null) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .filter(([name, field]) => typeof field === 'object' || !isSecretFieldName(name))
+      .map(([name, field]) => [name, withoutSecretFields(field)])
+  );
+}
+
+/** `"name": "value"` in text that isn't valid JSON (an unquoted `{{variable}}`, say). */
+const JSON_TEXT_FIELD = /"((?:[^"\\]|\\.)*)"(\s*:\s*)"(?:[^"\\]|\\.)*"/g;
+
+/** A body kept as text, without the credentials it names. */
+function withoutTextSecrets(raw: string, type: HttpRequest['body']['type']): string {
+  // The first pair of a form body has no `?` or `&` to mark it as one.
+  if (type === 'x-www-form-urlencoded') {
+    return redactTextCredentials(`?${raw}`, undefined).slice(1);
+  }
+  return redactTextCredentials(raw, undefined).replace(
+    JSON_TEXT_FIELD,
+    (field, name: string, colon: string) =>
+      isSecretFieldName(name) ? `"${name}"${colon}""` : field
+  );
+}
+
 /** Form fields as an object schema; a name used twice becomes a list. */
 function fieldSchema(fields: readonly FormDataItem[]): Record<string, unknown> {
   const properties: Record<string, unknown> = {};
   for (const name of new Set(fields.map((f) => f.key))) {
     const rows = fields.filter((f) => f.key === name);
     const [first] = rows;
+    const example = first && rowExample(first);
     const one =
       first?.type === 'file'
         ? { type: 'string', format: 'binary' }
-        : {
-            type: 'string',
-            ...(first?.value && !first.secret && !isSecretFieldName(name)
-              ? { example: first.value }
-              : {}),
-          };
+        : { type: 'string', ...(example ? { example } : {}) };
     properties[name] = {
       ...(rows.length > 1 ? { type: 'array', items: one } : one),
       ...(first?.description ? { description: first.description } : {}),

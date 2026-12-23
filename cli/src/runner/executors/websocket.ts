@@ -2,6 +2,7 @@ import type { IncomingMessage } from 'node:http';
 import { resolveAuthVariables } from '@shared/auth/resolve-variables';
 import { withDefaultScheme } from '@shared/protocol/default-scheme';
 import { type EnvProxy, resolveNodeEnvProxy } from '@shared/protocol/env-proxy';
+import { withConnectionQuery } from '@shared/protocol/request-spec';
 import { websocketUnsupportedAuthError } from '@shared/protocol/streaming-auth';
 import { validateURL } from '@shared/protocol/url-validation';
 import { parseHexBytes, WS_MAX_FRAME_BYTES } from '@shared/protocol/ws-frame';
@@ -115,7 +116,7 @@ export async function executeWebSocketItem(
     applyAuthHeaders(auth, headers, params);
     return await executeWebSocket(
       {
-        url: withQueryParams(toWebSocketUrl(resolve(req.url ?? '')), params),
+        url: withConnectionQuery(toWebSocketUrl(resolve(req.url ?? '')), [], params),
         headers,
         ...(protocols.length > 0 ? { protocols } : {}),
         ...(initialMessage !== undefined ? { initialMessage } : {}),
@@ -129,20 +130,6 @@ export async function executeWebSocketItem(
     // on the other executors, so `--retry` treats it the same way.
     return thrownOutcome(err, 0);
   }
-}
-
-/** Set auth query params (an API key `in: query`), replacing same-named ones. */
-function withQueryParams(url: string, params: Record<string, string>): string {
-  const entries = Object.entries(params);
-  if (entries.length === 0) return url;
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return url; // executeWebSocket's URL validation gives the refusal
-  }
-  for (const [key, value] of entries) parsed.searchParams.set(key, value);
-  return parsed.toString();
 }
 
 /** A scheme-less URL gets the send default, then `http(s)` maps to `ws(s)` (as the app's connection does). */

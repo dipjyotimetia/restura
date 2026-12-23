@@ -202,19 +202,23 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
       auth: auth.type !== 'none' ? auth : undefined,
       preRequestScript: preRequestScript.trim() ? preRequestScript : undefined,
       testScript: testScript.trim() ? testScript : undefined,
+      // Saved trimmed, as checked above: `{{name}}` never matches a padded name.
+      variables:
+        variables.length > 0
+          ? variables.map((variable) => ({ ...variable, key: variable.key.trim() }))
+          : undefined,
     };
     if (target.scope === 'collection') {
       updateCollection(target.collection.id, {
         ...common,
         contractSpec: buildContractSpec(),
-        variables: variables.length > 0 ? variables : undefined,
+
         description: description.trim() ? description : undefined,
       });
       writeCollectionScriptPermissions(target.collection.id, scriptPermissions);
     } else {
       updateCollectionItem(target.collectionId, target.item.id, {
         ...common,
-        variables: variables.length > 0 ? variables : undefined,
       });
     }
     onClose();

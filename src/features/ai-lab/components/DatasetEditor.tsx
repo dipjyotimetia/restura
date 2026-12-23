@@ -78,8 +78,7 @@ export function DatasetEditor() {
   const patchDraft = useAiLabUiStore((s) => s.patchDatasetDraft);
   const updateCases = useAiLabUiStore((s) => s.updateDatasetDraftCases);
 
-  // View-local ephemera: parse-error banner and row expansion (fine to reset
-  // on unmount, unlike the edit buffer itself).
+  // View-local: fine to reset on unmount, unlike the edit buffer.
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -108,6 +107,13 @@ export function DatasetEditor() {
     title: 'Discard unsaved changes?',
     description: `"${draft?.name || 'This dataset'}" has unsaved edits. Switching now discards them.`,
     confirmText: 'Discard',
+    variant: 'destructive',
+  });
+
+  const { confirm: confirmReplace, DialogComponent: ReplaceCasesDialog } = useConfirmDialog({
+    title: 'Replace all cases?',
+    description: `Importing a file replaces the ${plural(cases.length, 'case')} in "${draft?.name || 'this dataset'}". This cannot be undone.`,
+    confirmText: 'Replace',
     variant: 'destructive',
   });
 
@@ -157,10 +163,8 @@ export function DatasetEditor() {
 
   // JSON tab edits: validate on the fly and mirror into the canonical array so
   // a Save (or a switch back to structured) always uses the latest valid text.
-  // The reparse itself is debounced (large pasted arrays are expensive to
-  // JSON.parse on every keystroke); flushJsonReparse forces it synchronously
-  // for callers (Save, tab switch) that need cases/jsonError up to date with
-  // whatever's in the textarea right now.
+  // The reparse is debounced; flushJsonReparse forces it for callers (Save, tab
+  // switch) that need cases/jsonError to match the textarea right now.
   const flushJsonReparse = (text: string) => {
     clearTimeout(reparseTimer.current);
     const res = parseCases(text);
@@ -271,6 +275,7 @@ export function DatasetEditor() {
         toast.error('No cases found in file.');
         return;
       }
+      if (cases.length > 0 && !(await confirmReplace())) return;
       const imported: DatasetCase[] = incoming.map((c) => ({ id: crypto.randomUUID(), ...c }));
       const name = draft.name.trim() || active?.name || 'Untitled';
       upsertDataset({ id: activeId, name, cases: imported });
@@ -296,9 +301,7 @@ export function DatasetEditor() {
           <Button variant="secondary" size="sm" onClick={() => void createNew()} className="w-full">
             <Plus className="h-3.5 w-3.5" /> New dataset
           </Button>
-          {/* Generated/imported datasets route through switchTo so the dirty
-              guard covers them too — a raw setActiveId would silently reload
-              over unsaved edits. */}
+          {/* switchTo, not setActiveId: the dirty guard covers new datasets too. */}
           <OpenApiGenDialog onCreated={(id) => void switchTo(id)} />
           <RedteamGenDialog onCreated={(id) => void switchTo(id)} />
           <ImportFromHistoryDialog onCreated={(id) => void switchTo(id)} />
@@ -468,6 +471,7 @@ export function DatasetEditor() {
 
       <DeleteDatasetDialog />
       <DiscardChangesDialog />
+      <ReplaceCasesDialog />
     </>
   );
 }

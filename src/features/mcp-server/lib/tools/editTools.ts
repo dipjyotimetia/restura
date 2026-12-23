@@ -8,6 +8,7 @@
 import { canCreateCollection, canEdit, setCollectionConsent } from '@shared/mcp-server/consent';
 import { type ControlToolInput, MAX_AGENT_SCRIPT_CHARS } from '@shared/mcp-server/control-tools';
 import { listResponseVariables } from '@shared/scripts/response-variable-rows';
+import { YAML_IMPORT_SCHEMA } from '@shared/yaml/import-schema';
 import { load } from 'js-yaml';
 import { v4 as uuidv4 } from 'uuid';
 import { deleteCollectionWithCleanup } from '@/features/collections/lib/deleteCollection';
@@ -407,8 +408,8 @@ async function parseImport(
   } catch {
     if (format !== 'openapi') throw new Error(`The ${format} document is not valid JSON.`);
     // json: true makes duplicate keys an error rather than a silent override;
-    // the default schema (no custom tags) cannot instantiate objects.
-    data = load(content, { json: true });
+    // the import schema (no custom tags) cannot instantiate objects.
+    data = load(content, { json: true, schema: YAML_IMPORT_SCHEMA });
   }
   switch (format) {
     case 'postman':

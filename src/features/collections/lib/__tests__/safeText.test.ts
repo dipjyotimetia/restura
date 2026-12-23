@@ -45,4 +45,9 @@ describe('import text guards (C-14)', () => {
     }
     expect(() => loadYamlBounded(levels.join('\n'))).toThrow(/alias expansion/);
   });
+
+  it('applies YAML merge keys instead of keeping a literal "<<"', () => {
+    const text = 'base: &b { type: object, x: 1 }\nuse:\n  <<: *b\n  x: 2\n';
+    expect(loadYamlBounded(text)).toMatchObject({ use: { type: 'object', x: 2 } });
+  });
 });

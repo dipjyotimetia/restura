@@ -27,12 +27,13 @@ import { graphqlMethodFromOC } from './graphql-item';
 import { applyGraphQLExtension, GRAPHQL_EXTENSION_KEY } from './graphql-schema-extension';
 import { applyGrpcExtension, GRPC_EXTENSION_KEY } from './grpc-schema-extension';
 import { applyHttpExtension, HTTP_EXTENSION_KEY } from './http-settings-extension';
-import { kvToInternal, splitParams } from './key-value';
+import { kvListToInternal, splitParams } from './key-value';
 import { mcpStdioFromOC, mcpTransportFromOC } from './mcp-stdio-extension';
 import { MULTIPART_MIXED_BODY_KEY, multipartMixedFromOC } from './multipart-mixed-body';
 import { responseVariablesFromOC } from './response-variables';
 import type { OpenCollection } from './schemas';
 import { groupScripts } from './script-groups';
+import { selectedOcVariant, specBodyToInternal } from './spec-body';
 import {
   applyWebSocketExtension,
   SOCKETIO_EXTENSION_KEY,
@@ -244,7 +245,7 @@ function itemToInternal(item: unknown): WithOC<CollectionItem>[] {
 
 function isFolder(item: Record<string, unknown>): boolean {
   const info = item.info as { type?: string } | undefined;
-  return !info?.type && Array.isArray(item.items);
+  return info?.type === 'folder' || (!info?.type && Array.isArray(item.items));
 }
 
 /**
@@ -271,7 +272,7 @@ function httpToInternal(item: Record<string, unknown>): HttpRequest {
     type: 'http',
     method: importMethod(http.method, name),
     url: (http.url as string) ?? '',
-    headers: ((http.headers as unknown[]) ?? []).map(kvToInternal),
+    headers: kvListToInternal(http.headers),
     ...splitParams(http.params),
     body: bodyToInternal(http.body, name),
     auth: authToInternal(http.auth),
@@ -286,8 +287,11 @@ function graphqlToHttpRequest(item: Record<string, unknown>): HttpRequest {
   const info = (item.info ?? {}) as { name?: string; description?: unknown };
   const gql = (item.graphql ?? {}) as Record<string, unknown>;
   const name = info.name ?? 'GraphQL';
-  const query = (gql.query as string) ?? '';
-  const variables = gql.variables;
+  // The spec nests the document in `body` (or a selected variant's); Restura's
+  // own exports write `query` / `variables` next to the URL.
+  const nested = selectedOcVariant(gql.body, 'body') as Record<string, unknown> | null | undefined;
+  const query = str(gql.query ?? nested?.query);
+  const variables = gql.variables ?? nested?.variables;
   const scripts = extractScripts(item, name);
   const description = descriptionToString(info.description);
   return {
@@ -296,12 +300,12 @@ function graphqlToHttpRequest(item: Record<string, unknown>): HttpRequest {
     type: 'http',
     method: graphqlMethodFromOC(gql.method),
     url: (gql.url as string) ?? '',
-    headers: ((gql.headers as unknown[]) ?? []).map(kvToInternal),
-    params: [],
+    headers: kvListToInternal(gql.headers),
+    ...splitParams(gql.params),
     body: {
       type: 'graphql' as BodyType,
       raw: query,
-      ...(variables === undefined
+      ...(variables === undefined || variables === null
         ? {}
         : {
             graphqlVariables: typeof variables === 'string' ? variables : JSON.stringify(variables),
@@ -319,7 +323,10 @@ function grpcToInternal(item: Record<string, unknown>): GrpcRequest {
   const info = (item.info ?? {}) as { name?: string };
   const grpc = (item.grpc ?? {}) as Record<string, unknown>;
   const name = info.name ?? 'gRPC';
-  const message = grpc.message;
+  const message = selectedOcVariant(grpc.message, 'message');
+  // The spec has no `service`: `method` is the full `/pkg.Service/Method` path.
+  const [, pathService, pathMethod] =
+    grpc.service === undefined ? (/^\/?([^/]+)\/([^/]+)$/.exec(str(grpc.method)) ?? []) : [];
   const scripts = extractScripts(item, name);
   const { rows, unsupported } = responseVariablesFromOC(item.runtime);
   for (let i = 0; i < rows.length + unsupported; i++)
@@ -330,9 +337,9 @@ function grpcToInternal(item: Record<string, unknown>): GrpcRequest {
     type: 'grpc',
     methodType: methodTypeToInternal(grpc.methodType as string | undefined),
     url: (grpc.url as string) ?? '',
-    service: (grpc.service as string) ?? '',
-    method: (grpc.method as string) ?? '',
-    metadata: ((grpc.metadata as unknown[]) ?? []).map(kvToInternal),
+    service: pathService ?? str(grpc.service),
+    method: pathMethod ?? str(grpc.method),
+    metadata: kvListToInternal(grpc.metadata),
     message: typeof message === 'string' ? message : JSON.stringify(message ?? ''),
     auth: authToInternal(grpc.auth),
     ...(scripts.preRequest ? { preRequestScript: scripts.preRequest } : {}),
@@ -431,13 +438,17 @@ function importMethod(raw: unknown, requestName: string): HttpMethod {
   return 'GET';
 }
 
-function bodyToInternal(body: unknown, context: string): RequestBody {
+function bodyToInternal(source: unknown, context: string): RequestBody {
+  // `HttpRequestBodyVariant[]`: Restura holds one body, so the selected variant
+  // is the request's body; the others survive only in `_oc`.
+  const body = selectedOcVariant(source, 'body');
   if (!body) return { type: 'none' };
-  // Array form is HttpRequestBodyVariant[]: per-environment bodies. We don't
-  // currently surface this in the UI; preserve via _oc and return 'none' for
-  // the active body. This is a known limitation, not a silent drop.
-  if (Array.isArray(body)) return { type: 'none' };
   const b = body as Record<string, unknown>;
+  const spec = specBodyToInternal(b);
+  if (spec) {
+    if (spec.partial) unrecognizedBodyCount++;
+    return spec.body;
+  }
   if (b.raw) {
     const raw = b.raw as { format?: string; value?: string };
     const format = raw.format ?? 'text';
@@ -575,10 +586,13 @@ function isOAuth1SignatureMethod(
 function methodTypeToInternal(t?: string): GrpcMethodType {
   switch (t) {
     case 'serverStreaming':
+    case 'server-streaming':
       return 'server-streaming';
     case 'clientStreaming':
+    case 'client-streaming':
       return 'client-streaming';
     case 'bidirectional':
+    case 'bidi-streaming':
       return 'bidirectional-streaming';
     case 'unary':
     default:
@@ -605,21 +619,30 @@ export function ocVariableToKeyValue(v: unknown): KeyValue {
     secret?: boolean;
   };
   const isSecret = variable.secret === true;
+  const value = ocVariableValue(variable.value);
   const out: KeyValue = {
     id: uuid(),
     key: typeof variable.name === 'string' ? variable.name : '',
     value: isSecret
       ? ''
-      : typeof variable.value === 'string'
-        ? variable.value
-        : variable.value == null
+      : typeof value === 'string'
+        ? value
+        : value == null
           ? ''
-          : JSON.stringify(variable.value),
+          : JSON.stringify(value),
     enabled: !variable.disabled,
   };
   if (isSecret) out.secret = true;
   if (typeof variable.description === 'string') out.description = variable.description;
   return out;
+}
+
+/** The spec's typed `{ type, data }` value, or the selected variant's, as its plain value. */
+function ocVariableValue(value: unknown): unknown {
+  const current = selectedOcVariant(value, 'value') as { type?: unknown; data?: unknown } | null;
+  const typed = typeof current === 'object' && typeof current?.data === 'string';
+  if (!typed || typeof current?.type !== 'string') return current;
+  return current.type === 'null' ? '' : current.data;
 }
 
 function extractRootVariables(oc: OpenCollection): KeyValue[] {
@@ -727,8 +750,8 @@ function sseEntryToInternal(entry: Record<string, unknown>): SseRequest {
     name,
     type: 'sse',
     url: (sseCfg.url as string) ?? '',
-    headers: ((sseCfg.headers as unknown[]) ?? []).map(kvToInternal),
-    params: ((sseCfg.params as unknown[]) ?? []).map(kvToInternal),
+    headers: kvListToInternal(sseCfg.headers),
+    params: kvListToInternal(sseCfg.params),
     auth: authToInternal(sseCfg.auth),
   };
   if (Array.isArray(sseCfg.eventFilter)) req.eventFilter = sseCfg.eventFilter as string[];
@@ -753,7 +776,7 @@ function mcpEntryToInternal(entry: Record<string, unknown>): McpRequest {
     type: 'mcp',
     url: (mcpCfg.url as string) ?? '',
     transport,
-    headers: ((mcpCfg.headers as unknown[]) ?? []).map(kvToInternal),
+    headers: kvListToInternal(mcpCfg.headers),
     auth: authToInternal(mcpCfg.auth),
   };
   const stdio = mcpStdioFromOC(mcpCfg.stdio);

@@ -212,3 +212,20 @@ describe('parseFileDescriptor', () => {
     expect(fileDescriptorCache.size).toBe(0);
   });
 });
+
+describe('JSON names the server left out', () => {
+  it.each([
+    ['user_name', 'userName'],
+    ['line_2', 'line2'],
+    ['a__b', 'aB'],
+    ['trailing_', 'trailing'],
+  ])('derives %s as protoc does', (name, jsonName) => {
+    const file: FileDescriptorProto = {
+      name: `${name}.proto`,
+      package: 'j',
+      messageType: [{ name: 'M', field: [{ name, number: 1, type: 9, label: 1 }] }],
+    };
+    cacheMessageTypes(file, createSchemaScope());
+    expect(getCachedMessageSchema('j.M')?.fields[0]?.jsonName).toBe(jsonName);
+  });
+});

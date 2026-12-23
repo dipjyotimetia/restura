@@ -207,6 +207,7 @@ function cacheMessageType(msgType: DescriptorProto, parentName: string, scope?: 
   }
 }
 
+/** protoc's own rule: every underscore goes, and the character after it is upper-cased. */
 function toJsonName(protoName: string): string {
-  return protoName.replace(/_([a-z])/g, (_, letter) => letter.toUpperCase());
+  return protoName.replace(/_+(.)?/g, (_, next: string | undefined) => next?.toUpperCase() ?? '');
 }

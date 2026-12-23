@@ -77,7 +77,7 @@ const NO_RESERVED_SLUGS: ReadonlySet<string> = new Set();
 
 function isFolder(item: Record<string, unknown>): boolean {
   const info = item.info as { type?: string } | undefined;
-  return !info?.type && Array.isArray(item.items);
+  return info?.type === 'folder' || (!info?.type && Array.isArray(item.items));
 }
 
 /**

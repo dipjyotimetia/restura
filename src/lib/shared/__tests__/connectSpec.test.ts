@@ -304,6 +304,19 @@ describe('connectSpec', () => {
       expect(spec).toMatchObject({ ok: true, url: 'wss://col.example.com/ws?token=from-folder' });
     });
 
+    it('adds a query API key without rewriting the typed query, replacing the same name', () => {
+      seed(sse());
+      const spec = resolveWebSocketConnect({
+        url: 'wss://x.example.com/ws?at=10:30&q=a%20b&token=old',
+        headers: [],
+        auth: { type: 'api-key', apiKey: { key: 'token', value: 'n+1', in: 'query' } },
+      });
+      expect(spec).toMatchObject({
+        ok: true,
+        url: 'wss://x.example.com/ws?at=10:30&q=a%20b&token=n%2B1',
+      });
+    });
+
     it.each([
       ['wsse', { type: 'wsse', wsse: { username: 'u', password: 'p' } }],
       ['aws-signature', { type: 'aws-signature', awsSignature: { accessKey: 'a' } }],
@@ -452,6 +465,22 @@ describe('connectSpec', () => {
           ok: true,
           headers: {},
           mainSideAuth: { type: 'basic', basic: { username: 'u', password: '{{vault}}' } },
+          secretVariables: { vault: handle },
+        });
+      });
+
+      it('desktop leaves a query API key to main when the URL still holds a secret token', () => {
+        seed(sse(), { variables: [vaultVar] });
+        const auth = { type: 'api-key', apiKey: { key: 'k', value: 'v', in: 'query' } };
+        const spec = resolveWebSocketConnect(
+          { url: 'wss://x.example.com/{{vault}}', headers: [], auth: auth as AuthConfig },
+          createConnectScope(),
+          true
+        );
+        expect(spec).toMatchObject({
+          ok: true,
+          url: 'wss://x.example.com/{{vault}}',
+          mainSideAuth: auth,
           secretVariables: { vault: handle },
         });
       });
@@ -642,5 +671,32 @@ describe('SSE query rows', () => {
         })
       )
     ).toBe('https://a.test/e?at=10:30&q=a b&key=r%2Bl');
+  });
+});
+
+describe('scheme-less URLs', () => {
+  const ws = (url: string, desktop = false) =>
+    resolveWebSocketConnect({ url, headers: [] }, undefined, desktop);
+
+  it('gives SSE the default scheme an HTTP send uses', () => {
+    for (const [typed, expected] of [
+      ['localhost:3000/events', 'http://localhost:3000/events'],
+      ['api.example.test/events', 'https://api.example.test/events'],
+      ['http://api.example.test/events', 'http://api.example.test/events'],
+      ['', ''],
+    ] as const) {
+      const request = sse({ url: typed });
+      seed(request);
+      expect(resolveSseConnect(request)).toMatchObject({ ok: true, url: expected });
+    }
+  });
+
+  it('gives WebSocket the matching ws scheme, as the CLI does', () => {
+    expect(ws('localhost:8080/live')).toMatchObject({ url: 'ws://localhost:8080/live' });
+    expect(ws('echo.example.test')).toMatchObject({ url: 'wss://echo.example.test' });
+    // An explicit wrong scheme is left for the manager to refuse.
+    expect(ws('https://echo.example.test')).toMatchObject({ url: 'https://echo.example.test' });
+    expect(ws('wss://echo.example.test')).toMatchObject({ url: 'wss://echo.example.test' });
+    expect(ws(' ')).toMatchObject({ ok: true, url: ' ' });
   });
 });

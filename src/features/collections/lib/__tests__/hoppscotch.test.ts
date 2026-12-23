@@ -11,6 +11,7 @@ import {
   isHoppscotchCollection,
   isHoppscotchEnvironment,
 } from '../importers/hoppscotch';
+import { validateImportedCollection } from '../importers/validateImported';
 
 describe('importHoppscotchCollection', () => {
   it('imports a v12 collection with nested folders and inherits collection-level scripts', () => {
@@ -801,5 +802,19 @@ describe('Hoppscotch unsupported auth below an authenticated parent', () => {
         }),
       ]),
     });
+  });
+});
+
+describe('Hoppscotch nodes without a name', () => {
+  it('get a placeholder, so the store accepts the import', () => {
+    const { collection } = importHoppscotchCollection({
+      v: 2,
+      name: '',
+      folders: [],
+      requests: [{ v: '1', name: '', method: 'GET', endpoint: 'https://x.test' }],
+    });
+    expect(collection.name).toBe('Unnamed Folder');
+    expect(collection.items[0]?.name).toBe('Unnamed Request');
+    expect(validateImportedCollection(collection)).toEqual({ ok: true });
   });
 });

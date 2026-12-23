@@ -1,5 +1,6 @@
 import { v4 as uuid } from 'uuid';
 import type { HttpRequest, KeyValue } from '../types';
+import { isOcRowEnabled } from './spec-body';
 
 /** `T` with every key optional and `undefined` removed (sound under exactOptionalPropertyTypes). */
 export type Defined<T> = { [K in keyof T]?: Exclude<T[K], undefined> };
@@ -23,17 +24,25 @@ export function kvFromInternal(k: KeyValue): unknown {
   return out;
 }
 
-/** OC row → internal `KeyValue`; tolerates the legacy `key` spelling. Ids are minted fresh. */
+/**
+ * OC row → internal `KeyValue`; tolerates the legacy `key` spelling and reads both
+ * the spec's `disabled` and Restura's `enabled`. Ids are minted fresh.
+ */
 export function kvToInternal(kv: unknown): KeyValue {
   const k = (kv ?? {}) as Record<string, unknown>;
   const out: KeyValue = {
     id: uuid(),
     key: (k.name as string) ?? (k.key as string) ?? '',
     value: (k.value as string) ?? '',
-    enabled: typeof k.enabled === 'boolean' ? (k.enabled as boolean) : true,
+    enabled: isOcRowEnabled(k),
   };
   if (typeof k.description === 'string') out.description = k.description;
   return out;
+}
+
+/** OC row list → internal rows; anything but a list reads as empty. */
+export function kvListToInternal(rows: unknown): KeyValue[] {
+  return Array.isArray(rows) ? rows.map(kvToInternal) : [];
 }
 
 /** OC `http.params` → query rows and (spec `type: path`) path-variable rows. */
@@ -45,4 +54,21 @@ export function splitParams(raw: unknown): Pick<HttpRequest, 'params' | 'pathVar
     params: rows.filter((row) => !isPath(row)).map(kvToInternal),
     ...(pathVariables.length > 0 ? { pathVariables } : {}),
   };
+}
+
+/**
+ * Inverse of {@link splitParams}. Path variables travel as spec `type: path`
+ * params; query rows keep the untyped shape (spec default `query`) earlier
+ * exports wrote.
+ */
+export function paramsFromInternal(
+  request: Pick<HttpRequest, 'params' | 'pathVariables'>
+): unknown[] {
+  return [
+    ...(request.params ?? []).map(kvFromInternal),
+    ...(request.pathVariables ?? []).map((row) => ({
+      ...(kvFromInternal(row) as Record<string, unknown>),
+      type: 'path',
+    })),
+  ];
 }

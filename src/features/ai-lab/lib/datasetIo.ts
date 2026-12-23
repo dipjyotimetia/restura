@@ -16,7 +16,20 @@ export function casesToJsonl(cases: DatasetCaseInput[]): string {
   return cases.map((c) => JSON.stringify(c)).join('\n');
 }
 
+/** A `.json` file (or pasted editor text) holds one array, usually over many lines. */
+function jsonArray(text: string): unknown[] | undefined {
+  if (!text.trimStart().startsWith('[')) return undefined;
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return Array.isArray(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function casesFromJsonl(text: string): DatasetCaseInput[] {
+  const array = jsonArray(text);
+  if (array) return array.map(coerceCase);
   const out: DatasetCaseInput[] = [];
   for (const line of text.split(/\r?\n/)) {
     const trimmed = line.trim();

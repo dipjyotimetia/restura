@@ -25,14 +25,19 @@ function isPlainObject(value: unknown): value is Bag {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+/** An OC folder's `info.type`: absent, or the spec's optional `folder`. */
+export function isOcFolderType(type: unknown): boolean {
+  return type === undefined || type === null || type === 'folder';
+}
+
 /**
- * True for a bag shaped like an OC folder (no `info.type`). Unknown-type item
+ * True for a bag shaped like an OC folder (see {@link isOcFolderType}). Unknown-type item
  * placeholders are internal folders too, but their bag is the opaque item.
  */
 export function isOcFolderBag(bag: unknown): bag is Bag {
   if (!isPlainObject(bag)) return false;
   const info = bag.info;
-  return isPlainObject(info) && typeof info.type !== 'string';
+  return isPlainObject(info) && isOcFolderType(info.type);
 }
 
 /**

@@ -58,9 +58,10 @@ function pickContentType(
 
 function latestResponseFor(requestId: string, history: HistoryItem[]) {
   // history is most-recent-first; find the first entry for this request that
-  // actually captured a response.
+  // actually captured one. A failed send is recorded with status 0 and the error
+  // as its body: that is not an answer a server gave.
   for (const h of history) {
-    if (h.request.id === requestId && h.response) return h.response;
+    if (h.request.id === requestId && h.response?.status) return h.response;
   }
   return undefined;
 }
@@ -74,7 +75,7 @@ function routeForHttpRequest(req: HttpRequest, history: HistoryItem[]): MockRout
     return {
       method: req.method,
       path,
-      status: recorded.status || 200,
+      status: recorded.status,
       headers: ct ? { 'content-type': ct } : { 'content-type': 'text/plain' },
       body: recorded.body,
       // Carry binary encoding so the server decodes base64 back to bytes

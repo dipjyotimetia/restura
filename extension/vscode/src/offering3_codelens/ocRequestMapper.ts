@@ -1,4 +1,7 @@
+import { splitParams } from '../../../../shared/opencollection/key-value';
+import { selectedOcVariant, specBodyToInternal } from '../../../../shared/opencollection/spec-body';
 import type { FormField, ProxyBodyType } from '../../../../shared/protocol/body-builder';
+import { applyPathVariables } from '../../../../shared/protocol/path-variables';
 import type { ProtocolAuthConfig, RequestSpec } from '../../../../shared/protocol/types';
 import { isRecord } from '../util/oc';
 
@@ -12,6 +15,12 @@ interface NameValue {
   name?: string;
   value?: string;
   enabled?: boolean;
+  disabled?: boolean;
+}
+
+/** The spec turns a row off with `disabled: true`, Restura's exports with `enabled: false`. */
+function isEnabled(row: NameValue): boolean {
+  return row.enabled !== false && row.disabled !== true;
 }
 
 /** Coerce a parsed-YAML scalar to a string. Guards against non-string body /
@@ -36,7 +45,7 @@ function collectEnabled(list: unknown, vars: Record<string, string>): Record<str
   if (!Array.isArray(list)) return out;
   for (const raw of list as NameValue[]) {
     if (!isRecord(raw)) continue;
-    if (raw.enabled === false) continue;
+    if (!isEnabled(raw)) continue;
     if (typeof raw.name !== 'string' || raw.name === '') continue;
     out[raw.name] = resolveVars(typeof raw.value === 'string' ? raw.value : '', vars);
   }
@@ -58,12 +67,34 @@ const RAW_FORMAT_TO_BODY: Record<string, ProxyBodyType> = {
   binary: 'binary',
 };
 
-function buildBody(body: unknown, vars: Record<string, string>): BuiltBody {
-  if (!body) return {};
-  if (Array.isArray(body)) {
-    return { warning: 'Per-environment body array is not supported by Send; body omitted.' };
+const MULTIPART_WARNING = 'multipart/form-data bodies are not supported by Send yet; body omitted.';
+
+/** A spec-shaped `{ type, data }` body, the form Bruno writes; null for any other shape. */
+function buildSpecBody(
+  body: Record<string, unknown>,
+  vars: Record<string, string>
+): BuiltBody | null {
+  const spec = specBodyToInternal(body);
+  if (!spec) return null;
+  const { type, raw, formData } = spec.body;
+  if (type === 'form-data') return { warning: MULTIPART_WARNING };
+  if (type === 'binary') return { warning: 'File bodies are not supported by Send; body omitted.' };
+  if (type === 'x-www-form-urlencoded') {
+    return {
+      bodyType: 'form-urlencoded',
+      formData: (formData ?? [])
+        .filter((row) => row.enabled)
+        .map((row) => ({ name: row.key, value: resolveVars(row.value, vars) })),
+    };
   }
+  return { bodyType: RAW_FORMAT_TO_BODY[type] ?? 'text', data: resolveVars(raw ?? '', vars) };
+}
+
+function buildBody(source: unknown, vars: Record<string, string>): BuiltBody {
+  const body = selectedOcVariant(source, 'body');
   if (!isRecord(body)) return {};
+  const spec = buildSpecBody(body, vars);
+  if (spec) return spec;
 
   if (isRecord(body.raw)) {
     const raw = body.raw as { format?: string; value?: unknown };
@@ -74,14 +105,16 @@ function buildBody(body: unknown, vars: Record<string, string>): BuiltBody {
     return { bodyType: 'json', data: resolveVars(JSON.stringify(body.graphql), vars) };
   }
   if (isRecord(body.formUrlEncoded)) {
-    const parts = (body.formUrlEncoded as { parts?: NameValue[] }).parts ?? [];
+    const parts = (body.formUrlEncoded as { parts?: (NameValue & { key?: string })[] }).parts ?? [];
     const formData: FormField[] = parts
-      .filter((p) => isRecord(p) && p.enabled !== false && typeof p.name === 'string')
+      // Restura's exports name a form row `key`.
+      .map((p) => ({ ...p, name: p?.name ?? p?.key }))
+      .filter((p) => isEnabled(p) && typeof p.name === 'string' && p.name !== '')
       .map((p) => ({ name: p.name as string, value: resolveVars(asString(p.value), vars) }));
     return { bodyType: 'form-urlencoded', formData };
   }
   if (isRecord(body.multipartForm)) {
-    return { warning: 'multipart/form-data bodies are not supported by Send yet; body omitted.' };
+    return { warning: MULTIPART_WARNING };
   }
   return { warning: 'Unrecognized body shape; body omitted.' };
 }
@@ -178,7 +211,13 @@ export function mapHttpElementToSpec(doc: unknown, vars: Record<string, string>)
 
   const warnings: string[] = [];
   const headers = collectEnabled(http.headers, vars);
-  const params = collectEnabled(http.params, vars);
+  // `type: path` rows fill `:name` segments of the URL; the rest are the query.
+  const rows = Array.isArray(http.params) ? http.params : [];
+  const { pathVariables } = splitParams(rows);
+  const params = collectEnabled(
+    rows.filter((row) => !isRecord(row) || row.type !== 'path'),
+    vars
+  );
 
   const auth = applyAuth(http.auth, headers, params, vars);
   warnings.push(...auth.warnings);
@@ -188,7 +227,12 @@ export function mapHttpElementToSpec(doc: unknown, vars: Record<string, string>)
 
   const spec: RequestSpec = {
     method: http.method,
-    url: resolveVars(http.url, vars),
+    url: resolveVars(
+      applyPathVariables(http.url, pathVariables, {
+        resolve: (row) => resolveVars(asString(row.value), vars),
+      }),
+      vars
+    ),
     headers,
     params,
     ...(built.bodyType ? { bodyType: built.bodyType } : {}),

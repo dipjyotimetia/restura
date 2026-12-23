@@ -75,6 +75,15 @@ export interface ArenaDraft {
   sendUnredactedToCloud?: boolean;
 }
 
+/** The Agents tab's work buffer: the suite (or bundle) as JSON text. */
+export interface AgentDraft {
+  /** The saved suite being edited; null for a new suite or a bundle. */
+  activeId: string | null;
+  text: string;
+  /** `text` as last loaded or saved; a difference means unsaved edits. */
+  baseline: string;
+}
+
 const defaultPlaygroundDraft = (): PlaygroundDraft => ({
   system: 'You are a helpful assistant.',
   user: 'Explain {{topic}} in one sentence.',
@@ -155,6 +164,10 @@ interface AiLabUiState {
   setEvalDraft: (draft: EvalDraft) => void;
   newEvalDraft: () => void;
 
+  /** Null until the Agents tab first opens. */
+  agentDraft: AgentDraft | null;
+  setAgentDraft: (draft: AgentDraft) => void;
+
   arenaDraft: ArenaDraft;
   patchArenaDraft: (patch: Partial<ArenaDraft>) => void;
 }
@@ -195,6 +208,9 @@ export const useAiLabUiStore = create<AiLabUiState>()((set) => ({
   patchEvalDraft: (patch) => set((s) => ({ evalDraft: { ...s.evalDraft, ...patch } })),
   setEvalDraft: (draft) => set({ evalDraft: draft }),
   newEvalDraft: () => set({ evalDraft: defaultEvalDraft() }),
+
+  agentDraft: null,
+  setAgentDraft: (draft) => set({ agentDraft: draft }),
 
   arenaDraft: defaultArenaDraft(),
   patchArenaDraft: (patch) => set((s) => ({ arenaDraft: { ...s.arenaDraft, ...patch } })),

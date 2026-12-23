@@ -1,4 +1,5 @@
-import { JSON_SCHEMA, load } from 'js-yaml';
+import { load } from 'js-yaml';
+import { YAML_IMPORT_SCHEMA } from '../yaml/import-schema';
 
 type Obj = Record<string, unknown>;
 const isObj = (x: unknown): x is Obj => x !== null && typeof x === 'object' && !Array.isArray(x);
@@ -156,7 +157,7 @@ const escapePointer = (key: string) => key.replaceAll('~', '~0').replaceAll('/',
 
 function document(text: string): Obj {
   if (text.length > IMPACT_MAX_BYTES) throw new Unverified('input-limit');
-  const value: unknown = load(text, { schema: JSON_SCHEMA });
+  const value: unknown = load(text, { schema: YAML_IMPORT_SCHEMA });
   if (!isObj(value)) throw new Unverified('invalid-input');
   return value;
 }

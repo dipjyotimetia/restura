@@ -457,35 +457,37 @@ describe('KafkaClient branches', () => {
       expect(mocks.updateConsumer).toHaveBeenCalledWith(currentId, { topics: ['orders', 'new'] });
     });
 
-    it('leaves the consumer unpaused when pause/resume are rejected or the bridge is gone', async () => {
-      mocks.pauseConsumer.mockResolvedValue({ success: false });
-      mocks.resumeConsumer.mockResolvedValue({ success: false });
+    it('sends pause and resume for this connection, and does nothing without the bridge', () => {
       render(<KafkaClient />);
-      await act(async () => {
+      act(() => {
         consumer().onPause();
-      });
-      expect(consumer().consumerPaused).toBe(false);
-
-      mocks.pauseConsumer.mockResolvedValue({ success: true });
-      await act(async () => {
-        consumer().onPause();
-      });
-      expect(consumer().consumerPaused).toBe(true);
-      await act(async () => {
         consumer().onResume();
       });
-      expect(consumer().consumerPaused).toBe(true);
-      mocks.resumeConsumer.mockResolvedValue({ success: true });
-      await act(async () => {
-        consumer().onResume();
-      });
-      expect(consumer().consumerPaused).toBe(false);
+      expect(mocks.pauseConsumer).toHaveBeenCalledWith({ connectionId: currentId });
+      expect(mocks.resumeConsumer).toHaveBeenCalledWith({ connectionId: currentId });
 
       Object.defineProperty(window, 'electron', { configurable: true, value: undefined });
       act(() => {
         consumer().onPause();
         consumer().onResume();
       });
+      expect(mocks.pauseConsumer).toHaveBeenCalledTimes(1);
+      expect(mocks.resumeConsumer).toHaveBeenCalledTimes(1);
+    });
+
+    it('shows each connection its own paused state after a tab switch', () => {
+      setConn({ consumer: { ...base.consumer, status: 'subscribed', paused: true } });
+      const { rerender } = render(<KafkaClient />);
+      expect(consumer().consumerPaused).toBe(true);
+      const pausedId = currentId;
+      currentId = `${pausedId}-other`;
+      setConn();
+      rerender(<KafkaClient />);
+      expect(consumer().consumerPaused).toBe(false);
+      currentId = pausedId;
+      setConn({ consumer: { ...base.consumer, status: 'subscribed', paused: true } });
+      rerender(<KafkaClient />);
+      expect(consumer().consumerPaused).toBe(true);
     });
   });
 });

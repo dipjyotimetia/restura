@@ -162,3 +162,66 @@ describe('mapHttpElementToSpec', () => {
     expect(spec.data).toBe('12345');
   });
 });
+
+describe('mapHttpElementToSpec bodies and rows', () => {
+  const map = (http: Record<string, unknown>) =>
+    mapHttpElementToSpec({ http: { method: 'POST', url: 'https://x.test', ...http } }, VARS);
+
+  it('sends spec-shaped bodies, as Bruno writes them', () => {
+    expect(map({ body: { type: 'json', data: '{"t":"{{TOKEN}}"}' } }).spec).toMatchObject({
+      bodyType: 'json',
+      data: '{"t":"abc123"}',
+    });
+    expect(
+      map({
+        body: {
+          type: 'form-urlencoded',
+          data: [
+            { name: 'a', value: '{{TOKEN}}' },
+            { name: 'b', value: '2', disabled: true },
+          ],
+        },
+      }).spec
+    ).toMatchObject({ bodyType: 'form-urlencoded', formData: [{ name: 'a', value: 'abc123' }] });
+  });
+
+  it('sends the selected body variant', () => {
+    const body = [
+      { title: 'a', body: { type: 'text', data: 'a' } },
+      { title: 'b', selected: true, body: { type: 'text', data: 'b' } },
+    ];
+    expect(map({ body })).toMatchObject({ spec: { bodyType: 'text', data: 'b' }, warnings: [] });
+  });
+
+  it('warns about spec bodies it cannot send', () => {
+    expect(map({ body: { type: 'multipart-form', data: [] } }).warnings).toHaveLength(1);
+    expect(map({ body: { type: 'file', data: [] } }).warnings).toHaveLength(1);
+  });
+
+  it("sends the form rows of Restura's own exports, which are keyed by `key`", () => {
+    const parts = [
+      { id: '1', key: 'a', value: '1', enabled: true, type: 'text' },
+      { id: '2', key: 'b', value: '2', enabled: false, type: 'text' },
+    ];
+    expect(map({ body: { formUrlEncoded: { parts } } }).spec.formData).toEqual([
+      { name: 'a', value: '1' },
+    ]);
+  });
+
+  it('leaves out headers and params turned off with `disabled`', () => {
+    const rows = [{ name: 'off', value: '1', disabled: true }];
+    expect(map({ headers: rows, params: rows }).spec).toMatchObject({ headers: {}, params: {} });
+  });
+
+  it('puts path params in the URL, not the query', () => {
+    const { spec } = map({
+      url: 'https://x.test/users/:id/posts',
+      params: [
+        { name: 'id', value: '{{TOKEN}}', type: 'path' },
+        { name: 'q', value: '1', type: 'query' },
+      ],
+    });
+    expect(spec.url).toBe('https://x.test/users/abc123/posts');
+    expect(spec.params).toEqual({ q: '1' });
+  });
+});

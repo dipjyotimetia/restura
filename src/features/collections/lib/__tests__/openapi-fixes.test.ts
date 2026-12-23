@@ -237,4 +237,14 @@ describe('OpenAPI parameter and form values', () => {
     });
     expect(firstRequest(c).body.raw).toBe('false');
   });
+
+  it('skips empty paths, empty parameter entries and a server without a url', async () => {
+    const spec = doc({ servers: ['https://x.test'] }, { parameters: [null] });
+    const c = await importOpenAPICollection({
+      ...spec,
+      paths: { '/empty': null, ...spec.paths },
+    });
+    expect(c.items).toHaveLength(1);
+    expect(firstRequest(c).params).toEqual([]);
+  });
 });

@@ -772,6 +772,30 @@ describe('ChatPanel agent mode', () => {
     expect(h.chat).toHaveBeenCalledTimes(1);
   });
 
+  it('New chat ends the run and does not carry it into the new conversation', async () => {
+    const gate = deferred();
+    h.turns.push([{ type: 'wait', promise: gate.promise }]);
+    render(<ChatPanel onClose={() => {}} />);
+    startAgent('slow goal');
+    await waitFor(() => expect(status()).toBe('running'));
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    expect(h.cancel).toHaveBeenCalledTimes(1);
+    expect(useAiChatStore.getState().agentSession).toBeNull();
+    await act(async () => gate.resolve());
+    expect(h.chat).toHaveBeenCalledTimes(1);
+    const st = useAiChatStore.getState();
+    expect(st.conversations[st.activeConversationId as string]?.messages).toEqual([]);
+  });
+
+  it('New chat drops the proposals of the chat being left', async () => {
+    h.turns.push([toolCall('t1', 'mystery_tool', {})]);
+    render(<ChatPanel onClose={() => {}} />);
+    startAgent('do something');
+    await waitFor(() => expect(status()).toBe('awaiting-apply'));
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
+    expect(screen.queryByTestId('ai-proposal-card')).not.toBeInTheDocument();
+  });
+
   it('marks a running agent stopped when the panel unmounts', async () => {
     const gate = deferred();
     h.turns.push([{ type: 'wait', promise: gate.promise }]);

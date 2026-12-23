@@ -299,4 +299,29 @@ GET https://api.example.com/unnamed
       ]);
     });
   });
+
+  describe('response links after the body', () => {
+    const bodyOf = (tail: string) =>
+      asHttpRequest(
+        itemAt(importHttpFile(`POST https://x/y\n\nhello\n${tail}`).collection.items, 0).request
+      ).body.raw;
+
+    it.each([
+      '<> ./response.json',
+      '>> ./my out.json',
+      '>>! C:\\tmp\\out',
+      '>> out.json\n# kept for reference',
+      '\n>> output',
+      '\n<> response\n\n>> ./b.json\n',
+    ])('drops %j', (tail) => {
+      expect(bodyOf(tail)).toBe('hello');
+    });
+
+    it.each(['>> see you at example.com', '>> quoted', '# not a comment'])(
+      'keeps %j, which is content',
+      (tail) => {
+        expect(bodyOf(tail)).toBe(`hello\n${tail}`);
+      }
+    );
+  });
 });

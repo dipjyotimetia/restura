@@ -32,6 +32,7 @@ import {
   resolveKafkaList,
   warnUnresolved,
 } from '@/features/kafka/lib/kafkaVariables';
+import { setKafkaConsumerPaused } from '@/features/kafka/lib/partitionControl';
 import { getKafkaProduceDraft, setKafkaProduceDraft } from '@/lib/shared/streaming/composerDrafts';
 import { newTemplateId, nextTemplateName } from '@/lib/shared/streaming/messageTemplates';
 import { useKafkaConnection } from '../hooks/useKafkaConnection';
@@ -81,7 +82,6 @@ export function KafkaClient() {
   } = kafkaConnection;
   const [activeTab, setActiveTab] = useState('messages');
   const [paused, setPaused] = useState(false);
-  const [consumerPaused, setConsumerPaused] = useState(false);
   const [consumeMode, setConsumeMode] = useState<ConsumeMode>('committed');
   const [topicDraft, setTopicDraft] = useState('');
   const [offsetPartition, setOffsetPartition] = useState('0');
@@ -143,7 +143,6 @@ export function KafkaClient() {
   useEffect(() => {
     setPaused(false);
     setConsumeMode('committed');
-    setConsumerPaused(false);
     setTopicDraft('');
     setTimestampDraft('');
     // A collection preset (#984) seeds the draft before the panel mounts.
@@ -550,21 +549,9 @@ export function KafkaClient() {
             onRemoveTopic={handleRemoveTopic}
             onSubscribe={handleSubscribe}
             onUnsubscribe={() => void kafkaManager.unsubscribe(connection.id)}
-            onPause={() => {
-              void window.electron?.kafka
-                .pauseConsumer({ connectionId: connection.id })
-                .then((result) => {
-                  if (result?.success) setConsumerPaused(true);
-                });
-            }}
-            onResume={() => {
-              void window.electron?.kafka
-                .resumeConsumer({ connectionId: connection.id })
-                .then((result) => {
-                  if (result?.success) setConsumerPaused(false);
-                });
-            }}
-            consumerPaused={consumerPaused}
+            onPause={() => void setKafkaConsumerPaused(connection.id, true)}
+            onResume={() => void setKafkaConsumerPaused(connection.id, false)}
+            consumerPaused={connection.consumer.paused === true}
           />
           <KafkaAdminPanel key={connection.id} connection={connection} />
         </Tabs>

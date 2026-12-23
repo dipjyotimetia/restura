@@ -124,7 +124,7 @@ describe('AgentWorkbench runs', () => {
       runReports: {},
       agentUnredactedSuites: {},
     });
-    useAiLabUiStore.setState({ tab: 'agents', reportRunId: null });
+    useAiLabUiStore.setState({ tab: 'agents', reportRunId: null, agentDraft: null });
     useCollectionStore.setState({ collections: [], activeCollectionId: null });
     useMcpStore.setState({ connections: {}, activeConnectionId: null });
   });
@@ -915,5 +915,57 @@ describe('AgentWorkbench runs', () => {
     await user.click(screen.getByRole('button', { name: 'Retry save' }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
     expect(Object.values(useAiLabStore.getState().runReports)).toHaveLength(1);
+  });
+
+  describe('unsaved edits', () => {
+    const OTHER = { ...SUITE, id: 'suite-2', name: 'Other suite' };
+    const json = () => (screen.getByLabelText('Agent suite JSON') as HTMLTextAreaElement).value;
+    const rename = (value: string) =>
+      fireEvent.change(screen.getByRole('textbox', { name: 'Suite name' }), { target: { value } });
+
+    beforeEach(() => {
+      useAiLabStore.setState({
+        agentSuites: { 'suite-1': SUITE, 'suite-2': OTHER } as never,
+      });
+    });
+
+    it('survive leaving the tab and coming back', () => {
+      const view = render(<AgentWorkbench />);
+      rename('Half written');
+      view.unmount();
+      render(<AgentWorkbench />);
+      expect(json()).toContain('Half written');
+    });
+
+    it('are kept until the user agrees to discard them', async () => {
+      const user = userEvent.setup();
+      render(<AgentWorkbench />);
+      rename('Half written');
+
+      await user.click(screen.getByRole('button', { name: /Other suite/ }));
+      await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+      expect(json()).toContain('Half written');
+      await user.click(screen.getByRole('button', { name: 'New suite' }));
+      await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+      expect(json()).toContain('Half written');
+
+      await user.click(screen.getByRole('button', { name: /Other suite/ }));
+      await user.click(await screen.findByRole('button', { name: 'Discard' }));
+      await waitFor(() => expect(json()).toContain('Other suite'));
+    });
+
+    it('are not reported after a save, and a deleted suite counts as unsaved', async () => {
+      const user = userEvent.setup();
+      render(<AgentWorkbench />);
+      rename('Renamed');
+      await user.click(screen.getByRole('button', { name: 'Save suite' }));
+      await user.click(screen.getByRole('button', { name: /Other suite/ }));
+      await waitFor(() => expect(json()).toContain('Other suite'));
+
+      await user.click(screen.getByRole('button', { name: 'Delete suite' }));
+      await user.click(screen.getByRole('button', { name: /Renamed/ }));
+      expect(await screen.findByText('Discard unsaved changes?')).toBeInTheDocument();
+      expect(json()).toContain('Other suite');
+    });
   });
 });

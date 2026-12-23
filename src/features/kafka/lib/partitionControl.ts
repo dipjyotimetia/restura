@@ -1,3 +1,5 @@
+import { toast } from 'sonner';
+import { useKafkaStore } from '@/features/kafka/store/useKafkaStore';
 import { ipcErrorMessage } from '@/lib/shared/ipcErrorMessage';
 import { getElectronAPI } from '@/lib/shared/platform';
 import type {
@@ -74,4 +76,31 @@ export async function seekKafkaPartition(
   } catch (err) {
     return failure(err, 'Seek failed');
   }
+}
+
+/**
+ * Pause or resume the whole live consumer. The state is kept with the
+ * connection, not the panel, so it survives switching tabs and ends with the
+ * subscription.
+ */
+export async function setKafkaConsumerPaused(connectionId: string, paused: boolean): Promise<void> {
+  const api = getElectronAPI();
+  if (!api) return;
+  const fallback = paused ? 'Pause consumer failed' : 'Resume consumer failed';
+  try {
+    const result = paused
+      ? await api.kafka.pauseConsumer({ connectionId })
+      : await api.kafka.resumeConsumer({ connectionId });
+    if (!result.success) {
+      toast.error(result.error ?? fallback);
+      return;
+    }
+  } catch (err) {
+    toast.error(ipcErrorMessage(err, fallback));
+    return;
+  }
+  const { connections, updateConsumer } = useKafkaStore.getState();
+  // The subscription may have ended while the call was in flight.
+  if (connections[connectionId]?.consumer.status !== 'subscribed') return;
+  updateConsumer(connectionId, { paused });
 }

@@ -69,6 +69,10 @@ describe.each(['light', 'dark'] as const)('glass panes, %s theme', (theme) => {
     }
   });
 
+  it.each(['--sp-pane', '--sp-overlay'])('%s is near-opaque, so nothing shows through', (name) => {
+    expect(tint(name, theme).alpha).toBeGreaterThanOrEqual(0.94);
+  });
+
   it('muted text reaches 4.5:1 on the bare canvas (top bar, status bar)', () => {
     const bg = WORST[theme];
     expect(

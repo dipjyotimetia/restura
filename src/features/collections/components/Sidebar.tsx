@@ -20,6 +20,8 @@ import { type OwsStoredWorkflow, useWorkflowStore } from '@/store/useWorkflowSto
 import type { ActivePanel, CollectionItem } from '@/types';
 import { useCollectionSidebarCommands } from '../hooks/useCollectionSidebarCommands';
 import { useSidebarHistory } from '../hooks/useSidebarHistory';
+import { useSidebarWorkflows } from '../hooks/useSidebarWorkflows';
+import { useTreeSelection } from '../hooks/useTreeSelection';
 import { copyBrokerPresetSecrets, DUPLICATE_CREDENTIALS_FAILED } from '../lib/brokerPresets';
 import { describeCollectionDeletion } from '../lib/deleteCollection';
 import { deleteCollectionItems, describeItemDeletion } from '../lib/deleteItems';
@@ -30,13 +32,12 @@ import {
   parentFolderIdOf,
   siblingNamesForParent,
   uniqueName,
-  visibleItemIds,
 } from '../lib/names';
 import { openCollectionItem } from '../lib/openCollectionItem';
 import { openHistoryEntry } from '../lib/openHistoryEntry';
 import { filterCollectionTree } from '../lib/sidebarSearch';
 import { useCollapseAllTree } from '../lib/treeEvents';
-import { selectionKey, type TreeActions, type TreeState } from './CollectionTree';
+import type { TreeActions, TreeState } from './CollectionTree';
 import { SidebarCollectionsPanel } from './SidebarCollectionsPanel';
 import { SidebarHistoryPanel } from './SidebarHistoryPanel';
 import { SidebarWorkflowsPanel } from './SidebarWorkflowsPanel';
@@ -190,10 +191,12 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
   /**
    * Expand the collection AND the folder chain down to `parentId`, so a
    * freshly-added item (and its inline rename input) is actually visible
-   * even when it lands inside a collapsed folder.
+   * even when it lands inside a collapsed folder or during a search.
    */
   const revealLocation = useCallback(
     (collectionId: string, parentId?: string) => {
+      // A search would hide the new item unless its name happens to match.
+      setSearchQuery('');
       expandCollection(collectionId);
       if (!parentId) return;
       const collection = getCollectionById(collectionId);
@@ -209,32 +212,28 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
     [expandCollection]
   );
 
-  // Multi-select: `${collectionId}:${itemId}` keys, toggled by cmd/ctrl-click.
-  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(new Set());
-  const selectedKeysRef = useRef(selectedKeys);
-  selectedKeysRef.current = selectedKeys;
-
   // File collection state
   const conflicts = useFileCollectionStore((state) => state.conflicts);
   const isFileCollection = useFileCollectionStore((state) => state.isFileCollection);
   const activeConflict = conflicts.length > 0 ? conflicts[0] : null;
-
-  // Per-collection workflow counts for the Workflows tab group headers.
-  const workflowCounts = useWorkflowStore(
-    useShallow((state) => {
-      const counts: Record<string, number> = {};
-      for (const w of state.workflows) {
-        counts[w.collectionId] = (counts[w.collectionId] ?? 0) + 1;
-      }
-      return counts;
-    })
-  );
 
   // Filter collections based on search query — nested folders included, so a
   // request deep in a folder is found and only the path to it is shown.
   const filteredCollections = useMemo(
     () => filterCollectionTree(collections, searchQuery),
     [collections, searchQuery]
+  );
+  const { workflowCounts, workflowCollections } = useSidebarWorkflows(collections, searchQuery);
+
+  // Search forces every collapse level open so matches stay visible.
+  const effectiveCollapsedFolders = searchQuery ? EMPTY_COLLAPSED : collapsedFolders;
+  const effectiveCollapsedCollections = searchQuery ? EMPTY_COLLAPSED : collapsedCollections;
+  const effectiveCollapsedWorkflowGroups = searchQuery ? EMPTY_COLLAPSED : collapsedWorkflowGroups;
+
+  const { selectedKeys, clearSelection, selectRange, toggleSelect, selectedIn } = useTreeSelection(
+    filteredCollections,
+    effectiveCollapsedFolders,
+    searchQuery
   );
 
   const { filteredHistory, historyProtocols, removeHistoryItem, clearHistory } = useSidebarHistory(
@@ -285,8 +284,9 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
       revealLocation(collectionId, parentId);
       // Land the user in the builder for the new saved request.
       openCollectionItem(item);
+      onItemOpened?.();
     },
-    [addItemToCollection, revealLocation]
+    [addItemToCollection, revealLocation, onItemOpened]
   );
 
   const handleDuplicateItem = useCallback(
@@ -308,17 +308,17 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
     if (itemToDelete) {
       // Also reaps preset credentials and detaches tabs saved from the removed items.
       deleteCollectionItems(itemToDelete.collectionId, itemToDelete.itemIds);
-      setSelectedKeys((prev) => (prev.size === 0 ? prev : new Set()));
+      clearSelection();
       setItemToDelete(null);
     }
-  }, [itemToDelete]);
+  }, [itemToDelete, clearSelection]);
 
   // Cheap tree walk, only while the confirm is open — read fresh every render.
   const itemDeletionCopy = itemToDelete
     ? describeItemDeletion(itemToDelete.collectionId, itemToDelete.itemIds)
     : null;
 
-  // --- Tree state: collapse + multi-select -----------------------------------
+  // --- Tree state: collapse + multi-select (useTreeSelection) ------------------
   const toggleCollapse = useCallback((folderId: string) => {
     setCollapsedFolders((prev) => {
       const next = new Set(prev);
@@ -328,51 +328,13 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
     });
   }, []);
 
-  // Shift-click range anchor: the last item toggled or range-selected.
-  const selectionAnchorRef = useRef<{ collectionId: string; itemId: string } | null>(null);
-  const collapsedFoldersRef = useRef(collapsedFolders);
-  collapsedFoldersRef.current = collapsedFolders;
-
-  const selectRange = useCallback((collectionId: string, itemId: string) => {
-    const anchor = selectionAnchorRef.current;
-    const collection = getCollectionById(collectionId);
-    if (!collection || !anchor || anchor.collectionId !== collectionId) {
-      selectionAnchorRef.current = { collectionId, itemId };
-      setSelectedKeys(new Set([selectionKey(collectionId, itemId)]));
-      return;
-    }
-    const order = visibleItemIds(collection.items, collapsedFoldersRef.current);
-    const from = order.indexOf(anchor.itemId);
-    const to = order.indexOf(itemId);
-    if (from === -1 || to === -1) return;
-    const [lo, hi] = from < to ? [from, to] : [to, from];
-    setSelectedKeys(new Set(order.slice(lo, hi + 1).map((id) => selectionKey(collectionId, id))));
-  }, []);
-
-  const toggleSelect = useCallback((collectionId: string, itemId: string) => {
-    selectionAnchorRef.current = { collectionId, itemId };
-    setSelectedKeys((prev) => {
-      const key = selectionKey(collectionId, itemId);
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  }, []);
-
-  const clearSelection = useCallback(() => {
-    setSelectedKeys((prev) => (prev.size === 0 ? prev : new Set()));
-  }, []);
-
-  const handleDeleteSelected = useCallback((collectionId: string) => {
-    // Read via ref so this callback (and the actions bundle) stays stable
-    // across selection changes.
-    const prefix = `${collectionId}:`;
-    const itemIds = [...selectedKeysRef.current]
-      .filter((k) => k.startsWith(prefix))
-      .map((k) => k.slice(prefix.length));
-    if (itemIds.length > 0) setItemToDelete({ collectionId, itemIds });
-  }, []);
+  const handleDeleteSelected = useCallback(
+    (collectionId: string) => {
+      const itemIds = selectedIn(collectionId);
+      if (itemIds.length > 0) setItemToDelete({ collectionId, itemIds });
+    },
+    [selectedIn]
+  );
 
   // --- Drag and drop ---------------------------------------------------------
   const handleItemDragStart = useCallback(
@@ -507,11 +469,6 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
     ]
   );
 
-  // Search forces every collapse level open so matches stay visible.
-  const effectiveCollapsedFolders = searchQuery ? EMPTY_COLLAPSED : collapsedFolders;
-  const effectiveCollapsedCollections = searchQuery ? EMPTY_COLLAPSED : collapsedCollections;
-  const effectiveCollapsedWorkflowGroups = searchQuery ? EMPTY_COLLAPSED : collapsedWorkflowGroups;
-
   // Volatile tree state, fanned out to per-row booleans inside the tree.
   const treeState: TreeState = {
     activeItemId,
@@ -610,7 +567,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
             onOpenSettings={(collection) =>
               commands.setSettingsTarget({ scope: 'collection', collection })
             }
-            onOpenDocs={commands.setDocsCollection}
+            onOpenDocs={({ id }) => commands.setDocsCollection(getCollectionById(id) ?? null)}
             onRunCollection={(collectionId) => commands.setRunnerScope({ collectionId })}
             onSaveToFiles={(collectionId) => commands.openDirectoryPicker('save', collectionId)}
             onSetCollectionRenameValue={commands.setCollectionRenameValue}
@@ -661,7 +618,8 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
 
           <SidebarWorkflowsPanel
             onNewCollection={commands.handleNewCollection}
-            collections={filteredCollections}
+            collections={workflowCollections}
+            isSearching={searchQuery.trim() !== ''}
             collapsedGroups={effectiveCollapsedWorkflowGroups}
             workflowCounts={workflowCounts}
             onRunWorkflow={setRunningWorkflow}

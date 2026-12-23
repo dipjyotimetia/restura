@@ -9,6 +9,7 @@ import {
 } from '@shared/agent-lab';
 import { Bot, Download, Play, Plus, Save, Square, Trash2, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -27,7 +28,7 @@ import {
   useAgentRunLiveStore,
 } from '../run-engine/agentRunService';
 import { useAiLabStore } from '../store/useAiLabStore';
-import { useAiLabUiStore } from '../store/useAiLabUiStore';
+import { type AgentDraft, useAiLabUiStore } from '../store/useAiLabUiStore';
 import type { AiLabProviderConfig } from '../types';
 import { AgentTelemetrySettings } from './AgentTelemetrySettings';
 import { ToolApprovalDialog } from './ApprovalDialog';
@@ -80,6 +81,11 @@ function starterSuite(providers: Record<string, AiLabProviderConfig> = {}) {
   };
 }
 
+function cleanDraft(activeId: string | null, value: unknown): AgentDraft {
+  const text = JSON.stringify(value, null, 2);
+  return { activeId, text, baseline: text };
+}
+
 export function AgentWorkbench() {
   const suites = useAiLabStore((state) => state.agentSuites);
   const upsert = useAiLabStore((state) => state.upsertAgentSuite);
@@ -90,10 +96,24 @@ export function AgentWorkbench() {
   const collections = useCollectionStore((state) => state.collections);
   const mcpConnections = useMcpStore((state) => state.connections);
   const openReport = useAiLabUiStore((state) => state.openReport);
-  const [activeId, setActiveId] = useState<string | null>(Object.keys(suites)[0] ?? null);
-  const [draft, setDraft] = useState(() =>
-    JSON.stringify(activeId ? suites[activeId] : starterSuite(providers), null, 2)
-  );
+  // Session store, not component state: switching sub-tabs unmounts this view.
+  const storedDraft = useAiLabUiStore((state) => state.agentDraft);
+  const setAgentDraft = useAiLabUiStore((state) => state.setAgentDraft);
+  const [firstDraft] = useState(() => {
+    const id = Object.keys(suites)[0] ?? null;
+    return cleanDraft(id, id ? suites[id] : starterSuite(providers));
+  });
+  const { activeId, text: draft, baseline } = storedDraft ?? firstDraft;
+  /** Show a suite or bundle that has no unsaved edits. */
+  const openDraft = (id: string | null, value: unknown) => setAgentDraft(cleanDraft(id, value));
+  const setDraft = (text: string) => setAgentDraft({ activeId, text, baseline });
+  const { confirm: confirmDiscard, DialogComponent: DiscardChangesDialog } = useConfirmDialog({
+    title: 'Discard unsaved changes?',
+    description: 'This agent suite has unsaved edits. Opening another one discards them.',
+    confirmText: 'Discard',
+    variant: 'destructive',
+  });
+  const mayReplaceDraft = async () => draft === baseline || (await confirmDiscard());
   const [message, setMessage] = useState(
     'Schema v3 · selected grounding is sanitized before it reaches a model'
   );
@@ -119,10 +139,13 @@ export function AgentWorkbench() {
 
   useEffect(() => registerAgentRunOwner(), []);
 
-  const select = (id: string) => {
-    setActiveId(id);
-    setDraft(JSON.stringify(suites[id], null, 2));
+  const select = async (id: string) => {
+    if (id === activeId || !(await mayReplaceDraft())) return;
+    openDraft(id, suites[id]);
     setMessage('Suite loaded');
+  };
+  const createSuite = async () => {
+    if (await mayReplaceDraft()) openDraft(null, starterSuite(providers));
   };
   const parseDraftPayload = (): DraftPayload => {
     const raw = JSON.parse(draft);
@@ -146,15 +169,13 @@ export function AgentWorkbench() {
     try {
       const parsed = parseDraftPayload();
       if (parsed.bundle) {
-        setActiveId(null);
-        setDraft(JSON.stringify(parsed.value, null, 2));
+        openDraft(null, parsed.value);
         setMessage('Bundle schema-validated; export it to commit with your project');
       } else {
         const suite = parsed.value;
         const cleared = releaseForeignOverride(suite.id);
         upsert(suite);
-        setActiveId(suite.id);
-        setDraft(JSON.stringify(suite, null, 2));
+        openDraft(suite.id, suite);
         setMessage(cleared ? `Saved. ${OVERRIDE_CLEARED}` : 'Saved and schema-validated');
       }
     } catch (error) {
@@ -185,8 +206,7 @@ export function AgentWorkbench() {
         const { suite, stripped } = stripImportedAutoApprove(migrateAgentSuite(bundle.data.suite));
         const parsed = { ...bundle.data, suite };
         setSuiteUnredacted(parsed.suite.id, false);
-        setActiveId(null);
-        setDraft(JSON.stringify(parsed, null, 2));
+        openDraft(null, parsed);
         setMessage(`Bundle imported and schema-validated${strippedNote(stripped)}`);
       } else {
         const { suite: parsed, stripped } = stripImportedAutoApprove(
@@ -194,8 +214,7 @@ export function AgentWorkbench() {
         );
         setSuiteUnredacted(parsed.id, false);
         upsert(parsed);
-        setActiveId(parsed.id);
-        setDraft(JSON.stringify(parsed, null, 2));
+        openDraft(parsed.id, parsed);
         setMessage(`Imported and schema-validated${strippedNote(stripped)}`);
       }
     } catch (error) {
@@ -208,7 +227,10 @@ export function AgentWorkbench() {
       const cleared = releaseForeignOverride(
         parsed.bundle ? parsed.value.suite.id : parsed.value.id
       );
-      if (!parsed.bundle) upsert(parsed.value);
+      if (!parsed.bundle) {
+        upsert(parsed.value);
+        setAgentDraft({ activeId: parsed.value.id, text: draft, baseline: draft });
+      }
       const started = startAgentRun(parsed.value, providers);
       if (!started)
         setMessage('An agent run is already active. Cancel it before starting another.');
@@ -272,11 +294,7 @@ export function AgentWorkbench() {
             size="sm"
             variant="ghost"
             aria-label="New suite"
-            onClick={() => {
-              const suite = starterSuite(providers);
-              setActiveId(null);
-              setDraft(JSON.stringify(suite, null, 2));
-            }}
+            onClick={() => void createSuite()}
           >
             <Plus className="h-4 w-4" />
           </Button>
@@ -286,7 +304,7 @@ export function AgentWorkbench() {
             <button
               key={suite.id}
               type="button"
-              onClick={() => select(suite.id)}
+              onClick={() => void select(suite.id)}
               className={cn(
                 'w-full rounded-sp-btn px-2 py-2 text-left text-sp-11 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent',
                 suite.id === activeId ? 'bg-sp-active' : 'hover:bg-sp-hover'
@@ -317,7 +335,7 @@ export function AgentWorkbench() {
             accept="application/json,.json"
             onChange={(event) => {
               const file = event.target.files?.[0];
-              if (file) void importSuite(file);
+              if (file) void mayReplaceDraft().then((ok) => (ok ? importSuite(file) : undefined));
               event.target.value = '';
             }}
           />
@@ -336,7 +354,8 @@ export function AgentWorkbench() {
               aria-label="Delete suite"
               onClick={() => {
                 remove(activeId);
-                setActiveId(null);
+                // The deleted suite stays in the editor, now unsaved.
+                setAgentDraft({ activeId: null, text: draft, baseline: '' });
               }}
             >
               <Trash2 className="h-3.5 w-3.5" />
@@ -507,6 +526,7 @@ export function AgentWorkbench() {
         {pendingApproval && (
           <ToolApprovalDialog request={pendingApproval} onResolve={resolveAgentApproval} />
         )}
+        <DiscardChangesDialog />
       </section>
     </div>
   );

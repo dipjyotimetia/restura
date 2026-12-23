@@ -247,6 +247,7 @@ export interface KafkaConsumerState {
    * cleared whenever the subscription leaves 'subscribed' and never persisted.
    */
   pausedPartitions?: string[];
+  paused?: boolean; // the whole consumer; runtime-only, like `pausedPartitions`
   status: 'idle' | 'subscribing' | 'subscribed' | 'error';
 }
 
@@ -393,6 +394,8 @@ function makeDefaultConnection(
   };
 }
 
+const NOTHING_PAUSED = { paused: undefined, pausedPartitions: undefined };
+
 export const useKafkaStore = create<KafkaState>()(
   persist(
     (set, get) => ({
@@ -481,9 +484,9 @@ export const useKafkaStore = create<KafkaState>()(
         set((state) => {
           const conn = state.connections[id];
           if (!conn) return state;
-          const consumer = { ...conn.consumer, ...patch };
           // A subscription that ended (or restarts) starts with every partition running.
-          if (patch.status && patch.status !== 'subscribed') delete consumer.pausedPartitions;
+          const ended = patch.status && patch.status !== 'subscribed';
+          const consumer = { ...conn.consumer, ...patch, ...(ended ? NOTHING_PAUSED : {}) };
           return { connections: { ...state.connections, [id]: { ...conn, consumer } } };
         }),
 
@@ -606,7 +609,7 @@ export const useKafkaStore = create<KafkaState>()(
               droppedCount: undefined,
               auth: redactSecrets(conn.auth),
               registry: conn.registry ? redactRegistry(conn.registry) : undefined,
-              consumer: { ...conn.consumer, status: 'idle' as const, pausedPartitions: undefined },
+              consumer: { ...conn.consumer, status: 'idle' as const, ...NOTHING_PAUSED },
             },
           ])
         ),

@@ -23,6 +23,7 @@
  * connecting anonymously.
  */
 import { resolveEffectiveAuth } from '@shared/auth/inheritance';
+import { withStreamScheme, withWebSocketScheme } from '@shared/protocol/default-scheme';
 import {
   authHeaderNames,
   mergeAuthHeaders,
@@ -193,7 +194,7 @@ export function resolveSseConnect(
 
     // Enabled query params plus any query-placed auth credential.
     const url = withConnectionQuery(
-      resolveField(scope, request.url, 'URL'),
+      withStreamScheme(resolveField(scope, request.url, 'URL')),
       request.params
         .filter((p) => p.enabled !== false && p.key)
         .map((p) => [resolveField(scope, p.key), resolveField(scope, p.value)] as const),
@@ -264,7 +265,13 @@ export function resolveWebSocketConnect(
           refusal:
             'A variable used here is stored as a desktop secret, which only the Restura desktop app can resolve for a WebSocket connection.',
         };
-    let url = resolveField(scope, connection.url, 'URL', policy);
+    const resolvedUrl = resolveField(scope, connection.url, 'URL', policy);
+    // Adding a query credential re-serializes the URL, which would encode a token
+    // left in it for main ({{tok}} to %7B%7Btok%7D%7D): main adds it instead.
+    const urlDeferred = deferred.size > 0;
+    // A token left in the URL may hold the scheme itself, so only a finished
+    // URL gets the default one.
+    const url = urlDeferred ? resolvedUrl : withWebSocketScheme(resolvedUrl);
     const headers = resolveHeaders(scope, connection.headers, policy);
     // An entry that resolves to nothing is dropped, as in the CLI.
     const protocols = (connection.protocols ?? [])
@@ -285,7 +292,8 @@ export function resolveWebSocketConnect(
     const credentialed = auth.type !== 'none' || deferred.size > 0;
     // A secret-variable token in a credential is applied by main too: Basic
     // must encode the resolved value, not the token.
-    if (credential.requiresMainSideApply || authDeferred.size > 0) {
+    const queryNeedsMain = urlDeferred && Object.keys(credential.params).length > 0;
+    if (credential.requiresMainSideApply || authDeferred.size > 0 || queryNeedsMain) {
       if (!desktop) {
         return {
           ok: false,
@@ -296,16 +304,13 @@ export function resolveWebSocketConnect(
       return { ok: true, url, headers, credentialed, mainSideAuth: pickHeaderAuth(auth), ...extra };
     }
     mergeAuthHeaders(headers, credential.headers);
-    if (Object.keys(credential.params).length > 0) {
-      try {
-        const u = new URL(url);
-        for (const [k, v] of Object.entries(credential.params)) u.searchParams.set(k, v);
-        url = u.toString();
-      } catch {
-        // Not yet an absolute URL: leave it for the manager's validation error.
-      }
-    }
-    return { ok: true, url, headers, credentialed, ...extra };
+    return {
+      ok: true,
+      url: withConnectionQuery(url, [], credential.params),
+      headers,
+      credentialed,
+      ...extra,
+    };
   });
 }
 

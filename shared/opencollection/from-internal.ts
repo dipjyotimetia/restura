@@ -24,7 +24,7 @@ import { graphqlDocumentFromInternal, graphqlMethodToOC } from './graphql-item';
 import { buildGraphQLExtension, GRAPHQL_EXTENSION_KEY } from './graphql-schema-extension';
 import { buildGrpcExtension, GRPC_EXTENSION_KEY } from './grpc-schema-extension';
 import { buildHttpExtension, HTTP_EXTENSION_KEY } from './http-settings-extension';
-import { kvFromInternal } from './key-value';
+import { kvFromInternal, paramsFromInternal } from './key-value';
 import { multipartMixedToOC } from './multipart-mixed-body';
 import type { OpenCollection } from './schemas';
 import { scriptsUnchanged } from './script-groups';
@@ -347,6 +347,8 @@ function requestFromInternal(name: string, r: CollectionRequest): unknown {
         if (query) graphql.query = query;
         if (variables !== undefined) graphql.variables = variables;
         if (hr.headers?.length) graphql.headers = hr.headers.map(kvFromInternal);
+        const params = paramsFromInternal(hr);
+        if (params.length > 0) graphql.params = params;
         const auth = authFromInternal(hr.auth);
         if (auth) graphql.auth = auth;
         const info: Record<string, unknown> = { type: 'graphql', name };
@@ -363,15 +365,7 @@ function requestFromInternal(name: string, r: CollectionRequest): unknown {
       if (hr.headers?.length) {
         http.headers = hr.headers.map(kvFromInternal);
       }
-      // Path variables travel as spec `type: path` params; query rows keep
-      // the untyped shape (spec default `query`) earlier exports wrote.
-      const params = [
-        ...(hr.params ?? []).map(kvFromInternal),
-        ...(hr.pathVariables ?? []).map((row) => ({
-          ...(kvFromInternal(row) as Record<string, unknown>),
-          type: 'path',
-        })),
-      ];
+      const params = paramsFromInternal(hr);
       if (params.length > 0) http.params = params;
       if (hr.body && hr.body.type !== 'none') {
         const body = bodyFromInternal(hr.body);

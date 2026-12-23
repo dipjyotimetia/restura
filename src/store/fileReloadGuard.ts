@@ -40,7 +40,7 @@ export function raiseReloadConflict(
 ): { success: false; error: string } {
   store.addConflict({
     collectionId: info.collectionId,
-    itemName: directoryPath.split('/').pop() || 'Unknown',
+    itemName: directoryPath.split(/[\\/]/).pop() || 'Unknown',
     filePath: directoryPath,
     localModified: info.lastSynced,
     externalModified: Date.now(),

@@ -7,7 +7,6 @@
 
 import type { GitMergeConflictDetail } from '@shared/git-types';
 import { SyncChannelInUseError } from '@shared/sync/types';
-import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
@@ -19,6 +18,7 @@ import { whenCollectionSyncGateReady } from './lib/collectionSyncGate';
 import { diskReloadUpdates } from './lib/diskReloadUpdates';
 import { fileCollectionPersistOptions, keepUnsavedAtLaunch } from './lib/fileCollectionPersistence';
 import { createFolderSyncActions } from './lib/folderSyncActions';
+import { notifySaveRedactions } from './lib/saveRedactionNotice';
 import { whenSettingsHydrated } from './lib/whenSettingsHydrated';
 import { useCollectionStore } from './useCollectionStore';
 import { useWorkflowStore } from './useWorkflowStore';
@@ -132,6 +132,8 @@ export const useFileCollectionStore = create<FileCollectionState>()(
                 ...existing,
                 syncState,
                 error,
+                // A save starts: it covers every edit so far, so only later ones count.
+                ...(syncState === 'loading' ? { hasUnsavedChanges: undefined } : {}),
               },
             },
           };
@@ -141,16 +143,22 @@ export const useFileCollectionStore = create<FileCollectionState>()(
         set((state) => {
           const existing = state.fileCollections[collectionId];
           if (!existing) return state;
+          // Edited while the save ran (see markLocalEdit): those edits are not on disk.
+          const editedDuringSave = existing.syncState === 'loading' && existing.hasUnsavedChanges;
           return {
             fileCollections: {
               ...state.fileCollections,
               [collectionId]: {
                 ...existing,
                 // Saved, but folder sync is still off in main: keep saying so.
-                syncState: existing.folderSyncError ? 'error' : 'synced',
+                syncState: existing.folderSyncError
+                  ? 'error'
+                  : editedDuringSave
+                    ? 'modified'
+                    : 'synced',
                 lastSynced: Date.now(),
                 error: existing.folderSyncError,
-                hasUnsavedChanges: undefined,
+                hasUnsavedChanges: editedDuringSave ? true : undefined,
               },
             },
           };
@@ -440,33 +448,6 @@ export async function loadCollectionFromDirectory(directoryPath: string): Promis
 
 type SaveToDirectoryResult = Awaited<ReturnType<ElectronAPI['collections']['saveToDirectory']>>;
 
-function itemNameList(names: readonly string[]): string {
-  const shown = names.slice(0, 3).map((n) => (n === '<collection>' ? 'the collection' : n));
-  const hidden = names.length - shown.length;
-  return hidden > 0 ? `${shown.join(', ')} and ${hidden} more` : shown.join(', ');
-}
-
-/** The file on disk differs from the app after this save: say where, naming items only. */
-function notifySaveRedactions(
-  collectionId: string,
-  redactions: SaveToDirectoryResult['redactions']
-): void {
-  if (!redactions) return;
-  const { credentialsRemovedFrom, addressesBlankedIn } = redactions;
-  const parts: string[] = [];
-  if (addressesBlankedIn.length > 0) {
-    parts.push(
-      `A broker / registry address may hold credentials and was saved blank in ${itemNameList(addressesBlankedIn)}. Re-enter it after reloading, and use the password fields for credentials.`
-    );
-  }
-  if (credentialsRemovedFrom.length > 0) {
-    parts.push(`Credentials were not written to disk for ${itemNameList(credentialsRemovedFrom)}.`);
-  }
-  if (parts.length === 0) return;
-  // One toast per collection: a repeat save replaces it rather than stacking.
-  toast.warning(parts.join(' '), { id: `collection-save-redactions:${collectionId}` });
-}
-
 export async function saveCollectionToDirectory(
   collection: Collection,
   directoryPath: string
@@ -479,7 +460,13 @@ export async function saveCollectionToDirectory(
   const fileStore = useFileCollectionStore.getState();
   fileStore.updateSyncState(collection.id, 'loading');
 
-  const result = await electron.saveToDirectory(collection, directoryPath);
+  let result: SaveToDirectoryResult;
+  try {
+    result = await electron.saveToDirectory(collection, directoryPath);
+  } catch (error) {
+    // A rejected call must not leave the collection saving forever.
+    result = { success: false, error: error instanceof Error ? error.message : String(error) };
+  }
   if (result.success) {
     fileStore.markAsSynced(collection.id);
     notifySaveRedactions(collection.id, result.redactions);
@@ -585,7 +572,12 @@ export async function exportCollectionToFiles(
 
   const result = await saveCollectionToDirectory(collection, directoryPath);
   if (result.success) {
-    useFileCollectionStore.getState().registerFileCollection(collectionId, directoryPath);
+    const fileStore = useFileCollectionStore.getState();
+    fileStore.registerFileCollection(collectionId, directoryPath);
+    // Edited while the first save ran: registering must not call that edit saved.
+    if (useCollectionStore.getState().getCollectionById(collectionId) !== collection) {
+      fileStore.updateSyncState(collectionId, 'modified');
+    }
 
     // Start watching (the active-watcher set is the git allowlist).
     await startWatching(collectionId, directoryPath);
@@ -667,11 +659,12 @@ function workflowArtifactsChanged(
   );
 }
 
-/** A local edit: `synced` → `modified`; in `error` the badge stays but the edit is recorded. */
+/** A local edit: `synced` → `modified`; in `error` or mid-save the state stays but the edit is recorded. */
 function markLocalEdit(info: FileCollectionInfo): void {
   const fileStore = useFileCollectionStore.getState();
   if (info.syncState === 'synced') fileStore.updateSyncState(info.collectionId, 'modified');
-  else if (info.syncState === 'error') fileStore.markUnsavedChanges(info.collectionId);
+  else if (info.syncState === 'error' || info.syncState === 'loading')
+    fileStore.markUnsavedChanges(info.collectionId);
 }
 
 export function initFileCollectionWatcher(): void {

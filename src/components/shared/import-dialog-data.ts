@@ -5,6 +5,7 @@ import {
   type PostmanV3FileMap,
 } from '@shared/collections/postman';
 import { collectPostmanFolderFiles } from '@shared/collections/postman/v3-folder';
+import { YAML_IMPORT_SCHEMA } from '@shared/yaml/import-schema';
 import { load } from 'js-yaml';
 import { validateImportedCollection } from '@/features/collections/lib/importers';
 import type { ImportWarning } from '@/features/collections/lib/importers/types';
@@ -236,7 +237,7 @@ export function detectImportFormat(text: string, fileName: string): ParsedImport
     data = JSON.parse(text);
   } catch {
     try {
-      data = load(text);
+      data = load(text, { schema: YAML_IMPORT_SCHEMA });
     } catch (err) {
       parseError = err;
     }

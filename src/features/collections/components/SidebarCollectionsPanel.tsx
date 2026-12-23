@@ -37,8 +37,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { ShareCollectionMenuItem } from '@/features/share/components/ShareLinkEntryPoints';
 import { BucketSyncMenuItem, PullFromBucketButton } from '@/features/sync/BucketSyncMenu';
 import { S3SyncDialogHost } from '@/features/sync/S3SyncDialogHost';
-import { isKeyPress } from '@/lib/shared/ime';
 import { getPlatform } from '@/lib/shared/platform';
+import { handleRenameKeys } from '@/lib/shared/renameKeys';
 import { cn } from '@/lib/shared/utils';
 import type { Collection, MockServerStatus } from '@/types';
 import { useRevealActiveCollection } from '../hooks/useRevealActiveCollection';
@@ -316,10 +316,13 @@ export function SidebarCollectionsPanel({
                             value={collectionRenameValue}
                             onChange={(event) => onSetCollectionRenameValue(event.target.value)}
                             onBlur={onConfirmCollectionRename}
-                            onKeyDown={(event) => {
-                              event.stopPropagation();
-                              if (isKeyPress(event, 'Enter')) onConfirmCollectionRename();
-                              if (isKeyPress(event, 'Escape')) onCancelCollectionRename();
+                            onKeyDown={(e) => {
+                              const row = e.currentTarget.closest<HTMLElement>('[data-tree-row]');
+                              handleRenameKeys(e, {
+                                commit: onConfirmCollectionRename,
+                                cancel: onCancelCollectionRename,
+                                focusTarget: () => row,
+                              });
                             }}
                             onClick={(event) => event.stopPropagation()}
                             className="min-w-0 flex-1 rounded-sp-chip border border-sp-line-strong bg-sp-field px-1 -ml-1 outline-none focus-visible:ring-1 focus-visible:ring-sp-accent text-xs font-medium text-foreground"

@@ -35,7 +35,7 @@ import {
 } from '@/features/collections/lib/saveBack';
 import { liveTabIds, useLiveTabIds } from '@/features/registry/liveConnections';
 import { MODE_DESCRIPTORS } from '@/features/registry/modes';
-import { isKeyPress } from '@/lib/shared/ime';
+import { handleRenameKeys } from '@/lib/shared/renameKeys';
 import { shortcutHint } from '@/lib/shared/shortcuts';
 import { useOverflowFade } from '@/lib/shared/useOverflowFade';
 import { cn } from '@/lib/shared/utils';
@@ -315,9 +315,12 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                           onChange={(e) => setRenameValue(e.target.value)}
                           onBlur={commitRename}
                           onKeyDown={(e) => {
-                            e.stopPropagation(); // keep Delete, arrows etc. in the input
-                            if (isKeyPress(e, 'Enter')) commitRename();
-                            if (isKeyPress(e, 'Escape')) cancelRename();
+                            const chip = e.currentTarget.parentElement;
+                            handleRenameKeys(e, {
+                              commit: commitRename,
+                              cancel: cancelRename,
+                              focusTarget: () => chip?.querySelector<HTMLElement>('[role="tab"]'),
+                            });
                           }}
                           className={cn(
                             'h-5 rounded-sp-chip bg-sp-field px-1 outline-none! ring-1 ring-sp-accent',

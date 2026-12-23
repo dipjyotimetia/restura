@@ -2,8 +2,8 @@
 
 Rules for styling the renderer. Tokens live in `src/styles/globals.css`.
 
-- Panes on the canvas are `<Floater>` / `.sp-floater`: translucent, with no live blur because the backdrop is a soft gradient. A Floater inside a pane or dialog turns into a flat raised card by itself, so don't add `bg-sp-surface` to one.
-- Menus, dialogs, drawers and tooltips use `.sp-overlay` or `.sp-menu`, the only surfaces with `backdrop-filter`. Don't add blur elsewhere.
+- Panes on the canvas are `<Floater>` / `.sp-floater`: a near-opaque tint (0.94 or more), with no live blur because the backdrop is a soft gradient. The glass look comes from the canvas, the lit rim and the shadow, not from seeing through the content. A Floater inside a pane or dialog turns into a flat raised card by itself, so don't add `bg-sp-surface` to one.
+- Menus, dialogs, drawers and tooltips use `.sp-overlay` or `.sp-menu`, the only surfaces with `backdrop-filter`. They are near-opaque too, so a button behind a dialog never shows as a smear. Don't add blur elsewhere.
 - `bg-sp-surface`, `-hi` and `-lo` are see-through tints. Anything that content scrolls or sits under (sticky headers, hover actions) needs `bg-sp-solid`.
 - On the bare canvas use `text-sp-text` or `text-sp-muted` only; coloured text needs a pane behind it (`glassContrast.test.ts`).
 - The space around and between panes is the `pane` spacing token (`gap-pane`, `p-pane`): 8px, 6px in compact density. Don't hand-pick another gap for it.
