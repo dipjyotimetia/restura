@@ -43,15 +43,8 @@ Targets for Phase 1 are **Desktop + Standalone** only; web-app messaging and a C
 ## Consequences
 
 - The capture logic is testable without a browser (unit tests over recorded CDP-event fixtures), and the extension/desktop share exactly one redaction path.
-- The e2e (`e2e/extension-capture.spec.ts`) loads the real bundle in new-headless Chromium, exercises the UI → storage → shared-export path, and records a live page: Chrome allows `chrome.debugger` next to Playwright's own CDP connection.
+- Live `chrome.debugger` capture is **not** end-to-end tested: Playwright is a CDP client and a second debugger attach on the same target conflicts. The e2e (`e2e/extension-capture.spec.ts`) loads the real bundle in new-headless Chromium and exercises the UI → storage → shared-export path; the CDP path is covered by normalizer fixtures.
 - `@crxjs/vite-plugin` is avoided until it supports Vite 8; the plain multi-entry build is the tradeoff (no extension HMR, but version-proof).
-
-## Update (2026-12-23)
-
-- The attachment covers the workers and cross-origin frames the tab starts (`Target.setAutoAttach` with flat sessions), which needs Chrome 125.
-- Redaction goes by field name as well as by token shape, in headers, URLs, form, multipart and JSON bodies, with the app's own name rule (`isSecretFieldName`). Token shapes alone let a password with punctuation through.
-- `chrome.storage.session` holds 10 MB and rejects a write above that, so `shared/capture/session-budget.ts` keeps the session under a budget, giving up the oldest response bodies before any request.
-- Send to Desktop carries the requests only; a collection has no place for the responses.
 
 ## Future (Phases 2–3)
 

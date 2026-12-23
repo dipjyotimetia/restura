@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { fitToBudget, MAX_BODY_CHARS, measureExchange } from '../session-budget';
+import { fitToBudget, MAX_BODY_CHARS, measureExchange, withoutContents } from '../session-budget';
+import { sessionToHar } from '../to-har';
+import { sessionToOpenCollection } from '../to-opencollection';
 import type { CapturedExchange } from '../types';
 
 const exchange = (id: string, responseText: string): CapturedExchange => ({
@@ -22,6 +24,27 @@ describe('session budget', () => {
     const { exchange: cut } = measureExchange(exchange('1', 'x'.repeat(MAX_BODY_CHARS + 1)));
     expect(cut.response?.body?.text).toHaveLength(MAX_BODY_CHARS);
     expect(cut.response?.body?.truncated).toBe(true);
+  });
+
+  it('leaves out a request body it would have to cut, and says so', () => {
+    const big = exchange('1', '');
+    big.method = 'POST';
+    big.request.body = { text: 'x'.repeat(MAX_BODY_CHARS + 1), mimeType: 'text/plain' };
+    const measured = measureExchange(big);
+    expect(measured.exchange.request.body).toEqual({ mimeType: 'text/plain', truncated: true });
+    expect(fitToBudget([measured]).trimmed).toBe(true);
+    const session = { id: 's', createdAt: 0, exchanges: [measured.exchange] };
+    const item = sessionToOpenCollection(session).items[0];
+    expect(JSON.stringify(item)).toContain('too large to keep');
+    expect(item).not.toHaveProperty('http.body');
+    expect(JSON.stringify(sessionToHar(session))).toContain('Body too large to keep');
+  });
+
+  it('strips an exchange to its request line, status and headers', () => {
+    const full = exchange('1', 'secret');
+    full.frames = [{ at: 1, direction: 'sent', payload: { text: 'secret' } }];
+    expect(JSON.stringify(withoutContents(full))).not.toContain('secret');
+    expect(withoutContents(full).response?.status).toBe(200);
   });
 
   it('drops the oldest payloads first and keeps every request', () => {

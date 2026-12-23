@@ -82,8 +82,8 @@ export async function runViaShell(options: ShellRunOptions): Promise<CliRunResul
     if (options.allowLocalhost) args.push('--allow-localhost');
     if (options.allowPrivateIPs) args.push('--allow-private-ips');
     if (options.folder) args.push('--folder', options.folder);
-    for (const inc of options.include ?? []) args.push('--include', inc);
-    for (const exc of options.exclude ?? []) args.push('--exclude', exc);
+    for (const inc of options.include ?? []) args.push(`--include=${inc}`);
+    for (const exc of options.exclude ?? []) args.push(`--exclude=${exc}`);
     if (options.envFile) args.push('--env', options.envFile);
 
     const { command, args: leadingArgs } = options.cliCommand;

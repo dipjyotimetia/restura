@@ -5,7 +5,6 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { sendRequest } from '../../src/offering3_codelens/sendInspect';
-import { loadEnvFile } from '../../src/workspace/requestContext';
 
 let root: string;
 let server: Server;
@@ -124,22 +123,46 @@ graphql:
 
   it('sends a GraphQL GET in the URL and refuses a mutation there', async () => {
     const doc = (query: string) => `info: { type: graphql, name: Q }
-graphql: { method: GET, url: "{{base}}/graphql", query: "${query}" }
+graphql: { method: GET, url: "{{base}}/graphql", query: "${query}", variables: '{"s":"a&b#c+d=e %41"}' }
 `;
     const { echo } = await send('users/q.yaml', doc('{ me }'));
-    expect(new URL(echo.url, 'http://x').searchParams.get('query')).toBe('{ me }');
+    const { searchParams } = new URL(echo.url, 'http://x');
+    expect(searchParams.get('query')).toBe('{ me }');
+    expect(JSON.parse(searchParams.get('variables') ?? '')).toEqual({ s: 'a&b#c+d=e %41' });
     await expect(send('users/m.yaml', doc('mutation { go }'))).rejects.toThrow();
   });
-});
 
-describe('loadEnvFile', () => {
-  it('reads a Postman environment export', () => {
-    const values = [
-      { key: 'a', value: '1' },
-      { key: 'b', value: '2', enabled: false },
-    ];
-    expect(loadEnvFile(write('pm.json', JSON.stringify({ name: 'E', values })))).toEqual({
-      a: '1',
-    });
+  it('names a missing variable wherever it is used', async () => {
+    const { warnings } = await send(
+      'x.yaml',
+      `info: { type: http, name: X }
+http:
+  method: GET
+  url: "{{base}}/:id"
+  params:
+    - { name: q, value: "{{inQuery}}" }
+    - { name: id, value: "{{inPath}}", type: path }
+    - { name: off, value: "{{unused}}", disabled: true }
+  auth: { type: basic, username: u, password: "{{inAuth}}" }
+`
+    );
+    const text = warnings.join();
+    for (const name of ['inQuery', 'inPath', 'inAuth']) expect(text).toContain(`{{${name}}}`);
+    expect(text).not.toContain('unused');
+  });
+
+  it('reads the env file as the CLI does', async () => {
+    process.env.RESTURA_SEND_TEST = 'from-shell';
+    const env = write(
+      'my.env.yaml',
+      'a: 012\nb: null\nc: ${RESTURA_SEND_TEST}\nd: ${RESTURA_SEND_UNSET}\n'
+    );
+    const doc = `info: { type: http, name: E }
+http: { method: POST, url: "{{base}}/", body: { raw: { format: text, value: "{{a}} {{b}} {{c}}" } } }
+`;
+    const { echo, warnings } = await send('e.yaml', doc, env);
+    delete process.env.RESTURA_SEND_TEST;
+    expect(echo.body).toBe('012 {{b}} from-shell');
+    expect(warnings.join()).toContain('RESTURA_SEND_UNSET');
   });
 });

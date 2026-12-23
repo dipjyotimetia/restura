@@ -3,7 +3,8 @@
  * 10 MB for the whole extension and rejects a write above that, so without a
  * budget one busy page would stop every later save.
  *
- * What is given up, in order: a single oversized body, then the oldest response
+ * What is given up, in order: the rest of a single oversized body (all of a
+ * request's, since sending part of one is wrong), then the oldest response
  * bodies and frames, then the oldest exchanges. The requests are what an export
  * is made of, so they are kept longest.
  */
@@ -31,6 +32,28 @@ function trimBody(body: CapturedBody | undefined): CapturedBody | undefined {
   };
 }
 
+function withoutContent({ text: _text, base64: _base64, ...rest }: CapturedBody): CapturedBody {
+  return { ...rest, truncated: true };
+}
+
+/** An exchange stripped to what can't fail to be redacted: no bodies, no frames. */
+export function withoutContents(exchange: CapturedExchange): CapturedExchange {
+  const { frames, request, response, ...rest } = exchange;
+  return {
+    ...rest,
+    request: { ...request, ...(request.body ? { body: withoutContent(request.body) } : {}) },
+    ...(response
+      ? {
+          response: {
+            ...response,
+            ...(response.body ? { body: withoutContent(response.body) } : {}),
+          },
+        }
+      : {}),
+    ...(frames?.length ? { frames: [], framesTruncated: true } : {}),
+  };
+}
+
 export interface MeasuredExchange {
   exchange: CapturedExchange;
   /** Bytes of the request side, and of what may be dropped (response body and frames). */
@@ -41,7 +64,12 @@ export interface MeasuredExchange {
 /** Cut oversized bodies and measure. Call it on a redacted exchange, so no secret is cut in half. */
 export function measureExchange(redacted: CapturedExchange): MeasuredExchange {
   const { request, response, frames } = redacted;
-  const requestBody = trimBody(request.body);
+  const cutRequestBody = trimBody(request.body);
+  // Part of a request body would be exported, and sent again, as if it were whole.
+  const requestBody =
+    cutRequestBody?.truncated && cutRequestBody.text !== undefined
+      ? withoutContent(cutRequestBody)
+      : cutRequestBody;
   const responseBody = trimBody(response?.body);
   const exchange: CapturedExchange = {
     ...redacted,
@@ -103,7 +131,11 @@ export function fitToBudget(
     left -= entry.requestBytes;
     kept.push(entry);
   }
-  let trimmed = kept.length < measured.length;
+  let trimmed =
+    kept.length < measured.length ||
+    kept.some(
+      ({ exchange }) => exchange.request.body?.truncated || exchange.response?.body?.truncated
+    );
   const exchanges = kept.map(({ exchange, payloadBytes }) => {
     if (payloadBytes <= left) {
       left -= payloadBytes;

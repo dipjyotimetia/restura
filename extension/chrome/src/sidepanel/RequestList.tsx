@@ -72,7 +72,7 @@ export function RequestList({ exchanges, capturing, hidden }: RequestListProps):
             </span>
             {ex.error ? (
               <span className="rc-row__status rc-row__status--5xx" title={ex.error}>
-                failed
+                {ex.error.replace(/^net::(?:ERR_)?/, '') || 'failed'}
               </span>
             ) : (
               <span className={statusClass(ex.response?.status)}>{ex.response?.status ?? ''}</span>

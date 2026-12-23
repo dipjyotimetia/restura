@@ -109,6 +109,11 @@ function decodeName(raw: string): string {
   }
 }
 
+/** URL-encode, except the `{{name}}` references, which are filled in as written. */
+function encodeKeepingRefs(text: string): string {
+  return encodeURIComponent(text).replace(/%7B%7B(\w+)%7D%7D/g, '{{$1}}');
+}
+
 /**
  * Replace credential values in an `a=1&b=2` string. Every other byte is kept, so
  * repeated names and the original escaping survive.
@@ -121,8 +126,11 @@ function redactPairs(text: string, isDenied: (name: string) => boolean, replace:
       if (eq === -1 || eq === pair.length - 1) return pair;
       const name = decodeName(pair.slice(0, eq));
       const value = pair.slice(eq + 1);
-      const denied = isDenied(name) || maskText(decodeName(value)) !== decodeName(value);
-      return denied ? `${pair.slice(0, eq + 1)}${replace(name)}` : pair;
+      if (isDenied(name)) return `${pair.slice(0, eq + 1)}${replace(name)}`;
+      const decoded = decodeName(value);
+      const byField = /^\s*[[{]/.test(decoded) ? redactJsonFields(decoded, replace) : decoded;
+      if (maskText(byField) !== byField) return `${pair.slice(0, eq + 1)}${replace(name)}`;
+      return byField === decoded ? pair : `${pair.slice(0, eq + 1)}${encodeKeepingRefs(byField)}`;
     })
     .join('&');
 }
@@ -170,15 +178,28 @@ function redactUserInfo(userInfo: string, replace: Replace): string {
   return `${userInfo.slice(0, colon)}:${replace('password')}`;
 }
 
-/** `"name": "text"` or `"name": 123`; the value may hold escapes. */
+/**
+ * `"name": "text"` or `"name": 123`; the value may hold escapes. Runs of plain
+ * characters are one loop each: a loop over `(?:plain|escape)` overflows the
+ * regex stack on a value of a few megabytes, such as an inline image.
+ */
 const JSON_FIELD =
-  /"([^"\\]{1,128})"(\s{0,16}:\s{0,16})(?:"((?:[^"\\]|\\[\s\S])*)"|(-?\d[\d.eE+-]*))/g;
+  /"([^"\\]{1,128})"(\s{0,16}:\s{0,16})(?:"([^"\\]*(?:\\[\s\S][^"\\]*)*)"|(-?\d[\d.eE+-]*))/g;
+/** `"name": ["a", "b"]`, a list of strings. */
+const JSON_LIST =
+  /"([^"\\]{1,128})"(\s{0,16}:\s{0,16}\[)((?:[\s,]|"[^"\\]*(?:\\[\s\S][^"\\]*)*")*)\]/g;
+/** `"name": { … }` without further nesting, such as `"secret": {"value": "x"}`. */
+const JSON_OBJECT = /"([^"\\]{1,128})"(\s{0,16}:\s{0,16}\{)([^{}]*)\}/g;
+const JSON_STRING = /"[^"\\]*(?:\\[\s\S][^"\\]*)*"/g;
+/** The field of a credential object that holds the credential itself. */
+const OBJECT_VALUE =
+  /("(?:value|data|raw|text|plaintext)"\s{0,16}:\s{0,16})"[^"\\]*(?:\\[\s\S][^"\\]*)*"/gi;
 /**
  * The same inside a JSON string: a stringified payload (`\"password\":\"x\"`) or
  * a literal argument in a GraphQL document (`password: \"x\"`).
  */
 const NESTED_FIELD =
-  /(?<![\w-])([A-Za-z_][\w-]{0,127})((?:\\")?\s{0,16}:\s{0,16}\\")((?:[^"\\]|\\(?!")[\s\S])*)\\"/g;
+  /(?<![\w-])([A-Za-z_][\w-]{0,127})((?:\\")?\s{0,16}:\s{0,16}\\")([^"\\]*(?:\\(?!")[\s\S][^"\\]*)*)\\"/g;
 
 /** Matched as text, not parsed, so truncated, streamed and line-delimited JSON is covered too. */
 function redactJsonFields(text: string, replace: Replace): string {
@@ -193,6 +214,16 @@ function redactJsonFields(text: string, replace: Replace): string {
       if (num !== undefined && /token|key|session/i.test(name)) return match;
       return `"${name}"${sep}"${replace(name)}"`;
     })
+    .replace(JSON_LIST, (match, name: string, open: string, items: string) =>
+      isDenied(name)
+        ? `"${name}"${open}${items.replace(JSON_STRING, () => `"${replace(name)}"`)}]`
+        : match
+    )
+    .replace(JSON_OBJECT, (match, name: string, open: string, fields: string) =>
+      isDenied(name)
+        ? `"${name}"${open}${fields.replace(OBJECT_VALUE, (_m, key: string) => `${key}"${replace(name)}"`)}}`
+        : match
+    )
     .replace(NESTED_FIELD, (match, name: string, sep: string, value: string) =>
       value !== '' && isDenied(name) ? `${name}${sep}${replace(name)}\\"` : match
     );
@@ -219,7 +250,9 @@ function redactMultipart(text: string, replace: Replace): string {
 
 function looksLikeForm(text: string, contentType: string): boolean {
   if (contentType.includes('x-www-form-urlencoded')) return true;
-  return contentType === '' && /^[^\s=&{}<"]+=/.test(text) && !/[\s{<"]/.test(text);
+  // The browser labels a string body `text/plain`, whatever is in it.
+  const isUnlabelled = contentType === '' || contentType.startsWith('text/plain');
+  return isUnlabelled && /^[^\s=&{}<"]+=/.test(text) && !/[\s<]/.test(text);
 }
 
 function redactBodyText(text: string, contentType: string, replace: Replace): string {

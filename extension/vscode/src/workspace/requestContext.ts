@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { dirname, extname, join, relative } from 'node:path';
-import { FAILSAFE_SCHEMA, JSON_SCHEMA, load } from 'js-yaml';
+import { dirname, join, relative } from 'node:path';
+import { JSON_SCHEMA, load } from 'js-yaml';
 import { selectedOcVariant } from '../../../../shared/opencollection/spec-body';
 import { isRecord, ROOT_FILENAMES } from '../util/oc';
 
@@ -40,35 +40,12 @@ function variableValues(list: unknown): Record<string, string> {
   return out;
 }
 
-/** The collection's default environment: the one named `default`, else the first. */
+/** The collection's default environment is its first, as in the app and the CLI. */
 function collectionVariables(root: unknown): Record<string, string> {
   const config = isRecord(root) ? root.config : undefined;
   const envs = isRecord(config) && Array.isArray(config.environments) ? config.environments : [];
-  const chosen = envs.find((e) => isRecord(e) && e.name === 'default') ?? envs[0];
+  const chosen: unknown = envs[0];
   return isRecord(chosen) ? variableValues(chosen.variables) : {};
-}
-
-/**
- * Variables of the `restura.env` file, in the shapes the CLI's `--env` takes: a
- * flat object, or a Postman environment export. Throws when it can't be read.
- */
-export function loadEnvFile(path: string): Record<string, string> {
-  const text = readFileSync(path, 'utf8').replace(/^\uFEFF/, '');
-  // Failsafe keeps YAML scalars as typed, so `01234` stays `01234`.
-  const isYaml = ['.yml', '.yaml'].includes(extname(path).toLowerCase());
-  const doc: unknown = isYaml ? load(text, { schema: FAILSAFE_SCHEMA }) : JSON.parse(text);
-  if (!isRecord(doc)) throw new Error('expected an object of key and value pairs');
-  const entries: Array<[unknown, unknown]> = Array.isArray(doc.values)
-    ? doc.values.flatMap((row) =>
-        isRecord(row) && row.enabled !== false ? [[row.key, row.value]] : []
-      )
-    : Object.entries(doc);
-  const out: Record<string, string> = {};
-  for (const [key, value] of entries) {
-    if (typeof key !== 'string' || key === '') continue;
-    if (['string', 'number', 'boolean'].includes(typeof value)) out[key] = String(value);
-  }
-  return out;
 }
 
 /**

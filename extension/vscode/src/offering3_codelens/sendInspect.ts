@@ -1,10 +1,11 @@
 import { JSON_SCHEMA, load } from 'js-yaml';
+import { loadEnv } from '../../../../cli/src/runner/envLoader';
 import { executeHttpProxy } from '../../../../shared/protocol/http-proxy';
 import type { NormalizedResponse } from '../../../../shared/protocol/types';
 import { createNodeFetcher } from '../util/nodeFetcher';
 import { isRecord } from '../util/oc';
 import { findCollectionRoot } from '../workspace/collectionLocate';
-import { loadEnvFile, loadRequestContext, type RequestContext } from '../workspace/requestContext';
+import { loadRequestContext, type RequestContext } from '../workspace/requestContext';
 import { mapRequestToSpec } from './ocRequestMapper';
 
 export interface SendOptions {
@@ -41,7 +42,17 @@ export async function sendRequest(
   let envVars: Record<string, string> = {};
   if (opts.envFile) {
     try {
-      envVars = loadEnvFile(opts.envFile);
+      // The CLI's own reader, so a file means the same to Send and Run test.
+      const unset: string[] = [];
+      envVars = await loadEnv(opts.envFile, {
+        expandEnvVars: true,
+        onUnset: (name) => unset.push(name),
+      });
+      if (unset.length > 0) {
+        warnings.push(
+          `The env file uses ${unset.map((name) => `\${${name}}`).join(', ')}, which VS Code's environment does not have; sent as empty.`
+        );
+      }
     } catch (err) {
       warnings.push(`Could not read the restura.env file: ${(err as Error).message}`);
     }

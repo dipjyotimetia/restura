@@ -50,7 +50,7 @@ cannot see response bodies, so rich capture needs `chrome.debugger` (CDP).
   before importing a pushed session as a collection — never a silent import,
   since any local process holding the bridge token could push a document.
   `CaptureBridgeCard` (Settings → Data) starts/stops the bridge and shows the
-  one-time `<port>:<token>` pairing code the user pastes into the extension.
+  `<port>:<token>` pairing code, new each time the bridge starts, that the user pastes into the extension.
 
 Targets for Phase 1 are **Desktop + Standalone** only; web-app messaging and a
 CORS bridge for the web SPA are deferred.

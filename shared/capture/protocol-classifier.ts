@@ -7,6 +7,7 @@
  * via a distinct `webSocketCreated` event and SSE is only knowable at response
  * time, so the `CdpNormalizer` owns those promotions directly.
  */
+import { CAPTURE_LIMITS } from './schema';
 import type { CapturedGraphql, CapturedHeader, CapturedProtocol } from './types';
 
 export interface ClassifyInput {
@@ -44,7 +45,9 @@ function parseGraphql(bodyText: string | undefined): CapturedGraphql | undefined
   const operationName = (obj as Record<string, unknown>).operationName;
   const match = /\b(query|mutation|subscription)\b/.exec(query);
   return {
-    ...(typeof operationName === 'string' ? { operationName } : {}),
+    ...(typeof operationName === 'string'
+      ? { operationName: operationName.slice(0, CAPTURE_LIMITS.operationName) }
+      : {}),
     operationType: (match?.[1] as CapturedGraphql['operationType']) ?? 'query',
   };
 }

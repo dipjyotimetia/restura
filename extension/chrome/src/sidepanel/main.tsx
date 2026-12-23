@@ -199,8 +199,8 @@ function App(): React.JSX.Element {
       )}
       {session?.truncated && (
         <p className="rc-note">
-          This capture reached its size limit. The oldest response bodies, and then the oldest
-          requests, are left out.
+          Some of this capture was too large to keep. A body over 1 MB is cut or left out, then the
+          oldest response bodies, then the oldest requests.
         </p>
       )}
       {filtered.length < total && (

@@ -17,8 +17,9 @@ import {
   type MeasuredExchange,
   measureExchange,
   SESSION_BUDGET_BYTES,
+  withoutContents,
 } from '@shared/capture/session-budget';
-import type { CapturedBody, CaptureSession } from '@shared/capture/types';
+import type { CapturedBody, CapturedExchange, CaptureSession } from '@shared/capture/types';
 import { type CaptureState, requestSchema } from '../lib/messages';
 import { clearMeta, loadMeta, loadSession, saveMeta, saveSession } from './session-store';
 
@@ -86,13 +87,25 @@ function newCapture(identity: {
   };
 }
 
+/**
+ * One exchange that can't be redacted must not stop the others from being saved,
+ * and must not be saved as it is: its bodies go.
+ */
+function redactAndMeasure(exchange: CapturedExchange): MeasuredExchange {
+  try {
+    return measureExchange(redactExchange(exchange).exchange);
+  } catch {
+    return measureExchange(redactExchange(withoutContents(exchange)).exchange);
+  }
+}
+
 function buildSession(capture: ActiveCapture): CaptureSession {
   const { normalizer, redacted } = capture;
   const measured = normalizer.getExchanges().map((ex) => {
     const revision = normalizer.revisionOf(ex.id);
     const known = redacted.get(ex.id);
     if (known?.revision === revision) return known;
-    const entry = { ...measureExchange(redactExchange(ex).exchange), revision };
+    const entry = { ...redactAndMeasure(ex), revision };
     redacted.set(ex.id, entry);
     return entry;
   });
@@ -111,8 +124,9 @@ function buildSession(capture: ActiveCapture): CaptureSession {
  */
 async function persist(capture: ActiveCapture): Promise<void> {
   for (;;) {
+    const session = buildSession(capture);
     try {
-      await saveSession(buildSession(capture));
+      await saveSession(session);
       break;
     } catch (err) {
       if (capture.budget < 64 * 1024) throw err;
@@ -331,6 +345,9 @@ async function rehydrate(): Promise<void> {
   const capture = newCapture(meta);
   const prior = await loadSession();
   if (prior) capture.normalizer.seed(prior.exchanges);
+  // Chrome keeps the attachment of a worker that crashed, which would refuse a new
+  // one and leave the workers the page starts waiting for this extension.
+  await chrome.debugger.detach({ tabId: meta.tabId }).catch(() => undefined);
   activeCapture = capture;
   try {
     await attachAndRecord(meta.tabId);

@@ -122,7 +122,11 @@ function toItem(ex: CapturedExchange): OcItem {
       type: 'http',
       name: itemName(ex),
       ...(ex.request.body && ex.request.body.text === undefined
-        ? { description: 'The captured request had a binary body, which is not included.' }
+        ? {
+            description: ex.request.body.truncated
+              ? 'The captured request body was too large to keep, so it is not included.'
+              : 'The captured request had a binary body, which is not included.',
+          }
         : {}),
     },
     http: {

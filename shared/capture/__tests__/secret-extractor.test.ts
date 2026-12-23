@@ -228,9 +228,43 @@ describe('redactExchange', () => {
     ]);
   });
 
+  it('redacts form text the browser labelled text/plain', () => {
+    const { text } = redactRequestBody('user=a&password=p@ss!w0rd', 'text/plain;charset=UTF-8');
+    expect(text).toBe('user=a&password={{password}}');
+    const prose = 'the sum a=1 & password=';
+    expect(redactRequestBody(prose, 'text/plain').text).toBe(prose);
+  });
+
+  it('redacts credentials in lists, value objects and JSON inside a form field', () => {
+    const list = redactRequestBody(
+      JSON.stringify({
+        password: ['p]"1', 'x'],
+        secret: { value: 'abc!', kind: 'v1' },
+        ids: ['7'],
+      }),
+      'application/json'
+    ).text;
+    expect(JSON.parse(list ?? '')).toEqual({
+      password: ['{{password}}', '{{password}}'],
+      secret: { value: '{{secret}}', kind: 'v1' },
+      ids: ['7'],
+    });
+    const data = encodeURIComponent(JSON.stringify({ password: 'p@ss!', n: 1 }));
+    const form = redactRequestBody(`data=${data}&x=1`, 'application/x-www-form-urlencoded').text;
+    expect(form).not.toContain('ss!');
+    expect(form).toContain('{{password}}');
+    expect(form).toMatch(/&x=1$/);
+  });
+
+  it('handles a string value of many megabytes', () => {
+    const image = 'A'.repeat(20_000_000);
+    const { text } = redactRequestBody(`{"image":"${image}","password":"pw!"}`, 'application/json');
+    expect(text?.endsWith('","password":"{{password}}"}')).toBe(true);
+  });
+
   it('handles a long hostile body in linear time', () => {
     const started = performance.now();
-    for (const unit of ['"a":"', '\\"', 'password: \\"', '--b\r\nname="', 'a://b', '"', 'a_']) {
+    for (const unit of ['"a":"', '"a":["', '"a":{', '\\"', 'password: \\"', '--b\r\nname="', 'a://b', '"', 'a_']) {
       redactRequestBody(unit.repeat(40_000), 'application/json');
       redactRequestBody(`--b\r\n${unit.repeat(40_000)}`, 'multipart/form-data');
     }

@@ -163,7 +163,7 @@ test('records a live page, its worker and more data than the storage holds', asy
     await expect(panel.getByText('/odd-status')).toBeVisible();
     await expect(panel.getByText('/from-worker')).toBeVisible();
     await expect(panel.getByText('/big')).toHaveCount(12);
-    await expect(panel.getByText('reached its size limit')).toBeVisible();
+    await expect(panel.getByText('too large to keep')).toBeVisible();
 
     const stored = await panel.evaluate(async () =>
       JSON.stringify(await chrome.storage.session.get(null))

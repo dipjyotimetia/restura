@@ -27,12 +27,17 @@ describe('selectRequests', () => {
     ['the same path under a folder', ['a/List'], ['a/List', 'x/a/List', 'xa/List']],
     ['pattern characters', ['a (1)+?.*'], ['a (1)+?.*', 'a (1)+?.b', 'a 1']],
     ['a leading dash', ['--bail'], ['--bail', 'x']],
+    [
+      'a name that ends another',
+      ['Users', 'a/Delete Users'],
+      ['Users', 'a/Delete Users', 'Delete Users'],
+    ],
     ['several requests', ['a/x', 'y'], ['a/x', 'y', 'b/x', 'b/y']],
   ])('runs only the selected requests: %s', (_label, selected, all) => {
     expect(run(selected, all)).toEqual(selected);
   });
 
-  it('never drops a selected request to keep another out', () => {
+  it('keeps a selected request that ends like an unselected one', () => {
     expect(run(['List', 'x admin/List'], ['List', 'admin/List', 'x admin/List'])).toEqual(
       expect.arrayContaining(['List', 'x admin/List'])
     );
