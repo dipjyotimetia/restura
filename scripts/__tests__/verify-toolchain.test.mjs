@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import {
   npmCommandOptions,
@@ -26,4 +27,10 @@ test('reports each mismatched tool separately', () => {
     'Node.js 24.18.0 is required; found 24.18.1.',
     'npm 12.1.0 is required; found 12.0.1.',
   ]);
+});
+
+test('cloud-setup.sh carries the checksum of the pinned npm version', () => {
+  const script = readFileSync(new URL('../cloud-setup.sh', import.meta.url), 'utf8');
+  const version = /^NPM_INTEGRITY='(\S+) sha512-[A-Za-z0-9+/]{86}=='$/m.exec(script)?.[1];
+  assert.equal(version, TOOLCHAIN.npmVersion);
 });
