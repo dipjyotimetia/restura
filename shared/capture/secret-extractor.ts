@@ -114,29 +114,40 @@ function encodeKeepingRefs(text: string): string {
   return encodeURIComponent(text).replace(/%7B%7B(\w+)%7D%7D/g, '{{$1}}');
 }
 
-/** The end of the JSON value at `start`, or of the text when it is cut short. */
-function jsonEnd(text: string, start: number): number {
+/**
+ * The end of the JSON value at `start`, when there is one there: closed, and
+ * with a quote as written. A value that only looks like it (`q=[draft&…`) must
+ * not swallow the pairs after it.
+ */
+function jsonEnd(text: string, start: number): number | undefined {
+  if (!/[[{]/.test(text[start] ?? '')) return undefined;
   const tokens = new RegExp(JSON_TOKEN);
   tokens.lastIndex = start;
   let depth = 0;
+  let isQuoted = false;
   for (let token = tokens.exec(text); token; token = tokens.exec(text)) {
-    if (token[0] === '{' || token[0] === '[') depth++;
-    else if (token[0] === '}' || token[0] === ']') depth--;
-    if (depth === 0) return tokens.lastIndex;
+    const [part] = token;
+    if (part === '{' || part === '[') depth++;
+    else if (part === '}' || part === ']') depth--;
+    else if (part.startsWith('"')) isQuoted = true;
+    if (depth === 0) return isQuoted ? tokens.lastIndex : undefined;
   }
-  return text.length;
+  return undefined;
 }
 
 /** Split at each `&`, except inside a value that is JSON as written (not URL-encoded). */
 function splitPairs(text: string): string[] {
   const pairs: string[] = [];
   let start = 0;
+  let scans = 0;
   while (start <= text.length) {
     const lead = /[=&]/g;
     lead.lastIndex = start;
     const eq = lead.exec(text)?.index ?? text.length;
-    const isJson = text[eq] === '=' && /[[{]/.test(text[eq + 1] ?? '');
-    const amp = text.indexOf('&', isJson ? jsonEnd(text, eq + 1) : start);
+    // Each unclosed value is read to the end of the text, so only so many are tried.
+    const jsonAt = text[eq] === '=' && scans < 20 ? jsonEnd(text, eq + 1) : undefined;
+    if (jsonAt === undefined && /[[{]/.test(text[eq + 1] ?? '')) scans++;
+    const amp = text.indexOf('&', jsonAt ?? start);
     const end = amp === -1 ? text.length : amp;
     pairs.push(text.slice(start, end));
     start = end + 1;
@@ -157,7 +168,7 @@ function redactPairs(text: string, isDenied: (name: string) => boolean, replace:
       const value = pair.slice(eq + 1);
       if (isDenied(name)) return `${pair.slice(0, eq + 1)}${replace(name)}`;
       // JSON that was not URL-encoded is changed in place and stays that way.
-      if (/^[[{]/.test(value)) {
+      if (/^[[{]/.test(value) && value.includes('"')) {
         return `${pair.slice(0, eq + 1)}${maskText(redactJsonFields(value, replace))}`;
       }
       const decoded = decodeName(value);
@@ -225,7 +236,13 @@ const JSON_FIELD =
 const JSON_TOKEN = /"([^"\\]*(?:\\[\s\S][^"\\]*)*)(?:"(\s{0,16}:)?|\\?$)|[{}[\]]|[^"{}[\]]+/g;
 /** The field of a credential object that holds the credential itself. */
 const VALUE_KEY = /^(?:value|data|raw|text|plaintext)$/i;
-const NUMBER = /^(\s*)(-?\d[\d.eE+-]*)/;
+/** Under a session or token object: `"tokens": {"access": …}`, `"session": {"id": …}`. */
+const TOKEN_KEY = /^(?:access|refresh|id)$/i;
+/** A map from a name to its secret: `"passwords": {"alice": …}`. */
+const SECRET_MAP = /(?:passwords|secrets)$/i;
+const NUMBER = /-?\d[\d.eE+-]*/g;
+/** How deep JSON packed in a JSON string is followed. */
+const MAX_PACKED = 3;
 /** `tokenCount: 512` is a number; a numeric password or PIN is still a secret. */
 const COUNTED_NAME = /token|key|session/i;
 
@@ -236,25 +253,50 @@ const COUNTED_NAME = /token|key|session/i;
 const NESTED_FIELD =
   /(?<![\w-])([A-Za-z_][\w-]{0,127})((?:\\")?\s{0,16}:\s{0,16}\\")([^"\\]*(?:\\(?!")[\s\S][^"\\]*)*)\\"/g;
 
+/** An open bracket, with the credential name its contents are under ('' for none). */
+interface OpenBracket {
+  isList: boolean;
+  /** Opened by the credential's own key, not by a list inside it. */
+  isDirect: boolean;
+  name: string;
+}
+
+/** The credential name that a bracket opened under `key` passes on. */
+function nameInside(key: string, named: string, parent: OpenBracket | undefined): string {
+  if (named) return named;
+  // `"session": {"tools": [ … ]}`: another field's contents are not the credential.
+  return key === '' || VALUE_KEY.test(key) ? (parent?.name ?? '') : '';
+}
+
+/** Whether a plain value under `key` in `parent` is the credential itself. */
+function isCredentialValue(key: string, parent: OpenBracket | undefined): boolean {
+  if (!parent?.name) return false;
+  if (parent.isList || VALUE_KEY.test(key)) return true;
+  if (TOKEN_KEY.test(key)) return /session|token/i.test(parent.name);
+  return parent.isDirect && SECRET_MAP.test(parent.name);
+}
+
 /**
  * Redact the values of credential-named JSON fields, and the credentials inside
  * a list or object with such a name: `"passwords": ["a"]`,
  * `"credentials": [{"type": "password", "value": "a"}]`. Goes token by token, so
- * brackets and colons inside a string are never read as structure.
+ * brackets and colons inside a string are never read as structure, and every
+ * byte that is not a credential stays as it was sent (parsing would round a
+ * long number).
  */
 function redactJsonTokens(
   text: string,
   isDenied: (name: string) => boolean,
-  replace: Replace
+  replace: Replace,
+  packed = 0
 ): string {
   let out = '';
   let copied = 0;
-  const put = (from: number, to: number, name: string): void => {
-    out += `${text.slice(copied, from)}"${replace(name)}"`;
+  const put = (from: number, to: number, value: string): void => {
+    out += text.slice(copied, from) + value;
     copied = to;
   };
-  /** Each open bracket, with the credential name it is under ('' for none). */
-  const open: Array<{ isList: boolean; name: string }> = [];
+  const open: OpenBracket[] = [];
   let key = '';
   for (const token of text.matchAll(JSON_TOKEN)) {
     const [part, content, colon] = token;
@@ -263,27 +305,51 @@ function redactJsonTokens(
       key = content ?? '';
       continue;
     }
-    const inside = open.at(-1);
-    const named = key !== '' && key.length <= 128 && isDenied(key) ? key : '';
+    if (content === undefined && part.trim() === '') continue;
+    const parent = open.at(-1);
+    // A plural names a list or a map of credentials; `"tokens": 12` is a count.
+    const isPlural = (part === '{' || part === '[') && /[^s]s$/i.test(key);
+    const isNamed =
+      key !== '' &&
+      key.length <= 128 &&
+      (isDenied(key) || (isPlural && isDenied(key.slice(0, -1))));
+    const named = isNamed ? key : '';
+    const name = named || (isCredentialValue(key, parent) ? (parent?.name ?? '') : '');
     if (content !== undefined) {
-      const isCredential = inside?.isList || VALUE_KEY.test(key);
-      const name = named || (isCredential ? inside?.name : '');
-      if (content !== '' && name) put(token.index, end, name);
+      if (content !== '' && name) put(token.index, end, `"${replace(name)}"`);
+      else if (packed < MAX_PACKED && /^\s*[[{]/.test(content) && content.includes('\\"')) {
+        const inner = unpackJsonString(content);
+        const safe = inner && redactJsonTokens(inner, isDenied, replace, packed + 1);
+        if (safe !== inner) put(token.index, end, JSON.stringify(safe));
+      }
     } else if (part === '{' || part === '[') {
-      open.push({ isList: part === '[', name: named || (inside?.name ?? '') });
+      open.push({
+        isList: part === '[',
+        isDirect: named !== '',
+        name: nameInside(key, named, parent),
+      });
     } else if (part === '}' || part === ']') {
       open.pop();
-    } else {
-      if (part.trim() === '') continue;
-      const [, space = '', digits = ''] = NUMBER.exec(part) ?? [];
-      if (digits && named && !COUNTED_NAME.test(named)) {
-        const from = token.index + space.length;
-        put(from, from + digits.length, named);
+    } else if (name && !COUNTED_NAME.test(name)) {
+      for (const digits of part.matchAll(NUMBER)) {
+        const from = token.index + digits.index;
+        put(from, from + digits[0].length, `"${replace(name)}"`);
+        // Past the first comma, only a list still holds this credential.
+        if (!parent?.isList) break;
       }
     }
     key = '';
   }
   return out + text.slice(copied);
+}
+
+/** The text in the content of a JSON string, or undefined when it is not one. */
+function unpackJsonString(content: string): string | undefined {
+  try {
+    return JSON.parse(`"${content}"`) as string;
+  } catch {
+    return undefined;
+  }
 }
 
 /**

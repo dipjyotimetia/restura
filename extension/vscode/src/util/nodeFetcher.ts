@@ -3,7 +3,8 @@ import { lookup } from 'node:dns/promises';
 import * as http from 'node:http';
 import * as https from 'node:https';
 import { isIP, type LookupFunction } from 'node:net';
-import { PassThrough, pipeline, Readable, type Transform } from 'node:stream';
+import { PassThrough, pipeline, type Readable, type Transform } from 'node:stream';
+import { ReadableStream } from 'node:stream/web';
 import { createBrotliDecompress, createGunzip, createInflate, constants as zlib } from 'node:zlib';
 import type { Fetcher, FetcherRequest } from '../../../../shared/protocol/types';
 import { assertResolvedAddressAllowed } from '../../../../shared/protocol/url-validation';
@@ -154,6 +155,8 @@ async function openRequest(
     const send = url.protocol === 'https:' ? https.request : http.request;
     const request = send(url, options, resolve);
     request.on('error', reject);
+    // Node drops an answer it can't use (101) with a close and no error.
+    request.on('close', () => reject(new Error('The server closed the connection')));
     request.end(body);
   });
 }
@@ -172,9 +175,7 @@ export function createNodeFetcher(opts: NodeFetcherOptions): Fetcher {
     const headers = toHeaders(res.rawHeaders);
     const stream = decodedBody(req.method.toUpperCase(), res);
     // Only read from: a Response refuses a body for some of the statuses seen here.
-    const reader = new Response(
-      stream && (Readable.toWeb(stream) as unknown as ReadableStream<Uint8Array>)
-    );
+    const reader = new Response(stream && (ReadableStream.from(stream) as unknown as BodyInit));
     return {
       status: res.statusCode ?? 0,
       statusText: res.statusMessage ?? '',

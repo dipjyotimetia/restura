@@ -271,6 +271,45 @@ describe('redactExchange', () => {
     expect([...twice.names].sort()).toEqual([...once.names].sort());
   });
 
+  it.each([
+    // An encoded quote after a literal brace is how a browser writes JSON in a query.
+    ['filter={%22password%22:%22pw!%22}&b=1', 'b=1'],
+    ['q=[draft&password=pw!&sid=pw!&client_secret=pw!', 'q=[draft&'],
+    ['note={hi&pin=1234&password=pw!', 'pin=1234'],
+    ['a=[b&password=pw!]&c=1', 'a=[b&'],
+  ])('is not misled by a bracket in a query or a form: %s', (pairs, kept) => {
+    const type = 'application/x-www-form-urlencoded';
+    const url = redactExchange({ ...baseExchange(), url: `https://a.test/x?${pairs}` });
+    for (const text of [redactRequestBody(pairs, type).text, url.exchange.url]) {
+      expect(text).not.toContain('pw!');
+      expect(text).toContain(kept);
+    }
+  });
+
+  it('leaves the ordinary fields of a session or authorization object alone', () => {
+    const body = JSON.stringify({
+      session: { type: 'realtime', output: ['audio'], tools: [{ schema: { required: ['city'] } }] },
+      authorization: { scopes: ['read', 'write'] },
+      n: 1,
+    });
+    const long = body.replace('"n":1', '"n":12345678901234567890');
+    expect(redactRequestBody(long, 'application/json').text).toBe(long);
+  });
+
+  it.each([
+    [{ tokens: { access: 'pw!', refresh: 'pw!', type: 'kept' } }],
+    [{ session: { id: 'pw!', user: 'kept' } }],
+    [{ passwords: { alice: 'pw!' }, who: 'kept' }],
+    [{ passwords: [98765, 98765], who: 'kept' }],
+    [{ body: JSON.stringify({ passwords: ['pw!'], credentials: [{ value: 'pw!' }], a: 'kept' }) }],
+  ])('finds a credential held in an object, a list or packed JSON: %j', (value) => {
+    const { text } = redactRequestBody(JSON.stringify(value), 'application/json');
+    expect(text).not.toMatch(/pw!|98765/);
+    expect(text).toContain('kept');
+    expect(() => JSON.parse(text)).not.toThrow();
+    expect(redactRequestBody(text, 'application/json').text).toBe(text);
+  });
+
   it('leaves JSON that was not URL-encoded as it was written', () => {
     const { text } = redactRequestBody('q={"password":"x","phone":"+4512&1"}', 'text/plain');
     expect(text).toBe('q={"password":"{{password}}","phone":"+4512&1"}');

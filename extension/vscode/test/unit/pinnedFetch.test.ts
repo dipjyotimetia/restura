@@ -32,6 +32,10 @@ beforeAll(async () => {
     } else if (req.url === '/broken') {
       res.setHeader('content-encoding', 'gzip');
       res.end('not gzip');
+    } else if (req.url === '/switch') {
+      req.socket.end(
+        'HTTP/1.1 101 Switching Protocols\r\nUpgrade: x\r\nConnection: Upgrade\r\n\r\n'
+      );
     } else if (req.url !== '/hang') {
       const chunks: Buffer[] = [];
       req.on('data', (chunk) => chunks.push(chunk));
@@ -97,7 +101,11 @@ describe('createNodeFetcher', () => {
 
   it('handles an empty response and a broken one', async () => {
     expect(await send('/empty')).toMatchObject({ ok: true, response: { status: 204 } });
-    expect(await send('/broken')).toMatchObject({ ok: false });
+    expect(await send('/broken')).toMatchObject({
+      ok: false,
+      payload: { error: expect.stringContaining('incorrect header check') },
+    });
+    expect(await send('/switch')).toMatchObject({ ok: false, status: 502 });
   });
 
   it('stops when the caller cancels', async () => {

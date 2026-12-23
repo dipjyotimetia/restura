@@ -45,6 +45,8 @@ interface ActiveCapture extends CaptureMeta {
   normalizer: CdpNormalizer;
   /** Redacted form of each exchange, reused until the exchange changes. */
   redacted: Map<string, MeasuredExchange & { revision: number }>;
+  /** Something was already left out, now or in the captures before this one. */
+  truncated: boolean;
   /** Shrinks when Chrome rejects a write that should have fitted. */
   budget: number;
   /** Requests whose response body is not worth reading. */
@@ -79,12 +81,19 @@ function newCapture(meta: CaptureMeta): ActiveCapture {
     ...meta,
     normalizer: new CdpNormalizer(),
     redacted: new Map(),
+    truncated: false,
     budget: SESSION_BUDGET_BYTES,
     skippedBodies: new Set(),
     pendingBodies: new Set(),
     flushTimer: null,
     saving: Promise.resolve(),
   };
+}
+
+/** Continue with the session that is stored. */
+function seedFrom(capture: ActiveCapture, prior: CaptureSession): void {
+  capture.normalizer.seed(prior.exchanges);
+  capture.truncated = prior.truncated ?? false;
 }
 
 /**
@@ -110,11 +119,12 @@ function buildSession(capture: ActiveCapture): CaptureSession {
     return entry;
   });
   const { exchanges, trimmed } = fitToBudget(measured, capture.budget);
+  capture.truncated ||= trimmed;
   return {
     id: capture.sessionId,
     createdAt: capture.createdAt,
     exchanges,
-    ...(trimmed ? { truncated: true } : {}),
+    ...(capture.truncated ? { truncated: true } : {}),
   };
 }
 
@@ -290,7 +300,7 @@ async function startCapture(tabId: number): Promise<void> {
     runId: crypto.randomUUID().slice(0, 8),
   };
   const capture = newCapture(meta);
-  if (prior) capture.normalizer.seed(prior.exchanges);
+  if (prior) seedFrom(capture, prior);
   // Set first: events arrive as soon as recording is on.
   activeCapture = capture;
   try {
@@ -331,6 +341,7 @@ async function clearCapture(): Promise<void> {
   }
   activeCapture.normalizer.clear();
   activeCapture.redacted.clear();
+  activeCapture.truncated = false;
   activeCapture.budget = SESSION_BUDGET_BYTES;
   await save(activeCapture);
 }
@@ -347,7 +358,7 @@ async function rehydrate(): Promise<void> {
   if (!meta) return;
   const capture = newCapture(meta);
   const prior = await loadSession();
-  if (prior) capture.normalizer.seed(prior.exchanges);
+  if (prior) seedFrom(capture, prior);
   // Chrome keeps the attachment of a worker that crashed, which would refuse a new
   // one and leave the workers the page starts waiting for this extension.
   await chrome.debugger.detach({ tabId: meta.tabId }).catch(() => undefined);

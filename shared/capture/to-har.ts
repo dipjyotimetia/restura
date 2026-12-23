@@ -106,7 +106,11 @@ function toEntry(ex: CapturedExchange): HarEntry {
               mimeType: contentType(reqBody, ex.request.headers),
               text: '',
               ...bodyContent(reqBody),
-              ...(reqBody.truncated ? { comment: 'Body too large to keep, not included.' } : {}),
+              ...(reqBody.truncated
+                ? { comment: 'Body too large to keep, not included.' }
+                : reqBody.base64 !== undefined
+                  ? { comment: 'Binary body, as base64.' }
+                  : {}),
             },
           }
         : {}),
