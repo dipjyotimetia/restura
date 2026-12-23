@@ -21,6 +21,8 @@ export interface ResponseVariable {
 
 /** What one row did. Never carries the value: it is often a credential. */
 export interface ResponseVariableOutcome {
+  /** The {@link ResponseVariable} row's id. */
+  id: string;
   name: string;
   scope: ResponseVariableScope;
   set: boolean;

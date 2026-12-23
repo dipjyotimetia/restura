@@ -128,12 +128,12 @@ export async function evaluateResponseVariables(
           delete writes[scope][name];
       }
       writes[row.scope][name] = value;
-      writes.outcomes.push({ name, scope: row.scope, set: true });
+      writes.outcomes.push({ id: row.id, name, scope: row.scope, set: true });
       continue;
     }
     const error =
       run.environmentMutations?.error ?? run.errors[0] ?? 'the expression did not finish';
-    writes.outcomes.push({ name, scope: row.scope, set: false, error });
+    writes.outcomes.push({ id: row.id, name, scope: row.scope, set: false, error });
     writes.logs.push({
       type: 'warn',
       message: `Response variable "${name}" was not set: ${error}`,

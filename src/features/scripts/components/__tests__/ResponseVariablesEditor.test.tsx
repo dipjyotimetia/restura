@@ -99,8 +99,8 @@ describe('ResponseVariablesEditor', () => {
           errors: [],
           variables: { token: 'secret-value' },
           responseVariables: [
-            { name: 'token', scope: 'runtime', set: true },
-            { name: 'id', scope: 'runtime', set: false, error: 'the expression found no value' },
+            { id: 'token', name: 'token', scope: 'runtime', set: true },
+            { id: 'id', name: 'id', scope: 'runtime', set: false, error: 'the expression found no value' },
           ],
         }}
       />

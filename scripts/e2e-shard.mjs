@@ -63,6 +63,7 @@ export const SPEC_SECONDS = {
   'real-websocket-templates.spec.ts': 3,
   'real-websocket.spec.ts': 5,
   'response-preview-csp.spec.ts': 6,
+  'response-variables.spec.ts': 7,
   'variable-status.spec.ts': 12,
 };
 

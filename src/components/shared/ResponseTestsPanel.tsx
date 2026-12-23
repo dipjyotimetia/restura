@@ -19,8 +19,8 @@ function ResponseVariableList({ outcomes }: { outcomes: ResponseVariableOutcome[
     <section aria-label="Response variables" className="space-y-1">
       <p className="text-sp-12 text-sp-muted">Response variables</p>
       <ul className="space-y-1">
-        {outcomes.map((o, i) => (
-          <li key={i} className="flex items-start gap-2 px-2 py-1 text-sp-12">
+        {outcomes.map((o) => (
+          <li key={o.id} className="flex items-start gap-2 px-2 py-1 text-sp-12">
             {o.set ? (
               <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-label="Set" />
             ) : (

@@ -19,7 +19,7 @@ describe('useRuntimeVariablesStore.absorb', () => {
   it('a row that keeps the name elsewhere replaces the session value, if it was saved', () => {
     const { absorb } = useRuntimeVariablesStore.getState();
     const test = phase({
-      responseVariables: [{ name: 'token', scope: 'environment', set: true }],
+      responseVariables: [{ id: 'token', name: 'token', scope: 'environment', set: true }],
       environmentMutations: { token: 'new' },
     });
     absorb(nowhere, test);
@@ -41,8 +41,8 @@ describe('useRuntimeVariablesStore.absorb', () => {
       nowhere,
       phase({
         responseVariables: [
-          { name: 'token', scope: 'runtime', set: true },
-          { name: 'id', scope: 'runtime', set: true },
+          { id: 'token', name: 'token', scope: 'runtime', set: true },
+          { id: 'id', name: 'id', scope: 'runtime', set: true },
         ],
         runtimeWrites: { id: '7' },
       })

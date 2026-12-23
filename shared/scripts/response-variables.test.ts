@@ -30,7 +30,7 @@ const BODY = {
   items: [{ id: 1, name: 'one' }, { id: 2 }],
 };
 
-async function valueOf(expression: string, body: unknown = BODY) {
+async function evaluate(expression: string, body: unknown = BODY) {
   const writes = await evaluateResponseVariables([row('v', expression)], response(body));
   return writes?.all.v ?? `error: ${writes?.outcomes[0]?.error}`;
 }
@@ -56,11 +56,11 @@ describe('response variable expressions', () => {
     ["res.getHeader('X-REQUEST-ID')", 'req-1'],
     ['res.body.token // the token', 't-1'],
   ])('%s', async (expression, expected) => {
-    expect(await valueOf(expression)).toBe(expected);
+    expect(await evaluate(expression)).toBe(expected);
   });
 
   it('reads a body that is not JSON as text', async () => {
-    expect(await valueOf('res.body', 'plain')).toBe('plain');
+    expect(await evaluate('res.body', 'plain')).toBe('plain');
   });
 
   it.each([
@@ -74,7 +74,7 @@ describe('response variable expressions', () => {
     // Nothing but the response is reachable: no variables, no network.
     ["rs.variables.get('secret')", /found no value/],
   ])('reports %s as not set', async (expression, error) => {
-    expect(await valueOf(expression)).toMatch(error);
+    expect(await evaluate(expression)).toMatch(error);
   });
 
   it('a broken row does not stop the others, and no value is logged', async () => {
