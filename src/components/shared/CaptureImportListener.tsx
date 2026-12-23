@@ -5,6 +5,7 @@
  * must confirm, because any local process holding the bridge token could push a
  * document (see ADR 0024). Desktop-only; renders nothing until a doc arrives.
  */
+import { countCapturedRequests } from '@shared/capture/to-opencollection';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
@@ -20,7 +21,13 @@ interface PendingImport {
 
 export function CaptureImportListener() {
   const addCollection = useCollectionStore((s) => s.addCollection);
-  const [pending, setPending] = useState<PendingImport | null>(null);
+  // The bridge has already confirmed each arrival to the extension, so a second
+  // one waits its turn instead of replacing the first.
+  const [queue, setQueue] = useState<PendingImport[]>([]);
+  const pending = queue[0] ?? null;
+  // By identity: confirming closes the dialog too, which would drop the next one.
+  const dismiss = (done: PendingImport | null) =>
+    setQueue((waiting) => waiting.filter((entry) => entry !== done));
 
   useEffect(() => {
     if (!hasCapability('capture.desktopBridge')) return;
@@ -28,8 +35,7 @@ export function CaptureImportListener() {
     if (!api?.capture) return;
 
     const dispose = api.capture.onReceived((doc) => {
-      const items = (doc as { items?: unknown[] })?.items;
-      setPending({ doc, itemCount: Array.isArray(items) ? items.length : 0 });
+      setQueue((waiting) => [...waiting, { doc, itemCount: countCapturedRequests(doc) }]);
     });
     // A mocked/older bridge may not return the disposer promised by the
     // current preload contract. Never return a non-function from an effect —
@@ -50,7 +56,7 @@ export function CaptureImportListener() {
         description: err instanceof Error ? err.message : 'Invalid capture payload.',
       });
     } finally {
-      setPending(null);
+      dismiss(pending);
     }
   };
 
@@ -58,7 +64,7 @@ export function CaptureImportListener() {
     <ConfirmDialog
       open={pending !== null}
       onOpenChange={(open) => {
-        if (!open) setPending(null);
+        if (!open) dismiss(pending);
       }}
       title="Import captured session?"
       description={`The Restura capture extension sent a session with ${pending?.itemCount ?? 0} request(s). Import it as a new collection?`}

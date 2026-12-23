@@ -10,7 +10,7 @@ import { redactExchange } from '@shared/capture/secret-extractor';
 import { sessionToOpenCollection } from '@shared/capture/to-opencollection';
 import type { CaptureSession } from '@shared/capture/types';
 import { describe, expect, it } from 'vitest';
-import { ocToInternal, openCollectionSchema } from '@/lib/opencollection';
+import { internalToOC, ocToInternal, openCollectionSchema } from '@/lib/opencollection';
 
 function capturedSession(): CaptureSession {
   const raw: CaptureSession = {
@@ -60,6 +60,35 @@ describe('capture → OpenCollection export', () => {
     const doc = sessionToOpenCollection(capturedSession());
     const parsed = openCollectionSchema.parse(doc);
     expect(() => ocToInternal(parsed)).not.toThrow();
+  });
+
+  it('imports an event stream and a binary body as what they are, and exports the body again', () => {
+    const base = { method: 'GET', url: 'https://api.example.com/x', startedAt: 0 };
+    const doc = sessionToOpenCollection({
+      id: 's',
+      createdAt: 0,
+      exchanges: [
+        { ...base, id: '1', protocol: 'sse', request: { headers: [] } },
+        {
+          ...base,
+          id: '2',
+          protocol: 'grpc-web',
+          method: 'POST',
+          request: { headers: [], body: { base64: 'AP8=' } },
+        },
+      ],
+    });
+    const collection = ocToInternal(openCollectionSchema.parse(doc));
+    const binary = { type: 'binary', raw: 'AP8=' };
+    expect(collection.items.map((item) => item.request)).toMatchObject([
+      { type: 'http', body: binary },
+      { type: 'sse', url: base.url },
+    ]);
+    // As after an edit: rebuilt from the request, not from the imported document.
+    const [first] = collection.items;
+    const edited = { id: 'c', name: 'C', items: [{ ...first!, _oc: undefined }] };
+    const again = ocToInternal(openCollectionSchema.parse(internalToOC(edited)));
+    expect(again.items[0]?.request).toMatchObject({ body: binary });
   });
 
   it('carries no plaintext secret into the imported document', () => {

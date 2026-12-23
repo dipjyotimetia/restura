@@ -68,6 +68,10 @@
         "title": "Restura: Send Request"
       },
       {
+        "command": "restura.selectEnvironment",
+        "title": "Restura: Select Environment for Send"
+      },
+      {
         "command": "restura.runRequestAsTest",
         "title": "Restura: Run Request as Test"
       }
@@ -94,7 +98,7 @@
         "restura.env": {
           "type": "string",
           "default": "",
-          "description": "Optional path to an environment file (JSON or YAML) passed to the CLI test runner via --env."
+          "description": "Optional path to an environment file (JSON or YAML), absolute or relative to the workspace folder. Test runs pass it to the CLI as --env, and Send resolves variables from it."
         }
       }
     }

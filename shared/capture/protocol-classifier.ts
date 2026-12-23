@@ -7,6 +7,7 @@
  * via a distinct `webSocketCreated` event and SSE is only knowable at response
  * time, so the `CdpNormalizer` owns those promotions directly.
  */
+import { CAPTURE_LIMITS } from './schema';
 import type { CapturedGraphql, CapturedHeader, CapturedProtocol } from './types';
 
 export interface ClassifyInput {
@@ -25,6 +26,10 @@ export function headerValue(headers: readonly CapturedHeader[], name: string): s
   return headers.find((header) => header.name.toLowerCase() === lower)?.value;
 }
 
+/** A GraphQL document, not a search endpoint's `{"query": "shoes"}`. */
+const GRAPHQL_DOCUMENT =
+  /^(?:[\s,\uFEFF]|#[^\n]*\n)*(?:\{|(?:query|mutation|subscription|fragment)\b[^{]*\{)/;
+
 function parseGraphql(bodyText: string | undefined): CapturedGraphql | undefined {
   if (!bodyText) return undefined;
   let parsed: unknown;
@@ -36,11 +41,13 @@ function parseGraphql(bodyText: string | undefined): CapturedGraphql | undefined
   const obj = Array.isArray(parsed) ? parsed[0] : parsed;
   if (!obj || typeof obj !== 'object') return undefined;
   const query = (obj as Record<string, unknown>).query;
-  if (typeof query !== 'string') return undefined;
+  if (typeof query !== 'string' || !GRAPHQL_DOCUMENT.test(query)) return undefined;
   const operationName = (obj as Record<string, unknown>).operationName;
   const match = /\b(query|mutation|subscription)\b/.exec(query);
   return {
-    ...(typeof operationName === 'string' ? { operationName } : {}),
+    ...(typeof operationName === 'string'
+      ? { operationName: operationName.slice(0, CAPTURE_LIMITS.operationName) }
+      : {}),
     operationType: (match?.[1] as CapturedGraphql['operationType']) ?? 'query',
   };
 }
@@ -56,8 +63,13 @@ export function classifyProtocol(input: ClassifyInput): ClassifyResult {
   if (graphql && (looksLikeGraphqlUrl || contentType.toLowerCase().includes('json'))) {
     return { protocol: 'graphql', graphql };
   }
-  if (looksLikeGraphqlUrl) {
-    return { protocol: 'graphql', ...(graphql ? { graphql } : {}) };
+  // No readable document but a GraphQL endpoint: a persisted query or a GET. A
+  // plain page load of the same URL (GraphiQL) is not a GraphQL request.
+  if (
+    looksLikeGraphqlUrl &&
+    (input.requestBodyText || /[?&](?:query|extensions)=/.test(input.url))
+  ) {
+    return { protocol: 'graphql' };
   }
 
   return { protocol: 'rest' };

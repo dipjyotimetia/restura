@@ -1,6 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import type * as vscode from 'vscode';
-import { getResturaSettings } from '../util/settings';
+import { getResturaSettings, workspaceFolderOf } from '../util/settings';
 import { type CliInvocation, resolveCliInvocation } from './cliInvocation';
 
 /**
@@ -12,10 +11,9 @@ import { type CliInvocation, resolveCliInvocation } from './cliInvocation';
  * The caller spawns without a shell, so on Windows the CLI's JS entry is run
  * with Node instead of its `.cmd` shim (see `resolveCliInvocation`).
  */
-export function resolveCliCommand(
-  workspaceFolder: vscode.WorkspaceFolder | undefined
-): CliInvocation {
-  return resolveCliInvocation(getResturaSettings().cliPath, workspaceFolder?.uri.fsPath, {
+export function resolveCliCommand(collectionDir: string): CliInvocation {
+  const workspaceDir = workspaceFolderOf(collectionDir)?.uri.fsPath;
+  return resolveCliInvocation(getResturaSettings(collectionDir).cliPath, workspaceDir, {
     platform: process.platform,
     pathEnv: process.env.PATH ?? process.env.Path,
     exists: existsSync,

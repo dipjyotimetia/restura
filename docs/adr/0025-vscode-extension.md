@@ -19,7 +19,7 @@ Ship a focused **VS Code extension** (`extension/vscode`, a separate npm workspa
 
 - **Offering 2 — Test Explorer** (`offering2_test/`). Collections appear in VS Code's native **Testing** view, mirroring the folder structure. Runs **shell out to the `restura` CLI** so local results match CI exactly — no re-implemented assertion engine. CLI path auto-resolves (workspace `node_modules` → `PATH`), overridable via `restura.cliPath`.
 
-- **Offering 3 — Inline Send / Run test** (`offering3_codelens/`). CodeLens actions above each request. **▶ Send** (HTTP/GraphQL) runs through the **shared protocol core** (`executeHttpProxy`) with a **Node extension-host fetcher** (`util/nodeFetcher.ts`) and shows the response in a side panel; variables resolve from the collection's default environment. **▶ Run test** runs that one request through the CLI.
+- **Offering 3 — Inline Send / Run test** (`offering3_codelens/`). CodeLens actions above each request. **▶ Send** (HTTP/GraphQL) runs through the **shared protocol core** (`executeHttpProxy`) with a **Node extension-host fetcher** (`util/nodeFetcher.ts`) and shows the response in a side panel; auth and variables come from the env file, the collection's default environment and the folders above the request, with the CLI's precedence. **▶ Run test** runs that one request through the CLI.
 
 **Trust posture.** `extensionKind: ["workspace"]`; `untrustedWorkspaces` and `virtualWorkspaces` are **unsupported** — the extension spawns a CLI and makes network requests, so it only operates in trusted, local workspaces.
 
@@ -28,7 +28,7 @@ Ship a focused **VS Code extension** (`extension/vscode`, a separate npm workspa
 The inline **Send** feature opens an outbound path from the extension host, so it carries the same SSRF posture as every other Restura backend:
 
 - `executeHttpProxy` runs `validateURL` (literal-IP / loopback / cloud-metadata carve-outs) exactly as on Worker/Electron.
-- `nodeFetcher` adds a **pre-flight DNS guard** for hostname targets — resolve, then `assertResolvedAddressAllowed` against every record — mirroring Electron's `dns-guard`. Like that guard it does **not** defend against true DNS-rebind (TTL=0 swap between check and connect); it closes the static name→private-address window a bare `fetch` would leave open.
+- `nodeFetcher` adds a **DNS guard** for hostname targets: resolve, run `assertResolvedAddressAllowed` against every record, then connect only to those records, so a DNS rebind between check and connect gains nothing. It uses `node:http(s)`, since the global `fetch` can't be told which address to use, and a dispatcher of our own would lose the proxy and certificate settings VS Code applies. Through a proxy, the proxy resolves the name itself.
 - Localhost and private/RFC-1918 targets are **opt-in** via `restura.allowLocalhost` (default `true`) and `restura.allowPrivateIPs` (default `false`); cloud-metadata endpoints stay blocked regardless.
 
 ## Consequences

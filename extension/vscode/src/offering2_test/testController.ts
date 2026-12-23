@@ -6,21 +6,20 @@ import { infoName, ROOT_FILENAMES } from '../util/oc';
 import { getResturaSettings } from '../util/settings';
 import { resolveCliCommand } from '../workspace/cliResolver';
 import { type ScannedRequest, scanCollection } from '../workspace/collectionScanner';
-import { type CliRequestRunResult, formatAssertion, resultKey, toRelativePath } from './cliResult';
+import { type CliRequestRunResult, formatAssertion, indexResults, resultKey } from './cliResult';
 import { classifyOutcome } from './outcome';
+import { selectRequests } from './selection';
 import { runViaShell, ShellRunCancelled, ShellRunError } from './shellRunner';
 
 interface RequestMeta {
   collectionDir: string;
   folderPath: string[];
   name: string;
+  /** Position among the requests of this folder that share the name. */
+  occurrence: number;
 }
 
 const DELIM = '::';
-
-function leafId(collectionDir: string, folderPath: string[], name: string): string {
-  return `${collectionDir}${DELIM}${[...folderPath, name].join('/')}`;
-}
 
 async function collectionLabel(rootDir: string): Promise<string> {
   for (const f of ROOT_FILENAMES) {
@@ -47,10 +46,14 @@ export function registerTestController(context: vscode.ExtensionContext): void {
   context.subscriptions.push(controller);
 
   const meta = new Map<string, RequestMeta>();
+  let discovery = 0;
 
   const discover = async (): Promise<void> => {
-    meta.clear();
-    controller.items.replace([]);
+    // A later discovery supersedes this one; the tree is swapped in one step, so
+    // two of them can't interleave and a run never sees a half-built tree.
+    const current = ++discovery;
+    const found = new Map<string, RequestMeta>();
+    const roots: vscode.TestItem[] = [];
     const rootFiles = await vscode.workspace.findFiles('**/opencollection.{yml,yaml}');
     const seen = new Set<string>();
     for (const rootUri of rootFiles) {
@@ -63,9 +66,25 @@ export function registerTestController(context: vscode.ExtensionContext): void {
 
       const label = await collectionLabel(collectionDir);
       const rootItem = controller.createTestItem(collectionDir, label, rootUri);
-      controller.items.add(rootItem);
-      for (const req of requests) addRequest(controller, rootItem, collectionDir, req, meta);
+      roots.push(rootItem);
+      const names = new Map<string, number>();
+      for (const req of requests) {
+        const key = resultKey(req.folderPath, req.name);
+        const occurrence = names.get(key) ?? 0;
+        names.set(key, occurrence + 1);
+        addRequest(controller, rootItem, collectionDir, req);
+        found.set(req.filePath, {
+          collectionDir,
+          folderPath: req.folderPath,
+          name: req.name,
+          occurrence,
+        });
+      }
     }
+    if (current !== discovery) return;
+    meta.clear();
+    for (const [id, entry] of found) meta.set(id, entry);
+    controller.items.replace(roots);
   };
 
   controller.refreshHandler = discover;
@@ -92,7 +111,7 @@ export function registerTestController(context: vscode.ExtensionContext): void {
   watcher.onDidCreate(scheduleDiscover);
   watcher.onDidDelete(scheduleDiscover);
   watcher.onDidChange(scheduleDiscover);
-  context.subscriptions.push(watcher);
+  context.subscriptions.push(watcher, { dispose: () => clearTimeout(debounce) });
 
   void discover();
 }
@@ -101,8 +120,7 @@ function addRequest(
   controller: vscode.TestController,
   rootItem: vscode.TestItem,
   collectionDir: string,
-  req: ScannedRequest,
-  meta: Map<string, RequestMeta>
+  req: ScannedRequest
 ): void {
   let parent = rootItem;
   const partial: string[] = [];
@@ -116,10 +134,9 @@ function addRequest(
     }
     parent = folderItem;
   }
-  const id = leafId(collectionDir, req.folderPath, req.name);
-  const item = controller.createTestItem(id, req.name, vscode.Uri.file(req.filePath));
+  // By file, not by name: two requests of a folder may share a name.
+  const item = controller.createTestItem(req.filePath, req.name, vscode.Uri.file(req.filePath));
   parent.children.add(item);
-  meta.set(id, { collectionDir, folderPath: req.folderPath, name: req.name });
 }
 
 /** Gather the leaf TestItems implied by a run request (expanding folders). */
@@ -154,6 +171,8 @@ async function runHandler(
 ): Promise<void> {
   const run = controller.createTestRun(request);
   const leaves = gatherLeaves(request, controller, meta);
+  // A save during the run rebuilds `meta`; keep what this run started with.
+  const known = new Map(meta);
 
   // Group by collection so each collection runs once.
   const byCollection = new Map<string, vscode.TestItem[]>();
@@ -170,46 +189,29 @@ async function runHandler(
   const abort = new AbortController();
   token.onCancellationRequested(() => abort.abort());
 
-  const { allowLocalhost, envFile } = getResturaSettings();
-  const cliCommand = resolveCliCommand(vscode.workspace.workspaceFolders?.[0]);
-
-  // Total leaves per collection, computed in one pass (vs re-scanning `meta`
-  // for every collection in the loop below).
-  const totals = new Map<string, number>();
-  for (const m of meta.values())
-    totals.set(m.collectionDir, (totals.get(m.collectionDir) ?? 0) + 1);
-
   try {
     for (const [collectionDir, groupLeaves] of byCollection) {
       if (token.isCancellationRequested) break;
 
-      const runningSubset = groupLeaves.length < (totals.get(collectionDir) ?? 0);
-      const include = runningSubset
-        ? [
-            ...new Set(
-              groupLeaves.map((l) => {
-                const m = meta.get(l.id)!;
-                return toRelativePath(m.folderPath, m.name);
-              })
-            ),
-          ]
-        : undefined;
+      const { allowLocalhost, allowPrivateIPs, envFile } = getResturaSettings(collectionDir);
+      const all = [...known.values()].filter((m) => m.collectionDir === collectionDir);
+      const selected = groupLeaves.flatMap((l) => known.get(l.id) ?? []);
+      const selection = selected.length < all.length ? selectRequests(selected, all) : {};
 
       for (const leaf of groupLeaves) run.started(leaf);
 
-      let resultIndex: Map<string, CliRequestRunResult>;
+      let results: Map<string, CliRequestRunResult[]>;
       try {
         const result = await runViaShell({
-          cliCommand,
+          cliCommand: resolveCliCommand(collectionDir),
           collectionDir,
           allowLocalhost,
-          ...(include ? { include } : {}),
+          allowPrivateIPs,
+          ...selection,
           ...(envFile ? { envFile } : {}),
           signal: abort.signal,
         });
-        resultIndex = new Map(
-          result.requests.map((r) => [resultKey(r.request.folderPath, r.request.request.name), r])
-        );
+        results = indexResults(result.requests);
       } catch (err) {
         // A user cancellation aborts the CLI mid-flight; surface that as skipped
         // (unresolved) rather than a red error.
@@ -223,8 +225,8 @@ async function runHandler(
       }
 
       for (const leaf of groupLeaves) {
-        const m = meta.get(leaf.id)!;
-        const r = resultIndex.get(resultKey(m.folderPath, m.name));
+        const m = known.get(leaf.id);
+        const r = m && results.get(resultKey(m.folderPath, m.name))?.[m.occurrence];
         if (!r) {
           run.skipped(leaf);
           continue;

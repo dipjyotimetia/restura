@@ -1,7 +1,8 @@
 /**
  * Export a capture session to HAR 1.2. WebSocket / SSE frames have no native
  * HAR slot, so they are attached under the non-standard `_webSocketMessages`
- * field (the same convention Chrome DevTools uses).
+ * field (the same convention Chrome DevTools uses: seconds since the epoch, and
+ * base64 data for a binary opcode).
  */
 import { headerValue } from './protocol-classifier';
 import { redactExchange } from './secret-extractor';
@@ -24,7 +25,7 @@ interface HarEntry {
     cookies: HarNameValue[];
     headersSize: number;
     bodySize: number;
-    postData?: { mimeType: string; text: string };
+    postData?: { mimeType: string; text: string; encoding?: 'base64'; comment?: string };
   };
   response: {
     status: number;
@@ -32,14 +33,16 @@ interface HarEntry {
     httpVersion: string;
     headers: HarNameValue[];
     cookies: HarNameValue[];
-    content: { size: number; mimeType: string; text?: string };
+    content: { size: number; mimeType: string; text?: string; encoding?: 'base64' };
     redirectURL: string;
     headersSize: number;
     bodySize: number;
   };
   cache: Record<string, never>;
   timings: { send: number; wait: number; receive: number };
-  _webSocketMessages?: { type: 'send' | 'receive'; data: string; time: number }[];
+  _webSocketMessages?: { type: 'send' | 'receive'; time: number; opcode: number; data: string }[];
+  _resourceType?: string;
+  _error?: string;
 }
 
 export interface HarLog {
@@ -67,9 +70,24 @@ function queryString(url: string): HarNameValue[] {
   }
 }
 
+/** Bytes on the wire, as HAR sizes are; characters differ for any non-ASCII text. */
+function bodySize(body: CapturedBody | undefined): number {
+  if (body?.text !== undefined) return new TextEncoder().encode(body.text).length;
+  if (body?.base64 === undefined) return 0;
+  const padding = body.base64.endsWith('==') ? 2 : body.base64.endsWith('=') ? 1 : 0;
+  return Math.floor((body.base64.length * 3) / 4) - padding;
+}
+
+/** HAR has an encoding slot for a response body but none for a request's. */
+function bodyContent(body: CapturedBody | undefined): { text?: string; encoding?: 'base64' } {
+  if (body?.text !== undefined) return { text: body.text };
+  if (body?.base64 !== undefined) return { text: body.base64, encoding: 'base64' };
+  return {};
+}
+
 function toEntry(ex: CapturedExchange): HarEntry {
-  const reqBody = ex.request.body?.text ?? '';
-  const resBody = ex.response?.body?.text;
+  const reqBody = ex.request.body;
+  const resBody = ex.response?.body;
   const entry: HarEntry = {
     startedDateTime: new Date(ex.startedAt || 0).toISOString(),
     time: 0,
@@ -81,10 +99,19 @@ function toEntry(ex: CapturedExchange): HarEntry {
       queryString: queryString(ex.url),
       cookies: [],
       headersSize: -1,
-      bodySize: reqBody.length,
-      ...(ex.request.body
+      bodySize: bodySize(reqBody),
+      ...(reqBody
         ? {
-            postData: { mimeType: contentType(ex.request.body, ex.request.headers), text: reqBody },
+            postData: {
+              mimeType: contentType(reqBody, ex.request.headers),
+              text: '',
+              ...bodyContent(reqBody),
+              ...(reqBody.truncated
+                ? { comment: 'Body too large to keep, not included.' }
+                : reqBody.base64 !== undefined
+                  ? { comment: 'Binary body, as base64.' }
+                  : {}),
+            },
           }
         : {}),
     },
@@ -95,22 +122,26 @@ function toEntry(ex: CapturedExchange): HarEntry {
       headers: headers(ex.response?.headers ?? []),
       cookies: [],
       content: {
-        size: resBody?.length ?? 0,
-        mimeType: contentType(ex.response?.body, ex.response?.headers),
-        ...(resBody !== undefined ? { text: resBody } : {}),
+        size: bodySize(resBody),
+        mimeType: contentType(resBody, ex.response?.headers),
+        ...bodyContent(resBody),
+        ...(resBody?.truncated ? { comment: 'The body was cut or left out to save space.' } : {}),
       },
-      redirectURL: '',
+      redirectURL: headerValue(ex.response?.headers ?? [], 'location') ?? '',
       headersSize: -1,
-      bodySize: resBody?.length ?? -1,
+      bodySize: resBody ? bodySize(resBody) : -1,
     },
     cache: {},
     timings: { send: 0, wait: 0, receive: 0 },
+    ...(ex.resourceType ? { _resourceType: ex.resourceType } : {}),
+    ...(ex.error ? { _error: ex.error } : {}),
   };
   if (ex.frames?.length) {
     entry._webSocketMessages = ex.frames.map((f) => ({
       type: f.direction === 'sent' ? 'send' : 'receive',
+      time: f.at / 1000,
+      opcode: f.opcode ?? 1,
       data: f.payload.text ?? f.payload.base64 ?? '',
-      time: f.at,
     }));
   }
   return entry;

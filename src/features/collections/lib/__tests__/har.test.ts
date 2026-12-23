@@ -201,7 +201,7 @@ describe('HAR importer', () => {
     expect(request.headers.map((h) => h.key)).toEqual(['X-Keep']);
   });
 
-  it('preserves representable multipart metadata and warns for base64 request bodies', () => {
+  it('preserves representable multipart metadata and the bytes of a base64 request body', () => {
     const preview = parseHarImport(
       JSON.stringify({
         log: {
@@ -254,8 +254,39 @@ describe('HAR importer', () => {
         }),
       ],
     });
-    expect(binary?.request.body).toMatchObject({ type: 'text', raw: 'AAE=' });
-    expect(preview.warnings.some((warning) => warning.kind === 'har-lossy-body')).toBe(true);
+    expect(binary?.request.body).toMatchObject({ type: 'binary', raw: 'AAE=' });
+    expect(preview.warnings.some((warning) => warning.kind === 'har-lossy-body')).toBe(false);
+  });
+
+  it('unpacks base64 text and keeps what is not base64, with a warning', () => {
+    const entry = (path: string, mimeType: string, text: string) => ({
+      request: {
+        method: 'POST',
+        url: `https://api.example.test/${path}`,
+        headers: [],
+        postData: { mimeType, encoding: 'base64', text },
+      },
+    });
+    const preview = parseHarImport(
+      JSON.stringify({
+        log: {
+          version: '1.2',
+          entries: [
+            entry('json', 'application/json', btoa('{"a":1}')),
+            entry('form', 'application/x-www-form-urlencoded', btoa('a=1&b=2')),
+            entry('bad', 'text/plain', '%%%'),
+          ],
+        },
+      })
+    );
+    const [json, form, bad] = preview.groups[0]!.entries.map((e) => e.request.body);
+    expect(json).toMatchObject({ type: 'json', raw: '{"a":1}' });
+    expect(form?.formData?.map((row) => [row.key, row.value])).toEqual([
+      ['a', '1'],
+      ['b', '2'],
+    ]);
+    expect(bad).toMatchObject({ type: 'text', raw: '%%%' });
+    expect(preview.warnings.filter((w) => w.kind === 'har-lossy-body')).toHaveLength(1);
   });
 
   it('keeps usable requests while surfacing malformed fields, duplicates, assets, and lossy responses', () => {

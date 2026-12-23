@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CdpNormalizer } from '../cdp-normalizer';
+import { bodyFromBase64, CdpNormalizer, MAX_FRAMES } from '../cdp-normalizer';
+import { captureSessionSchema } from '../schema';
 import restEvents from './fixtures/rest.json';
 import sseEvents from './fixtures/sse.json';
 import wsEvents from './fixtures/websocket.json';
@@ -105,5 +106,129 @@ describe('CdpNormalizer', () => {
       response: { payloadData: 'hi' },
     });
     expect(n.getExchanges()[0]?.frames?.[0]?.at).toBe(1_006_000);
+  });
+
+  const response = (status: number, headers: object = {}) => ({
+    method: 'Network.responseReceived',
+    params: { requestId: '7', response: { status, statusText: 'x', headers } },
+  });
+
+  it('skips URLs that never reach a server', () => {
+    const n = run([
+      request('GET', `data:image/png;base64,${'A'.repeat(70_000)}`),
+      request('GET', 'blob:https://a.test/1'),
+      request('GET', 'chrome-extension://abc/x.js'),
+    ]);
+    expect(n.getExchanges()).toEqual([]);
+  });
+
+  it('always yields a session the schema accepts', () => {
+    const long = 'x'.repeat(200_000);
+    const { params } = request('LONGER-THAN-SIXTEEN-CHARS', `https://a.test/?q=${long}`);
+    Object.assign(params.request, { headers: { [long]: long } });
+    const n = run([{ method: 'Network.requestWillBeSent', params }, response(999, { a: long })]);
+    const session = { id: 's', createdAt: 0, exchanges: n.getExchanges() };
+    expect(captureSessionSchema.safeParse(session).success).toBe(true);
+    expect(n.getExchanges()[0]?.response?.status).toBe(999);
+  });
+
+  const requestExtra = (Cookie: string) => ({
+    method: 'Network.requestWillBeSentExtraInfo',
+    params: { requestId: '7', headers: { Cookie, Host: 'a.test' } },
+  });
+
+  it('adds the cookies Chrome reports separately, in either order', () => {
+    const responseExtra = {
+      method: 'Network.responseReceivedExtraInfo',
+      params: { requestId: '7', headers: { 'set-cookie': 'b=2', date: 'now' } },
+    };
+    const get = request('GET', 'https://a.test/');
+    const orders = [
+      [get, requestExtra('a=1'), responseExtra, response(200)],
+      [requestExtra('a=1'), get, response(200), responseExtra],
+    ];
+    for (const events of orders) {
+      const [ex] = run(events).getExchanges();
+      expect(ex?.request.headers).toEqual([{ name: 'Cookie', value: 'a=1' }]);
+      expect(ex?.response?.headers).toEqual([{ name: 'set-cookie', value: 'b=2' }]);
+    }
+  });
+
+  it('gives each redirect hop its own cookies', () => {
+    const [first, second] = run([
+      request('GET', 'https://a.test/1'),
+      requestExtra('hop=1'),
+      requestExtra('hop=2'),
+      request('GET', 'https://a.test/2', { redirectResponse: { status: 302, headers: {} } }),
+    ]).getExchanges();
+    expect(first?.request.headers).toEqual([{ name: 'Cookie', value: 'hop=1' }]);
+    expect(second?.request.headers).toEqual([{ name: 'Cookie', value: 'hop=2' }]);
+  });
+
+  it('keeps a body that is not text as base64, and takes a late one', () => {
+    const post = request('POST', 'https://a.test/');
+    Object.assign(post.params.request, {
+      postData: 'garbled',
+      postDataEntries: [{ bytes: btoa('\x00\xff') }, { bytes: btoa('\x01') }],
+    });
+    expect(run([post]).getExchanges()[0]?.request.body).toEqual({ base64: btoa('\x00\xff\x01') });
+
+    const n = run([request('POST', 'https://a.test/')]);
+    const before = n.revisionOf('7');
+    n.attachRequestBody('7', { text: '{"query":"{ me { id } }"}' });
+    expect(n.getExchanges()[0]?.request.body?.text).toContain('me');
+    expect(n.revisionOf('7')).toBeGreaterThan(before);
+  });
+
+  it('bodyFromBase64 keeps text readable and binary as it is', () => {
+    expect(bodyFromBase64(btoa('ok\n'))).toEqual({ text: 'ok\n' });
+    expect(bodyFromBase64('AP8B')).toEqual({ base64: 'AP8B' });
+    expect(bodyFromBase64(btoa('\x01\x02'))).toEqual({ base64: btoa('\x01\x02') });
+  });
+
+  it('records the WebSocket handshake and marks binary frames as base64', () => {
+    const [ex] = run([
+      { method: 'Network.webSocketCreated', params: { requestId: 'w', url: 'wss://a.test' } },
+      {
+        method: 'Network.webSocketWillSendHandshakeRequest',
+        params: { requestId: 'w', request: { headers: { 'Sec-WebSocket-Protocol': 'chat' } } },
+      },
+      {
+        method: 'Network.webSocketHandshakeResponseReceived',
+        params: { requestId: 'w', response: { status: 101, headers: {} } },
+      },
+      {
+        method: 'Network.webSocketFrameReceived',
+        params: { requestId: 'w', response: { opcode: 2, payloadData: 'AQID' } },
+      },
+    ]).getExchanges();
+    expect(ex?.request.headers).toEqual([{ name: 'Sec-WebSocket-Protocol', value: 'chat' }]);
+    expect(ex?.response?.status).toBe(101);
+    expect(ex?.frames?.[0]?.payload).toEqual({ base64: 'AQID' });
+  });
+
+  it('keeps the newest frames of an endless socket', () => {
+    const n = new CdpNormalizer();
+    n.ingest('Network.webSocketCreated', { requestId: 'w', url: 'wss://a.test' });
+    for (let i = 0; i <= MAX_FRAMES; i++) {
+      n.ingest('Network.webSocketFrameReceived', {
+        requestId: 'w',
+        response: { opcode: 1, payloadData: String(i) },
+      });
+    }
+    const [ex] = n.getExchanges();
+    expect(ex?.frames).toHaveLength(MAX_FRAMES);
+    expect(ex?.frames?.[0]?.payload.text).toBe('1');
+    expect(ex?.framesTruncated).toBe(true);
+  });
+
+  it('records why a request got no response', () => {
+    const failed = {
+      method: 'Network.loadingFailed',
+      params: { requestId: '7', errorText: 'net::ERR_FAILED' },
+    };
+    const get = request('GET', 'https://a.test/');
+    expect(run([get, failed]).getExchanges()[0]?.error).toBe('net::ERR_FAILED');
+    expect(run([get, response(200), failed]).getExchanges()[0]?.error).toBeUndefined();
   });
 });

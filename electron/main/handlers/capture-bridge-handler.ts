@@ -12,7 +12,7 @@
  */
 import { randomBytes } from 'node:crypto';
 import http from 'node:http';
-import { sessionToOpenCollection } from '@shared/capture/to-opencollection';
+import { countCapturedRequests, sessionToOpenCollection } from '@shared/capture/to-opencollection';
 import { type BrowserWindow, ipcMain } from 'electron';
 import { EVENT, IPC } from '../../shared/channels';
 import { createKeyedRateLimiter, rateLimited } from '../ipc/ipc-rate-limiter';
@@ -53,8 +53,9 @@ function readBody(req: http.IncomingMessage): Promise<string> {
     req.on('data', (chunk: Buffer) => {
       size += chunk.length;
       if (size > MAX_BODY_BYTES) {
+        // Stop reading but keep the socket, so the 413 still reaches the sender.
+        req.pause();
         reject(new Error('payload too large'));
-        req.destroy();
         return;
       }
       chunks.push(chunk);
@@ -106,6 +107,8 @@ async function startCaptureBridgeNow(
       try {
         raw = await readBody(req);
       } catch {
+        res.setHeader('connection', 'close');
+        res.once('finish', () => req.destroy());
         reply(413, { error: 'payload too large' });
         return;
       }
@@ -138,7 +141,7 @@ async function startCaptureBridgeNow(
         reply(503, { error: 'no window available to receive the capture' });
         return;
       }
-      reply(200, { ok: true, items: doc.items.length });
+      reply(200, { ok: true, items: countCapturedRequests(doc) });
     })();
   });
 

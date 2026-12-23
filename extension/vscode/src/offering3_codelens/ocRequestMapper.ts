@@ -1,4 +1,6 @@
-import { splitParams } from '../../../../shared/opencollection/key-value';
+import { buildGraphQLWireRequest, graphqlEnvelopeFromBody } from '../../../../shared/graphql/wire';
+import { graphqlMethodFromOC } from '../../../../shared/opencollection/graphql-item';
+import { kvListToInternal, splitParams } from '../../../../shared/opencollection/key-value';
 import {
   isOcRowEnabled,
   ocText,
@@ -7,9 +9,10 @@ import {
 } from '../../../../shared/opencollection/spec-body';
 import type { FormField, ProxyBodyType } from '../../../../shared/protocol/body-builder';
 import { applyPathVariables } from '../../../../shared/protocol/path-variables';
-import { appendQueryPairs } from '../../../../shared/protocol/request-spec';
+import { appendQueryPairs, type QueryPair } from '../../../../shared/protocol/request-spec';
 import type { ProtocolAuthConfig, RequestSpec } from '../../../../shared/protocol/types';
 import { isRecord } from '../util/oc';
+import { isConfiguredOcAuth, type RequestContext } from '../workspace/requestContext';
 
 export interface MappedRequest {
   spec: RequestSpec;
@@ -41,15 +44,33 @@ export function resolveVars(text: string, vars: Record<string, string>): string 
   );
 }
 
-function enabledPairs(list: unknown, vars: Record<string, string>): Array<[string, string]> {
-  const out: Array<[string, string]> = [];
+/** The variables, and the names that had no value where they were used. */
+interface Scope {
+  vars: Record<string, string>;
+  missing: Set<string>;
+}
+
+/** `resolveVars`, noting what is left: once encoded, a reference can't be found again. */
+function resolve(text: string, scope: Scope): string {
+  const out = resolveVars(text, scope.vars);
+  for (const [, name = ''] of out.matchAll(/\{\{\s*([^{}"\\]+?)\s*\}\}/g)) scope.missing.add(name);
+  return out;
+}
+
+function enabledPairs(list: unknown, scope: Scope): QueryPair[] {
+  const out: QueryPair[] = [];
   if (!Array.isArray(list)) return out;
   for (const raw of list as NameValue[]) {
     if (!isRecord(raw)) continue;
     if (!isOcRowEnabled(raw)) continue;
-    const name = resolveVars(ocText(raw.name), vars);
+    if (raw.encodeFully === true) {
+      // A finished value from `graphqlAsHttp`, not text the user typed.
+      out.push([ocText(raw.name), ocText(raw.value), true]);
+      continue;
+    }
+    const name = resolve(ocText(raw.name), scope);
     if (name === '') continue;
-    out.push([name, resolveVars(ocText(raw.value), vars)]);
+    out.push([name, resolve(ocText(raw.value), scope)]);
   }
   return out;
 }
@@ -72,10 +93,7 @@ const RAW_FORMAT_TO_BODY: Record<string, ProxyBodyType> = {
 const MULTIPART_WARNING = 'multipart/form-data bodies are not supported by Send yet; body omitted.';
 
 /** A spec-shaped `{ type, data }` body, the form Bruno writes; null for any other shape. */
-function buildSpecBody(
-  body: Record<string, unknown>,
-  vars: Record<string, string>
-): BuiltBody | null {
+function buildSpecBody(body: Record<string, unknown>, scope: Scope): BuiltBody | null {
   const spec = specBodyToInternal(body);
   if (!spec) return null;
   const { type, raw, formData } = spec.body;
@@ -86,25 +104,27 @@ function buildSpecBody(
       bodyType: 'form-urlencoded',
       formData: (formData ?? [])
         .filter((row) => row.enabled)
-        .map((row) => ({ name: row.key, value: resolveVars(row.value, vars) })),
+        .map((row) => ({ name: row.key, value: resolve(row.value, scope) })),
     };
   }
-  return { bodyType: RAW_FORMAT_TO_BODY[type] ?? 'text', data: resolveVars(raw ?? '', vars) };
+  return { bodyType: RAW_FORMAT_TO_BODY[type] ?? 'text', data: resolve(raw ?? '', scope) };
 }
 
-function buildBody(source: unknown, vars: Record<string, string>): BuiltBody {
+function buildBody(source: unknown, scope: Scope): BuiltBody {
   const body = selectedOcVariant(source, 'body');
   if (!isRecord(body)) return {};
-  const spec = buildSpecBody(body, vars);
+  const spec = buildSpecBody(body, scope);
   if (spec) return spec;
 
   if (isRecord(body.raw)) {
-    const raw = body.raw as { format?: string; value?: unknown };
+    const raw = body.raw as { format?: string; value?: unknown; resolved?: boolean };
     const bodyType = RAW_FORMAT_TO_BODY[raw.format ?? 'text'] ?? 'text';
-    return { bodyType, data: resolveVars(asString(raw.value), vars) };
+    // `graphqlAsHttp` hands over finished JSON; a value put in again would not be escaped.
+    const data = asString(raw.value);
+    return { bodyType, data: raw.resolved === true ? data : resolve(data, scope) };
   }
   if (isRecord(body.graphql)) {
-    return { bodyType: 'json', data: resolveVars(JSON.stringify(body.graphql), vars) };
+    return { bodyType: 'json', data: resolve(JSON.stringify(body.graphql), scope) };
   }
   if (isRecord(body.formUrlEncoded)) {
     const parts = (body.formUrlEncoded as { parts?: (NameValue & { key?: string })[] }).parts ?? [];
@@ -112,7 +132,7 @@ function buildBody(source: unknown, vars: Record<string, string>): BuiltBody {
       // Restura's exports name a form row `key`.
       .map((p) => ({ ...p, name: p?.name ?? p?.key }))
       .filter((p) => isOcRowEnabled(p) && typeof p.name === 'string' && p.name !== '')
-      .map((p) => ({ name: p.name as string, value: resolveVars(asString(p.value), vars) }));
+      .map((p) => ({ name: p.name as string, value: resolve(asString(p.value), scope) }));
     return { bodyType: 'form-urlencoded', formData };
   }
   if (isRecord(body.multipartForm)) {
@@ -130,13 +150,13 @@ function applyAuth(
   auth: unknown,
   headers: Record<string, string>,
   params: Record<string, string>,
-  vars: Record<string, string>
+  scope: Scope
 ): { wireAuth?: ProtocolAuthConfig; warnings: string[]; authHeaders?: string[] } {
   const warnings: string[] = [];
   if (!isRecord(auth) || typeof auth.type !== 'string' || auth.type === 'none') {
     return { warnings };
   }
-  const v = (s: unknown): string => resolveVars(ocText(s), vars);
+  const v = (s: unknown): string => resolve(ocText(s), scope);
 
   switch (auth.type) {
     case 'basic': {
@@ -202,7 +222,12 @@ function applyAuth(
  * shared-protocol `RequestSpec`. Pure + vscode-free for unit testing. Throws if
  * the document isn't an http request with a url.
  */
-export function mapHttpElementToSpec(doc: unknown, vars: Record<string, string>): MappedRequest {
+export function mapHttpElementToSpec(
+  doc: unknown,
+  vars: Record<string, string>,
+  missing: Set<string> = new Set()
+): MappedRequest {
+  const scope: Scope = { vars, missing };
   if (!isRecord(doc) || !isRecord(doc.http)) {
     throw new Error('Not an HTTP request document');
   }
@@ -212,21 +237,23 @@ export function mapHttpElementToSpec(doc: unknown, vars: Record<string, string>)
   }
 
   const warnings: string[] = [];
-  const headers = Object.fromEntries(enabledPairs(http.headers, vars));
+  const headers = Object.fromEntries(
+    enabledPairs(http.headers, scope).map(([name, value]) => [name, value])
+  );
   // `type: path` rows fill `:name` segments of the URL; the rest are the query.
   const rows = Array.isArray(http.params) ? http.params : [];
   const { pathVariables } = splitParams(rows);
   const query = enabledPairs(
     rows.filter((row) => !isRecord(row) || row.type !== 'path'),
-    vars
+    scope
   );
   // Only an auth-added credential goes here; it is escaped in full.
   const params: Record<string, string> = {};
 
-  const auth = applyAuth(http.auth, headers, params, vars);
+  const auth = applyAuth(http.auth, headers, params, scope);
   warnings.push(...auth.warnings);
 
-  const built = buildBody(http.body, vars);
+  const built = buildBody(http.body, scope);
   if (built.warning) warnings.push(built.warning);
 
   const spec: RequestSpec = {
@@ -234,11 +261,11 @@ export function mapHttpElementToSpec(doc: unknown, vars: Record<string, string>)
     method: ocText(http.method) || 'GET',
     // Typed rows go in the URL as in the app: repeated names and `a,b` survive.
     url: appendQueryPairs(
-      resolveVars(
+      resolve(
         applyPathVariables(http.url, pathVariables, {
-          resolve: (row) => resolveVars(asString(row.value), vars),
+          resolve: (row) => resolve(asString(row.value), scope),
         }),
-        vars
+        scope
       ),
       // As in the app, a query-placed credential replaces a typed row of its name.
       query.filter(([name]) => !Object.hasOwn(params, name))
@@ -253,4 +280,76 @@ export function mapHttpElementToSpec(doc: unknown, vars: Record<string, string>)
   };
 
   return { spec, warnings };
+}
+
+/**
+ * A GraphQL request as the HTTP request it is sent as, built by the same shared
+ * code as the app: operation name, Accept, and a GET's URL parameters.
+ */
+function graphqlAsHttp(graphql: Record<string, unknown>, scope: Scope): Record<string, unknown> {
+  const nested = selectedOcVariant(graphql.body, 'body');
+  const source = isRecord(nested) ? { ...nested, ...graphql } : graphql;
+  const { variables } = source;
+  // The variables are JSON, so a value put inside one of its strings is escaped.
+  const jsonVars = Object.fromEntries(
+    Object.entries(scope.vars).map(([name, value]) => [name, JSON.stringify(value).slice(1, -1)])
+  );
+  const variablesText =
+    variables === undefined || typeof variables === 'string'
+      ? variables
+      : JSON.stringify(variables);
+  const body = {
+    type: 'graphql' as const,
+    raw: resolve(asString(source.query), scope),
+    ...(variablesText
+      ? { graphqlVariables: resolve(variablesText, { ...scope, vars: jsonVars }) }
+      : {}),
+  };
+  const wire = buildGraphQLWireRequest(
+    {
+      id: '',
+      name: '',
+      type: 'http',
+      method: graphqlMethodFromOC(graphql.method),
+      url: '',
+      headers: kvListToInternal(graphql.headers),
+      params: [],
+      body,
+      auth: { type: 'none' },
+    },
+    graphqlEnvelopeFromBody(body)
+  );
+  if (!wire.ok) throw new Error(wire.error);
+  const { method, headers, params } = wire.request;
+  const rows = (list: typeof params) => list.map(({ key, ...row }) => ({ ...row, name: key }));
+  return {
+    method,
+    url: graphql.url,
+    auth: graphql.auth,
+    headers: rows(headers),
+    params: [...(Array.isArray(graphql.params) ? graphql.params : []), ...rows(params)],
+    ...(wire.request.body.type === 'json'
+      ? { body: { raw: { format: 'json', value: wire.request.body.raw, resolved: true } } }
+      : {}),
+  };
+}
+
+/**
+ * Map an HTTP or GraphQL request document to what Send puts on the wire, with
+ * the auth it inherits and a warning for each variable that has no value.
+ */
+export function mapRequestToSpec(doc: unknown, context: RequestContext): MappedRequest {
+  if (!isRecord(doc)) throw new Error('Not a request document');
+  const { vars, inheritedAuth } = context;
+  const missing = new Set<string>();
+  const source = isRecord(doc.graphql) ? graphqlAsHttp(doc.graphql, { vars, missing }) : doc.http;
+  if (!isRecord(source)) throw new Error('Send supports HTTP and GraphQL requests');
+  const auth = isConfiguredOcAuth(source.auth) ? source.auth : inheritedAuth;
+  const mapped = mapHttpElementToSpec({ http: { ...source, auth } }, vars, missing);
+  if (missing.size > 0) {
+    mapped.warnings.push(
+      `No value for ${[...missing].map((name) => `{{${name}}}`).join(', ')}. Set it in the collection's environment or in the restura.env file.`
+    );
+  }
+  return mapped;
 }

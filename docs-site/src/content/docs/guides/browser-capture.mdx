@@ -15,7 +15,7 @@ Phase 1 ships two sinks: **standalone export** (no Restura instance required) an
 
 ## Why a debugger attachment
 
-MV3's `chrome.webRequest` can't see response bodies, so rich capture uses the **Chrome DevTools Protocol** (`chrome.debugger`). The extension attaches to the one tab you pick, and Chrome shows its "is debugging this browser" banner while a capture runs. That banner is the price of seeing response bodies.
+MV3's `chrome.webRequest` can't see response bodies, so rich capture uses the **Chrome DevTools Protocol** (`chrome.debugger`). The extension attaches to the one tab you pick, including the workers and embedded frames it starts, and Chrome shows its "is debugging this browser" banner while a capture runs. That banner is the price of seeing response bodies.
 
 ## Install
 
@@ -39,11 +39,11 @@ The extension isn't on the Chrome Web Store yet; load it unpacked from a build.
 
 <Steps>
 
-1. Open the side panel and pick the tab to capture. The extension attaches the debugger and starts recording exchanges.
+1. Go to the tab to capture, open the side panel and click **Start capture on this tab**. Reload the page if you also want the requests it makes while loading.
 
 2. Exercise the app in that tab. Requests appear in the list, classified by protocol, with secrets already redacted into `{{name}}` placeholders.
 
-3. Stop the capture and export to **OpenCollection** (`.opencollection.json`) or **HAR** (`.har`). Both run entirely in the extension, so you don't need Restura running.
+3. Stop the capture, narrow the list with the filters if you like, and export the requests shown to **OpenCollection** (`.opencollection.json`) or **HAR** (`.har`). Both run entirely in the extension, so you don't need Restura running.
 
 </Steps>
 
@@ -53,18 +53,21 @@ To push a capture straight into the desktop app as a collection:
 
 <Steps>
 
-1. In the desktop app, go to **Settings → Data → Capture bridge** and start the bridge. It binds to `127.0.0.1` only and shows a one-time `<port>:<token>` pairing code.
+1. In the desktop app, go to **Settings → Data → Capture bridge** and start the bridge. It binds to `127.0.0.1` only and shows a `<port>:<token>` pairing code. The code changes each time the bridge starts.
 
-2. Paste that code into the extension's **options page**.
+2. Click **Pair desktop** in the side panel and paste that code.
 
-3. After a capture, click **Send to Desktop**. The desktop app always shows a **confirmation dialog** before it imports anything.
+3. After a capture, click **Send to Desktop**. It sends the requests, not their responses. The desktop app always shows a **confirmation dialog** before it imports anything.
 
 </Steps>
 
 ## Security & privacy
 
 - The debugger attaches only to the tab you select and detaches on stop, tab close, or extension teardown.
-- **Redaction happens before anything is persisted, exported, or transmitted.** Credential headers, `x-*-(token|key|secret)` headers, and JWT / Bearer / `key=val` / prefixed-provider-token body patterns are replaced with `{{name}}` placeholders. It is the same audited redaction code the desktop app uses ([ADR 0007](/architecture/adrs/0007-secret-ref-pattern/)).
+- **Redaction happens before anything is persisted, exported, or transmitted.** Headers, URL parameters and form or JSON fields that are named like a credential are redacted, and so are JWT, Bearer and provider tokens anywhere in a body. Request secrets become `{{name}}` variables, response secrets are masked. It is the same redaction code the desktop app uses ([ADR 0007](/architecture/adrs/0007-secret-ref-pattern/)).
+- A new capture adds to the list. Click **Clear** to start over.
+- An event stream opened with GET is exported to OpenCollection as an SSE request, and a binary request body keeps its bytes.
+- A capture is limited to about 8 MB, held in memory. When it is full, the oldest response bodies are left out first, and the panel says so.
 - The desktop bridge is loopback-only, requires the per-pairing bearer token, checks `Origin` and `Host` to stop DNS-rebind and CSRF attacks, and caps the body size. The token is shown only in the trusted desktop UI.
 
 ## Related

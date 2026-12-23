@@ -5,6 +5,8 @@ import * as yaml from 'js-yaml';
 export interface EnvLoadOptions {
   /** When true, `${VAR}` placeholders in values resolve from `process.env`. */
   expandEnvVars?: boolean;
+  /** Told each name that expanded to '', in place of the stderr warning. */
+  onUnset?: (name: string) => void;
 }
 
 /**
@@ -83,6 +85,10 @@ export async function loadEnv(
   // Expanding an unset variable to '' is kept (exit codes unchanged), but never
   // silently: a missing CI secret is named once on stderr.
   for (const name of unset) {
+    if (options.onUnset) {
+      options.onUnset(name);
+      continue;
+    }
     process.stderr.write(
       `[restura] WARNING: \${${name}} is not set in the environment; it expanded to an empty string.\n`
     );

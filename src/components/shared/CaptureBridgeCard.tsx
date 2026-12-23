@@ -84,7 +84,9 @@ export function CaptureBridgeCard() {
 
       {pairingCode && (
         <div className="mt-3">
-          <span className="text-xs text-sp-muted">Pairing code (one-time)</span>
+          <span className="text-xs text-sp-muted">
+            Pairing code (new each time the bridge starts)
+          </span>
           <div className="mt-1 flex items-center gap-2">
             <code className="flex-1 truncate rounded-sp-btn bg-sp-surface-lo px-2 py-1 font-mono text-xs">
               {pairingCode}

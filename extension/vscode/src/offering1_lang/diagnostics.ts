@@ -47,6 +47,14 @@ export function registerDiagnostics(context: vscode.ExtensionContext): void {
   context.subscriptions.push(collection);
 
   const debounceTimers = new Map<string, NodeJS.Timeout>();
+  // Without the timer's removal, an edit just before closing would bring the
+  // diagnostics back for a file that is no longer open.
+  const forget = (doc: vscode.TextDocument): void => {
+    const key = doc.uri.toString();
+    clearTimeout(debounceTimers.get(key));
+    debounceTimers.delete(key);
+    collection.delete(doc.uri);
+  };
   const debouncedRefresh = (doc: vscode.TextDocument): void => {
     const key = doc.uri.toString();
     const existing = debounceTimers.get(key);
@@ -64,7 +72,7 @@ export function registerDiagnostics(context: vscode.ExtensionContext): void {
     vscode.workspace.onDidOpenTextDocument((doc) => refresh(doc, collection)),
     vscode.workspace.onDidSaveTextDocument((doc) => refresh(doc, collection)),
     vscode.workspace.onDidChangeTextDocument((e) => debouncedRefresh(e.document)),
-    vscode.workspace.onDidCloseTextDocument((doc) => collection.delete(doc.uri)),
+    vscode.workspace.onDidCloseTextDocument(forget),
     new vscode.Disposable(() => {
       for (const timer of debounceTimers.values()) clearTimeout(timer);
       debounceTimers.clear();

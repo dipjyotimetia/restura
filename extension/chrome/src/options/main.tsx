@@ -50,21 +50,31 @@ function Options(): React.JSX.Element {
           <h1 className="rc-header__title">Restura Capture — Desktop pairing</h1>
         </div>
         <p className="rc-card__desc">
-          In Restura desktop, start the capture bridge and paste the pairing code below.
+          In Restura desktop, open Settings → Data, start the capture bridge, and paste its pairing
+          code below. The code changes each time the bridge starts.
         </p>
-        <div className="rc-field">
+        <form
+          className="rc-field"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void save();
+          }}
+        >
           <input
             className="rc-input"
+            aria-label="Pairing code"
+            autoComplete="off"
+            spellCheck={false}
             placeholder="3000:abcdef…"
             value={code}
             onChange={(e) => setCode(e.target.value)}
           />
-          <button type="button" className="rc-btn rc-btn--primary" onClick={() => void save()}>
+          <button type="submit" className="rc-btn rc-btn--primary">
             Save pairing
           </button>
-        </div>
+        </form>
         {status && (
-          <div className={chipClass}>
+          <div className={chipClass} role="status">
             <span className="rc-chip__dot" />
             {status}
           </div>

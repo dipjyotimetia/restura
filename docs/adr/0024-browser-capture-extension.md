@@ -50,7 +50,7 @@ cannot see response bodies, so rich capture needs `chrome.debugger` (CDP).
   before importing a pushed session as a collection — never a silent import,
   since any local process holding the bridge token could push a document.
   `CaptureBridgeCard` (Settings → Data) starts/stops the bridge and shows the
-  one-time `<port>:<token>` pairing code the user pastes into the extension.
+  `<port>:<token>` pairing code, new each time the bridge starts, that the user pastes into the extension.
 
 Targets for Phase 1 are **Desktop + Standalone** only; web-app messaging and a
 CORS bridge for the web SPA are deferred.
@@ -75,13 +75,28 @@ CORS bridge for the web SPA are deferred.
 
 - The capture logic is testable without a browser (unit tests over recorded
   CDP-event fixtures), and the extension/desktop share exactly one redaction path.
-- Live `chrome.debugger` capture is **not** end-to-end tested: Playwright is a CDP
-  client and a second debugger attach on the same target conflicts. The e2e
-  (`e2e/extension-capture.spec.ts`) loads the real bundle in new-headless Chromium
-  and exercises the UI → storage → shared-export path; the CDP path is covered by
-  normalizer fixtures.
+- The e2e (`e2e/extension-capture.spec.ts`) loads the real bundle in new-headless
+  Chromium, exercises the UI → storage → shared-export path, and records a live
+  page: Chrome allows `chrome.debugger` next to Playwright's own CDP connection.
 - `@crxjs/vite-plugin` is avoided until it supports Vite 8; the plain multi-entry
   build is the tradeoff (no extension HMR, but version-proof).
+
+## Update (2026-12-23)
+
+- The attachment covers the workers and cross-origin frames the tab starts
+  (`Target.setAutoAttach` with flat sessions), which needs Chrome 125.
+- Redaction goes by field name as well as by token shape, in headers, URLs, form,
+  multipart and JSON bodies, with the app's own name rule (`isSecretFieldName`).
+  Token shapes alone let a password with punctuation through.
+- `chrome.storage.session` holds 10 MB and rejects a write above that, so
+  `shared/capture/session-budget.ts` keeps the session under a budget, giving up
+  the oldest response bodies before any request.
+- A new capture records into the session there is, until it is cleared, so starting
+  one never loses the last.
+- A GET event stream exports under `x-restura-sse`, as the app's own exports do,
+  since OpenCollection has no item for one.
+- Send to Desktop carries the requests only; a collection has no place for the
+  responses.
 
 ## Future (Phases 2–3)
 

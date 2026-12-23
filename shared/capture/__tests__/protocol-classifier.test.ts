@@ -43,6 +43,34 @@ describe('classifyProtocol', () => {
     expect(r.protocol).toBe('grpc-web');
   });
 
+  it.each([
+    ['a search body', 'https://a.test/search', '{"query":"shoes","page":2}'],
+    ['a search for a GraphQL word', 'https://a.test/search', '{"query":"query builders"}'],
+    ['a page load of the endpoint', 'https://a.test/graphql', undefined],
+  ])('keeps %s as rest', (_label, url, requestBodyText) => {
+    const requestHeaders = [h('content-type', 'application/json')];
+    const input = { url, requestHeaders, ...(requestBodyText ? { requestBodyText } : {}) };
+    expect(classifyProtocol(input).protocol).toBe('rest');
+  });
+
+  it('recognises shorthand, commented and GET queries', () => {
+    const requestHeaders = [h('content-type', 'application/json')];
+    for (const query of [
+      '{ me { id } }',
+      '# who\n query Me { me { id } }',
+      'fragment F on U { id }',
+    ]) {
+      const requestBodyText = JSON.stringify({ query });
+      expect(
+        classifyProtocol({ url: 'https://a.test/x', requestHeaders, requestBodyText })
+      ).toMatchObject({ protocol: 'graphql' });
+    }
+    expect(
+      classifyProtocol({ url: 'https://a.test/graphql?query={me{id}}', requestHeaders: [] })
+        .protocol
+    ).toBe('graphql');
+  });
+
   // WebSocket/SSE classification is the normalizer's job (see cdp-normalizer
   // tests), not the request-time classifier's.
 });
