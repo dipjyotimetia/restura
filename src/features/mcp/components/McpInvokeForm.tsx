@@ -14,7 +14,11 @@ import {
 } from '@/features/mcp/components/McpArgumentField';
 import { McpCompletableTextField } from '@/features/mcp/components/McpCompletableTextField';
 import { McpToolHintBadges } from '@/features/mcp/components/McpToolHintBadges';
-import { parseMcpArgument } from '@/features/mcp/lib/mcpArgumentValidation';
+import {
+  mergeEditedArguments,
+  parseFieldArgument,
+  toPersistedArguments,
+} from '@/features/mcp/components/mcpFormArguments';
 import {
   isArgumentRecord,
   type McpResolvedCallMeta,
@@ -108,51 +112,6 @@ export function McpInvokeForm({
   return <EmptyMcpInvokeForm tab={tab} />;
 }
 
-/**
- * Persistable view of the raw field strings: parsed where the value is valid
- * for its schema type, the raw string otherwise (so half-typed JSON survives a
- * save/reopen round-trip verbatim).
- */
-function toPersistedArguments(
-  fields: McpArgumentFieldType[],
-  values: Record<string, string>
-): Record<string, unknown> {
-  const args: Record<string, unknown> = {};
-  for (const field of fields) {
-    const raw = values[field.name];
-    if (raw === undefined || raw === '') continue;
-    const parsed = parseFieldArgument(field, raw);
-    args[field.name] = parsed.ok ? parsed.value : raw;
-  }
-  return args;
-}
-
-/**
- * Apply only the user-edited fields onto the saved arguments. Keys the current
- * tool schema doesn't declare (`additionalProperties`, CLI/OpenCollection
- * authored, or from an older schema) and untouched values — including saved
- * empty strings — survive verbatim. Clearing an edited field removes it.
- */
-function mergeEditedArguments(
-  saved: Record<string, unknown>,
-  fields: McpArgumentFieldType[],
-  values: Record<string, string>,
-  edited: ReadonlySet<string>
-): Record<string, unknown> {
-  const args: Record<string, unknown> = { ...saved };
-  for (const field of fields) {
-    if (!edited.has(field.name)) continue;
-    const raw = values[field.name];
-    if (raw === undefined || raw === '') {
-      delete args[field.name];
-      continue;
-    }
-    const parsed = parseFieldArgument(field, raw);
-    args[field.name] = parsed.ok ? parsed.value : raw;
-  }
-  return args;
-}
-
 export function flattenMcpArgumentFields(
   schema: McpJsonSchema | undefined
 ): McpArgumentFieldType[] {
@@ -217,16 +176,6 @@ function describeMcpSchemaType(schema: McpJsonSchema | undefined): string {
   if (schema.properties) return 'object';
   if (schema.items) return 'array';
   return 'any';
-}
-
-/** Parse a form value; enum selections map back to the schema's original typed value. */
-function parseFieldArgument(field: McpArgumentFieldType, raw: string) {
-  if (field.enumValues && field.enumValueTypes) {
-    const index = field.enumValues.indexOf(raw);
-    const original = index >= 0 ? field.enumValueTypes[index] : undefined;
-    if (original !== undefined) return { ok: true as const, value: original };
-  }
-  return parseMcpArgument(raw, field.type);
 }
 
 function valueToString(value: unknown): string {
@@ -298,28 +247,45 @@ function InvokeToolForm({
     // would rewrite (and dirty) it. The template only persists once edited.
   }, [tool, fields]);
 
-  const persistEdit = (fieldName: string, next: Record<string, string>) => {
-    if (!onArgumentsChange) return;
-    editedFieldsRef.current.add(fieldName);
+  /** The arguments the fields stand for, on top of any saved ones they don't show. */
+  const argumentsFrom = (next: Record<string, string>): Record<string, unknown> => {
     const saved = savedArgumentsRef.current;
-    onArgumentsChange(
-      saved
-        ? mergeEditedArguments(saved, fields, next, editedFieldsRef.current)
-        : toPersistedArguments(fields, next)
-    );
+    return saved
+      ? mergeEditedArguments(saved, fields, next, editedFieldsRef.current)
+      : toPersistedArguments(fields, next);
+  };
+
+  const persistEdit = (fieldName: string, next: Record<string, string>) => {
+    editedFieldsRef.current.add(fieldName);
+    onArgumentsChange?.(argumentsFrom(next));
+  };
+
+  const editRawText = (text: string) => {
+    setRawText(text);
+    setRawError(null);
+    const parsed = parseRawArguments(text);
+    if (!parsed.ok) return;
+    // The JSON is the whole argument object, so later field edits build on it.
+    savedArgumentsRef.current = parsed.value;
+    editedFieldsRef.current = new Set();
+    onArgumentsChange?.(parsed.value);
   };
 
   const toggleRawMode = (on: boolean) => {
     if (on) {
-      // Carry the field values over as the starting JSON.
-      setRawText(JSON.stringify(toPersistedArguments(fields, values), null, 2));
+      // Carry the current arguments over, including saved ones without a field.
+      setRawText(JSON.stringify(argumentsFrom(values), null, 2));
     } else {
       const parsed = parseRawArguments(rawText);
-      if (parsed.ok) {
-        const next: Record<string, string> = {};
-        for (const field of fields) next[field.name] = valueToString(parsed.value[field.name]);
-        setValues(next);
+      if (!parsed.ok) {
+        // The fields can't show it, and switching would throw the text away.
+        setRawError(parsed.error);
+        return;
       }
+      const next: Record<string, string> = {};
+      for (const field of fields) next[field.name] = valueToString(parsed.value[field.name]);
+      setValues(next);
+      setValidationErrors({});
     }
     setRawError(null);
     setRawMode(on);
@@ -414,12 +380,7 @@ function InvokeToolForm({
                   aria-invalid={rawError !== null}
                   value={rawText}
                   spellCheck={false}
-                  onChange={(event) => {
-                    setRawText(event.target.value);
-                    setRawError(null);
-                    const parsed = parseRawArguments(event.target.value);
-                    if (parsed.ok) onArgumentsChange?.(parsed.value);
-                  }}
+                  onChange={(event) => editRawText(event.target.value)}
                   className="w-full h-full min-h-[100px] bg-transparent focus-visible:outline-none! resize-y font-mono text-sp-12 text-sp-text"
                 />
               </CodeEditorFrame>

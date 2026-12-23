@@ -52,7 +52,7 @@ export const proxyConfigSchema = z.object({
   auth: z
     .object({
       username: z.string(),
-      password: z.string(),
+      password: secretValueSchema,
       scheme: z.enum(PROXY_AUTH_SCHEMES).optional(),
     })
     .optional(),

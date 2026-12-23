@@ -365,6 +365,49 @@ describe('McpInvokeForm schema-aware fields (M8)', () => {
     );
   });
 
+  const renderSaved = (toolArguments: Record<string, unknown>) => {
+    const onToolArgumentsChange = vi.fn();
+    render(
+      <McpInvokeForm
+        tab="tools"
+        tool={richTool}
+        prompt={null}
+        onCall={vi.fn()}
+        onGet={vi.fn()}
+        toolArguments={toolArguments}
+        onToolArgumentsChange={onToolArgumentsChange}
+      />
+    );
+    return onToolArgumentsChange;
+  };
+  const rawSwitch = () => screen.getByRole('switch', { name: 'Raw JSON' });
+  const rawBox = () =>
+    screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Arguments (JSON)' });
+
+  it('shows saved arguments the schema does not declare in raw JSON', () => {
+    renderSaved({ mode: 'fast', extra: [1] });
+    fireEvent.click(rawSwitch());
+    expect(JSON.parse(rawBox().value)).toEqual({ mode: 'fast', extra: [1] });
+  });
+
+  it('keeps raw JSON edits when a field is edited afterwards', () => {
+    const onChange = renderSaved({ mode: 'fast', limit: 5 });
+    fireEvent.click(rawSwitch());
+    fireEvent.change(rawBox(), { target: { value: '{"mode":"deep","limit":7,"extra":true}' } });
+    fireEvent.click(rawSwitch());
+    fireEvent.change(screen.getByRole('textbox', { name: 'limit' }), { target: { value: '8' } });
+    expect(onChange).toHaveBeenLastCalledWith({ mode: 'deep', limit: 8, extra: true });
+  });
+
+  it('stays in raw JSON when the text is invalid instead of dropping it', () => {
+    renderSaved({ mode: 'fast' });
+    fireEvent.click(rawSwitch());
+    fireEvent.change(rawBox(), { target: { value: '{"mode": ' } });
+    fireEvent.click(rawSwitch());
+    expect(rawBox()).toHaveValue('{"mode": ');
+    expect(screen.getByRole('alert')).toHaveTextContent('Enter valid JSON');
+  });
+
   it('offers raw JSON (not "no arguments") for a schema without properties', () => {
     render(
       <McpInvokeForm

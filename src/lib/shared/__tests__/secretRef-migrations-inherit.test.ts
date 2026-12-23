@@ -3,7 +3,9 @@ import {
   exportPostmanV21,
   importPostmanCollection,
 } from '@shared/collections/postman';
+import { collectionSchema } from '@shared/schemas/app';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { importCurlCommand } from '@/features/collections/lib/importers/curl';
 import type { AuthConfig, Collection, CollectionItem } from '@/types';
 
 /**
@@ -325,5 +327,56 @@ describe('convertCollectionSecretsToHandles keeps Postman inheritance (#1226)', 
     const { convertCollectionSecretsToHandles } = await import('../secretRef-migrations');
     const { collection } = importPostmanCollection(v21(bearer('tok-col'), [req('Inherits')]));
     expect(await convertCollectionSecretsToHandles(collection)).toBe(collection);
+  });
+});
+
+describe('request proxy passwords', () => {
+  const withProxy = (password: string) =>
+    ({
+      id: 'c',
+      name: 'Col',
+      items: [
+        {
+          id: 'r',
+          name: 'Req',
+          type: 'request',
+          request: {
+            type: 'http',
+            auth: { type: 'none' },
+            settings: { proxy: { enabled: true, auth: { username: 'me', password } } },
+          },
+        },
+      ],
+    }) as unknown as Collection;
+
+  it('moves the password into the keychain', async () => {
+    const { convertCollectionSecretsToHandles, store } = await loadConverter();
+    const out = await convertCollectionSecretsToHandles(withProxy('s3cret'));
+    expect(JSON.stringify(out)).not.toContain('s3cret');
+    expect(out.items[0]?.request).toMatchObject({
+      settings: { proxy: { auth: { username: 'me', password: { kind: 'handle', id: 'h-1' } } } },
+    });
+    expect(store).toHaveBeenCalledWith({ value: 's3cret', label: 'Col/Req/proxy.password' });
+  });
+
+  it('leaves an imported cURL command the collection store accepts', async () => {
+    const { convertCollectionSecretsToHandles } = await loadConverter();
+    const { collection } = importCurlCommand(
+      'curl -x http://me:s3cret@proxy.test:8080 https://a.test'
+    );
+    const out = await convertCollectionSecretsToHandles(collection);
+    expect(JSON.stringify(out)).toContain('"kind":"handle"');
+    expect(collectionSchema.safeParse(out).success).toBe(true);
+  });
+
+  it('leaves a blank or refused one as it is', async () => {
+    const { convertCollectionSecretsToHandles } = await loadConverter(async () => ({
+      ok: false,
+      error: 'locked',
+    }));
+    for (const password of ['', 's3cret']) {
+      const source = withProxy(password);
+      expect(await convertCollectionSecretsToHandles(source)).toEqual(source);
+    }
   });
 });

@@ -1,3 +1,4 @@
+import { pythonLiteral } from './pythonLiteral';
 import { escapeJson } from './types';
 
 export interface WebSocketGenerateOptions {
@@ -40,7 +41,7 @@ export const generateWebSocketJavaScript = (options: WebSocketGenerateOptions): 
 };
 
 export const generateWebSocketPython = (options: WebSocketGenerateOptions): string => {
-  const { url, protocols, sampleMessage } = options;
+  const { url, protocols, sampleMessage, headers } = options;
   const wsUrl = url.replace(/^http:\/\//, 'ws://').replace(/^https:\/\//, 'wss://');
 
   let code = `import asyncio\nimport websockets\n\n`;
@@ -50,6 +51,10 @@ export const generateWebSocketPython = (options: WebSocketGenerateOptions): stri
   const extras: string[] = [];
   if (protocols && protocols.length > 0) {
     extras.push(`subprotocols=${JSON.stringify(protocols)}`);
+  }
+  if (headers && Object.keys(headers).length > 0) {
+    // `extra_headers` before websockets 14.
+    extras.push(`additional_headers=${pythonLiteral(headers)}`);
   }
   const extraStr = extras.length > 0 ? `, ${extras.join(', ')}` : '';
 
@@ -71,22 +76,16 @@ export const generateWebSocketNodeJS = (options: WebSocketGenerateOptions): stri
 
   let code = `const WebSocket = require('ws');\n\n`;
 
-  const optParts: string[] = [];
-  if (protocols && protocols.length > 0) {
-    optParts.push(`  protocol: ${JSON.stringify(protocols.join(','))}`);
-  }
+  // Subprotocols are ws's second argument; it ignores a `protocol` option.
+  const args = [`"${escapeJson(wsUrl)}"`];
+  if (protocols && protocols.length > 0) args.push(JSON.stringify(protocols));
   if (headers && Object.keys(headers).length > 0) {
     const hLines = Object.entries(headers)
       .map(([k, v]) => `    "${escapeJson(k)}": "${escapeJson(v)}"`)
       .join(',\n');
-    optParts.push(`  headers: {\n${hLines}\n  }`);
+    args.push(`{\n  headers: {\n${hLines}\n  }\n}`);
   }
-
-  if (optParts.length > 0) {
-    code += `const ws = new WebSocket("${escapeJson(wsUrl)}", {\n${optParts.join(',\n')}\n});\n\n`;
-  } else {
-    code += `const ws = new WebSocket("${escapeJson(wsUrl)}");\n\n`;
-  }
+  code += `const ws = new WebSocket(${args.join(', ')});\n\n`;
 
   code += `ws.on('open', () => {\n`;
   code += `  console.log('Connected');\n`;

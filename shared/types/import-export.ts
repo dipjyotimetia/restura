@@ -31,6 +31,8 @@ export interface InsomniaResource {
   /** `mimeType` is absent on a `grpc_request` body (`{ text }`). */
   body?: {
     mimeType?: string;
+    /** The local file of an `application/octet-stream` body. */
+    fileName?: string;
     text: string;
     params?: InsomniaBodyParam[];
   };
@@ -41,6 +43,12 @@ export interface InsomniaResource {
   };
   parentId?: string;
   data?: Record<string, unknown>; // For environment variables
+  /** Values for the URL's `:name` segments. */
+  pathParameters?: Array<{ name: string; value: string }>;
+  /** Folder-level environment (`request_group`). */
+  environment?: Record<string, unknown>;
+  /** Position among siblings, ascending. */
+  metaSortKey?: number;
   /** Insomnia 8+ pre-request script (runs before request is sent) */
   preRequestScript?: string;
   /** Insomnia 8+ after-response script (semantically equivalent to "tests") */
@@ -78,6 +86,8 @@ export interface InsomniaV5Item {
   parameters?: Array<{ name: string; value: string; disabled?: boolean }>;
   body?: {
     mimeType?: string;
+    /** The local file of an `application/octet-stream` body. */
+    fileName?: string;
     text?: string;
     params?: InsomniaBodyParam[];
   };
@@ -86,6 +96,9 @@ export interface InsomniaV5Item {
     [key: string]: unknown;
   };
   scripts?: { preRequest?: string; afterResponse?: string };
+  pathParameters?: Array<{ name: string; value: string }>;
+  /** Folder-level environment. */
+  environment?: Record<string, unknown>;
   // Folder field (presence ⇒ folder)
   children?: InsomniaV5Item[];
 }

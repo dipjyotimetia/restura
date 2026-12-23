@@ -81,7 +81,9 @@ export function GrpcStreamingPanel({
   const [sendEnded, setSendEnded] = useState(false);
   /** Frames evicted by the MAX_MESSAGES cap since Start. */
   const handleRef = useRef<GrpcStreamingHandle | null>(null);
-  const userCancelledRef = useRef(false);
+  // One per Start. A run that is no longer the current one (cancelled then
+  // restarted, or unmounted) must not touch the panel's state.
+  const runRef = useRef<{ cancelled: boolean } | null>(null);
   // Stream connection id for the unified console — one per Start so a single
   // invocation's frames group together in the Frames tab. Lives in a ref
   // because send()/the inbound loop run after start() returns.
@@ -124,11 +126,16 @@ export function GrpcStreamingPanel({
   // Mirror streaming traffic into the unified console Frames tab so web gRPC
   // streams show up alongside the desktop path (GrpcRequestBuilder) and the
   // other streaming protocols. Same connection id + method label conventions.
-  const streamFrame = (direction: 'in' | 'out' | 'system', payload: string, error = false) =>
+  const streamFrame = (
+    direction: 'in' | 'out' | 'system',
+    payload: string,
+    error = false,
+    connectionId = streamConnIdRef.current
+  ) =>
     mirrorStreamMessage({
       protocol: 'grpc',
       direction,
-      connectionId: streamConnIdRef.current,
+      connectionId,
       label: `${request.service}/${request.method}`,
       payload,
       error,
@@ -157,8 +164,19 @@ export function GrpcStreamingPanel({
     setDraftError(null);
     setSendEnded(false);
     setStatus('streaming');
-    userCancelledRef.current = false;
-    streamConnIdRef.current = `grpc-${uuidv4().slice(0, 8)}`;
+    handleRef.current = null;
+    const run = { cancelled: false };
+    runRef.current = run;
+    const isCurrent = () => runRef.current === run;
+    const connId = `grpc-${uuidv4().slice(0, 8)}`;
+    streamConnIdRef.current = connId;
+    const runFrame = (direction: 'in' | 'system', payload: string, failed = false) =>
+      streamFrame(direction, payload, failed, connId);
+    const fail = (message: string) => {
+      if (!isCurrent()) return;
+      setError(message);
+      setStatus('error');
+    };
     const startedAt = Date.now();
     const received: unknown[] = [];
     try {
@@ -175,17 +193,23 @@ export function GrpcStreamingPanel({
         // transport default, which cut every web stream off at 30s.
         timeoutMs: grpcDeadlineMs(request),
       });
+      if (run.cancelled || !isCurrent()) {
+        // Cancelled (or the panel closed) while the stream was still opening.
+        handle.cancel();
+        runFrame('system', 'stream cancelled');
+        return;
+      }
       handleRef.current = handle;
-      streamFrame('system', `stream opened — ${request.methodType}`);
+      runFrame('system', `stream opened — ${request.methodType}`);
 
       void (async () => {
         try {
           for await (const msg of handle.messages) {
-            pushFrame('in', msg);
+            if (isCurrent()) pushFrame('in', msg);
             received.push(msg);
             if (received.length > MAX_MESSAGES) received.shift();
-            streamFrame('in', JSON.stringify(msg, null, 2));
-            if (clientStream) {
+            runFrame('in', JSON.stringify(msg, null, 2));
+            if (clientStream && isCurrent()) {
               // Client-streaming returns a single response after closeSend(); once we
               // get it the call is effectively done.
               setStatus('closed');
@@ -195,33 +219,31 @@ export function GrpcStreamingPanel({
           const statusName = GrpcStatusCodeName[final.status as GrpcStatusCode] ?? 'UNKNOWN';
           recordStream(startedAt, received, final.status, final.statusMessage || statusName);
           if (final.status === 0) {
-            streamFrame('system', 'stream completed — OK');
-            setStatus((cur) => (cur === 'error' ? cur : 'closed'));
-          } else if (userCancelledRef.current && final.status === GrpcStatusCode_CANCELLED) {
+            runFrame('system', 'stream completed — OK');
+            if (isCurrent()) setStatus((cur) => (cur === 'error' ? cur : 'closed'));
+          } else if (run.cancelled && final.status === GrpcStatusCode_CANCELLED) {
             // The user pressed Cancel: CANCELLED is the expected clean close.
-            streamFrame('system', 'stream cancelled');
-            setStatus('closed');
+            runFrame('system', 'stream cancelled');
+            if (isCurrent()) setStatus('closed');
           } else {
             // A non-OK trailer is a failed call, not a clean close.
             const description = describeGrpcFinalStatus(final.status, final.statusMessage);
-            streamFrame('system', `stream closed — ${description}`, true);
-            setError(description);
-            setStatus('error');
+            runFrame('system', `stream closed — ${description}`, true);
+            fail(description);
           }
         } catch (err) {
           const message = err instanceof Error ? err.message : 'Stream failed';
-          streamFrame('system', `stream error — ${message}`, true);
+          runFrame('system', `stream error — ${message}`, true);
           mirrorGrpcCallToConsole(request, createErrorResponse(request.id, err, startedAt));
-          setError(message);
-          setStatus('error');
+          fail(message);
         }
       })();
     } catch (err) {
+      if (run.cancelled) return;
       const message = err instanceof Error ? err.message : 'Failed to start stream';
-      streamFrame('system', `stream error — ${message}`, true);
+      runFrame('system', `stream error — ${message}`, true);
       mirrorGrpcCallToConsole(request, createErrorResponse(request.id, err, startedAt));
-      setError(message);
-      setStatus('error');
+      fail(message);
     }
   };
 
@@ -252,13 +274,14 @@ export function GrpcStreamingPanel({
   };
 
   const cancel = () => {
-    userCancelledRef.current = true;
+    if (runRef.current) runRef.current.cancelled = true;
     handleRef.current?.cancel();
     setStatus('closed');
   };
 
   useEffect(() => {
     return () => {
+      runRef.current = null;
       handleRef.current?.cancel();
     };
   }, []);

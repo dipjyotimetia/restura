@@ -86,6 +86,44 @@ beforeEach(() => {
 });
 
 describe('runBuilderStream', () => {
+  it('does not start the next retry after a cancel during the wait', async () => {
+    const run = vi.fn<RunFn>(async (_req, _id, options) => {
+      options?.stream?.onOpen?.({ send: vi.fn(), closeSend: vi.fn(), cancel: vi.fn() });
+      return result(response(GrpcStatusCode.UNAVAILABLE, 'down'));
+    });
+    const args = { ...baseArgs(run), retryMaxAttempts: 3, retryDelayMs: 20 };
+    const finished = runBuilderStream(args);
+    await vi.waitFor(() => expect(args.setStreamControl).toHaveBeenCalled());
+    args.setStreamControl.mock.calls[0]?.[0]?.cancelStream();
+    await finished;
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels a retry that opens after the cancel', async () => {
+    const second = { send: vi.fn(), closeSend: vi.fn(), cancel: vi.fn() };
+    let openSecond: () => void = () => {};
+    const run = vi.fn<RunFn>(async (_req, _id, options) => {
+      if (run.mock.calls.length === 1) {
+        options?.stream?.onOpen?.({ send: vi.fn(), closeSend: vi.fn(), cancel: vi.fn() });
+        return result(response(GrpcStatusCode.UNAVAILABLE, 'down'));
+      }
+      await new Promise<void>((resolve) => {
+        openSecond = resolve;
+      });
+      options?.stream?.onOpen?.(second);
+      return result(response(GrpcStatusCode.CANCELLED));
+    });
+    const args = { ...baseArgs(run), retryMaxAttempts: 3 };
+    const finished = runBuilderStream(args);
+    await vi.waitFor(() => expect(run).toHaveBeenCalledTimes(2));
+    args.setStreamControl.mock.calls[0]?.[0]?.cancelStream();
+    openSecond();
+    await finished;
+    expect(second.cancel).toHaveBeenCalled();
+    expect(args.setStreamControl).toHaveBeenCalledTimes(1);
+    expect(run).toHaveBeenCalledTimes(2);
+  });
+
   it('wires live messages and outbound controls, then records an OK stream', async () => {
     const controls: StreamRunControls = {
       send: vi.fn(async () => undefined),

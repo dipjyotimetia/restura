@@ -37,12 +37,33 @@ export interface OwsBindingIssue {
 export type OwsBindingsValidation =
   { ok: true; issues: [] } | { ok: false; issues: OwsBindingIssue[] };
 
+/**
+ * Everything `owsResourceIdSegment` writes: a segment may start with an escape
+ * (`%5Bv2%5D`) or any unreserved character, but is never a dot segment.
+ */
 export const OWS_RESOURCE_ID_PATTERN =
-  '^(?!.*(?:^|/)\\.{1,2}(?:/|$))[A-Za-z0-9][A-Za-z0-9._:%-]*(?:/[A-Za-z0-9][A-Za-z0-9._:%-]*){0,15}$';
+  '^(?!.*(?:^|/)\\.{1,2}(?:/|$))[A-Za-z0-9._%-][A-Za-z0-9._:%-]*(?:/[A-Za-z0-9._%-][A-Za-z0-9._:%-]*){0,15}$';
 export const OWS_TASK_PATH_PATTERN =
   '^/do(?:/\\d+/[A-Za-z0-9][A-Za-z0-9._-]*)+(?:/(?:do|try|catch/do)/\\d+/[A-Za-z0-9][A-Za-z0-9._-]*)*$';
 const RESOURCE_ID = new RegExp(OWS_RESOURCE_ID_PATTERN);
 const TASK_PATH = new RegExp(OWS_TASK_PATH_PATTERN);
+
+/**
+ * One folder or request name as a `resourceId` segment. `encodeURIComponent`
+ * leaves `!'()*~` as they are, which the id grammar refuses, so "Get user (v2)"
+ * could never be bound.
+ */
+export function owsResourceIdSegment(name: string): string {
+  return encodeURIComponent(name).replace(
+    /[!'()*~]/g,
+    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
+  );
+}
+
+/** The `resourceId` of a saved request: its folder names, then its own name. */
+export function owsResourceId(segments: readonly string[]): string {
+  return segments.map(owsResourceIdSegment).join('/');
+}
 
 function isPlainRecord(value: unknown): value is Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) return false;

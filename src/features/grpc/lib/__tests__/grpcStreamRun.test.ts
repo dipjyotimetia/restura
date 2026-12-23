@@ -85,6 +85,21 @@ describe('outboundMessages', () => {
 });
 
 describe('runGrpcStreamCall', () => {
+  it('cancels a stream that was aborted while it was opening', async () => {
+    const controller = new AbortController();
+    const { handle } = handleOf([], { ...ok, status: GrpcStatusCode.CANCELLED });
+    nextHandle = () => {
+      controller.abort();
+      return handle;
+    };
+    await runGrpcStreamCall({
+      request: request(),
+      resolveVariables: identity,
+      signal: controller.signal,
+    });
+    expect(handle.cancel).toHaveBeenCalled();
+  });
+
   it('forwards the schema and call options to the transport', async () => {
     nextHandle = () => handleOf([], ok).handle;
     await runGrpcStreamCall({

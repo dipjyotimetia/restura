@@ -13,7 +13,7 @@ import {
 } from '@shared/collections/postman/redaction';
 import { getPostmanSidecar } from '@shared/collections/postman/sidecar';
 import { coerceToInlineSecret, isInlineSecretRef } from '@shared/secrets/secret-ref';
-import type { AuthConfig, Collection, CollectionItem, Request } from '@/types';
+import type { AuthConfig, Collection, CollectionItem, HttpRequest, Request } from '@/types';
 import { SECRET_FIELDS_BY_AUTH_BLOCK } from './auth-secret-fields';
 import { getElectronAPI, isElectron } from './platform';
 
@@ -170,31 +170,60 @@ export async function convertInlineSecretsToHandles(
     const block = next[method] as Record<string, unknown> | undefined;
     if (!block) continue;
     for (const field of fields) {
-      const current = block[field];
-      const plaintext =
-        typeof current === 'string'
-          ? current
-          : isInlineSecretRef(current as never)
-            ? (current as { value: string }).value
-            : null;
-      if (plaintext === null || plaintext === '') continue;
       const label = `${labelPrefix}/${method}.${field}`;
-      // A rejected invoke (e.g. the secret channel's rate limit on a very
-      // large import burst) must degrade exactly like `!result.ok`: keep the
-      // inline value and move on. Letting it throw would abort the whole
-      // import via Promise.all and orphan every handle already stored.
-      let result: { ok: true; id: string } | { ok: false; error: string };
-      try {
-        result = await api.secrets.store({ value: plaintext, label });
-      } catch (err) {
-        result = { ok: false, error: err instanceof Error ? err.message : String(err) };
-      }
-      if (result.ok) {
-        block[field] = { kind: 'handle', id: result.id, label };
-      }
+      const handle = await inlineSecretToHandle(
+        (args) => api.secrets.store(args),
+        block[field],
+        label
+      );
+      if (handle) block[field] = handle;
     }
   }
   return next;
+}
+
+/** The handle for a stored plaintext value, or undefined to keep `current` as it is. */
+async function inlineSecretToHandle(
+  store: SecretsStore,
+  current: unknown,
+  label: string
+): Promise<{ kind: 'handle'; id: string; label: string } | undefined> {
+  const plaintext =
+    typeof current === 'string'
+      ? current
+      : isInlineSecretRef(current as never)
+        ? (current as { value: string }).value
+        : '';
+  if (plaintext === '') return undefined;
+  // A rejected invoke (e.g. the secret channel's rate limit on a very
+  // large import burst) must degrade exactly like `!result.ok`: keep the
+  // inline value and move on. Letting it throw would abort the whole
+  // import via Promise.all and orphan every handle already stored.
+  try {
+    const result = await store({ value: plaintext, label });
+    return result.ok ? { kind: 'handle', id: result.id, label } : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** A request's own proxy password (a pasted `curl -x http://user:pass@…`) as a handle. */
+async function withProxyPasswordHandle<T extends object>(
+  request: T,
+  labelPrefix: string,
+  store: SecretsStore | undefined
+): Promise<T> {
+  const settings = (request as Partial<HttpRequest>).settings;
+  const auth = settings?.proxy?.auth;
+  if (!store || !settings?.proxy || !auth) return request;
+  const password = await inlineSecretToHandle(
+    store,
+    auth.password,
+    `${labelPrefix}/proxy.password`
+  );
+  if (!password) return request;
+  const proxy = { ...settings.proxy, auth: { ...auth, password } };
+  return { ...request, settings: { ...settings, proxy } };
 }
 
 /**
@@ -293,7 +322,11 @@ async function convertItemSecretsToHandles(
   }
   const bag = store ? await convertPostmanBagToHandles(item, `${prefix}/${item.name}`, store) : {};
   if (item.request && 'auth' in item.request) {
-    const req = item.request as Request & { auth: AuthConfig };
+    const req = (await withProxyPasswordHandle(
+      item.request,
+      `${prefix}/${item.name}`,
+      store
+    )) as Request & { auth: AuthConfig };
     const auth =
       inherited && isConfiguredAuth(req.auth) && sameAuth(req.auth, inherited.original)
         ? (structuredClone(inherited.converted) as AuthConfig)

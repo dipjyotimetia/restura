@@ -606,3 +606,41 @@ describe('connectSpec', () => {
     });
   });
 });
+
+describe('SSE query rows', () => {
+  const connect = (request: SseRequest) => {
+    seed(request);
+    const spec = resolveSseConnect(request);
+    return spec.ok ? spec.url : spec.error;
+  };
+
+  it('sends every row of a repeated name, as an HTTP request does', () => {
+    expect(connect(sse({ url: 'https://a.test/e', params: [kv('t', '1'), kv('t', '2')] }))).toBe(
+      'https://a.test/e?t=1&t=2'
+    );
+  });
+
+  it('lets a query API key replace a row of its name', () => {
+    expect(
+      connect(
+        sse({
+          url: 'https://a.test/e',
+          params: [kv('key', 'typed'), kv('t', '1')],
+          auth: { type: 'api-key', apiKey: { key: 'key', value: 'real', in: 'query' } },
+        })
+      )
+    ).toBe('https://a.test/e?t=1&key=real');
+  });
+
+  it('keeps the typed query bytes beside a query API key, replacing one in the URL', () => {
+    expect(
+      connect(
+        sse({
+          url: 'https://a.test/e?at=10:30&key=old',
+          params: [kv('q', 'a b')],
+          auth: { type: 'api-key', apiKey: { key: 'key', value: 'r+l', in: 'query' } },
+        })
+      )
+    ).toBe('https://a.test/e?at=10:30&q=a b&key=r%2Bl');
+  });
+});

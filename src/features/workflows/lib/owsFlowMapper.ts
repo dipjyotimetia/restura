@@ -14,6 +14,8 @@ export interface WorkflowBlock {
   set?: Record<string, unknown>;
   wait?: Record<string, number>;
   for?: { each: string; in: string; at?: string };
+  /** The try has a `catch`, even one with neither `as` nor `do` (it still stops the error). */
+  catches?: boolean;
   catchAs?: string;
   method?: string;
   binding?: OwsTaskBinding;
@@ -84,6 +86,7 @@ function blocksFromTasks(
         position,
         ...common,
         children: blocksFromTasks(task.try, `${taskPath}/try`, bindings, layout),
+        ...(catchConfig ? { catches: true } : {}),
         ...(typeof catchConfig?.as === 'string' ? { catchAs: catchConfig.as } : {}),
         ...(catchConfig && 'do' in catchConfig
           ? {
@@ -189,11 +192,13 @@ function tasksFromBlocks(
       const catchChildren = block.catchChildren ?? [];
       task = {
         try: tasksFromBlocks(block.children ?? [], `${taskPath}/try`, bindings, layout),
-        ...(catchChildren.length > 0
+        ...(block.catches || catchChildren.length > 0
           ? {
               catch: {
                 ...(block.catchAs ? { as: block.catchAs } : {}),
-                do: tasksFromBlocks(catchChildren, `${taskPath}/catch/do`, bindings, layout),
+                ...(catchChildren.length > 0
+                  ? { do: tasksFromBlocks(catchChildren, `${taskPath}/catch/do`, bindings, layout) }
+                  : {}),
               },
             }
           : {}),

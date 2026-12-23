@@ -294,6 +294,22 @@ describe('CollectionRunnerDialog', () => {
     expect(loadDataFile).not.toHaveBeenCalled();
   });
 
+  it('forgets the chosen file so the same one can be loaded again', async () => {
+    loadDataFile.mockResolvedValue([{ a: '1' }]);
+    render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
+    const input = screen.getByLabelText<HTMLInputElement>('Data file (CSV / JSON)');
+    const cleared = vi.fn();
+    Object.defineProperty(input, 'value', { configurable: true, get: () => '', set: cleared });
+    fireEvent.change(input, { target: { files: [new File(['a\n1'], 'rows.csv')] } });
+    expect(await screen.findByText('rows.csv (1 rows)')).toBeInTheDocument();
+    expect(cleared).toHaveBeenCalledWith('');
+  });
+
+  it('names each request checkbox', () => {
+    render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
+    expect(screen.getByRole('checkbox', { name: 'Run List users' })).toBeChecked();
+  });
+
   it('reports a data file that fails to parse', async () => {
     loadDataFile.mockRejectedValueOnce(new Error('bad csv')).mockRejectedValueOnce('weird');
     render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);

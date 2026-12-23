@@ -13,6 +13,7 @@
  * never exports to Bruno doesn't pay the bundle cost.
  */
 
+import { isConfiguredAuth } from '@shared/auth/inheritance';
 import { redactVariableValue } from '@shared/collections/postman/text-redaction';
 import { isSecretHandle, type SecretValue } from '@shared/secrets/secret-ref';
 import type {
@@ -25,22 +26,10 @@ import type {
   RequestBody,
 } from '@/types';
 import { loadBrunoLang } from './bruno-lang';
+import { authToBruno, type BrunoAuthBlock, unsetAuthToBruno } from './brunoAuthExport';
 import { brunoResponseVariableLosses, brunoResponseVariables } from './brunoResponseVariables';
 import { BrunoProtoFiles, brunoStreamJson } from './brunoStreamExport';
 import { streamExportLosses } from './streamExportLosses';
-
-/**
- * Bruno's `.bru` format is text-only — renders handles as `{{handle:<label>}}`
- * placeholders so the export carries a reference without leaking plaintext.
- */
-function brunoSecretValue(value: SecretValue | undefined): string {
-  if (value === undefined) return '';
-  if (typeof value === 'string') return value;
-  if (value.kind === 'inline') return value.value;
-  if (value.kind === 'external')
-    return `{{external:${value.provider}:${value.profileId}:${value.secretId}${value.selector ? `:${value.selector}` : ''}}}`;
-  return `{{handle:${value.label ?? value.id}}}`;
-}
 
 /**
  * Warnings surfaced by the exporter when an item couldn't be represented
@@ -126,7 +115,12 @@ function portableBrunoVariables(
  */
 export async function exportBrunoRequest(request: HttpRequest): Promise<string> {
   const lang = await loadBrunoLang();
-  const json = httpRequestToBruJson(request, request.name || 'request', 1);
+  const json = httpRequestToBruJson(
+    request,
+    request.name || 'request',
+    1,
+    authToBruno(request.auth, false)
+  );
   return lang.jsonToBruV2(json);
 }
 
@@ -175,24 +169,9 @@ export async function exportBrunoCollection(
     'collection.bru',
     warnings
   );
-  if (collectionVariables.length > 0) {
-    collectionBruJson.vars = {
-      req: collectionVariables.map((v, i) => ({
-        name: v.key,
-        value: v.value,
-        enabled: v.enabled !== false,
-        local: false,
-        ...(v.id ? {} : { _idx: i }),
-      })),
-    };
-  }
-  if (collection.auth && collection.auth.type !== 'none') {
-    const ba = authToBruno(collection.auth, opts.strict ?? false);
-    if (ba) {
-      collectionBruJson.auth = ba.blocks;
-      collectionBruJson.http = { auth: ba.discriminator };
-    }
-  }
+  if (collectionVariables.length > 0)
+    collectionBruJson.vars = variablesToBruno(collectionVariables);
+  Object.assign(collectionBruJson, containerDefaults(collection, opts.strict ?? false));
   if (Object.keys(collectionBruJson).length > 0) {
     entries.push({
       relativePath: 'collection.bru',
@@ -216,27 +195,42 @@ export async function exportBrunoCollection(
 
   // Walk the item tree, emitting one .bru file per request (+ any `.proto`).
   const protos = new BrunoProtoFiles();
-  const streamAuth = (auth: AuthConfig) => authToBruno(auth, false);
   let seq = 1;
-  const writeItems = (items: CollectionItem[], folderPath: string) => {
+  const writeItems = (items: CollectionItem[], folderPath: string, inherits: boolean) => {
     // Sanitised names can collide ("a/b" vs "a:b", or differ only by case on
     // case-insensitive filesystems) — dedupe per directory so siblings never
     // overwrite each other.
     const usedFolders = new Set<string>();
-    const usedFiles = new Set<string>();
+    // `folder.bru` holds the folder's own settings.
+    const usedFiles = new Set<string>(folderPath ? ['folder'] : ['collection', 'folder']);
+    let folderSeq = 1;
     for (const item of items) {
       if (item.type === 'folder') {
         const folderSlug = uniqueName(sanitiseFileName(item.name), usedFolders);
         const nextPath = folderPath ? `${folderPath}/${folderSlug}` : folderSlug;
-        writeItems(item.items ?? [], nextPath);
+        entries.push({
+          relativePath: `${nextPath}/folder.bru`,
+          content: lang.jsonToCollectionBru(
+            folderToBruJson(
+              item,
+              folderSeq++,
+              inherits,
+              portableBrunoVariables(item.variables, `${nextPath}/folder.bru`, warnings),
+              opts.strict ?? false
+            )
+          ),
+        });
+        writeItems(item.items ?? [], nextPath, inherits || isConfiguredAuth(item.auth));
       } else if (item.request) {
         const req = item.request;
+        const exportAuth = (auth: AuthConfig) =>
+          authToBruno(auth, false) ?? unsetAuthToBruno(item, inherits);
         const fileName = uniqueName(sanitiseFileName(item.name), usedFiles);
         const relPath = folderPath ? `${folderPath}/${fileName}.bru` : `${fileName}.bru`;
         // gRPC / WebSocket have native `.bru` types (#909); the fields Bruno
         // can't hold are reported by name.
         if (req.type === 'grpc' || req.type === 'websocket') {
-          const json = brunoStreamJson(req, item.name, seq++, streamAuth, protos);
+          const json = brunoStreamJson(req, item.name, seq++, exportAuth, protos);
           entries.push({ relativePath: relPath, content: lang.jsonToBruV2(json) });
           for (const loss of streamExportLosses(req, 'bruno')) {
             warnings.push({
@@ -261,13 +255,13 @@ export async function exportBrunoCollection(
           continue;
         }
         warnings.push(...brunoResponseVariableLosses(req, relPath, item.name));
-        const json = httpRequestToBruJson(req, item.name, seq++);
+        const json = httpRequestToBruJson(req, item.name, seq++, exportAuth(req.auth));
         entries.push({ relativePath: relPath, content: lang.jsonToBruV2(json) });
       }
     }
   };
 
-  writeItems(collection.items, '');
+  writeItems(collection.items, '', isConfiguredAuth(collection.auth));
   entries.push(...protos.entries);
   return { kind: 'directory', entries, warnings };
 }
@@ -279,14 +273,19 @@ export async function exportBrunoCollection(
 function httpRequestToBruJson(
   request: HttpRequest,
   fallbackName: string,
-  seq: number
+  seq: number,
+  auth: BrunoAuthBlock | null
 ): Record<string, unknown> {
   const name = request.name || fallbackName;
   const method = (request.method || 'GET').toLowerCase();
 
   const body = request.body ?? { type: 'none' };
   const { bodyJson, bodyDiscriminator } = bodyToBruno(body);
-  const auth = authToBruno(request.auth, false);
+
+  const params = [
+    ...(request.params ?? []).map((p) => ({ ...rowToBruno(p), type: 'query' })),
+    ...(request.pathVariables ?? []).map((p) => ({ ...rowToBruno(p), type: 'path' })),
+  ];
 
   const json: Record<string, unknown> = {
     meta: { name, type: 'http', seq },
@@ -296,36 +295,16 @@ function httpRequestToBruJson(
       ...(bodyDiscriminator ? { body: bodyDiscriminator } : {}),
       ...(auth ? { auth: auth.discriminator } : {}),
     },
-    ...(request.params && request.params.length > 0
-      ? {
-          params: request.params.map((p) => ({
-            name: p.key,
-            value: p.value,
-            enabled: p.enabled !== false,
-            type: 'query',
-          })),
-        }
-      : {}),
+    ...(params.length > 0 ? { params } : {}),
     ...(request.headers && request.headers.length > 0
       ? {
-          headers: request.headers.map((h) => ({
-            name: h.key,
-            value: h.value,
-            enabled: h.enabled !== false,
-          })),
+          headers: request.headers.map(rowToBruno),
         }
       : {}),
     ...(bodyJson !== undefined ? { body: bodyJson } : {}),
     ...(auth ? { auth: auth.blocks } : {}),
     ...brunoResponseVariables(request),
-    ...(request.preRequestScript || request.testScript
-      ? {
-          script: {
-            ...(request.preRequestScript ? { req: request.preRequestScript } : {}),
-            ...(request.testScript ? { res: request.testScript } : {}),
-          },
-        }
-      : {}),
+    ...scriptsToBruno(request),
   };
 
   return json;
@@ -357,11 +336,13 @@ function bodyToBruno(body: RequestBody): {
     case 'x-www-form-urlencoded':
       return {
         bodyJson: {
-          formUrlEncoded: (body.formData ?? []).map((f) => ({
-            name: f.key,
-            value: f.value,
-            enabled: f.enabled !== false,
-          })),
+          formUrlEncoded: body.formData?.length
+            ? body.formData.map(rowToBruno)
+            : urlEncodedPairs(body.raw ?? '').map(([name, value]) => ({
+                name,
+                value,
+                enabled: true,
+              })),
         },
         bodyDiscriminator: 'formUrlEncoded',
       };
@@ -417,130 +398,59 @@ function graphqlQueryAndVariables(body: RequestBody): { query: string; variables
   return { query: envelope.query, variables };
 }
 
-function authToBruno(
-  auth: AuthConfig,
+function rowToBruno(row: { key: string; value: string; enabled: boolean }) {
+  return { name: row.key, value: row.value, enabled: row.enabled !== false };
+}
+
+function variablesToBruno(variables: readonly BrunoVariable[]): Record<string, unknown> {
+  return { req: variables.map((v) => ({ ...rowToBruno(v), local: false })) };
+}
+
+function scriptsToBruno(source: {
+  preRequestScript?: string | undefined;
+  testScript?: string | undefined;
+}): Record<string, unknown> {
+  if (!source.preRequestScript && !source.testScript) return {};
+  return {
+    script: {
+      ...(source.preRequestScript ? { req: source.preRequestScript } : {}),
+      ...(source.testScript ? { res: source.testScript } : {}),
+    },
+  };
+}
+
+/** The auth and scripts a collection.bru / folder.bru hands its requests. */
+function containerDefaults(
+  node: Pick<Collection, 'auth' | 'preRequestScript' | 'testScript'>,
   strict: boolean
-): { blocks: Record<string, unknown>; discriminator: string } | null {
-  switch (auth.type) {
-    case 'none':
-      return null;
-    case 'basic':
-      return {
-        blocks: {
-          basic: {
-            username: auth.basic?.username ?? '',
-            password: brunoSecretValue(auth.basic?.password),
-          },
-        },
-        discriminator: 'basic',
-      };
-    case 'bearer':
-      return {
-        blocks: { bearer: { token: brunoSecretValue(auth.bearer?.token) } },
-        discriminator: 'bearer',
-      };
-    case 'api-key':
-      return {
-        blocks: {
-          apikey: {
-            key: auth.apiKey?.key ?? '',
-            value: brunoSecretValue(auth.apiKey?.value),
-            placement: auth.apiKey?.in === 'query' ? 'queryparams' : 'header',
-          },
-        },
-        discriminator: 'apikey',
-      };
-    case 'aws-signature':
-      return {
-        blocks: {
-          awsv4: {
-            accessKeyId: auth.awsSignature?.accessKey ?? '',
-            secretAccessKey: brunoSecretValue(auth.awsSignature?.secretKey),
-            region: auth.awsSignature?.region ?? '',
-            service: auth.awsSignature?.service ?? '',
-          },
-        },
-        discriminator: 'awsv4',
-      };
-    case 'digest':
-      return {
-        blocks: {
-          digest: {
-            username: auth.digest?.username ?? '',
-            password: brunoSecretValue(auth.digest?.password),
-          },
-        },
-        discriminator: 'digest',
-      };
-    case 'oauth2': {
-      const o = auth.oauth2;
-      const accessToken = brunoSecretValue(o?.accessToken);
-      const clientSecret = brunoSecretValue(o?.clientSecret);
-      return {
-        blocks: {
-          oauth2: {
-            ...(o?.grantType ? { grantType: o.grantType } : {}),
-            ...(accessToken ? { accessToken } : {}),
-            ...(o?.clientId ? { clientId: o.clientId } : {}),
-            ...(clientSecret ? { clientSecret } : {}),
-            ...(o?.redirectUri ? { callbackUrl: o.redirectUri } : {}),
-            ...(o?.authorizationUrl ? { authorizationUrl: o.authorizationUrl } : {}),
-            ...(o?.tokenUrl ? { accessTokenUrl: o.tokenUrl } : {}),
-            ...(o?.scope ? { scope: o.scope } : {}),
-          },
-        },
-        discriminator: 'oauth2',
-      };
-    }
-    case 'oauth1': {
-      const o = auth.oauth1 ?? { consumerKey: '', consumerSecret: '' };
-      const accessToken = brunoSecretValue(o.accessToken);
-      const accessTokenSecret = brunoSecretValue(o.accessTokenSecret);
-      return {
-        blocks: {
-          oauth1: {
-            consumerKey: o.consumerKey ?? '',
-            consumerSecret: brunoSecretValue(o.consumerSecret),
-            ...(accessToken ? { accessToken } : {}),
-            ...(accessTokenSecret ? { accessTokenSecret } : {}),
-            ...(o.signatureMethod ? { signatureMethod: o.signatureMethod } : {}),
-            ...(o.realm ? { realm: o.realm } : {}),
-          },
-        },
-        discriminator: 'oauth1',
-      };
-    }
-    case 'ntlm':
-      return {
-        blocks: {
-          ntlm: {
-            username: auth.ntlm?.username ?? '',
-            password: brunoSecretValue(auth.ntlm?.password),
-            ...(auth.ntlm?.domain ? { domain: auth.ntlm.domain } : {}),
-            ...(auth.ntlm?.workstation ? { workstation: auth.ntlm.workstation } : {}),
-          },
-        },
-        discriminator: 'ntlm',
-      };
-    case 'wsse':
-      return {
-        blocks: {
-          wsse: {
-            username: auth.wsse?.username ?? '',
-            password: brunoSecretValue(auth.wsse?.password),
-          },
-        },
-        discriminator: 'wsse',
-      };
-    default: {
-      if (strict) {
-        throw new Error(
-          `Bruno export does not support auth type '${(auth as { type: string }).type}'`
-        );
-      }
-      return null;
-    }
-  }
+): Record<string, unknown> {
+  const auth = node.auth ? authToBruno(node.auth, strict) : null;
+  return {
+    // `mode` picks the block; without it Bruno ignores the credentials.
+    ...(auth ? { auth: { mode: auth.discriminator, ...auth.blocks } } : {}),
+    ...scriptsToBruno(node),
+  };
+}
+
+function folderToBruJson(
+  folder: CollectionItem,
+  seq: number,
+  inherits: boolean,
+  variables: readonly BrunoVariable[],
+  strict: boolean
+): Record<string, unknown> {
+  const unset = unsetAuthToBruno(folder, inherits);
+  return {
+    meta: { name: folder.name, seq },
+    ...(unset ? { auth: { mode: unset.discriminator } } : {}),
+    ...containerDefaults(folder, strict),
+    ...(variables.length > 0 ? { vars: variablesToBruno(variables) } : {}),
+  };
+}
+
+/** The pairs of a typed urlencoded body, `{{variables}}` left as they are. */
+function urlEncodedPairs(raw: string): Array<[string, string]> {
+  return [...new URLSearchParams(raw.trim())];
 }
 
 function nonHttpRequestStub(

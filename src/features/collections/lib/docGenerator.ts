@@ -9,7 +9,7 @@
  */
 import { redactUrlCredentialsForStorage } from '@shared/collections/postman/text-redaction';
 import { isSecretFieldName } from '@shared/secrets/key-value-redaction';
-import type { Collection, CollectionItem, KeyValue, Request } from '@/types';
+import type { Collection, CollectionItem, KeyValue, Request, RequestBody } from '@/types';
 import { isConnectionPresetRequest } from '@/types';
 
 export interface DocParam {
@@ -32,6 +32,8 @@ export interface DocOperation {
   params: DocParam[];
   bodyType?: string;
   body?: string;
+  /** Fields of a multipart or urlencoded body. */
+  formFields?: DocParam[];
   authType: string;
 }
 
@@ -100,6 +102,23 @@ function enabledKeyValues(list: KeyValue[] | undefined): DocParam[] {
     }));
 }
 
+function formFields(body: RequestBody): DocParam[] {
+  if (body.type !== 'form-data' && body.type !== 'x-www-form-urlencoded') return [];
+  return (body.formData ?? [])
+    .filter((field) => field.enabled && field.key)
+    .map((field) => ({
+      name: field.key,
+      // A file row's value is the file's bytes.
+      value:
+        field.type === 'file'
+          ? `file: ${field.fileName || 'not chosen'}`
+          : field.secret || isSecretFieldName(field.key)
+            ? REDACTED
+            : field.value,
+      ...(field.description ? { description: field.description } : {}),
+    }));
+}
+
 function operationFromRequest(req: Request, path: string): DocOperation {
   const description = (req as { description?: string }).description;
   const base = {
@@ -122,7 +141,10 @@ function operationFromRequest(req: Request, path: string): DocOperation {
     };
     if (req.body && req.body.type !== 'none') {
       op.bodyType = req.body.type;
-      if (req.body.raw) op.body = redactBody(req.body.raw, req.body.type);
+      const fields = formFields(req.body);
+      // A field-based body leaves `raw` empty or stale.
+      if (fields.length > 0) op.formFields = fields;
+      else if (req.body.raw) op.body = redactBody(req.body.raw, req.body.type);
     }
     return op;
   }
@@ -169,10 +191,36 @@ export function buildDocModel(collection: Collection): DocModel {
 // Markdown
 // ---------------------------------------------------------------------------
 
+/** A run of backticks longer than any in `text`, so the text can't close it. */
+function backticks(text: string, min: number): string {
+  const longest = Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+  return '`'.repeat(Math.max(min, longest + 1));
+}
+
+function codeSpan(text: string): string {
+  const fence = backticks(text, 1);
+  return fence.length > 1 ? `${fence} ${text} ${fence}` : `${fence}${text}${fence}`;
+}
+
+function codeBlock(text: string): string[] {
+  const fence = backticks(text, 3);
+  return [fence, text, fence, ''];
+}
+
+/** One table cell: a `|` would start another, and a line break would end the table. */
+function cell(text: string): string {
+  return text.replace(/[\\|]/g, '\\$&').replace(/\r\n?|\n/g, '<br>');
+}
+
+/** A name as code, or as text when it has a backslash, which can't be escaped inside code. */
+function nameCell(name: string): string {
+  return cell(name.includes('\\') ? name : codeSpan(name));
+}
+
 function paramTable(rows: DocParam[]): string {
   const lines = ['| Name | Value | Description |', '| --- | --- | --- |'];
   for (const r of rows) {
-    lines.push(`| \`${r.name}\` | ${r.value || '—'} | ${r.description ?? ''} |`);
+    lines.push(`| ${nameCell(r.name)} | ${cell(r.value || '—')} | ${cell(r.description ?? '')} |`);
   }
   return lines.join('\n');
 }
@@ -190,12 +238,14 @@ export function docModelToMarkdown(model: DocModel): string {
   for (const op of model.operations) {
     const heading = op.path ? `${op.path} / ${op.name}` : op.name;
     out.push(`### ${op.method} — ${heading}`, '');
-    if (op.description) out.push(`> ${op.description}`, '');
-    out.push('```', `${op.method} ${op.url}`, '```', '');
+    if (op.description) out.push(op.description.replace(/^/gm, '> '), '');
+    out.push(...codeBlock(`${op.method} ${op.url}`));
     if (op.headers.length > 0) out.push('**Headers**', '', paramTable(op.headers), '');
     if (op.params.length > 0) out.push('**Query parameters**', '', paramTable(op.params), '');
-    if (op.body) {
-      out.push(`**Body** (\`${op.bodyType}\`)`, '', '```', op.body, '```', '');
+    if (op.formFields) {
+      out.push(`**Body** (\`${op.bodyType}\`)`, '', paramTable(op.formFields), '');
+    } else if (op.body) {
+      out.push(`**Body** (\`${op.bodyType}\`)`, '', ...codeBlock(op.body));
     } else if (op.bodyType) {
       out.push(`**Body:** \`${op.bodyType}\``, '');
     }
@@ -262,7 +312,12 @@ export function docModelToHtml(model: DocModel): string {
     parts.push(`<pre><code>${escapeHtml(op.method)} ${escapeHtml(op.url)}</code></pre>`);
     if (op.headers.length > 0) parts.push('<h4>Headers</h4>', htmlParamTable(op.headers));
     if (op.params.length > 0) parts.push('<h4>Query parameters</h4>', htmlParamTable(op.params));
-    if (op.body) {
+    if (op.formFields) {
+      parts.push(
+        `<h4>Body <code>${escapeHtml(op.bodyType ?? '')}</code></h4>`,
+        htmlParamTable(op.formFields)
+      );
+    } else if (op.body) {
       parts.push(
         `<h4>Body <code>${escapeHtml(op.bodyType ?? '')}</code></h4>`,
         `<pre><code>${escapeHtml(op.body)}</code></pre>`

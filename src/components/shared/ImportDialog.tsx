@@ -31,7 +31,6 @@ import {
   isHoppscotchEnvironment,
   isPostmanEnvironment,
   parseHarImport,
-  validateImportedCollection,
 } from '@/features/collections/lib/importers';
 import { importPostmanV3Files } from '@/features/collections/lib/importers/postman';
 import {
@@ -47,12 +46,14 @@ import { assertValidEnvironments } from '@/lib/shared/store-validators';
 import { cn } from '@/lib/shared/utils';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
+import type { Collection } from '@/types';
 import { HarImportReview } from './HarImportReview';
 import { ImportFolderPicker } from './ImportFolderPicker';
 import { ImportDropZone, ImportFormatCard } from './ImportFormatPicker';
 import { ImportLinkReview, ImportRemoteUrlPanel } from './ImportLinkReview';
 import { ImportFormatMismatch, ImportStatusBanner } from './ImportStatusBanner';
 import {
+  assertImportable,
   DIRECTORY_DROP_MESSAGE,
   detectDroppedZip,
   detectImportFormat,
@@ -119,9 +120,6 @@ export default function ImportDialog({
   const format = FORMATS.find((f) => f.id === activeFormat) ?? FORMATS[0]!;
   const features = FEATURE_LISTS[activeFormat];
 
-  const parseFileContent = parseImportFileContent;
-  const parsePastedContent = parseImportPastedContent;
-
   type EnvironmentOnlyOutcome = { kind: 'environment-only' } & EnvironmentImportResult;
   type ProcessOutcome =
     ImportResult | EnvironmentOnlyOutcome | { kind: 'har-preview'; preview: HarImportPreview };
@@ -176,7 +174,7 @@ export default function ImportDialog({
       );
     }
     const text = await file.text();
-    return processImportData(parseFileContent(text, file.name), type);
+    return processImportData(parseImportFileContent(text, file.name), type);
   };
 
   const stageImport = (
@@ -185,6 +183,8 @@ export default function ImportDialog({
   ) => {
     if ('kind' in outcome && outcome.kind === 'har-preview') {
       setImportedCollectionName(null);
+      setPendingOutcome(null);
+      setReviewFormat(null);
       setHarPreview(outcome.preview);
       setSelectedHarEntries(
         new Set(
@@ -201,13 +201,7 @@ export default function ImportDialog({
     if ('kind' in outcome) {
       setWarnings(outcome.warnings);
     } else {
-      const validation = validateImportedCollection(outcome.collection);
-      if (!validation.ok) {
-        handleImportError(
-          new Error(`Imported collection failed validation — ${validation.issues.join('; ')}`)
-        );
-        return;
-      }
+      assertImportable(outcome.collection);
       setWarnings(outcome.warnings);
     }
     setHarPreview(null);
@@ -233,6 +227,10 @@ export default function ImportDialog({
     }
   };
 
+  // Only the desktop app shows the checkbox; elsewhere this returns its input.
+  const withStoredSecrets = async (collection: Collection) =>
+    storeSecretsAsHandles ? convertCollectionSecretsToHandles(collection) : collection;
+
   const commitPendingImport = async (outcome: PendingOutcome) => {
     assertValidEnvironments('kind' in outcome ? [outcome.environment] : outcome.environments);
     if ('kind' in outcome) {
@@ -252,10 +250,7 @@ export default function ImportDialog({
       }
       return;
     }
-    const converted =
-      storeSecretsAsHandles && isElectron()
-        ? await convertCollectionSecretsToHandles(outcome.collection)
-        : outcome.collection;
+    const converted = await withStoredSecrets(outcome.collection);
     const clash = useCollectionStore
       .getState()
       .collections.find((existing) => existing.name === converted.name);
@@ -294,7 +289,8 @@ export default function ImportDialog({
   };
 
   const handleConfirmHarImport = async () => {
-    if (!harPreview) return;
+    if (!harPreview || confirmingRef.current) return;
+    confirmingRef.current = true;
     try {
       const results = buildHarImportCollections(
         harPreview,
@@ -303,21 +299,20 @@ export default function ImportDialog({
       );
       if (results.length === 0) throw new Error('Select at least one HAR entry to import');
       const importedNames: string[] = [];
+      // Check every group before adding any: a retry must not import some twice.
       for (const result of results) {
-        const validation = validateImportedCollection(result.collection);
-        if (!validation.ok) {
-          throw new Error(
-            `Imported collection failed validation — ${validation.issues.join('; ')}`
-          );
-        }
+        assertImportable(result.collection);
         assertValidEnvironments(result.environments);
+      }
+      const collections = await Promise.all(results.map((r) => withStoredSecrets(r.collection)));
+      for (const [index, collection] of collections.entries()) {
         const existingNames = useCollectionStore
           .getState()
           .collections.map((existing) => existing.name);
-        const name = uniqueName(result.collection.name, existingNames);
-        addCollection({ ...result.collection, name });
+        const name = uniqueName(collection.name, existingNames);
+        addCollection({ ...collection, name });
         importedNames.push(name);
-        for (const environment of result.environments ?? []) addEnvironment(environment);
+        for (const environment of results[index]?.environments ?? []) addEnvironment(environment);
       }
       setImportedCollectionName(importedNames.length === 1 ? (importedNames[0] ?? null) : null);
       setWarnings(harPreview.warnings);
@@ -325,6 +320,8 @@ export default function ImportDialog({
       setImportStatus('success');
     } catch (error) {
       handleImportError(error);
+    } finally {
+      confirmingRef.current = false;
     }
   };
 
@@ -432,7 +429,7 @@ export default function ImportDialog({
     if (!pasteText.trim()) return;
     try {
       if (activeFormat === 'url') return;
-      const data = parsePastedContent(pasteText, activeFormat);
+      const data = parseImportPastedContent(pasteText, activeFormat);
       const outcome = await processImportData(data, activeFormat);
       stageImport(outcome, activeFormat);
       setPasteText('');
@@ -444,7 +441,7 @@ export default function ImportDialog({
 
   const stageShareYaml = async (yaml: string) =>
     stageImport(
-      await processImportData(parsePastedContent(yaml, 'opencollection'), 'opencollection'),
+      await processImportData(parseImportPastedContent(yaml, 'opencollection'), 'opencollection'),
       'opencollection'
     );
 
@@ -465,7 +462,7 @@ export default function ImportDialog({
       const text = await fetchRemoteArtifact(remoteUrl);
       const detected = detectRemoteFormat(text, remoteUrl);
       const outcome = await processImportData(
-        parsePastedContent(text, detected),
+        parseImportPastedContent(text, detected),
         detected,
         remoteUrl
       );
@@ -483,7 +480,7 @@ export default function ImportDialog({
       const downloaded = await api.deepLinks.fetchImport(deepLinkSource.url);
       if (!downloaded.ok) throw new Error(downloaded.error);
       const outcome = await processImportData(
-        parsePastedContent(downloaded.text, activeFormat),
+        parseImportPastedContent(downloaded.text, activeFormat),
         activeFormat,
         deepLinkSource.url
       );

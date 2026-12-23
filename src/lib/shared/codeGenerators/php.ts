@@ -17,7 +17,13 @@ export const generatePhp = (options: GenerateOptions): string => {
   php += `$ch = curl_init($url);\n\n`;
 
   const method = normalizeHttpMethod(request.method);
-  if (method !== 'GET') {
+  const hasBody = request.body.type !== 'none' && Boolean(request.body.raw);
+  if (method === 'HEAD') {
+    // Without this, cURL waits for a body that a HEAD response never has.
+    php += `curl_setopt($ch, CURLOPT_NOBODY, true);\n`;
+  }
+  // CURLOPT_POSTFIELDS turns the request into a POST unless the method is set.
+  if (method !== 'GET' || hasBody) {
     php += `curl_setopt($ch, CURLOPT_CUSTOMREQUEST, ${singleQuotedLiteral(method)});\n`;
   }
 
@@ -31,7 +37,7 @@ export const generatePhp = (options: GenerateOptions): string => {
     php += `]);\n`;
   }
 
-  if (request.body.type !== 'none' && request.body.raw) {
+  if (hasBody && request.body.raw) {
     php += `curl_setopt($ch, CURLOPT_POSTFIELDS, ${singleQuotedLiteral(request.body.raw)});\n`;
   }
 

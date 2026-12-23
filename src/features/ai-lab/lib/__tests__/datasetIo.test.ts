@@ -20,6 +20,13 @@ describe('JSONL round-trip', () => {
     expect(parsed[0]!.turns).toEqual([{ role: 'user', content: 'hi' }]);
   });
 
+  it('keeps a JSONL answer that is not a string', () => {
+    expect(casesFromJsonl('{"vars":{},"expected":42,"reference":{"ok":true}}')).toEqual([
+      { vars: {}, expected: '42', reference: '{"ok":true}' },
+    ]);
+    expect(casesFromJsonl('{"vars":{},"expected":null}')).toEqual([{ vars: {} }]);
+  });
+
   it('throws on a malformed line', () => {
     expect(() => casesFromJsonl('{bad')).toThrow();
   });

@@ -23,7 +23,11 @@
  * connecting anonymously.
  */
 import { resolveEffectiveAuth } from '@shared/auth/inheritance';
-import { authHeaderNames, mergeAuthHeaders } from '@shared/protocol/request-spec';
+import {
+  authHeaderNames,
+  mergeAuthHeaders,
+  withConnectionQuery,
+} from '@shared/protocol/request-spec';
 import { websocketUnsupportedAuthError } from '@shared/protocol/streaming-auth';
 import type { SecretValue } from '@shared/secrets/secret-ref';
 import { referencesSecretVariable } from '@shared/variables/secret-variable-token';
@@ -187,23 +191,14 @@ export function resolveSseConnect(
     }
     Object.assign(headers, credential.headers);
 
-    let url = resolveField(scope, request.url, 'URL');
     // Enabled query params plus any query-placed auth credential.
-    const queryParams: Array<[string, string]> = [
-      ...request.params
+    const url = withConnectionQuery(
+      resolveField(scope, request.url, 'URL'),
+      request.params
         .filter((p) => p.enabled !== false && p.key)
-        .map((p): [string, string] => [resolveField(scope, p.key), resolveField(scope, p.value)]),
-      ...Object.entries(credential.params),
-    ];
-    if (queryParams.length > 0) {
-      try {
-        const u = new URL(url);
-        for (const [k, v] of queryParams) u.searchParams.set(k, v);
-        url = u.toString();
-      } catch {
-        // Not yet an absolute URL: leave it for the manager's validation error.
-      }
-    }
+        .map((p) => [resolveField(scope, p.key), resolveField(scope, p.value)] as const),
+      credential.params
+    );
     return { ok: true, url, headers, stripOnOriginChange: authHeaderNames(auth) };
   });
 }

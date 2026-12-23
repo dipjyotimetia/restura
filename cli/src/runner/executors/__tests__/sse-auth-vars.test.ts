@@ -26,12 +26,12 @@ beforeEach(() => {
   received.length = 0;
 });
 
-async function run(auth: AuthConfig, vars: Record<string, string>) {
+async function run(auth: AuthConfig, vars: Record<string, string>, query = '') {
   const request = {
     id: 's',
     name: 's',
     type: 'sse',
-    url: `${baseUrl}/events`,
+    url: `${baseUrl}/events${query}`,
     headers: [],
     params: [],
     auth,
@@ -61,5 +61,14 @@ describe('executeSse — auth {{vars}}', () => {
       { tok: 'x' }
     );
     expect(received[1]?.url).toContain('k=x');
+  });
+
+  it('replaces a pair of the api key name in the URL', async () => {
+    await run(
+      { type: 'api-key', apiKey: { key: 'k', value: 'real', in: 'query' } },
+      {},
+      '?at=10:30&k=old'
+    );
+    expect(received[0]?.url).toMatch(/\?at=10:30&k=real$/);
   });
 });

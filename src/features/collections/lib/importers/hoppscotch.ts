@@ -14,6 +14,7 @@ import type {
   KeyValue,
   RequestBody,
 } from '@/types';
+import { hoppAuthToInternal } from './hoppscotchAuth';
 import {
   applyEnvironmentSecretPolicy,
   type EnvironmentImportOptions,
@@ -32,7 +33,7 @@ import { coerceHttpMethod, type ImportResult, type ImportWarning } from './types
  * either string or numeric `v` markers. We don't enforce a `v` value;
  * we just trust the structure.
  *
- * Collection-level pre-request and test scripts are prepended to every
+ * Collection- and folder-level pre-request and test scripts are added to every
  * descendant request under a `// --- inherited from collection ---` marker,
  * so users can see exactly what Hoppscotch would have run before their
  * request and after the response.
@@ -67,45 +68,6 @@ const hoppFormEntry = z
     value: z.string().optional(),
     active: z.boolean().optional(),
     isFile: z.boolean().optional(),
-  })
-  .loose();
-
-const hoppAuth = z
-  .object({
-    authType: z.string().optional(),
-    authActive: z.boolean().optional(),
-    username: z.string().optional(),
-    password: z.string().optional(),
-    token: z.string().optional(),
-    key: z.string().optional(),
-    value: z.string().optional(),
-    addTo: z.string().optional(),
-    grantType: z.string().optional(),
-    clientID: z.string().optional(),
-    clientSecret: z.string().optional(),
-    authURL: z.string().optional(),
-    accessTokenURL: z.string().optional(),
-    scope: z.string().optional(),
-    accessKey: z.string().optional(),
-    secretKey: z.string().optional(),
-    region: z.string().optional(),
-    serviceName: z.string().optional(),
-    // Hoppscotch REST v5+ nests every OAuth 2 setting here; older exports
-    // used the flat fields above.
-    grantTypeInfo: z
-      .object({
-        grantType: z.string().optional(),
-        authEndpoint: z.string().optional(),
-        tokenEndpoint: z.string().optional(),
-        clientID: z.string().optional(),
-        clientSecret: z.string().optional(),
-        scopes: z.string().optional(),
-        token: z.string().optional(),
-        username: z.string().optional(),
-        password: z.string().optional(),
-      })
-      .loose()
-      .optional(),
   })
   .loose();
 
@@ -154,7 +116,21 @@ interface HoppCollection {
   auth?: Record<string, unknown>;
   /** Collection/folder headers (collection schema v2+), sent by every descendant. */
   headers: HoppKeyValue[];
+  /** Collection/folder variables (collection schema v10+). */
+  variables: HoppVariable[];
 }
+
+const hoppVariable = z
+  .object({
+    key: z.string(),
+    initialValue: z.string().optional(),
+    currentValue: z.string().optional(),
+    value: z.string().optional(),
+    secret: z.boolean().default(false),
+  })
+  .loose();
+
+type HoppVariable = z.infer<typeof hoppVariable>;
 
 const hoppCollection: z.ZodType<HoppCollection> = z.lazy(() =>
   z
@@ -167,6 +143,7 @@ const hoppCollection: z.ZodType<HoppCollection> = z.lazy(() =>
       requests: z.array(hoppRequest).default([]),
       auth: z.record(z.string(), z.unknown()).optional(),
       headers: z.array(hoppHeader).default([]),
+      variables: z.array(hoppVariable).default([]),
     })
     .loose()
 );
@@ -178,27 +155,17 @@ const hoppEnvironment = z
   .object({
     v: z.union([z.string(), z.number()]).optional(),
     name: z.string(),
-    // `variables` is REQUIRED (no `.default([])`). Real Hoppscotch env exports
-    // always emit the field — empty array when there are no vars. Requiring it
-    // is what structurally separates this schema from `hoppCollection`, whose
-    // top-level shape carries `requests`/`folders` but no `variables`. Without
-    // this distinction, any object with a `name` field passes the env schema
-    // and the import dialog mis-routes collections through
-    // `importHoppscotchEnvironment`, silently dropping every request.
-    variables: z.array(
-      z.object({
-        key: z.string(),
-        initialValue: z.string().optional(),
-        currentValue: z.string().optional(),
-        value: z.string().optional(),
-        secret: z.boolean().default(false),
-      })
-    ),
+    // `variables` is REQUIRED (no `.default([])`): real Hoppscotch env exports
+    // always emit the field, as an empty array when there are no vars.
+    variables: z.array(hoppVariable),
   })
   .loose();
 
 export function isHoppscotchEnvironment(data: unknown): boolean {
   if (!data || typeof data !== 'object') return false;
+  // Collections carry `variables` too (schema v10+). Only a collection has
+  // `requests` / `folders`, and taking one for an environment drops them all.
+  if ('requests' in data || 'folders' in data) return false;
   return hoppEnvironment.safeParse(data).success;
 }
 
@@ -225,16 +192,39 @@ export function importHoppscotchEnvironmentDetailed(
     {
       id: uuid(),
       name: r.name,
-      variables: r.variables.map((v) => ({
-        id: uuid(),
-        key: v.key,
-        value: v.currentValue ?? v.initialValue ?? v.value ?? '',
-        enabled: true,
-        ...(v.secret ? { secret: true } : {}),
-      })),
+      variables: r.variables.map(toVariable),
     },
     options
   );
+}
+
+function toVariable(v: HoppVariable): KeyValue {
+  return {
+    id: uuid(),
+    key: v.key,
+    // Hoppscotch keeps `currentValue` on the device and exports it blank.
+    value: v.currentValue || v.initialValue || v.value || '',
+    enabled: true,
+    ...(v.secret ? { secret: true } : {}),
+  };
+}
+
+/**
+ * A collection's or folder's own variables. A secret one arrives without its
+ * value on every platform: collections are exported and synced as plain files.
+ */
+function containerVariables(
+  node: HoppCollection,
+  warnings: ImportWarning[]
+): { variables?: KeyValue[] } {
+  if (node.variables.length === 0) return {};
+  const { environment, warnings: dropped } = applyEnvironmentSecretPolicy({
+    id: uuid(),
+    name: node.name,
+    variables: node.variables.map(toVariable),
+  });
+  warnings.push(...dropped);
+  return { variables: environment.variables };
 }
 
 export function importHoppscotchEnvironment(
@@ -274,9 +264,17 @@ interface HoppScope {
   headers: KeyValue[];
   /** Name of the nearest ancestor with configured auth, if any. */
   authSource: string | undefined;
+  /** Every ancestor's scripts, outermost first. */
+  preRequestScripts: string[];
+  testScripts: string[];
 }
 
-const ROOT_SCOPE: HoppScope = { headers: [], authSource: undefined };
+const ROOT_SCOPE: HoppScope = {
+  headers: [],
+  authSource: undefined,
+  preRequestScripts: [],
+  testScripts: [],
+};
 
 export function importHoppscotchCollection(data: unknown): ImportResult {
   // Guard depth before the recursive schema validates the tree (see schemas.ts).
@@ -294,6 +292,7 @@ export function importHoppscotchCollection(data: unknown): ImportResult {
       id: uuid(),
       name: only.name,
       ...(auth ? { auth } : {}),
+      ...containerVariables(only, warnings),
       items: childItems(only, childScope(only, auth, ROOT_SCOPE), warnings),
     };
     return { collection, warnings };
@@ -329,6 +328,8 @@ function childScope(
       node.headers.filter((h) => h.active !== false).map(toKv)
     ),
     authSource: auth ? node.name : parent.authSource,
+    preRequestScripts: [...parent.preRequestScripts, node.preRequestScript],
+    testScripts: [...parent.testScripts, node.testScript],
   };
 }
 
@@ -442,7 +443,7 @@ function childItems(
 ): CollectionItem[] {
   return [
     ...node.folders.map((f) => folderToItem(f, scope, warnings)),
-    ...node.requests.map((rq) => requestToItem(rq, node, scope, warnings)),
+    ...node.requests.map((rq) => requestToItem(rq, scope, warnings)),
   ];
 }
 
@@ -457,6 +458,7 @@ function folderToItem(
     name: folder.name,
     type: 'folder',
     ...(auth ? { auth } : {}),
+    ...containerVariables(folder, warnings),
     items: childItems(folder, childScope(folder, auth, parent), warnings),
   };
   const lost = hoppLostAuth(folder.auth, auth);
@@ -465,11 +467,10 @@ function folderToItem(
 
 function requestToItem(
   rq: HoppRequest,
-  parent: HoppCollection,
   scope: HoppScope,
   warnings: ImportWarning[]
 ): CollectionItem {
-  const request = requestToInternal(rq, parent, scope, warnings);
+  const request = requestToInternal(rq, scope, warnings);
   const item: CollectionItem = { id: uuid(), name: rq.name, type: 'request', request };
   const lost = hoppLostAuth(rq.auth, request.auth);
   return guardLostAuth(item, lost, 'Hoppscotch', rq.name, scope.authSource, warnings);
@@ -477,18 +478,30 @@ function requestToItem(
 
 function requestToInternal(
   rq: HoppRequest,
-  parent: HoppCollection,
   scope: HoppScope,
   warnings: ImportWarning[]
 ): HttpRequest {
   const url = rq.endpoint ?? rq.url ?? '';
   const auth = hoppAuthToInternal(rq.auth, rq.name, warnings);
-  const collectionPre = parent.preRequestScript ?? '';
-  const collectionTest = parent.testScript ?? '';
-  const reqPre = rq.preRequestScript ?? '';
-  const reqTest = rq.testScript ?? '';
-  const combinedPre = combineInheritedScripts(collectionPre, reqPre);
-  const combinedTest = combineInheritedScripts(collectionTest, reqTest);
+  const combinedPre = combineScripts([
+    ...scope.preRequestScripts.map(inheritedScript),
+    rq.preRequestScript,
+  ]);
+  const combinedTest = combineScripts([
+    rq.testScript,
+    ...scope.testScripts.map(inheritedScript).reverse(),
+  ]);
+  const requestVariables = (rq.requestVariables ?? [])
+    .map((v) => v.key)
+    .filter((key) => typeof key === 'string' && key !== '');
+  if (requestVariables.length > 0) {
+    warnings.push({
+      kind: 'unmodelled-construct',
+      construct: 'request-variables',
+      requestName: rq.name,
+      detail: `Hoppscotch request variables were not imported: ${requestVariables.join(', ')}; add them to the folder or an environment`,
+    });
+  }
   return {
     id: uuid(),
     name: rq.name,
@@ -508,16 +521,13 @@ function requestToInternal(
 }
 
 /**
- * Collection → request scripts of one phase, joined by the shared combiner so
- * each level runs in its own block (a `const` declared at both levels must not
- * throw a redeclaration SyntaxError). The collection part keeps its provenance
- * header comment.
+ * An ancestor script, labelled so users can see where it came from.
+ * Hoppscotch runs pre-request scripts from the root collection down to the
+ * request and test scripts from the request back up, each in its own scope, so
+ * the shared combiner's one block per level matches.
  */
-function combineInheritedScripts(collection: string, request: string): string | undefined {
-  return combineScripts([
-    collection.trim() ? `// --- inherited from collection ---\n${collection}` : undefined,
-    request,
-  ]);
+function inheritedScript(script: string): string | undefined {
+  return script.trim() ? `// --- inherited from collection ---\n${script}` : undefined;
 }
 
 function toKv(h: { key: string; value: string; active?: boolean; description?: string }): KeyValue {
@@ -588,115 +598,4 @@ function hoppBodyToInternal(
     warnings.push({ kind: 'unrecognized-body', requestName: name });
   }
   return { type: 'none' };
-}
-
-function hoppAuthToInternal(
-  rawAuth: Record<string, unknown> | undefined,
-  name: string,
-  warnings: ImportWarning[]
-): AuthConfig {
-  if (!rawAuth) return { type: 'none' };
-  const parsed = hoppAuth.safeParse(rawAuth);
-  if (!parsed.success) {
-    warnings.push({
-      kind: 'unsupported-auth',
-      authType: String(rawAuth.authType ?? 'unknown'),
-      requestName: name,
-    });
-    return { type: 'none' };
-  }
-  const auth = parsed.data;
-  if (auth.authType === 'none' || auth.authType === 'inherit' || auth.authActive === false)
-    return { type: 'none' };
-  switch (auth.authType) {
-    case 'basic':
-      return {
-        type: 'basic',
-        basic: { username: auth.username ?? '', password: auth.password ?? '' },
-      };
-    case 'bearer':
-      return { type: 'bearer', bearer: { token: auth.token ?? '' } };
-    case 'api-key':
-      return {
-        type: 'api-key',
-        apiKey: {
-          key: auth.key ?? '',
-          value: auth.value ?? '',
-          in: auth.addTo === 'QUERY_PARAMS' ? 'query' : 'header',
-        },
-      };
-    case 'oauth-2':
-      return { type: 'oauth2', oauth2: hoppOAuth2ToInternal(auth) };
-    case 'aws-signature':
-      return {
-        type: 'aws-signature',
-        awsSignature: {
-          accessKey: auth.accessKey ?? '',
-          secretKey: auth.secretKey ?? '',
-          region: auth.region ?? 'us-east-1',
-          service: auth.serviceName ?? 'execute-api',
-        },
-      };
-    case 'digest':
-      return {
-        type: 'digest',
-        digest: { username: auth.username ?? '', password: auth.password ?? '' },
-      };
-    default:
-      warnings.push({
-        kind: 'unsupported-auth',
-        authType: String(auth.authType ?? 'unknown'),
-        requestName: name,
-      });
-      return { type: 'none' };
-  }
-}
-
-/**
- * OAuth 2 settings live under `grantTypeInfo` in current exports (flat fields
- * in older ones). Hoppscotch names the token endpoint `authEndpoint` for the
- * client-credentials and password grants; only the authorization-code grant
- * has a separate `tokenEndpoint`.
- */
-function hoppOAuth2ToInternal(auth: z.infer<typeof hoppAuth>): NonNullable<AuthConfig['oauth2']> {
-  const info = auth.grantTypeInfo ?? {};
-  const grantName = info.grantType ?? auth.grantType;
-  const grant = grantName ? mapHoppGrant(grantName) : undefined;
-  const authEndpointIsTokenUrl = grant === 'client_credentials' || grant === 'password';
-  const authorizationUrl = authEndpointIsTokenUrl
-    ? auth.authURL
-    : (info.authEndpoint ?? auth.authURL);
-  const tokenUrl =
-    info.tokenEndpoint ??
-    (authEndpointIsTokenUrl ? info.authEndpoint : undefined) ??
-    auth.accessTokenURL;
-  const clientId = info.clientID ?? auth.clientID;
-  const clientSecret = info.clientSecret ?? auth.clientSecret;
-  const scope = info.scopes ?? auth.scope;
-  return {
-    accessToken: info.token || auth.token || '',
-    ...(grant ? { grantType: grant } : {}),
-    ...(clientId ? { clientId } : {}),
-    ...(clientSecret ? { clientSecret } : {}),
-    ...(authorizationUrl ? { authorizationUrl } : {}),
-    ...(tokenUrl ? { tokenUrl } : {}),
-    ...(scope ? { scope } : {}),
-    ...(grant === 'password' && info.username ? { username: info.username } : {}),
-    ...(grant === 'password' && info.password ? { password: info.password } : {}),
-  };
-}
-
-function mapHoppGrant(
-  g: string
-): 'authorization_code' | 'client_credentials' | 'password' | 'device_code' | undefined {
-  switch (g) {
-    case 'AUTHORIZATION_CODE':
-      return 'authorization_code';
-    case 'CLIENT_CREDENTIALS':
-      return 'client_credentials';
-    case 'PASSWORD':
-      return 'password';
-    default:
-      return undefined;
-  }
 }

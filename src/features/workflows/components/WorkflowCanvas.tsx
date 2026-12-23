@@ -11,6 +11,7 @@ import {
   ReactFlowProvider,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
+import { owsResourceId } from '@shared/ows/bindings';
 import {
   Braces,
   Clock3,
@@ -32,7 +33,9 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import { isTextEditingTarget, type UndoableUpdate } from '../hooks/useUndoable';
 import { flattenRequests } from '../lib/collectionHelpers';
 import type { WorkflowBlock, WorkflowBlockKind, WorkflowFlowModel } from '../lib/owsFlowMapper';
+import { uniqueBlockName } from '../lib/workflowBlocks';
 import './WorkflowCanvas.css';
+import { WorkflowSetKeyInput } from './WorkflowSetKeyInput';
 
 interface WorkflowCanvasProps {
   collectionId: string;
@@ -55,7 +58,6 @@ function draftId(): string {
 }
 
 function appendBlock(model: WorkflowFlowModel, kind: WorkflowBlockKind): WorkflowFlowModel {
-  const count = model.blocks.filter((block) => block.kind === kind).length + 1;
   const prefix =
     kind === 'do'
       ? 'sequence'
@@ -68,7 +70,7 @@ function appendBlock(model: WorkflowFlowModel, kind: WorkflowBlockKind): Workflo
             : kind === 'wait'
               ? 'wait'
               : 'request';
-  const name = `${prefix}-${count}`;
+  const name = uniqueBlockName(model.blocks, prefix);
   const block: WorkflowBlock = {
     id: draftId(),
     name,
@@ -283,7 +285,7 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
     });
 
   const addRequest = (request: (typeof requests)[number]) => {
-    const resourceId = request.segments.map(encodeURIComponent).join('/');
+    const resourceId = owsResourceId(request.segments);
     const next = appendBlock(model, 'call');
     const block = next.blocks.at(-1);
     if (!block) return;
@@ -575,23 +577,13 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
                 <Label htmlFor="workflow-set-key" className="text-xs">
                   Store as
                 </Label>
-                <Input
+                <WorkflowSetKeyInput
+                  key={selected.id}
                   id="workflow-set-key"
-                  className="mt-1 font-mono text-xs"
-                  value={Object.keys(selected.set ?? {})[0] ?? 'value'}
-                  onChange={(event) => {
-                    const currentSet = selected.set ?? { value: null };
-                    const oldKey = Object.keys(currentSet)[0] ?? 'value';
-                    const nextKey = event.target.value.trim();
-                    if (!nextKey) return;
-                    const { [oldKey]: currentValue, ...rest } = currentSet;
-                    onFieldChange(
-                      updateBlock(model, selected.id, (block) => ({
-                        ...block,
-                        set: { ...rest, [nextKey]: currentValue },
-                      }))
-                    );
-                  }}
+                  set={selected.set ?? { value: null }}
+                  onRename={(set) =>
+                    onFieldChange(updateBlock(model, selected.id, (block) => ({ ...block, set })))
+                  }
                 />
                 <p className="mt-2 text-xs text-muted-foreground">
                   Values stay typed. Use advanced JSON to edit object, list, or template contents.

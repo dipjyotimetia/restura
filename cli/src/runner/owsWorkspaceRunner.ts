@@ -1,4 +1,4 @@
-import type { OwsTaskBinding } from '@shared/ows/bindings';
+import { type OwsTaskBinding, owsResourceId } from '@shared/ows/bindings';
 import { executeOwsWorkflow, type OwsExecutionResult } from '@shared/ows/executor';
 import { getGraphqlOperation, getGraphqlResponseErrors } from '@shared/ows/graphql-operation';
 import {
@@ -77,13 +77,20 @@ export function callVariables(
   return { ...seed, ...(folderVariables ?? {}), ...overrides };
 }
 
-/** Convert the OpenCollection logical path into the portable binding reference form. */
-export function toOwsResourceId(relativePath: string): string {
-  return relativePath
-    .split('/')
-    .filter(Boolean)
-    .map((segment) => encodeURIComponent(segment))
-    .join('/');
+/**
+ * The portable binding reference of a loaded request, as the app writes it.
+ * Folder names come from `folderPath`, not from splitting `relativePath`: a name
+ * may hold a `/` itself, which the app escapes.
+ */
+export function toOwsResourceId(
+  request: Pick<LoadedCollection['requests'][number], 'relativePath' | 'folderPath'>
+): string {
+  const folders = request.folderPath;
+  const prefix = folders.length > 0 ? `${folders.join('/')}/` : '';
+  const name = request.relativePath.startsWith(prefix)
+    ? request.relativePath.slice(prefix.length)
+    : request.relativePath;
+  return owsResourceId([...folders, name]);
 }
 
 function resolveBoundHttpRequest(
@@ -96,7 +103,7 @@ function resolveBoundHttpRequest(
   // is portable across machines and intentionally goes stale on a rename,
   // rather than silently binding an OWS call to a different saved request.
   const matches = collection.requests.filter(
-    (candidate) => toOwsResourceId(candidate.relativePath) === resourceId
+    (candidate) => toOwsResourceId(candidate) === resourceId
   );
   const [item, ...duplicates] = matches;
   if (!item) {

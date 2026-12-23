@@ -47,6 +47,6 @@ describe('exportBrunoCollection sibling name collisions', () => {
     });
     if (out.kind !== 'directory') throw new Error('expected directory');
     const paths = out.entries.map((e) => e.relativePath).filter((p) => p.endsWith('r.bru'));
-    expect(paths).toEqual(['x/r.bru', 'x-2/r.bru']);
+    expect(paths).toEqual(['x/folder.bru', 'x/r.bru', 'x-2/folder.bru', 'x-2/r.bru']);
   });
 });

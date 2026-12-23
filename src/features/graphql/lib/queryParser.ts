@@ -1,3 +1,4 @@
+import { parseJsonLossless } from '@shared/graphql/lossless-json';
 import {
   buildGraphQLRequestBody,
   type GraphQLOperationType,
@@ -224,7 +225,8 @@ export function scopeVariablesToOperation(
 ): string | null {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(current.trim() || '{}');
+    // Values are written back below, so an ID past 2^53 must not be rounded.
+    parsed = parseJsonLossless(current.trim() || '{}');
   } catch {
     return null;
   }

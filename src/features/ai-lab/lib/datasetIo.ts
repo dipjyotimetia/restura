@@ -90,6 +90,12 @@ export function coerceSplit(v: unknown): DatasetCase['split'] {
   return norm === 'train' || norm === 'test' ? norm : undefined;
 }
 
+/** A hand-written `"expected": 42` is an answer too, kept as text like the vars are. */
+function answerText(v: unknown): string | undefined {
+  if (v === undefined || v === null) return undefined;
+  return typeof v === 'string' ? v : JSON.stringify(v);
+}
+
 function coerceCase(v: unknown): DatasetCaseInput {
   const obj = (v ?? {}) as Record<string, unknown>;
   const vars: Record<string, string> = {};
@@ -99,8 +105,10 @@ function coerceCase(v: unknown): DatasetCaseInput {
     }
   }
   const out: DatasetCaseInput = { vars };
-  if (typeof obj.expected === 'string') out.expected = obj.expected;
-  if (typeof obj.reference === 'string') out.reference = obj.reference;
+  const expected = answerText(obj.expected);
+  if (expected !== undefined) out.expected = expected;
+  const reference = answerText(obj.reference);
+  if (reference !== undefined) out.reference = reference;
   const split = coerceSplit(obj.split);
   if (split) out.split = split;
   if (Array.isArray(obj.turns)) {

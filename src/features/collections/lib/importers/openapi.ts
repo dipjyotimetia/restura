@@ -14,8 +14,16 @@ import type {
   OpenAPISchema,
   OpenAPISecurityScheme,
 } from '@/types';
+import {
+  generateExampleFromSchema,
+  generateFormDataFromSchema,
+  type OpenAPISchema31,
+  valueText,
+} from './openapiExamples';
 import { dereferenceOpenAPI } from './swaggerParser';
 import { coerceHttpMethod, type ImportWarning } from './types';
+
+export { generateExampleFromSchema };
 
 /** Where an unresolvable relative server points until the user sets `baseUrl`. */
 const PLACEHOLDER_ORIGIN = 'http://localhost';
@@ -247,17 +255,7 @@ function convertOpenAPIOperation(
   const headers = convertOpenAPIHeaders(headerParams);
 
   if (cookieParams.length > 0) {
-    const cookieValue = cookieParams
-      .map((p) => {
-        const value =
-          p.schema?.example?.toString() ||
-          p.example?.toString() ||
-          p.schema?.default?.toString() ||
-          p.default?.toString() ||
-          '';
-        return `${p.name}=${value}`;
-      })
-      .join('; ');
+    const cookieValue = cookieParams.map((p) => `${p.name}=${paramValue(p)}`).join('; ');
     headers.push({
       id: uuidv4(),
       key: 'Cookie',
@@ -325,13 +323,24 @@ function convertOpenAPIOperation(
   };
 }
 
+/** The first candidate that has any text. */
+function firstText(...candidates: unknown[]): string {
+  for (const candidate of candidates) {
+    const text = valueText(candidate);
+    if (text) return text;
+  }
+  return '';
+}
+
 function paramValue(param: OpenAPIParameter): string {
-  return (
-    param.schema?.example?.toString() ||
-    param.example?.toString() ||
-    param.schema?.default?.toString() ||
-    param.default?.toString() ||
-    ''
+  const schema: OpenAPISchema31 = param.schema ?? {};
+  return firstText(
+    schema.example,
+    schema.const,
+    schema.examples?.[0],
+    param.example,
+    schema.default,
+    param.default
   );
 }
 
@@ -339,12 +348,7 @@ function convertOpenAPIParams(params: OpenAPIParameter[]): KeyValue[] {
   return params.map((param) => ({
     id: uuidv4(),
     key: param.name,
-    value:
-      param.schema?.example?.toString() ||
-      param.example?.toString() ||
-      param.schema?.default?.toString() ||
-      param.default?.toString() ||
-      '',
+    value: paramValue(param),
     enabled: true,
     description: param.description,
   }));
@@ -354,12 +358,7 @@ function convertOpenAPIHeaders(params: OpenAPIParameter[]): KeyValue[] {
   return params.map((param) => ({
     id: uuidv4(),
     key: param.name,
-    value:
-      param.schema?.example?.toString() ||
-      param.example?.toString() ||
-      param.schema?.default?.toString() ||
-      param.default?.toString() ||
-      '',
+    value: paramValue(param),
     enabled: true,
     description: param.description,
   }));
@@ -452,7 +451,7 @@ function convertOpenAPIBody(
   const bodyParam = parameters.find((p) => p.in === 'body');
   if (bodyParam?.schema) {
     const example = generateExampleFromSchema(bodyParam.schema, schemas);
-    return { type: 'json', raw: example ? JSON.stringify(example, null, 2) : '' };
+    return { type: 'json', raw: JSON.stringify(example, null, 2) ?? '' };
   }
 
   // Swagger 2.0 formData parameters. `consumes` decides the encoding: the
@@ -478,7 +477,7 @@ function convertOpenAPIBody(
         : {
             id: uuidv4(),
             key: param.name,
-            value: param.default?.toString() || param.example?.toString() || '',
+            value: firstText(param.default, param.example),
             enabled: true,
             description: param.description,
             type: 'text' as const,
@@ -488,162 +487,6 @@ function convertOpenAPIBody(
   }
 
   return { type: 'none' };
-}
-
-/**
- * Whether a multipart property is a file part: `format: binary` (OAS 3.0),
- * `contentMediaType` / `contentEncoding` on a string (OAS 3.1), or an array of
- * such parts.
- */
-function isFileSchema(schema: OpenAPISchema): boolean {
-  const extended = schema as OpenAPISchema & {
-    contentMediaType?: string;
-    contentEncoding?: string;
-  };
-  if (schema.type === 'array' && schema.items) return isFileSchema(schema.items);
-  if (schema.format === 'binary') return true;
-  return (
-    (schema.type === undefined || schema.type === 'string') &&
-    (extended.contentMediaType !== undefined || extended.contentEncoding !== undefined)
-  );
-}
-
-function generateFormDataFromSchema(
-  schema: OpenAPISchema | undefined,
-  multipart = false
-): FormDataItem[] {
-  if (!schema?.properties) return [];
-  return Object.entries(schema.properties).map(([key, prop]) =>
-    multipart && isFileSchema(prop)
-      ? {
-          id: uuidv4(),
-          key,
-          // A file part's bytes are picked by the user; nothing to prefill.
-          value: '',
-          enabled: true,
-          description: prop.description,
-          type: 'file' as const,
-        }
-      : {
-          id: uuidv4(),
-          key,
-          value: prop.example?.toString() || prop.default?.toString() || generateSimpleValue(prop),
-          enabled: true,
-          description: prop.description,
-          type: 'text' as const,
-        }
-  );
-}
-
-function generateSimpleValue(schema: OpenAPISchema): string {
-  switch (schema.type) {
-    case 'string':
-      if (schema.enum) return String(schema.enum[0]);
-      if (schema.format === 'date') return '2024-01-01';
-      if (schema.format === 'date-time') return '2024-01-01T00:00:00Z';
-      if (schema.format === 'email') return 'user@example.com';
-      return '';
-    case 'integer':
-    case 'number':
-      return '0';
-    case 'boolean':
-      return 'false';
-    default:
-      return '';
-  }
-}
-
-/**
- * Deepest schema nesting an example is generated for. Deeper (non-cyclic)
- * schemas are truncated rather than producing a multi-megabyte body.
- */
-const MAX_EXAMPLE_DEPTH = 32;
-
-/**
- * Builds an example value from a (dereferenced) schema.
- *
- * Cycle detection tracks only the schemas on the *current* path: after
- * `SwaggerParser.dereference`, two sibling `$ref`s to the same component
- * are the same object, so a global ancestors set would hand the second one an
- * empty `{}`. A schema is only a cycle when it is its own ancestor.
- */
-export function generateExampleFromSchema(
-  schema: OpenAPISchema | undefined,
-  schemas?: Record<string, OpenAPISchema>,
-  ancestors: Set<OpenAPISchema> = new Set()
-): unknown {
-  if (!schema) return undefined;
-  if (ancestors.has(schema)) return {};
-  if (ancestors.size >= MAX_EXAMPLE_DEPTH) return undefined;
-  ancestors.add(schema);
-  try {
-    return exampleForSchema(schema, schemas, ancestors);
-  } finally {
-    ancestors.delete(schema);
-  }
-}
-
-function exampleForSchema(
-  schema: OpenAPISchema,
-  schemas: Record<string, OpenAPISchema> | undefined,
-  ancestors: Set<OpenAPISchema>
-): unknown {
-  if (schema.$ref && schemas) {
-    const refName = schema.$ref.split('/').pop();
-    if (refName && Object.hasOwn(schemas, refName))
-      return generateExampleFromSchema(schemas[refName], schemas, ancestors);
-    return undefined;
-  }
-
-  if (schema.example !== undefined) return schema.example;
-  if (schema.default !== undefined) return schema.default;
-
-  if (schema.allOf && Array.isArray(schema.allOf)) {
-    const merged: Record<string, unknown> = {};
-    for (const subSchema of schema.allOf) {
-      const result = generateExampleFromSchema(subSchema, schemas, ancestors);
-      if (result && typeof result === 'object' && !Array.isArray(result))
-        Object.assign(merged, result);
-    }
-    return merged;
-  }
-
-  if (schema.oneOf?.length) return generateExampleFromSchema(schema.oneOf[0], schemas, ancestors);
-  if (schema.anyOf?.length) return generateExampleFromSchema(schema.anyOf[0], schemas, ancestors);
-
-  switch (schema.type) {
-    case 'object':
-      if (schema.properties) {
-        const obj: Record<string, unknown> = {};
-        for (const [key, prop] of Object.entries(schema.properties)) {
-          obj[key] = generateExampleFromSchema(prop, schemas, ancestors);
-        }
-        return obj;
-      }
-      return {};
-    case 'array':
-      return schema.items ? [generateExampleFromSchema(schema.items, schemas, ancestors)] : [];
-    case 'string':
-      if (schema.enum) return schema.enum[0];
-      if (schema.format === 'date') return '2024-01-01';
-      if (schema.format === 'date-time') return '2024-01-01T00:00:00Z';
-      if (schema.format === 'email') return 'user@example.com';
-      if (schema.format === 'uuid') return '00000000-0000-0000-0000-000000000000';
-      if (schema.format === 'uri') return 'https://example.com';
-      if (schema.format === 'hostname') return 'example.com';
-      if (schema.format === 'ipv4') return '192.168.1.1';
-      if (schema.format === 'ipv6') return '::1';
-      return 'string';
-    case 'integer':
-    case 'number':
-      if (schema.enum) return schema.enum[0];
-      if (schema.minimum !== undefined) return schema.minimum;
-      return 0;
-    case 'boolean':
-      return false;
-    default:
-      return undefined;
-  }
 }
 
 function convertOpenAPISecurity(

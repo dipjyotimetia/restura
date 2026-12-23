@@ -1,3 +1,4 @@
+import { pythonLiteral } from './pythonLiteral';
 import { escapeJson, escapeShell } from './types';
 
 export interface GraphQLGenerateOptions {
@@ -34,7 +35,9 @@ export const generateGraphQLJavaScript = (options: GraphQLGenerateOptions): stri
     ...headers,
   };
 
-  let code = `const query = \`\n${query}\n\`;\n\n`;
+  // Inside a template literal a backslash, a backtick and `${` are syntax.
+  const template = query.replace(/[\\`]|\$\{/g, '\\$&');
+  let code = `const query = \`\n${template}\n\`;\n\n`;
 
   if (variables && Object.keys(variables).length > 0) {
     code += `const variables = ${JSON.stringify(variables, null, 2)};\n\n`;
@@ -57,10 +60,12 @@ export const generateGraphQLPython = (options: GraphQLGenerateOptions): string =
 
   let code = `import requests\nimport json\n\n`;
   code += `url = "${escapeJson(url)}"\n\n`;
-  code += `query = """\n${query}\n"""\n\n`;
+  // GraphQL block strings use the same triple quotes as Python.
+  const quoted = query.replace(/\\/g, '\\\\').replace(/"""/g, '\\"\\"\\"');
+  code += `query = """\n${quoted}\n"""\n\n`;
 
   if (variables && Object.keys(variables).length > 0) {
-    code += `variables = ${JSON.stringify(variables, null, 2)}\n\n`;
+    code += `variables = ${pythonLiteral(variables)}\n\n`;
   }
 
   code += `headers = {\n`;

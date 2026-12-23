@@ -103,6 +103,34 @@ describe('useOwsWorkflowExecution', () => {
     expect(result.current.result?.status).toBe('success');
   });
 
+  it("runs with a global environment and its sub-environment, never another collection's", async () => {
+    runRequest.mockResolvedValue({ status: 200, headers: {}, body: 'ok', size: 2, time: 1 });
+    const row = (key: string, value: string) => ({ id: key, key, value, enabled: true });
+    const environments = (collectionId?: string) =>
+      [
+        { id: 'base', name: 'Base', variables: [row('host', 'base'), row('only', 'base')] },
+        { id: 'sub', name: 'Sub', parentId: 'base', variables: [row('host', 'sub')] },
+      ].map((environment) => ({ ...environment, ...(collectionId ? { collectionId } : {}) }));
+    useEnvironmentStore.setState({ activeEnvironmentId: 'sub', environments: environments() });
+    const { result } = renderHook(() => useOwsWorkflowExecution());
+
+    await act(async () => {
+      await result.current.run(workflow);
+    });
+    expect(injectVariables.mock.lastCall?.[1 as never]).toMatchObject({
+      host: 'sub',
+      only: 'base',
+    });
+
+    act(() => {
+      useEnvironmentStore.setState({ environments: environments('collection-2') });
+    });
+    await act(async () => {
+      await result.current.run(workflow);
+    });
+    expect(injectVariables.mock.lastCall?.[1 as never]).not.toHaveProperty('host');
+  });
+
   it('persists a refreshed OAuth2 token the saved request owns and reuses it on the next step', async () => {
     const oauth2 = {
       accessToken: 'at-0',

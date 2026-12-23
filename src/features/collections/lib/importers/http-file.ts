@@ -17,6 +17,13 @@ export interface ImportHttpFileOptions {
 const NAME_ANNOTATION = /^(?:\/\/|#)\s*@name\s+(.+)$/;
 const FILE_VAR = /^@([A-Za-z_][\w-]*)\s*=\s*(.*)$/;
 const REQUEST_LINE = /^([A-Za-z]+)\s+(\S+)(?:\s+HTTP\/\d(?:\.\d)?)?\s*$/;
+/** A request line with no method means GET. It must look like an address, not a word. */
+const BARE_URL_LINE =
+  /^((?:https?:\/\/|\/|\{\{|[\w-]+(?:\.[\w-]+)*[.:/])\S*)(?:\s+HTTP\/\d(?:\.\d)?)?\s*$/i;
+/** `< ./body.json` / `<@utf8 ./body.json`: a body read from a local file. */
+const BODY_FILE_LINE = /^<(?:@[\w-]*)?\s+(\S.*)$/;
+/** JetBrains' saved-response links: `<> ./response.json`, `>> ./my out.json`. The target must look like a file. */
+const RESPONSE_FILE_LINE = /^(?:<>|>>!?)\s+(?=\S)(?:[./~{\\].*|.*\.\w+)$/;
 const HEADER_LINE = /^([^:\s][^:]*):\s?(.*)$/;
 const SCRIPT_OPEN = /^([<>])\s*\{%\s*(.*)$/;
 const DYNAMIC_VAR = /\{\{\$([A-Za-z0-9_]+)(?:\([^)]*\))?\}\}/g;
@@ -84,7 +91,7 @@ function findImplicitBlockStart(prefix: string[]): number {
   const reqIdx = prefix.findIndex((raw) => {
     const t = raw.trim();
     if (t === '' || t.startsWith('#') || t.startsWith('//') || FILE_VAR.test(t)) return false;
-    return REQUEST_LINE.test(t);
+    return parseRequestLine(t) !== undefined;
   });
   if (reqIdx === -1) return -1;
   let start = reqIdx;
@@ -94,6 +101,14 @@ function findImplicitBlockStart(prefix: string[]): number {
     else break;
   }
   return start;
+}
+
+function parseRequestLine(line: string): { method: string; url: string } | undefined {
+  const [, method, url] = REQUEST_LINE.exec(line) ?? [];
+  // `example.test/x HTTP/1.1` also reads as a method and a URL, except for the punctuation.
+  if (method && url && !/^HTTP\/\d/.test(url)) return { method, url };
+  const bare = BARE_URL_LINE.exec(line)?.[1];
+  return bare ? { method: 'GET', url: bare } : undefined;
 }
 
 function parseFileVariables(lines: string[]): KeyValue[] {
@@ -166,13 +181,21 @@ function parseBlock(
   const requestName = explicitName ?? headerName ?? `Request ${index}`;
   const requestLineRaw = blockLines[cursor];
   if (requestLineRaw === undefined) return null;
-  const requestMatch = REQUEST_LINE.exec(requestLineRaw.trim());
-  if (!requestMatch) return null;
+  const requestLine = parseRequestLine(requestLineRaw.trim());
+  if (!requestLine) {
+    warnings.push({
+      kind: 'unmodelled-construct',
+      construct: 'request-line',
+      requestName,
+      detail: 'The request line could not be read, so the request was skipped',
+    });
+    return null;
+  }
   cursor++;
 
   // JetBrains/REST Client continuation: indented lines starting with `?` or `&`
   // extend the request URL.
-  let rawUrl = requestMatch[2] ?? '';
+  let rawUrl = requestLine.url;
   while (cursor < blockLines.length) {
     const line = blockLines[cursor] ?? '';
     if (/^\s+[?&]/.test(line)) {
@@ -181,7 +204,7 @@ function parseBlock(
     } else break;
   }
 
-  const method = coerceHttpMethod(requestMatch[1], requestName, warnings);
+  const method = coerceHttpMethod(requestLine.method, requestName, warnings);
   const { url, params } = splitUrlAndParams(rawUrl);
 
   const headers: KeyValue[] = [];
@@ -213,8 +236,15 @@ function parseBlock(
       cursor = block.nextIndex;
       continue;
     }
-    bodyLines.push(line);
     cursor++;
+    const bodyFile = BODY_FILE_LINE.exec(line.trim())?.[1];
+    if (bodyFile) warnings.push({ kind: 'unresolved-file', option: requestName, path: bodyFile });
+    else bodyLines.push(line);
+  }
+  // Response links follow the body; the same text inside it is content.
+  for (let last = bodyLines.at(-1)?.trim(); last !== undefined; last = bodyLines.at(-1)?.trim()) {
+    if (last !== '' && !RESPONSE_FILE_LINE.test(last)) break;
+    bodyLines.pop();
   }
   const bodyText = bodyLines.join('\n').trim();
 

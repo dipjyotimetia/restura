@@ -27,14 +27,14 @@ const opts = (over: Partial<GenerateOptions> = {}): GenerateOptions => ({
 });
 
 describe('generatePython text-only form-data', () => {
-  it('emits files={k: (None, v)} so requests sends multipart', () => {
+  it('emits files=[(k, (None, v))] so requests sends multipart', () => {
     const out = generatePython(
       opts({
         request: request({ body: { type: 'form-data' } }),
         formData: [{ key: 'a', value: 'b', type: 'text' }],
       })
     );
-    expect(out).toContain('"a": (None, "b")');
+    expect(out).toContain('("a", (None, "b"))');
     expect(out).toContain('files=files');
     expect(out).not.toContain('data=data');
   });
