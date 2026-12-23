@@ -140,8 +140,8 @@ function ChangeSection({
       <div className={cn('mt-2', Icon && 'pl-[22px]')}>
         {visible ? (
           <ul className="space-y-2">
-            {visible.map((item, index) => (
-              <ChangeItem key={index} item={item} />
+            {visible.map((item) => (
+              <ChangeItem key={`${item.text} ${item.reference?.label}`} item={item} />
             ))}
           </ul>
         ) : (
@@ -225,8 +225,12 @@ function ReleaseBody({ body }: { body: string }) {
           {...SECTION_STYLE[section.title]}
         />
       ))}
-      {content.extraSections.map((section, index) => (
-        <ChangeSection key={index} title={section.title} body={section.body} />
+      {content.extraSections.map((section) => (
+        <ChangeSection
+          key={`${section.title} ${section.body}`}
+          title={section.title}
+          body={section.body}
+        />
       ))}
       {content.fallbackBody && <ReleaseNoteMarkdown>{content.fallbackBody}</ReleaseNoteMarkdown>}
       {(content.contributors || footer) && (

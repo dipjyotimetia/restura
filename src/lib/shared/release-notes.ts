@@ -291,14 +291,15 @@ function parseReleaseNoteItem(markdown: string): ReleaseNoteItem {
   text = text.replace(BREAKING_PREFIX, '').replace(HEADING_PREFIX, '');
 
   const commit = text.match(COMMIT_SUFFIX);
+  const commitSha = commit?.[2];
   if (commit) text = text.slice(0, commit.index);
   const pull = text.match(PULL_SUFFIX) ?? text.match(GENERATED_PULL_SUFFIX);
   if (pull) text = text.slice(0, pull.index);
 
   let reference: ReleaseNoteItem['reference'] = null;
   if (pull) reference = { label: `#${pull[1]}`, url: `${REPO_URL}/pull/${pull[1]}` };
-  else if (commit)
-    reference = { label: commit[1]!.slice(0, 7), url: `${REPO_URL}/commit/${commit[2]}` };
+  else if (commitSha)
+    reference = { label: commitSha.slice(0, 7), url: `${REPO_URL}/commit/${commitSha}` };
   return { text, breaking, reference };
 }
 
@@ -310,7 +311,7 @@ export function parseReleaseNoteItems(body: string): ReleaseNoteItem[] | null {
   const items: string[] = [];
   for (const line of body.split('\n')) {
     const bullet = line.match(/^[-*+] (.*)$/);
-    if (bullet) items.push(bullet[1]!);
+    if (bullet) items.push(bullet[1] ?? '');
     else if (line.trim() === '' || FULL_CHANGELOG.test(line)) continue;
     else if (/^ {2,}[^\s\-*+`~\d]/.test(line) && items.length > 0)
       items[items.length - 1] += ` ${line.trim()}`;
