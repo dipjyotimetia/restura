@@ -12,6 +12,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { useVariableDetails, type VariableScope } from '@/hooks/useVariableStatus';
+import { isImeComposing } from '@/lib/shared/ime';
 import { POSTMAN_VARIABLES } from '@/lib/shared/dynamicVariables';
 import { variableSourceLabel } from '@/lib/shared/variableScopes';
 
@@ -22,6 +23,12 @@ interface VariableInputProps extends React.ComponentProps<'input'> {
   /** Which resolver the field feeds; limits suggestions to scopes it resolves. */
   variableScope?: VariableScope;
 }
+
+/** Keys the open picker takes from the field: move the selection, or insert it. */
+const PICKER_KEYS = new Set(['ArrowUp', 'ArrowDown', 'Enter', 'Tab']);
+
+/** What is left of a `{{token}}` after the caret (`$` for dynamic variables). */
+const TOKEN_REST = /^[\w\s.$-]*\}\}/;
 
 export const VariableInput = ({
   value,
@@ -40,6 +47,7 @@ export const VariableInput = ({
   const [search, setSearch] = useState('');
   const [insertPosition, setInsertPosition] = useState(0);
   const internalRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
   // Every scope the request resolves against (env, globals, collection,
   // folders, script-set keys), not just the active environment.
   const variables = useVariableDetails(variableScope);
@@ -74,17 +82,30 @@ export const VariableInput = ({
       setOpen(false);
       e.stopPropagation();
     }
-    // Enter belongs to the open picker, not to the field's own handler
-    // (e.g. the URL bar's send-on-Enter).
-    if (e.key === 'Enter' && open) e.preventDefault();
+    // Focus stays in the field, so the picker's keys are handed to its list.
+    // They then belong to the picker, not to the field's own handler (e.g. the
+    // URL bar's send-on-Enter). With no match there is nothing to pick.
+    const plain = !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey;
+    if (open && plain && !isImeComposing(e)) {
+      const list = listRef.current;
+      const selected = list?.querySelector('[cmdk-item][aria-selected="true"]');
+      if (selected && PICKER_KEYS.has(e.key)) {
+        e.preventDefault();
+        const key = e.key === 'Tab' ? 'Enter' : e.key;
+        list?.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      } else if (e.key === 'Enter') {
+        setOpen(false);
+      }
+    }
     onKeyDown?.(e);
   };
 
   const insertVariable = (varName: string) => {
     const input = internalRef.current;
-    const currentPos = input?.selectionStart || value.length;
+    const currentPos = input?.selectionStart ?? value.length;
     const before = value.slice(0, insertPosition);
-    const after = value.slice(currentPos);
+    // Choosing inside an existing token replaces it whole, closing braces included.
+    const after = value.slice(currentPos).replace(TOKEN_REST, '');
     const newValue = `${before}{{${varName}}}${after}`;
     onValueChange(newValue);
     setOpen(false);
@@ -125,7 +146,8 @@ export const VariableInput = ({
         align="start"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
-        <Command>
+        {/* Keys handed over from the field must not reach its ancestors a second time. */}
+        <Command ref={listRef} onKeyDown={(e) => e.stopPropagation()}>
           <CommandInput
             placeholder="Search variables..."
             value={search}
