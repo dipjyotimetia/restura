@@ -173,6 +173,33 @@ describe('CollectionRunnerDialog', () => {
     expect(screen.getByText(/2 connection presets \(Kafka/)).toBeTruthy();
   });
 
+  it('leaves GraphQL subscriptions out of the run and says so', () => {
+    const subscription = {
+      id: 'rs',
+      name: 'Ticks',
+      type: 'http',
+      method: 'POST',
+      url: 'https://x/graphql',
+      headers: [],
+      params: [],
+      body: {
+        type: 'graphql',
+        raw: 'query A { a }\nsubscription Ticks { tick }',
+        graphqlOperationName: 'Ticks',
+      },
+      auth: { type: 'none' },
+    };
+    useCollectionStore.setState({
+      collections: [
+        { ...collection, items: [...collection.items, reqItem('s', 'Ticks', subscription)] },
+      ],
+    });
+    render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
+    expect(runButton().textContent).toContain('Run 3 requests');
+    expect(screen.queryByText('Ticks')).toBeNull();
+    expect(screen.getByText(/1 GraphQL subscription skipped/)).toBeTruthy();
+  });
+
   it('toggles, reorders and starts the selected requests with the configuration', () => {
     render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
     const [env, retention] = screen.getAllByRole('combobox') as HTMLSelectElement[];

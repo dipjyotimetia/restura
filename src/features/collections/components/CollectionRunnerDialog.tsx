@@ -33,7 +33,7 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useCollectionRun } from '../hooks/useCollectionRun';
 import { type IterationRow, loadDataFile } from '../lib/dataLoader';
-import { findFolder, flattenRunnables, skippedConnectionPresets } from '../lib/flattenRunnables';
+import { findFolder, flattenRunnables, skippedRunItemsNotice } from '../lib/flattenRunnables';
 
 export interface RunnerScope {
   collectionId: string;
@@ -107,8 +107,8 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
     );
   }, [collection, scope?.folderId]);
 
-  const skippedPresets = useMemo(
-    () => (collection ? skippedConnectionPresets(collection.items, scope?.folderId) : []),
+  const skippedNotice = useMemo(
+    () => (collection ? skippedRunItemsNotice(collection.items, scope?.folderId) : ''),
     [collection, scope?.folderId]
   );
 
@@ -411,8 +411,7 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
             {!running && (
               <p className="text-sp-11 text-muted-foreground leading-relaxed">
                 Stop finishes the in-flight request, then halts.
-                {skippedPresets.length > 0 &&
-                  ` ${skippedPresets.length} connection preset${skippedPresets.length === 1 ? '' : 's'} (Kafka / MQTT / WebSocket / Socket.IO) skipped (they open in their panel and are not run).`}
+                {skippedNotice && ` ${skippedNotice}`}
               </p>
             )}
           </div>

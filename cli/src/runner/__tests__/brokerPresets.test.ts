@@ -72,3 +72,44 @@ describe('loadCollection with Kafka / MQTT presets', () => {
     }
   });
 });
+
+describe('loadCollection with a saved GraphQL subscription', () => {
+  const SUBSCRIPTION = `opencollection: "1.0.0"
+info:
+  name: Graph
+bundled: true
+items:
+  - info: { type: graphql, name: Viewer }
+    graphql:
+      method: POST
+      url: https://api.example.com/graphql
+      body: { query: "query Viewer { viewer { id } }", variables: "{}" }
+  - info: { type: graphql, name: Ticks }
+    graphql:
+      method: POST
+      url: https://api.example.com/graphql
+      body: { query: "subscription Ticks { tick { n } }", variables: "{}" }
+`;
+
+  it('skips it with a reason instead of POSTing it as a query', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'restura-gql-sub-'));
+    const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      const file = join(dir, 'graph.yaml');
+      await writeFile(file, SUBSCRIPTION, 'utf8');
+      const result = await loadCollection(file);
+      expect(result.requests.map((r) => r.request.name)).toEqual(['Viewer']);
+      expect(result.skipped).toEqual([
+        expect.objectContaining({
+          name: 'Ticks',
+          type: 'graphql-subscription',
+          reason: expect.stringContaining('subscriptions'),
+        }),
+      ]);
+      expect(stderr).toHaveBeenCalledWith(expect.stringContaining('skipping "Ticks"'));
+    } finally {
+      stderr.mockRestore();
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
+});

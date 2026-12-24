@@ -4,6 +4,7 @@ import {
   flattenCollection,
   type RootScripts,
 } from '@shared/collection-run/flatten';
+import { isGraphQLSubscriptionRequest } from '@shared/graphql/wire';
 import type { Collection } from '@shared/types';
 import type { AuthConfig, CollectionItem, Request, ScopedVariable } from '@/types';
 import { isConnectionPresetRequest } from '@/types';
@@ -69,9 +70,13 @@ export function flattenRunnables(
     walkUntypedContainers: true,
     guardOwner: 'name',
     // Connection presets (Kafka / MQTT #984, WebSocket / Socket.IO #1209) are
-    // not runnable requests; `skippedConnectionPresets` reports them.
+    // not runnable requests, and neither is a GraphQL subscription;
+    // `skippedRunItemsNotice` reports them.
     leafAction: (item) =>
-      item.request && isConnectionPresetRequest(item.request) ? 'skip' : 'run',
+      (item.request && isConnectionPresetRequest(item.request)) ||
+      isGraphQLSubscriptionRequest(item.request)
+        ? 'skip'
+        : 'run',
   }).map((leaf) => {
     const { item } = leaf;
     return {
@@ -97,14 +102,36 @@ export function flattenRunnables(
  * notice).
  */
 export function skippedConnectionPresets(items: CollectionItem[], folderId?: string): string[] {
+  return requestNamesInScope(items, folderId, isConnectionPresetRequest);
+}
+
+function requestNamesInScope(
+  items: CollectionItem[],
+  folderId: string | undefined,
+  matches: (request: NonNullable<CollectionItem['request']>) => boolean
+): string[] {
   const scope = folderId ? (findFolderPath(items, folderId)?.at(-1)?.items ?? []) : items;
   const out: string[] = [];
   const walk = (level: CollectionItem[]) => {
     for (const item of level) {
-      if (item.request && isConnectionPresetRequest(item.request)) out.push(item.name);
+      if (item.request && matches(item.request)) out.push(item.name);
       if (item.items) walk(item.items);
     }
   };
   walk(scope);
   return out;
+}
+
+/** What a run of this scope leaves out and why, or `''` when it runs everything. */
+export function skippedRunItemsNotice(items: CollectionItem[], folderId?: string): string {
+  const presets = skippedConnectionPresets(items, folderId).length;
+  const subscriptions = requestNamesInScope(items, folderId, isGraphQLSubscriptionRequest).length;
+  return [
+    presets > 0 &&
+      `${presets} connection preset${presets === 1 ? '' : 's'} (Kafka / MQTT / WebSocket / Socket.IO) skipped (they open in their panel and are not run).`,
+    subscriptions > 0 &&
+      `${subscriptions} GraphQL subscription${subscriptions === 1 ? '' : 's'} skipped (they keep streaming, so they are not run; open one to subscribe).`,
+  ]
+    .filter(Boolean)
+    .join(' ');
 }

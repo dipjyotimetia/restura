@@ -2,8 +2,8 @@ import { type CollectionItem, isConnectionPresetRequest } from '@/types';
 
 /**
  * Requests in a collection tree, counted recursively through folders and
- * excluding connection presets — the same set the run dialog reports
- * (`flattenRunnables`), without building the runnable objects.
+ * excluding connection presets. A GraphQL subscription counts, though a run
+ * leaves it out (`flattenRunnables`).
  */
 /** Folders in a collection tree, counted recursively. */
 export function countFolders(items: readonly CollectionItem[]): number {
