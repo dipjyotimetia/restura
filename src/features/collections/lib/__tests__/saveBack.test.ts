@@ -106,4 +106,36 @@ describe('saveTabBackToCollection', () => {
     expect(after?.isDirty).toBe(false);
     expect(after?.savedItemChanged).toBeUndefined();
   });
+
+  it('keeps the unsaved edits when the replacing save is refused', () => {
+    const saved = { ...request, url: 'https://newer.test' };
+    const item = (id: string, name: string) => ({
+      id,
+      name,
+      type: 'request' as const,
+      request: { ...saved, id, name },
+    });
+    useCollectionStore.setState({
+      collections: [
+        { id: 'c', name: 'C', items: [item('item', 'Old'), item('other', 'Detached')] },
+      ],
+    });
+    const tab = {
+      id: 'tab',
+      request,
+      isDirty: true,
+      savedRequestId: 'item',
+      savedItemChanged: true,
+    };
+    useRequestStore.setState({ tabs: [tab], activeTabId: 'tab' });
+    const onReplaced = vi.fn();
+
+    expect(saveTabBackToCollection(request, 'item', tab, onReplaced)).toBe(false);
+    useReplaceNewerPrompt.getState().prompt?.onReplace();
+
+    // Another item took the name, so nothing was saved.
+    expect(useCollectionStore.getState().collections[0]?.items[0]?.name).toBe('Old');
+    expect(useRequestStore.getState().tabs[0]?.isDirty).toBe(true);
+    expect(onReplaced).not.toHaveBeenCalled();
+  });
 });

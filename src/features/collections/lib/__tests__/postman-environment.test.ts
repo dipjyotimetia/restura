@@ -271,3 +271,14 @@ describe('importPostmanGlobals', () => {
     expect(JSON.stringify(warnings)).not.toContain('s3cret');
   });
 });
+
+it('refuses a file that holds no globals, and keeps a variable without a value', () => {
+  expect(() => importPostmanGlobals({ name: 'E', _postman_variable_scope: 'environment' })).toThrow(
+    'Not a Postman globals file'
+  );
+  const { environment } = importPostmanGlobals({
+    values: [{ key: 'host' }, { value: 'no name' }],
+    _postman_variable_scope: 'globals',
+  });
+  expect(environment.variables.map((v) => [v.key, v.value])).toEqual([['host', '']]);
+});

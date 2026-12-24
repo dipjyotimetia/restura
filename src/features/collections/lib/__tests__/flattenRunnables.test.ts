@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { AuthConfig, CollectionItem, HttpRequest } from '@/types';
-import { flattenRunnables } from '../flattenRunnables';
+import { flattenRunnables, skippedRunItemsNotice } from '../flattenRunnables';
 
 function req(id: string, name: string, pre?: string, test?: string): CollectionItem {
   const request: HttpRequest = {
@@ -199,5 +199,38 @@ describe('flattenRunnables — Postman send guard (#1232)', () => {
 
   it('nothing is blocked without a configured auth above', () => {
     expect(flattenRunnables(items()).every((r) => r.blocked === undefined)).toBe(true);
+  });
+});
+
+describe('skippedRunItemsNotice', () => {
+  const preset = (id: string) =>
+    ({
+      id,
+      name: id,
+      type: 'request',
+      request: { id, type: 'kafka' },
+    }) as unknown as CollectionItem;
+  const subscription = (id: string): CollectionItem => {
+    const item = req(id, id);
+    return {
+      ...item,
+      request: {
+        ...(item.request as HttpRequest),
+        body: { type: 'graphql', raw: 'subscription { a }' },
+      },
+    };
+  };
+
+  it.each<[string, CollectionItem[], RegExp]>([
+    ['nothing', [req('r', 'R')], /^$/],
+    ['one preset', [preset('k')], /^1 connection preset \(.*\) skipped .*run\)\.$/],
+    ['one subscription', [subscription('s')], /^1 GraphQL subscription skipped/],
+    [
+      'several of both',
+      [preset('k'), preset('m'), subscription('s'), subscription('t')],
+      /^2 connection presets .* 2 GraphQL subscriptions skipped/,
+    ],
+  ])('names what a run leaves out: %s', (_label, items, notice) => {
+    expect(skippedRunItemsNotice(items)).toMatch(notice);
   });
 });

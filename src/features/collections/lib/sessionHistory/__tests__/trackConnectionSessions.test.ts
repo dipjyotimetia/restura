@@ -10,6 +10,7 @@ import type { KafkaRequest, MqttRequest, SocketIoRequest, WebSocketRequest } fro
 import { trackKafkaSessions } from '../kafkaSessions';
 import { trackMqttSessions } from '../mqttSessions';
 import { trackSocketIoSessions } from '../socketioSessions';
+import { jsonText } from '../trackConnectionSessions';
 import { trackWebSocketSessions } from '../websocketSessions';
 
 const stops: Array<() => void> = [];
@@ -280,4 +281,29 @@ describe('Kafka sessions in history (#904)', () => {
     const [entry] = history();
     expect(entry?.session?.sample.map((m) => m.preview)).toEqual(['[base64] AAEC']);
   });
+});
+
+it('links a session to the saved item its tab was opened from', () => {
+  stops.push(trackWebSocketSessions());
+  const tabId = useRequestStore.getState().openTabWithMode('websocket');
+  useRequestStore.getState().renameTab(tabId, ' ');
+  useRequestStore.getState().linkTabToSavedRequest(tabId, 'item-1');
+  const ws = useWebSocketStore.getState();
+  const id = ws.ensureConnectionForTab(tabId, 'wss://echo.test');
+  ws.updateConnectionStatus(id, 'connected');
+  ws.updateConnectionStatus(id, 'disconnected');
+  expect(history()).toMatchObject([
+    { originItemId: 'item-1', request: { name: 'WebSocket session' } },
+  ]);
+});
+
+it('writes an event argument that JSON cannot hold as text', () => {
+  const loop: unknown[] = [];
+  loop.push(loop);
+  expect([jsonText({ a: 1 }), jsonText(undefined), jsonText(1n), jsonText(loop)]).toEqual([
+    '{"a":1}',
+    '',
+    '1',
+    '',
+  ]);
 });

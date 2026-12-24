@@ -101,3 +101,108 @@ describe('exportToOpenAPI: secrets and servers', () => {
     expect(warnings[0]).toContain('https://api.example.com');
   });
 });
+
+describe('exportToOpenAPI: sparse requests', () => {
+  type Operation = {
+    operationId: string;
+    parameters?: Array<{ name: string; in: string; example?: string }>;
+    requestBody?: { content: Record<string, { schema: object; example?: unknown }> };
+    security?: object[];
+  };
+  const operation = (patch: Partial<HttpRequest>, name = 'r') => {
+    const item = { ...req('r', 'POST', 'https://api.example.com'), name };
+    item.request = { ...(item.request as HttpRequest), ...patch };
+    const empty = { id: 'f', name: 'Empty', type: 'folder' as const };
+    const doc = exportToOpenAPI(collection([empty, item])) as Doc;
+    return doc.paths['/']?.post as Operation;
+  };
+
+  it('describes a request to a bare host at `/`, with an id even without a usable name', () => {
+    expect(operation({}, '日本').operationId).toMatch(/^[\w-]{36}$/);
+    expect(operation({}, 'Get it!').operationId).toBe('Get_it');
+  });
+
+  it('names a server when the collection has none', () => {
+    expect(exportToOpenAPI(collection([]))).toMatchObject({
+      servers: [{ url: 'https://api.example.com' }],
+      paths: {},
+    });
+  });
+
+  it('gives no example for a blank or secret row', () => {
+    const row = { id: 'x', enabled: true };
+    const { parameters } = operation({
+      params: [
+        { ...row, key: 'q', value: '' },
+        { ...row, key: 'page', value: '2' },
+      ],
+      headers: [
+        { ...row, key: 'X-Api-Key', value: 'k' },
+        { ...row, key: 'X-Mine', value: 'm', secret: true },
+      ],
+    });
+    expect(parameters?.map((p) => [p.in, p.name, p.example])).toEqual([
+      ['query', 'q', undefined],
+      ['query', 'page', '2'],
+      ['header', 'X-Api-Key', undefined],
+      ['header', 'X-Mine', undefined],
+    ]);
+  });
+
+  it('leaves a `:name` segment that is no path variable as text', () => {
+    const variable = { id: 'v', key: 'id', value: '1', enabled: true };
+    const item = req('r', 'GET', 'https://api.example.com/v1/:id/:batch');
+    item.request = { ...(item.request as HttpRequest), pathVariables: [variable] };
+    const doc = exportToOpenAPI(collection([item])) as Doc;
+    expect(Object.keys(doc.paths)).toEqual(['/v1/{id}/:batch']);
+  });
+
+  it.each<[HttpRequest['body'], string, object]>([
+    [
+      { type: 'json', raw: '{"a":[],"b":null,"c":[1]}' },
+      'application/json',
+      {
+        type: 'object',
+        properties: {
+          a: { type: 'array', items: {} },
+          b: { nullable: true },
+          c: { type: 'array', items: { type: 'number' } },
+        },
+      },
+    ],
+    [{ type: 'protobuf', raw: 'x' }, 'text/plain', { type: 'string' }],
+  ])('describes the body %j', (body, mime, schema) => {
+    expect(operation({ body }).requestBody?.content[mime]?.schema).toEqual(schema);
+  });
+
+  it('describes form fields: a file, a repeated name and a described one', () => {
+    const row = { id: 'x', enabled: true, value: 'v', type: 'text' as const };
+    const { requestBody } = operation({
+      body: {
+        type: 'form-data',
+        formData: [
+          { ...row, key: 'doc', type: 'file' },
+          { ...row, key: 'tag' },
+          { ...row, key: 'tag' },
+          { ...row, key: 'note', value: '', description: 'why' },
+        ],
+      },
+    });
+    expect(requestBody?.content['multipart/form-data']?.schema).toEqual({
+      type: 'object',
+      properties: {
+        doc: { type: 'string', format: 'binary' },
+        tag: { type: 'array', items: { type: 'string', example: 'v' } },
+        note: { type: 'string', description: 'why' },
+      },
+    });
+  });
+
+  it.each<[HttpRequest['auth']['type'], object[] | undefined]>([
+    ['basic', [{ basicAuth: [] }]],
+    ['oauth2', [{ bearerAuth: [] }]],
+    ['digest', undefined],
+  ])('names the security scheme of %s auth', (type, security) => {
+    expect(operation({ auth: { type } }).security).toEqual(security);
+  });
+});

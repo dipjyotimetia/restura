@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { AuthConfig, Collection, HttpRequest } from '@/types';
+import type { AuthConfig, Collection, CollectionItem, HttpRequest } from '@/types';
 import { exportToHAR, exportToInsomnia, getCollectionExportWarnings } from '../exporters';
 import { importInsomniaCollection } from '../importers/insomnia';
 
@@ -172,6 +172,89 @@ describe('HAR export of field-based bodies', () => {
       mimeType: 'application/x-www-form-urlencoded',
       params: [{ name: 'q', value: 'a b' }],
       text: 'q=a%20b',
+    });
+  });
+});
+
+describe('HAR export of variables and raw bodies', () => {
+  const variable = (key: string, value: string, extra: object = {}) => ({
+    id: key + value,
+    key,
+    value,
+    enabled: true,
+    ...extra,
+  });
+  const inFolder = (
+    request: Partial<HttpRequest>,
+    folder: CollectionItem['variables']
+  ): Collection => {
+    const flat = collectionWith(request);
+    return {
+      ...flat,
+      variables: [
+        variable('host', 'root.test'),
+        variable('id', '7'),
+        variable('off', 'x', { enabled: false }),
+        variable(' ', 'blank'),
+      ],
+      items: [
+        { id: 'empty', name: 'Empty', type: 'folder' as const },
+        {
+          id: 'f',
+          name: 'F',
+          type: 'folder' as const,
+          items: flat.items,
+          ...(folder ? { variables: folder } : {}),
+        },
+        {
+          id: 'ws',
+          name: 'ws',
+          type: 'request' as const,
+          request: { id: 'ws', name: 'ws', type: 'websocket' } as unknown as HttpRequest,
+        },
+      ],
+    };
+  };
+
+  it('fills in the nearest shareable value, in form fields too, and reports the rest', () => {
+    const source = inFolder(
+      {
+        url: 'https://{{host}}/{{off}}',
+        body: {
+          type: 'form-data',
+          formData: [
+            { id: '1', key: 'k{{id}}', value: '{{id}}-{{token}}', enabled: true, type: 'text' },
+            { id: '2', key: 'doc', value: '', enabled: true, type: 'file' },
+          ],
+        },
+      },
+      [variable('host', 'folder.test'), variable('id', 's', { secret: true })]
+    );
+    const warnings: string[] = [];
+    const { log } = exportToHAR(source, warnings) as {
+      log: { entries: Array<{ request: { url: string } }> };
+    };
+    expect(log.entries.map((e) => e.request.url)).toEqual(['https://folder.test/{{off}}']);
+    // The folder's secret `id` hides the collection's shareable one.
+    expect(harPostData(source)?.params).toEqual([
+      { name: 'k{{id}}', value: '{{id}}-{{token}}' },
+      { name: 'doc', fileName: '' },
+    ]);
+    expect(warnings).toEqual([expect.stringContaining('{{off}}, {{id}}, {{token}} as written')]);
+    expect(harPostData({ ...source, items: source.items[1]!.items! })?.params).toContainEqual({
+      name: 'k7',
+      value: '7-{{token}}',
+    });
+  });
+
+  it.each([
+    ['xml', 'application/xml'],
+    ['text', 'text/plain'],
+    ['protobuf', 'text/plain'],
+  ] as const)('writes a raw %s body as %s', (type, mimeType) => {
+    expect(harPostData(collectionWith({ body: { type, raw: 'data' } }))).toEqual({
+      mimeType,
+      text: 'data',
     });
   });
 });

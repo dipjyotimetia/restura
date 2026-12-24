@@ -133,3 +133,33 @@ describe('runCollection abort + delay edge cases', () => {
     expect(elapsed).toBeLessThan(700);
   });
 });
+
+describe('runCollection results of unusual requests', () => {
+  const run = (runnables: RunnableRequest[], signal = new AbortController().signal) =>
+    runCollection({ ...base(0), runnables }, () => {}, signal);
+
+  it('skips a request whose protocol is unknown, with the reason', async () => {
+    const odd = runnable('1');
+    odd.request = { ...odd.request, type: 'telepathy' } as never;
+    const { requests, outcome } = await run([odd]);
+    expect(requests).toMatchObject([
+      { status: 'skipped', skippedReason: 'Unknown protocol: telepathy' },
+    ]);
+    expect(outcome).toBe('completed');
+  });
+
+  it('times a response that carries no time by the clock', async () => {
+    runRequestMock.mockImplementationOnce(
+      async () => ({ status: 200, statusText: 'OK', headers: {}, body: '', size: 0 }) as never
+    );
+    const { requests } = await run([runnable('1')]);
+    expect(requests[0]?.status).toBe('success');
+    expect(requests[0]?.durationMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it('shows what a request threw even when it was not an Error', async () => {
+    runRequestMock.mockRejectedValueOnce('socket gone');
+    const { requests } = await run([runnable('1')]);
+    expect(requests).toMatchObject([{ status: 'failed', error: 'socket gone' }]);
+  });
+});

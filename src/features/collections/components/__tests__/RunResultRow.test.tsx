@@ -1,0 +1,44 @@
+import { render, screen } from '@testing-library/react';
+import { describe, expect, it } from 'vitest';
+import type { CollectionRequestResult } from '../../lib/collectionRunner';
+import { RunResultRow } from '../RunResultRow';
+
+const row = (over: Partial<CollectionRequestResult>, showIteration = false) =>
+  render(
+    <RunResultRow
+      showIteration={showIteration}
+      result={{
+        itemId: 'r',
+        itemName: 'Get users',
+        protocol: 'http',
+        iteration: 1,
+        status: 'success',
+        assertions: [],
+        ...over,
+      }}
+    />
+  ).container.textContent;
+
+describe('RunResultRow', () => {
+  it('counts skipped tests apart from passed and failed ones', () => {
+    const assertions = [
+      { name: 'a', passed: true },
+      { name: 'b', passed: false },
+      { name: 'c', passed: true, skipped: true },
+    ];
+    expect(row({ assertions })).toContain('1/3 ✓ · 1 skipped');
+    expect(row({ assertions: assertions.slice(0, 2) })).toMatch(/1\/2 ✓(?! ·)/);
+  });
+
+  it('shows time and status, and the iteration only when asked', () => {
+    expect(row({ durationMs: 12, httpStatus: 200 })).toContain('12ms200');
+    expect(screen.queryByText('#2')).toBeNull();
+    expect(row({ status: 'failed', httpStatus: 500, error: 'boom' }, true)).toMatch(/#2-500boom/);
+  });
+
+  it('says why a request was skipped', () => {
+    expect(row({ status: 'skipped', skippedReason: 'Not supported' })).toContain(
+      'skip-Not supported'
+    );
+  });
+});
