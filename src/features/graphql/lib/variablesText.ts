@@ -51,6 +51,22 @@ export function parseVariablesText(text: string): ParsedVariablesText {
   };
 }
 
+/** A saved body whose bare variables travel as markers. Invalid JSON is left for the shaper to report. */
+export function markBareVariables(body: HttpRequest['body']): {
+  body: HttpRequest['body'];
+  restore: ParsedVariablesText['restore'];
+} {
+  if (body.graphqlVariables?.trim()) {
+    try {
+      const { variables, restore } = parseVariablesText(body.graphqlVariables);
+      return { body: { ...body, graphqlVariables: JSON.stringify(variables) }, restore };
+    } catch {
+      // Not JSON.
+    }
+  }
+  return { body, restore: (json) => json };
+}
+
 /** The wire request with its bare variables back in place (body, or GET params). */
 export function restoreBareVariables(
   request: HttpRequest,
