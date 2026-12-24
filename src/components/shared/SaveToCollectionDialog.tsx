@@ -20,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { itemIdOfRequest } from '@/features/auth/lib/savedItemRequestId';
 import {
   snapshotBrokerTab,
   USERINFO_STRIPPED_WARNING,
@@ -52,6 +53,7 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
   const tab = useRequestStore((s) => s.tabs.find((t) => t.id === tabId));
   const linkTabToSavedRequest = useRequestStore((s) => s.linkTabToSavedRequest);
   const renameTab = useRequestStore((s) => s.renameTab);
+  const updateRequestForTab = useRequestStore((s) => s.updateRequestForTab);
   const fieldId = useId();
   const requestNameId = `${fieldId}-request-name`;
   const collectionFieldId = `${fieldId}-collection`;
@@ -147,6 +149,9 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
     }
 
     const itemId = uuidv4();
+    // Inherited auth is found by request id, so two saved requests never share
+    // one: a copy would send the credential of the collection it came from.
+    const requestId = itemIdOfRequest(tab.request.id) ? uuidv4() : tab.request.id;
     // validFolderId re-checks the folder still exists — it may have been
     // deleted while the dialog was open, or selectedFolderId may be stale
     // from a prior 'existing' mode selection before the user switched to 'new'.
@@ -159,7 +164,7 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
         type: 'request',
         request: broker
           ? broker.request
-          : (stream ?? { ...tab.request, name: effectiveRequestName }),
+          : (stream ?? { ...tab.request, id: requestId, name: effectiveRequestName }),
       },
       safeFolderId
     );
@@ -174,6 +179,7 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
     // the tab strip shows that name (a default-named tab would otherwise keep
     // displaying its URL). Rename first — linking clears the dirty flag.
     renameTab(tabId, effectiveRequestName);
+    if (requestId !== tab.request.id) updateRequestForTab(tabId, { id: requestId });
     linkTabToSavedRequest(tabId, itemId);
     onOpenChange(false);
   };

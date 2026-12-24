@@ -1,10 +1,14 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { resolveInheritedAuthFor } from '@/features/auth/lib/resolveInheritedAuthFor';
+import { deleteCollectionItems } from '@/features/collections/lib/deleteItems';
+import { openHistoryEntry } from '@/features/collections/lib/openHistoryEntry';
 import { useKafkaStore } from '@/features/kafka/store/useKafkaStore';
 import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
-import { useRequestStore } from '@/store/useRequestStore';
+import { defaultRequestForType, useRequestStore } from '@/store/useRequestStore';
+import type { HttpRequest } from '@/types';
 import { SaveToCollectionDialog } from './SaveToCollectionDialog';
 
 vi.mock('@/lib/shared/platform', async (importOriginal) => {
@@ -167,5 +171,47 @@ describe('SaveToCollectionDialog', () => {
     expect(tab?.request.name).toBe('My Saved PUT');
     expect(tab?.isDirty).toBe(false);
     expect(tab?.savedRequestId).toBe(useCollectionStore.getState().collections[0]?.items[0]?.id);
+  });
+
+  it('gives a copy saved from History its own id, so it never sends the original credential', async () => {
+    const user = userEvent.setup();
+    const request = structuredClone(defaultRequestForType('http')) as HttpRequest;
+    const bearer = (token: string) => ({ type: 'bearer' as const, bearer: { token } });
+    const store = useCollectionStore.getState();
+    store.addCollection({
+      id: 'work',
+      name: 'Work',
+      auth: bearer('work-token'),
+      items: [{ id: 'original', name: 'Me', type: 'request', request }],
+    });
+    const tabId = await openHistoryEntry({ id: 'h', request, timestamp: 0 });
+    const tab = () => useRequestStore.getState().tabs.find((t) => t.id === tabId);
+    const inherited = () => {
+      const current = tab();
+      if (!current || !('auth' in current.request)) throw new Error('no tab');
+      return resolveInheritedAuthFor(current.request)?.sourceName;
+    };
+    expect(inherited()).toBe('Work');
+
+    render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
+    await user.click(screen.getByRole('button', { name: 'New' }));
+    await user.type(screen.getByPlaceholderText('New collection name'), 'Mine');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    const mine = useCollectionStore.getState().collections[1];
+    const [copy] = mine?.items ?? [];
+    store.updateCollection(mine?.id ?? '', { auth: bearer('my-token') });
+    expect(copy?.request?.id).not.toBe(request.id);
+    expect(tab()).toMatchObject({
+      savedRequestId: copy?.id,
+      isDirty: false,
+      request: { id: copy?.request?.id },
+    });
+    expect(inherited()).toBe('Mine');
+
+    // Deleting the copy does not hand the tab back to the original's collection.
+    deleteCollectionItems(mine?.id ?? '', [copy?.id ?? '']);
+    expect(tab()?.savedRequestId).toBeUndefined();
+    expect(inherited()).toBeUndefined();
   });
 });

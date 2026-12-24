@@ -644,9 +644,10 @@ export const useRequestStore = create<RequestState>()(
           const existing = get().tabs.find((t) => t.id === tabId);
           if (!existing || (existing.savedRequestId === savedRequestId && !existing.isDirty))
             return;
-          set((s) => ({
-            tabs: s.tabs.map((t) => (t.id === tabId ? markSaved({ ...t, savedRequestId }) : t)),
-          }));
+          // The tab belongs to the new item now, also after that item is deleted.
+          const link = ({ originItemId: _originItemId, ...tab }: RequestTab): RequestTab =>
+            markSaved({ ...tab, savedRequestId });
+          set((s) => ({ tabs: s.tabs.map((t) => (t.id === tabId ? link(t) : t)) }));
         },
 
         detachTabsFromSavedRequests: (savedRequestIds) => {
