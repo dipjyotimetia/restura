@@ -8,23 +8,21 @@ import { spawnSync } from 'node:child_process';
  * `npm run type-check` (or CI's tsc step) before any Vite/CLI command
  * has executed.
  *
- * No-ops if the bundle is already present. Otherwise delegates to the
+ * No-ops if the bundle is present and newer than its sources. Otherwise delegates to the
  * standalone bundler — which is the same script Vite / CLI invoke.
  */
-import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { sandboxLibsBuildReason } from './sandbox-libs-state.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
-const target = path.join(repoRoot, 'shared/scripts/sandbox-libraries/bundle.generated.ts');
+const reason = sandboxLibsBuildReason();
 
-if (existsSync(target)) {
-  // Fast path: already generated.
-  process.exit(0);
-}
+// Fast path: already generated.
+if (reason === null) process.exit(0);
 
-console.log('[ensure-sandbox-libs] bundle.generated.ts missing — generating once...');
+console.log(`[ensure-sandbox-libs] generating bundle.generated.ts (${reason})...`);
 const result = spawnSync(
   process.execPath,
   [path.join(repoRoot, 'scripts/build-sandbox-libs.mjs')],

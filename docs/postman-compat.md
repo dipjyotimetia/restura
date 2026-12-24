@@ -106,7 +106,7 @@ A script that throws keeps the variable writes it made before the error, and the
 | `pm.execution.setNextRequest` / `skipRequest`   | ✅ — collection-runner flow control; `skipRequest()` sends nothing and skips the test script in the CLI runner and in the app's Collection run. Under stop-on-failure / `--bail`, an unknown `setNextRequest` name or the jump cap stops the run |
 | `pm.visualizer.set(template, data)`             | ✅ — rendered in a sandboxed iframe tab                                                                                                            |
 | `pm.vault`                                      | ✅ desktop only (`await pm.vault.get(...)`)                                                                                                        |
-| `require(name)`                                 | ✅ bundled set: `ajv`, `chai`, `cheerio`, `crypto-js`, `csv-parse/sync`, `lodash`, `moment`, `postman-collection`, `tv4`, `uuid`, `xml2js`          |
+| `require(name)`                                 | ✅ bundled set: `ajv`, `buffer`, `chai`, `cheerio`, `crypto-js`, `csv-parse/sync`, `lodash`, `moment`, `postman-collection`, `tv4`, `uuid`, `xml2js`          |
 | Legacy `postman.*` and `tests["label"] = bool`  | ✅ — aliases for `pm.environment.*`, `pm.globals.*`, `pm.execution.setNextRequest`, and `pm.test`                                                   |
 
 ### Utilities
