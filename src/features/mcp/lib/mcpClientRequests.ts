@@ -5,6 +5,7 @@ import {
   useMcpClientRequestStore,
 } from '@/features/mcp/store/useMcpClientRequestStore';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
+import type { McpRoot } from '@/types';
 
 /**
  * Renderer side of MCP server→client requests (#860, desktop-only).
@@ -15,11 +16,6 @@ import { getElectronAPI, isElectron } from '@/lib/shared/platform';
  * The web build has no server→client channel, so everything here is a no-op
  * there.
  */
-
-export interface McpRoot {
-  uri: string;
-  name?: string;
-}
 
 export type McpElicitationResponse =
   | { action: 'accept'; content: Record<string, string | number | boolean | string[]> }

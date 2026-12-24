@@ -1,3 +1,4 @@
+import { messageWithRootCause } from '@shared/protocol/error-chain';
 import { isMcpOAuthFlow } from '@shared/protocol/mcp-auth';
 import { createLogger } from '@shared/runtime/logger';
 import { type IpcMainInvokeEvent, ipcMain } from 'electron';
@@ -40,6 +41,7 @@ import {
   stopMcpClientRequests,
 } from './mcp-client-requests';
 import { connectMcpSdkClient, type McpSdkClient } from './mcp-sdk-client';
+import { disposeMcpSdkClient, mcpDisposalsSettled } from './mcp-session-dispose';
 import { connectStdioSdkClient } from './mcp-stdio-connect';
 import { terminateAllStdioChildren } from './mcp-stdio-session';
 
@@ -108,10 +110,7 @@ function disposeSession(s: McpSession): void {
   s.oauth?.dispose();
   for (const controller of s.inflight.values()) controller.abort();
   s.inflight.clear();
-  // Best-effort DELETE so well-behaved streamable-HTTP servers can free the session.
-  void s.client?.terminateSession().catch(() => {});
-  // close() also closes the selected client transport.
-  void s.client?.close().catch(() => {});
+  if (s.client) disposeMcpSdkClient(s.client);
 }
 
 // Shared connection bookkeeping. MCP keeps direct `emitTo` for its events (a
@@ -387,7 +386,7 @@ export function registerMcpHandlerIPC(): void {
           void session.client?.close().catch(() => {});
         }
         oauth?.dispose();
-        const message = redact(errorMessage(err));
+        const message = redact(messageWithRootCause(err));
         log.warn('connect failed', { connectionId: config.connectionId, error: message });
         return {
           success: false,
@@ -492,7 +491,7 @@ export function registerMcpHandlerIPC(): void {
             (session.oauth.reauthRequired || isMcpOAuthReauthRequired(err));
           return {
             success: false,
-            error: session.redact(errorMessage(err)),
+            error: session.redact(messageWithRootCause(err)),
             ...(authRequired ? { authRequired: true } : {}),
           };
         }
@@ -616,11 +615,11 @@ async function connectStdio(
  * app-quit path (IPC_MODULES dispose) can await process exit, bounded by its
  * own quit timeout; the main-process `exit` hook SIGKILLs any straggler.
  */
-export function stopMcpCleanup(): Promise<void> {
+export async function stopMcpCleanup(): Promise<void> {
   sessions.disposeAllClaims();
   sessions.disposeAll();
   // Before the (async) child termination: reject parked prompts and forget
   // stored roots synchronously, so nothing survives a module stop.
   stopMcpClientRequests();
-  return terminateAllStdioChildren();
+  await Promise.all([terminateAllStdioChildren(), mcpDisposalsSettled()]);
 }

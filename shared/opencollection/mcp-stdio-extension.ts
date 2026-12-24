@@ -1,6 +1,6 @@
 import { v4 as uuid } from 'uuid';
 import { secretValueSchema } from '../secrets/secret-ref';
-import type { McpStdioConfig, McpStdioEnvVar, McpTransportType } from '../types';
+import type { McpRoot, McpStdioConfig, McpStdioEnvVar, McpTransportType } from '../types';
 
 /**
  * OpenCollection carriage for the desktop-only MCP stdio launch config
@@ -69,4 +69,16 @@ export function mcpStdioFromOC(raw: unknown): McpStdioConfig | undefined {
     if (env.length > 0) out.env = env;
   }
   return out;
+}
+
+/** Client roots, shape-checked only: a non-local URI is refused when they are sent. */
+export function mcpRootsFromOC(raw: unknown): McpRoot[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const roots = raw.flatMap((entry): McpRoot[] => {
+    if (!entry || typeof entry !== 'object') return [];
+    const { uri, name } = entry as Record<string, unknown>;
+    if (typeof uri !== 'string') return [];
+    return [{ uri, ...(typeof name === 'string' ? { name } : {}) }];
+  });
+  return roots.length > 0 ? roots : undefined;
 }

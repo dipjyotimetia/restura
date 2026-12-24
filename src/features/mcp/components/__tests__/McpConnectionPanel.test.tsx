@@ -1,11 +1,11 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { McpConnection } from '@/features/mcp/store/useMcpStore';
 import { McpConnectionPanel } from '../McpConnectionPanel';
 
-function renderPanel(connection: Partial<McpConnection>) {
+function panel(connection: Partial<McpConnection>) {
   const noop = vi.fn(async () => {});
-  render(
+  return (
     <McpConnectionPanel
       connection={{
         id: 'c1',
@@ -32,6 +32,18 @@ function renderPanel(connection: Partial<McpConnection>) {
     />
   );
 }
+const renderPanel = (connection: Partial<McpConnection>) => render(panel(connection));
+
+it('does not carry half-typed bulk edit text to another tab', () => {
+  const view = renderPanel({ status: 'disconnected' });
+  fireEvent.click(screen.getByRole('button', { name: /Headers/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Bulk edit' }));
+  fireEvent.change(screen.getByRole('textbox', { name: /Bulk edit/ }), {
+    target: { value: 'X-First: 1' },
+  });
+  view.rerender(panel({ id: 'c2', status: 'disconnected' }));
+  expect(screen.queryByDisplayValue('X-First: 1')).toBeNull();
+});
 
 describe('McpConnectionPanel negotiated protocol version (#862)', () => {
   it('shows the negotiated version while connected', () => {

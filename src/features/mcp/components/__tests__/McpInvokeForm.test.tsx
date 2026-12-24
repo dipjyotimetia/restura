@@ -82,7 +82,7 @@ describe('McpInvokeForm', () => {
       ['b', 'boolean'],
       ['nullOnly', 'any'],
       ['multi', 'json'],
-      ['one', 'json'],
+      ['one', 'string'],
       ['arrNull', 'array'],
       ['objEnum', 'object'],
       ['odd', 'any'],
@@ -334,6 +334,62 @@ describe('McpInvokeForm schema-aware fields (M8)', () => {
       { mode: 'fast', verbose: true, limit: 10 },
       expect.any(AbortSignal)
     );
+  });
+
+  it('sends $ref models as objects and optional text as typed (Pydantic / FastMCP)', () => {
+    const onCall = vi.fn();
+    const pydantic = {
+      name: 'book',
+      inputSchema: {
+        type: 'object',
+        $defs: {
+          Guest: { type: 'object', properties: { name: { type: 'string' } }, required: ['name'] },
+          Room: { type: 'string', enum: ['single', 'double'] },
+        },
+        properties: {
+          guest: { $ref: '#/$defs/Guest' },
+          room: { $ref: '#/$defs/Room' },
+          note: { anyOf: [{ type: 'string' }, { type: 'null' }], default: null },
+        },
+        required: ['guest', 'room'],
+      },
+    } as McpToolDescriptor;
+    render(
+      <McpInvokeForm tab="tools" tool={pydantic} prompt={null} onCall={onCall} onGet={vi.fn()} />
+    );
+    fireEvent.change(screen.getByLabelText('guest'), { target: { value: '{"name":"Ada"}' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'room' }), {
+      target: { value: 'double' },
+    });
+    fireEvent.change(screen.getByLabelText('note'), { target: { value: 'late arrival' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    expect(onCall).toHaveBeenCalledWith(
+      pydantic,
+      { guest: { name: 'Ada' }, room: 'double', note: 'late arrival' },
+      expect.any(AbortSignal)
+    );
+  });
+
+  it('warns that a number too large to be exact goes out rounded', () => {
+    render(
+      <McpInvokeForm
+        tab="tools"
+        tool={{
+          name: 'get',
+          inputSchema: { type: 'object', properties: { id: { type: 'integer' } } },
+        }}
+        prompt={null}
+        onCall={vi.fn()}
+        onGet={vi.fn()}
+      />
+    );
+    fireEvent.change(screen.getByLabelText('id'), { target: { value: '9007199254740993' } });
+    expect(screen.getByRole('note')).toHaveTextContent('goes out as 9007199254740992');
+    fireEvent.click(screen.getByRole('switch', { name: 'Raw JSON' }));
+    fireEvent.change(screen.getByLabelText('Arguments (JSON)'), {
+      target: { value: '{"id": 9007199254740993}' },
+    });
+    expect(screen.getByRole('note')).toHaveTextContent('goes out as 9007199254740992');
   });
 
   it('enforces number minimum/maximum', () => {

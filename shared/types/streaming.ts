@@ -60,6 +60,12 @@ export interface McpStdioEnvVar extends KeyValue {
   secretRef?: SecretValue;
 }
 
+/** A folder the client offers the server through `roots/list` (a local `file://` URI). */
+export interface McpRoot {
+  uri: string;
+  name?: string;
+}
+
 /** Launch configuration for a local stdio MCP server (desktop only). */
 export interface McpStdioConfig {
   /** Executable — a bare name resolved via PATH, or an absolute path. */
@@ -82,6 +88,8 @@ export interface McpRequest {
   stdio?: McpStdioConfig;
   headers: KeyValue[];
   auth: AuthConfig;
+  /** Folders offered to the server via `roots/list` (desktop only; ignored elsewhere). */
+  roots?: McpRoot[];
   /** Optional default JSON-RPC method to invoke when "Send" is pressed */
   defaultMethod?: string;
   /** Optional default params for the default method */

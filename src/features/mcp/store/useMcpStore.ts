@@ -5,7 +5,7 @@ import { persist } from 'zustand/middleware';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { isElectron } from '@/lib/shared/platform';
 import { scrubPersistedConnections } from '@/lib/shared/streamWebPersistence';
-import type { KeyValue, McpServerCapabilities, McpTransportType } from '@/types';
+import type { KeyValue, McpRoot, McpServerCapabilities, McpTransportType } from '@/types';
 import { useMcpClientRequestStore } from './useMcpClientRequestStore';
 import { useMcpNotificationStore } from './useMcpNotificationStore';
 
@@ -42,28 +42,30 @@ export interface McpConnection {
   stderr?: string;
   lastError?: string;
   createdAt: number;
-  /** Client roots (file:// URIs) exposed to the server via roots/list (desktop, #860). */
+  /** Roots saved here by older versions; `takeLegacyRoots` moves them to the request. */
   roots?: McpRoot[];
-}
-
-export interface McpRoot {
-  uri: string;
-  name?: string;
 }
 
 interface McpState {
   connections: Record<string, McpConnection>;
   activeConnectionId: string | null;
+  /** The connection each MCP tab owns; dropped when the tab closes. */
+  connectionByTabId: Record<string, string>;
 
   createConnection: (url?: string, transport?: McpTransportType, headers?: KeyValue[]) => string;
   removeConnection: (id: string) => void;
   setActiveConnection: (id: string | null) => void;
+  /** The tab's connection, created on first use; it also becomes the active one. */
+  ensureConnectionForTab: (tabId: string) => string;
+  /** Drop a closed tab's connection with everything held for it. */
+  cleanupConnectionForTab: (tabId: string) => void;
+  /** Remove and return the roots an older version stored on the connection. */
+  takeLegacyRoots: (id: string) => McpRoot[] | undefined;
 
   setUrl: (id: string, url: string) => void;
   setTransport: (id: string, t: McpTransportType) => void;
   /** Replace the whole header list (the key/value table drives edits through this). */
   setHeaders: (id: string, headers: KeyValue[]) => void;
-  setRoots: (id: string, roots: McpRoot[]) => void;
 
   setStatus: (id: string, status: McpConnectionStatus, error?: string) => void;
   setCapabilities: (id: string, caps: McpServerCapabilities | null) => void;
@@ -150,6 +152,7 @@ export const useMcpStore = create<McpState>()(
     (set, get) => ({
       connections: {},
       activeConnectionId: null,
+      connectionByTabId: {},
 
       createConnection: (url = '', transport = 'streamable-http', headers = []) => {
         const id = uuidv4();
@@ -173,6 +176,9 @@ export const useMcpStore = create<McpState>()(
           return {
             connections: rest,
             activeConnectionId: s.activeConnectionId === id ? null : s.activeConnectionId,
+            connectionByTabId: Object.fromEntries(
+              Object.entries(s.connectionByTabId).filter(([, connectionId]) => connectionId !== id)
+            ),
           };
         });
         // Runtime-only per-connection state lives in sibling stores; drop it too.
@@ -181,6 +187,38 @@ export const useMcpStore = create<McpState>()(
       },
 
       setActiveConnection: (id) => set({ activeConnectionId: id }),
+
+      ensureConnectionForTab: (tabId) => {
+        const { connections, connectionByTabId, activeConnectionId, createConnection } = get();
+        const existing = connectionByTabId[tabId];
+        if (existing && connections[existing]) {
+          if (activeConnectionId !== existing) set({ activeConnectionId: existing });
+          return existing;
+        }
+        // Older versions kept one connection for all tabs. The first tab opened
+        // after the update takes it over, so AI Lab keeps the profile id it saved.
+        const owned = new Set(Object.values(connectionByTabId));
+        const adopted =
+          activeConnectionId && connections[activeConnectionId] && !owned.has(activeConnectionId)
+            ? activeConnectionId
+            : null;
+        const id = adopted ?? createConnection();
+        set((s) => ({ connectionByTabId: { ...s.connectionByTabId, [tabId]: id } }));
+        return id;
+      },
+
+      cleanupConnectionForTab: (tabId) => {
+        const id = get().connectionByTabId[tabId];
+        if (id) get().removeConnection(id);
+      },
+
+      takeLegacyRoots: (id) => {
+        const connection = get().connections[id];
+        if (!connection?.roots) return undefined;
+        const { roots, ...rest } = connection;
+        set((s) => ({ connections: { ...s.connections, [id]: rest } }));
+        return roots;
+      },
 
       setUrl: (id, url) =>
         set((s) => {
@@ -201,13 +239,6 @@ export const useMcpStore = create<McpState>()(
           const c = s.connections[id];
           if (!c) return s;
           return { connections: { ...s.connections, [id]: { ...c, headers } } };
-        }),
-
-      setRoots: (id, roots) =>
-        set((s) => {
-          const c = s.connections[id];
-          if (!c) return s;
-          return { connections: { ...s.connections, [id]: { ...c, roots } } };
         }),
 
       setStatus: (id, status, error) =>
@@ -324,6 +355,7 @@ export const useMcpStore = create<McpState>()(
           ])
         ),
         activeConnectionId: state.activeConnectionId,
+        connectionByTabId: state.connectionByTabId,
       }),
     })
   )

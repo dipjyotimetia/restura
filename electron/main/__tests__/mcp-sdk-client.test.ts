@@ -155,7 +155,11 @@ describe('connectMcpSdkClient', () => {
     );
     expect(sdk.request).not.toHaveBeenCalled();
     expect(v2State.clientOptions).toEqual([
-      { capabilities: {}, versionNegotiation: { mode: 'auto' } },
+      {
+        capabilities: {},
+        versionNegotiation: { mode: 'auto' },
+        jsonSchemaValidator: expect.anything(),
+      },
     ]);
   });
 

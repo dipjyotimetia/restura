@@ -98,7 +98,7 @@ export function McpNotificationsPanel({ entries, onClear }: McpNotificationsPane
           </span>
         </LogEmpty>
       ) : (
-        <ScrollArea className="flex-1 min-h-0">
+        <ScrollArea fitWidth className="flex-1 min-h-0">
           <ul className="p-2 space-y-1" aria-label="MCP server events">
             {entries.map((entry) => (
               <li key={entry.id} className="rounded-sp-btn bg-sp-surface-lo px-2.5 py-1.5">

@@ -312,6 +312,7 @@ export function McpConnectionPanel({
           {headersOpen && isStdio && (
             <div className="border-t border-sp-line">
               <McpStdioFields
+                key={connection.id}
                 stdio={stdioConfig}
                 onChange={updateStdio}
                 disabled={isBusy || isConnected}
@@ -321,6 +322,7 @@ export function McpConnectionPanel({
           {headersOpen && !isStdio && (
             <div className="px-3 py-2 border-t border-sp-line">
               <KeyValueTable
+                key={connection.id}
                 items={connection.headers}
                 onChange={onHeadersChange}
                 itemLabel="header"

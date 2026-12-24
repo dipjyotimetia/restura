@@ -41,7 +41,7 @@ Point Restura at any MCP server and explore it like any other request target. Tw
 - **`stdio`** transport <Badge text="desktop only" variant="caution" />: start a local MCP server (`npx`, `uvx`, `docker run`, a binary) and talk to it over stdin/stdout. See [Local servers over stdio](/protocols/mcp-local-servers/).
 - **`{{variables}}` in the URL**: autocompleted and highlighted (unresolved names are flagged). Resolved from globals, the environment, the collection and its folders at connect time. A variable stored as a keychain or external secret refuses the connection.
 - **List tools**: see the server's exposed tool catalogue with schemas.
-- **Invoke a tool**: fill in the arguments form built from the tool's input schema (it validates arguments before sending), send, and inspect the result. `enum` arguments are selects, booleans are switches, numbers show and check their `minimum` / `maximum`, and schema `default`s prefill an unsaved form. **Raw JSON** edits the whole arguments object as JSON instead; a tool whose schema lists no argument fields always uses it. A tool call returns one result; on desktop, progress and log messages for an in-flight call show in the [Events tab](#server-notifications-and-resource-subscriptions).
+- **Invoke a tool**: fill in the arguments form built from the tool's input schema (it validates arguments before sending), send, and inspect the result. The form follows local `$ref`s and treats `anyOf: [X, null]` as an optional X, so Pydantic and FastMCP schemas get the right fields. `enum` arguments are selects, booleans are switches, numbers show and check their `minimum` / `maximum`, and schema `default`s prefill an unsaved form. **Raw JSON** edits the whole arguments object as JSON instead; a tool whose schema lists no argument fields always uses it. A whole number above 2<sup>53</sup> that can't be sent exactly shows a note with the value that goes out. **Cancel** stays in reach while a call runs, also from the Log and Events tabs. A tool call returns one result; on desktop, progress and log messages for an in-flight call show in the [Events tab](#server-notifications-and-resource-subscriptions).
 - **Result view**: Pretty / Raw / Tree, a JSONPath query, find, copy, and download for every tool result or error payload.
 - **Tool titles and hints**: discovery shows each tool's display `title` and its `annotations` as badges (read-only, destructive, idempotent, open-world). Hints are declared by the server and are not verified; invoking a tool marked `destructiveHint: true` (and not read-only) asks for confirmation first.
 - **Tool errors vs protocol errors**: a tool that fails reports `isError: true` inside a successful response; the result panel and call log show it as a red **TOOL ERROR**, distinct from a **PROTOCOL ERROR** (JSON-RPC or transport failure). `restura run` also fails the item for a tool error and words the message differently from a JSON-RPC error.
@@ -100,6 +100,14 @@ On desktop, after connecting, Restura uses the v2 client's typed operations for 
 
 This compatibility path is desktop-only. The web and self-hosted clients retain their existing stateless Worker proxy behavior, and `http-sse` remains desktop-only.
 
+### Desktop session lifecycle
+
+Every MCP tab has its own connection, log and events. Switching to another tab ends the live session, and closing the tab drops its log.
+
+- **Disconnect** sends `DELETE` with `Mcp-Session-Id`, so the server can free the session, and closes when the server has answered or after 2 seconds.
+- **Session expiry.** As on the web, a `404` on a request that carried a session id (the session expired, or the server restarted) opens a new session and retries the request once. Resource subscriptions and the log level are set again.
+- **clientInfo** carries the version of the app.
+
 ### Web and self-hosted session lifecycle
 
 The web and self-hosted clients send each JSON-RPC message through the `/api/mcp` proxy. They follow the Streamable HTTP lifecycle themselves:
@@ -125,9 +133,9 @@ Restura's v2 test server exercises modern discovery alongside tools, prompts, re
 
 Servers sometimes need something from the client mid-call. The desktop app advertises the `elicitation` (form mode), `sampling` and `roots` (with `listChanged`) client capabilities and answers those requests, both as 2025-era server→client requests and as 2026-07-28 multi-round `input_required` tool, prompt and resource results. In the second case the tool call completes once you answer.
 
-- **Elicitation** opens a form built from the server's `requestedSchema` (the same field editor as tool arguments). **Accept** sends the content only after it passes the schema check, which runs in the form and again in the main process. **Decline** and **Cancel** send the matching spec action. Closing the dialog counts as Cancel. URL-mode elicitation is not advertised.
+- **Elicitation** opens a form built from the server's `requestedSchema` (the same field editor as tool arguments). Single-choice fields are selects that show the names from `enumNames` or a titled `oneOf`. **Accept** sends the content only after it passes the schema check, which runs in the form and again in the main process. **Decline** and **Cancel** send the matching spec action. Closing the dialog counts as Cancel. URL-mode elicitation is not advertised.
 - **Sampling** is never answered automatically. The dialog shows the system prompt, every message, the model preferences and `maxTokens`. You write the assistant response, or click **Draft with …** to fill it in from the provider configured for the [AI assistant](/guides/ai-assistant/). The draft is sent with secret redaction on, and nothing reaches the server until you click **Approve & send**. **Reject** (or closing the dialog) returns a "user rejected" error to the server.
-- **Roots**: the **Roots** panel under the connection bar holds a per-connection list of `file://` URIs, saved with the connection. The server receives this list from `roots/list`. Saving an edit sends `notifications/roots/list_changed` to a connected server.
+- **Roots**: the **Roots** panel under the connection bar holds a list of `file://` URIs for this request. It is saved with the request, so Save to Collection and exports keep it (Postman exports leave it out). Every MCP tab has its own list. The server receives this list from `roots/list`. Saving an edit sends `notifications/roots/list_changed` to a connected server.
 
 A prompt nobody answers expires after 5 minutes. A server may have at most 8 prompts waiting per connection. Prompts are withdrawn when the server cancels the request or the connection closes. Answers are accepted only from the window that opened the connection. Every prompt names the connection and server host and carries a fixed warning never to enter passwords or API keys. Fields whose name or format suggests a secret are masked and flagged. Pressing Enter never accepts a form, and focus starts on Decline or Reject. Roots must be local `file://` paths: no remote host and no credentials. Server requests larger than 100 KB are refused. On 2025-era servers the tool call that triggered the prompt keeps its own request timeout (60 seconds by default). If you take longer to answer, that call fails even though the prompt is still open.
 
@@ -166,7 +174,7 @@ While a tool call or prompt fetch is in flight, the Invoke form shows a **Cancel
 ## Using MCP elsewhere in Restura
 
 - **Collection runner and CLI**: saved MCP requests run with scripts and assertions; see [Testing MCP servers in collections and CI](/protocols/mcp-testing/).
-- **AI Lab agents**: in the desktop app, an agent can use a saved MCP connection as a tool source, optionally limited to an allowlist of tool names. Tool discovery and each tool call open a fresh session over `streamable-http` or `http-sse`; stdio connections are not supported as agent tool sources yet. In CI, `restura agent eval` accepts MCP tool sources only when the runtime manifest declares them read-only with a tool allowlist. See [AI Lab: Tools, grounding, and approval](/guides/ai-lab/#tools-grounding-and-approval) and [CLI: Agent eval](/reference/cli/#agent-eval).
+- **AI Lab agents**: in the desktop app, an agent can use the connection of an open MCP tab as a tool source (closing the tab removes it), optionally limited to an allowlist of tool names. Tool discovery and each tool call open a fresh session over `streamable-http` or `http-sse`; stdio connections are not supported as agent tool sources yet. In CI, `restura agent eval` accepts MCP tool sources only when the runtime manifest declares them read-only with a tool allowlist. See [AI Lab: Tools, grounding, and approval](/guides/ai-lab/#tools-grounding-and-approval) and [CLI: Agent eval](/reference/cli/#agent-eval).
 - **Workflows**: MCP tasks are not supported yet; a workflow that contains one is rejected. See [Workflows](/guides/workflows/).
 
 ## As an MCP server

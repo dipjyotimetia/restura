@@ -1,9 +1,13 @@
-import { canExecuteWithEnvironment, getEnvironmentConsentLevel } from '@shared/mcp-server/consent';
+import {
+  canCreateEnvironment,
+  canExecuteWithEnvironment,
+  getEnvironmentConsentLevel,
+} from '@shared/mcp-server/consent';
 import { DEFAULT_MCP_SERVER_SETTINGS } from '@shared/mcp-server/settings';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { getMcpServerSettings, useMcpServerSettings } from '../../../lib/settings';
@@ -39,6 +43,22 @@ function setConsent(consent: Partial<typeof DEFAULT_MCP_SERVER_SETTINGS.consent>
 }
 
 const checkbox = () => screen.getByRole('checkbox', { name: 'Agents may send with Staging' });
+
+it('offers a default for new environments, hidden until changed', async () => {
+  Element.prototype.scrollIntoView = vi.fn(); // jsdom has none; the open list calls it
+  setConsent({});
+  render(<Harness />);
+  const select = screen.getByRole('combobox', { name: 'Default access for environments' });
+  expect(select).toHaveTextContent('Hidden');
+  expect(canCreateEnvironment(getMcpServerSettings().consent, new Set())).toBe(false);
+
+  await userEvent.click(select);
+  await userEvent.click(await screen.findByRole('option', { name: 'Read & edit' }));
+  await waitFor(() =>
+    expect(canCreateEnvironment(getMcpServerSettings().consent, new Set())).toBe(true)
+  );
+  setConsent({});
+});
 
 describe('AccessGroups — sending with an environment', () => {
   beforeEach(() => {

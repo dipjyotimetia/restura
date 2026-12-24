@@ -2,15 +2,22 @@ import { act, fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { PaneSwitch } from '@/components/shared/PaneSwitch';
 import { useMcpStore } from '@/features/mcp/store/useMcpStore';
+import { useRequestStore } from '@/store/useRequestStore';
 import McpResultPanel from '../McpResultPanel';
 
 vi.mock('@/components/shared/CodeEditor', () => ({
   default: ({ value }: { value: string }) => <pre data-testid="editor">{value}</pre>,
 }));
 
+/** The connection of the active tab, as opening the tab creates it. */
+const activeConnection = () =>
+  useMcpStore.getState().ensureConnectionForTab(useRequestStore.getState().activeTabId ?? '');
+
 describe('McpResultPanel', () => {
   beforeEach(() => {
-    useMcpStore.setState({ connections: {}, activeConnectionId: null });
+    useMcpStore.setState({ connections: {}, activeConnectionId: null, connectionByTabId: {} });
+    useRequestStore.setState({ tabs: [], activeTabId: null });
+    useRequestStore.getState().createNewRequest('mcp');
   });
 
   it('shows an empty state until a tool has been invoked', () => {
@@ -19,7 +26,7 @@ describe('McpResultPanel', () => {
   });
 
   it('renders the latest result through the JSON body view', async () => {
-    const id = useMcpStore.getState().createConnection('https://mcp.example.test');
+    const id = activeConnection();
     act(() => {
       useMcpStore.getState().appendLog(id, {
         method: 'tools/call',
@@ -33,21 +40,20 @@ describe('McpResultPanel', () => {
     expect(screen.getByRole('button', { name: 'Download result' })).toBeInTheDocument();
   });
 
-  it('comes forward on a phone when a result arrives, not when the connection changes', () => {
+  it('comes forward on a phone when a result arrives, not when the tab changes', () => {
     const log = (id: string) => {
       act(() => {
         useMcpStore.getState().appendLog(id, { method: 'tools/call', result: {}, durationMs: 1 });
       });
     };
-    const show = (id: string) => {
-      act(() => {
-        useMcpStore.setState({ activeConnectionId: id });
-      });
+    const show = (tabId: string) => {
+      act(() => useRequestStore.setState({ activeTabId: tabId }));
     };
-    const first = useMcpStore.getState().createConnection('https://one.example.test');
-    const second = useMcpStore.getState().createConnection('https://two.example.test');
+    const firstTab = useRequestStore.getState().activeTabId ?? '';
+    const secondTab = useRequestStore.getState().createNewRequest('mcp');
+    const second = activeConnection();
     log(second);
-    show(first);
+    show(firstTab);
     render(
       <PaneSwitch>
         <div>builder</div>
@@ -56,14 +62,27 @@ describe('McpResultPanel', () => {
     );
     const response = screen.getByRole('radio', { name: 'Response' });
 
-    show(second);
+    show(secondTab);
     expect(response).not.toBeChecked();
     log(second);
     expect(response).toBeChecked();
   });
 
+  it("never shows another tab's result", async () => {
+    const id = activeConnection();
+    useMcpStore.getState().appendLog(id, { method: 'tools/call', error: 'boom', durationMs: 1 });
+    render(<McpResultPanel />);
+    expect(await screen.findByTestId('editor')).toHaveTextContent('boom');
+
+    act(() => {
+      useRequestStore.getState().createNewRequest('mcp');
+      activeConnection();
+    });
+    expect(screen.getByText('Call a tool to see the result')).toBeInTheDocument();
+  });
+
   it('labels a JSON-RPC/transport failure as a PROTOCOL ERROR', async () => {
-    const id = useMcpStore.getState().createConnection('https://mcp.example.test');
+    const id = activeConnection();
     act(() => {
       useMcpStore.getState().appendLog(id, { method: 'tools/call', error: 'boom', durationMs: 3 });
     });
@@ -74,7 +93,7 @@ describe('McpResultPanel', () => {
   });
 
   it('shows a red TOOL ERROR badge for a successful response with result.isError: true (#868)', async () => {
-    const id = useMcpStore.getState().createConnection('https://mcp.example.test');
+    const id = activeConnection();
     act(() => {
       useMcpStore.getState().appendLog(id, {
         method: 'tools/call:fail',
@@ -91,7 +110,7 @@ describe('McpResultPanel', () => {
   });
 
   it('includes the jsonRpcError, formats KB sizes, and toggles back to the full result', async () => {
-    const id = useMcpStore.getState().createConnection('https://mcp.example.test');
+    const id = activeConnection();
     act(() => {
       useMcpStore.getState().appendLog(id, {
         method: 'tools/call:big',
@@ -119,7 +138,7 @@ describe('McpResultPanel', () => {
 
   describe('structuredContent vs outputSchema (#880)', () => {
     function setup(structuredContent: unknown) {
-      const id = useMcpStore.getState().createConnection('https://mcp.example.test');
+      const id = activeConnection();
       act(() => {
         useMcpStore.getState().appendLog(id, {
           method: 'tools/call:count',
@@ -143,7 +162,7 @@ describe('McpResultPanel', () => {
     });
 
     it('does not flag a schema violation on a protocol error', () => {
-      const id = useMcpStore.getState().createConnection('https://mcp.example.test');
+      const id = activeConnection();
       act(() => {
         useMcpStore.getState().appendLog(id, {
           method: 'tools/call:count',
@@ -158,7 +177,7 @@ describe('McpResultPanel', () => {
     });
 
     it('notes when the outputSchema is too complex to validate', () => {
-      const id = useMcpStore.getState().createConnection('https://mcp.example.test');
+      const id = activeConnection();
       act(() => {
         useMcpStore.getState().appendLog(id, {
           method: 'tools/call:count',
@@ -172,7 +191,7 @@ describe('McpResultPanel', () => {
     });
 
     it('skips validation when the log entry has no schema snapshot', () => {
-      const id = useMcpStore.getState().createConnection('https://mcp.example.test');
+      const id = activeConnection();
       act(() => {
         useMcpStore.getState().appendLog(id, {
           method: 'tools/call:count',
@@ -193,7 +212,7 @@ describe('McpResultPanel', () => {
   });
 
   it('shows a cancelled call as "cancelled", distinct from an error', async () => {
-    const id = useMcpStore.getState().createConnection('https://mcp.example.test');
+    const id = activeConnection();
     act(() => {
       useMcpStore.getState().appendLog(id, {
         method: 'tools/call',

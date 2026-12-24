@@ -71,6 +71,20 @@ export function AccessGroups({
       </Group>
 
       <Group label="Environments agents may use">
+        <Row
+          label="New environments"
+          hint="Access for environments without their own setting. Creating one needs Read & edit here, or on one environment."
+          control={
+            <LevelSelect
+              value={settings.consent.environmentsDefaultLevel ?? 'hidden'}
+              options={ENVIRONMENT_LEVELS}
+              ariaLabel="Default access for environments"
+              onChange={(level) =>
+                void updateMcpConsentFresh((c) => ({ ...c, environmentsDefaultLevel: level }))
+              }
+            />
+          }
+        />
         {environments.length === 0 && (
           <div className="py-3 text-sp-12 text-sp-muted">No environments yet.</div>
         )}

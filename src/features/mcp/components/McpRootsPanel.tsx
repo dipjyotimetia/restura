@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Floater, TextField } from '@/components/ui/spatial';
 import { isValidRootUri } from '@/features/mcp/lib/mcpClientRequests';
-import type { McpRoot } from '@/features/mcp/store/useMcpStore';
+import type { McpRoot } from '@/types';
 
 interface McpRootsPanelProps {
   roots: McpRoot[];

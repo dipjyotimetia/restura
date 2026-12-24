@@ -733,6 +733,8 @@ function parseLegacyRequest(
           ...(parsed.stdio.cwd !== undefined ? { cwd: parsed.stdio.cwd } : {}),
         };
       }
+      // Carried for fidelity only; the CLI offers servers no roots.
+      if (parsed.roots) out.roots = parsed.roots as McpRequest['roots'] & object;
       if (parsed.defaultMethod) out.defaultMethod = parsed.defaultMethod;
       if (parsed.defaultParams) out.defaultParams = parsed.defaultParams;
       if (parsed.preRequestScript !== undefined) out.preRequestScript = parsed.preRequestScript;
