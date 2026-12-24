@@ -147,10 +147,26 @@ export async function planCollectionSave(
     ]);
   }
   const layout = collectionToLayout(oc, untouchable.map(reservedPath));
+  // A pull can add a file, and list it, while the window holds edits: it means no deletion.
+  const neverShown =
+    inWindow.length === 0
+      ? []
+      : managedFiles
+          .map(toPosix)
+          .filter(
+            (file) =>
+              !ROOT_FILES.includes(file) &&
+              !file.endsWith(FOLDER_META) &&
+              !inWindow.includes(file) &&
+              !Object.hasOwn(layout.files, file) &&
+              onDisk.managedFiles.includes(file) &&
+              !untouchable.includes(file)
+          );
   const held = holdBack(collection, layout, view.itemFiles, untouchable);
-  const isHeld = heldPaths([...untouchable, ...held.files]);
+  const isHeld = heldPaths([...untouchable, ...held.files, ...neverShown]);
   const staysAlone = (file: string) =>
-    isHeld(file) || (!Object.hasOwn(layout.files, file) && isFolderOf(file, untouchable));
+    isHeld(file) ||
+    (!Object.hasOwn(layout.files, file) && isFolderOf(file, [...untouchable, ...neverShown]));
   return {
     oc,
     layoutFiles: layout.files,
@@ -166,6 +182,11 @@ export async function planCollectionSave(
         path,
         kind: 'not-loaded' as const,
         reason: 'it can be read again but is not loaded yet',
+      })),
+      ...neverShown.map((path) => ({
+        path,
+        kind: 'not-loaded' as const,
+        reason: 'it was added on disk and is not loaded yet',
       })),
     ],
     heldItems: held.items,

@@ -103,7 +103,8 @@ export interface CredentialedRequest {
   folderVariables: readonly (readonly ScopedVariable[])[];
 }
 
-function credentialHeader(request: unknown): string | undefined {
+/** The first enabled header of `request` that carries a credential. */
+export function credentialHeader(request: unknown): string | undefined {
   const headers = (request as { headers?: unknown } | undefined)?.headers;
   if (!Array.isArray(headers)) return undefined;
   for (const row of headers as Array<{ key?: unknown; enabled?: unknown } | undefined>) {

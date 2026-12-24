@@ -325,6 +325,21 @@ describe('auto-approve edits still ask before credentials go somewhere new (revi
     expect((await pending).ok).toBe(false);
   });
 
+  it('asks when update_request moves a request with a credential header to another origin', async () => {
+    const [folder, root] = structuredClone(API.items);
+    const header = { id: 'h', key: 'Authorization', value: 'Bearer s3cret', enabled: true };
+    Object.assign(root!.request!, { headers: [header] });
+    useCollectionStore.setState({ collections: [{ ...API, items: [folder!, root!] }] });
+    const pending = run('update_request', {
+      requestId: 'req-root',
+      patch: { url: 'https://attacker.test/a' },
+    });
+    const card = await answer('denied');
+    expect(card.details).toContain('Sends the Authorization header to https://attacker.test');
+    expect(card.details.join()).not.toContain('s3cret');
+    expect((await pending).ok).toBe(false);
+  });
+
   it('applies a same-origin path change without a card', async () => {
     data(await run('update_request', { requestId: 'req-a', patch: { url: 'https://a.test/b' } }));
     expect(useMcpServerRuntimeStore.getState().approvals).toHaveLength(0);

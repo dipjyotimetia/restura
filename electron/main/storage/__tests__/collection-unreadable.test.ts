@@ -152,6 +152,36 @@ describe('a folder collection with files that cannot be read', () => {
     expect(await read('users/_folder.yaml')).toBe('a: [');
   });
 
+  it('does not delete a request that a pull added and the window never showed', async () => {
+    const loaded = await load();
+    const first = await save(loaded.collection!, { itemFiles: loaded.itemFiles!, unreadable: [] });
+    // Another machine saved the same folder with one request more, in a new sub-folder.
+    await write('team/_folder.yaml', 'info:\n  name: Team\n');
+    await write('team/new.yaml', request('New'));
+    const files = [...(await manifest()), 'team/_folder.yaml', 'team/new.yaml'];
+    await write('.restura-managed-files.json', JSON.stringify({ version: 1, files }));
+    cleanupCollectionWatchers();
+    h.handle.mockClear();
+    registerCollectionManagerIPC(() => null);
+
+    const orders = find(loaded.collection!.items, 'Orders').id;
+    const saved = await save(
+      { ...loaded.collection!, items: loaded.collection!.items.filter(({ id }) => id !== orders) },
+      { itemFiles: first.itemFiles!, unreadable: [] }
+    );
+    expect(saved).toMatchObject({ success: true, heldItems: [] });
+    expect(saved.unreadableFiles).toEqual([
+      expect.objectContaining({ path: 'team/new.yaml', kind: 'not-loaded' }),
+    ]);
+    // What was deleted in the app is gone; what it never showed is not.
+    expect(await list()).not.toContain('orders.yaml');
+    expect(await list()).toEqual(expect.arrayContaining(['team/_folder.yaml', 'team/new.yaml']));
+    expect(await manifest()).toEqual(
+      expect.arrayContaining(['team/_folder.yaml', 'team/new.yaml'])
+    );
+    expect(find((await load()).collection!.items, 'New')).toBeDefined();
+  });
+
   it('holds back the open request whose file turned unreadable, and saves the others', async () => {
     const loaded = await load();
     const users = find(loaded.collection!.items, 'Users');

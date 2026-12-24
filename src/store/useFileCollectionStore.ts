@@ -377,11 +377,17 @@ export async function loadCollectionFromDirectory(directoryPath: string): Promis
     } else {
       collectionStore.addCollection(collection);
     }
-    noteLoadedItems(useCollectionStore.getState().getCollectionById(collection.id));
+    noteLoadedItems(useCollectionStore.getState().getCollectionById(collection.id), {
+      itemFiles,
+      unreadableFiles,
+    });
 
     fileStore.registerFileCollection(collection.id, directoryPath);
     fileStore.setFolderStatus(collection.id, { itemFiles, unreadableFiles });
     notifyNewlyUnreadable(collection, existing?.unreadableFiles, unreadableFiles);
+    // An edit kept from a file that is still broken is on no disk yet.
+    const loaded = fileStore.getFileInfo(collection.id);
+    if (loaded && Object.values(loaded.heldEdits ?? {}).includes(true)) markLocalEdit(loaded);
 
     // Start watching (the active-watcher set is the git allowlist).
     await startWatching(collection.id, directoryPath);

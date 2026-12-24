@@ -2,6 +2,7 @@
 import type { ItemFiles } from '@shared/opencollection/item-files';
 import {
   describeUnreadable,
+  FOLDER_META,
   heldPaths,
   type UnreadableFile,
 } from '@shared/opencollection/unreadable-files';
@@ -87,8 +88,22 @@ function allOnDisk(collection: Collection): Map<string, Baseline> {
   );
 }
 
-export function noteLoadedItems(collection: Collection | undefined): void {
-  if (collection) baselines.set(collection.id, allOnDisk(collection));
+/** After a load: all of it is on disk, except what the app keeps from an unreadable file. */
+export function noteLoadedItems(
+  collection: Collection | undefined,
+  { itemFiles = {}, unreadableFiles = [] }: FolderStatus = {}
+): void {
+  if (!collection) return;
+  const before = baselines.get(collection.id);
+  const after = allOnDisk(collection);
+  const isHeld = heldPaths(unreadableFiles.map(({ path }) => path));
+  for (const id of after.keys()) {
+    if (!before || !isHeld(itemFiles[id] ?? '')) continue;
+    const baseline = before.get(id);
+    if (baseline) after.set(id, baseline);
+    else after.delete(id);
+  }
+  baselines.set(collection.id, after);
 }
 
 /** After a restart: the app's own copy, and what the last session knew about its held items. */
@@ -157,15 +172,26 @@ export function folderView(
   const { itemFiles = {}, unreadableFiles = [] } = status;
   const unreadable = new Set(unreadableFiles.map(({ path }) => path));
   if (keepLocal) {
-    for (const [id, edited] of Object.entries(findHeldEdits(collection, status) ?? {})) {
-      const path = itemFiles[id];
-      if (edited && path) unreadable.delete(path);
+    const edits = findHeldEdits(collection, status) ?? {};
+    const edited = Object.keys(edits).flatMap((id) => (edits[id] && itemFiles[id]) || []);
+    for (const path of [...unreadable]) {
+      const isHeld = heldPaths([path]);
+      if (!edited.some(isHeld)) continue;
+      unreadable.delete(path);
+      // The edit was in a folder that was held as a whole: the other requests in it stay held.
+      for (const file of Object.values(itemFiles)) {
+        if (isHeld(file) && !file.endsWith(FOLDER_META) && !edited.includes(file)) {
+          unreadable.add(file);
+        }
+      }
     }
   }
   return { itemFiles, unreadable: [...unreadable] };
 }
 
-/** The file of an edited item that was fixed on disk: the user has to choose a version. */
+const isIn = (held: string, file: string | undefined): boolean => heldPaths([held])(file ?? '');
+
+/** The file, or folder, of an edited item that was fixed on disk: the user has to choose a version. */
 export function findFixedUnderEdit({
   itemFiles = {},
   unreadableFiles = [],
@@ -174,7 +200,7 @@ export function findFixedUnderEdit({
   return unreadableFiles.find(
     ({ path, kind }) =>
       kind === 'not-loaded' &&
-      Object.entries(heldEdits).some(([id, edited]) => edited && itemFiles[id] === path)
+      Object.entries(heldEdits).some(([id, edited]) => edited && isIn(path, itemFiles[id]))
   )?.path;
 }
 

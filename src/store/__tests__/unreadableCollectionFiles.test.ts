@@ -262,6 +262,41 @@ describe('files of a folder collection that cannot be read', () => {
     expect(info().syncState).toBe('modified');
   });
 
+  it.each(['team', 'team/_folder.yaml'])(
+    'asks about an edit in a folder that was held as a whole (%s), then saves only that',
+    async (heldFolder) => {
+      const loaded = disk({ Users: 'team/users.yaml', Roles: 'team/roles.yaml' });
+      const collection = loaded.collection as Collection;
+      const [users, roles] = collection.items as [CollectionItem, CollectionItem];
+      const team: CollectionItem = { id: 'team', name: 'Team', type: 'folder' };
+      await open({
+        ...loaded,
+        collection: { ...collection, items: [{ ...team, items: [users, roles] }] },
+        itemFiles: { ...loaded.itemFiles, team: 'team/_folder.yaml' },
+      });
+      useCollectionStore.getState().updateAnyCollectionItem(users.id, { name: 'Users 2' });
+      await save({ heldItems: ['team'], unreadableFiles: [broken(heldFolder, 'io')] });
+      expect(info().syncState).toBe('modified');
+
+      await save({ heldItems: ['team'], unreadableFiles: [broken(heldFolder, 'not-loaded')] });
+      expect(conflict()).toMatchObject({ filePath: `${DIR}/${heldFolder}` });
+      await keepLocal({ unreadableFiles: [] });
+      expect(lastView()?.unreadable).toEqual(['team/roles.yaml']);
+      expect(info().syncState).toBe('synced');
+    }
+  );
+
+  it('keeps an edit unsaved when Load external cannot read its file either', async () => {
+    await open(disk({ Orders: 'orders.yaml', Users: 'users.yaml' }));
+    edit('Users', 'Users 2');
+    const users = byName('Users 2').id;
+    const files = [broken('users.yaml')];
+    await save({ heldItems: [users], unreadableFiles: files });
+    await open(disk({ Orders: 'orders.yaml' }, files));
+    expect(byName('Users 2').id).toBe(users);
+    expect(info()).toMatchObject({ syncState: 'modified', heldEdits: { [users]: true } });
+  });
+
   it('counts a held request as unsaved when it cannot tell', async () => {
     const collection: Collection = { id: 'old', name: 'Shop', items: [item('u', 'Users')] };
     useCollectionStore.setState({ collections: [collection] });

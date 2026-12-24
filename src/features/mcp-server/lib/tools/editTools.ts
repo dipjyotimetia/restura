@@ -35,6 +35,7 @@ import { isBrokerRequest } from '@/types';
 import {
   authAt,
   collectionHasAuth,
+  credentialHeader,
   credentialLine,
   effectiveAuth,
   subtreeInheritsAuth,
@@ -295,19 +296,25 @@ const updateRequest: ToolImpl<ControlToolInput<'update_request'>> = (input, env)
   const authBefore = effectiveAuth(located.item, inherited);
   const authAfter = effectiveAuth({ ...located.item, request: patched.request }, inherited);
   const originAfter = urlOriginKey(requestUrl(patched.request));
+  const changesOrigin = urlOriginKey(requestUrl(saved)) !== originAfter;
   const redirectsCredentials =
     authAfter !== undefined &&
-    (fingerprint(authBefore) !== fingerprint(authAfter) ||
-      urlOriginKey(requestUrl(saved)) !== originAfter);
+    (fingerprint(authBefore) !== fingerprint(authAfter) || changesOrigin);
+  // A credential can also be a plain header, with or without auth next to it.
+  const redirectedHeader = changesOrigin ? credentialHeader(patched.request) : undefined;
   return {
     title: `Update request “${located.item.name}”`,
     details: [
       `In collection “${located.collection.name}”`,
       ...describePatch(input.patch),
       ...(redirectsCredentials && authAfter ? [credentialLine(authAfter, originAfter)] : []),
+      ...(redirectedHeader
+        ? [`Sends the ${redirectedHeader} header to ${originAfter || '(no host)'}`]
+        : []),
     ],
     alwaysAsk:
       redirectsCredentials ||
+      redirectedHeader !== undefined ||
       input.patch.preRequestScript !== undefined ||
       input.patch.testScript !== undefined,
     fingerprint: fingerprint(located.collection),
