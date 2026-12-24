@@ -24,6 +24,21 @@ Postman, Insomnia, and Bruno each define their own format, so every switch betwe
 - Auth schemes: Basic, Bearer, API key, OAuth 2.0, AWS SigV4, Digest, OAuth 1.0a, NTLM, and WSSE, at request, folder and collection level. Secrets held as `SecretRef` handles export value-less (`{{handle:label}}`), never as plaintext. NTLM round-trips and is sent by the desktop app only ([#1069](https://github.com/dipjyotimetia/restura/issues/1069)); Digest is applied after the server's 401 challenge.
 - Vendor extensions in the `extensions` field, so a tool can keep its own data and still produce a valid file.
 
+## No Auth and unsupported auth
+
+A request without an `auth` block, or with `auth: inherit`, takes the auth of the nearest folder or the collection. OpenCollection has no value for "send no auth at all", so Restura writes one into the item's own `auth` block, where a rename or a merge cannot separate them:
+
+```yaml
+http:
+  url: https://api.example.com/login
+  auth:
+    type: none # No Auth: no credential, nothing inherited
+```
+
+`type: none` with `unsupported: hawk` marks an auth type Restura cannot sign: the request is refused, in the app and in `restura run`, until you choose another. Only the type's name is written. Folders use the same block under `request.auth`.
+
+Bruno reads `type: none` as **No Auth**. The other way round needs care: Bruno saves its own **No Auth** as a missing block, which Restura reads as inherit, so check such requests in a collection that has auth of its own. The OpenCollection v1.0.0 schema doesn't list it, so a strict validator flags it. Restura versions that don't know the block inherit instead, so update every Restura that opens the collection before you rely on it.
+
 ## Two layouts
 
 - **Bundled YAML**: a single `.yml` / `.yaml` file. Easy to drop into another tool.

@@ -140,6 +140,18 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Fixed
 
+- **"No Auth" stays "No Auth" in files.** A request imported from Postman with
+  an explicit "No Auth" lost that when its collection was saved to a folder,
+  exported as OpenCollection or synced, and after a reload it sent the
+  collection's credential. It is now written into the request's own file, for
+  folders too, and an auth type Restura cannot sign (hawk, jwt, …) stays
+  refused after a reload instead of falling back to the credential above it.
+- **"No Auth" requests are sent**, with no credential, as in Postman. They used
+  to be refused below a collection or folder with auth. The **Auth** tab and
+  the folder settings now offer **Inherit** and **No Auth** side by side, for
+  every protocol that inherits auth, and `restura run` and the VS Code
+  extension's Send follow the same choice. A hand-written `auth: { type: none }`
+  in an OpenCollection file means "No Auth" now; it used to inherit.
 - **Per-request certificates are saved.** The client certificate and CA
   certificate switches in a request's Settings tab were dropped on every edit,
   so they never reached the request, and choosing the PEM format turned the
