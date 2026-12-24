@@ -46,6 +46,18 @@ describe('DraftNumberInput', () => {
     expect(field).toHaveValue(12);
   });
 
+  it('goes back to the first value when emptied one digit at a time', async () => {
+    const user = userEvent.setup();
+    const { saved, field } = setup(30000, wholeNumber(0));
+    await user.click(field);
+    await user.keyboard('{End}{Backspace>5/}');
+    expect(field).toHaveValue(null);
+    expect(saved).toHaveBeenLastCalledWith(3);
+    await user.tab();
+    expect(saved).toHaveBeenLastCalledWith(30000);
+    expect(field).toHaveValue(30000);
+  });
+
   it('keeps a number past the limit while typing, saves the limit and shows it on blur', async () => {
     const user = userEvent.setup();
     const { saved, field } = setup(8, wholeNumber(1, 50));

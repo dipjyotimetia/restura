@@ -76,9 +76,14 @@ export function buildDisplayUrl(url: string, params: ReadonlyArray<KeyValue>): s
 
 type Pair = { key: string; value: string };
 
-/** Whether `pair` is `row` with one side edited, so the row should survive the edit. */
-function isEditOf(row: KeyValue, pair: Pair): boolean {
-  if (pair.key === row.key || pair.value === row.value) return true;
+/**
+ * Whether `pair` is `row` with one side edited, so the row should survive the
+ * edit. On another URL (a paste) an equal value alone says nothing.
+ */
+function isEditOf(row: KeyValue, pair: Pair, sameBase: boolean): boolean {
+  if (pair.key === row.key) return true;
+  if (!sameBase) return false;
+  if (pair.value === row.value) return true;
   // The `=` before a value whose key is already deleted went too: `?=x` to `?x`.
   return !row.key && pair.key === row.value && !pair.value;
 }
@@ -89,7 +94,11 @@ function isEditOf(row: KeyValue, pair: Pair): boolean {
  * what keeps a row whose key is being retyped. Otherwise rows match by key, in
  * order, and rows left without a key by an unfinished edit match by value.
  */
-function matchPairs(params: ReadonlyArray<KeyValue>, pairs: ReadonlyArray<Pair>) {
+function matchPairs(
+  params: ReadonlyArray<KeyValue>,
+  pairs: ReadonlyArray<Pair>,
+  sameBase: boolean
+) {
   const enabled = [...params.keys()].filter((i) => params[i]?.enabled);
   const keyed = enabled.filter((i) => params[i]?.key);
   const withValue = enabled.filter((i) => params[i]?.key || params[i]?.value);
@@ -104,13 +113,14 @@ function matchPairs(params: ReadonlyArray<KeyValue>, pairs: ReadonlyArray<Pair>)
     const [row] = edited;
     const was = row === undefined ? undefined : params[row];
     const is = row === undefined ? undefined : pairs[shown.indexOf(row)];
-    if (was && is && !isEditOf(was, is)) continue;
+    if (was && is && !isEditOf(was, is, sameBase)) continue;
     return new Map(shown.map((index, i) => [index, i]));
   }
 
   const matched = new Map<number, number>();
   const used = new Set<number>();
-  for (const index of [...keyed, ...withValue.filter((i) => !params[i]?.key)]) {
+  const keyless = sameBase ? withValue.filter((i) => !params[i]?.key) : [];
+  for (const index of [...keyed, ...keyless]) {
     const row = params[index];
     const pair = pairs.findIndex(
       (p, i) => !used.has(i) && (row?.key ? p.key === row.key : p.value === row?.value)
@@ -127,15 +137,18 @@ function matchPairs(params: ReadonlyArray<KeyValue>, pairs: ReadonlyArray<Pair>)
  * list. A row that is still in the URL keeps its id, description and position,
  * also while its key is being retyped; enabled rows no longer there are removed;
  * disabled rows and rows without a key are kept; new pairs are appended.
+ * `previousUrl` is the URL `params` belong to: when the text is for another one,
+ * a param with a different name is a new param, not a renamed row.
  */
 export function applyUrlInput(
   input: string,
   params: ReadonlyArray<KeyValue>,
-  makeId: () => string
+  makeId: () => string,
+  previousUrl = input
 ): { url: string; params: KeyValue[] } {
   const { base, query, hash } = splitUrl(input);
   const pairs = parseQuery(query);
-  const matched = matchPairs(params, pairs);
+  const matched = matchPairs(params, pairs, base === splitUrl(previousUrl).base);
 
   const next: KeyValue[] = [];
   params.forEach((row, index) => {

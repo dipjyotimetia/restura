@@ -159,6 +159,19 @@ describe('applyUrlInput', () => {
     expect(out.params[0]).not.toHaveProperty('description');
   });
 
+  it('a param pasted with another URL is not a rename, whatever its value', () => {
+    const page = row('page', '1', { description: 'page no' });
+    const paste = (rows: KeyValue[], text: string) =>
+      applyUrlInput(text, rows, makeId, 'https://a').params;
+    const [token, ...rest] = paste([page], 'https://b/?token=1');
+    expect(token).toMatchObject({ key: 'token', value: '1' });
+    expect(token).not.toHaveProperty('description');
+    expect(rest).toEqual([]);
+    // The same name is still the same param, and editing one URL still renames.
+    expect(paste([page], 'https://b/?page=2')).toEqual([{ ...page, value: '2' }]);
+    expect(paste([page], 'https://a?token=1')).toEqual([{ ...page, key: 'token' }]);
+  });
+
   it('round-trips display text without changing the request', () => {
     const params = [row('q', 'a b&c'), row('lit', '50%'), row('v', '{{x}}'), row('flag', '')];
     const display = buildDisplayUrl('https://x.dev/p', params);

@@ -36,7 +36,7 @@ describe('pathVariablesPatch (URL edit → rows)', () => {
 describe('httpUrlPatch (a URL set as a whole)', () => {
   it('moves the query into params and keeps no query in url', () => {
     const patch = httpUrlPatch(
-      { params: [] },
+      { url: '', params: [] },
       'https://echo.example/anything?hello=restura',
       makeId
     );
@@ -47,8 +47,20 @@ describe('httpUrlPatch (a URL set as a whole)', () => {
     expect(patch.pathVariables).toBeUndefined();
   });
 
+  it('does not hand a row to a param of another URL', () => {
+    const params = [{ id: 'p', key: 'page', value: '1', description: 'page no', enabled: true }];
+    const patch = httpUrlPatch({ url: 'https://a', params }, 'https://b/?token=1', makeId);
+    expect(patch.params).toEqual([
+      { id: expect.any(String), key: 'token', value: '1', enabled: true },
+    ]);
+  });
+
   it('keeps path-variable rows in step with the URL', () => {
-    const patch = httpUrlPatch({ params: [], pathVariables: [] }, 'https://h/users/:id', makeId);
+    const patch = httpUrlPatch(
+      { url: '', params: [], pathVariables: [] },
+      'https://h/users/:id',
+      makeId
+    );
     expect(patch.pathVariables).toEqual([
       { id: expect.any(String), key: 'id', value: '', enabled: true },
     ]);
