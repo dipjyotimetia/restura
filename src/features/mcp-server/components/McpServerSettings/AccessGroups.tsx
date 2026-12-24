@@ -76,6 +76,7 @@ export function AccessGroups({
         )}
         {environments.map((environment) => {
           const executable = settings.consent.executableEnvironments?.[environment.id] === true;
+          const level = getEnvironmentConsentLevel(settings.consent, environment.id);
           return (
             <Row
               key={environment.id}
@@ -86,26 +87,34 @@ export function AccessGroups({
                     type="checkbox"
                     checked={executable}
                     aria-label={`Agents may send with ${environment.name}`}
-                    onChange={(e) =>
+                    onChange={(e) => {
+                      // Read now: the update runs after an await, by when React
+                      // has put the controlled box back to its old value.
+                      const { checked } = e.target;
                       void updateMcpConsentFresh((c) =>
-                        setEnvironmentExecutable(c, environment.id, e.target.checked)
-                      )
-                    }
+                        setEnvironmentExecutable(c, environment.id, checked)
+                      );
+                    }}
                   />
-                  Agents may send with this environment
-                  {executable && /prod/i.test(environment.name) ? (
-                    <span className="text-warning"> — looks like production</span>
-                  ) : null}
+                  <span>
+                    Agents may send with this environment
+                    {executable && /prod/i.test(environment.name) ? (
+                      <span className="text-warning"> — looks like production</span>
+                    ) : null}
+                    {executable && level === 'hidden' ? (
+                      <span className="text-warning"> — no effect while access is Hidden</span>
+                    ) : null}
+                  </span>
                 </label>
               }
               control={
                 <LevelSelect
-                  value={getEnvironmentConsentLevel(settings.consent, environment.id)}
+                  value={level}
                   options={ENVIRONMENT_LEVELS}
                   ariaLabel={`Agent access for environment ${environment.name}`}
-                  onChange={(level) =>
+                  onChange={(next) =>
                     void updateMcpConsentFresh((c) =>
-                      setEnvironmentConsent(c, environment.id, level)
+                      setEnvironmentConsent(c, environment.id, next)
                     )
                   }
                 />

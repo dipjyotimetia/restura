@@ -1,0 +1,83 @@
+import { canExecuteWithEnvironment, getEnvironmentConsentLevel } from '@shared/mcp-server/consent';
+import { DEFAULT_MCP_SERVER_SETTINGS } from '@shared/mcp-server/settings';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { useEnvironmentStore } from '@/store/useEnvironmentStore';
+import { useSettingsStore } from '@/store/useSettingsStore';
+import { getMcpServerSettings, useMcpServerSettings } from '../../../lib/settings';
+import { AccessGroups } from '../AccessGroups';
+
+const Group = ({ label, children }: { label: string; children: ReactNode }) => (
+  <section aria-label={label}>{children}</section>
+);
+const Row = ({ label, hint, control }: { label: string; hint?: ReactNode; control: ReactNode }) => (
+  <div>
+    {label}
+    {hint}
+    {control}
+  </div>
+);
+
+/** Wired to the real settings store, as the settings page is. */
+function Harness() {
+  return <AccessGroups settings={useMcpServerSettings()} Group={Group} Row={Row} />;
+}
+
+function setConsent(consent: Partial<typeof DEFAULT_MCP_SERVER_SETTINGS.consent>) {
+  const { settings } = useSettingsStore.getState();
+  useSettingsStore.setState({
+    settings: {
+      ...settings,
+      mcpServer: {
+        ...DEFAULT_MCP_SERVER_SETTINGS,
+        consent: { ...DEFAULT_MCP_SERVER_SETTINGS.consent, ...consent },
+      },
+    },
+  });
+}
+
+const checkbox = () => screen.getByRole('checkbox', { name: 'Agents may send with Staging' });
+
+describe('AccessGroups — sending with an environment', () => {
+  beforeEach(() => {
+    useEnvironmentStore.setState({
+      environments: [{ id: 'env-1', name: 'Staging', variables: [] }],
+    });
+  });
+  afterEach(() => {
+    useEnvironmentStore.setState({ environments: [] });
+    setConsent({});
+  });
+
+  it('ticks and unticks, and changes nothing but the send permission', async () => {
+    setConsent({ perEnvironment: { 'env-1': 'read-only' } });
+    render(<Harness />);
+    expect(checkbox()).not.toBeChecked();
+
+    await userEvent.click(checkbox());
+    await waitFor(() => expect(checkbox()).toBeChecked());
+    expect(canExecuteWithEnvironment(getMcpServerSettings().consent, 'env-1')).toBe(true);
+    expect(getEnvironmentConsentLevel(getMcpServerSettings().consent, 'env-1')).toBe('read-only');
+
+    await userEvent.click(checkbox());
+    await waitFor(() => expect(checkbox()).not.toBeChecked());
+    expect(canExecuteWithEnvironment(getMcpServerSettings().consent, 'env-1')).toBe(false);
+  });
+
+  it('says a ticked box has no effect while the environment is hidden', () => {
+    setConsent({ executableEnvironments: { 'env-1': true } });
+    const { unmount } = render(<Harness />);
+    expect(checkbox()).toBeChecked();
+    expect(screen.getByText(/no effect while access is Hidden/)).toBeInTheDocument();
+    unmount();
+
+    setConsent({
+      executableEnvironments: { 'env-1': true },
+      perEnvironment: { 'env-1': 'read-only' },
+    });
+    render(<Harness />);
+    expect(screen.queryByText(/no effect while access is Hidden/)).toBeNull();
+  });
+});
