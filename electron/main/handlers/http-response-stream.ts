@@ -6,7 +6,7 @@ import {
   constants as zlibConstants,
 } from 'node:zlib';
 import { createDeflateDecoder } from '@shared/protocol/deflate-decoder';
-import { MAX_RESPONSE_SIZE, responseTooLargeMessage } from '@shared/protocol/proxy-limits';
+import { MAX_RESPONSE_SIZE, ResponseTooLargeError } from '@shared/protocol/proxy-limits';
 
 /**
  * Parse a Content-Encoding header value into its ordered coding list
@@ -175,7 +175,7 @@ function createSizeCapTransform(maxBytes: number): Transform {
     transform(chunk: Buffer, _encoding, callback) {
       total += chunk.length;
       if (total > maxBytes) {
-        callback(new Error(responseTooLargeMessage(maxBytes)));
+        callback(new ResponseTooLargeError(maxBytes));
         return;
       }
       callback(null, chunk);

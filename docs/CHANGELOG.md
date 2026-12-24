@@ -15,6 +15,14 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Added
 
+- **Larger responses and Send and download** (ADR 0054): the desktop app reads
+  HTTP responses up to 50 MB instead of 10 MB, or up to 200 MB with **Settings →
+  Requests → Response size limit**. `restura run --max-response-size` and
+  self-host's `MAX_RESPONSE_MB` do the same; the hosted web proxy keeps 10 MB.
+  The arrow next to **Send** on desktop adds **Send and download**, which
+  streams a response of any size to a file with progress and Cancel, and never
+  leaves half a file or saves an error page. A very large body opens with its
+  first part, so the window stays responsive.
 - **Response variables**: set a variable from an HTTP or GraphQL response with
   an expression such as `res.body.token`, no script needed (**Scripts →
   Response variables**). Keep the value for the session, or save it to the
@@ -140,6 +148,10 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Fixed
 
+- A large response no longer holds the window up while the console masks secrets
+  in it, and history and the console no longer keep the whole of it in memory.
+- A script that reads a response body too large for the sandbox is told so. It
+  used to get an empty value and fail with "not valid JSON".
 - **Per-request certificates are saved.** The client certificate and CA
   certificate switches in a request's Settings tab were dropped on every edit,
   so they never reached the request, and choosing the PEM format turned the

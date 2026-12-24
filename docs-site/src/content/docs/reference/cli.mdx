@@ -135,6 +135,7 @@ restura run [collection] [options]
 | `--reporter-output <kv...>` | | Per-reporter output: `--reporter-output junit=results.xml html=report.html`. A name that is not in `--reporter` is an error (exit `2`). |
 | `--bail` | `false` | Stop on first failure. |
 | `--timeout <ms>` | `30000` | Per-request timeout. |
+| `--max-response-size <mb>` | `50` | Largest HTTP response to read, counted after decompression, from 1 to 200 MB. A larger one fails the request. |
 | `--allow-localhost` | `false` | Permit requests to `localhost` / `127.0.0.1`. Off by default (SSRF guard). The guard also checks every address a host name resolves to when the CLI dials it directly (no proxy): a name resolving to cloud metadata (`169.254.169.254`, e.g. `169.254.169.254.nip.io`) or a private range is refused, and one resolving to loopback only with this flag. Through `--proxy` / `HTTP(S)_PROXY` the proxy resolves the target. |
 | `--allow-private-ips` | `false` | Permit private-network targets (RFC 1918, CGNAT, link-local), such as docker-compose service hosts. Loopback still needs `--allow-localhost`; cloud metadata stays blocked. Also applies to share-link downloads and `--s3-endpoint`. |
 | `--folder <path>` | | Only run requests under this folder path (slash-joined). |

@@ -16,7 +16,7 @@ import {
   sanitizeResponseHeaders,
 } from './header-policy';
 import { checkHttpMethod, type HttpMethodCheck } from './http-method';
-import { MAX_RESPONSE_SIZE, responseTooLargeMessage } from './proxy-limits';
+import { MAX_RESPONSE_SIZE, ResponseTooLargeError, responseTooLargeMessage } from './proxy-limits';
 import { discardBody, RedirectPolicyError } from './redirect-follower';
 import { appendQueryPairs, mergeAuthHeaders } from './request-spec';
 import { type BodySink, bufferBody } from './response-body';
@@ -460,6 +460,9 @@ export async function executeHttpProxy(
         status: 504,
         payload: { error: `Request timeout after ${timeout}ms` },
       };
+    }
+    if (err instanceof ResponseTooLargeError) {
+      return { ok: false, status: 413, payload: { error: err.message } };
     }
     const bodyRefused = bodyRefusedError(err, method, body !== undefined);
     if (bodyRefused) return { ok: false, status: 400, payload: { error: bodyRefused } };

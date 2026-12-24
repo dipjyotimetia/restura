@@ -28,6 +28,14 @@ export function responseTooLargeMessage(maxBytes: number, announced?: number): s
   return `Response too large (max ${mb(maxBytes)}MB${size})`;
 }
 
+/** A fetcher that decodes bodies fails the body stream with this at the limit. */
+export class ResponseTooLargeError extends Error {
+  constructor(maxBytes: number) {
+    super(responseTooLargeMessage(maxBytes));
+    this.name = 'ResponseTooLargeError';
+  }
+}
+
 /**
  * Longest request URL the proxy accepts, query included — the initial request
  * (`ProxyRequestBodySchema.url`) and every redirect hop alike. The SSRF guard's

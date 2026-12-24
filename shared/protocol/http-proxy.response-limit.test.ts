@@ -1,6 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import { executeHttpProxy } from './http-proxy';
-import { MAX_RESPONSE_SIZE, megabytes, responseTooLargeMessage } from './proxy-limits';
+import {
+  MAX_RESPONSE_SIZE,
+  megabytes,
+  ResponseTooLargeError,
+  responseTooLargeMessage,
+} from './proxy-limits';
 import type { BodySink, SinkHead } from './response-body';
 import type { Fetcher, FetcherRequest, FetcherResponse } from './types';
 
@@ -62,6 +67,18 @@ describe('executeHttpProxy — maxResponseBytes', () => {
     const announced = answer({ contentLengthHeader: String(3 * MB) });
     expect(await executeHttpProxy(spec, announced.fetcher, options)).toMatchObject({
       payload: { error: 'Response too large (max 1MB; the server announced 3MB)' },
+    });
+  });
+
+  it('reports a limit the fetcher hit while decompressing as the same refusal', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start: (controller) => controller.error(new ResponseTooLargeError(MB)),
+    });
+    const options = { allowLocalhost: false, maxResponseBytes: MB };
+    expect(await executeHttpProxy(spec, answer({ body }).fetcher, options)).toEqual({
+      ok: false,
+      status: 413,
+      payload: { error: 'Response too large (max 1MB)' },
     });
   });
 
