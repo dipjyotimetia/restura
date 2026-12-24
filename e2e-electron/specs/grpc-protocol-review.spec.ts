@@ -163,6 +163,10 @@ test.describe('Desktop gRPC — protocol review regressions', () => {
     await invoke(page);
     await expect(page.getByText(/echo:\s*over-http1/).first()).toBeVisible({ timeout: 15_000 });
     // The next gRPC tab opens on the sub-tab used last: leave the message editor.
-    await page.getByRole('tab', { name: /^Message/ }).filter({ visible: true }).first().click();
+    await page
+      .getByRole('tab', { name: /^Message/ })
+      .filter({ visible: true })
+      .first()
+      .click();
   });
 });

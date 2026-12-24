@@ -19,6 +19,10 @@ test.describe('Desktop variable highlighting', () => {
     // --- active env with a single `baseUrl` variable -----------------------
     await page.getByRole('button', { name: /Switch environment/ }).click();
     const envDialog = page.getByRole('dialog', { name: 'Environments' });
+    // An environment left by an earlier spec turns the button into a menu.
+    const manage = page.getByRole('menuitem', { name: 'Manage environments…' });
+    await expect(envDialog.or(manage)).toBeVisible();
+    if (await manage.isVisible()) await manage.click();
     await envDialog.getByRole('button').filter({ hasText: 'Local' }).first().click();
     await envDialog.getByRole('button', { name: 'Add variable' }).click();
     await envDialog.getByPlaceholder('Variable name').last().fill('baseUrl');

@@ -90,6 +90,14 @@ export const test = base.extend<ElectronFixtures, ElectronWorkerFixtures>({
       const { electronApp, page, userDataDir } = await launchApp();
       await use({ electronApp, page, userDataDir });
 
+      // A failed spec can leave unsaved work, and the native "save changes?"
+      // box has nobody to answer it: without this, the worker hangs here.
+      await electronApp.evaluate(({ dialog }) => {
+        dialog.showMessageBox = (async (...args: unknown[]) => {
+          const { buttons = [] } = args.at(-1) as { buttons?: string[] };
+          return { response: Math.max(0, buttons.indexOf("Don't Save")), checkboxChecked: false };
+        }) as typeof dialog.showMessageBox;
+      });
       await electronApp.close();
       rmSync(userDataDir, { recursive: true, force: true });
     },
