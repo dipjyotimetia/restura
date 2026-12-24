@@ -86,6 +86,7 @@ import {
 import { useComposerDraftSync } from '@/lib/shared/streaming/useComposerDraftSync';
 import { useRapidAppendFlag } from '@/lib/shared/useRapidAppendFlag';
 import { cn, formatUptime } from '@/lib/shared/utils';
+import { tabScopeItemId } from '@/store/lib/tabs';
 import { useActiveTabField, useActiveTabId } from '@/store/selectors';
 
 type SendFormat = WebSocketSendFormat;
@@ -112,7 +113,7 @@ function WebSocketClient() {
   const cleartextGuard = useCleartextCredentialsGuard();
 
   const activeTabId = useActiveTabId();
-  const savedRequestId = useActiveTabField((tab) => tab?.savedRequestId);
+  const savedRequestId = useActiveTabField(tabScopeItemId);
 
   const connectionByTabId = useWebSocketStore((s) => s.connectionByTabId);
   const messageFilter = useWebSocketStore((s) => s.messageFilter);

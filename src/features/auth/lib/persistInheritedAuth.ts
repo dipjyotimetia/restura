@@ -1,6 +1,7 @@
 import { useCollectionStore } from '@/store/useCollectionStore';
 import type { AuthConfig, Collection, CollectionItem } from '@/types';
 import { isConfiguredAuth } from './authInheritance';
+import { authScopeRequestId } from './savedItemRequestId';
 
 type Owner = { kind: 'collection'; id: string } | { kind: 'folder'; id: string };
 
@@ -32,8 +33,9 @@ function findAuthOwner(collection: Collection, requestId: string): Owner | undef
  */
 export function persistRefreshedInheritedAuth(requestId: string, refreshed: AuthConfig): boolean {
   const store = useCollectionStore.getState();
+  const lookupId = authScopeRequestId(requestId);
   for (const collection of store.collections) {
-    const owner = findAuthOwner(collection, requestId);
+    const owner = findAuthOwner(collection, lookupId);
     if (!owner) continue;
     if (owner.kind === 'collection') store.updateCollection(owner.id, { auth: refreshed });
     else store.updateAnyCollectionItem(owner.id, { auth: refreshed });

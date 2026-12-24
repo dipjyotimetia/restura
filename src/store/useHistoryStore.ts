@@ -30,6 +30,8 @@ import type {
   Response,
 } from '@/types';
 import { toHistorySession } from './lib/historySession';
+import { tabScopeItemId } from './lib/tabs';
+import { useCollectionStore } from './useCollectionStore';
 import { useEnvironmentStore } from './useEnvironmentStore';
 import { useRequestStore } from './useRequestStore';
 import { useSettingsStore } from './useSettingsStore';
@@ -45,7 +47,9 @@ interface HistoryState {
     request: HistoryRequest,
     response?: Response,
     resolvedUrl?: string,
-    session?: HistorySession
+    session?: HistorySession,
+    /** The collection item it was sent from; found through the sending tab when omitted. */
+    originItemId?: string
   ) => void;
   removeHistoryItem: (id: string) => void;
   clearHistory: () => void;
@@ -304,6 +308,19 @@ const isMaskableSecret = (value: unknown): value is string =>
   typeof value === 'string' && value.length >= MIN_SECRET_LITERAL_LENGTH;
 
 /**
+ * The collection item whose scope the send of `request` used: its tab names one
+ * (the active tab first); a send with no tab (runner) is the saved item.
+ */
+function scopeItemIdOf(request: HistoryRequest): string | undefined {
+  const { tabs, activeTabId } = useRequestStore.getState();
+  const tab =
+    tabs.find((t) => t.id === activeTabId && t.request.id === request.id) ??
+    tabs.find((t) => t.request.id === request.id);
+  const itemId = tab ? tabScopeItemId(tab) : request.id;
+  return itemId && useCollectionStore.getState().getCollectionByItemId(itemId) ? itemId : undefined;
+}
+
+/**
  * Plaintext values of every secret in the scope chain the send of `request`
  * resolved through: the environment chain (base and sub), the collection and
  * its ancestor folders, as `buildActiveRequestVariableResolution` gathers them
@@ -311,16 +328,10 @@ const isMaskableSecret = (value: unknown): value is string =>
  * parent environment, the collection or a folder that lands in the URL path or
  * under a harmless-looking query key is then masked too.
  */
-function sendScopeSecretValues(request: HistoryRequest): string[] {
+function sendScopeSecretValues(itemId: string | undefined): string[] {
   const out = new Set(activeSecretValues());
   try {
-    const { tabs, activeTabId } = useRequestStore.getState();
-    const tab =
-      tabs.find((t) => t.id === activeTabId && t.request.id === request.id) ??
-      tabs.find((t) => t.request.id === request.id);
-    // A tab names its saved request; a send with no tab (runner) is the saved item.
-    const savedRequestId = tab ? tab.savedRequestId : request.id;
-    const { values, sendSecretNames } = buildSavedRequestVariableResolution(savedRequestId);
+    const { values, sendSecretNames } = buildSavedRequestVariableResolution(itemId);
     for (const name of sendSecretNames) {
       const value = values[name];
       if (isMaskableSecret(value)) out.add(value);
@@ -436,7 +447,7 @@ export const useHistoryStore = create<HistoryState>()(
       favorites: [],
       pageSize: DEFAULT_PAGE_SIZE,
 
-      addHistoryItem: (request, response, resolvedUrl, session) =>
+      addHistoryItem: (request, response, resolvedUrl, session, originItemId) =>
         set((state) => {
           // Honour user preferences. Cross-store read is intentional — this
           // action is invoked imperatively from request executors, not from
@@ -447,19 +458,21 @@ export const useHistoryStore = create<HistoryState>()(
           }
           const cap = Math.max(1, settings.maxHistoryItems ?? DEFAULT_MAX_HISTORY_ITEMS);
 
+          const itemId = originItemId ?? scopeItemIdOf(request);
           const newItem: HistoryItem = {
             // A timestamp alone collides for two sends in one millisecond.
             id: `history-${uuidv4()}`,
             request: toHistoryRequestSafely(request),
             ...(response !== undefined && { response: toHistoryResponse(response) }),
             ...(resolvedUrl !== undefined && {
-              resolvedUrl: toHistoryResolvedUrl(resolvedUrl, sendScopeSecretValues(request)),
+              resolvedUrl: toHistoryResolvedUrl(resolvedUrl, sendScopeSecretValues(itemId)),
             }),
             ...(session !== undefined &&
               (() => {
-                const stored = toHistorySession(session, sendScopeSecretValues(request));
+                const stored = toHistorySession(session, sendScopeSecretValues(itemId));
                 return stored ? { session: stored } : {};
               })()),
+            ...(itemId !== undefined && { originItemId: itemId }),
             timestamp: Date.now(),
           };
 

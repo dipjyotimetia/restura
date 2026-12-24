@@ -7,6 +7,7 @@
  * Note: on web the browser caps concurrent connections per origin (~6), so
  * effective concurrency is lower there than on desktop.
  */
+
 import { v4 as uuidv4 } from 'uuid';
 import { withEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { persistRefreshedSendAuth } from '@/features/auth/lib/persistInheritedAuth';
@@ -19,6 +20,7 @@ import {
 } from '@/lib/shared/activeRequestScopes';
 import { computeLoadStats } from '@/lib/shared/loadStats';
 import { buildValueMap } from '@/lib/shared/variableScopes';
+import { tabScopeItemId } from '@/store/lib/tabs';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { createProtocolConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
 import { useRequestStore } from '@/store/useRequestStore';
@@ -78,7 +80,7 @@ function buildExecutorOptions(request: HttpRequest, signal: AbortSignal) {
   const { values, environmentValues, secretVariables, sendSecretNames, collectionId } =
     buildActiveRequestVariableResolution();
   const activeTab = useRequestStore.getState().getActiveTab();
-  const savedRequestId = activeTab?.savedRequestId;
+  const savedRequestId = tabScopeItemId(activeTab);
   const collection = savedRequestId
     ? useCollectionStore.getState().getCollectionByItemId(savedRequestId)
     : undefined;

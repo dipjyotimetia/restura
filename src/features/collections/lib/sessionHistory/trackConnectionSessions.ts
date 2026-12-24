@@ -18,6 +18,7 @@ import {
   type SessionMessageInput,
   type SessionRecorder,
 } from '@/store/lib/historySession';
+import { tabScopeItemId } from '@/store/lib/tabs';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { ConnectionPresetRequest } from '@/types';
@@ -45,6 +46,8 @@ export interface ConnectionSessionAdapter<C, M extends { id: string }> {
 interface Session<M> {
   recorder: SessionRecorder;
   request: ConnectionPresetRequest;
+  /** The collection item the tab was opened from, if any. */
+  originItemId?: string;
   /** Id of the last message absorbed; later ones are new. */
   lastSeenId: string | undefined;
   messages: readonly M[] | undefined;
@@ -60,12 +63,10 @@ function indexAfter(messages: readonly { id: string }[], id: string | undefined)
   return 0;
 }
 
-/** Name of the tab holding `connectionId`, if it has one. */
-function tabNameFor(connectionByTabId: Record<string, string | undefined>, connectionId: string) {
+/** The tab holding `connectionId`, if there is one. */
+function tabFor(connectionByTabId: Record<string, string | undefined>, connectionId: string) {
   const tabId = Object.keys(connectionByTabId).find((id) => connectionByTabId[id] === connectionId);
-  if (!tabId) return undefined;
-  const name = useRequestStore.getState().tabs.find((tab) => tab.id === tabId)?.request.name;
-  return name?.trim() ? name : undefined;
+  return tabId ? useRequestStore.getState().tabs.find((tab) => tab.id === tabId) : undefined;
 }
 
 /**
@@ -93,7 +94,13 @@ export function trackConnectionSessions<C, M extends { id: string }>(
     sessions.delete(connectionId);
     useHistoryStore
       .getState()
-      .addHistoryItem(session.request, undefined, undefined, session.recorder.finish());
+      .addHistoryItem(
+        session.request,
+        undefined,
+        undefined,
+        session.recorder.finish(),
+        session.originItemId
+      );
   };
 
   const onChange = () => {
@@ -109,11 +116,15 @@ export function trackConnectionSessions<C, M extends { id: string }>(
     }
     for (const [connectionId, conn] of Object.entries(connections)) {
       if (!conn || sessions.has(connectionId) || adapter.status(conn) !== 'connected') continue;
-      const name = tabNameFor(connectionByTabId, connectionId) ?? adapter.fallbackName;
+      const tab = tabFor(connectionByTabId, connectionId);
+      const tabName = tab?.request.name;
+      const name = tabName?.trim() ? tabName : adapter.fallbackName;
+      const originItemId = tabScopeItemId(tab);
       const messages = adapter.messages(conn);
       sessions.set(connectionId, {
         recorder: createSessionRecorder(),
         request: adapter.snapshot(conn, name),
+        ...(originItemId !== undefined && { originItemId }),
         // Messages logged before this connect belong to an earlier session.
         lastSeenId: messages[messages.length - 1]?.id,
         messages,

@@ -90,6 +90,12 @@ export interface RequestTab {
   /** If this tab was opened from a saved request in a collection, the saved request's id. */
   savedRequestId?: string;
   /**
+   * The collection item an unlinked tab came from (reopened from History, or a
+   * duplicate). Supplies variable scope and inherited auth only: the tab is
+   * never saved back to it. The item may have been deleted since.
+   */
+  originItemId?: string;
+  /**
    * Pseudo-mode marker. Present when the tab represents a WebSocket / Socket.IO
    * / Kafka / GraphQL session (none of which have their own RequestType). The
    * underlying `request` is an HTTP scaffold acting as a placeholder.

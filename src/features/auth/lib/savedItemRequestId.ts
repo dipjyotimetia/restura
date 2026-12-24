@@ -1,5 +1,6 @@
 import { useCollectionStore } from '@/store/useCollectionStore';
-import type { Collection, CollectionItem } from '@/types';
+import { useRequestStore } from '@/store/useRequestStore';
+import type { Collection, CollectionItem, RequestTab } from '@/types';
 
 /**
  * The `request.id` of collection item `itemId`, or undefined. Inherited auth is
@@ -25,4 +26,41 @@ export function savedItemRequestId(
     if (found) return found;
   }
   return undefined;
+}
+
+/** The item holding the request with this `request.id`, or undefined. */
+export function itemIdOfRequest(
+  requestId: string,
+  collections: readonly Collection[] = useCollectionStore.getState().collections
+): string | undefined {
+  const walk = (items: CollectionItem[] | undefined): string | undefined => {
+    for (const item of items ?? []) {
+      if (item.type === 'request' && item.request?.id === requestId) return item.id;
+      const found = walk(item.items);
+      if (found) return found;
+    }
+    return undefined;
+  };
+  for (const collection of collections) {
+    const found = walk(collection.items);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/**
+ * The `request.id` under which `requestId`'s folder / collection auth is found.
+ * A tab duplicated or reopened from a saved request holds an id of its own (or
+ * a stale one), so it borrows that item's; every other request keeps its own.
+ */
+export function authScopeRequestId(
+  requestId: string,
+  state: { tabs: readonly RequestTab[]; activeTabId: string | null } = useRequestStore.getState()
+): string {
+  const { tabs, activeTabId } = state;
+  const tab =
+    tabs.find((t) => t.id === activeTabId && t.request.id === requestId) ??
+    tabs.find((t) => t.request.id === requestId);
+  if (!tab?.originItemId || tab.savedRequestId) return requestId;
+  return savedItemRequestId(tab.originItemId) ?? requestId;
 }

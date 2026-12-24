@@ -3,7 +3,7 @@ import type { Request, RequestTab, Response, TabModeOverride } from '@/types';
 
 export function createTabFromRequest(
   request: Request,
-  options: { savedRequestId?: string; modeOverride?: TabModeOverride } = {}
+  options: { savedRequestId?: string; originItemId?: string; modeOverride?: TabModeOverride } = {}
 ): RequestTab {
   const tab: RequestTab = {
     id: `tab_${uuidv4()}`,
@@ -13,10 +13,24 @@ export function createTabFromRequest(
   if (options.savedRequestId !== undefined) {
     tab.savedRequestId = options.savedRequestId;
   }
+  if (options.originItemId !== undefined) {
+    tab.originItemId = options.originItemId;
+  }
   if (options.modeOverride !== undefined) {
     tab.modeOverride = options.modeOverride;
   }
   return tab;
+}
+
+/**
+ * The collection item whose variables and auth apply to `tab`: the item it is
+ * linked to, else the one it was duplicated or reopened from. For scope only;
+ * save-back reads `savedRequestId`.
+ */
+export function tabScopeItemId(
+  tab: Pick<RequestTab, 'savedRequestId' | 'originItemId'> | null | undefined
+): string | undefined {
+  return tab?.savedRequestId ?? tab?.originItemId;
 }
 
 export function findTabIndex(tabs: RequestTab[], id: string | null): number {

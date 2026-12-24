@@ -43,6 +43,7 @@ import {
   findTabIndex,
   type LegacyRequestState,
   migrateLegacyStateToTabs,
+  tabScopeItemId,
 } from './lib/tabs';
 import { persistableScriptResult } from './persistableScriptResult';
 
@@ -422,10 +423,14 @@ export const useRequestStore = create<RequestState>()(
           // to showing their URL, so leave those alone.
           const name = DEFAULT_REQUEST_NAMES.has(copy.name) ? copy.name : `${copy.name} (copy)`;
           const clonedRequest: Request = { ...copy, id: uuidv4(), name };
-          const tab = createTabFromRequest(
-            clonedRequest,
-            source.modeOverride !== undefined ? { modeOverride: source.modeOverride } : {}
-          );
+          const originItemId = tabScopeItemId(source);
+          const tab: RequestTab = {
+            ...createTabFromRequest(clonedRequest, {
+              ...(originItemId !== undefined && { originItemId }),
+              ...(source.modeOverride !== undefined && { modeOverride: source.modeOverride }),
+            }),
+            isDirty: source.isDirty,
+          };
           set((s) => ({
             tabs: [...s.tabs, tab],
             activeTabId: tab.id,

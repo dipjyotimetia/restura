@@ -42,6 +42,7 @@ import { replayableAsyncIterable } from '@/lib/shared/replayableAsyncIterable';
 import { type RequestScope, resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
 import { urlEncodedRaw } from '@/lib/shared/urlEncodedBody';
 import { buildValueMap } from '@/lib/shared/variableScopes';
+import { tabScopeItemId } from '@/store/lib/tabs';
 import { readActiveHttpRequest, useActiveRequest } from '@/store/selectors';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useConsoleStore } from '@/store/useConsoleStore';
@@ -351,11 +352,10 @@ export function useHttpRequestPage() {
       // Resolve the owning collection (if this request is saved in one) so
       // scripts get a real `pm.collectionVariables` namespace + `pm.info`,
       // and mutations can be persisted back after the run.
-      const savedRequestId = useRequestStore
-        .getState()
-        .tabs.find((tab) => tab.id === originTabId)?.savedRequestId;
-      const collection = savedRequestId
-        ? useCollectionStore.getState().getCollectionByItemId(savedRequestId)
+      const originTab = useRequestStore.getState().tabs.find((tab) => tab.id === originTabId);
+      const scopeItemId = tabScopeItemId(originTab);
+      const collection = scopeItemId
+        ? useCollectionStore.getState().getCollectionByItemId(scopeItemId)
         : undefined;
       // Captured at send time: a mid-request environment switch must not
       // redirect this request's script writes to the newly active one.
@@ -501,7 +501,7 @@ export function useHttpRequestPage() {
 
       const { regressionToken, response: responseData } = result;
       if (!controller.signal.aborted && inFlightSends.get(originTabId) === controller) {
-        markRegressionCapture(originTabId, savedRequestId, collection, {
+        markRegressionCapture(originTabId, originTab?.savedRequestId, collection, {
           ...responseData,
           ...(regressionToken ? { regressionToken } : {}),
         });
@@ -514,7 +514,7 @@ export function useHttpRequestPage() {
       // newer send that already replaced this response is left alone.
       void checkResponseContract({
         collection,
-        itemId: savedRequestId,
+        itemId: scopeItemId,
         request: request,
         sentUrl: result.sentUrl,
         response: responseData,
