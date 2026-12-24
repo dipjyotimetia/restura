@@ -1,3 +1,7 @@
+import { existsSync, mkdirSync, readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { sendButton, switchMode } from '../../e2e/utils/selectors';
 import { expect, test } from '../fixtures/servers';
@@ -9,14 +13,22 @@ import { expect, test } from '../fixtures/servers';
  */
 const NAME = 'Workspace spec';
 
-const postman = (baseUrl: string) =>
+const postman = (baseUrl: string, name = NAME) =>
   Buffer.from(
     JSON.stringify({
       info: {
-        name: NAME,
+        name,
         schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
       },
       variable: [{ key: 'base', value: baseUrl }],
+      auth: {
+        type: 'apikey',
+        apikey: [
+          { key: 'key', value: 'X-Imported' },
+          { key: 'value', value: 'imported' },
+          { key: 'in', value: 'header' },
+        ],
+      },
       item: [
         {
           name: 'Users',
@@ -28,16 +40,27 @@ const postman = (baseUrl: string) =>
     })
   );
 
-async function importCollection(page: Page, baseUrl: string) {
+async function importCollection(page: Page, baseUrl: string, name = NAME) {
   await page.getByRole('button', { name: 'Import collection' }).click();
   const dialog = page.getByRole('dialog', { name: 'Import collection' });
   await dialog.locator('#file-upload-postman').setInputFiles({
     name: 'workspace.postman_collection.json',
     mimeType: 'application/json',
-    buffer: postman(baseUrl),
+    buffer: postman(baseUrl, name),
   });
   await dialog.getByRole('button', { name: 'Confirm import' }).click();
   await expect(dialog).toBeHidden();
+}
+
+async function openCollectionMenu(page: Page, name: string) {
+  // Collections accumulate in the shared desktop window: target this one's row.
+  const row = page
+    .getByRole('tree', { name: 'Collections' })
+    .getByText(name, { exact: true })
+    .first()
+    .locator('xpath=ancestor::*[.//button[@aria-label="Collection options"]][1]');
+  await row.hover();
+  await row.getByRole('button', { name: 'Collection options' }).click();
 }
 
 test('collection auth and variables reach the wire, also from History and a duplicated tab', async ({
@@ -47,11 +70,9 @@ test('collection auth and variables reach the wire, also from History and a dupl
   await importCollection(page, servers.http.url);
   const tree = page.getByRole('tree', { name: 'Collections' });
 
-  // Choose an auth type for the collection: only the editor of the current type
-  // ("No authentication") used to be shown, with nothing to choose from.
-  const row = tree.getByRole('treeitem', { name: NAME }).first();
-  await row.hover();
-  await page.getByRole('button', { name: 'Collection options' }).last().click();
+  // Choose another auth type for the collection. The request inherits, so it must
+  // send the new one, not a copy of the auth the import came with.
+  await openCollectionMenu(page, NAME);
   await page.getByRole('menuitem', { name: 'Collection settings' }).click();
   const settings = page.getByRole('dialog', { name: /Collection settings/ });
   await settings.getByRole('button', { name: 'Bearer', exact: true }).click();
@@ -68,11 +89,11 @@ test('collection auth and variables reach the wire, also from History and a dupl
     servers.http
       .requests()
       .filter((r) => r.path === '/echo?from=saved')
-      .map((r) => r.headers.authorization);
+      .map((r) => [r.headers.authorization, r.headers['x-imported']]);
   const tabs = page.getByRole('tablist', { name: 'Request tabs' }).getByRole('tab');
 
   await sendButton(page).click();
-  await expect.poll(authorized).toEqual(['Bearer from-collection']);
+  await expect.poll(authorized).toEqual([['Bearer from-collection', undefined]]);
 
   await tabs.filter({ hasText: 'List users' }).last().click({ button: 'right' });
   await page.getByRole('menuitem', { name: /Duplicate/ }).click();
@@ -87,7 +108,7 @@ test('collection auth and variables reach the wire, also from History and a dupl
     .click();
   await sendButton(page).click();
   await expect.poll(() => authorized().length).toBe(3);
-  expect(authorized()).toEqual(Array(3).fill('Bearer from-collection'));
+  expect(authorized()).toEqual(Array(3).fill(['Bearer from-collection', undefined]));
   await page.getByRole('tab', { name: 'Collections', exact: true }).click();
 });
 
@@ -114,4 +135,82 @@ test('a variable is chosen from the {{ list with the keyboard', async ({ app: pa
   await page.keyboard.press('Tab');
   await expect(url).toHaveValue(/\/echo\?id=\{\{[^{}]+\}\}$/);
   await expect(url).toBeFocused();
+});
+
+test('Stop marks the cancelled request as stopped, not failed', async ({ app: page }) => {
+  const sockets = new Set<import('node:net').Socket>();
+  const hanging = createServer(() => {}).on('connection', (socket) => sockets.add(socket));
+  await new Promise<void>((resolve) => hanging.listen(0, '127.0.0.1', resolve));
+  try {
+    const { port } = hanging.address() as AddressInfo;
+    await importCollection(page, `http://127.0.0.1:${port}`, 'Hanging spec');
+    await openCollectionMenu(page, 'Hanging spec');
+    await page.getByRole('menuitem', { name: 'Run collection' }).click();
+    const dialog = page.getByRole('dialog', { name: /Run collection/ });
+
+    // The number fields take what is typed: this used to give 15 and 0250.
+    await dialog.getByLabel('Iterations').press('End');
+    await page.keyboard.press('Backspace');
+    await page.keyboard.type('2');
+    await expect(dialog.getByLabel('Iterations')).toHaveValue('2');
+
+    await dialog.getByRole('button', { name: /^Run 1 request/ }).click();
+    await expect(dialog.getByText('Running List users…')).toBeVisible();
+    await expect.poll(() => sockets.size).toBe(1);
+    await dialog.getByRole('button', { name: 'Stop', exact: true }).click();
+
+    await expect(dialog.getByText('Stopped', { exact: true })).toBeVisible();
+    await expect(dialog.getByText('Stopped before it finished')).toBeVisible();
+    await expect(dialog.getByText('0 failed')).toBeVisible();
+    await page.keyboard.press('Escape');
+    await page.getByRole('tab', { name: 'Runs', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Hanging spec.*Stopped/s })).toBeVisible();
+    await page.getByRole('tab', { name: 'Collections', exact: true }).click();
+  } finally {
+    for (const socket of sockets) socket.destroy();
+    hanging.close();
+  }
+});
+
+test('Bruno export gets its own folder and asks before replacing it', async ({
+  app: page,
+  _electronApp,
+}) => {
+  const picked = join(_electronApp.userDataDir, 'bruno-exports');
+  mkdirSync(picked, { recursive: true });
+  await _electronApp.electronApp.evaluate(({ dialog }, dir) => {
+    dialog.showOpenDialog = (async () => ({ canceled: false, filePaths: [dir] })) as never;
+  }, picked);
+  await importCollection(page, 'http://127.0.0.1:1', 'Bruno spec');
+
+  const exportBruno = async () => {
+    await openCollectionMenu(page, 'Bruno spec');
+    await page.getByRole('menuitem', { name: 'Export' }).hover();
+    await page.getByRole('menuitem', { name: /^Bruno/ }).hover();
+    await page.getByRole('menuitem', { name: /^Bruno/ }).click();
+    await page.getByRole('button', { name: 'Export redacted' }).click();
+  };
+  await exportBruno();
+  const file = join(picked, 'Bruno spec', 'bruno.json');
+  await expect.poll(() => existsSync(file)).toBe(true);
+  expect(existsSync(join(picked, 'bruno.json'))).toBe(false);
+  const first = readFileSync(file, 'utf8');
+
+  await exportBruno();
+  const prompt = page.getByRole('alertdialog', { name: 'Replace existing export?' });
+  await expect(prompt).toContainText('Bruno files');
+  await prompt.getByRole('button', { name: 'Cancel' }).click();
+  await expect(prompt).toBeHidden();
+  expect(readFileSync(file, 'utf8')).toBe(first);
+});
+
+test('renaming a tab from its menu can be typed straight away', async ({ app: page }) => {
+  await switchMode(page, 'http');
+  const tabs = page.getByRole('tablist', { name: 'Request tabs' }).getByRole('tab');
+  await tabs.last().click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await expect(page.getByRole('textbox', { name: 'Rename request' })).toBeFocused();
+  await page.keyboard.type('Typed name');
+  await page.keyboard.press('Enter');
+  await expect(tabs.filter({ hasText: 'Typed name' })).toHaveCount(1);
 });

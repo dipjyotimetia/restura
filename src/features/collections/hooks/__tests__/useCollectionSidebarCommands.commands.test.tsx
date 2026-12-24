@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
@@ -327,7 +327,10 @@ describe('useCollectionSidebarCommands', () => {
         done = result.current.performExport(col(), 'postman-v3');
       });
       await vi.waitFor(() =>
-        expect(result.current.replacePrompt).toEqual({ folderName: 'folder', directory: '/dir' })
+        expect(result.current.replacePrompt).toMatchObject({
+          folderName: 'folder',
+          directory: '/dir',
+        })
       );
       act(() => result.current.answerReplace(true));
       await act(async () => {
@@ -352,7 +355,7 @@ describe('useCollectionSidebarCommands', () => {
       const { result } = setup();
       await act(() => result.current.performExport(col(), 'postman-v3'));
       expect(await answers[0]).toBe(false);
-      expect(result.current.replacePrompt).toEqual({ folderName: 'b', directory: '/b' });
+      expect(result.current.replacePrompt).toMatchObject({ folderName: 'b', directory: '/b' });
       act(() => result.current.answerReplace(false));
       expect(await answers[1]).toBe(false);
     });
@@ -451,29 +454,69 @@ describe('useCollectionSidebarCommands', () => {
       const desktop = (overrides: Record<string, unknown> = {}) => ({
         collections: {
           selectDirectory: vi.fn().mockResolvedValue({ canceled: false, filePaths: ['/out'] }),
+          inspectExportTarget: vi.fn().mockResolvedValue({ exists: false, nonEmpty: false }),
           saveBrunoToDirectory: vi.fn().mockResolvedValue({ success: true }),
           ...overrides,
         },
       });
       const dirExport = {
         kind: 'directory',
-        entries: [{ path: 'a.bru' }, { path: 'b.bru' }],
+        entries: [
+          { relativePath: 'bruno.json', content: '{}' },
+          { relativePath: 'folder/b.bru', content: 'b' },
+        ],
         warnings: [],
       };
 
-      it('writes into the picked directory on desktop', async () => {
+      const written = [
+        { relativePath: `${col().name}/bruno.json`, content: '{}' },
+        { relativePath: `${col().name}/folder/b.bru`, content: 'b' },
+      ];
+
+      it('writes into a folder named after the collection inside the picked one', async () => {
         const api = desktop();
         m.getElectronAPI.mockReturnValue(api);
         m.exportBrunoCollection.mockResolvedValue(dirExport);
         const { result } = setup();
         await act(() => result.current.performExport(col(), 'bruno' as never));
-        expect(api.collections.saveBrunoToDirectory).toHaveBeenCalledWith(
-          dirExport.entries,
-          '/out'
-        );
-        expect(m.toast.success).toHaveBeenCalledWith('Exported 2 files to /out');
+        expect(api.collections.saveBrunoToDirectory).toHaveBeenCalledWith(written, '/out');
+        expect(m.toast.success).toHaveBeenCalledWith(`Exported 2 files to /out/${col().name}`);
         expect(m.downloadBlob).not.toHaveBeenCalled();
       });
+
+      it.each([true, false])(
+        'asks before replacing an earlier export (answer: %s)',
+        async (yes) => {
+          const api = desktop({
+            inspectExportTarget: vi.fn().mockResolvedValue({ exists: true, nonEmpty: true }),
+          });
+          m.getElectronAPI.mockReturnValue(api);
+          m.exportBrunoCollection.mockResolvedValue(dirExport);
+          const { result } = setup();
+          let exporting: Promise<void> | undefined;
+          act(() => {
+            exporting = result.current.performExport(col(), 'bruno' as never);
+          });
+          await waitFor(() =>
+            expect(result.current.replacePrompt).toEqual({
+              folderName: col().name,
+              directory: '/out',
+              files: 'Bruno files',
+            })
+          );
+          await act(async () => {
+            result.current.answerReplace(yes);
+            await exporting;
+          });
+          if (yes) {
+            expect(api.collections.saveBrunoToDirectory).toHaveBeenCalledWith(written, '/out', {
+              replace: { layout: 'bruno', subdir: col().name },
+            });
+          } else {
+            expect(api.collections.saveBrunoToDirectory).not.toHaveBeenCalled();
+          }
+        }
+      );
 
       it('stops when the directory picker is cancelled', async () => {
         const api = desktop({

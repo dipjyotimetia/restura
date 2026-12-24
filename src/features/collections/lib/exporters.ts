@@ -4,10 +4,8 @@ import {
   type PostmanV21Export,
 } from '@shared/collections/postman';
 import { redactVariableValue } from '@shared/collections/postman/text-redaction';
-import { appendQueryPairs } from '@shared/protocol/request-spec';
 import { v4 as uuidv4 } from 'uuid';
 import { internalToOC, serializeOpenCollectionYAML } from '@/lib/opencollection';
-import { urlEncodedRaw } from '@/lib/shared/urlEncodedBody';
 import type {
   Collection,
   CollectionItem,
@@ -22,6 +20,7 @@ export {
   type CollectionExportFormat,
   getCollectionExportWarnings,
 } from './exportWarnings';
+export { exportToHAR } from './harExport';
 export { exportToOpenAPI } from './openapiExport';
 
 /**
@@ -208,113 +207,6 @@ function graphqlEnvelope(body: HttpRequest['body']): string {
 }
 
 const generateId = uuidv4;
-
-export function exportToHAR(collection: Collection): object {
-  const entries: object[] = [];
-
-  function collectEntries(items: CollectionItem[]) {
-    for (const item of items) {
-      if (item.type === 'folder') {
-        collectEntries(item.items || []);
-      } else if (item.request?.type === 'http') {
-        const req = item.request;
-        const postData = buildHarPostData(req.body);
-        const queryString = req.params
-          .filter((p) => p.enabled && p.key)
-          .map((p) => ({ name: p.key, value: p.value }));
-        const headers = req.headers
-          .filter((h) => h.enabled && h.key)
-          .map((h) => ({ name: h.key, value: h.value }));
-        const fullUrl = appendQueryPairs(
-          req.url,
-          req.params.filter((p) => p.enabled && p.key).map((p) => [p.key, p.value, true] as const)
-        );
-
-        entries.push({
-          startedDateTime: '',
-          time: 0,
-          request: {
-            method: req.method,
-            url: fullUrl,
-            httpVersion: 'HTTP/1.1',
-            cookies: [],
-            headers,
-            queryString,
-            postData: postData ?? undefined,
-            headersSize: -1,
-            bodySize: postData ? (postData.text?.length ?? 0) : 0,
-          },
-          response: {
-            status: 0,
-            statusText: '',
-            httpVersion: 'HTTP/1.1',
-            cookies: [],
-            headers: [],
-            content: { size: 0, mimeType: 'text/plain' },
-            redirectURL: '',
-            headersSize: -1,
-            bodySize: -1,
-          },
-          cache: {},
-          timings: { send: 0, wait: 0, receive: 0 },
-        });
-      }
-    }
-  }
-
-  collectEntries(collection.items);
-
-  return {
-    log: {
-      version: '1.2',
-      creator: { name: 'Restura', version: '1.0' },
-      entries,
-    },
-  };
-}
-
-interface HarPostData {
-  mimeType: string;
-  text?: string;
-  params?: Array<{ name: string; value?: string; fileName?: string; contentType?: string }>;
-}
-
-function buildHarPostData(body: HttpRequest['body']): HarPostData | null {
-  const fields = fieldBodyItems(body)?.filter((f) => f.enabled && f.key);
-  if (fields?.length) {
-    const params = fields.map((f) =>
-      f.type === 'file'
-        ? {
-            name: f.key,
-            fileName: f.fileName ?? '',
-            ...(f.contentType ? { contentType: f.contentType } : {}),
-          }
-        : { name: f.key, value: f.value }
-    );
-    return body.type === 'x-www-form-urlencoded'
-      ? {
-          mimeType: 'application/x-www-form-urlencoded',
-          params,
-          text: urlEncodedRaw(fields.filter((f) => f.type !== 'file')),
-        }
-      : { mimeType: 'multipart/form-data', params };
-  }
-  if (body.type === 'none' || !body.raw) return null;
-
-  const mimeTypeMap: Record<string, string> = {
-    json: 'application/json',
-    xml: 'application/xml',
-    text: 'text/plain',
-    'x-www-form-urlencoded': 'application/x-www-form-urlencoded',
-    'form-data': 'multipart/form-data',
-    graphql: 'application/json',
-  };
-
-  return {
-    mimeType: mimeTypeMap[body.type] ?? 'text/plain',
-    text: body.raw,
-  };
-}
 
 export function downloadJSON(data: unknown, filename: string): void {
   const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });

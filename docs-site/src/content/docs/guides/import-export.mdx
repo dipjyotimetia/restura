@@ -28,7 +28,7 @@ The review shows the collection's request and folder counts (the whole tree, nes
     Native Hoppscotch JSON.
   </Card>
   <Card title="Bruno" icon="seti:folder">
-    Both legacy `.bru` files in a directory (read as a whole tree) and Bruno 3.1+ collections, the latter via Bruno's OpenCollection export. GraphQL bodies map to the query and variables editors (and back on export). A request's post-response variables become [response variables](/guides/scripts/#set-variables-from-a-response-without-a-script).
+    Both legacy `.bru` files in a directory (read as a whole tree) and Bruno 3.1+ collections, the latter via Bruno's OpenCollection export. GraphQL bodies map to the query and variables editors (and back on export). A request's post-response variables become [response variables](/guides/scripts/#set-variables-from-a-response-without-a-script). Scripts are kept, but Bruno's `bru`, `req` and `res` don't exist in Restura, so the review names each request whose script you need to rewrite with `rs.*`. The same goes for Hoppscotch's `pw.*` / `hopp.*` and Insomnia's `insomnia.*`.
   </Card>
   <Card title=".http / .rest files" icon="seti:json">
     VS Code REST Client and JetBrains HTTP Client files: `###`-separated requests, `@name` annotations and `@var = value` lines (at file level, or inside a block before its request line) become requests and environment variables. JetBrains `< {% %}` / `> {% %}` script blocks are kept as pre-request and test scripts, with a warning in the import report because the JetBrains script API differs from `rs.*`.
@@ -97,8 +97,8 @@ From the collection menu:
 - **Postman v3 (folder / zip)**: the default and recommended Postman export: Postman's current YAML folder format. See [Postman v3 export](/guides/postman/#postman-v3-export).
 - **Postman v2.1 (single file · Newman)**: one JSON file for Newman and other v2.1 tooling. See [Postman v2.1 export](/guides/postman/#postman-v21-export).
 - **Insomnia**: for sharing with Insomnia users.
-- **Bruno** (`.bru` archive): for sharing with Bruno users.
-- **HAR (HTTP requests)**: the collection's HTTP requests as a `.har` file, for proxies, browser tools and load-testing tools that read HAR.
+- **Bruno** (`.bru` files): for sharing with Bruno users. Desktop writes a folder named after the collection inside the one you pick, and asks before replacing the Bruno files of an earlier export; the web app downloads a zip.
+- **HAR (HTTP requests)**: the collection's HTTP requests as a `.har` file, for proxies, browser tools and load-testing tools that read HAR. Collection and folder variables and path variables are filled in; secret, local and environment-only variables stay as `{{name}}`, and a warning lists them.
 - **OpenAPI 3.0 (JSON)**: a `.openapi.json` spec drafted from the collection's HTTP requests: paths, methods, path and query parameters, headers and example bodies.
 
 Exporting to a format that can't hold everything in the collection tells you what was left out:

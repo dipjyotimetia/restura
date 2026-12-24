@@ -71,6 +71,19 @@ function rewriteNamespace(code: string, from: 'pm' | 'rs', to: 'pm' | 'rs'): str
   return rewritten.replace(RESTORE_RE, (_, i) => stash[Number(i)] ?? '');
 }
 
+/**
+ * Which of `names` the code reads as a global (`bru.x`, `test(...)`), outside
+ * strings, comments and regexes. A name the code declares itself does not count.
+ */
+export function referencedGlobals(code: string, names: readonly string[]): string[] {
+  const masked = code.replace(LITERALS_AND_COMMENTS, ' ').replace(REGEX_LITERAL, ' ');
+  return names.filter(
+    (name) =>
+      new RegExp(`(?<![$\\w.])${name}(?=\\s*[.([])`).test(masked) &&
+      !new RegExp(`\\b(?:const|let|var|function)\\s+${name}\\b`).test(masked)
+  );
+}
+
 /** Forward migration for Postman IMPORT: `pm.*` -> `rs.*`. */
 export function migrateScriptPmToRs(scriptText: string): string {
   return rewriteNamespace(scriptText, 'pm', 'rs');

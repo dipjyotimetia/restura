@@ -99,7 +99,7 @@ export function exportCollectionAsHar(collection: Collection): SpecExport {
   if (found.requestAuth || found.inheritedAuth) {
     warnings.push("HAR export doesn't include auth settings");
   }
-  return { data: exportToHAR(collection), warnings };
+  return { data: exportToHAR(collection, warnings), warnings };
 }
 
 export function exportCollectionAsOpenApi(collection: Collection): SpecExport {
