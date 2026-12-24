@@ -47,6 +47,53 @@ describe('generateRequestCode', () => {
     expect(out).toContain('Authorization: Bearer tok');
   });
 
+  describe('credentials typed straight into the request', () => {
+    const typed: HttpRequest = {
+      ...request,
+      method: 'POST',
+      url: 'https://user:hunter2@api.dev/x',
+      headers: [
+        { id: '1', key: 'X-Api-Key', value: 'typed-key', enabled: true },
+        { id: '2', key: 'Authorization', value: 'Bearer typed-token', enabled: true },
+        { id: '3', key: 'Accept', value: 'text/plain', enabled: true },
+      ],
+      params: [
+        { id: '4', key: 'api_key', value: 'typed-param', enabled: true },
+        { id: '5', key: 'page', value: '2', enabled: true },
+      ],
+      body: {
+        type: 'json',
+        raw: '{"password":"typed-pw","ref":{"secret":"{{token}}"},"id":12345678901234567890}',
+      },
+    };
+
+    it('are masked by the console rules, everything else is kept as typed', () => {
+      const out = generateRequestCode(typed, 'curl', { variables, maskSecrets: true });
+      expect(out).not.toMatch(/typed-|hunter2/);
+      expect(out).toContain('X-Api-Key: [REDACTED]');
+      expect(out).toContain('Authorization: Bearer [REDACTED]');
+      expect(out).toContain('Accept: text/plain');
+      expect(out).toContain('page=2');
+      expect(out).toContain('"password":"[REDACTED]","ref":{"secret":"{{token}}"}');
+      expect(out).toContain('12345678901234567890');
+    });
+
+    it('are masked in form bodies too', () => {
+      const body = { type: 'x-www-form-urlencoded' as const, raw: 'user=ada&password=typed-pw' };
+      const form = { ...typed, headers: [], params: [], body };
+      const out = generateRequestCode(form, 'python', { variables, maskSecrets: true });
+      expect(out).not.toContain('typed-pw');
+      expect(out).toContain('user=ada');
+    });
+
+    it('are written out when masking is off', () => {
+      const out = generateRequestCode(typed, 'curl', { variables, maskSecrets: false });
+      for (const value of ['typed-key', 'typed-token', 'typed-param', 'typed-pw']) {
+        expect(out).toContain(value);
+      }
+    });
+  });
+
   it('masks the proxy password in every language when maskSecrets is on', () => {
     const settings: RequestSettings = {
       timeout: 0,

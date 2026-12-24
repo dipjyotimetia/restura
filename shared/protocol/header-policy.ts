@@ -1,3 +1,5 @@
+import { HTTP_METHOD_TOKEN_RE } from './http-method';
+
 export const REQUEST_DENY = new Set<string>([
   'host',
   'connection',
@@ -94,6 +96,16 @@ export function splitStreamForwardHeaders(input: Record<string, string>): {
  * much) while still catching runaway metadata before it hits the wire (#895).
  */
 export const MAX_GRPC_METADATA_BYTES = 16 * 1024;
+
+/**
+ * Names the header a send would fail on: its name is not an RFC 9110 `token`.
+ * The HTTP clients only say "invalid header key".
+ */
+export function invalidHeaderName(headers: Record<string, string>): string | undefined {
+  const name = Object.keys(headers).find((key) => !HTTP_METHOD_TOKEN_RE.test(key));
+  if (name === undefined) return undefined;
+  return `Header name ${JSON.stringify(name)} is not valid: it can't contain spaces, colons or other special characters`;
+}
 
 export type RequestPolicy = 'default' | 'mcp';
 

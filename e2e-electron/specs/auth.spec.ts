@@ -105,6 +105,21 @@ test.describe('Desktop HTTP auth signing (echo-local)', () => {
     await expectAuthenticated(page);
   });
 
+  // Typed with the keyboard, one field after the other: `fill` on both fields
+  // hid that the first key of a fresh Digest auth was refused by the store.
+  test('Digest credentials can be typed and answer the challenge', async ({ app: page, echo }) => {
+    await switchMode(page, 'http');
+    await setUrl(page, `${echo.httpUrl}/digest-auth/${USER.username}/${USER.password}`);
+    await chooseAuth(page, 'Digest');
+    await page.getByPlaceholder('Enter username').click();
+    await page.keyboard.type(USER.username);
+    await expect(page.getByPlaceholder('Enter username')).toHaveValue(USER.username);
+    await page.getByPlaceholder('Enter password').click();
+    await page.keyboard.type(USER.password);
+    await sendButton(page).click();
+    await expectAuthenticated(page);
+  });
+
   // OAuth 1.0a — the third sign-at-wire family member, and previously the
   // highest-risk gap: the client has real HMAC-SHA1 wire-signing
   // (buildOAuth1Header) but nothing verified it. /oauth1/protected recomputes

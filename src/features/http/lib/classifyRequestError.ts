@@ -107,6 +107,14 @@ export function classifyRequestError(
       hint: 'The proxy is reachable but did not open a connection to this host. Many company proxies only allow port 443. Add the host to the proxy bypass list if it is internal.',
     };
   }
+  const unreachableProxy = /Could not reach the proxy (\S+):/.exec(raw)?.[1];
+  if (unreachableProxy) {
+    return {
+      title: 'Couldn’t reach the proxy',
+      raw,
+      hint: `Nothing answered at the proxy ${unreachableProxy}. Check its address in Settings → Proxy, or in this request’s Settings tab if it has its own proxy.`,
+    };
+  }
   if (hit(/PAC (file|address)|proxy rules gave|Looking up the proxy/i)) {
     return {
       title: 'Couldn’t work out which proxy to use',
@@ -148,6 +156,11 @@ export function classifyRequestError(
       hint: 'Nothing is accepting connections at that host and port. Check the URL and that the server is running.',
     };
   }
+  if (hit(/^Request failed: Header name|^Header name "/)) {
+    return { title: 'Invalid header name', raw, hint: 'Correct the name in the Headers tab.' };
+  }
+  const tls = classifyTlsSetup(raw);
+  if (tls) return { ...tls, raw };
   if (hit(/ECONNRESET|other side closed|socket hang up/i)) {
     return {
       title: 'Connection closed by the server',
@@ -177,6 +190,66 @@ export function classifyRequestError(
     };
   }
   return { title: 'Request failed', raw };
+}
+
+/**
+ * TLS failures that come from the settings of the request rather than from an
+ * untrusted certificate. OpenSSL and BoringSSL (the desktop app) word them as
+ * codes such as `error:0b00007d:…:NO_START_LINE`.
+ */
+const TLS_SETUP: ReadonlyArray<{ match: RegExp; title: string; hint: string }> = [
+  {
+    match: /INCORRECT_PASSWORD|BAD_DECRYPT|mac verify failure|bad decrypt|BAD_PASSWORD_READ/i,
+    title: 'Wrong or missing certificate passphrase',
+    hint: 'The client certificate or its key could not be opened with this passphrase. Enter it again next to the certificate.',
+  },
+  {
+    match: /NO_CIPHER_MATCH|no cipher match/i,
+    title: 'Unknown cipher suites',
+    hint: 'None of the names in Cipher suites is known. Correct the list, or clear it to use the defaults, under TLS advanced in this request’s Settings tab.',
+  },
+  {
+    match:
+      /ALERT_PROTOCOL_VERSION|UNSUPPORTED_PROTOCOL|NO_SUPPORTED_VERSIONS|NO_PROTOCOLS_AVAILABLE|alert protocol version|unsupported protocol/i,
+    title: 'No common TLS version',
+    hint: 'The server does not offer the minimum TLS version set for this request. Lower Minimum TLS version, or update the server.',
+  },
+  {
+    match: /HANDSHAKE_FAILURE|NO_SHARED_CIPHER|alert handshake failure/i,
+    title: 'TLS handshake refused',
+    hint: 'The server accepted none of the offered ciphers or versions, or it wants a client certificate.',
+  },
+  {
+    match: /CERTIFICATE_REQUIRED|alert certificate required|PEER_DID_NOT_RETURN_A_CERTIFICATE/i,
+    title: 'The server wants a client certificate',
+    hint: 'Add a certificate with its private key in this request’s Settings tab, or for the host in Settings → Certificates.',
+  },
+  {
+    match: /KEY_VALUES_MISMATCH|key values mismatch/i,
+    title: 'Certificate and key don’t belong together',
+    hint: 'The private key is not the one of this client certificate. Choose the matching pair.',
+  },
+  {
+    match: /NO_CERTIFICATE_ASSIGNED|NO_PRIVATE_KEY|no private key/i,
+    title: 'Client certificate without a private key',
+    hint: 'A client certificate only works with its private key. Add the key file next to the certificate.',
+  },
+  {
+    match:
+      /NO_START_LINE|BAD_PKCS12_DATA|BAD_BASE64_DECODE|BAD_END_LINE|no start line|bad base64 decode|not enough data|WRONG_TAG|DECODE_ERROR|PEM routines/i,
+    title: 'Certificate can’t be read',
+    hint: 'A CA, client certificate or key is not in the expected format. PEM text starts with -----BEGIN and has to be complete.',
+  },
+  {
+    match: /WRONG_VERSION_NUMBER|wrong version number|packet length too long|:HTTP_REQUEST/i,
+    title: 'The server isn’t using HTTPS here',
+    hint: 'It answered without TLS. Use http://, or check the port.',
+  },
+];
+
+function classifyTlsSetup(raw: string): Pick<RequestErrorInfo, 'title' | 'hint'> | undefined {
+  const found = TLS_SETUP.find(({ match }) => match.test(raw));
+  return found && { title: found.title, hint: found.hint };
 }
 
 /** The classified title for a failure message alone (no response), e.g. "Connection refused". */

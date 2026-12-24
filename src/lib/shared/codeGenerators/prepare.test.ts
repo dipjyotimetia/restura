@@ -105,7 +105,7 @@ describe('prepareCodegen', () => {
       })
     );
     expect(userAuth.resolvedHeaders).toEqual({
-      authorization: 'Custom',
+      authorization: '[REDACTED]',
       'Content-Type': 'application/json',
     });
   });

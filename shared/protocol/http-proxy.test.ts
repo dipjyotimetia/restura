@@ -52,6 +52,29 @@ describe('executeHttpProxy', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it.each([executeHttpProxy, executeHttpProxyStreaming])(
+    'names a header whose name cannot be sent (%o)',
+    async (execute) => {
+      const fetcher = makeFetcher('');
+      const r = await execute(
+        {
+          method: 'GET',
+          url: 'https://example.com/',
+          headers: { 'my header': '1' },
+          timeout: 1000,
+        },
+        fetcher,
+        { allowLocalhost: false }
+      );
+      expect(r).toMatchObject({
+        ok: false,
+        status: 400,
+        payload: { error: expect.stringContaining('Header name "my header" is not valid') },
+      });
+      expect(fetcher).not.toHaveBeenCalled();
+    }
+  );
+
   it('rejects invalid URL (private IP)', async () => {
     const fetcher = makeFetcher('');
     const r = await executeHttpProxy(

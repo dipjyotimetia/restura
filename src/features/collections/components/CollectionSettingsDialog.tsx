@@ -383,8 +383,9 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
             {isCollection && (
               <TabsContent value="contract" className="mt-0 space-y-3">
                 <p className="text-xs text-muted-foreground">
-                  Attach an OpenAPI spec — used to generate mock server routes. Execution-time
-                  response validation against the spec is not wired up yet.
+                  Attach an OpenAPI spec. Each response is checked against it, with the result on
+                  the response&apos;s Contract tab and in collection runs. It is also used to
+                  generate mock server routes.
                 </p>
                 <Label htmlFor="collection-contract-source" className="text-xs">
                   Contract source

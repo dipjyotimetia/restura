@@ -109,6 +109,34 @@ export class ProxyTunnelError extends Error {
   readonly code = 'ECONNREFUSED';
 }
 
+/** Codes of a connection that never opened; the target's own come back as a proxy reply. */
+const DIAL_FAILURES = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'ETIMEDOUT',
+  'UND_ERR_CONNECT_TIMEOUT',
+]);
+
+/**
+ * Name the proxy when it could not be reached. `connect ECONNREFUSED
+ * 127.0.0.1:8080` alone reads as if the server of the request refused.
+ */
+export function explainProxyDial(
+  error: unknown,
+  proxy: Pick<ProxyEndpoint, 'host' | 'port'>
+): unknown {
+  if (!(error instanceof Error) || error instanceof ProxyTunnelError) return error;
+  const { code } = error as NodeJS.ErrnoException;
+  if (typeof code !== 'string' || !DIAL_FAILURES.has(code)) return error;
+  return new ProxyTunnelError(
+    `Could not reach the proxy ${bracket(proxy.host)}:${proxy.port}: ${error.message || code}`,
+    { cause: error }
+  );
+}
+
 function abortError(): Error {
   const error = new Error('Operation cancelled.');
   error.name = 'AbortError';
@@ -198,7 +226,8 @@ export async function openProxyTunnel(
   try {
     return await open(proxy, targetHost, targetPort, signal);
   } catch (error) {
-    if (!(error instanceof Error) || error.name === 'AbortError' || 'code' in error) throw error;
+    if (!(error instanceof Error) || error.name === 'AbortError') throw error;
+    if ('code' in error) throw explainProxyDial(error, proxy);
     throw new ProxyTunnelError(error.message, { cause: error });
   }
 }

@@ -20,7 +20,7 @@ Proxy and TLS controls work in the **desktop app**. A browser and the Cloudflare
   - **NTLM** proves the password without sending it. Write the user name as `DOMAIN\user`.
   - **Kerberos** (Negotiate) uses the ticket of the account you are signed in to the computer with, so it asks for no password. The proxy host must be the name your directory knows, not an IP address.
 - **Username** and **Password** for Basic, NTLM and SOCKS5.
-- A **Bypass list** of hosts that connect directly. Wildcards such as `*.example.com` and `192.168.*` work, and so do IPv4 ranges such as `10.0.0.0/8` for hosts given as an address. An entry that could never match a host is refused.
+- A **Bypass list** of hosts that connect directly. Wildcards such as `*.example.com` and `192.168.*` work, and so do IPv4 ranges such as `10.0.0.0/8` for hosts given as an address. An entry that could never match a host is refused. A request with its own proxy (**Settings** tab, *Custom proxy for this request*) starts with a copy of this list, which holds `localhost` by default; the tab lists the hosts it skips, and **Use it for every host** clears them for that request.
 
 A single request can override this: in the request's **Settings**, turn on the settings override and then **Enable proxy** with its own host and port. System and PAC exist in Settings only.
 

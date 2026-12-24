@@ -21,7 +21,7 @@ export function isConsoleCredentialHeader(name: string): boolean {
   );
 }
 
-function isCredentialQueryParam(name: string): boolean {
+export function isCredentialQueryParam(name: string): boolean {
   return (
     isSecretFieldName(name) ||
     /^(?:access|refresh|id)?[-_]?token$/i.test(name) ||
@@ -100,9 +100,12 @@ const MAX_FIELD_NAME = 200;
  * JSON, whole objects and arrays included, as `redactJson` does. A scanner, not
  * a pattern: a body can be tens of MB, which overflows the regex stack.
  * Every quote is tried as the start of a name, so a stray one can't put the scan
- * out of step with the names after it.
+ * out of step with the names after it. A value `keep` accepts stays as it is.
  */
-function redactJsonLikeFields(text: string): string {
+export function redactJsonLikeFields(
+  text: string,
+  keep: (value: string) => boolean = () => false
+): string {
   let out = '';
   let copied = 0;
   let i = text.indexOf('"');
@@ -112,8 +115,9 @@ function redactJsonLikeFields(text: string): string {
     if (text[colon] === ':' && isSecretFieldName(text.slice(i + 1, nameEnd - 1))) {
       const start = skipSpace(text, colon + 1);
       const end = valueEnd(text, start);
-      if (end > start) out += `${text.slice(copied, start)}"${CONSOLE_REDACTED}"`;
-      copied = end > start ? end : copied;
+      const masked = end > start && !keep(text.slice(start, end));
+      if (masked) out += `${text.slice(copied, start)}"${CONSOLE_REDACTED}"`;
+      copied = masked ? end : copied;
       i = text.indexOf('"', end);
     } else {
       i = text.indexOf('"', i + 1);
