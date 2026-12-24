@@ -1,3 +1,4 @@
+import { isNoAuth } from '@shared/auth/inheritance';
 import { upgradeStreamPlaceholders } from '@shared/collections/postman/parse-v3-streaming';
 import {
   addItem,
@@ -23,7 +24,7 @@ import {
 import type { MigrationStep } from '@/lib/shared/persistence/types';
 import { migrateAuthConfigToSecretRef } from '@/lib/shared/secretRef-migrations';
 import { validateCollection } from '@/lib/shared/store-validators';
-import type { Collection, CollectionItem } from '@/types';
+import type { AuthConfig, Collection, CollectionItem } from '@/types';
 import { collectionsClientCertForPlatform } from './lib/clientCertPersistence';
 
 /**
@@ -90,17 +91,26 @@ export function migrateCollectionToV4(collection: Collection): Collection {
   }
 }
 
+/**
+ * An import marks "No Auth" on the item. The auth itself says it here, because
+ * tabs, copies and saves take the request or the folder's auth without the item.
+ */
+function migratedAuth(item: CollectionItem, auth: AuthConfig | undefined): AuthConfig | undefined {
+  const migrated = migrateAuthConfigToSecretRef(auth);
+  return isNoAuth(item) ? { ...migrated, type: 'none', inherit: false } : migrated;
+}
+
 function migrateItemAuth(item: CollectionItem): CollectionItem {
   if (item.type === 'folder') {
-    const folderAuth = item.auth ? migrateAuthConfigToSecretRef(item.auth) : undefined;
+    const folderAuth = item.auth || isNoAuth(item) ? migratedAuth(item, item.auth) : undefined;
     return {
       ...item,
       items: item.items?.map((sub) => migrateItemAuth(sub)) ?? [],
       ...(folderAuth ? { auth: folderAuth } : {}),
     };
   }
-  if (item.request && 'auth' in item.request) {
-    const auth = migrateAuthConfigToSecretRef(item.request.auth);
+  if (item.request && ('auth' in item.request || item.request.type === 'websocket')) {
+    const auth = migratedAuth(item, item.request.auth);
     if (auth) {
       return { ...item, request: { ...item.request, auth } as typeof item.request };
     }

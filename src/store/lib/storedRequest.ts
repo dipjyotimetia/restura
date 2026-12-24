@@ -1,9 +1,10 @@
-import { isRecord, readKey } from '@shared/object-keys';
+import { isConfiguredAuth } from '@shared/auth/inheritance';
+import { isRecord, readKey, withKey } from '@shared/object-keys';
 import { internalToOC } from '@shared/opencollection/from-internal';
 import { ocToInternal } from '@shared/opencollection/to-internal';
 import { redactCollectionSecrets } from '@shared/secrets/collection-redaction';
 import { blankRequestSecrets } from '@shared/secrets/request-secret-slots';
-import type { Collection, CollectionItem, CollectionRequest } from '@/types';
+import type { AuthConfig, Collection, CollectionItem, CollectionRequest } from '@/types';
 import { requestContentKey } from './requestContentKey';
 
 export interface StoredRequest {
@@ -42,6 +43,20 @@ export function isUnchangedOnDisk(
 }
 
 /**
+ * What an unset auth means comes from disk: an import marks "No Auth" on the
+ * item, which disk replaces, so without this the request would inherit.
+ */
+function withDiskInherit(kept: CollectionRequest, disk: AuthConfig | undefined): CollectionRequest {
+  const own = readKey(kept, 'auth') as AuthConfig | undefined;
+  if (isConfiguredAuth(own) || own?.inherit === disk?.inherit) return kept;
+  const { inherit: _previous, ...rest } = own ?? { type: 'none' as const };
+  return withKey(kept, 'auth', {
+    ...rest,
+    ...(disk?.inherit !== undefined && { inherit: disk.inherit }),
+  });
+}
+
+/**
  * The request of an untouched file, with what only memory holds (settings, a
  * leftover body). Inline secrets stay only when the file has them: the rest of
  * the collection may have changed, and a new `{{baseUrl}}` sends them elsewhere.
@@ -52,7 +67,8 @@ export function keepUntouched(
   disk: CollectionRequest
 ): CollectionRequest {
   const inFile = stored?.keys[1] === contentKey(disk);
-  return { ...(inFile ? previous : blankRequestSecrets(previous)), name: disk.name };
+  const kept = { ...(inFile ? previous : blankRequestSecrets(previous)), name: disk.name };
+  return withDiskInherit(kept, readKey(disk, 'auth') as AuthConfig | undefined);
 }
 
 /** A changed request from disk, with the fields of `previous` that its file cannot hold. */

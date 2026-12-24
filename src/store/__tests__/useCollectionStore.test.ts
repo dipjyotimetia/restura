@@ -547,25 +547,26 @@ extensions:
         expect(find('a')?._postman).toBeUndefined();
         expectKeptAway();
         // Only the guard markers survive: no stale constructs, no credentials.
-        expect(JSON.stringify(find('pf')?._postman)).not.toMatch(/strictSSL|authKey/);
+        expect(JSON.stringify(find('pf'))).not.toMatch(/strictSSL|authKey/);
       });
 
-      it('removing a child keeps the folder marker; editing the folder auth clears it', () => {
+      const noAuth = { type: 'none', inherit: false };
+      it('removing a child keeps the folder on "No Auth"; editing the folder auth replaces it', () => {
         const { addCollection, removeCollectionItem, updateCollectionItem } =
           useCollectionStore.getState();
         addCollection(guarded({ noauth: true }));
         removeCollectionItem('pc', 'a');
-        expect(find('pf')?._postman).toEqual({ noauth: true });
+        expect(find('pf')?.auth).toEqual(noAuth);
         updateCollectionItem('pc', 'pf', { name: 'Renamed' });
-        expect(find('pf')?._postman).toEqual({ noauth: true });
+        expect(find('pf')?.auth).toEqual(noAuth);
+        expect(findInheritedAuth(col(), reqId('b'))).toBeUndefined();
         updateCollectionItem('pc', 'pf', {
           auth: { type: 'basic', basic: { username: 'u', password: 'p' } },
         });
-        expect(find('pf')?._postman).toBeUndefined();
-        expect(postmanBlockedReasonFor(col(), reqId('b'), 'Restura')).toBeUndefined();
+        expect(findInheritedAuth(col(), reqId('b'))?.type).toBe('basic');
       });
 
-      it("a request's own noauth marker is cleared only when its auth is edited", () => {
+      it('a request stays on "No Auth" until its auth is edited', () => {
         const { addCollection, updateCollectionItem } = useCollectionStore.getState();
         const c = guarded({});
         (c.items[0]!.items![0] as WithSidecar)._postman = { noauth: true, response: [] };
@@ -574,14 +575,15 @@ extensions:
         updateCollectionItem('pc', 'a', {
           request: { ...(a().request as HttpRequest), url: 'https://x/2' },
         });
-        expect(a()._postman).toEqual({ noauth: true });
+        expect(a().request).toMatchObject({ url: 'https://x/2', auth: noAuth });
+        expect(findInheritedAuth(col(), reqId('a'))).toBeUndefined();
         updateCollectionItem('pc', 'a', {
           request: {
             ...(a().request as HttpRequest),
-            auth: { type: 'bearer', bearer: { token: 'own' } },
+            auth: { type: 'none' },
           },
         });
-        expect(a()._postman).toBeUndefined();
+        expect(findInheritedAuth(col(), reqId('a'))?.type).toBe('bearer');
       });
     });
 

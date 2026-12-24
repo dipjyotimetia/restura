@@ -18,6 +18,10 @@ import type {
 const warning = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({ toast: { warning, error: vi.fn(), success: vi.fn() } }));
 
+import {
+  postmanSendBlockedReason,
+  resolveInheritedAuthFor,
+} from '@/features/auth/lib/resolveInheritedAuthFor';
 import { useCollectionStore } from '../../useCollectionStore';
 import { useRequestStore } from '../../useRequestStore';
 import { adoptReloadedCollection } from '../adoptReloadedCollection';
@@ -397,5 +401,99 @@ describe('reconcileCollectionIds: renamed or replaced', () => {
       collection([{ id: 'new', name: 'B', type: 'folder', items: [] }])
     );
     expect(next.items[0]?.id).toBe('new');
+  });
+});
+
+describe('"No Auth" after a collection is reloaded', () => {
+  const marked = { _postman: { noauth: true } };
+  const bearer = { type: 'bearer', bearer: { token: 'collection-secret' } } as const;
+  const imported = (): Collection => {
+    const items = [
+      { ...http('Login', 'https://a.test/login'), ...marked },
+      http('Orders', 'https://a.test/o'),
+    ];
+    return { ...collection(items), auth: bearer };
+  };
+  const inherited = () => {
+    const [saved] = useCollectionStore.getState().collections;
+    return (saved?.items ?? []).map((item) => {
+      const tab = openTab(item);
+      return resolveInheritedAuthFor(tab.request)?.auth.type;
+    });
+  };
+  const reload = (edit: (fromDisk: Collection) => void = () => undefined) => {
+    const [open] = useCollectionStore.getState().collections as [Collection];
+    const fromDisk = savedToDisk(open);
+    fromDisk.auth = bearer;
+    edit(fromDisk);
+    adoptReloadedCollection(open, fromDisk);
+  };
+  const setAuth = (item: CollectionItem | undefined, auth: object) =>
+    Object.assign(item?.request as object, { auth });
+
+  beforeEach(() => {
+    useCollectionStore.setState({ collections: [] });
+    warning.mockClear();
+  });
+
+  it.each([
+    ['imported now', (c: Collection) => useCollectionStore.getState().addCollection(c)],
+    [
+      'stored by an older version',
+      (c: Collection) => useCollectionStore.setState({ collections: [c] }),
+    ],
+  ])('a request %s still inherits nothing', (_label, store) => {
+    store(imported());
+    expect(inherited()).toEqual([undefined, 'bearer']);
+    reload();
+    expect(inherited()).toEqual([undefined, 'bearer']);
+  });
+
+  it('an edited tab of an imported request is not told that the file changed', () => {
+    useCollectionStore.getState().addCollection(imported());
+    const login = useCollectionStore.getState().collections[0]?.items[0];
+    setTabs(openTab(login, { isDirty: true }));
+    reload();
+    expect(warning).not.toHaveBeenCalled();
+  });
+
+  it('follows the file when it now inherits, or no longer does', () => {
+    useCollectionStore.getState().addCollection(imported());
+    reload((fromDisk) => {
+      setAuth(fromDisk.items[0], { type: 'none' });
+      setAuth(fromDisk.items[1], { type: 'none', inherit: false });
+    });
+    expect(inherited()).toEqual(['bearer', undefined]);
+  });
+
+  it('an earlier choice to inherit does not outlive an unsupported auth in the file', () => {
+    const chosen = imported();
+    setAuth(chosen.items[1], { type: 'none', inherit: true });
+    useCollectionStore.getState().addCollection(chosen);
+    reload((fromDisk) => {
+      Object.assign(fromDisk.items[1] as object, { _postman: { auth: { type: 'hawk' } } });
+    });
+    const orders = useCollectionStore.getState().collections[0]?.items[1];
+    expect(orders?.request).toMatchObject({ auth: { type: 'none' } });
+    expect(postmanSendBlockedReason(openTab(orders).request)).toMatch(/"hawk"/);
+  });
+
+  it('takes an unsupported auth of the collection itself from the file, and its removal', () => {
+    useCollectionStore.getState().addCollection(collection([http('A', 'https://a.test/a')]));
+    const blocked = () => {
+      const [saved] = useCollectionStore.getState().collections;
+      return postmanSendBlockedReason(openTab(saved?.items[0]).request) !== undefined;
+    };
+    const root = (sidecar: object) => (fromDisk: Collection) => {
+      delete fromDisk.auth;
+      Object.assign(fromDisk, sidecar);
+    };
+    reload(root({ _postman: { auth: { type: 'hawk' } } }));
+    expect(blocked()).toBe(true);
+    reload((fromDisk) => {
+      delete fromDisk.auth;
+      delete (fromDisk as { _postman?: unknown })._postman;
+    });
+    expect(blocked()).toBe(false);
   });
 });
