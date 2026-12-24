@@ -635,7 +635,8 @@
       "area": "collections",
       "label": "Filesystem-backed collections",
       "web": false,
-      "desktop": true
+      "desktop": true,
+      "notes": "A folder opens without the request files and folder settings that cannot be read (conflict markers, invalid YAML, a missing field, no permission): the sidebar lists each with its line and reason until it is fixed, and no save, commit or sync writes, deletes or commits it. Only the root document must be readable. Web and self-host have no filesystem. Deliberate difference: the CLI fails and names every such file, because skipping a request could let a CI run pass without it"
     },
     {
       "name": "collections.git",

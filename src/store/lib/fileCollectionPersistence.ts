@@ -2,6 +2,7 @@ import { createPersistedStore } from '@/lib/shared/persistence/createPersistedSt
 import { isCleanFileCollection } from '../fileReloadGuard';
 import { useCollectionStore } from '../useCollectionStore';
 import type { ConflictState, FileCollectionInfo, FileSyncUiState } from '../useFileCollectionStore';
+import { readFolderStatus } from './folderStatus';
 
 /**
  * The durable part of a file collection's info: its identity, last sync time,
@@ -9,7 +10,7 @@ import type { ConflictState, FileCollectionInfo, FileSyncUiState } from '../useF
  */
 type PersistedFileCollectionInfo = Pick<
   FileCollectionInfo,
-  'collectionId' | 'directoryPath' | 'lastSynced'
+  'collectionId' | 'directoryPath' | 'lastSynced' | 'itemFiles' | 'unreadableFiles'
 > & {
   /** Edits not yet on disk (modified, saving, conflict or failed save). */
   unsaved?: true;
@@ -35,6 +36,7 @@ export function toPersistedFileCollectionInfo(
     collectionId: info.collectionId,
     directoryPath: info.directoryPath,
     lastSynced: info.lastSynced,
+    ...readFolderStatus(info),
     ...(isCleanFileCollection(info) ? {} : { unsaved: true as const }),
   };
 }
@@ -47,6 +49,7 @@ export function hydrateFileCollectionInfo(row: PersistedFileCollectionInfo): Fil
     lastSynced: row.lastSynced,
     syncState: row.unsaved === true ? 'modified' : 'synced',
     isWatching: false,
+    ...readFolderStatus(row),
     ...(row.unsaved === true ? { hasUnsavedChanges: true } : {}),
   };
 }

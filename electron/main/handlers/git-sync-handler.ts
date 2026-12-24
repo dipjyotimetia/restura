@@ -37,6 +37,7 @@ import {
 } from '@shared/opencollection/schemas';
 import { parseOpenCollectionYAML } from '@shared/opencollection/serializer';
 import { ocToInternal } from '@shared/opencollection/to-internal';
+import { describeUnreadable } from '@shared/opencollection/unreadable-files';
 import { countCollectionInlineSecrets } from '@shared/secrets/collection-redaction';
 import { JSON_SCHEMA, load } from 'js-yaml';
 import { completeMergeInLock, mergeStateInLock, startMergeInLock } from './git-merge-handler';
@@ -411,10 +412,13 @@ async function collectCommittablePaths(
   if (inside.length === 0) return [];
   let managed: Set<string>;
   let secrets: number;
+  let problems: Map<string, string>;
   try {
     // Root first: a case-variant root fails closed before the reader can guess.
     const root = await readWorkingRoot(dir);
-    const loaded = await loadCollectionDirectory(dir);
+    // An unreadable file the remote already has blocks nothing: Sync may bring the fix.
+    const loaded = await loadCollectionDirectory(dir, { keepGoing: true });
+    problems = new Map(loaded.unreadableFiles.map((f) => [f.path, describeUnreadable(f)]));
     managed = new Set(loaded.managedFiles);
     secrets = countWithRootItems(root, loaded.collection.items ?? []);
   } catch (error) {
@@ -433,22 +437,14 @@ async function collectCommittablePaths(
   const unmanaged: string[] = [];
   const committable: string[] = [];
   for (const rel of inside) {
-    let entry: Stats | null = null;
-    try {
-      entry = await lstat(path.join(layout.top, layout.prefix, rel));
-    } catch {
-      entry = null; // deleted
-    }
+    // null: deleted.
+    const file = path.join(layout.top, layout.prefix, rel);
+    const entry: Stats | null = await lstat(file).catch(() => null);
     if (entry?.isSymbolicLink()) unmanaged.push(rel);
-    else if (rel === MANIFEST_FILE && !entry) committable.push(rel);
-    else if (
-      rel === MANIFEST_FILE &&
-      entry?.isFile() &&
-      (await isWriterManifest(path.join(layout.top, layout.prefix, rel)))
-    )
+    else if (rel === MANIFEST_FILE && (!entry || (await isWriterManifest(file))))
       committable.push(rel);
     else if (entry ? managed.has(rel) : YAML_RE.test(rel)) committable.push(rel);
-    else if (entry && YAML_RE.test(rel)) invalidYaml.push(rel);
+    else if (entry && YAML_RE.test(rel)) invalidYaml.push(problems.get(rel) ?? rel);
     else unmanaged.push(rel);
   }
   if (invalidYaml.length > 0) {

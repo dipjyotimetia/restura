@@ -132,6 +132,22 @@ Sync is available in the desktop app only. It does not need the cloud collection
 
 See [workflows](/guides/workflows/) for portable workflows stored alongside collection files.
 
+## Files Restura cannot read
+
+One damaged file does not keep a folder collection closed. If a request file or a `_folder.yaml` has Git conflict markers, a YAML mistake or a missing field, or cannot be opened, the collection opens with everything else. A notice under its name in the sidebar lists each file with the line and the reason. **Show in its folder** takes you to the file. Fix it in a text editor and save: the request appears and the notice goes away by itself. **Check the files again** does the same by hand.
+
+Restura never writes, renames or deletes such a file:
+
+- A request that was open when its file broke stays in the sidebar and in its tab as it was. You can go on sending and editing it. **Sync to disk** saves the rest and tells you which edits stay in the app until the file is fixed.
+- When the settings of a folder (`_folder.yaml`) cannot be read, nothing in that folder is saved, because its auth and variables apply to all of it.
+- Renaming or deleting the folder in the app leaves the file, and the folder's settings, where they are.
+- **Commit** and **Sync** in the Git dialog refuse to commit the file, and say why. A damaged file that your remote already has does not block **Sync**, so it can bring a teammate's fix.
+- Folder sync does not merge outside changes into unsaved edits while a file cannot be read. It asks you to choose instead.
+
+Only the root `opencollection.yml` has to be readable. If it is not, the folder does not open, the message names the line, and Restura does not save over it.
+
+YAML files that are not requests, such as an API description, are ignored as before. The [CLI](/reference/cli/#supported-collection-formats) does not skip a damaged file: the run fails.
+
 ## Folder sync on desktop
 
 Turn on **Settings → General → Collection sync & sharing** to keep an OpenCollection directory in a folder synced by iCloud Drive, Dropbox, OneDrive, Syncthing or Nextcloud. Restura detects the sync client's conflict copies and resolves them with the same field-level merge view as Git. Ambiguous names (for example `users 2.yaml`) always ask first, and **Keep both** keeps a hand-made file as its own request.

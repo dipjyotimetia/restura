@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -75,5 +75,21 @@ describe('loadCollection — format detection', () => {
     } finally {
       await rm(tmp, { recursive: true, force: true });
     }
+  });
+
+  // Unlike the desktop app, which opens the rest: a run must not pass without its requests.
+  it('fails on any request or folder file it cannot read, naming each', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'cli-unreadable-'));
+    await writeFile(join(dir, 'opencollection.yml'), 'opencollection: 1.0.0\ninfo:\n  name: CI\n');
+    await writeFile(join(dir, 'login.yaml'), 'info:\n  name: Login\n<<<<<<< HEAD\n');
+    await writeFile(join(dir, 'users.yaml'), 'info: { name: Users, type: http }\n');
+    await mkdir(join(dir, 'admin'));
+    await writeFile(join(dir, 'admin', '_folder.yaml'), 'info: Admin\n');
+    const error = await loadCollection(dir).catch((reason: Error) => reason.message);
+    expect(String(error).split('\n')).toEqual([
+      expect.stringMatching(/^admin\/_folder\.yaml is not a valid folder file: info: /),
+      'login.yaml is not valid YAML (line 3): it still has Git conflict markers (<<<<<<<)',
+      expect.stringMatching(/^users\.yaml is not a valid request file: http: /),
+    ]);
   });
 });

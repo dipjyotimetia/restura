@@ -9,7 +9,11 @@
 import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 import type { GitBranch, GitCommit, GitStatus, GitStatusFile } from '@shared/git-types';
-import { loadCollectionDirectory } from '@shared/opencollection/node/fs-reader';
+import {
+  loadCollectionDirectory,
+  UnreadableFileError,
+} from '@shared/opencollection/node/fs-reader';
+import { describeUnreadable } from '@shared/opencollection/unreadable-files';
 import { createLogger } from '@shared/runtime/logger';
 import { ipcMain } from 'electron';
 import { z } from 'zod';
@@ -309,6 +313,35 @@ export async function gitDiscardFiles(directoryPath: string, filePaths: string[]
  * commit's full + abbreviated SHA. Fails clearly when there's nothing to commit
  * or when git identity (user.name/email) isn't configured — we never set it.
  */
+/**
+ * A commit ends a merge, and says a file is done. Never do that for a file that
+ * still has conflict markers, or that Restura cannot read for another reason.
+ */
+async function assertCommitReadable(
+  dir: string,
+  { all, paths }: { all?: boolean; paths?: string[] }
+): Promise<void> {
+  const unreadable = await loadCollectionDirectory(dir, { keepGoing: true }).then(
+    (loaded) => loaded.unreadableFiles,
+    // Without a readable root there is no collection to protect, except that root.
+    (error: unknown) => (error instanceof UnreadableFileError ? [error.file] : [])
+  );
+  const asked = unreadable.filter((file) => all || !paths?.length || paths.includes(file.path));
+  if (asked.length === 0) return;
+  const query = all || paths?.length ? ['status', '--porcelain'] : ['diff', '--cached', '--raw'];
+  const included: string[] = [];
+  for (const file of asked) {
+    if ((await runGit(dir, [...query, '--', file.path])).trim()) {
+      included.push(describeUnreadable(file));
+    }
+  }
+  if (included.length === 0) return;
+  throw new GitError(
+    `Nothing was committed. ${included.join('. ')}. Fix ${included.length === 1 ? 'the file' : 'these files'} first, or commit from a terminal.`,
+    'invalid-collection-file'
+  );
+}
+
 export async function gitCommit(
   directoryPath: string,
   message: string,
@@ -317,6 +350,7 @@ export async function gitCommit(
   const dir = ensureDirectoryAllowed(directoryPath);
   if (options.paths) for (const p of options.paths) resolveWithin(dir, p);
   return withLock(dir, async () => {
+    await assertCommitReadable(dir, options);
     if (options.all) await runGit(dir, ['add', '-A', '--', '.']);
     if (!options.paths?.length) await assertNothingStagedOutside(dir);
     const args = ['commit', '-m', message];
@@ -503,7 +537,8 @@ export async function gitCloneWorkspace(
   }
   await runGit(parent, ['clone', '--', sanitiseRemoteUrl(remoteUrl), destination]);
   try {
-    await loadCollectionDirectory(destination);
+    // One broken file does not make the clone useless: the collection opens and lists it.
+    await loadCollectionDirectory(destination, { keepGoing: true });
   } catch {
     throw new GitError(
       'Repository cloned, but it is not a valid OpenCollection workspace. No collection was opened.',

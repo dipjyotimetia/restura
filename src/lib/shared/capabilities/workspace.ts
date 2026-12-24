@@ -3,7 +3,13 @@
 import type { CapabilityRow } from './types';
 
 export const WORKSPACE_CAPABILITIES = {
-  'collections.file': { label: 'Filesystem-backed collections', web: false, desktop: true },
+  'collections.file': {
+    label: 'Filesystem-backed collections',
+    web: false,
+    desktop: true,
+    notes:
+      'A folder opens without the request files and folder settings that cannot be read (conflict markers, invalid YAML, a missing field, no permission): the sidebar lists each with its line and reason until it is fixed, and no save, commit or sync writes, deletes or commits it. Only the root document must be readable. Web and self-host have no filesystem. Deliberate difference: the CLI fails and names every such file, because skipping a request could let a CI run pass without it',
+  },
   'collections.git': {
     label: 'Git operations on collections',
     web: false,
