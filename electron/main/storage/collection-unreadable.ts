@@ -148,7 +148,7 @@ export async function planCollectionSave(
   }
   const layout = collectionToLayout(oc, untouchable.map(reservedPath));
   // A pull can add a file, and list it, while the window holds edits: it means no deletion.
-  const neverShown =
+  const neverShown: string[] =
     inWindow.length === 0
       ? []
       : managedFiles
@@ -159,7 +159,7 @@ export async function planCollectionSave(
               !file.endsWith(FOLDER_META) &&
               !inWindow.includes(file) &&
               !Object.hasOwn(layout.files, file) &&
-              onDisk.managedFiles.includes(file) &&
+              onDisk.managedFiles.some((path) => path === file) &&
               !untouchable.includes(file)
           );
   const held = holdBack(collection, layout, view.itemFiles, untouchable);

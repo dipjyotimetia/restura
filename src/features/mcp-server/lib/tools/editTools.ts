@@ -35,9 +35,9 @@ import { isBrokerRequest } from '@/types';
 import {
   authAt,
   collectionHasAuth,
-  credentialHeader,
   credentialLine,
   effectiveAuth,
+  redirectedCredentialLines,
   subtreeInheritsAuth,
   urlOriginKey,
 } from '../credentialGuard';
@@ -290,31 +290,25 @@ const updateRequest: ToolImpl<ControlToolInput<'update_request'>> = (input, env)
     safePatch.value
   );
   if (!patched.ok) return refuse(patched.error);
-  // Ask when the patch sends credentials somewhere they did not go before: a
-  // new origin for a request with (inherited) auth, or auth it did not send yet.
   const inherited = authAt(located.collection, located.parentId);
-  const authBefore = effectiveAuth(located.item, inherited);
-  const authAfter = effectiveAuth({ ...located.item, request: patched.request }, inherited);
-  const originAfter = urlOriginKey(requestUrl(patched.request));
-  const changesOrigin = urlOriginKey(requestUrl(saved)) !== originAfter;
-  const redirectsCredentials =
-    authAfter !== undefined &&
-    (fingerprint(authBefore) !== fingerprint(authAfter) || changesOrigin);
-  // A credential can also be a plain header, with or without auth next to it.
-  const redirectedHeader = changesOrigin ? credentialHeader(patched.request) : undefined;
+  const { request } = patched;
+  const credentialLines = redirectedCredentialLines(
+    { auth: effectiveAuth(located.item, inherited), url: requestUrl(saved) },
+    {
+      auth: effectiveAuth({ ...located.item, request }, inherited),
+      url: requestUrl(request),
+      request,
+    }
+  );
   return {
     title: `Update request “${located.item.name}”`,
     details: [
       `In collection “${located.collection.name}”`,
       ...describePatch(input.patch),
-      ...(redirectsCredentials && authAfter ? [credentialLine(authAfter, originAfter)] : []),
-      ...(redirectedHeader
-        ? [`Sends the ${redirectedHeader} header to ${originAfter || '(no host)'}`]
-        : []),
+      ...credentialLines,
     ],
     alwaysAsk:
-      redirectsCredentials ||
-      redirectedHeader !== undefined ||
+      credentialLines.length > 0 ||
       input.patch.preRequestScript !== undefined ||
       input.patch.testScript !== undefined,
     fingerprint: fingerprint(located.collection),

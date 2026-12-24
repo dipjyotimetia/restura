@@ -103,8 +103,7 @@ export interface CredentialedRequest {
   folderVariables: readonly (readonly ScopedVariable[])[];
 }
 
-/** The first enabled header of `request` that carries a credential. */
-export function credentialHeader(request: unknown): string | undefined {
+function credentialHeader(request: unknown): string | undefined {
   const headers = (request as { headers?: unknown } | undefined)?.headers;
   if (!Array.isArray(headers)) return undefined;
   for (const row of headers as Array<{ key?: unknown; enabled?: unknown } | undefined>) {
@@ -113,6 +112,25 @@ export function credentialHeader(request: unknown): string | undefined {
     if (credentialHeaderNames.has(key.toLowerCase())) return key;
   }
   return undefined;
+}
+
+/**
+ * Card lines for an edit that sends credentials somewhere they did not go
+ * before: a new origin for a request with (inherited) auth or a credential
+ * header, or auth it did not send yet. Empty when there is nothing to ask.
+ */
+export function redirectedCredentialLines(
+  before: { auth: AuthConfig | undefined; url: string | undefined },
+  after: { auth: AuthConfig | undefined; url: string | undefined; request: unknown }
+): string[] {
+  const origin = urlOriginKey(after.url);
+  const moves = urlOriginKey(before.url) !== origin;
+  const header = moves ? credentialHeader(after.request) : undefined;
+  const changesAuth = JSON.stringify(before.auth) !== JSON.stringify(after.auth);
+  return [
+    ...(after.auth && (moves || changesAuth) ? [credentialLine(after.auth, origin)] : []),
+    ...(header ? [`Sends the ${header} header to ${origin || '(no host)'}`] : []),
+  ];
 }
 
 /** Every request in `collections` whose next send would carry credentials. */
