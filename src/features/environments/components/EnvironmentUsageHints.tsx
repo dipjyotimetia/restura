@@ -57,8 +57,10 @@ export function EnvironmentUsageHints() {
         {tab === 'variable' && (
           <>
             Reference a variable from anywhere — URL, headers, body, scripts — with{' '}
-            <code className="font-mono text-sp-text">{'{{variableName}}'}</code>. Active environment
-            wins; missing variables surface as inline warnings before the request fires.
+            <code className="font-mono text-sp-text">{'{{variableName}}'}</code>. If the same name
+            is set in several places, folder variables win, then collection variables, then the
+            active environment, then globals. Missing variables show as inline warnings before the
+            request is sent.
           </>
         )}
         {tab === 'dynamic' && (

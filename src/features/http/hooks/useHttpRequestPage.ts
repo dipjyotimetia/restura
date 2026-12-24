@@ -7,12 +7,14 @@ import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { persistRefreshedSendAuth } from '@/features/auth/lib/persistInheritedAuth';
 import { resolveInheritedAuthFor } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { parseCurlCommand } from '@/features/collections/lib/importers/curl';
+import type { ImportWarning } from '@/features/collections/lib/importers/types';
 import { checkResponseContract } from '@/features/contracts/lib/contractCheck';
 import {
   saveScriptEnvironmentWrites,
   scriptEnvironmentTargetId,
 } from '@/features/environments/lib/scriptEnvironmentMutations';
 import { failureTitle } from '@/features/http/lib/classifyRequestError';
+import { curlImportToast } from '@/features/http/lib/curlImportToast';
 import { delayedLoadingToast } from '@/features/http/lib/delayedLoadingToast';
 import { httpConsoleEntry } from '@/features/http/lib/httpConsoleEntry';
 import { httpUrlPatch, pathVariablesPatch } from '@/features/http/lib/pathVariableRows';
@@ -664,11 +666,13 @@ export function useHttpRequestPage() {
       if (!httpRequest || !tabId) return false;
       let imported: HttpRequest | undefined;
       let explicitSettings: Partial<RequestSettings> = {};
+      let warnings: ImportWarning[] = [];
       try {
         const parsed = parseCurlCommand(command);
         const item = parsed.result.collection.items[0];
         if (item?.request?.type === 'http') imported = item.request;
         explicitSettings = parsed.explicitSettings;
+        warnings = parsed.result.warnings;
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'Could not parse cURL command');
         return false;
@@ -711,7 +715,7 @@ export function useHttpRequestPage() {
         updateRequestForTab(tabId, previous);
         setCurrentResponseForTab(tabId, previousResponse);
       };
-      toast.success('Imported cURL command', { action: { label: 'Undo', onClick: undo } });
+      curlImportToast(warnings, undo);
       return true;
     },
     changeAuth: (auth: AuthConfig) => updateRequest({ auth }),

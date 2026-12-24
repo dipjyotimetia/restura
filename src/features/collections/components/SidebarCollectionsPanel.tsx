@@ -170,12 +170,13 @@ export function SidebarCollectionsPanel({
       className="flex-1 overflow-auto px-0.5 pt-1.5 pb-1 mt-0 min-h-0"
     >
       <div className="flex flex-col gap-1.5">
-        <div className="flex items-center gap-1">
+        {/* A narrow sidebar puts the icon buttons on a second row instead of cutting the label. */}
+        <div className="flex flex-wrap items-center gap-1">
           <Button
             onClick={onNewCollection}
             variant="ghost"
             size="sm"
-            className="flex-1 justify-start h-7 px-1.5 text-xs text-muted-foreground hover:text-foreground"
+            className="flex-auto justify-start h-7 px-1.5 text-xs text-muted-foreground hover:text-foreground"
           >
             <FolderPlus className="h-3.5 w-3.5" /> New collection
           </Button>

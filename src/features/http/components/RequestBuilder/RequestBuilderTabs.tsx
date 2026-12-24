@@ -21,6 +21,7 @@ import {
 } from '@/features/http/components/RequestBuilder/PathVariablesTable';
 import RequestSettingsEditor from '@/features/http/components/RequestSettingsEditor';
 import type { useHttpRequestPage } from '@/features/http/hooks/useHttpRequestPage';
+import { bodySize } from '@/features/http/lib/bodySize';
 import { formatJsonBody } from '@/features/http/lib/formatJsonBody';
 import ScriptsEditor from '@/features/scripts/components/ScriptsEditor';
 import { useVariableStatus } from '@/hooks/useVariableStatus';
@@ -187,10 +188,7 @@ export function RequestBuilderTabs({
     hasSettingsOverride,
   ]);
 
-  const bodyBytes = useMemo(
-    () => (request.body.raw ? new Blob([request.body.raw]).size : 0),
-    [request.body.raw]
-  );
+  const bodyBytes = useMemo(() => bodySize(request.body), [request.body]);
 
   const variableList = useMemo(() => {
     const matches = new Set<string>();
@@ -355,7 +353,7 @@ export function RequestBuilderTabs({
             {(bodyBytes > 0 || variableList.length > 0) && (
               <div className="flex items-center justify-between gap-2 px-1 pt-1">
                 <div className="flex items-center gap-2 text-sp-11 text-sp-muted font-mono tabular-nums">
-                  <span>{formatBytes(bodyBytes)}</span>
+                  {bodyBytes > 0 && <span>{formatBytes(bodyBytes)}</span>}
                 </div>
                 {variableList.length > 0 && (
                   <div className="flex items-center gap-1 flex-wrap">

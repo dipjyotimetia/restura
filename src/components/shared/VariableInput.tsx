@@ -12,8 +12,8 @@ import {
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
 import { useVariableDetails, type VariableScope } from '@/hooks/useVariableStatus';
-import { isImeComposing } from '@/lib/shared/ime';
 import { POSTMAN_VARIABLES } from '@/lib/shared/dynamicVariables';
+import { isImeComposing } from '@/lib/shared/ime';
 import { variableSourceLabel } from '@/lib/shared/variableScopes';
 
 interface VariableInputProps extends React.ComponentProps<'input'> {
@@ -27,8 +27,8 @@ interface VariableInputProps extends React.ComponentProps<'input'> {
 /** Keys the open picker takes from the field: move the selection, or insert it. */
 const PICKER_KEYS = new Set(['ArrowUp', 'ArrowDown', 'Enter', 'Tab']);
 
-/** What is left of a `{{token}}` after the caret (`$` for dynamic variables). */
-const TOKEN_REST = /^[\w\s.$-]*\}\}/;
+/** What is left of a `{{token}}` after the caret; quotes end it, so JSON text stays. */
+const TOKEN_REST = /^[^{}"'\r\n]*\}\}/;
 
 export const VariableInput = ({
   value,

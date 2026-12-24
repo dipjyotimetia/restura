@@ -56,17 +56,19 @@ describe('SidebarHistoryPanel', () => {
           methodFilter="GET"
           searchQuery=""
           staggerInitial={false}
-          totalHistoryCount={1}
-          visibleHistoryCount={1}
+          totalHistoryCount={35}
+          visibleHistoryCount={20}
           onLoadHistoryItem={vi.fn()}
           onLoadMore={vi.fn()}
           onMethodFilterChange={onMethodFilterChange}
           onToggleFavorite={vi.fn()}
+          onClearHistory={vi.fn()}
         />
       </Tabs>
     );
 
     expect(screen.getByText('No matching requests')).toBeInTheDocument();
+    expect(screen.getByText('0 of 35 requests')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'GET' }));
     fireEvent.click(screen.getByRole('button', { name: 'POST' }));
     fireEvent.click(screen.getByRole('button', { name: 'All' }));
