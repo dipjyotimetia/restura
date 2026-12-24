@@ -368,6 +368,17 @@ describe('auto-approve edits still ask before credentials go somewhere new (revi
     expect((await pending).ok).toBe(false);
   });
 
+  it('asks when update_request swaps the credentials that go to the same origin', async () => {
+    const own = { type: 'bearer', bearer: { token: '{{harmless}}' } };
+    const [folder, root] = useCollectionStore.getState().collections[0]!.items;
+    const items = [{ ...folder!, items: [http('own', 'https://x.test/', { auth: own })] }, root!];
+    useCollectionStore.setState({ collections: [{ ...API, items }] });
+    const pending = run('update_request', { requestId: 'own', patch: { auth: { type: 'none' } } });
+    const card = await answer('denied');
+    expect(card.details).toContain('Sends bearer credentials to https://x.test');
+    expect((await pending).ok).toBe(false);
+  });
+
   it('asks before importing a document that carries auth', async () => {
     const pending = run('import_collection', {
       format: 'postman',
@@ -417,5 +428,104 @@ describe('auto-approve edits still ask before credentials go somewhere new (revi
     expect(card.details.join('\n')).toContain("baseUrl (environment) = 'https://other.test'");
     expect(card.details).not.toContain('No scripts');
     expect((await pending).ok).toBe(false);
+  });
+});
+
+describe('No Auth inside a collection with credentials', () => {
+  const NO_AUTH = { type: 'none' as const, inherit: false };
+  const savedAuth = (id: string) => {
+    const { items } = useCollectionStore.getState().collections[0]!;
+    const all = items.flatMap((i) => [i, ...(i.items ?? [])]);
+    return (all.find((i) => i.id === id)?.request as { auth?: unknown } | undefined)?.auth;
+  };
+  beforeEach(() => {
+    useCollectionStore.setState({
+      collections: [
+        {
+          ...API,
+          auth: { type: 'bearer', bearer: { token: '{{token}}' } } as never,
+          items: [
+            http('open', 'https://a.test/open', { auth: NO_AUTH }),
+            // As a Postman import marks it.
+            { ...http('imported', 'https://a.test/i'), _postman: { noauth: true } } as never,
+            {
+              id: 'fld-open',
+              name: 'Open',
+              type: 'folder',
+              auth: NO_AUTH,
+              items: [http('below', 'https://a.test/below')],
+            },
+          ],
+        },
+      ],
+    });
+  });
+  const approvals = () => useMcpServerRuntimeStore.getState().approvals;
+
+  it('update_request with auth none keeps it, without a card', async () => {
+    data(await run('update_request', { requestId: 'open', patch: { auth: { type: 'none' } } }));
+    expect(savedAuth('open')).toEqual(NO_AUTH);
+    expect(approvals()).toHaveLength(0);
+  });
+
+  it.each(['open', 'imported'])('asks before %s inherits the credentials', async (requestId) => {
+    const patch = { auth: { type: 'none', inherit: true } };
+    const pending = run('update_request', { requestId, patch });
+    const card = await answer('approved');
+    expect(card.details).toContain('Sends bearer credentials to https://a.test');
+    data(await pending);
+    expect(savedAuth(requestId)).toEqual(patch.auth);
+  });
+
+  it('asks before a request leaves a No Auth folder for the credentialed root', async () => {
+    const pending = run('move_item', { itemId: 'below' });
+    const card = await answer('denied');
+    expect(card.details).toContain('Its requests will send the bearer credentials set there');
+    expect((await pending).ok).toBe(false);
+  });
+
+  it('moves a No Auth request, and points it at a new origin, without a credential card', async () => {
+    data(await run('move_item', { itemId: 'open', targetFolderId: 'fld-open' }));
+    data(await run('move_item', { itemId: 'open' }));
+    data(await run('update_request', { requestId: 'open', patch: { url: 'https://b.test/' } }));
+    expect(approvals()).toHaveLength(0);
+  });
+
+  it('create_request can choose No Auth, or get it from the folder', async () => {
+    const request = { type: 'http', name: 'n', url: 'https://x.test/' };
+    const created = await run('create_request', {
+      collectionId: API.id,
+      request: { ...request, auth: NO_AUTH },
+    });
+    expect(savedAuth(data<{ requestId: string }>(created).requestId)).toEqual(NO_AUTH);
+    data(
+      await run('create_request', { collectionId: API.id, parentFolderId: 'fld-open', request })
+    );
+    expect(approvals()).toHaveLength(0);
+    const inherits = run('create_request', { collectionId: API.id, request });
+    const card = await answer('denied');
+    expect(card.details).toContain('Sends bearer credentials to https://x.test');
+    expect((await inherits).ok).toBe(false);
+  });
+
+  it('get_request tells No Auth from inherit, in a form update_request takes back', async () => {
+    const read = async (requestId: string) =>
+      data<{ auth: unknown }>(await run('get_request', { requestId })).auth;
+    expect(await read('open')).toEqual(NO_AUTH);
+    expect(await read('imported')).toEqual(NO_AUTH);
+    expect(await read('below')).toEqual({ type: 'none' });
+  });
+
+  it('get_request never shows a literal API key', async () => {
+    const auth = {
+      type: 'api-key',
+      apiKey: { key: 'X-Key', value: 'plain-value-1', in: 'header' },
+    };
+    const { collections } = useCollectionStore.getState();
+    useCollectionStore.setState({
+      collections: [{ ...collections[0]!, items: [http('key', 'https://a.test/', { auth })] }],
+    });
+    const read = await run('get_request', { requestId: 'key' });
+    expect(JSON.stringify(data(read))).not.toContain('plain-value-1');
   });
 });

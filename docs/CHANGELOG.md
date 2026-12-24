@@ -174,7 +174,11 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   the folder settings now offer **Inherit** and **No Auth** side by side, for
   every protocol that inherits auth, and `restura run` and the VS Code
   extension's Send follow the same choice. A hand-written `auth: { type: none }`
-  in an OpenCollection file means "No Auth" now; it used to inherit.
+  in an OpenCollection file means "No Auth" now; it used to inherit. Agents
+  connected to Restura's MCP server can read and set the choice too.
+- **MCP server: swapping a request's credentials asks first.** With
+  **Auto-approve edits** on, an agent could replace the credentials a request
+  sends without an approval card, as long as the host stayed the same.
 - **A script can no longer freeze the window.** Pre-request and test scripts,
   response variables, message assertions and AI Lab script scorers run on a
   thread of their own. An endless loop used to lock the whole app for its 5 s
@@ -186,9 +190,9 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 - **Cookies on IPv6 hosts** (`http://[::1]:3000`) were stored but never sent
   back. A cookie a script sets with `rs.cookies.jar().set(url, …)` now goes to
   the URL's directory, as in Postman and RFC 6265: set at `/login`, it used to
-  be sent to `/login` only. Writing a domain with a leading dot or in capitals
-  no longer makes a second copy of a cookie, and one damaged stored cookie no
-  longer affects the others.
+  be sent to `/login` only, and setting it again replaces that older cookie.
+  Writing a domain with a leading dot or in capitals no longer makes a second
+  copy of a cookie, and one damaged stored cookie no longer affects the others.
 - A large response no longer holds the window up while the console masks secrets
   in it, and history and the console no longer keep the whole of it in memory.
 - A script that reads a response body too large for the sandbox is told so. It

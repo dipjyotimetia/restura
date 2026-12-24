@@ -30,7 +30,7 @@ import { useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSyncStore } from '@/store/useSyncStore';
 import { useWorkflowStore } from '@/store/useWorkflowStore';
-import type { AuthConfig, Collection, CollectionItem, HttpRequest } from '@/types';
+import type { Collection, CollectionItem, HttpRequest } from '@/types';
 import { isBrokerRequest } from '@/types';
 import {
   authAt,
@@ -151,7 +151,6 @@ function describeRequestLine(request: { type: string; method?: string; url?: str
   return `${method}${request.url ?? ''}`.trim();
 }
 
-const ownAuth = (request: unknown) => (request as { auth?: AuthConfig } | undefined)?.auth;
 const requestUrl = (request: unknown) => (request as { url?: string } | undefined)?.url;
 
 // ---------------------------------------------------------------------------
@@ -224,7 +223,7 @@ const createRequest: ToolImpl<ControlToolInput<'create_request'>> = (input, env)
     ...scriptDetails('Test script', input.request.testScript),
   ];
   // Own or folder/collection credentials would go to a URL the agent chose.
-  const auth = effectiveAuth(ownAuth(request), authAt(collection, input.parentFolderId));
+  const auth = effectiveAuth({ request }, authAt(collection, input.parentFolderId));
   return {
     title: `Create request “${request.name}”`,
     details: [
@@ -291,14 +290,15 @@ const updateRequest: ToolImpl<ControlToolInput<'update_request'>> = (input, env)
   );
   if (!patched.ok) return refuse(patched.error);
   // Ask when the patch sends credentials somewhere they did not go before: a
-  // new origin for a request with (inherited) auth, or auth where it had none.
+  // new origin for a request with (inherited) auth, or auth it did not send yet.
   const inherited = authAt(located.collection, located.parentId);
-  const authBefore = effectiveAuth(ownAuth(saved), inherited);
-  const authAfter = effectiveAuth(ownAuth(patched.request), inherited);
+  const authBefore = effectiveAuth(located.item, inherited);
+  const authAfter = effectiveAuth({ ...located.item, request: patched.request }, inherited);
   const originAfter = urlOriginKey(requestUrl(patched.request));
   const redirectsCredentials =
     authAfter !== undefined &&
-    (authBefore === undefined || urlOriginKey(requestUrl(saved)) !== originAfter);
+    (fingerprint(authBefore) !== fingerprint(authAfter) ||
+      urlOriginKey(requestUrl(saved)) !== originAfter);
   return {
     title: `Update request “${located.item.name}”`,
     details: [

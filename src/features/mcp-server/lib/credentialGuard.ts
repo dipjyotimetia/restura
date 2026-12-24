@@ -8,7 +8,7 @@
 
 import { CREDENTIAL_HEADER_NAMES } from '@shared/protocol/credential-header-names';
 import { expandVariablesInOrder } from '@shared/variables/resolver';
-import { isConfiguredAuth } from '@/features/auth/lib/authInheritance';
+import { isConfiguredAuth, isNoAuth, storedAuth } from '@/features/auth/lib/authInheritance';
 import { buildValueMap } from '@/lib/shared/variableScopes';
 import type {
   AuthConfig,
@@ -36,41 +36,39 @@ export function urlOriginKey(url: string | undefined): string {
   return `${scheme ? `${scheme[1]}://` : ''}${host}`.toLowerCase();
 }
 
+/**
+ * The auth `node` is sent with (a request item) or hands down (a collection or
+ * folder): its own, else `inherited`, but nothing when it is set to "No Auth".
+ */
+export function effectiveAuth(
+  node: object,
+  inherited: AuthConfig | undefined
+): AuthConfig | undefined {
+  const own = storedAuth(node);
+  if (isConfiguredAuth(own)) return own;
+  return isNoAuth(node) ? undefined : inherited;
+}
+
 /** The auth a request placed directly in `folderId` (or the root) would inherit. */
 export function authAt(
   collection: Collection,
   folderId: string | undefined
 ): AuthConfig | undefined {
-  let found = isConfiguredAuth(collection.auth) ? collection.auth : undefined;
-  if (folderId === undefined) return found;
+  const root = effectiveAuth(collection, undefined);
+  if (folderId === undefined) return root;
   const folder = locateItem([collection], folderId)?.item;
   const chain: CollectionItem[] = [
     ...(ancestorFolders(collection.items, folderId) ?? []),
     ...(folder ? [folder] : []),
   ];
-  for (const node of chain) {
-    if (isConfiguredAuth(node.auth)) found = node.auth;
-  }
-  return found;
-}
-
-/** A request's own configured auth, else what it inherits; undefined = no credentials. */
-export function effectiveAuth(
-  own: AuthConfig | undefined,
-  inherited: AuthConfig | undefined
-): AuthConfig | undefined {
-  return isConfiguredAuth(own) ? own : inherited;
+  return chain.reduce<AuthConfig | undefined>((above, node) => effectiveAuth(node, above), root);
 }
 
 /** Any request in this subtree that would pick up inherited auth (own auth unset). */
 export function subtreeInheritsAuth(item: CollectionItem): boolean {
-  if (item.type === 'request') {
-    const own = (item.request as { auth?: AuthConfig } | undefined)?.auth;
-    return !isConfiguredAuth(own);
-  }
-  // A folder with its own auth hands that down, whatever it is moved under.
-  if (isConfiguredAuth(item.auth)) return false;
-  return (item.items ?? []).some(subtreeInheritsAuth);
+  // Its own auth, or "No Auth", holds for it and all below, wherever it is moved.
+  if (isConfiguredAuth(storedAuth(item)) || isNoAuth(item)) return false;
+  return item.type === 'request' || (item.items ?? []).some(subtreeInheritsAuth);
 }
 
 /** Card line naming the credentials a send would carry. */
@@ -129,14 +127,14 @@ export function credentialedRequests(collections: readonly Collection[]): Creden
         if (item.type !== 'request') {
           walk(
             item.items ?? [],
-            isConfiguredAuth(item.auth) ? item.auth : inherited,
+            effectiveAuth(item, inherited),
             item.variables ? [...folderVariables, item.variables] : folderVariables
           );
           continue;
         }
-        const request = item.request as { auth?: AuthConfig; url?: unknown } | undefined;
+        const request = item.request as { url?: unknown } | undefined;
         if (typeof request?.url !== 'string') continue;
-        const auth = effectiveAuth(request.auth, inherited);
+        const auth = effectiveAuth(item, inherited);
         const header = auth ? undefined : credentialHeader(request);
         if (!auth && !header) continue;
         found.push({
@@ -149,7 +147,7 @@ export function credentialedRequests(collections: readonly Collection[]): Creden
         });
       }
     };
-    walk(collection.items, isConfiguredAuth(collection.auth) ? collection.auth : undefined, []);
+    walk(collection.items, effectiveAuth(collection, undefined), []);
   }
   return found;
 }
