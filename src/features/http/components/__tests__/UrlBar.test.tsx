@@ -92,6 +92,16 @@ describe('UrlBar', () => {
       expect(props.onMethodChange).toHaveBeenCalledWith('PROPFIND');
     });
 
+    it('typing replaces the custom method in use instead of adding to it', async () => {
+      const user = userEvent.setup();
+      const { props } = renderUrlBar({ method: 'PROPFIND' });
+      await user.click(screen.getByRole('button', { name: /HTTP method/ }));
+      const input = await screen.findByRole('textbox', { name: 'Custom HTTP method' });
+      input.focus();
+      await user.keyboard('PURGE{Enter}');
+      expect(props.onMethodChange).toHaveBeenCalledWith('PURGE');
+    });
+
     it.each([
       ['TRACE', /not allowed/i],
       ['BAD METHOD', /valid HTTP method/i],

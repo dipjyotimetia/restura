@@ -65,7 +65,8 @@ export function exportToHAR(collection: Collection, warnings: string[] = []): ob
       auth: { type: 'none' },
       values,
       secretNames: new Set(),
-      maskSecrets: true,
+      // Typed credentials are the export's own redaction choice, made before this.
+      maskSecrets: false,
       shapeGraphQL: shapeGraphQLBody,
     });
     const url = harUrl(prepared.resolvedUrl);

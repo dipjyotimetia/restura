@@ -641,7 +641,7 @@ function GrpcRequestBuilder() {
           </div>
 
           {/* An uploaded schema is used instead: reflection no longer matters. */}
-          {reflectionResult && !reflectionResult.success && !uploaded && (
+          {reflectionResult && !reflectionResult.success && !uploaded && !protoSnapshot && (
             <GrpcReflectionErrorBanner error={reflectionResult.error} />
           )}
 
