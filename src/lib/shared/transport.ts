@@ -24,6 +24,7 @@ import type {
   MinTlsVersion,
   ProxyConfig,
 } from '@/types';
+import { ipcErrorMessage } from './ipcErrorMessage';
 import { getElectronAPI, isElectron, workerAuthHeaders, workerBaseUrl } from './platform';
 import { markProxyError } from './proxyReply';
 
@@ -325,6 +326,10 @@ async function executeViaElectronIpc(
   try {
     result = await api.http.request(config);
     signal?.throwIfAborted();
+  } catch (err) {
+    signal?.throwIfAborted();
+    // Drop Electron's "Error invoking remote method …" wrapper around the reason.
+    throw new Error(ipcErrorMessage(err, 'Request failed'), { cause: err });
   } finally {
     signal?.removeEventListener('abort', cancel);
   }

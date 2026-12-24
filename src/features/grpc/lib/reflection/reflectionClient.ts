@@ -1,5 +1,7 @@
 import { isReflectionUnavailable as isSharedReflectionUnavailable } from '@shared/protocol/grpc-reflection-fallback';
+import { linkReflectedDescriptors } from '@shared/protocol/grpc-registry';
 import type { GrpcWsseCredential } from '@shared/protocol/grpc-schema';
+import { ipcErrorMessage } from '@/lib/shared/ipcErrorMessage';
 import { isElectron, workerAuthHeaders, workerBaseUrl } from '@/lib/shared/platform';
 import type { AuthConfig, GrpcRequest, ReflectionResult, ReflectionServiceInfo } from '@/types';
 import { GrpcStatusCode } from '@/types';
@@ -203,8 +205,8 @@ export class GrpcReflectionClient {
   }
 
   /**
-   * Parse + cache the symbol's file descriptors, then walk `dependency[]` via
-   * `fileByFilename` until the import graph is closed, so the resulting
+   * Parse the symbol's file descriptors, then walk `dependency[]` via
+   * `fileByFilename` until the import graph is closed, link and cache them, so the resulting
    * FileDescriptorSet has every type its consumers need — on every platform:
    * web builds registries from these descriptors too (`registryFromDescriptors`
    * throws on a missing non-WKT import). Most spec-compliant servers already
@@ -220,14 +222,11 @@ export class GrpcReflectionClient {
   }> {
     const scope = createSchemaScope();
     const rawByName = new Map<string, string>();
-    const parsed: ReturnType<typeof parseFileDescriptor>[] = [];
     const have = new Set<string>();
     const needed = new Set<string>();
 
     const ingest = (encoded: string): void => {
       const descriptor = parseFileDescriptor(encoded);
-      cacheMessageTypes(descriptor, scope);
-      parsed.push(descriptor);
       const name = descriptor.name || `anon-${rawByName.size}`;
       rawByName.set(name, encoded);
       have.add(name);
@@ -257,7 +256,10 @@ export class GrpcReflectionClient {
       have.add(filename);
     }
 
-    return { descriptors: Array.from(rawByName.values()), parsed, scope };
+    const descriptors = linkReflectedDescriptors(Array.from(rawByName.values()));
+    const parsed = descriptors.map(parseFileDescriptor);
+    for (const fd of parsed) cacheMessageTypes(fd, scope);
+    return { descriptors, parsed, scope };
   }
 
   private async sendReflectionRequest(
@@ -287,7 +289,7 @@ export class GrpcReflectionClient {
     } catch (error) {
       if (error instanceof GrpcClientError) throw error;
       throw new GrpcClientError(
-        `Reflection failed: ${error instanceof Error ? error.message : 'Unknown error'}`,
+        ipcErrorMessage(error, 'Unknown error'),
         GrpcStatusCode.UNAVAILABLE
       );
     }

@@ -37,6 +37,8 @@ Bucket sync widens who can read literal values in request bodies and scripts: ev
 
 Two people syncing at once cannot overwrite each other: the second write fails its compare-and-swap, Restura pulls, merges per file (headers, params and variables merge per row) and retries. Real conflicts open the merge resolver; an answer you give is bound to the remote version you saw, so if the remote changes again before the retry, Restura asks again rather than reusing it.
 
+In the resolver, **local** is this device and **incoming** is the bucket. When one side deleted a request that the other changed, you choose between keeping the changed version and deleting it. Open tabs follow the pull: see [Collections](/guides/collections/).
+
 The order of requests and folders merges too. Adding, deleting or moving one request changes the position of those after it, and that alone never conflicts. Restura asks only when both sides moved the same requests to different places.
 
 ### Provider support is verified at bind time
@@ -77,7 +79,7 @@ Without encryption, the bucket can read the redacted collection and the manifest
 | Web and self-host | Memory for the current session only; never stored (re-enter them after a reload via **Bucket sync…**). Each request goes to the Restura server route `/api/sync/s3`, which validates the endpoint, signs, and forwards one restricted operation. |
 | CLI | The standard AWS credential chain (env vars, `AWS_PROFILE`, SSO, web identity, instance roles). |
 
-When keys are rotated, a session token expires or the passphrase was mistyped, use **Update credentials** in **Bucket sync…**. The collection stays bound and the next sync carries on from the last one. Binding to a different bucket or prefix starts over, and stops any sync still running against the old one.
+When keys are rotated, a session token expires or the passphrase was mistyped, use **Update credentials** in **Bucket sync…**. The keys and the passphrase are checked against the bucket before they are saved. It also takes the passphrase when you bound without encryption and the collection in the bucket turned out to be encrypted. The collection stays bound and the next sync carries on from the last one. Binding to a different bucket or prefix starts over, and stops any sync still running against the old one.
 
 Because the server route talks to the bucket, **no bucket CORS configuration is needed**. The hosted web app refuses private-network endpoints; a self-hosted server allows them only with `ALLOW_PRIVATE_IPS=true`.
 

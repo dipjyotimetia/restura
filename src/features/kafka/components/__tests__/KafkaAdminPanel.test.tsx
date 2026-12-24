@@ -104,6 +104,22 @@ describe('KafkaAdminPanel', () => {
     expect(screen.getByRole('button', { name: 'Inspect topic orders' })).toBeVisible();
   });
 
+  it('frees the panel again when an operation is refused', async () => {
+    manager.createTopic.mockResolvedValueOnce({ ok: false, error: 'topic: Invalid topic name' });
+    const user = userEvent.setup();
+    render(
+      <Tabs value="admin">
+        <KafkaAdminPanel connection={connection} />
+      </Tabs>
+    );
+    await user.type(screen.getByLabelText('Topic name'), 'bad topic');
+    await user.click(screen.getByRole('button', { name: 'Create' }));
+
+    expect(await screen.findByText('topic: Invalid topic name')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Create' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'List topics' })).toBeEnabled();
+  });
+
   it('announces topic loading while discovery is in flight', async () => {
     manager.listTopics.mockReturnValueOnce(new Promise(() => {}));
     const user = userEvent.setup();

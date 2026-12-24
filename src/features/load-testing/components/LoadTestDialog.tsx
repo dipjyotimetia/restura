@@ -10,24 +10,21 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { TextField } from '@/components/ui/spatial';
+import { useNumberDraft, wholeNumber } from '@/hooks/useNumberDraft';
 import { computeLoadStats } from '@/lib/shared/loadStats';
 import { isElectron } from '@/lib/shared/platform';
 import { useLoadTestStore } from '@/store/useLoadTestStore';
+import type { LoadTestSetup } from '@/store/useUiStore';
 import type { HttpRequest } from '@/types';
 import { useLoadTest } from '../hooks/useLoadTest';
 import { MAX_LOAD_CONCURRENCY, MAX_LOAD_ITERATIONS } from '../lib/loadTestRunner';
-
-/** Parse a number input to `1..max`; `capped` is true when the typed value exceeded `max`. */
-function parseBounded(raw: string, max: number): { value: number; capped: boolean } {
-  const n = Math.floor(Number(raw)) || 1;
-  if (n > max) return { value: max, capped: true };
-  return { value: Math.max(1, n), capped: false };
-}
 
 interface LoadTestDialogProps {
   request: HttpRequest | null;
   open: boolean;
   onClose: () => void;
+  /** Numbers to start from, when running an earlier test again. */
+  setup?: LoadTestSetup | null;
 }
 
 function Stat({ label, value, unit }: { label: string; value: string | number; unit?: string }) {
@@ -42,12 +39,37 @@ function Stat({ label, value, unit }: { label: string; value: string | number; u
   );
 }
 
-export function LoadTestDialog({ request, open, onClose }: LoadTestDialogProps) {
+function LatencyStat({ label, ms }: { label: string; ms: number | null }) {
+  return ms === null ? (
+    <Stat label={label} value="–" />
+  ) : (
+    <Stat label={label} value={ms.toFixed(0)} unit="ms" />
+  );
+}
+
+export function LoadTestDialog({ request, open, onClose, setup }: LoadTestDialogProps) {
   const { running, progress, start, stop } = useLoadTest();
-  const [iterations, setIterations] = useState(100);
-  const [concurrency, setConcurrency] = useState(10);
+  const [iterations, setIterations] = useState(setup?.iterations ?? 100);
+  const [concurrency, setConcurrency] = useState(setup?.concurrency ?? 10);
   const [iterationsCapped, setIterationsCapped] = useState(false);
   const [concurrencyCapped, setConcurrencyCapped] = useState(false);
+
+  const iterationsInput = useNumberDraft(
+    iterations,
+    (typed) => {
+      setIterations(Math.min(typed, MAX_LOAD_ITERATIONS));
+      setIterationsCapped(typed > MAX_LOAD_ITERATIONS);
+    },
+    wholeNumber(1)
+  );
+  const concurrencyInput = useNumberDraft(
+    concurrency,
+    (typed) => {
+      setConcurrency(Math.min(typed, MAX_LOAD_CONCURRENCY));
+      setConcurrencyCapped(typed > MAX_LOAD_CONCURRENCY);
+    },
+    wholeNumber(1)
+  );
 
   const stats = useMemo(() => {
     if (!progress) return null;
@@ -62,8 +84,12 @@ export function LoadTestDialog({ request, open, onClose }: LoadTestDialogProps) 
     progress && progress.elapsedMs > 0 ? progress.completed / (progress.elapsedMs / 1000) : 0;
 
   const pct = progress ? Math.round((progress.completed / progress.total) * 100) : 0;
+  // A finished run that sent fewer than it was asked to was stopped.
+  const stopped = !!progress?.done && progress.completed < progress.total;
+  // Latency is only measured on successes; "0 ms" would read as very fast.
+  const measured = stats !== null && stats.count > 0;
   const maxBar = stats ? Math.max(stats.p99, 1) : 1;
-  const bars: Array<{ label: string; v: number }> = stats
+  const bars: Array<{ label: string; v: number }> = measured
     ? [
         { label: 'p50', v: stats.p50 },
         { label: 'p90', v: stats.p90 },
@@ -90,10 +116,13 @@ export function LoadTestDialog({ request, open, onClose }: LoadTestDialogProps) 
       requestName: request.name || request.url,
       request,
       stats,
+      iterations,
+      concurrency,
+      stopped,
       rps,
       completedAt: Date.now(),
     });
-  }, [progress?.done, stats, request, rps, addRun]);
+  }, [progress?.done, stats, request, rps, addRun, iterations, concurrency, stopped]);
 
   return (
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -116,18 +145,13 @@ export function LoadTestDialog({ request, open, onClose }: LoadTestDialogProps) 
                 type="number"
                 min={1}
                 max={MAX_LOAD_ITERATIONS}
-                value={iterations}
+                {...iterationsInput}
                 disabled={running}
                 aria-describedby={
                   iterationsCapped
                     ? 'load-test-iterations-help load-test-iterations-cap'
                     : 'load-test-iterations-help'
                 }
-                onChange={(e) => {
-                  const { value, capped } = parseBounded(e.target.value, MAX_LOAD_ITERATIONS);
-                  setIterations(value);
-                  setIterationsCapped(capped);
-                }}
                 className="mt-1 w-full"
               />
             </label>
@@ -140,18 +164,13 @@ export function LoadTestDialog({ request, open, onClose }: LoadTestDialogProps) 
                 type="number"
                 min={1}
                 max={MAX_LOAD_CONCURRENCY}
-                value={concurrency}
+                {...concurrencyInput}
                 disabled={running}
                 aria-describedby={
                   concurrencyCapped
                     ? 'load-test-concurrency-help load-test-concurrency-cap'
                     : 'load-test-concurrency-help'
                 }
-                onChange={(e) => {
-                  const { value, capped } = parseBounded(e.target.value, MAX_LOAD_CONCURRENCY);
-                  setConcurrency(value);
-                  setConcurrencyCapped(capped);
-                }}
                 className="mt-1 w-full"
               />
             </label>
@@ -203,16 +222,17 @@ export function LoadTestDialog({ request, open, onClose }: LoadTestDialogProps) 
                 />
               </div>
               <div className="text-sp-11 text-sp-dim font-mono">
-                {progress.completed} / {progress.total} · {pct}%{progress.done && ' · done'}
+                {progress.completed} / {progress.total} · {pct}%
+                {progress.done && (stopped ? ' · stopped' : ' · done')}
               </div>
 
               {stats && (
                 <>
                   <div className="grid grid-cols-4 max-sm:grid-cols-2 gap-2">
                     <Stat label="Req/s" value={rps.toFixed(1)} />
-                    <Stat label="Mean" value={stats.mean.toFixed(0)} unit="ms" />
-                    <Stat label="Min" value={stats.min.toFixed(0)} unit="ms" />
-                    <Stat label="Max" value={stats.max.toFixed(0)} unit="ms" />
+                    <LatencyStat label="Mean" ms={measured ? stats.mean : null} />
+                    <LatencyStat label="Min" ms={measured ? stats.min : null} />
+                    <LatencyStat label="Max" ms={measured ? stats.max : null} />
                   </div>
 
                   <div className="space-y-1.5">

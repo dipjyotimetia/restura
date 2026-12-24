@@ -79,6 +79,32 @@ describeOrSkip('Desktop MQTT (live EMQX broker)', () => {
     await drawer.getByRole('button', { name: 'Collapse console' }).click();
   });
 
+  test('shows why a publish failed, and keeps user properties to their own tab', async ({
+    app: page,
+  }) => {
+    await switchMode(page, 'mqtt');
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Disconnect/ })).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('tab', { name: 'Publish', exact: true }).click();
+    const publish = page.getByRole('tabpanel', { name: 'Publish' });
+    await publish.getByPlaceholder('restura/test').fill('a/+');
+    await publish.getByRole('button', { name: 'Publish', exact: true }).click();
+    await expect(publish.getByRole('alert')).toContainText(/wildcard/i);
+
+    const properties = page.getByLabel('User properties (key=value per line)').first();
+    await page.getByRole('tab', { name: 'Connection', exact: true }).click();
+    await page
+      .getByRole('button', { name: /Disconnect/ })
+      .first()
+      .click();
+    await properties.click();
+    await page.keyboard.type('tab=one');
+    await expect(properties).toHaveValue('tab=one');
+    await switchMode(page, 'mqtt');
+    await page.getByRole('tab', { name: 'Connection', exact: true }).click();
+    await expect(properties).toHaveValue('');
+  });
+
   test('uses the global SOCKS5 proxy for the raw MQTT broker connection', async ({
     app: page,
     brokers,

@@ -105,7 +105,7 @@ describe('prepareCodegen', () => {
       })
     );
     expect(userAuth.resolvedHeaders).toEqual({
-      authorization: 'Custom',
+      authorization: '[REDACTED]',
       'Content-Type': 'application/json',
     });
   });
@@ -120,6 +120,73 @@ describe('prepareCodegen', () => {
     );
     expect(binary.notes[0]).toMatch(/binary body/);
     expect(binary.request.body.raw).toBe('AAA=');
+  });
+
+  it.each([
+    [{ type: 'basic' }, { Authorization: `Basic ${btoa(':')}` }],
+    [{ type: 'bearer' }, { Authorization: 'Bearer ' }],
+    [{ type: 'oauth2', oauth2: { accessToken: 'at' } }, { Authorization: 'Bearer at' }],
+    [
+      {
+        type: 'basic',
+        basic: { username: 'u', password: { kind: 'handle', id: 'h' } },
+      },
+      { Authorization: 'Basic <base64(username:password)>' },
+    ],
+    [
+      { type: 'bearer', bearer: { token: { kind: 'inline', value: '{{host}}' } } },
+      { Authorization: 'Bearer api.dev' },
+    ],
+    [{ type: 'api-key' }, {}],
+    [{ type: 'api-key', apiKey: { key: 'x-token', value: 'k', in: 'header' } }, {}],
+  ] as [AuthConfig, object][])(
+    'gives a half-filled %j the headers a send has',
+    (config, headers) => {
+      expect(auth(config).resolvedHeaders).toEqual({
+        'X-Token': 's3cret',
+        'Content-Type': 'application/json',
+        ...headers,
+      });
+    }
+  );
+
+  it.each([
+    ['digest', 'Digest'],
+    ['ntlm', 'NTLM'],
+    ['aws-signature', 'AWS'],
+    ['wsse', 'WSSE'],
+  ] as const)('explains that %s auth is not in the snippet', (type, label) => {
+    const [note] = auth({ type }).notes;
+    expect(note).toContain(label);
+    expect(note).toContain('is computed per request');
+  });
+
+  it('shows the raw GraphQL operation, and why, when it cannot be shaped', () => {
+    const request: HttpRequest = { ...base, body: { type: 'graphql', raw: '{ a }' } };
+    const notes = (thrown: unknown) =>
+      prepareCodegen(
+        input({
+          request,
+          shapeGraphQL: () => {
+            throw thrown;
+          },
+        })
+      ).notes;
+    expect(notes(new Error('bad variables'))[0]).toContain('(bad variables)');
+    expect(notes('no operation')[0]).toContain('(no operation)');
+  });
+
+  it('names a form file that has no file name, and allows a form without fields', () => {
+    const formData = (rows?: HttpRequest['body']['formData']) =>
+      prepareCodegen(
+        input({
+          request: { ...base, body: { type: 'form-data', ...(rows && { formData: rows }) } },
+        })
+      ).formData;
+    expect(formData()).toEqual([]);
+    expect(formData([{ id: 'f', key: 'doc', value: '', enabled: true, type: 'file' }])).toEqual([
+      { key: 'doc', value: 'file', type: 'file' },
+    ]);
   });
 
   it('expands enabled form-data fields, resolving text and naming files', () => {
@@ -290,5 +357,6 @@ describe('withNotes', () => {
     expect(withNotes('curl x', 'curl', ['a'])).toBe('# Note: a\ncurl x');
     expect(withNotes('<?php\necho 1;', 'php', ['a'])).toBe('<?php\n// Note: a\necho 1;');
     expect(withNotes('x', 'go', [])).toBe('x');
+    expect(withNotes('x', 'rust', ['a'])).toBe('// Note: a\nx');
   });
 });

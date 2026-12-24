@@ -37,6 +37,7 @@ import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { AuthConfig } from '@/types';
 import SecretInput from '../SecretInput';
+import { type DeviceCodeInfo, DeviceCodeNotice } from './DeviceCodeNotice';
 import type { AuthEditorProps } from './types';
 import { UnappliedAuthNotice } from './UnappliedAuthNotice';
 
@@ -120,10 +121,7 @@ function activeRequestTransport(tokenUrl: string) {
 export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditorProps) {
   const [tokenLoading, setTokenLoading] = useState(false);
   const [tokenError, setTokenError] = useState<string | null>(null);
-  const [deviceCodeInfo, setDeviceCodeInfo] = useState<{
-    userCode: string;
-    verificationUri: string;
-  } | null>(null);
+  const [deviceCodeInfo, setDeviceCodeInfo] = useState<DeviceCodeInfo | null>(null);
   // The device-code poll can run for minutes: unmounting the editor (switching
   // tab / auth type) cancels it instead of leaving it polling the IdP.
   const flowAbortRef = useRef<AbortController | null>(null);
@@ -439,17 +437,7 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
         {tokenLoading ? 'Getting Token...' : 'Get New Access Token'}
       </Button>
       {deviceCodeInfo && (
-        <div className="p-3 rounded-sp-card bg-warning/10 border border-warning/20 text-xs space-y-1">
-          <p className="font-medium">Device Authorization Required</p>
-          <p>
-            Go to <span className="font-mono text-primary">{deviceCodeInfo.verificationUri}</span>
-          </p>
-          <p>
-            Enter code:{' '}
-            <span className="font-mono font-bold text-primary">{deviceCodeInfo.userCode}</span>
-          </p>
-          <p className="text-muted-foreground">Waiting for authorization...</p>
-        </div>
+        <DeviceCodeNotice info={deviceCodeInfo} onCancel={() => flowAbortRef.current?.abort()} />
       )}
       {tokenError && (
         <p role="alert" className="text-xs text-danger">

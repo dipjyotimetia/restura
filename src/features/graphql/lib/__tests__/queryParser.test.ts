@@ -89,8 +89,25 @@ describe('generateVariablesTemplate', () => {
     );
     const template = generateVariablesTemplate(vars);
     const parsed = JSON.parse(template);
-    expect(parsed).toHaveProperty('id', '');
-    expect(parsed).toHaveProperty('name', '');
+    // `$name` is optional and has no default: a made-up value would be sent.
+    expect(parsed).toEqual({ id: '' });
+  });
+
+  it('writes object, list and enum defaults as JSON, not as GraphQL literals', () => {
+    const vars = parseVariables(
+      'query Q($f: Filter = {tags: [RED, BLUE], limit: 5, name: "x"}, $c: [Color!] = [RED], $o: Order = ASC, $n: Int = null) { a }'
+    );
+    expect(JSON.parse(generateVariablesTemplate(vars))).toEqual({
+      f: { tags: ['RED', 'BLUE'], limit: 5, name: 'x' },
+      c: ['RED'],
+      o: 'ASC',
+      n: null,
+    });
+  });
+
+  it('leaves optional custom types out instead of sending {}', () => {
+    const vars = parseVariables('query Q($c: Color, $f: FilterInput!) { a }');
+    expect(JSON.parse(generateVariablesTemplate(vars))).toEqual({ f: {} });
   });
 
   it('uses default value when provided', () => {
@@ -166,14 +183,13 @@ describe('scopeVariablesToOperation', () => {
 
   it('keeps values for shared names, adds defaults, drops the rest', () => {
     const out = scopeVariablesToOperation('{"id":"u-1","stale":true}', vars);
-    expect(JSON.parse(out ?? '')).toEqual({ id: 'u-1', limit: 5, tags: [] });
+    expect(JSON.parse(out ?? '')).toEqual({ id: 'u-1', limit: 5 });
   });
 
   it('treats empty input as an empty object', () => {
     expect(JSON.parse(scopeVariablesToOperation('', vars) ?? '')).toEqual({
       id: '',
       limit: 5,
-      tags: [],
     });
   });
 
@@ -327,5 +343,26 @@ describe('scopeVariablesToOperation numbers', () => {
     const next = scopeVariablesToOperation('{"id": 9007199254740993, "old": 1}', variables);
     expect(next).toContain('9007199254740993');
     expect(next).not.toContain('old');
+  });
+});
+
+describe('parseVariables while the document does not parse yet', () => {
+  it.each([
+    [
+      'query Q($id: ID!, $tags: [String!]! = ["a", "b"], $n: Int = 5) { user(',
+      ['id ID! required', 'tags [String!]! = ["a", "b"] required', 'n Int = 5'],
+    ],
+    ['query A($a: Int) { a mutation B($b: Int!) { b', ['a Int', 'b Int! required']],
+    ['query Q($id: ID!, , $half, $n:) {', ['id ID! required']],
+    ['query Q(,) {', []],
+    ['query Q {', []],
+  ])('reads %s', (query, expected) => {
+    expect(
+      parseVariables(query).map((v) =>
+        [v.name, v.type, v.defaultValue && `= ${v.defaultValue}`, v.isRequired && 'required']
+          .filter(Boolean)
+          .join(' ')
+      )
+    ).toEqual(expected);
   });
 });

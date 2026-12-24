@@ -159,6 +159,23 @@ export function graphqlEnvelopeFromBody(body: HttpRequest['body']): GraphQLEnvel
   ) as GraphQLEnvelope;
 }
 
+/** Why a collection run leaves a saved GraphQL subscription out, in the app and the CLI. */
+export const SUBSCRIPTION_SKIP_REASON =
+  'GraphQL subscriptions stream over a connection of their own and are not part of a run; open the request in the Restura app to subscribe.';
+
+/**
+ * A saved GraphQL request whose selected operation is a subscription. Over HTTP
+ * it would be POSTed as if it were a query, and a run would count the answer.
+ */
+export function isGraphQLSubscriptionRequest(request: { type: string } | undefined): boolean {
+  if (request?.type !== 'http') return false;
+  const { body } = request as HttpRequest;
+  if (body.type !== 'graphql') return false;
+  const { query, operationName } = graphqlEnvelopeFromBody({ ...body, graphqlVariables: '' });
+  const { operations } = listGraphQLOperations(query);
+  return selectGraphQLOperation(operations, operationName)?.type === 'subscription';
+}
+
 /**
  * Shape a GraphQL request for the HTTP executor: method, body or URL params,
  * Content-Type (POST) and Accept. Pure — the input request is not mutated.

@@ -318,6 +318,57 @@ describe('OAuth2AuthEditor Get Token', () => {
     await vi.waitFor(() => expect(screen.queryByText('WXYZ-1234')).toBeNull());
   });
 
+  it('lets the user open and copy the address, copy the code, and stop waiting', async () => {
+    const user = userEvent.setup();
+    vi.mocked(oauth2.fetchDeviceCode).mockResolvedValue({
+      device_code: 'dc',
+      user_code: 'WXYZ-1234',
+      verification_uri: 'https://auth.example.com/device',
+      expires_in: 600,
+    });
+    let signal: AbortSignal | undefined;
+    vi.mocked(oauth2.pollForDeviceToken).mockImplementation(
+      (_config, _code, _interval, _attempts, options) =>
+        new Promise((_, reject) => {
+          signal = options?.signal;
+          signal?.addEventListener('abort', () => reject(signal?.reason));
+        })
+    );
+    const onChange = vi.fn();
+    render(<OAuth2AuthEditor auth={authOf({ grantType: 'device_code' })} onChange={onChange} />);
+    await user.click(getToken());
+
+    const link = await screen.findByRole('link', { name: 'https://auth.example.com/device' });
+    expect(link).toHaveAttribute('href', 'https://auth.example.com/device');
+    expect(link).toHaveAttribute('target', '_blank');
+    await user.click(screen.getByRole('button', { name: 'Copy address' }));
+    expect(await navigator.clipboard.readText()).toBe('https://auth.example.com/device');
+    await user.click(screen.getByRole('button', { name: 'Copy code' }));
+    expect(await navigator.clipboard.readText()).toBe('WXYZ-1234');
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(signal?.aborted).toBe(true);
+    await vi.waitFor(() => expect(screen.queryByText('WXYZ-1234')).toBeNull());
+    expect(getToken()).toBeEnabled();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('never makes a link of an address that is not a web page', async () => {
+    const user = userEvent.setup();
+    vi.mocked(oauth2.fetchDeviceCode).mockResolvedValue({
+      device_code: 'dc',
+      user_code: 'A',
+      verification_uri: 'javascript:alert(1)',
+      expires_in: 600,
+    });
+    vi.mocked(oauth2.pollForDeviceToken).mockImplementation(() => new Promise(() => {}));
+    render(<OAuth2AuthEditor auth={authOf({ grantType: 'device_code' })} onChange={vi.fn()} />);
+    await user.click(getToken());
+    expect(await screen.findByText('javascript:alert(1)')).toBeInTheDocument();
+    expect(screen.queryByRole('link')).toBeNull();
+  });
+
   it('clears the device code when the flow fails and shows the error', async () => {
     const user = userEvent.setup();
     vi.mocked(oauth2.fetchDeviceCode).mockResolvedValue({

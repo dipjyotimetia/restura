@@ -480,6 +480,45 @@ describe('preset save-back, credential lifecycle and runner reporting (#984 revi
     expect(USERINFO_STRIPPED_WARNING).toMatch(/password fields/i);
   });
 
+  it.each([
+    [['sasl://u:p@b:9092'], 'https://r.test', ['sasl://b:9092'], 'https://r.test', true],
+    [['b:9092'], 'https://u:p@r.test', ['b:9092'], 'https://r.test', true],
+    [['b:9092'], 'https://r.test', ['b:9092'], 'https://r.test', false],
+    [['sasl://u:p@b:9092'], undefined, ['sasl://b:9092'], undefined, true],
+  ])(
+    'snapshots Kafka brokers %j with registry %s without logins',
+    (brokers, url, saved, savedUrl, stripped) => {
+      const tabId = useRequestStore.getState().openTabWithMode('kafka');
+      const store = useKafkaStore.getState();
+      store.updateConnection(store.ensureConnectionForTab(tabId), {
+        bootstrapBrokers: brokers,
+        ...(url ? { registry: { url } } : {}),
+      });
+      const snap = snapshotBrokerTab({ id: tabId, modeOverride: 'kafka' }, 'K', 'fixed-id')!;
+      const { connection } = snap.request as KafkaRequest;
+      expect([connection.bootstrapBrokers, connection.registry?.url]).toEqual([saved, savedUrl]);
+      expect(snap.strippedUserinfo).toBe(stripped);
+    }
+  );
+
+  it('warns when saving back a preset drops a login typed into its address', () => {
+    const itemOnDisk = item(MQTT);
+    useCollectionStore.setState({ collections: [{ id: 'c', name: 'C', items: [itemOnDisk] }] });
+    const tabId = useRequestStore.getState().openTabWithMode('mqtt');
+    const store = useMqttStore.getState();
+    store.updateConnection(store.ensureConnectionForTab(tabId), { brokerUrl: 'mqtt://u:p@h:1883' });
+    const tab = useRequestStore.getState().tabs.find((t) => t.id === tabId)!;
+    toastWarning.mockClear();
+
+    expect(saveTabBackToCollection({ ...tab.request, name: 'Sensors' }, itemOnDisk.id, tab)).toBe(
+      true
+    );
+
+    expect(toastWarning).toHaveBeenCalledWith(USERINFO_STRIPPED_WARNING);
+    const [saved] = useCollectionStore.getState().collections[0]!.items;
+    expect(saved?.request).toMatchObject({ connection: { brokerUrl: 'mqtt://h:1883' } });
+  });
+
   it.each(['mqtt://h/a@b', 'mqtt://{{u}}:{{p}}@h:1883'])(
     'snapshots MQTT address %s unchanged and unflagged',
     (brokerUrl) => {

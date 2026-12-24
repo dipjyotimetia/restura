@@ -456,11 +456,12 @@ export function Playground() {
                             isExpanded ? '' : 'max-h-80'
                           }`}
                         >
+                          {cell.text}
                           {cell.error ? (
-                            <span className="text-destructive">{cell.error}</span>
-                          ) : (
-                            cell.text
-                          )}
+                            <span className="block text-destructive [&:not(:first-child)]:mt-2">
+                              {cell.error}
+                            </span>
+                          ) : null}
                           {cell.toolCalls?.length ? (
                             <span className="mt-2 block font-mono text-sp-11 text-sp-muted">
                               {toolCallText(cell)}

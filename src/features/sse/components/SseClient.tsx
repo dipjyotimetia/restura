@@ -141,6 +141,7 @@ export default function SseClient() {
 
     queueSseHistory(active.id, request, spec.url);
     sseManager.connect(active.id, spec.url, spec.headers, {
+      displayUrl: spec.displayUrl,
       reconnectOnResume: request.reconnectOnResume ?? true,
       autoReconnect: request.autoReconnect ?? true,
       ...(spec.stripOnOriginChange.length > 0
@@ -186,8 +187,9 @@ export default function SseClient() {
 
   // Headers / auth / resume options; when open they get a resizable pane
   // above the log instead of pushing it down.
+  // Keyed per tab: an open bulk edit or auth draft must not follow to another one.
   const configPanel = (
-    <Floater radius="panel" className="h-full overflow-auto p-3">
+    <Floater key={activeTabId} radius="panel" className="h-full overflow-auto p-3">
       <KeyValueTable
         items={request.headers}
         onChange={(headers) => update({ headers })}

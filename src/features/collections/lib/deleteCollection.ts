@@ -49,17 +49,17 @@ export function describeCollectionDeletion(collectionId: string): string {
   return text;
 }
 
+/** What detaching a tab removes from it, and the request it had then. */
+type TabLink = Pick<RequestTab, 'isDirty' | 'request' | 'savedItemChanged'> & {
+  savedRequestId: string;
+};
+
 /**
  * Undo for `detachTabsFromSavedRequests`: re-link tabs that still exist and
  * have not been linked elsewhere meanwhile. A tab whose request was edited
  * during the undo window stays dirty; an untouched one gets its old flag back.
  */
-function relinkTabs(
-  tabLinks: ReadonlyMap<
-    string,
-    { savedRequestId: string; isDirty: boolean; request: RequestTab['request'] }
-  >
-): void {
+function relinkTabs(tabLinks: ReadonlyMap<string, TabLink>): void {
   if (tabLinks.size === 0) return;
   const relink = (tab: RequestTab): RequestTab => {
     const link = tabLinks.get(tab.id);
@@ -69,6 +69,7 @@ function relinkTabs(
       ...tab,
       savedRequestId: link.savedRequestId,
       isDirty: untouched ? link.isDirty : true,
+      ...(link.savedItemChanged && { savedItemChanged: true }),
     };
   };
   useRequestStore.setState((state) => ({
@@ -137,10 +138,7 @@ export async function deleteCollectionWithCleanup(
   const itemIds = collectItemIds(collection.items);
   // Remember each linked tab's link (open and recently-closed) so undo can
   // re-attach them; detaching strips savedRequestId and marks them dirty.
-  const tabLinks = new Map<
-    string,
-    { savedRequestId: string; isDirty: boolean; request: RequestTab['request'] }
-  >();
+  const tabLinks = new Map<string, TabLink>();
   const requestState = useRequestStore.getState();
   for (const tab of [...requestState.tabs, ...requestState.closedTabs]) {
     if (tab.savedRequestId && itemIds.has(tab.savedRequestId)) {
@@ -148,6 +146,7 @@ export async function deleteCollectionWithCleanup(
         savedRequestId: tab.savedRequestId,
         isDirty: tab.isDirty === true,
         request: tab.request,
+        ...(tab.savedItemChanged && { savedItemChanged: true }),
       });
     }
   }

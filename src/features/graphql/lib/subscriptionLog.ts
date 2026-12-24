@@ -8,10 +8,17 @@ export interface SubscriptionLogMessage extends SubscriptionMessage {
 
 export interface SubscriptionLogState {
   messages: SubscriptionLogMessage[];
+  /** Events received since the log was started, evicted ones included. */
   dataCount: number;
+  /** Older messages evicted by the cap. */
+  dropped: number;
 }
 
-export const emptySubscriptionLog: SubscriptionLogState = { messages: [], dataCount: 0 };
+export const emptySubscriptionLog: SubscriptionLogState = {
+  messages: [],
+  dataCount: 0,
+  dropped: 0,
+};
 
 function serializePayload(payload: unknown): string {
   try {
@@ -47,11 +54,9 @@ export function appendSubscriptionLog(
   state: SubscriptionLogState,
   message: SubscriptionMessage
 ): SubscriptionLogState {
-  const dropped =
-    state.messages.length === MAX_SUBSCRIPTION_MESSAGES ? state.messages[0] : undefined;
   return {
     messages: appendSubscriptionMessage(state.messages, message),
-    dataCount:
-      state.dataCount + (message.type === 'data' ? 1 : 0) - (dropped?.type === 'data' ? 1 : 0),
+    dataCount: state.dataCount + (message.type === 'data' ? 1 : 0),
+    dropped: state.dropped + (state.messages.length === MAX_SUBSCRIPTION_MESSAGES ? 1 : 0),
   };
 }

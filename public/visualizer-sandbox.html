@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <!--
+      Empty host page for pm.visualizer templates (src/components/shared/VisualizerFrame.tsx).
+      A srcdoc frame inherits the app's CSP, which blocks inline scripts, so templates get
+      this document and its own policy instead: inline code only, no network.
+      Keep the policy in step with VISUALIZER_CSP there and with public/_headers.
+    -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; form-action 'none'; base-uri 'none'"
+    />
+    <meta name="robots" content="noindex" />
+    <title>Visualization</title>
+    <script>
+      // The policy has no say over WebRTC, which could still reach a server. Best
+      // effort: a frame nested in the template gets a constructor of its own.
+      delete window.RTCPeerConnection;
+      delete window.webkitRTCPeerConnection;
+      addEventListener('message', (event) => {
+        // Only the page that frames this one, and only while sandboxed: opened on
+        // its own, this document would run a template with the app's origin.
+        if (window.parent === window || event.source !== window.parent) return;
+        if (self.origin !== 'null') return;
+        var data = event.data;
+        if (data?.type !== 'restura:visualize' || typeof data.html !== 'string') return;
+        // Writing into this document keeps the policy above in force.
+        document.open();
+        document.write(data.html);
+        document.close();
+      });
+    </script>
+  </head>
+  <body></body>
+</html>

@@ -1,4 +1,5 @@
 import { Segmented, type SegmentedOption, TextField, ToggleField } from '@/components/ui/spatial';
+import { useNumberDraft, wholeNumber } from '@/hooks/useNumberDraft';
 import { isElectron } from '@/lib/shared/platform';
 import type { GrpcWireProtocol } from '@/types';
 
@@ -54,7 +55,7 @@ function wireHint(wire: WireChoice, desktop: boolean): string {
 
 /**
  * Settings tab body for the gRPC builder: retry policy + gzip compression
- * toggle. Pure leaf — owns no state. Uses Spatial Depth atoms for inputs
+ * toggle. Pure leaf — the values live in the parent. Uses Spatial Depth atoms for inputs
  * and the toggle row.
  */
 export function GrpcSettingsPanel({
@@ -68,6 +69,12 @@ export function GrpcSettingsPanel({
   onWireProtocolChange,
 }: GrpcSettingsPanelProps) {
   const desktop = isElectron();
+  const attemptsInput = useNumberDraft(
+    retryMaxAttempts,
+    onRetryMaxAttemptsChange,
+    wholeNumber(1, 10)
+  );
+  const delayInput = useNumberDraft(retryDelayMs, onRetryDelayMsChange, wholeNumber(0));
   const wire: WireChoice = wireProtocol ?? 'auto';
   return (
     <div className="space-y-6 max-w-sm">
@@ -98,12 +105,7 @@ export function GrpcSettingsPanel({
               type="number"
               min={1}
               max={10}
-              value={retryMaxAttempts}
-              onChange={(e) =>
-                onRetryMaxAttemptsChange(
-                  Math.max(1, Math.min(10, parseInt(e.target.value, 10) || 1))
-                )
-              }
+              {...attemptsInput}
               aria-label="Max retry attempts"
             />
           </div>
@@ -118,8 +120,7 @@ export function GrpcSettingsPanel({
               type="number"
               min={0}
               step={500}
-              value={retryDelayMs}
-              onChange={(e) => onRetryDelayMsChange(Math.max(0, parseInt(e.target.value, 10) || 0))}
+              {...delayInput}
               aria-label="Retry delay in milliseconds"
             />
           </div>

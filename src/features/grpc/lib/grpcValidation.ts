@@ -10,6 +10,7 @@
  */
 import { isValidGrpcMethodName, isValidGrpcServiceName } from '@shared/protocol/grpc-names';
 import { hasVariableToken } from '@shared/variables/tokens';
+import { quoteBareTokens } from '@/lib/shared/jsonVariableTokens';
 import { isElectron } from '@/lib/shared/platform';
 
 /**
@@ -201,7 +202,7 @@ export function validateMethodField(method: string): GrpcFieldValidation {
  * Validate a JSON request message payload. Empty/whitespace messages are
  * treated as valid (a unary call with no fields is legal). Otherwise the
  * payload must:
- *   - parse as JSON
+ *   - parse as JSON, a bare `{{variable}}` standing for the value it resolves to
  *   - be no larger than `MAX_MESSAGE_SIZE_BYTES`
  *   - nest no deeper than `MAX_MESSAGE_JSON_DEPTH`
  */
@@ -220,7 +221,7 @@ export function validateGrpcMessage(message: string): GrpcFieldValidation {
 
   let parsed: unknown;
   try {
-    parsed = JSON.parse(message);
+    parsed = JSON.parse(quoteBareTokens(message));
   } catch {
     return { valid: false, error: 'Invalid JSON format' };
   }

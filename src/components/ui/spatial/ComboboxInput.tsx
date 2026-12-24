@@ -28,6 +28,11 @@ export interface ComboboxInputProps extends Omit<ComponentProps<'input'>, 'onCha
    * for side-effects like auto-filling a paired default-value column.
    */
   onSelectSuggestion?: (suggestion: ComboboxSuggestion) => void;
+  /**
+   * Leave Enter to the caller when the text already is the highlighted
+   * suggestion: there is nothing left to pick. For a field where Enter submits.
+   */
+  enterSubmitsExactMatch?: boolean;
   /** Open the popover only after the user has interacted with the input. Default true. */
   openOnFocus?: boolean;
   /** Maximum visible suggestions before scrolling. */
@@ -51,6 +56,7 @@ export const ComboboxInput = ({
   onChange,
   suggestions,
   onSelectSuggestion,
+  enterSubmitsExactMatch = false,
   openOnFocus = true,
   maxItems = 12,
   inputClassName,
@@ -96,7 +102,8 @@ export const ComboboxInput = ({
       setActiveIdx((i) => Math.max(i - 1, 0));
     } else if (isKeyPress(e, 'Enter')) {
       // Cmd/Ctrl+Enter is the app's send shortcut, never "pick a suggestion".
-      if (e.metaKey || e.ctrlKey) {
+      const exact = enterSubmitsExactMatch && filtered[activeIdx]?.value === value.trim();
+      if (e.metaKey || e.ctrlKey || exact) {
         setOpen(false);
       } else if (open && filtered[activeIdx]) {
         e.preventDefault();

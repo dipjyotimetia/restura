@@ -90,6 +90,8 @@ export interface RequestExecutorOptions {
    * before anything is sent, with a placeholder response and no test script.
    */
   honorSkipRequest?: boolean;
+  /** The GraphQL module already shaped `request` for the wire (see `shapeGraphQLBody`). */
+  graphqlShaped?: boolean;
   envVars: Record<string, string>;
   /**
    * The active environment's own values, backing `pm.environment` (Postman reads
@@ -195,11 +197,9 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
     if (token) throw new SecretVariableReferenceError(source, token.name);
   };
 
-  // A GraphQL body (the HTTP tab's "GraphQL" type, or a saved request run by
-  // any renderer path) goes out as the GraphQL-over-HTTP wire request the
-  // GraphQL tab, collection runner and CLI send. A request already shaped by
-  // the GraphQL module arrives as `json` and passes through untouched.
-  const graphql = shapeGraphQLBody(options.request, (text) => resolveLocal(text, 'body'));
+  // A GraphQL body goes out as the GraphQL-over-HTTP wire request every host sends.
+  const resolveBody = (text: string) => resolveLocal(text, 'body');
+  const graphql = shapeGraphQLBody(options.request, resolveBody, options.graphqlShaped);
   const request = graphql?.request ?? options.request;
 
   // `:name` path segments take their resolved values (the CLI's and codegen's rule); a
@@ -283,7 +283,7 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
   const builtBody =
     graphql?.body ??
     buildProxyBody(request.body, {
-      resolve: (text) => resolveLocal(text, 'body'),
+      resolve: resolveBody,
       resolveFieldName: (text) => resolveLocal(text, 'form field name'),
     });
 

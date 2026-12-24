@@ -71,15 +71,18 @@ export function WorkflowManager({
     setWorkflowName('');
     setShowNewDialog(true);
   };
-  const create = () => {
-    if (!workflowName.trim()) return;
-    // Stored names are slugs, so de-duplicate in slug space ("login-2", not
-    // "login 2", which the store would re-slug onto an existing "login-2").
+  // Stored names are slugs, so de-duplicate in slug space ("login-2", not
+  // "login 2", which the store would re-slug onto an existing "login-2").
+  const freeName = (wanted: string) => {
     const taken = new Set(workflowNames.map(normalizeWorkflowName));
-    const base = normalizeWorkflowName(workflowName);
+    const base = normalizeWorkflowName(wanted);
     let name = base;
     for (let n = 2; taken.has(name); n++) name = `${base}-${n}`;
-    const workflow = createNewWorkflow(name, collectionId);
+    return name;
+  };
+  const create = () => {
+    if (!workflowName.trim()) return;
+    const workflow = createNewWorkflow(freeName(workflowName), collectionId);
     addWorkflow(workflow);
     setWorkflowName('');
     setShowNewDialog(false);
@@ -148,9 +151,15 @@ export function WorkflowManager({
       toast.error(`Import failed — ${result.error}`);
       return;
     }
-    addWorkflow(result.workflow);
-    toast.success(`Imported "${result.workflow.document.document.name}"`);
-    onSelectWorkflow(result.workflow);
+    const { document } = result.workflow;
+    const name = freeName(document.document.name);
+    const workflow = {
+      ...result.workflow,
+      document: { ...document, document: { ...document.document, name } },
+    };
+    addWorkflow(workflow);
+    toast.success(`Imported "${name}"`);
+    onSelectWorkflow(workflow);
   };
 
   return (

@@ -1,9 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMcpStore } from '@/features/mcp/store/useMcpStore';
-import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useRequestStore } from '@/store/useRequestStore';
-import { createMcpAgentToolSourceAdapter, stdioConfigForConnection } from '../agentMcpTools';
+import { createMcpAgentToolSourceAdapter } from '../agentMcpTools';
 
 const client = {
   connect: vi.fn(),
@@ -32,6 +31,7 @@ describe('MCP agent tool adapter', () => {
         },
       },
       activeConnectionId: null,
+      connectionByTabId: {},
     });
   });
 
@@ -120,7 +120,7 @@ describe('MCP agent tool adapter', () => {
   it('rejects a missing saved profile before model execution can begin', () => {
     const adapter = createMcpAgentToolSourceAdapter(() => client);
     expect(() => adapter.assertSource?.({ kind: 'mcp', connectionId: 'missing' })).toThrow(
-      /MCP connection profile not found/
+      'MCP connection profile not found: missing. Open that MCP tab and choose it again.'
     );
   });
 
@@ -239,14 +239,16 @@ describe('MCP agent tool adapter', () => {
         ...state.connections,
         local: { ...state.connections.profile!, id: 'local', url: '', transport: 'stdio' },
       },
+      connectionByTabId: { tab: 'local', 'other-tab': 'profile' },
     }));
     const previousTabs = useRequestStore.getState().tabs;
     useRequestStore.setState({
       tabs: [
+        { id: 'other-tab', request: { id: 'local', type: 'mcp' } } as never,
         {
           id: 'tab',
           request: {
-            id: 'local',
+            id: 'request-1',
             name: 'Local MCP',
             type: 'mcp',
             url: '',
@@ -335,40 +337,5 @@ describe('MCP agent tool adapter', () => {
     await expect(adapter.resolve({ kind: 'fixture', fixtureId: 'fixture' })).rejects.toThrow(
       'MCP adapter cannot resolve fixture tools'
     );
-  });
-
-  it('finds a stdio launch in a nested saved collection request', () => {
-    const previousCollections = useCollectionStore.getState().collections;
-    const previousTabs = useRequestStore.getState().tabs;
-    try {
-      useRequestStore.setState({
-        tabs: [{ id: 't', request: { id: 'other', type: 'mcp' } }] as never,
-      });
-      useCollectionStore.setState({
-        collections: [
-          {
-            id: 'c',
-            items: [
-              { id: 'i0', request: { id: 'http-1', type: 'http' } },
-              {
-                id: 'folder',
-                items: [
-                  {
-                    id: 'i1',
-                    request: { id: 'saved', type: 'mcp', stdio: { command: 'node', args: [] } },
-                  },
-                ],
-              },
-            ],
-          },
-          { id: 'empty' },
-        ] as never,
-      });
-      expect(stdioConfigForConnection('saved')).toEqual({ command: 'node', args: [] });
-      expect(stdioConfigForConnection('missing')).toBeUndefined();
-    } finally {
-      useCollectionStore.setState({ collections: previousCollections });
-      useRequestStore.setState({ tabs: previousTabs });
-    }
   });
 });

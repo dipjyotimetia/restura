@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
+import { findInheritedAuthWithSource } from '../../shared/auth/inheritance';
 import { importPostmanCollection } from '../../shared/collections/postman';
 import type { Collection, CollectionItem, HttpRequest } from '../../shared/types';
 
@@ -106,7 +107,10 @@ describe.each([
       _postman?: { auth?: { type?: string } };
     };
     expect(folder._postman?.auth?.type).toBe('hawk');
-    expect(request(collection, 'Sibling').auth.type).toBe('bearer');
+    // The sibling keeps no copy of the credential and inherits the collection's.
+    const sibling = request(collection, 'Sibling');
+    expect(sibling.auth).toEqual({ type: 'none' });
+    expect(findInheritedAuthWithSource(collection, sibling.id)?.auth.type).toBe('bearer');
   });
 });
 

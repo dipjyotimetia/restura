@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { LogEmpty } from '@/components/shared/messageLog/LogParts';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Floater, SubTabBar, SubTabPanel } from '@/components/ui/spatial';
+import { Floater, SubTabBar, SubTabPanel, TextField } from '@/components/ui/spatial';
 import { McpNotificationsPanel } from '@/features/mcp/components/McpNotificationsPanel';
 import { McpTemplatesPanel } from '@/features/mcp/components/McpTemplatesPanel';
 import { McpToolHintBadges } from '@/features/mcp/components/McpToolHintBadges';
@@ -177,13 +177,32 @@ function ToolList({
   onSelect: (name: string) => void;
   connected: boolean;
 }) {
+  const [filter, setFilter] = useState('');
   if (tools.length === 0) {
     return <EmptyState title="No tools" hint={emptyHint(connected, 'tools')} />;
   }
+  const query = filter.trim().toLowerCase();
+  const shown = tools.filter((tool) =>
+    [tool.name, tool.title, tool.description].some((text) => text?.toLowerCase().includes(query))
+  );
   return (
-    <ScrollArea className="h-full">
+    <ScrollArea fitWidth className="h-full">
       <div className="p-2 space-y-1">
-        {tools.map((tool) => {
+        {(tools.length > 10 || filter !== '') && (
+          <TextField
+            size="sm"
+            type="search"
+            aria-label="Filter tools"
+            placeholder="Filter tools"
+            value={filter}
+            onChange={(event) => setFilter(event.target.value)}
+            className="w-full"
+          />
+        )}
+        {shown.length === 0 && (
+          <div className="px-2.5 py-2 text-sp-12 text-sp-muted">No tools match.</div>
+        )}
+        {shown.map((tool) => {
           const isSelected = selected === tool.name;
           const argCount = countArgs(tool.inputSchema);
           return (
@@ -258,7 +277,7 @@ function ResourceList({
     return <EmptyState title="No resources" hint={emptyHint(connected, 'resources')} />;
   }
   return (
-    <ScrollArea className="h-full">
+    <ScrollArea fitWidth className="h-full">
       <div className="p-2 space-y-1">
         {resources.map((resource) => (
           <div key={resource.uri} className="rounded-sp-btn bg-sp-surface-lo p-2.5 space-y-1.5">
@@ -342,7 +361,7 @@ function PromptList({
     return <EmptyState title="No prompts" hint={emptyHint(connected, 'prompts')} />;
   }
   return (
-    <ScrollArea className="h-full">
+    <ScrollArea fitWidth className="h-full">
       <div className="p-2 space-y-1">
         {prompts.map((prompt) => {
           const isSelected = selected === prompt.name;
@@ -397,7 +416,7 @@ function LogList({ log, onClear }: { log: McpInvocationLog[]; onClear: () => voi
       {log.length === 0 ? (
         <EmptyState title="No calls yet" hint="Invoke a tool or resource to see calls." />
       ) : (
-        <ScrollArea className="flex-1 min-h-0">
+        <ScrollArea fitWidth className="flex-1 min-h-0">
           <div className="p-2 space-y-1">
             {log.map((entry) => {
               const kind = classifyMcpOutcome(entry);

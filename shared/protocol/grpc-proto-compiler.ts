@@ -83,7 +83,7 @@ export class ProtoImportError extends Error {
   }
 }
 
-const WKT_FILES: Readonly<Record<string, DescFile>> = Object.fromEntries(
+export const WKT_FILES: Readonly<Record<string, DescFile>> = Object.fromEntries(
   [
     file_google_protobuf_any,
     file_google_protobuf_api,

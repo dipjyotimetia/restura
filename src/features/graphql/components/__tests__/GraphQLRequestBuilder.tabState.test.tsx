@@ -98,6 +98,34 @@ describe('GraphQLRequestBuilder per-tab state', () => {
     expect(sent.body.raw).toContain('"variables":{"id":9007199254740993,"p":1.0}');
   });
 
+  it.each(['POST', 'GET'] as const)(
+    'sends a bare {{variable}} in the variables for the executor to resolve (%s)',
+    async (method) => {
+      seedTabs(
+        { ...req('a', 'query Q { a }', '{"n": {{n}}, "s": "{{s}}"}'), method },
+        req('b', 'query Q { a }', '{}')
+      );
+      render(<GraphQLRequestBuilder />);
+      await act(async () => {
+        fireEvent.click(screen.getByRole('button', { name: /send graphql/i }));
+      });
+      const sent = mocks.run.mock.calls[0]?.[0] as HttpRequest;
+      const text =
+        method === 'GET' ? sent.params.find((p) => p.key === 'variables')?.value : sent.body.raw;
+      expect(text).toContain('{"n":{{n}},"s":"{{s}}"}');
+    }
+  );
+
+  it('sends cleared variables as {}', async () => {
+    seedTabs(req('a', 'query Q { a }', ''), req('b', 'query Q { a }', '{}'));
+    render(<GraphQLRequestBuilder />);
+    await act(async () => {
+      fireEvent.click(screen.getByRole('button', { name: /send graphql/i }));
+    });
+    const sent = mocks.run.mock.calls[0]?.[0] as HttpRequest;
+    expect(JSON.parse(sent.body.raw ?? '').variables).toEqual({});
+  });
+
   it('disconnects the live subscription when the active tab changes and on unmount (G-2)', async () => {
     seedTabs(req('a', 'subscription S { s }', '{}'), req('b', 'query Q { a }', '{}'));
     const { unmount } = render(<GraphQLRequestBuilder />);

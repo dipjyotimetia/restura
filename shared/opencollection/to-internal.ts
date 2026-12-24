@@ -28,7 +28,7 @@ import { applyGraphQLExtension, GRAPHQL_EXTENSION_KEY } from './graphql-schema-e
 import { applyGrpcExtension, GRPC_EXTENSION_KEY } from './grpc-schema-extension';
 import { applyHttpExtension, HTTP_EXTENSION_KEY } from './http-settings-extension';
 import { kvListToInternal, splitParams } from './key-value';
-import { mcpStdioFromOC, mcpTransportFromOC } from './mcp-stdio-extension';
+import { mcpRootsFromOC, mcpStdioFromOC, mcpTransportFromOC } from './mcp-stdio-extension';
 import { MULTIPART_MIXED_BODY_KEY, multipartMixedFromOC } from './multipart-mixed-body';
 import { responseVariablesFromOC } from './response-variables';
 import type { OpenCollection } from './schemas';
@@ -511,6 +511,7 @@ export function authToInternal(auth: unknown): AuthConfig {
           secretKey: (a.secretAccessKey as string) ?? '',
           region: (a.region as string) ?? '',
           service: (a.service as string) ?? '',
+          ...(a.sessionToken ? { sessionToken: a.sessionToken as string } : {}),
         },
       };
     case 'digest':
@@ -781,6 +782,8 @@ function mcpEntryToInternal(entry: Record<string, unknown>): McpRequest {
   };
   const stdio = mcpStdioFromOC(mcpCfg.stdio);
   if (stdio) req.stdio = stdio;
+  const roots = mcpRootsFromOC(mcpCfg.roots);
+  if (roots) req.roots = roots;
   if (typeof mcpCfg.defaultMethod === 'string') req.defaultMethod = mcpCfg.defaultMethod;
   // Exported as a JSON string; tolerate a hand-written YAML mapping too.
   if (typeof mcpCfg.defaultParams === 'string') req.defaultParams = mcpCfg.defaultParams;

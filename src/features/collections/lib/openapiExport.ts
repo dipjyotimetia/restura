@@ -23,6 +23,16 @@ export function exportToOpenAPI(collection: Collection, warnings?: string[]): ob
   const paths: Record<string, Record<string, unknown>> = {};
   const servers = [...serversOf(collection.items, collection.variables)];
 
+  /** From the request's name; unique across the document, as OpenAPI requires. */
+  const operationIds = new Set<string>();
+  function operationId(name: string): string {
+    const base = name.replace(/\s+/g, '_').replace(/[^\w]/g, '') || uuidv4();
+    let id = base;
+    for (let n = 2; operationIds.has(id); n++) id = `${base}_${n}`;
+    operationIds.add(id);
+    return id;
+  }
+
   function collectRequests(items: CollectionItem[]) {
     for (const item of items) {
       if (item.type === 'folder') {
@@ -86,9 +96,8 @@ export function exportToOpenAPI(collection: Collection, warnings?: string[]): ob
             });
           });
 
-        const rawOpId = item.name.replace(/\s+/g, '_').replace(/[^\w]/g, '');
         const operation: Record<string, unknown> = {
-          operationId: rawOpId || uuidv4(),
+          operationId: operationId(item.name),
           summary: item.name,
           parameters: parameters.length > 0 ? parameters : undefined,
           responses: {

@@ -5,12 +5,12 @@ import Editor from '@monaco-editor/react';
 import { Check, Copy } from 'lucide-react';
 import type * as Monaco from 'monaco-editor';
 import { useTheme } from 'next-themes';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { registerGraphQLLanguage } from '@/features/graphql/lib/monacoGraphql';
 import { jsonDefaults } from '@/lib/shared/monaco-setup';
-import { retainMonacoModel } from '@/lib/shared/monacoModelLifecycle';
+import { retainMonacoModel, syncEditorModelValue } from '@/lib/shared/monacoModelLifecycle';
 import { cn } from '@/lib/shared/utils';
 import { findVariableTokens, tokenDisplayStatus } from '@/lib/shared/variableTokens';
 
@@ -88,6 +88,10 @@ export default function CodeEditor({
   const onModelChangeRef = useRef(onModelChange);
   const modelOwnerRef = useRef(modelOwner);
   const modelPathRef = useRef(path);
+  const valueRef = useRef(value);
+  const readOnlyRef = useRef(readOnly);
+  // True while the value prop is copied into a model: that is not a user edit.
+  const syncingRef = useRef(false);
   const [copied, setCopied] = useState(false);
 
   // Recompute the {{var}} decorations from the current model contents. Resolved
@@ -148,6 +152,24 @@ export default function CodeEditor({
     }
   };
 
+  // Layout effect: @monaco-editor/react swaps the model in a passive effect, and
+  // the model-change listener below must already see the props of that render.
+  useLayoutEffect(() => {
+    valueRef.current = value;
+    readOnlyRef.current = readOnly;
+    modelOwnerRef.current = modelOwner;
+    modelPathRef.current = path;
+  }, [value, readOnly, modelOwner, path]);
+
+  const syncValue = (editor: Monaco.editor.IStandaloneCodeEditor) => {
+    syncingRef.current = true;
+    try {
+      syncEditorModelValue(editor, valueRef.current, readOnlyRef.current);
+    } finally {
+      syncingRef.current = false;
+    }
+  };
+
   const notifyModelChange = useCallback(
     (editor: Monaco.editor.IStandaloneCodeEditor, monaco: typeof Monaco) => {
       const model = editor.getModel();
@@ -176,6 +198,8 @@ export default function CodeEditor({
       tabSize: 2,
       readOnly,
     });
+
+    syncValue(editor);
 
     // Auto-format on mount if JSON
     if (formatOnMount && language === 'json' && value) {
@@ -215,7 +239,10 @@ export default function CodeEditor({
     }
 
     contentListenerRef.current = editor.onDidChangeModelContent(() => applyVariableDecorations());
-    modelListenerRef.current = editor.onDidChangeModel(() => notifyModelChange(editor, monaco));
+    modelListenerRef.current = editor.onDidChangeModel(() => {
+      syncValue(editor);
+      notifyModelChange(editor, monaco);
+    });
     onEditorMount?.(editor, monaco, jsonDefaults);
     notifyModelChange(editor, monaco);
   };
@@ -243,8 +270,6 @@ export default function CodeEditor({
   }, [onModelChange]);
 
   useEffect(() => {
-    modelOwnerRef.current = modelOwner;
-    modelPathRef.current = path;
     const model = editorRef.current?.getModel();
     if (model && modelOwner && path) retainMonacoModel(modelOwner, path, model);
   }, [modelOwner, path]);
@@ -279,7 +304,7 @@ export default function CodeEditor({
   }, []);
 
   const handleChange = (value: string | undefined) => {
-    if (onChange && value !== undefined) {
+    if (onChange && value !== undefined && !syncingRef.current) {
       onChange(value);
     }
   };

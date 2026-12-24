@@ -7,8 +7,10 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { GitChangeGroup } from '@/components/shared/GitChangeGroup';
 import { GitMergeResolver } from '@/components/shared/GitMergeResolver';
 import { GitSyncBar } from '@/components/shared/GitSyncBar';
+import { GitUnsavedNotice } from '@/components/shared/GitUnsavedNotice';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -21,6 +23,7 @@ import { useGit } from '@/hooks/useGit';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { COLLECTION_SYNC_FLAG, useFlag } from '@/lib/shared/feature-flags';
 import { cn } from '@/lib/shared/utils';
+import { saveUnsavedAt } from '@/store/lib/fileCollectionSave';
 
 interface GitDialogProps {
   collectionName: string;
@@ -73,13 +76,20 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
   const [message, setMessage] = useState('');
   const [newBranch, setNewBranch] = useState('');
   const [busy, setBusy] = useState(false);
-  const [diffText, setDiffText] = useState<string | null>(null);
+  const [shownDiff, setShownDiff] = useState<{
+    folder: string | null | undefined;
+    path: string;
+    text: string;
+  } | null>(null);
   const [discardTarget, setDiscardTarget] = useState<string | null>(null);
   const [mergeSource, setMergeSource] = useState('');
   const [mergeMessage, setMergeMessage] = useState('');
   const [confirmAbort, setConfirmAbort] = useState(false);
 
   const changedFiles = useMemo(() => status?.files ?? [], [status]);
+
+  // A diff belongs to the folder it was read from.
+  const visibleDiff = shownDiff?.folder === activeDirectoryPath ? shownDiff : null;
 
   const outsideChanges = status?.outsideChanges ?? 0;
 
@@ -103,6 +113,8 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
   // release it, or the whole dialog stays locked until it is reopened.
   const withBusy = async (op: () => Promise<string | null>): Promise<string | null> => {
     setBusy(true);
+    // Any of these can change what the open diff compared.
+    setShownDiff(null);
     try {
       return await op();
     } catch (error) {
@@ -123,13 +135,13 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
     }
   };
 
-  const handleFileAction = async (action: 'stage' | 'unstage' | 'discard', filePath: string) => {
+  const handleFileAction = async (action: 'stage' | 'unstage' | 'discard', filePaths: string[]) => {
     const err = await withBusy(async () =>
       action === 'stage'
-        ? await stage([filePath])
+        ? await stage(filePaths)
         : action === 'unstage'
-          ? await unstage([filePath])
-          : await discard([filePath])
+          ? await unstage(filePaths)
+          : await discard(filePaths)
     );
     if (err) toast.error(`${action} failed: ${err}`);
     else if (action === 'discard') toast.success('Discarded local change');
@@ -139,12 +151,24 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
     setBusy(true);
     try {
       const result = await diff(filePath, staged);
-      setDiffText(result ?? 'No diff available.');
+      const untracked = changedFiles.some((file) => file.path === filePath && file.staged === '?');
+      const nothing = untracked
+        ? 'This file is new to Git, so there is nothing to compare it with. Stage it to see its contents here.'
+        : 'No diff available.';
+      setShownDiff({ folder: activeDirectoryPath, path: filePath, text: result || nothing });
     } catch (error) {
       toast.error(`Diff failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
       setBusy(false);
     }
+  };
+
+  // Git reads the folder: edits still only in the app would be left out, and
+  // Sync would call the collection up to date. A merge being continued already
+  // has its result on disk, so nothing may be saved over it.
+  const saveAndSync: typeof sync = async (options) => {
+    const unsaved = mergeActive ? null : await saveUnsavedAt(activeDirectoryPath);
+    return unsaved === null ? sync(options) : { ok: false, error: unsaved };
   };
 
   const handleSync = async (action: 'fetch' | 'pull' | 'push') => {
@@ -313,7 +337,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                   busy={busy}
                   mergeMessage={mergeMessage}
                   onBusyChange={setBusy}
-                  sync={sync}
+                  sync={saveAndSync}
                   setRemote={setRemote}
                 />
               )}
@@ -356,6 +380,11 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
               {/* Changes + commit */}
               <section className="space-y-2">
                 <div className="sp-label">Changes ({changedFiles.length})</div>
+                <GitUnsavedNotice
+                  directoryPath={activeDirectoryPath}
+                  busy={busy || mergeActive}
+                  onSaved={() => void refresh()}
+                />
                 {outsideChanges > 0 && (
                   <p className="text-sp-12 text-sp-muted">
                     {outsideChanges} changed file{outsideChanges === 1 ? '' : 's'} elsewhere in this
@@ -369,7 +398,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                   </p>
                 ) : (
                   <>
-                    <ChangeGroup
+                    <GitChangeGroup
                       title="Staged"
                       files={stagedFiles}
                       busy={busy}
@@ -377,7 +406,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                       onDiff={handleDiff}
                       onDiscard={setDiscardTarget}
                     />
-                    <ChangeGroup
+                    <GitChangeGroup
                       title="Unstaged"
                       files={unstagedFiles}
                       busy={busy}
@@ -406,11 +435,11 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                 )}
               </section>
 
-              {diffText !== null && (
+              {visibleDiff && (
                 <section className="space-y-2">
-                  <div className="sp-label">File diff</div>
+                  <div className="sp-label">File diff: {visibleDiff.path}</div>
                   <pre className="max-h-56 overflow-auto rounded-sp-btn border border-sp-line p-2 text-sp-11-5 font-mono whitespace-pre-wrap">
-                    {diffText}
+                    {visibleDiff.text}
                   </pre>
                 </section>
               )}
@@ -521,7 +550,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
         confirmText="Discard"
         variant="destructive"
         onConfirm={() => {
-          if (discardTarget) void handleFileAction('discard', discardTarget);
+          if (discardTarget) void handleFileAction('discard', [discardTarget]);
           setDiscardTarget(null);
         }}
       />
@@ -538,60 +567,6 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
         }}
       />
     </Dialog>
-  );
-}
-
-function ChangeGroup({
-  title,
-  files,
-  busy,
-  onAction,
-  onDiff,
-  onDiscard,
-}: {
-  title: string;
-  files: Array<{ path: string; staged: string; unstaged: string }>;
-  busy: boolean;
-  onAction: (action: 'stage' | 'unstage', filePath: string) => Promise<void>;
-  onDiff: (filePath: string, staged: boolean) => Promise<void>;
-  onDiscard: (filePath: string) => void;
-}) {
-  if (files.length === 0) return null;
-  const staged = title === 'Staged';
-  return (
-    <div className="rounded-sp-btn border border-sp-line divide-y divide-sp-line">
-      <div className="px-2.5 py-1 text-sp-11-5 text-sp-dim font-mono">{title}</div>
-      {files.map((file) => (
-        <div key={`${title}:${file.path}`} className="flex items-center gap-2 px-2.5 py-1.5">
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => void onDiff(file.path, staged)}
-            className="h-6 min-w-0 flex-1 justify-start px-1 font-mono text-sp-12 text-sp-text"
-          >
-            <span className="truncate">{file.path}</span>
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            onClick={() => void onAction(staged ? 'unstage' : 'stage', file.path)}
-            className="h-6 px-2 text-sp-11-5 text-sp-accent"
-          >
-            {staged ? 'Unstage' : 'Stage'}
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={busy}
-            onClick={() => onDiscard(file.path)}
-            className="h-6 px-2 text-sp-11-5 text-danger hover:text-danger"
-          >
-            Discard
-          </Button>
-        </div>
-      ))}
-    </div>
   );
 }
 

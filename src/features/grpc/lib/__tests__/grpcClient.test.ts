@@ -1038,8 +1038,7 @@ service S { rpc M(R) returns (R); }`;
           sendMessage: vi.fn(),
           endStream: vi.fn(),
           cancelStream: vi.fn(),
-          on: vi.fn(),
-          removeListener: vi.fn(),
+          on: vi.fn(() => () => undefined),
         },
       };
 
@@ -1106,8 +1105,7 @@ service S { rpc M(R) returns (R); }`;
           sendMessage: vi.fn(),
           endStream: vi.fn(),
           cancelStream: vi.fn(),
-          on: vi.fn(),
-          removeListener: vi.fn(),
+          on: vi.fn(() => () => undefined),
         },
       };
 
@@ -1145,8 +1143,7 @@ service S { rpc M(R) returns (R); }`;
           sendMessage: vi.fn(),
           endStream: vi.fn(),
           cancelStream: vi.fn(),
-          on: vi.fn(),
-          removeListener: vi.fn(),
+          on: vi.fn(() => () => undefined),
         },
       };
 
@@ -1190,8 +1187,7 @@ service S { rpc M(R) returns (R); }`;
           sendMessage: vi.fn(),
           endStream: vi.fn(),
           cancelStream: vi.fn(),
-          on: vi.fn(),
-          removeListener: vi.fn(),
+          on: vi.fn(() => () => undefined),
         },
       };
       Object.defineProperty(window, 'electron', {
@@ -1288,6 +1284,19 @@ service S { rpc M(R) returns (R); }`;
   // grpcStreamingClient.test.ts (web connect-fetch + the Electron IPC handle).
 
   describe('makeProxyGrpcRequest', () => {
+    const relayRequest = {
+      id: 'req-relay',
+      name: 'Test',
+      type: 'grpc' as const,
+      methodType: 'unary' as const,
+      url: 'https://grpc.example.com',
+      service: 'svc.TestService',
+      method: 'GetUser',
+      metadata: [],
+      message: '',
+      auth: { type: 'none' as const },
+    };
+
     it('makes proxy gRPC request and returns response', async () => {
       const mockResponse = {
         grpcStatus: 0,
@@ -1326,6 +1335,42 @@ service S { rpc M(R) returns (R); }`;
       const result = await makeProxyGrpcRequest(grpcReq, (s) => s);
       expect(result.status).toBe(0);
       expect(result.grpcStatus).toBe(0);
+    });
+
+    it.each([
+      [{ error: 'Too many requests' }, 429, GrpcStatusCode.RESOURCE_EXHAUSTED, 'Too many requests'],
+      [{ error: '' }, 500, GrpcStatusCode.UNKNOWN, 'gRPC proxy returned HTTP 500'],
+      [{}, 400, GrpcStatusCode.INVALID_ARGUMENT, 'gRPC proxy returned HTTP 400'],
+    ])(
+      'shows why the relay itself refused a call: %j, HTTP %i',
+      async (reply, http, code, text) => {
+        vi.stubGlobal(
+          'fetch',
+          vi.fn(async () => Response.json(reply, { status: http }))
+        );
+        const { makeProxyGrpcRequest } = await import('../grpcClient');
+        const result = await makeProxyGrpcRequest(relayRequest, (s) => s);
+        expect(result.grpcStatus).not.toBe(0);
+        if (code !== undefined) expect(result.grpcStatus).toBe(code);
+        expect(result.body).toContain(text);
+      }
+    );
+
+    it('names a status the relay left out, and an empty answer', async () => {
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => Response.json({ grpcStatus: 5 }))
+      );
+      const { makeProxyGrpcRequest } = await import('../grpcClient');
+      const result = await makeProxyGrpcRequest(relayRequest, (s) => s);
+      expect(result).toMatchObject({
+        grpcStatus: 5,
+        grpcStatusText: 'NOT_FOUND',
+        headers: {},
+        trailers: {},
+        body: '{}',
+        size: 2,
+      });
     });
 
     it('carries decoded statusDetails from the proxy error response (#883)', async () => {

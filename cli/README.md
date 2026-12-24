@@ -199,7 +199,7 @@ restura run [collection] [options]
 | `--s3-region <region>`      | `AWS_REGION` or `us-east-1` | `s3://` collections: bucket region. |
 | `--s3-path-style`           | `false`       | `s3://` collections: path-style addressing (MinIO, dotted bucket names). |
 | `--s3-require-encryption`   | `false`       | `s3://` collections: refuse a bucket collection that is not encrypted. |
-| `--fail-on-skip`            | `false`       | Exit `1` if any item was skipped (Kafka / MQTT / Socket.IO presets, placeholders, unknown kinds).                                  |
+| `--fail-on-skip`            | `false`       | Exit `1` if any item was skipped (Kafka / MQTT / Socket.IO presets, GraphQL subscriptions, placeholders, unknown kinds).                                  |
 | `--fail-on-schema-drift [level]` | off      | gRPC: reflect each request's service (once per request per run, with its metadata and auth) and fail the request when the schema drifted from its saved snapshot. `breaking` (default) fails on breaking changes, `any` on every change; the changes are listed in a `Schema drift` assertion and as `schemaDrift` in the JSON report. A server that can't be reflected fails the check with the reason. Only reflected snapshots are compared; an uploaded schema is not checked. |
 
 Other commands: [`restura import`](#restura-import), [`restura agent eval`](#agent-eval), [`restura eval run`](#dataset-eval), [`restura mcp conformance`](#mcp-conformance) and [`restura regression verify <case-file>`](#restura-regression-verify) (offline; checks one saved HTTP regression case and writes a JSON report).

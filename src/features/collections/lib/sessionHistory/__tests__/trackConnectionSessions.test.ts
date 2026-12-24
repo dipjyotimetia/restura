@@ -10,6 +10,7 @@ import type { KafkaRequest, MqttRequest, SocketIoRequest, WebSocketRequest } fro
 import { trackKafkaSessions } from '../kafkaSessions';
 import { trackMqttSessions } from '../mqttSessions';
 import { trackSocketIoSessions } from '../socketioSessions';
+import { jsonText } from '../trackConnectionSessions';
 import { trackWebSocketSessions } from '../websocketSessions';
 
 const stops: Array<() => void> = [];
@@ -69,6 +70,25 @@ describe('WebSocket sessions in history (#904)', () => {
     // A later update writes nothing more.
     ws.addMessage(id, 'received', 'late');
     expect(history()).toHaveLength(1);
+  });
+
+  it('counts messages of a flood that never fitted in the capped log', () => {
+    const ws = useWebSocketStore.getState();
+    const id = ws.createConnection('wss://echo.test');
+    ws.updateConnectionStatus(id, 'connected');
+    const flood = (count: number) =>
+      ws.addMessages(
+        id,
+        Array.from({ length: count }, () => ({ type: 'received' as const, content: 'x' }))
+      );
+    ws.addMessage(id, 'sent', 'go');
+    flood(3000);
+    flood(200);
+    ws.clearMessages(id);
+    flood(1500);
+    ws.updateConnectionStatus(id, 'disconnected');
+
+    expect(history()[0]?.session).toMatchObject({ sent: 1, received: 4700, omitted: 4691 });
   });
 
   it('records nothing for a connection that never connected', () => {
@@ -261,4 +281,29 @@ describe('Kafka sessions in history (#904)', () => {
     const [entry] = history();
     expect(entry?.session?.sample.map((m) => m.preview)).toEqual(['[base64] AAEC']);
   });
+});
+
+it('links a session to the saved item its tab was opened from', () => {
+  stops.push(trackWebSocketSessions());
+  const tabId = useRequestStore.getState().openTabWithMode('websocket');
+  useRequestStore.getState().renameTab(tabId, ' ');
+  useRequestStore.getState().linkTabToSavedRequest(tabId, 'item-1');
+  const ws = useWebSocketStore.getState();
+  const id = ws.ensureConnectionForTab(tabId, 'wss://echo.test');
+  ws.updateConnectionStatus(id, 'connected');
+  ws.updateConnectionStatus(id, 'disconnected');
+  expect(history()).toMatchObject([
+    { originItemId: 'item-1', request: { name: 'WebSocket session' } },
+  ]);
+});
+
+it('writes an event argument that JSON cannot hold as text', () => {
+  const loop: unknown[] = [];
+  loop.push(loop);
+  expect([jsonText({ a: 1 }), jsonText(undefined), jsonText(1n), jsonText(loop)]).toEqual([
+    '{"a":1}',
+    '',
+    '1',
+    '',
+  ]);
 });

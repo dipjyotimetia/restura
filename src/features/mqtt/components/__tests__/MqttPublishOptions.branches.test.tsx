@@ -24,6 +24,26 @@ describe('MqttPublishOptions branches', () => {
     expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_PUBLISH_SETTINGS, format: 'hex' });
   });
 
+  it('waits for a request timeout that is more than 0', () => {
+    const onChange = vi.fn();
+    render(
+      <MqttPublishOptions
+        settings={DEFAULT_PUBLISH_SETTINGS}
+        onChange={onChange}
+        isV5
+        serverTopicAliasMaximum={undefined}
+      />
+    );
+    const field = screen.getByLabelText('Request timeout (ms)');
+    change(field, '0');
+    expect(onChange).not.toHaveBeenCalled();
+    change(field, '250');
+    expect(onChange).toHaveBeenLastCalledWith({
+      ...DEFAULT_PUBLISH_SETTINGS,
+      requestTimeoutMs: 250,
+    });
+  });
+
   it('edits every v5 property and normalises empty values to undefined', () => {
     const onChange = vi.fn();
     render(
@@ -65,8 +85,6 @@ describe('MqttPublishOptions branches', () => {
     expect(last().correlationData).toBeUndefined();
     change(screen.getByDisplayValue('5000'), '250');
     expect(last().requestTimeoutMs).toBe(250);
-    change(screen.getByDisplayValue('5000'), '');
-    expect(last().requestTimeoutMs).toBe(10_000);
     // payload format indicator currently on -> off clears it
     fireEvent.click(screen.getByLabelText('Payload format indicator'));
     expect(last().payloadFormatIndicator).toBeUndefined();

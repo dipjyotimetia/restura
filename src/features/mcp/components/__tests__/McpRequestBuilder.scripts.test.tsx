@@ -110,7 +110,7 @@ async function connectAndCall() {
 describe('McpRequestBuilder scripts (#899)', () => {
   beforeEach(() => {
     clientMocks.instances.length = 0;
-    useMcpStore.setState({ connections: {}, activeConnectionId: null });
+    useMcpStore.setState({ connections: {}, activeConnectionId: null, connectionByTabId: {} });
     useRequestStore.setState({ tabs: [], activeTabId: null, isLoading: false });
     const tabId = useRequestStore.getState().createNewRequest('mcp');
     useRequestStore.getState().updateRequestForTab(tabId, { url: 'https://mcp.example/mcp' });

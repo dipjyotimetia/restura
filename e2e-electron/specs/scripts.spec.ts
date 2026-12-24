@@ -65,4 +65,26 @@ test.describe('Desktop pre-request scripts', () => {
     const echo = servers.http.requests().find((r) => r.path.startsWith('/echo'));
     expect(echo!.path).not.toContain('scriptVar');
   });
+
+  test('csv-parse and Buffer give a script the same values as Node', async ({
+    app: page,
+    servers,
+  }) => {
+    await switchMode(page, 'http');
+    await setUrl(page, `${servers.http.url}/echo?auth={{basic}}&row={{row}}`);
+    await page.keyboard.press('Escape');
+    await page.getByRole('tab', { name: 'Scripts', exact: true }).click();
+    await fillVisibleMonaco(
+      page,
+      `pm.environment.set('basic', Buffer.from('user:pässword').toString('hex'));
+       const { parse } = require('csv-parse/sync');
+       pm.environment.set('row', parse('id,name\\n7,Ada', { columns: true })[0].name);`
+    );
+    await expect(page.getByLabel('has script').first()).toBeVisible();
+    await sendButton(page).click();
+    const sent = Buffer.from('user:pässword').toString('hex');
+    await expect
+      .poll(() => servers.http.requests().map((r) => r.path), { timeout: 10_000 })
+      .toContain(`/echo?auth=${sent}&row=Ada`);
+  });
 });

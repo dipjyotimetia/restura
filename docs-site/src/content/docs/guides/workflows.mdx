@@ -33,11 +33,32 @@ The call uses the sentinel `restura://saved-request`; the actual URL, headers, a
 
 `fork`, `switch`, `emit` / `listen` / `raise`, process (`run`) tasks, OpenAPI, AsyncAPI, MCP, A2A, inline secrets/authentication, schedules, extensions, and arbitrary scripts are rejected rather than partially executed.
 
+## Pass values between steps
+
+A call leaves its response in the workflow under the step's name. For a step named `login`:
+
+| Path | Value |
+|---|---|
+| `${.login.body}` | The body: parsed when it is JSON, text otherwise. `${.login.body.token}` reads a field. |
+| `${.login.responseBody}` | The body as text, exactly as received. |
+| `${.login.status}` | The status code. |
+| `${.login.headers}` | The response headers. |
+
+Store a field in a variable with a `set` task (`{ "token": "${.login.body.token}" }`) and use it in a later saved request as `{{token}}`. A step name can hold any character, but only names made of letters, digits, `_` and `$` can be used in a path, so new blocks are named `request1`, `wait1` and so on.
+
+In the app, a saved request's own scripts and response variables run too, as in a [collection run](/guides/collections/): what `pm.environment.set`, `pm.collectionVariables.set` or `pm.variables.set` writes in one step is available to the next, and a write to an environment or the collection is saved. A request whose pre-request script calls `pm.execution.skipRequest()` is not sent: its step is recorded as skipped, it leaves no output, and the workflow goes on. `restura workflow run` does not run scripts and warns when a bound request has some; read the value from the response instead.
+
+## When a step fails
+
+A call fails when no response came back or when the status is outside 200–299. The workflow then stops there, unless the call is inside a `try`, whose `catch` block runs instead with the reason in `${.error.message}` (or the name set in `as`). A failed `pm.test` does not fail the step.
+
+The run dialog updates as steps finish. It says which step ended the run and why, and for a step inside a loop how many of its runs failed. The CLI prints the same reason to stderr.
+
 ## Authoring and Git
 
 Open a collection's **Workflows** sidebar tab to edit OWS JSON, the **Inputs & variables** tab (typed task-path references the workflow reads at run time), and an SDK graph projection. The displayed start/end are visual-only. Bindings use a percent-encoded logical request path, for example `Users/Get%20user`, so moving or renaming a request makes the workflow fail instead of quietly binding to something else. In CI, run a portable workspace workflow with `restura workflow run <workspace> <workflow-id>`.
 
-In the **Graph** tab, add blocks from the palette, drag them to arrange the view, and edit them in the inspector. **Undo / Redo** (`Cmd/Ctrl+Z`, `Cmd/Ctrl+Shift+Z`) step through graph edits. A whole drag, or all the typing in one field, counts as a single step, and panning or zooming is never recorded. Select a block and press `Delete` / `Backspace` (or **Delete block** in the inspector) to remove it. Use the full-screen button for more room. Edits stay a draft until **Validate & save**.
+In the **Graph** tab, add blocks from the palette, drag them to arrange the view, and edit them in the inspector. **Undo / Redo** (`Cmd/Ctrl+Z`, `Cmd/Ctrl+Shift+Z`) step through graph edits. A whole drag, or all the typing in one field, counts as a single step, and panning or zooming is never recorded. Select a block and press `Delete` / `Backspace` (or **Delete block** in the inspector) to remove it. Use the full-screen button for more room. Edits stay a draft until **Validate & save**; quitting the desktop app with an unsaved draft asks whether to save it.
 
 Desktop filesystem projects watch the workspace root; OWS artifacts therefore show up in the existing Git status, diff, stage, and commit views. The CLI discovers and validates the same artifacts and executes the safe HTTP profile through its existing HTTP executor.
 

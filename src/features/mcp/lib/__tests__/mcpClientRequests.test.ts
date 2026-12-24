@@ -15,8 +15,8 @@ const mcp = {
   on: vi.fn((channel: string, cb: Listener) => {
     if (!listeners.has(channel)) listeners.set(channel, new Set());
     listeners.get(channel)?.add(cb);
+    return () => listeners.get(channel)?.delete(cb);
   }),
-  removeListener: vi.fn((channel: string, cb: Listener) => listeners.get(channel)?.delete(cb)),
   respondClientRequest: vi.fn(),
   setRoots: vi.fn(),
 };
@@ -75,7 +75,6 @@ describe('subscribeMcpClientRequests', () => {
       requestId: REQUEST_ID,
       response: { action: 'reject' },
     });
-    expect(mcp.removeListener).toHaveBeenCalledTimes(2);
     expect(listeners.get('mcp:client-request:conn-1')?.size).toBe(0);
     expect(listeners.get('mcp:client-request-cancelled:conn-1')?.size).toBe(0);
     expect(useMcpClientRequestStore.getState().requests).toEqual([]);

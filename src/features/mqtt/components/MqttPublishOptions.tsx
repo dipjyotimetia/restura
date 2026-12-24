@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { DraftNumberInput } from '@/components/shared/DraftNumberInput';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -144,12 +145,12 @@ export function MqttPublishOptions({
               <Label htmlFor={fid('request-timeout')} className="text-xs">
                 Request timeout (ms)
               </Label>
-              <Input
+              <DraftNumberInput
                 id={fid('request-timeout')}
-                type="number"
                 min={100}
                 value={settings.requestTimeoutMs}
-                onChange={(e) => patch({ requestTimeoutMs: num(e.target.value) ?? 10_000 })}
+                toSaved={(ms) => ms || undefined}
+                onValueChange={(requestTimeoutMs) => patch({ requestTimeoutMs })}
                 className="h-8 text-xs font-mono"
               />
             </div>

@@ -4,7 +4,7 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { serializeOpenCollectionYAML } from '@shared/opencollection/serializer';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { type MockMcpServerHandle, startMockMcpServer } from '../../../../e2e/mocks/mcpServer';
 import { mcpItems } from '../../../../echo-local/collection';
 import type { Reporter, RequestRunResult } from '../../reporters/types';
@@ -285,6 +285,31 @@ describe('MCP executor — legacy http-sse transport', () => {
       'notifications/initialized',
       'ping',
     ]);
+  });
+
+  it('says once that saved roots are not sent', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'restura-mcp-roots-'));
+    writeFileSync(join(dir, '_collection.yaml'), 'name: Roots\n', 'utf-8');
+    const item = (name: string, roots: string) =>
+      writeFileSync(
+        join(dir, `${name}.mcp.yaml`),
+        `name: ${name}\nurl: '${baseUrl}/sse'\ntransport: http-sse\ndefaultMethod: ping\nroots: ${roots}\n`,
+        'utf-8'
+      );
+    item('A', "[{ uri: 'file:///work' }]");
+    item('B', "[{ uri: 'file:///work' }]");
+    item('C', '[]');
+    const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      const result = await run(dir);
+      expect(result.requests.every((r) => r.passed)).toBe(true);
+      const notices = write.mock.calls.map(([text]) => String(text)).filter((t) => /roots/.test(t));
+      expect(notices).toEqual([
+        expect.stringMatching(/roots saved on MCP request "A" \(and 1 more\) are not sent/),
+      ]);
+    } finally {
+      write.mockRestore();
+    }
   });
 });
 

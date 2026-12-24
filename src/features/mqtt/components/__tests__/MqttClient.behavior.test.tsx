@@ -12,7 +12,7 @@ const hoisted = vi.hoisted(() => ({
   subscribe: vi.fn(async () => undefined),
   unsubscribe: vi.fn(async () => undefined),
   cancelRequest: vi.fn(async () => undefined),
-  publishWithVariables: vi.fn(async () => undefined),
+  publishWithVariables: vi.fn(async (): Promise<{ ok: boolean; error?: string }> => ({ ok: true })),
   putBrokerSecret: vi.fn(async () => undefined),
   removeBrokerSecret: vi.fn(async () => undefined),
   activeBroker: 'tab-a.example',
@@ -267,6 +267,21 @@ describe('MqttClient connect', () => {
     expect(hoisted.putBrokerSecret).not.toHaveBeenCalled();
   });
 
+  it('names a storage failure that is not an Error', async () => {
+    const id = seed({ status: 'disconnected', brokerUrl: 'mqtt://h' });
+    hoisted.putBrokerSecret.mockRejectedValueOnce('keychain locked');
+    render(<MqttClient />);
+    openTab(/Connection/);
+    change(await screen.findByPlaceholderText('Password (optional)'), 'pw');
+    fireEvent.click(screen.getByRole('button', { name: /^Connect$/ }));
+    await waitFor(() =>
+      expect(useMqttStore.getState().connections[id]?.messages.at(-1)?.error).toBe(
+        'Could not store credentials securely: keychain locked'
+      )
+    );
+    expect(hoisted.connect).not.toHaveBeenCalled();
+  });
+
   it('logs a system error and aborts when secure storage fails', async () => {
     const id = seed({ status: 'disconnected' });
     hoisted.putBrokerSecret.mockRejectedValueOnce(new Error('keychain locked'));
@@ -315,6 +330,20 @@ describe('MqttClient publish', () => {
     );
   });
 
+  it('says on the Publish tab why a publish failed, until the next one', async () => {
+    seed({ status: 'connected', protocolVersion: 4 });
+    render(<MqttClient />);
+    openTab(/Publish/);
+    const publish = await screen.findByRole('button', { name: /^Publish$/ });
+    change(screen.getByPlaceholderText('restura/test'), 'a/+');
+    hoisted.publishWithVariables.mockResolvedValueOnce({ ok: false, error: 'No wildcards' });
+    fireEvent.click(publish);
+    expect(await screen.findByRole('alert')).toHaveTextContent('No wildcards');
+
+    fireEvent.click(publish);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
   it('disables publishing while disconnected and swaps payload placeholders per format', async () => {
     seed({ status: 'disconnected' });
     render(<MqttClient />);
@@ -336,7 +365,7 @@ describe('MqttClient publish', () => {
   it('publishes with MQTT 5 properties and runs a request / cancel cycle', async () => {
     const id = seed({ status: 'connected', protocolVersion: 5 });
     let release: () => void = () => {};
-    hoisted.publishWithVariables.mockImplementationOnce(async () => undefined);
+    hoisted.publishWithVariables.mockImplementationOnce(async () => ({ ok: true }));
     render(<MqttClient />);
     openTab(/Publish/);
     await screen.findByRole('button', { name: /^Publish$/ });
@@ -354,7 +383,7 @@ describe('MqttClient publish', () => {
     ]);
 
     hoisted.publishWithVariables.mockImplementationOnce(
-      () => new Promise<undefined>((resolve) => (release = () => resolve(undefined)))
+      () => new Promise((resolve) => (release = () => resolve({ ok: false, error: 'Cancelled' })))
     );
     fireEvent.click(screen.getByRole('button', { name: /Request/ }));
     const cancel = await screen.findByRole('button', { name: /Cancel request/ });
@@ -368,6 +397,22 @@ describe('MqttClient publish', () => {
     );
     await act(async () => release());
     expect(await screen.findByRole('button', { name: /Request/ })).toBeTruthy();
+  });
+
+  it('does not publish without a topic, by shortcut or from a saved publish', async () => {
+    const templates = [
+      { id: 't', name: 'No topic', topic: '', payload: 'x', qos: 1, retain: true } as const,
+    ];
+    seed({ status: 'connected', templates: [...templates] });
+    render(<MqttClient />);
+    openTab(/Publish/);
+    await screen.findByRole('button', { name: /^Publish$/ });
+    const payload = document.getElementById('mqtt-pub-payload') as HTMLElement;
+    fireEvent.keyDown(payload, { key: 'Enter', ctrlKey: true });
+    fireEvent.keyDown(payload, { key: 'a' });
+    expect(screen.getByText(/QoS 1 · retain/)).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText(/^Send /));
+    expect(hoisted.publishWithVariables).not.toHaveBeenCalled();
   });
 
   it('saves, loads and sends publish templates', async () => {
@@ -393,7 +438,9 @@ describe('MqttClient publish', () => {
     await waitFor(() =>
       expect(hoisted.publishWithVariables).toHaveBeenCalledWith(
         id,
-        expect.objectContaining({ topic: 'tpl/topic' })
+        expect.objectContaining({ topic: 'tpl/topic' }),
+        undefined,
+        undefined
       )
     );
   });

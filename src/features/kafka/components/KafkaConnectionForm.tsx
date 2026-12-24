@@ -17,6 +17,7 @@ import { Floater } from '@/components/ui/spatial';
 import { Switch } from '@/components/ui/switch';
 import { TabsContent } from '@/components/ui/tabs';
 import SecretInput from '@/features/auth/components/SecretInput';
+import { isKeyPress } from '@/lib/shared/ime';
 import type { KafkaConnectionFormController } from '../hooks/useKafkaConnection';
 import { registryTransportWarning } from '../lib/registryTransport';
 import type { KafkaConnection, KafkaSecurityProtocol } from '../store/useKafkaStore';
@@ -120,6 +121,10 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
               id={KAFKA_BROKER_FIELD_ID}
               value={brokerDraft}
               onValueChange={setBrokerDraft}
+              onKeyDown={(event) => {
+                // Prevented while Enter picks a {{variable}} suggestion.
+                if (isKeyPress(event, 'Enter') && !event.defaultPrevented) addBroker();
+              }}
               variableScope="request"
               placeholder="host:port"
               className="h-8 text-xs font-mono"

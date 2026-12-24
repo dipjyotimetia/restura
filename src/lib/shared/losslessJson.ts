@@ -103,3 +103,49 @@ export function prettyPrintJsonLossless(text: string, indent = 2): string | unde
 export function formatJsonLossless(text: string, indent = 2): string {
   return prettyPrintJsonLossless(text, indent) ?? text;
 }
+
+/** ES2025 JSON source access; TypeScript's lib does not type it yet. */
+const nativeJson = JSON as typeof JSON & { rawJSON?: (text: string) => unknown };
+
+/**
+ * A number JavaScript cannot hold exactly, kept as it was written. It has no
+ * own keys, so code that walks a parsed value treats it as a leaf; it prints and
+ * stringifies as its source text and compares as the nearest number.
+ */
+export class LosslessNumber {
+  readonly #source: string;
+  constructor(source: string) {
+    this.#source = source;
+  }
+  valueOf(): number {
+    return Number(this.#source);
+  }
+  toString(): string {
+    return this.#source;
+  }
+  toJSON(): unknown {
+    return nativeJson.rawJSON?.(this.#source) ?? this.valueOf();
+  }
+}
+
+/** Whether reading `source` as a double changes the number rather than its spelling. */
+function losesPrecision(value: number, source: string): boolean {
+  if (!Number.isFinite(value)) return true;
+  if (/^-?\d+$/.test(source)) return !Number.isSafeInteger(value);
+  // A double carries 15 significant digits for certain.
+  return source.replace(/e.*$/i, '').replace(/[-.]/g, '').replace(/^0+/, '').length > 15;
+}
+
+/**
+ * `JSON.parse`, with numbers a double would round returned as `LosslessNumber`.
+ * An older browser without source access gets plain numbers. Throws like
+ * `JSON.parse` when `text` is not JSON.
+ */
+export function parseJsonLossless(text: string): unknown {
+  if (!nativeJson.rawJSON) return JSON.parse(text);
+  return JSON.parse(text, (_key, value: unknown, context?: { source?: string }) =>
+    typeof value === 'number' && context?.source && losesPrecision(value, context.source)
+      ? new LosslessNumber(context.source)
+      : value
+  );
+}

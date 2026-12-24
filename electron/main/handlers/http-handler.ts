@@ -11,6 +11,7 @@ import {
 import type { FormField, ProxyBodyType } from '@shared/protocol/body-builder';
 import { flattenHeaders } from '@shared/protocol/header-utils';
 import { executeHttpProxy, UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/http-proxy';
+import { withoutProxyWording } from '@shared/protocol/transport-failure';
 import type {
   ConnectionTimings,
   Fetcher,
@@ -48,6 +49,7 @@ import { getExecutionPolicy } from '../security/execution-policy';
 import { materializeHttpAuth, requiredSecretResolver } from '../security/http-auth-materializer';
 import { type PendingProxy, settleProxy } from '../security/policy-transport';
 import {
+  explainProxyDial,
   needsOwnTunnel,
   openProxyTunnel,
   proxyTlsOptions,
@@ -492,10 +494,13 @@ export function buildElectronFetcher(
       tunnelSocket?.destroy();
       // Translate undici's connect-timeout error into the legacy message shape so existing
       // callers / log output stay consistent.
-      if (err instanceof Error && /connect timeout|UND_ERR_CONNECT_TIMEOUT/i.test(err.message)) {
+      const reason = proxy && !tunnelSocket ? explainProxyDial(err, proxy) : err;
+      if (!(reason instanceof Error)) throw reason;
+      const direct = reason === err;
+      if (direct && /connect timeout|UND_ERR_CONNECT_TIMEOUT/i.test(reason.message)) {
         throw new Error(`Connection timeout after ${CONNECTION_TIMEOUT}ms`);
       }
-      throw err instanceof Error ? new Error(`Request failed: ${err.message}`) : err;
+      throw new Error(`Request failed: ${reason.message}`);
     }
 
     // Wire up cleanup once the response body finishes (consumed via text() or
@@ -648,7 +653,7 @@ async function makeHttpRequest(config: HttpRequestConfig): Promise<HttpResponse>
   );
 
   if (!result.ok) {
-    throw new Error(result.payload.error);
+    throw new Error(withoutProxyWording(result.payload.error));
   }
 
   // Translate NormalizedResponse → IPC HttpResponse shape. The body is the exact

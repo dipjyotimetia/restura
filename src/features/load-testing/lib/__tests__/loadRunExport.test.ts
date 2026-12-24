@@ -18,6 +18,9 @@ const run: LoadTestRun = {
     body: { type: 'none' },
     auth: { type: 'none' },
   },
+  iterations: 53,
+  concurrency: 5,
+  stopped: false,
   stats: {
     count: 10,
     errors: 1,
@@ -41,6 +44,9 @@ describe('load run export', () => {
     expect(JSON.parse(json)).toEqual([
       {
         id: 'run-1',
+        stopped: false,
+        iterations: 53,
+        concurrency: 5,
         requestName: 'Say "hi"',
         method: 'GET',
         url: 'https://api.test/a,b',
@@ -53,8 +59,8 @@ describe('load run export', () => {
 
   it('renders CSV with escaped fields', () => {
     expect(renderLoadRunsCsv([run]).split('\n')).toEqual([
-      'id,requestName,method,url,completedAt,count,errors,rps,min,mean,p50,p90,p95,p99,max',
-      'run-1,"Say ""hi""",GET,"https://api.test/a,b",2026-01-02T03:04:05.000Z,10,1,20,1,5,4,8,8.5,9,9',
+      'id,requestName,method,url,completedAt,count,errors,rps,min,mean,p50,p90,p95,p99,max,stopped,iterations,concurrency',
+      'run-1,"Say ""hi""",GET,"https://api.test/a,b",2026-01-02T03:04:05.000Z,10,1,20,1,5,4,8,8.5,9,9,false,53,5',
     ]);
   });
 

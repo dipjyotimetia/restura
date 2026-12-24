@@ -355,6 +355,21 @@ describe('roots', () => {
     expect(client.sendRootsListChanged).toHaveBeenCalledTimes(1);
   });
 
+  it('makes room for a new tab by dropping roots no session uses', async () => {
+    const roots = [{ uri: 'file:///work' }];
+    await setMcpRoots('live', roots, { id: 11 });
+    const live = new McpClientRequestBridge('live', 11);
+    // More tabs than the bound, opened and closed over time.
+    for (let i = 0; i < 70; i++) {
+      await expect(setMcpRoots(`tab-${i}`, roots, { id: 11 })).resolves.toMatchObject({
+        success: true,
+      });
+    }
+    expect(live.listRoots()).toEqual({ roots });
+    expect(new McpClientRequestBridge('tab-69', 11).listRoots()).toEqual({ roots });
+    expect(new McpClientRequestBridge('tab-0', 11).listRoots()).toEqual({ roots: [] });
+  });
+
   it('stores roots before connect and stops notifying a disposed session', async () => {
     await setMcpRoots('conn-3', [{ uri: 'file:///pre' }], { id: 9 });
     const bridge = new McpClientRequestBridge('conn-3', 9);

@@ -13,6 +13,7 @@ import {
   type KafkaConsumerMembership,
   type KafkaConsumerState,
 } from '@/features/kafka/store/useKafkaStore';
+import { isKeyPress } from '@/lib/shared/ime';
 import { KafkaPartitionControls } from './KafkaPartitionControls';
 import { OptionSelect } from './OptionSelect';
 import { KAFKA_PINK } from './shared';
@@ -198,6 +199,9 @@ export function KafkaConsumerPanel({
               id="kafka-consumer-topic-draft"
               value={topicDraft}
               onChange={(event) => setTopicDraft(event.target.value)}
+              onKeyDown={(event) => {
+                if (isKeyPress(event, 'Enter')) onAddTopic();
+              }}
               placeholder="topic-name"
               className="h-8 text-xs font-mono"
             />

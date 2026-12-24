@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/lib/shared/platform', async (orig) => {
@@ -184,6 +185,21 @@ describe('SocketIOConnectionOptions — numeric fields', () => {
     expect(conn().timeout).toBe(1);
     fireEvent.change(timeout, { target: { value: '' } });
     expect(conn().timeout).toBe(1);
+    expect(timeout).toHaveValue(null);
+    fireEvent.blur(timeout);
+    expect(timeout).toHaveValue(1);
+  });
+
+  it('can be cleared and retyped', async () => {
+    const user = userEvent.setup();
+    seed();
+    render(<Harness />);
+    const delay = screen.getByLabelText('Delay (ms)');
+    expect(delay).toHaveValue(1000);
+    await user.click(delay);
+    await user.keyboard('{Backspace}{Backspace}{Backspace}{Backspace}500');
+    expect(delay).toHaveValue(500);
+    expect(conn().reconnectionDelay).toBe(500);
   });
 
   it('keeps fractional steps for the randomization factor', () => {

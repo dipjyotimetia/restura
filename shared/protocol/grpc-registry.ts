@@ -39,6 +39,7 @@ import {
   FileDescriptorSetSchema,
 } from '@bufbuild/protobuf/wkt';
 import { base64ToBytes, bytesToBase64 } from './base64';
+import { linkDescriptorFiles } from './grpc-descriptor-links';
 import {
   compileProtoFiles,
   type DescriptorLike,
@@ -113,6 +114,20 @@ function closeAndOrder(files: FileDescriptorProto[]): FileDescriptorProto[] {
 }
 
 /**
+ * Reflection descriptors with their cross-file references repaired
+ * (`linkDescriptorFiles`), for consumers that read them without a registry.
+ * A well-formed set comes back as it is.
+ */
+export function linkReflectedDescriptors(base64Descriptors: string[]): string[] {
+  const files = base64Descriptors.map((b64) =>
+    fromBinary(FileDescriptorProtoSchema, base64ToBytes(b64))
+  );
+  const linked = linkDescriptorFiles(files);
+  if (linked === files) return base64Descriptors;
+  return linked.map((fd) => bytesToBase64(toBinary(FileDescriptorProtoSchema, fd)));
+}
+
+/**
  * Build a registry from base64 `FileDescriptorProto`s (server reflection, or a
  * FileDescriptorSet upload split by `descriptorsFromDescriptorSet`). The list
  * should include every transitive dependency; missing WKTs are back-filled and
@@ -128,7 +143,9 @@ export function registryFromDescriptors(base64Descriptors: string[]): Registry {
       fixEmptyJsonNames(fd.messageType as DescriptorLike[]);
       return fd;
     });
-    return createFileRegistry(create(FileDescriptorSetSchema, { file: closeAndOrder(file) }));
+    return createFileRegistry(
+      create(FileDescriptorSetSchema, { file: closeAndOrder(linkDescriptorFiles(file)) })
+    );
   });
 }
 

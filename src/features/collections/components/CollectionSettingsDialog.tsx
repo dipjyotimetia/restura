@@ -1,3 +1,4 @@
+import { authTypeGroups } from '@shared/protocol/auth-capabilities';
 import { SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -25,7 +26,7 @@ import {
 import { Segmented } from '@/components/ui/spatial';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
-import AuthConfigComponent from '@/features/auth/components/AuthConfig';
+import { AuthTab } from '@/features/auth/components/AuthTab';
 import { loadContractSpec } from '@/features/contracts/lib/specLoader';
 import ScriptPermissionsFields from '@/features/scripts/components/ScriptPermissionsFields';
 import ScriptsEditor from '@/features/scripts/components/ScriptsEditor';
@@ -67,6 +68,16 @@ interface Props {
   target: SettingsTarget | null;
   onClose: () => void;
 }
+
+const COLLECTION_AUTH_GROUPS = authTypeGroups('http');
+
+/** A folder without auth of its own passes on what is above it, so "none" reads "Inherit". */
+const FOLDER_AUTH_GROUPS = COLLECTION_AUTH_GROUPS.map((group) => ({
+  ...group,
+  options: group.options.map((option) =>
+    option.value === 'none' ? { ...option, label: 'Inherit from parent' } : option
+  ),
+}));
 
 type ContractSource = 'none' | ContractSpecSource['source'];
 
@@ -275,7 +286,15 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
                   ? 'Default auth for every request in this collection that has no auth of its own.'
                   : 'Default auth for requests in this folder (overrides the collection default; nearest folder wins).'}
               </p>
-              <AuthConfigComponent auth={auth} onChange={setAuth} />
+              <AuthTab
+                request={{
+                  id: target.scope === 'collection' ? target.collection.id : target.item.id,
+                  auth,
+                }}
+                onChange={setAuth}
+                groups={isCollection ? COLLECTION_AUTH_GROUPS : FOLDER_AUTH_GROUPS}
+                showInheritedHint={false}
+              />
             </TabsContent>
 
             {
@@ -364,8 +383,9 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
             {isCollection && (
               <TabsContent value="contract" className="mt-0 space-y-3">
                 <p className="text-xs text-muted-foreground">
-                  Attach an OpenAPI spec — used to generate mock server routes. Execution-time
-                  response validation against the spec is not wired up yet.
+                  Attach an OpenAPI spec. Each response is checked against it, with the result on
+                  the response&apos;s Contract tab and in collection runs. It is also used to
+                  generate mock server routes.
                 </p>
                 <Label htmlFor="collection-contract-source" className="text-xs">
                   Contract source

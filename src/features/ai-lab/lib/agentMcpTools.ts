@@ -13,9 +13,8 @@ import { buildStdioLaunch } from '@/features/mcp/lib/mcpStdioLaunch';
 import { useMcpStore } from '@/features/mcp/store/useMcpStore';
 import { collectionScopedResolver } from '@/lib/shared/activeRequestScopes';
 import { keyValuePairsToRecord } from '@/lib/shared/utils';
-import { useCollectionStore } from '@/store/useCollectionStore';
 import { useRequestStore } from '@/store/useRequestStore';
-import type { CollectionItem, McpStdioConfig } from '@/types';
+import type { McpStdioConfig } from '@/types';
 
 interface McpAgentClient {
   connect(): Promise<{ ok: true } | { ok: false; error: string }>;
@@ -46,36 +45,22 @@ export type McpAgentClientFactory = (config: {
   stdio?: McpClientStdioOptions;
 }) => McpAgentClient;
 
-function findStdioInItems(items: CollectionItem[], id: string): McpStdioConfig | undefined {
-  for (const item of items) {
-    if (item.request?.id === id && item.request.type === 'mcp') return item.request.stdio;
-    const nested = item.items ? findStdioInItems(item.items, id) : undefined;
-    if (nested) return nested;
-  }
-  return undefined;
-}
-
-/**
- * The stdio launch config for an MCP connection. A connection is keyed by the
- * MCP request that opened it, so look that request up in the open tabs first,
- * then in saved collections.
- */
+/** The stdio launch config of an MCP connection: that of the request in the tab that owns it. */
 export function stdioConfigForConnection(connectionId: string): McpStdioConfig | undefined {
-  for (const tab of useRequestStore.getState().tabs) {
-    const request = tab.request as { id?: string; type?: string; stdio?: McpStdioConfig };
-    if (request.type === 'mcp' && request.id === connectionId && request.stdio)
-      return request.stdio;
-  }
-  for (const collection of useCollectionStore.getState().collections) {
-    const found = findStdioInItems(collection.items ?? [], connectionId);
-    if (found) return found;
-  }
-  return undefined;
+  const { connectionByTabId } = useMcpStore.getState();
+  const tab = useRequestStore
+    .getState()
+    .tabs.find((candidate) => connectionByTabId[candidate.id] === connectionId);
+  return tab?.request.type === 'mcp' ? tab.request.stdio : undefined;
 }
 
 function sourceProfile(source: Extract<ToolSource, { kind: 'mcp' }>) {
   const profile = useMcpStore.getState().connections[source.connectionId];
-  if (!profile) throw new Error(`MCP connection profile not found: ${source.connectionId}`);
+  if (!profile) {
+    throw new Error(
+      `MCP connection profile not found: ${source.connectionId}. Open that MCP tab and choose it again.`
+    );
+  }
   return profile;
 }
 
@@ -127,7 +112,7 @@ export function createMcpAgentToolSourceAdapter(
       const config = stdioConfigForConnection(source.connectionId);
       if (!config?.command.trim()) {
         throw new Error(
-          `stdio MCP connection ${source.connectionId} has no launch command; open its MCP request and set one`
+          `stdio MCP connection ${source.connectionId} has no launch command; open its MCP tab and set one`
         );
       }
       stdio = buildStdioLaunch(config, resolve);

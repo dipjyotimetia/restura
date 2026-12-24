@@ -13,6 +13,8 @@ An environment is a named set of variables. Pick one in the top-right selector a
 - **Secrets**: `api_token`, `client_secret`. Marking an environment variable "secret" masks it in the UI and in collection exports, but the value is still stored as plaintext, because environment variables don't use the `SecretRef` handle pattern. Secret variables imported from Postman, Hoppscotch or Bruno environment files keep their value on desktop, but on web and self-host the value is dropped and you re-enter it. For values that need OS-keychain protection, store them on the request's Auth tab instead (see [Authentication](/guides/auth/)), where supported credential fields can be saved as a `SecretRef` handle.
 - **Globals**: workspace-wide values shared by every request. Edit them under **Environments → Globals**, or from scripts with `pm.globals` / `rs.globals`. They're stored as plain values, so keep credentials in environment secrets.
 
+Type `{{` in a URL, parameter or header field to pick a variable: <kbd>↑</kbd>/<kbd>↓</kbd> move through the matches, <kbd>Enter</kbd> or <kbd>Tab</kbd> inserts one and <kbd>Esc</kbd> closes the list.
+
 ## Variable resolution order
 
 When `{{base_url}}` is encountered, the most specific scope that defines it wins:

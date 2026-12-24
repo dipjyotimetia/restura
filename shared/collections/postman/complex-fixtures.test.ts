@@ -2,8 +2,10 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
+import { findInheritedAuth, resolveEffectiveAuth } from '../../auth/inheritance';
 import { redactCollectionSecrets } from '../../secrets/collection-redaction';
 import type {
+  AuthConfig,
   Collection,
   CollectionItem,
   GrpcRequest,
@@ -14,6 +16,7 @@ import type {
   SocketIoRequest,
   WebSocketRequest,
 } from '../../types';
+import { postmanBlockedReasonFor } from './auth-guard';
 import { safeFileName } from './export-v3-files';
 import {
   exportPostmanV3,
@@ -118,6 +121,12 @@ function find(items: CollectionItem[], name: string): CollectionItem {
   return hit;
 }
 
+/** The auth `name` is sent with: its own, or what it inherits from its folders / collection. */
+function sentAuth(c: Collection, name: string): AuthConfig {
+  const request = find(c.items, name).request as HttpRequest;
+  return resolveEffectiveAuth(request.auth, findInheritedAuth(c, request.id));
+}
+
 function http(c: Collection, name: string): HttpRequest {
   const r = find(c.items, name).request;
   expect(r?.type).toBe('http');
@@ -174,7 +183,6 @@ describe('complex v2.1 collection', () => {
   it('reports every dropped or approximated construct (and nothing else)', () => {
     expect(imported.detectedVersion).toBe('2.1');
     expect(entries(imported.report.warnings)).toEqual([
-      'awsv4-options | AWS STS',
       'explicit-noauth | Legacy login',
       'extra-events | Get user',
       'file-body | Binary',
@@ -285,7 +293,9 @@ describe('complex v2.1 collection', () => {
   });
 
   it('maps every auth type and resolves inheritance through nested folders', () => {
-    const auth = (name: string) => http(c, name).auth;
+    const auth = (name: string) => sentAuth(c, name);
+    // Inheriting requests hold no copy, so editing the collection's auth reaches them.
+    expect(http(c, 'Health').auth).toEqual({ type: 'none' });
     expect(auth('Health')).toEqual(c.auth);
     expect(find(c.items, 'Users').variables?.map((v) => [v.key, v.value])).toEqual([
       ['folderVar', 'f'],
@@ -296,7 +306,7 @@ describe('complex v2.1 collection', () => {
     });
     expect(auth('Create user').type).toBe('basic');
     // Explicit noauth below a configured folder auth stays none (and is guarded).
-    expect(auth('Legacy login')).toEqual({ type: 'none' });
+    expect(http(c, 'Legacy login').auth).toEqual({ type: 'none' });
     expect(getPostmanSidecar(find(c.items, 'Legacy login'))?.noauth).toBe(true);
     // Admin's OAuth2 reaches the deepest request, including an explicit `inherit`.
     expect(auth('Audit log').type).toBe('oauth2');
@@ -333,6 +343,7 @@ describe('complex v2.1 collection', () => {
     expect(auth('AWS STS').awsSignature).toEqual({
       accessKey: 'AKIA',
       secretKey: 'AWS-SECRET',
+      sessionToken: 'STS-SESSION-TOKEN',
       region: 'us-east-1',
       service: 's3',
     });
@@ -342,10 +353,15 @@ describe('complex v2.1 collection', () => {
       domain: 'CORP',
       workstation: 'WS1',
     });
-    expect(auth('Hawk')).toEqual({ type: 'none' });
-    expect(auth('JWT')).toEqual({ type: 'none' });
-    // An unsupported folder auth cuts the chain: never the collection bearer.
-    expect(auth('Under hawk')).toEqual({ type: 'none' });
+    // An unsupported auth, its own or its folder's, cuts the chain: the send is
+    // refused, so the collection bearer never goes out in its place.
+    for (const name of ['Hawk', 'JWT', 'Under hawk']) {
+      const request = http(c, name);
+      expect(request.auth).toEqual({ type: 'none' });
+      expect(postmanBlockedReasonFor(c, request.id, 'Restura', request.auth), name).toMatch(
+        /not supported by Restura/
+      );
+    }
   });
 
   it('v2.1 export is schema-valid, reports its losses, and re-imports to the same model', () => {
@@ -445,7 +461,7 @@ describe('legacy v2.0 collection (object-map auth)', () => {
     expect(detectedVersion).toBe('2.0');
     expect(report).toEqual({ sourceVersion: '2.0', warnings: [] });
     expect(c.auth).toEqual({ type: 'basic', basic: { username: 'legacy', password: 'legacy-pw' } });
-    expect(http(c, 'Inherits').auth).toEqual({ type: 'bearer', bearer: { token: 'folder-tok' } });
+    expect(sentAuth(c, 'Inherits')).toEqual({ type: 'bearer', bearer: { token: 'folder-tok' } });
     expect(http(c, 'AWS').auth.awsSignature).toEqual({
       accessKey: 'A',
       secretKey: 'S',
@@ -453,7 +469,7 @@ describe('legacy v2.0 collection (object-map auth)', () => {
       service: 's',
     });
     expect(http(c, 'Top')).toMatchObject({ method: 'POST', body: { type: 'text', raw: 'x' } });
-    expect(http(c, 'Top').auth.type).toBe('basic');
+    expect(sentAuth(c, 'Top').type).toBe('basic');
   });
 
   it('exports as schema-valid v2.1 and v3', () => {
@@ -478,7 +494,6 @@ describe('complex v3 folder (every item kind)', () => {
   it('reports every dropped or approximated construct (and nothing else)', () => {
     expect(imported.detectedVersion).toBe('3.0');
     expect(entries(imported.report.warnings)).toEqual([
-      'awsv4-options | S3 object',
       'broker-leftovers | Sensors',
       'collection-script-scope | Complex Protocols',
       'connection-leftovers | Chat',
@@ -576,7 +591,7 @@ describe('complex v3 folder (every item kind)', () => {
       apiKey: { key: 'X-Api-Key', value: 'folder-key', in: 'header' },
     });
     expect(getPostmanSidecar(find(c.items, 'REST'))?.description).toMatch(/REST endpoints/);
-    expect(req<HttpRequest>('Create order').auth.type).toBe('api-key');
+    expect(sentAuth(c, 'Create order').type).toBe('api-key');
     expect(req<HttpRequest>('Upload').body.formData?.[0]).toMatchObject({
       key: 'meta',
       contentType: 'application/json',
@@ -593,8 +608,8 @@ describe('complex v3 folder (every item kind)', () => {
     expect(req<HttpRequest>('Public').auth).toEqual({ type: 'none' });
     expect(req<HttpRequest>('Purge cache').method).toBe('PURGE');
     // Nested folder OAuth2 reaches the deepest request.
-    expect(req<HttpRequest>('Users').auth.type).toBe('oauth2');
-    expect(req<HttpRequest>('Events').auth).toEqual(req<HttpRequest>('Users').auth);
+    expect(sentAuth(c, 'Users').type).toBe('oauth2');
+    expect(sentAuth(c, 'Events')).toEqual(sentAuth(c, 'Users'));
     expect(find(c.items, 'Admin').testScript).toContain("rs.test('admin folder test'");
   });
 
@@ -608,8 +623,9 @@ describe('complex v3 folder (every item kind)', () => {
         graphqlVariables: '{"id": {{userId}}}',
         graphqlOperationName: 'Viewer',
       },
-      auth: { type: 'bearer', bearer: { token: '{{apiToken}}' } },
+      auth: { type: 'none' },
     });
+    expect(sentAuth(c, 'Viewer')).toEqual({ type: 'bearer', bearer: { token: '{{apiToken}}' } });
     expect(req<HttpRequest>('Body mode').body).toMatchObject({
       type: 'graphql',
       raw: 'mutation { touch }',
@@ -624,7 +640,11 @@ describe('complex v3 folder (every item kind)', () => {
       service: 'helloworld.Greeter',
       method: 'SayHello',
       message: '{\n  "name": "{{user}}"\n}',
-      auth: { type: 'bearer', bearer: { token: 'grpc-folder-token' } },
+      auth: { type: 'none' },
+    });
+    expect(sentAuth(c, 'Say hello')).toEqual({
+      type: 'bearer',
+      bearer: { token: 'grpc-folder-token' },
     });
     expect(g.metadata.map((m) => [m.key, m.enabled])).toEqual([
       ['x-tenant', true],

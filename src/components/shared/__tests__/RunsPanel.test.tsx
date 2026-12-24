@@ -95,6 +95,9 @@ const loadRun: LoadTestRun = {
     body: { type: 'none' },
     auth: { type: 'none' },
   },
+  iterations: 53,
+  concurrency: 5,
+  stopped: false,
   stats: {
     count: 50,
     errors: 3,
@@ -235,6 +238,21 @@ describe('RunsPanel', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('marks a run that was stopped before it finished', () => {
+    const summary = { total: 1, passed: 1, failed: 0, skipped: 0 };
+    useCollectionRunStore.setState({
+      runs: [
+        collectionRun({ id: 'a', scopeName: 'Halted', outcome: 'aborted', summary }),
+        collectionRun({ id: 'b', scopeName: 'Whole', summary }),
+      ],
+    });
+    render(<RunsPanel />);
+    const dot = (name: string) => screen.getByTitle(name).previousElementSibling?.className;
+    expect(screen.getAllByText('Stopped')).toHaveLength(1);
+    expect(screen.getByTitle('Halted').closest('button')).toHaveTextContent('Stopped');
+    expect(dot('Halted')).not.toBe(dot('Whole'));
+  });
+
   it('compares the opened run with another run of the same collection only', () => {
     useCollectionRunStore.setState({
       runs: [
@@ -327,11 +345,14 @@ describe('RunsPanel', () => {
     expect(screen.getAllByText('25 rps')).toHaveLength(2);
     expect(screen.getAllByText('p50 4')).toHaveLength(2);
     expect(screen.getAllByText('p95 8')).toHaveLength(2);
-    expect(screen.getAllByText(/3 err/)).toHaveLength(1);
+    expect(screen.getAllByText(/3 failed/)).toHaveLength(1);
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Re-run load test' })[0]!);
     expect(openTab).toHaveBeenCalledWith(loadRun.request, { switchTo: true });
-    expect(useUiStore.getState().loadTestOpen).toBe(true);
+    expect(useUiStore.getState()).toMatchObject({
+      loadTestOpen: true,
+      loadTestSetup: { iterations: 53, concurrency: 5 },
+    });
 
     fireEvent.click(screen.getByRole('button', { name: /Clear/ }));
     const dialog = screen.getByRole('alertdialog');
@@ -342,5 +363,44 @@ describe('RunsPanel', () => {
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Clear' }));
     expect(useLoadTestStore.getState().runs).toEqual([]);
     openTab.mockRestore();
+  });
+
+  it('counts everything a run sent, and says when it was stopped or never succeeded', () => {
+    useLoadTestStore.setState({
+      runs: [
+        {
+          ...loadRun,
+          iterations: 100,
+          stopped: true,
+          stats: { ...loadRun.stats, count: 0, errors: 50, p50: 0, p95: 0, p99: 0 },
+        },
+      ],
+    });
+    render(<RunsPanel />);
+    expect(screen.getByText(/50 of 100 sent/)).toHaveTextContent(
+      '50 of 100 sent · 50 failed · stopped'
+    );
+    expect(screen.getByText('p50 –')).toBeInTheDocument();
+  });
+
+  it('re-runs in the tab the run came from, and in a new one once that was edited', () => {
+    useRequestStore.setState({ tabs: [], activeTabId: null });
+    const { openTab, updateRequestForTab } = useRequestStore.getState();
+    const source = openTab(loadRun.request);
+    openTab({ ...loadRun.request, id: 'other', name: 'Other', url: 'https://other.test' });
+    useLoadTestStore.setState({ runs: [loadRun] });
+    render(<RunsPanel />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Re-run load test' }));
+    expect(useRequestStore.getState().tabs).toHaveLength(2);
+    expect(useRequestStore.getState().activeTabId).toBe(source);
+
+    updateRequestForTab(source, { url: 'https://api.test/changed' });
+    fireEvent.click(screen.getByRole('button', { name: 'Re-run load test' }));
+    const { tabs, activeTabId } = useRequestStore.getState();
+    expect(tabs).toHaveLength(3);
+    expect(tabs.find((tab) => tab.id === activeTabId)?.request).toMatchObject({
+      url: 'https://api.test/items',
+    });
   });
 });

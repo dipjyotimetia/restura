@@ -26,6 +26,7 @@ import {
   reportExplicitNoauth,
   splitUrlQuery,
   str,
+  withLanguageContentType,
 } from './common';
 import { convertKafka, convertMcp, convertMqtt, keepMcpStdio } from './parse-v3-protocols';
 import {
@@ -165,7 +166,10 @@ function convertHttp(raw: Raw, name: string, sidecar: PostmanSidecar, ctx: Parse
     type: 'http',
     method,
     url,
-    headers: rows(raw.headers),
+    headers: withLanguageContentType(
+      rows(raw.headers),
+      isObj(raw.body) ? raw.body.type : undefined
+    ),
     params,
     ...(pathVariables.length > 0 ? { pathVariables } : {}),
     body,
@@ -359,11 +363,8 @@ function convertItem(
   }
   const { req, inherits } = converted;
   reportExplicitNoauth(sidecar, inherited, name, ctx);
-  // `inherit` / no auth: bake the nearest ancestor's auth, as the v2 parser does.
-  if (inherits && 'auth' in req) {
-    const auth = inheritAuth(inherited, name, ctx);
-    if (auth) req.auth = auth;
-  }
+  // `inherit` / no auth stays `none`, resolved at send time, as in the v2 parser.
+  if (inherits && 'auth' in req) req.auth = inheritAuth(inherited, name, ctx);
   return attachPostmanSidecar<CollectionItem>(
     { id: uuid(), name, type: 'request', request: req },
     sidecar

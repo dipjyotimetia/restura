@@ -55,6 +55,22 @@ async function sendThroughProxy(page: Page, port: number): Promise<void> {
 }
 
 test.describe('Desktop HTTP proxy', () => {
+  test('a proxy that is not running is named, not the server', async ({
+    app: page,
+    proxyStack,
+  }) => {
+    await configureProxy(page, { enabled: true, host: '127.0.0.1', port: 1 });
+    try {
+      await switchMode(page, 'http');
+      await setUrl(page, `http://dead-proxy.localhost:${proxyStack.upstream.port}/json`);
+      await sendButton(page).click();
+      await expect(page.getByTestId('status-pill')).toContainText('Couldn’t reach the proxy');
+      await expect(page.getByText(/Nothing answered at the proxy 127\.0\.0\.1:1\./)).toBeVisible();
+    } finally {
+      await configureProxy(page, { enabled: false });
+    }
+  });
+
   test('an HTTP request routes through the outbound proxy', async ({ app: page, proxyStack }) => {
     await configureProxy(page, { enabled: true, host: '127.0.0.1', port: proxyStack.proxy.port });
     try {

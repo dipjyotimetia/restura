@@ -240,11 +240,11 @@ describe('GrpcMessageEditor marker text and edge cases', () => {
     expect(lastMarkers()).toEqual([]);
   });
 
-  it('shows an empty message as {} and ignores a response without gRPC status', () => {
+  it('shows an empty message as empty, so typing starts from nothing, and ignores a response without gRPC status', () => {
     const { grpcStatus: _omit, ...plain } = errorResponse;
     setActive(plain as GrpcResponse);
     render(<GrpcMessageEditor value="" onChange={() => {}} isValid modelOwner="tab" />);
-    expect(screen.getByTestId('editor')).toHaveTextContent('{}');
+    expect(screen.getByTestId('editor')).toBeEmptyDOMElement();
     expect(screen.queryByText(/The server rejected/)).not.toBeInTheDocument();
   });
 });

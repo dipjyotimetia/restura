@@ -152,7 +152,11 @@ describe('SseClient ↔ collections', () => {
       expect.any(String),
       'https://saved.example.com/sse?topic=news',
       { 'X-Key': 'k' },
-      { reconnectOnResume: false, autoReconnect: true }
+      {
+        displayUrl: 'https://saved.example.com/sse?topic=news',
+        reconnectOnResume: false,
+        autoReconnect: true,
+      }
     );
     // Hydration alone is not an edit.
     expect(useRequestStore.getState().tabs[0]?.isDirty).toBe(false);

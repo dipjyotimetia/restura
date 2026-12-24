@@ -9,6 +9,51 @@ describe('classifyRequestError', () => {
     expect(classifyRequestError(fail('boom', 'Internal Server Error', 500), true)).toBeNull();
   });
 
+  // As the desktop app (BoringSSL) reports them.
+  it.each([
+    ['INCORRECT_PASSWORD', 'Wrong or missing certificate passphrase'],
+    [
+      'error:1e000065:Cipher functions:OPENSSL_internal:BAD_DECRYPT',
+      'Wrong or missing certificate passphrase',
+    ],
+    ['error:0900006e:PEM routines:OPENSSL_internal:NO_START_LINE', 'Certificate can’t be read'],
+    ['BAD_PKCS12_DATA', 'Certificate can’t be read'],
+    [
+      'error:0b000074:X.509 certificate routines:OPENSSL_internal:KEY_VALUES_MISMATCH',
+      'Certificate and key don’t belong together',
+    ],
+    ['error:100000b1:SSL routines:OPENSSL_internal:NO_CIPHER_MATCH', 'Unknown cipher suites'],
+    [
+      '5210:error:1000042e:SSL routines:OPENSSL_internal:TLSV1_ALERT_PROTOCOL_VERSION:../../ssl/tls_record.cc:491:SSL alert number 70',
+      'No common TLS version',
+    ],
+    [
+      '5210:error:10000410:SSL routines:OPENSSL_internal:SSLV3_ALERT_HANDSHAKE_FAILURE:../../ssl/tls_record.cc:491:SSL alert number 40',
+      'TLS handshake refused',
+    ],
+    [
+      '5210:error:1000045c:SSL routines:OPENSSL_internal:TLSV1_ALERT_CERTIFICATE_REQUIRED:../../ssl/tls_record.cc:491:SSL alert number 116',
+      'The server wants a client certificate',
+    ],
+    [
+      '5210:error:100000f7:SSL routines:OPENSSL_internal:WRONG_VERSION_NUMBER:../../ssl/tls_record.cc:127:',
+      'The server isn’t using HTTPS here',
+    ],
+    ['Header name "my header" is not valid: it can\'t contain spaces', 'Invalid header name'],
+  ])('explains %s', (body, title) => {
+    const info = classifyRequestError(fail(body), true);
+    expect(info?.title).toBe(title);
+    expect(info?.hint).toBeTruthy();
+    expect(info?.raw).toBe(body);
+  });
+
+  it('names a proxy that cannot be reached instead of blaming the server', () => {
+    const body = 'Could not reach the proxy 127.0.0.1:9: connect ECONNREFUSED 127.0.0.1:9';
+    const info = classifyRequestError(fail(body), true);
+    expect(info?.title).toBe('Couldn’t reach the proxy');
+    expect(info?.hint).toContain('the proxy 127.0.0.1:9.');
+  });
+
   it('treats a proxy-generated HTTP status as a transport failure', () => {
     const info = classifyRequestError(
       fail('Request timeout after 30000ms', 'Proxy Error', 504),

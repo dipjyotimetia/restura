@@ -109,6 +109,34 @@ export class ProxyTunnelError extends Error {
   readonly code = 'ECONNREFUSED';
 }
 
+/** Codes of a connection that never opened; the target's own come back as a proxy reply. */
+const DIAL_FAILURES = new Set([
+  'ECONNREFUSED',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'EHOSTUNREACH',
+  'ENETUNREACH',
+  'ETIMEDOUT',
+  'UND_ERR_CONNECT_TIMEOUT',
+]);
+
+/**
+ * Name the proxy when it could not be reached. `connect ECONNREFUSED
+ * 127.0.0.1:8080` alone reads as if the server of the request refused.
+ */
+export function explainProxyDial(
+  error: unknown,
+  proxy: Pick<ProxyEndpoint, 'host' | 'port'>
+): unknown {
+  if (!(error instanceof Error) || error instanceof ProxyTunnelError) return error;
+  const { code } = error as NodeJS.ErrnoException;
+  if (typeof code !== 'string' || !DIAL_FAILURES.has(code)) return error;
+  return new ProxyTunnelError(
+    `Could not reach the proxy ${bracket(proxy.host)}:${proxy.port}: ${error.message || code}`,
+    { cause: error }
+  );
+}
+
 function abortError(): Error {
   const error = new Error('Operation cancelled.');
   error.name = 'AbortError';
@@ -198,7 +226,8 @@ export async function openProxyTunnel(
   try {
     return await open(proxy, targetHost, targetPort, signal);
   } catch (error) {
-    if (!(error instanceof Error) || error.name === 'AbortError' || 'code' in error) throw error;
+    if (!(error instanceof Error) || error.name === 'AbortError') throw error;
+    if ('code' in error) throw explainProxyDial(error, proxy);
     throw new ProxyTunnelError(error.message, { cause: error });
   }
 }
@@ -323,7 +352,9 @@ export function proxiedUndiciConnector(
 
 /**
  * A tunnel as a plain stream. The dial starts at once, and reads and writes wait
- * for it: `http2.connect` and mqtt.js need a stream synchronously.
+ * for it: `http2.connect` and mqtt.js need a stream synchronously. It reports its
+ * dial as a `net.Socket` does, because connect-node's HTTP/1.1 client holds the
+ * request body back until the socket is open.
  */
 class TunnelStream extends Duplex {
   #socket: net.Socket | undefined;
@@ -344,10 +375,15 @@ class TunnelStream extends Duplex {
         open(abort.signal).then((socket) => {
           this.#attach(socket, layered);
           callback();
+          this.emit('connect');
         }, callback);
       },
     });
     this.#abort = abort;
+  }
+
+  get readyState(): net.SocketReadyState {
+    return this.#socket ? 'open' : 'opening';
   }
 
   #attach(socket: net.Socket, layered: boolean): void {

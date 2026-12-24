@@ -77,6 +77,7 @@ function failedResponse({ request, result, failure }: RequestCompleteInfo): ApiR
 function pushConsoleEntry(info: RequestCompleteInfo): void {
   const { request, sent } = info;
   // Stopping a run is not a failed request.
+  if (info.result.status === 'skipped') return;
   if (!info.response && isAbortError(info.failure)) return;
   const response = info.response ?? failedResponse(info);
   const scripts = info.scripts ?? scriptOutcomeOf(info.failure)?.scriptResult;
@@ -173,6 +174,7 @@ export function useCollectionRun() {
   const [progress, setProgress] = useState<RunProgress | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const lastEmit = useRef(0);
+  const pendingEmit = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const mountedRef = useRef(false);
   const runGenerationRef = useRef(0);
 
@@ -183,6 +185,7 @@ export function useCollectionRun() {
       runGenerationRef.current += 1;
       const controller = abortRef.current;
       abortRef.current = null;
+      clearTimeout(pendingEmit.current);
       controller?.abort();
     };
   }, []);
@@ -191,7 +194,7 @@ export function useCollectionRun() {
     if (!mountedRef.current || abortRef.current) return;
     setProgress(null);
     setRunning(true);
-    lastEmit.current = 0;
+    lastEmit.current = -Infinity;
     const ac = new AbortController();
     abortRef.current = ac;
     const runGeneration = ++runGenerationRef.current;
@@ -219,11 +222,17 @@ export function useCollectionRun() {
       },
       (p) => {
         if (!isCurrent()) return;
-        const now = performance.now();
-        if (p.done || now - lastEmit.current > 100) {
-          lastEmit.current = now;
+        // At most one update per 100 ms, but a held-back one is shown once that is
+        // over: the next may be a long request away ("Starting…" stayed on screen).
+        clearTimeout(pendingEmit.current);
+        const show = () => {
+          if (!isCurrent()) return;
+          lastEmit.current = performance.now();
           setProgress(p);
-        }
+        };
+        const wait = lastEmit.current + 100 - performance.now();
+        if (p.done || wait <= 0) show();
+        else pendingEmit.current = setTimeout(show, wait);
       },
       ac.signal,
       (info) => {

@@ -1,5 +1,6 @@
 'use client';
 
+import { listGraphQLOperations } from '@shared/graphql/operations';
 import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight } from 'lucide-react';
 import type * as Monaco from 'monaco-editor';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -14,7 +15,8 @@ import {
 import { generateVariablesTemplate, parseVariables } from '@/features/graphql/lib/queryParser';
 import { useEffectiveGraphQLSchema } from '@/features/graphql/lib/useEffectiveGraphQLSchema';
 import { validateQuery } from '@/features/graphql/lib/validation';
-import { areVariablesEdited, markVariablesEdited } from '@/features/graphql/lib/variablesEdited';
+import { markVariablesEdited, nextAutoVariables } from '@/features/graphql/lib/variablesEdited';
+import { readVariablesText } from '@/features/graphql/lib/variablesText';
 import { useGraphQLErrorStore } from '@/features/graphql/store/useGraphQLErrorStore';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { cn } from '@/lib/shared/utils';
@@ -53,17 +55,6 @@ interface GraphQLBodyEditorProps {
   onSelectOperation?: (operation: GraphQLOperationInfo) => void;
   /** When set, Cmd/Ctrl+Enter in the query editor runs the operation under the cursor. */
   onRunAtCursor?: (offset: number) => void;
-}
-
-function isVariablesValid(raw: string): boolean {
-  const trimmed = (raw || '').trim();
-  if (!trimmed) return true;
-  try {
-    JSON.parse(trimmed);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 export default function GraphQLBodyEditor({
@@ -121,13 +112,17 @@ export default function GraphQLBodyEditor({
     [query, operationName]
   );
 
+  // Keep untouched variables in step with the query, but only once it parses: a
+  // half-typed definition (`$id: I`) would leave a template for the wrong type.
   useEffect(() => {
-    const touched = areVariablesEdited(activeTabId);
-    if (!touched && extractedVariables.length > 0 && (!variables || variables === '{}')) {
-      const template = generateVariablesTemplate(extractedVariables);
-      onVariablesChange(template);
-    }
-  }, [activeTabId, extractedVariables, variables, onVariablesChange]);
+    if (!listGraphQLOperations(query).parsed) return;
+    const next = nextAutoVariables(
+      activeTabId,
+      variables,
+      generateVariablesTemplate(extractedVariables)
+    );
+    if (next !== null) onVariablesChange(next);
+  }, [activeTabId, query, extractedVariables, variables, onVariablesChange]);
 
   const handleUserVariablesChange = useCallback(
     (value: string) => {
@@ -235,7 +230,7 @@ export default function GraphQLBodyEditor({
     consume();
   }, [focusRequest, activeTabId, editorGeneration, liveErrors, query]);
 
-  const variablesValid = isVariablesValid(variables);
+  const variablesValid = readVariablesText(variables) !== undefined;
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
@@ -341,7 +336,7 @@ export default function GraphQLBodyEditor({
             >
               <CodeEditor
                 frameless
-                value={variables || '{}'}
+                value={variables}
                 onChange={handleUserVariablesChange}
                 language="json"
                 height="100%"

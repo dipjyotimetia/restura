@@ -114,6 +114,7 @@ function sseToOC(name: string, r: SseRequest): unknown {
 function mcpToOC(name: string, r: McpRequest): unknown {
   const mcp: Record<string, unknown> = { url: r.url, transport: r.transport };
   if (r.stdio) mcp.stdio = mcpStdioToOC(r.stdio);
+  if (r.roots?.length) mcp.roots = r.roots.map((root) => ({ ...root }));
   if (r.headers?.length) {
     mcp.headers = r.headers.map(kvFromInternal);
   }

@@ -7,7 +7,7 @@ import { Aside, Badge } from '@astrojs/starlight/components';
 
 Every request can carry two kinds of script:
 
-- **Pre-request script**: runs before the request goes out. Use it to change variables, sign a payload, or choose a header value.
+- **Pre-request script**: runs before the request goes out. Use it to change variables, sign a payload, or choose a header value. If it fails, the request is still sent: the response's **Tests** tab is marked **Error** and shows the message with its line number, and what the script logged.
 - **Test script**: runs after the response arrives. Use it to make assertions, pull values out of the response, and set environment variables.
 
 Both run in an **isolated QuickJS WASM sandbox** with no DOM, no filesystem, and no raw `fetch`. To make a request from a script, call `rs.sendRequest` (or `pm.sendRequest`), which goes out through the same SSRF-guarded proxy as a normal send. Memory and execution time are capped.
@@ -75,7 +75,7 @@ The script editors are Monaco with full type definitions for the API, so you get
 
 The sandbox includes the same fixed set of libraries as the Postman v12 sandbox. You can `require` these, but not arbitrary npm packages:
 
-`ajv` · `chai` · `cheerio` · `crypto-js` · `csv-parse/sync` · `lodash` · `moment` · `postman-collection` · `tv4` · `uuid` · `xml2js`
+`ajv` · `buffer` · `chai` · `cheerio` · `crypto-js` · `csv-parse/sync` · `lodash` · `moment` · `postman-collection` · `tv4` · `uuid` · `xml2js`
 
 ```js
 const CryptoJS = require('crypto-js');

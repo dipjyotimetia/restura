@@ -318,14 +318,23 @@ describe('Electron transport', () => {
   it('wraps an IPC failure as UNAVAILABLE and does not fall back', async () => {
     reflect.mockRejectedValueOnce(new Error('socket closed'));
     const result = await new GrpcReflectionClient('https://h').discoverServices();
-    expect(result.error).toBe('Reflection failed: socket closed');
+    // The banner and the toast already say that discovery failed.
+    expect(result.error).toBe('socket closed');
     expect(reflect).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the wrapper Electron puts around a main-process error', async () => {
+    reflect.mockRejectedValueOnce(
+      new Error("Error invoking remote method 'grpc:reflect': Error: connect ECONNREFUSED")
+    );
+    const result = await new GrpcReflectionClient('https://h').discoverServices();
+    expect(result.error).toBe('connect ECONNREFUSED');
   });
 
   it('uses Unknown error for a non-Error IPC rejection', async () => {
     reflect.mockRejectedValueOnce('x');
     const result = await new GrpcReflectionClient('https://h').discoverServices();
-    expect(result.error).toBe('Reflection failed: Unknown error');
+    expect(result.error).toBe('Unknown error');
   });
 
   it('passes a GrpcClientError through untouched and falls back on UNIMPLEMENTED', async () => {

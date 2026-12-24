@@ -2,10 +2,10 @@ import { PassThrough, pipeline, type Readable, Transform } from 'node:stream';
 import {
   createBrotliDecompress,
   createGunzip,
-  createInflate,
   createZstdDecompress,
   constants as zlibConstants,
 } from 'node:zlib';
+import { createDeflateDecoder } from '@shared/protocol/deflate-decoder';
 import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
 
 /**
@@ -24,7 +24,7 @@ const DECOMPRESSORS: Readonly<Record<string, () => Transform>> = {
   gzip: () => createGunzip(),
   'x-gzip': () => createGunzip(),
   br: () => createBrotliDecompress(),
-  deflate: () => createInflate(),
+  deflate: createDeflateDecoder,
   zstd: () =>
     createZstdDecompress({ params: { [zlibConstants.ZSTD_d_windowLogMax]: ZSTD_WINDOW_LOG_MAX } }),
 };

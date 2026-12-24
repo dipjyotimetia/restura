@@ -13,6 +13,9 @@ function toExportRow(run: LoadTestRun) {
     method: run.method,
     url: redactUrlCredentialsForStorage(run.url),
     completedAt: new Date(run.completedAt).toISOString(),
+    stopped: run.stopped,
+    iterations: run.iterations,
+    concurrency: run.concurrency,
     rps: run.rps,
     stats: run.stats,
   };
@@ -38,6 +41,9 @@ const CSV_COLUMNS = [
   'p95',
   'p99',
   'max',
+  'stopped',
+  'iterations',
+  'concurrency',
 ] as const;
 
 function csvField(value: string | number): string {
@@ -67,6 +73,9 @@ export function renderLoadRunsCsv(runs: readonly LoadTestRun[]): string {
       p95: run.stats.p95,
       p99: run.stats.p99,
       max: run.stats.max,
+      stopped: String(run.stopped),
+      iterations: run.iterations,
+      concurrency: run.concurrency,
     };
     return CSV_COLUMNS.map((column) => csvField(values[column])).join(',');
   });

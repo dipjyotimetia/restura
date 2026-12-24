@@ -85,6 +85,5 @@ export interface ElectronGrpcAPI {
   sendMessage: (requestId: string, message: unknown) => void;
   endStream: (requestId: string) => void;
   cancelStream: (requestId: string) => void;
-  on: (channel: string, callback: (...args: unknown[]) => void) => void;
-  removeListener: (channel: string, callback: (...args: unknown[]) => void) => void;
+  on: (channel: string, callback: (...args: unknown[]) => void) => () => void;
 }

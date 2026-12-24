@@ -147,7 +147,7 @@ describe('McpRequestBuilder ↔ collections', () => {
     client.callTool.mockResolvedValue({ ok: true, result: {}, durationMs: 1 });
     useRequestStore.setState({ tabs: [], activeTabId: null, isLoading: false });
     useCollectionStore.setState({ collections: [] });
-    useMcpStore.setState({ connections: {}, activeConnectionId: null });
+    useMcpStore.setState({ connections: {}, activeConnectionId: null, connectionByTabId: {} });
   });
 
   it('Save to Collection stores endpoint config plus the selected tool call and arguments', async () => {

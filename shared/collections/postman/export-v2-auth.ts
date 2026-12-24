@@ -143,8 +143,8 @@ export function v21ContainerAuth(
 }
 
 /**
- * Request auth: omitted (Postman `inherit`) when it equals what the importer
- * bakes in from the nearest ancestor; see `requestAuth` in
+ * Request auth: omitted (Postman `inherit`) when it inherits or equals the
+ * nearest ancestor's; see `requestAuth` in
  * `export-v3-http.ts` for the full rule, which this delegates to.
  */
 export function v21RequestAuth(

@@ -35,13 +35,15 @@ import {
 } from '../security/policy-transport';
 import type { GrpcTlsConfig } from './grpc-credentials';
 import { InputQueue } from './grpc-input-queue';
+import { splitErrorMetadata } from './grpc-leading-headers';
 import { attemptMetadata, type ConnectMetadata } from './grpc-metadata';
 import {
   combinedErrorMessage,
-  isProtocolRejectionError,
-  noteRejection,
+  hasOtherProtocolLeft,
+  nextAttempt,
   noteSettled,
   type PinnedDial,
+  type Rejection,
   type TransportAttempt,
   type TransportHooks,
   transportPlan,
@@ -165,10 +167,11 @@ const cancelledResult = (
  */
 export async function executeConnectUnary(args: ConnectUnaryArgs): Promise<ConnectCallResult> {
   const registry = buildRegistry(args.descriptors, args.protoContent);
-  const attempts = transportPlan(args);
-  let rejection: { protocol: TransportAttempt['protocol']; error: ConnectError } | null = null;
+  let leading: Record<string, string> = {};
+  const attempts = transportPlan({ ...args, onLeadingHeaders: (h) => (leading = h) });
+  let rejection: Rejection = null;
 
-  for (let i = 0; i < attempts.length; i++) {
+  for (let i = 0; ; ) {
     const attempt = attempts[i] as TransportAttempt;
     const { method, invoke } = resolveInvoker(
       registry,
@@ -204,17 +207,22 @@ export async function executeConnectUnary(args: ConnectUnaryArgs): Promise<Conne
     } catch (err) {
       // Caller cancellation: never retried over the fallback, never memoised.
       if (args.signal?.aborted) return cancelledResult(headers, trailers);
-      const refused = isProtocolRejectionError(err);
-      if (refused) noteRejection(args, attempt);
-      if (i < attempts.length - 1 && refused) {
-        rejection = { protocol: attempt.protocol, error: ConnectError.from(err) };
-        continue; // retry over the other protocol with fresh headers/trailers
+      const next = nextAttempt(args, attempts, i, err, rejection);
+      if (next) {
+        ({ index: i, rejection } = next);
+        leading = {}; // they belong to the refused attempt
+        continue; // retry with fresh headers/trailers
       }
       // Connect's Code enum is numerically identical to the gRPC status codes.
       const ce = ConnectError.from(err);
-      ce.metadata.forEach((value, key) => {
-        if (!(key in trailers)) trailers[key] = value;
-      });
+      // Over HTTP/1.1 nothing reports the header block on its own, but a Connect
+      // unary answer has only that one: its error metadata is the headers.
+      const failed =
+        attempt.protocol === 'connect' && attempt.httpVersion === '1.1'
+          ? { headers: flattenHeaders(ce.metadata), trailers: {} }
+          : splitErrorMetadata(ce.metadata, leading);
+      Object.assign(headers, failed.headers);
+      Object.assign(trailers, { ...failed.trailers, ...trailers });
       const status = ce.code as number;
       return {
         status,
@@ -226,7 +234,6 @@ export async function executeConnectUnary(args: ConnectUnaryArgs): Promise<Conne
       };
     }
   }
-  throw new Error('unreachable: transportPlan always yields at least one attempt');
 }
 
 // ---------------------------------------------------------------------------
@@ -297,7 +304,8 @@ export function runConnectStream(
   handlers: ConnectStreamHandlers
 ): ConnectStreamControls {
   const registry = buildRegistry(args.descriptors, args.protoContent);
-  const attempts = transportPlan(args);
+  const kind = callKindOf(resolveMethod(registry, args.service, args.method).method);
+  const attempts = transportPlan({ ...args, needsHttp2: kind === 'bidirectional-streaming' });
   const controller = new AbortController();
 
   const replay: unknown[] = [];
@@ -305,35 +313,34 @@ export function runConnectStream(
   let ended = false;
   let inboundDelivered = false;
   let attemptIndex = 0;
-  let rejection: { protocol: TransportAttempt['protocol']; error: ConnectError } | null = null;
+  let rejection: Rejection = null;
   let currentQueue: InputQueue<unknown> | null = null;
   let currentMethod: DescMethod | null = null;
+  let leading: Record<string, string> = {};
 
   const finishErr = (err: unknown, flushHeld: () => void): void => {
     if (controller.signal.aborted) {
       handlers.onCancelled();
       return;
     }
-    const attempt = attempts[attemptIndex] as TransportAttempt;
-    const refused = isProtocolRejectionError(err) && !inboundDelivered;
-    if (refused) noteRejection(args, attempt);
-    const canRetry = attemptIndex < attempts.length - 1 && refused && !replayOverflow;
-    if (canRetry) {
-      rejection = { protocol: attempt.protocol, error: ConnectError.from(err) };
-      attemptIndex++;
+    const next = inboundDelivered
+      ? null
+      : nextAttempt(args, attempts, attemptIndex, err, rejection);
+    if (next && !replayOverflow) {
+      ({ index: attemptIndex, rejection } = next);
       startAttempt();
       return;
     }
     flushHeld();
     const ce = ConnectError.from(err);
-    handlers.onTrailers(flattenHeaders(ce.metadata));
+    handlers.onTrailers(splitErrorMetadata(ce.metadata, leading).trailers);
     const msg = combinedErrorMessage(rejection, ce);
     handlers.onClose(ce.code as number, msg, connectErrorDetails(ce, registry));
   };
 
   function startAttempt(): void {
     const attempt = attempts[attemptIndex] as TransportAttempt;
-    const isFinal = attemptIndex >= attempts.length - 1;
+    const isFinal = !hasOtherProtocolLeft(attempts, attemptIndex);
     const { method, invoke } = resolveInvoker(
       registry,
       args.service,
@@ -341,7 +348,6 @@ export function runConnectStream(
       attempt.transport
     );
     currentMethod = method;
-    const kind = callKindOf(method);
     if (kind === 'unary') {
       throw new Error(`Method "${args.method}" is unary — use the unary path, not a stream`);
     }
@@ -365,8 +371,9 @@ export function runConnectStream(
       signal: controller.signal,
       ...(args.timeoutMs ? { timeoutMs: args.timeoutMs } : {}),
       onHeader: (h: Headers) => {
-        if (isFinal) handlers.onHeaders(flattenHeaders(h));
-        else heldHeaders = flattenHeaders(h);
+        leading = flattenHeaders(h);
+        if (isFinal) handlers.onHeaders(leading);
+        else heldHeaders = leading;
       },
       onTrailer: (t: Headers) => {
         if (isFinal) handlers.onTrailers(flattenHeaders(t));
@@ -623,9 +630,9 @@ export async function executeConnectReflection(
   const registry = registryFromProtoText(reflectionProto(args.version));
   const serviceName = `grpc.reflection.${args.version}.ServerReflection`;
   const attempts = transportPlan(args);
-  let rejection: { protocol: TransportAttempt['protocol']; error: ConnectError } | null = null;
+  let rejection: Rejection = null;
 
-  for (let i = 0; i < attempts.length; i++) {
+  for (let i = 0; ; ) {
     const attempt = attempts[i] as TransportAttempt;
     const { method, invoke } = resolveInvoker(
       registry,
@@ -652,10 +659,9 @@ export async function executeConnectReflection(
       noteSettled(args, attempt, rejection?.protocol === 'grpc');
       return {};
     } catch (err) {
-      const refused = isProtocolRejectionError(err);
-      if (refused) noteRejection(args, attempt);
-      if (i < attempts.length - 1 && refused) {
-        rejection = { protocol: attempt.protocol, error: ConnectError.from(err) };
+      const next = nextAttempt(args, attempts, i, err, rejection);
+      if (next) {
+        ({ index: i, rejection } = next);
         continue;
       }
       if (rejection) {
@@ -664,5 +670,4 @@ export async function executeConnectReflection(
       throw err;
     }
   }
-  return {};
 }

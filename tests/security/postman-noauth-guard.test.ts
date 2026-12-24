@@ -133,7 +133,10 @@ describe.each([
     for (const name of BLOCKED) {
       expect(JSON.stringify(req(collection, name).auth)).not.toContain(SECRET);
     }
-    expect(req(collection, 'Control').auth.type).toBe('bearer');
+    // The control inherits: it stores no copy of the credential and resolves to
+    // the collection's bearer at send time.
+    expect(req(collection, 'Control').auth).toEqual({ type: 'none' });
+    expect(resolveInheritedAuthFor(req(collection, 'Control'))?.auth.type).toBe('bearer');
     const noauthWarnings = report.warnings
       .filter((w) => w.kind === 'unmodelled-construct' && w.construct === 'explicit-noauth')
       .map((w) => ('requestName' in w ? w.requestName : ''));

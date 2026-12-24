@@ -25,10 +25,12 @@ import {
   Variable,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { DraftNumberInput } from '@/components/shared/DraftNumberInput';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { wholeNumber } from '@/hooks/useNumberDraft';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { isTextEditingTarget, type UndoableUpdate } from '../hooks/useUndoable';
 import { flattenRequests } from '../lib/collectionHelpers';
@@ -82,7 +84,7 @@ function appendBlock(model: WorkflowFlowModel, kind: WorkflowBlockKind): Workflo
     block.children = [
       {
         id: draftId(),
-        name: 'wait-1',
+        name: 'wait1',
         kind: 'wait',
         position: { x: 0, y: 0 },
         wait: { milliseconds: 0 },
@@ -94,7 +96,7 @@ function appendBlock(model: WorkflowFlowModel, kind: WorkflowBlockKind): Workflo
     block.children = [
       {
         id: draftId(),
-        name: 'save-1',
+        name: 'save1',
         kind: 'set',
         position: { x: 0, y: 0 },
         set: { last: '${.item}' },
@@ -107,7 +109,7 @@ function appendBlock(model: WorkflowFlowModel, kind: WorkflowBlockKind): Workflo
     block.children = [
       {
         id: draftId(),
-        name: 'attempt-1',
+        name: 'attempt1',
         kind: 'wait',
         position: { x: 0, y: 0 },
         wait: { milliseconds: 0 },
@@ -117,7 +119,7 @@ function appendBlock(model: WorkflowFlowModel, kind: WorkflowBlockKind): Workflo
     block.catchChildren = [
       {
         id: draftId(),
-        name: 'recover-1',
+        name: 'recover1',
         kind: 'set',
         position: { x: 0, y: 0 },
         set: { recovered: true },
@@ -526,6 +528,13 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
                   )
                 }
               />
+              {selected.kind === 'call' && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {/^[A-Za-z_$][\w$]*$/.test(selected.name)
+                    ? `Later steps read the response as \${.${selected.name}.body}.`
+                    : 'Later steps can only read this response if the name has just letters, digits and _.'}
+                </p>
+              )}
             </div>
             {selected.kind !== 'call' && (
               <div>
@@ -555,18 +564,15 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
                 <Label htmlFor="workflow-wait-ms" className="text-xs">
                   Wait (milliseconds)
                 </Label>
-                <Input
+                <DraftNumberInput
                   id="workflow-wait-ms"
-                  type="number"
-                  min="0"
+                  min={0}
                   className="mt-1"
                   value={selected.wait?.milliseconds ?? 0}
-                  onChange={(event) =>
+                  toSaved={wholeNumber(0)}
+                  onValueChange={(milliseconds) =>
                     onFieldChange(
-                      updateBlock(model, selected.id, (block) => ({
-                        ...block,
-                        wait: { milliseconds: Math.max(0, Number(event.target.value) || 0) },
-                      }))
+                      updateBlock(model, selected.id, (b) => ({ ...b, wait: { milliseconds } }))
                     )
                   }
                 />

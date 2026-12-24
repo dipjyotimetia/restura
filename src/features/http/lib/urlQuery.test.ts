@@ -78,6 +78,18 @@ describe('applyUrlInput', () => {
     ]);
   });
 
+  it('matches rows by key when more than one pair changed, and appends a value without a key', () => {
+    const params = [row('a', '1'), row('b', '2')];
+    const out = applyUrlInput('https://x.dev/p?b=3&a=1&=x&=', params, makeId, 'https://x.dev/p');
+    expect(out.params.map((p) => [p.id.replace(/^new-.*/, 'new'), p.key, p.value])).toEqual([
+      ['id-a', 'a', '1'],
+      ['id-b', 'b', '3'],
+      ['new', '', 'x'],
+    ]);
+    const swapped = applyUrlInput('https://x.dev/p?b=2&a=1', params, makeId, 'https://x.dev/p');
+    expect(swapped.params).toEqual(params);
+  });
+
   it('keeps ids, descriptions and positions of matched rows and preserves disabled rows', () => {
     const params = [
       row('a', '1', { description: 'first' }),
@@ -103,6 +115,73 @@ describe('applyUrlInput', () => {
       ['t1', 'x'],
       ['t2', 'z'],
     ]);
+  });
+
+  describe('typed one key at a time', () => {
+    const type = (states: string[], start: KeyValue[]) =>
+      states.reduce((params, query) => {
+        const out = applyUrlInput(`https://x.dev${query}`, params, makeId);
+        expect(out.url).toBe('https://x.dev');
+        return out.params;
+      }, start);
+    const start = [
+      row('off', '0', { enabled: false }),
+      row('name', 'x', { description: 'who' }),
+      row('page', '2'),
+    ];
+
+    it('renaming a key keeps the row, its description and the disabled rows', () => {
+      const out = type(
+        ['?nam=x&page=2', '?n=x&page=2', '?=x&page=2', '?t=x&page=2', '?title=x&page=2'],
+        start
+      );
+      expect(out).toEqual([start[0], { ...start[1], key: 'title' }, start[2]]);
+    });
+
+    it('keeps the row of a key typed through the name of another param', () => {
+      const rows = [row('ab', '1', { description: 'first' }), row('a', '2')];
+      const out = type(['?a=1&a=2', '?ac=1&a=2'], rows);
+      expect(out).toEqual([{ ...rows[0], key: 'ac' }, rows[1]]);
+    });
+
+    it('deleting a param from either end leaves no row behind', () => {
+      expect(type(['?name=&page=2', '?name&page=2', '?&page=2', '?page=2'], start)).toEqual([
+        start[0],
+        start[2],
+      ]);
+      expect(type(['?=x&page=2', '?=&page=2', '?&page=2', '?page=2'], start)).toEqual([
+        start[0],
+        start[2],
+      ]);
+      expect(type(['?=x&page=2', '?x&page=2', '?&page=2'], start)).toEqual([start[0], start[2]]);
+    });
+
+    it('keeps a row being filled in in the table', () => {
+      const blank = row('', '', { id: 'blank' });
+      const valueOnly = row('', 'v', { id: 'half' });
+      const out = type(['?a', '?a=', '?a=1'], [blank, valueOnly]);
+      expect(out.slice(0, 2)).toEqual([blank, valueOnly]);
+      expect(out.slice(2)).toEqual([expect.objectContaining({ key: 'a', value: '1' })]);
+    });
+  });
+
+  it('a pasted query does not inherit the description of an unrelated param', () => {
+    const out = applyUrlInput('https://x.dev?z=9', [row('a', '1', { description: 'd' })], makeId);
+    expect(out.params).toEqual([expect.objectContaining({ key: 'z', value: '9' })]);
+    expect(out.params[0]).not.toHaveProperty('description');
+  });
+
+  it('a param pasted with another URL is not a rename, whatever its value', () => {
+    const page = row('page', '1', { description: 'page no' });
+    const paste = (rows: KeyValue[], text: string) =>
+      applyUrlInput(text, rows, makeId, 'https://a').params;
+    const [token, ...rest] = paste([page], 'https://b/?token=1');
+    expect(token).toMatchObject({ key: 'token', value: '1' });
+    expect(token).not.toHaveProperty('description');
+    expect(rest).toEqual([]);
+    // The same name is still the same param, and editing one URL still renames.
+    expect(paste([page], 'https://b/?page=2')).toEqual([{ ...page, value: '2' }]);
+    expect(paste([page], 'https://a?token=1')).toEqual([{ ...page, key: 'token' }]);
   });
 
   it('round-trips display text without changing the request', () => {

@@ -16,6 +16,7 @@ import type {
   InsomniaV5Item,
   KeyValue,
 } from '@/types';
+import { foreignScriptWarnings } from './foreignScripts';
 import { guardLostAuth, type LostAuth } from './hoppscotch';
 import { convertInsomniaAuth } from './insomniaAuth';
 import {
@@ -244,6 +245,7 @@ function importInsomniaV4(
     );
   });
 
+  warnings.push(...foreignScriptWarnings('Insomnia', collection));
   return {
     collection,
     environments: importedEnvironments.length > 0 ? importedEnvironments : undefined,
@@ -291,6 +293,7 @@ function importInsomniaV5(doc: InsomniaV5Document, warnings: ImportWarning[]): I
     }
   }
 
+  warnings.push(...foreignScriptWarnings('Insomnia', collection));
   return {
     collection,
     environments: importedEnvironments.length > 0 ? importedEnvironments : undefined,

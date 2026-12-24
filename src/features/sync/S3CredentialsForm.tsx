@@ -25,8 +25,11 @@ export function S3CredentialsForm({
   const [sessionToken, setSessionToken] = useState('');
   const [passphrase, setPassphrase] = useState('');
   const [busy, setBusy] = useState(false);
+  // Bound without encryption to a bucket collection that turned out to be
+  // encrypted: the sync asks for its passphrase, and this is where it goes.
+  const encrypt = binding.encrypt || passphrase !== '';
   const canSubmit =
-    accessKeyId.trim() && secretAccessKey && (!binding.encrypt || passphrase.length >= 8) && !busy;
+    accessKeyId.trim() && secretAccessKey && (!encrypt || passphrase.length >= 8) && !busy;
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -39,11 +42,11 @@ export function S3CredentialsForm({
         bucket: binding.bucket,
         prefix: binding.prefix,
         addressing: binding.addressing,
-        encrypt: binding.encrypt,
+        encrypt,
         accessKeyId: accessKeyId.trim(),
         secretAccessKey,
         ...(sessionToken ? { sessionToken } : {}),
-        ...(binding.encrypt ? { passphrase } : {}),
+        ...(encrypt ? { passphrase } : {}),
       });
       toast.success('Credentials updated.');
       onDone();
@@ -76,15 +79,17 @@ export function S3CredentialsForm({
         value={sessionToken}
         onChange={setSessionToken}
       />
-      {binding.encrypt && (
-        <SyncField
-          id="s3-cred-passphrase"
-          label="Passphrase already used for this bucket"
-          type="password"
-          value={passphrase}
-          onChange={setPassphrase}
-        />
-      )}
+      <SyncField
+        id="s3-cred-passphrase"
+        label={
+          binding.encrypt
+            ? 'Passphrase already used for this bucket'
+            : 'Passphrase (only if the collection in the bucket is encrypted)'
+        }
+        type="password"
+        value={passphrase}
+        onChange={setPassphrase}
+      />
       <div className="flex justify-end gap-2">
         {onCancel && (
           <Button type="button" variant="outline" onClick={onCancel}>

@@ -136,10 +136,11 @@ function installMqttElectronBridge(): void {
         set = new Set();
         listeners.set(channel, set);
       }
-      set.add(cb);
-    },
-    removeListener: (channel: string, cb: (payload?: unknown) => void) => {
-      listeners.get(channel)?.delete(cb);
+      const subscribed = set;
+      subscribed.add(cb);
+      return () => {
+        subscribed.delete(cb);
+      };
     },
     removeAllListeners: (channel: string) => {
       listeners.delete(channel);
@@ -207,8 +208,7 @@ function installMqttElectronBridge(): void {
       onRequest: () => () => {},
       reply: async () => undefined,
     },
-    on: () => {},
-    removeListener: () => {},
+    on: () => () => {},
   };
 
   // Any namespace the desktop build touches that we didn't model explicitly

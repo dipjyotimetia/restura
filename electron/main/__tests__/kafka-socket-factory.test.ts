@@ -199,7 +199,25 @@ describe('kafkaErrorMessage', () => {
     expect(kafkaErrorMessage(new Error('x', { cause: 'not an error' }))).toBe('x');
     let deep: Error = guard;
     for (let i = 0; i < 8; i++) deep = new Error(`level ${i}`, { cause: deep });
-    expect(kafkaErrorMessage(deep)).toBe('level 7');
+    // The guard error is nested too deep to look for; only levels it did read show.
+    expect(kafkaErrorMessage(deep)).toMatch(/^level 7/);
+    expect(kafkaErrorMessage(deep)).not.toContain(guard.message);
+  });
+
+  it('names the reason of a refused connection, through the real client library', async () => {
+    const { Admin } = await import('@platformatic/kafka');
+    const admin = new Admin({
+      clientId: 'refused-test',
+      bootstrapBrokers: ['127.0.0.1:1'],
+      retries: 0,
+      connectTimeout: 2_000,
+    });
+    try {
+      const err = await admin.listTopics().catch((e: unknown) => e);
+      expect(kafkaErrorMessage(err)).toMatch(/connect ECONNREFUSED 127\.0\.0\.1:1$/);
+    } finally {
+      await admin.close();
+    }
   });
 
   it('keeps the reason through the real client library', async () => {

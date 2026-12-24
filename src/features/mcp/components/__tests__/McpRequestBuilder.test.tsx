@@ -257,6 +257,9 @@ function connection(id: string): McpConnection {
 }
 
 describe('McpRequestBuilder client ownership', () => {
+  let secondTab = '';
+  const openSecondTab = () => act(() => useRequestStore.setState({ activeTabId: secondTab }));
+
   beforeEach(() => {
     clientMocks.connectResults.length = 0;
     clientMocks.discoveryResults.length = 0;
@@ -267,10 +270,13 @@ describe('McpRequestBuilder client ownership', () => {
         second: connection('second'),
       },
       activeConnectionId: 'first',
+      connectionByTabId: {},
     });
     useRequestStore.setState({ tabs: [], activeTabId: null, isLoading: false });
+    secondTab = useRequestStore.getState().createNewRequest('mcp');
     const tabId = useRequestStore.getState().createNewRequest('mcp');
     useRequestStore.getState().updateRequestForTab(tabId, { url: 'https://first.example.com/mcp' });
+    useMcpStore.setState({ connectionByTabId: { [tabId]: 'first', [secondTab]: 'second' } });
   });
 
   it('disconnects a pending client on switch and ignores its late connect completion', async () => {
@@ -284,9 +290,7 @@ describe('McpRequestBuilder client ownership', () => {
       expect(useMcpStore.getState().connections.first?.status).toBe('connecting');
     });
 
-    act(() => {
-      useMcpStore.getState().setActiveConnection('second');
-    });
+    openSecondTab();
 
     expect(useMcpStore.getState().connections.first).toMatchObject({
       status: 'disconnected',
@@ -314,9 +318,7 @@ describe('McpRequestBuilder client ownership', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Add root' }));
       expect(screen.getByLabelText('Root 1 URI')).toBeInTheDocument();
 
-      act(() => {
-        useMcpStore.getState().setActiveConnection('second');
-      });
+      openSecondTab();
       const roots = screen.getByRole('button', { name: 'Roots' });
       if (roots.getAttribute('aria-expanded') === 'false') fireEvent.click(roots);
       expect(screen.queryByLabelText('Root 1 URI')).toBeNull();
@@ -532,6 +534,7 @@ describe('McpRequestBuilder connect-time auth (#896)', () => {
     useMcpStore.setState({
       connections: { first: connection('first') },
       activeConnectionId: 'first',
+      connectionByTabId: {},
     });
     useRequestStore.setState({ tabs: [], activeTabId: null, isLoading: false });
   });
@@ -570,6 +573,7 @@ describe('McpRequestBuilder connect scope', () => {
     useMcpStore.setState({
       connections: { first: connection('first') },
       activeConnectionId: 'first',
+      connectionByTabId: {},
     });
     useRequestStore.setState({ tabs: [], activeTabId: null, isLoading: false });
     useCollectionStore.setState({ collections: [] });

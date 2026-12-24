@@ -7,12 +7,14 @@ import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { persistRefreshedSendAuth } from '@/features/auth/lib/persistInheritedAuth';
 import { resolveInheritedAuthFor } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { parseCurlCommand } from '@/features/collections/lib/importers/curl';
+import type { ImportWarning } from '@/features/collections/lib/importers/types';
 import { checkResponseContract } from '@/features/contracts/lib/contractCheck';
 import {
   saveScriptEnvironmentWrites,
   scriptEnvironmentTargetId,
 } from '@/features/environments/lib/scriptEnvironmentMutations';
 import { failureTitle } from '@/features/http/lib/classifyRequestError';
+import { curlImportToast } from '@/features/http/lib/curlImportToast';
 import { delayedLoadingToast } from '@/features/http/lib/delayedLoadingToast';
 import { httpConsoleEntry } from '@/features/http/lib/httpConsoleEntry';
 import { httpUrlPatch, pathVariablesPatch } from '@/features/http/lib/pathVariableRows';
@@ -42,6 +44,7 @@ import { replayableAsyncIterable } from '@/lib/shared/replayableAsyncIterable';
 import { type RequestScope, resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
 import { urlEncodedRaw } from '@/lib/shared/urlEncodedBody';
 import { buildValueMap } from '@/lib/shared/variableScopes';
+import { tabScopeItemId } from '@/store/lib/tabs';
 import { readActiveHttpRequest, useActiveRequest } from '@/store/selectors';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useConsoleStore } from '@/store/useConsoleStore';
@@ -351,11 +354,10 @@ export function useHttpRequestPage() {
       // Resolve the owning collection (if this request is saved in one) so
       // scripts get a real `pm.collectionVariables` namespace + `pm.info`,
       // and mutations can be persisted back after the run.
-      const savedRequestId = useRequestStore
-        .getState()
-        .tabs.find((tab) => tab.id === originTabId)?.savedRequestId;
-      const collection = savedRequestId
-        ? useCollectionStore.getState().getCollectionByItemId(savedRequestId)
+      const originTab = useRequestStore.getState().tabs.find((tab) => tab.id === originTabId);
+      const scopeItemId = tabScopeItemId(originTab);
+      const collection = scopeItemId
+        ? useCollectionStore.getState().getCollectionByItemId(scopeItemId)
         : undefined;
       // Captured at send time: a mid-request environment switch must not
       // redirect this request's script writes to the newly active one.
@@ -501,7 +503,7 @@ export function useHttpRequestPage() {
 
       const { regressionToken, response: responseData } = result;
       if (!controller.signal.aborted && inFlightSends.get(originTabId) === controller) {
-        markRegressionCapture(originTabId, savedRequestId, collection, {
+        markRegressionCapture(originTabId, originTab?.savedRequestId, collection, {
           ...responseData,
           ...(regressionToken ? { regressionToken } : {}),
         });
@@ -514,7 +516,7 @@ export function useHttpRequestPage() {
       // newer send that already replaced this response is left alone.
       void checkResponseContract({
         collection,
-        itemId: savedRequestId,
+        itemId: scopeItemId,
         request: request,
         sentUrl: result.sentUrl,
         response: responseData,
@@ -664,11 +666,13 @@ export function useHttpRequestPage() {
       if (!httpRequest || !tabId) return false;
       let imported: HttpRequest | undefined;
       let explicitSettings: Partial<RequestSettings> = {};
+      let warnings: ImportWarning[] = [];
       try {
         const parsed = parseCurlCommand(command);
         const item = parsed.result.collection.items[0];
         if (item?.request?.type === 'http') imported = item.request;
         explicitSettings = parsed.explicitSettings;
+        warnings = parsed.result.warnings;
       } catch (error) {
         toast.error(error instanceof Error ? error.message : 'Could not parse cURL command');
         return false;
@@ -711,7 +715,7 @@ export function useHttpRequestPage() {
         updateRequestForTab(tabId, previous);
         setCurrentResponseForTab(tabId, previousResponse);
       };
-      toast.success('Imported cURL command', { action: { label: 'Undo', onClick: undo } });
+      curlImportToast(warnings, undo);
       return true;
     },
     changeAuth: (auth: AuthConfig) => updateRequest({ auth }),

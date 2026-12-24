@@ -1,4 +1,4 @@
-import { isRecord } from '../object-keys';
+import { isRecord, writeKey } from '../object-keys';
 import { type OwsBindings, type OwsTaskBinding, validateOwsArtifactBindings } from './bindings';
 import {
   createExecutionScope,
@@ -32,6 +32,8 @@ export interface OwsExecutionResult {
   steps: OwsExecutionStep[];
   variables: Record<string, unknown>;
   output?: unknown;
+  /** Why the run failed or stopped. */
+  error?: string;
 }
 
 /**
@@ -46,6 +48,10 @@ export interface OwsBoundCallRequest {
   method: string;
   /** Immutable workflow-scope snapshot at dispatch time. */
   variables: Record<string, unknown>;
+  /** Write into the workflow scope (a script's variable writes); undefined removes the name. */
+  assign: (updates: Record<string, unknown>) => void;
+  /** Record the step as skipped (`pm.execution.skipRequest()`): it leaves no output. */
+  skip: () => void;
   signal: AbortSignal;
   timeoutMs?: number;
 }
@@ -63,6 +69,8 @@ export interface OwsExecutorOptions {
   timeoutMs?: number;
   signal?: AbortSignal;
   onStep?: (step: OwsExecutionStep) => void;
+  /** A task starts; `onStep` follows with its outcome. */
+  onStepStart?: (step: Pick<OwsExecutionStep, 'taskPath' | 'iteration'>) => void;
 }
 
 function taskKind(task: Record<string, unknown>): OwsExecutionStep['kind'] {
@@ -169,6 +177,7 @@ export async function executeOwsWorkflow(options: OwsExecutorOptions): Promise<O
           options.onStep?.(step);
           continue;
         }
+        options.onStepStart?.(step);
         await withinScope(
           parentSignal,
           timeoutMs(taskValue.timeout),
@@ -195,15 +204,26 @@ export async function executeOwsWorkflow(options: OwsExecutorOptions): Promise<O
                   : taskTimeout === undefined
                     ? options.timeoutMs
                     : Math.min(taskTimeout, options.timeoutMs);
-              variables[name] = await options.dispatcher.dispatch({
+              const output = await options.dispatcher.dispatch({
                 taskPath,
                 binding,
                 call: 'http',
                 method: withArgs.method,
                 variables: { ...variables },
+                assign: (updates) => {
+                  for (const [key, value] of Object.entries(updates)) {
+                    if (value === undefined) delete variables[key];
+                    else writeKey(variables, key, value);
+                  }
+                },
+                skip: () => {
+                  step.status = 'skipped';
+                },
                 signal,
                 ...(callTimeout === undefined ? {} : { timeoutMs: callTimeout }),
               });
+              if (step.status === 'skipped') delete variables[name];
+              else variables[name] = output;
             } else if ('for' in taskValue) {
               const config = taskValue.for;
               if (
@@ -258,7 +278,7 @@ export async function executeOwsWorkflow(options: OwsExecutorOptions): Promise<O
                 }
               }
             } else if ('do' in taskValue) {
-              await executeList(taskValue.do, `${taskPath}/do`, signal);
+              await executeList(taskValue.do, `${taskPath}/do`, signal, iteration);
             } else {
               throw new Error(`OWS task ${taskPath} is not implemented by the safe executor.`);
             }
@@ -287,7 +307,12 @@ export async function executeOwsWorkflow(options: OwsExecutorOptions): Promise<O
         : undefined;
     return { status: 'success', steps, variables, ...(output === undefined ? {} : { output }) };
   } catch (error) {
-    return { status: error instanceof OwsStoppedError ? 'stopped' : 'failed', steps, variables };
+    return {
+      status: error instanceof OwsStoppedError ? 'stopped' : 'failed',
+      steps,
+      variables,
+      error: error instanceof Error ? error.message : 'Unknown OWS execution error.',
+    };
   } finally {
     workflowScope.dispose();
   }

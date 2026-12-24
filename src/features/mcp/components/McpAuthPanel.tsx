@@ -62,6 +62,8 @@ interface McpAuthPanelProps {
   disabled?: boolean;
   /** MCP server URL (raw, may contain `{{vars}}`) — scopes the OAuth sign-in status. */
   serverUrl?: string;
+  /** Connecting may sign in or drop a session, so the sign-in status follows it. */
+  connectionStatus?: string;
 }
 
 /**
@@ -77,6 +79,7 @@ export function McpAuthPanel({
   onChange,
   disabled,
   serverUrl = '',
+  connectionStatus,
 }: McpAuthPanelProps) {
   const desktop = isElectron();
   const inherited = useInheritedAuth({ id: requestId, auth });
@@ -102,7 +105,13 @@ export function McpAuthPanel({
       />
       {auth.type === 'bearer' && <BearerAuthEditor auth={auth} onChange={onChange} />}
       {oauthFlow && desktop && (
-        <McpOAuthEditor auth={auth} onChange={onChange} serverUrl={serverUrl} disabled={disabled} />
+        <McpOAuthEditor
+          auth={auth}
+          onChange={onChange}
+          serverUrl={serverUrl}
+          disabled={disabled}
+          connectionStatus={connectionStatus}
+        />
       )}
       {oauthFlow && !desktop && (
         <UnappliedAuthNotice message={MCP_OAUTH_DESKTOP_ONLY_MESSAGE} testId="mcp-oauth-web" />

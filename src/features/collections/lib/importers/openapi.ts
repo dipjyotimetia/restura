@@ -331,35 +331,47 @@ function convertOpenAPIOperation(
   };
 }
 
-/** The first candidate that has any text. */
-function firstText(...candidates: unknown[]): string {
-  for (const candidate of candidates) {
-    const text = valueText(candidate);
-    if (text) return text;
-  }
-  return '';
-}
-
-function paramValue(param: OpenAPIParameter): string {
+/**
+ * The parameter's sample value: its own example first (it overrides the schema's
+ * per the spec), then the schema's, then a default. The first with any text.
+ */
+function sampleValue(param: OpenAPIParameter): unknown {
   const schema: OpenAPISchema31 = param.schema ?? {};
-  return firstText(
+  return [
+    param.example,
+    Object.values(param.examples ?? {})[0]?.value,
     schema.example,
     schema.const,
     schema.examples?.[0],
-    param.example,
     schema.default,
-    param.default
-  );
+    param.default,
+  ].find((candidate) => valueText(candidate));
+}
+
+function paramValue(param: OpenAPIParameter): string {
+  return valueText(sampleValue(param));
+}
+
+/** Whether an array goes out as one `key=value` per item (the OpenAPI 3 default) or as one list. */
+function repeatsPerItem(param: OpenAPIParameter): boolean {
+  if (param.collectionFormat !== undefined || !param.schema) {
+    return param.collectionFormat === 'multi';
+  }
+  return (param.style ?? 'form') === 'form' && param.explode !== false;
 }
 
 function convertOpenAPIParams(params: OpenAPIParameter[]): KeyValue[] {
-  return params.map((param) => ({
-    id: uuidv4(),
-    key: param.name,
-    value: paramValue(param),
-    enabled: true,
-    description: param.description,
-  }));
+  return params.flatMap((param) => {
+    const sample = sampleValue(param);
+    const values = Array.isArray(sample) && repeatsPerItem(param) ? sample : [sample];
+    return values.map((value) => ({
+      id: uuidv4(),
+      key: param.name,
+      value: valueText(value),
+      enabled: true,
+      description: param.description,
+    }));
+  });
 }
 
 function convertOpenAPIHeaders(params: OpenAPIParameter[]): KeyValue[] {
@@ -485,7 +497,7 @@ function convertOpenAPIBody(
         : {
             id: uuidv4(),
             key: param.name,
-            value: firstText(param.default, param.example),
+            value: valueText(param.default) || valueText(param.example),
             enabled: true,
             description: param.description,
             type: 'text' as const,

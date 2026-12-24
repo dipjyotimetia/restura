@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
-import { describeWebSocketHandshakeFailure, websocketManager } from '../websocketManager';
+import { websocketManager } from '../websocketManager';
+import { describeWebSocketHandshakeFailure } from '../wsUrl';
 
 class MockWebSocket {
   static CONNECTING = 0;

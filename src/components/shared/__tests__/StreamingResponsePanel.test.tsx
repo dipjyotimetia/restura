@@ -6,7 +6,8 @@ vi.mock('@/components/shared/StreamingResponseViewer', () => ({
     <div data-testid="stream-viewer" data-stopped={String(Boolean(stopped))} />
   ),
 }));
-vi.mock('@/components/shared/ResponseTestsPanel', () => ({
+vi.mock('@/components/shared/ResponseTestsPanel', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/components/shared/ResponseTestsPanel')>()),
   ResponseTestsPanel: ({ result }: { result?: { tests?: unknown[] } }) => (
     <div data-testid="tests-panel">{result?.tests?.length ?? 0} tests</div>
   ),

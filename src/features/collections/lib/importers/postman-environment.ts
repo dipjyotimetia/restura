@@ -16,16 +16,23 @@ interface PostmanEnvFile {
   _postman_exported_using?: string;
 }
 
-/**
- * Returns true when `data` looks like a Postman environment file.
- * The discriminator is `_postman_variable_scope === 'environment'`. The
- * `globals` scope is intentionally excluded for now — it has different
- * semantics in Postman that we don't surface in Restura.
- */
-export function isPostmanEnvironment(data: unknown): boolean {
+function hasVariableScope(data: unknown, scope: 'environment' | 'globals'): boolean {
   if (!data || typeof data !== 'object') return false;
   const d = data as Record<string, unknown>;
-  return d._postman_variable_scope === 'environment' && Array.isArray(d.values);
+  return d._postman_variable_scope === scope && Array.isArray(d.values);
+}
+
+/**
+ * Returns true when `data` looks like a Postman environment file.
+ * The discriminator is `_postman_variable_scope === 'environment'`.
+ */
+export function isPostmanEnvironment(data: unknown): boolean {
+  return hasVariableScope(data, 'environment');
+}
+
+/** Returns true when `data` looks like a Postman globals export (same shape, other scope). */
+export function isPostmanGlobals(data: unknown): boolean {
+  return hasVariableScope(data, 'globals');
 }
 
 /** Options shared by the environment-file importers (Postman, Hoppscotch). */
@@ -43,8 +50,10 @@ export interface EnvironmentImportResult {
   environment: Environment;
   /** One `secret-variable` warning per dropped secret. Never carries a value. */
   warnings: ImportWarning[];
-  /** Keys of secret variables whose value was dropped (empty when kept). */
+  /** Keys to re-enter: secret variables imported without their value (empty when kept). */
   droppedSecretKeys: string[];
+  /** `globals`: the variables belong in Globals, not in an environment of their own. */
+  scope?: 'globals';
 }
 
 const SECRET_DROPPED_DETAIL = 'Secret variable imported without a value; re-enter it';
@@ -92,7 +101,54 @@ export function importPostmanEnvironmentDetailed(
       'Not a Postman environment file (missing _postman_variable_scope = "environment")'
     );
   }
-  const env = data as PostmanEnvFile;
+  return mapVariableFile(data as PostmanEnvFile, options);
+}
+
+const SECRET_GLOBAL_DETAIL =
+  'Secret variable not imported, because Globals has no secret values; add it to an environment instead';
+const DISABLED_GLOBAL_DETAIL = 'Disabled variable not imported, because Globals has no off switch';
+
+/**
+ * Convert a Postman globals export into variables for Restura's Globals, which
+ * hold plain enabled values only: a secret or disabled variable is left out and
+ * reported on every platform, so it neither shows as plain text nor blanks an
+ * existing global.
+ */
+export function importPostmanGlobals(data: unknown): EnvironmentImportResult {
+  if (!isPostmanGlobals(data)) throw new Error('Not a Postman globals file');
+  const file = { ...(data as PostmanEnvFile), name: 'Globals' };
+  const { environment } = mapVariableFile(file, { keepSecretValues: true });
+  const named = environment.variables.filter((v) => v.key.trim() !== '');
+  const leftOut = (construct: string, detail: string, rows: KeyValue[]): ImportWarning[] =>
+    rows.map((v) => ({
+      kind: 'unmodelled-construct',
+      construct,
+      requestName: file.name,
+      detail: `${detail}: ${v.key}`,
+    }));
+  return {
+    scope: 'globals',
+    environment: { ...environment, variables: named.filter((v) => v.enabled && !v.secret) },
+    droppedSecretKeys: [],
+    warnings: [
+      ...leftOut(
+        'secret-variable',
+        SECRET_GLOBAL_DETAIL,
+        named.filter((v) => v.secret)
+      ),
+      ...leftOut(
+        'disabled-global',
+        DISABLED_GLOBAL_DETAIL,
+        named.filter((v) => !v.enabled && !v.secret)
+      ),
+    ],
+  };
+}
+
+function mapVariableFile(
+  env: PostmanEnvFile,
+  options: EnvironmentImportOptions
+): EnvironmentImportResult {
   return applyEnvironmentSecretPolicy(
     {
       id: uuid(),

@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Response as ApiResponse, GrpcRequest, HttpRequest } from '@/types';
 import { useRequestStore } from '../useRequestStore';
@@ -135,6 +136,19 @@ describe('useRequestStore — tabs', () => {
       const tab = useRequestStore.getState().getActiveTab()!;
       expect((tab.request as HttpRequest).url).toBe('https://b.com');
       expect(tab.isDirty).toBe(true);
+    });
+
+    it('refuses a value the request cannot hold, in plain words', () => {
+      useRequestStore.getState().openTab(makeHttp({ url: 'https://a.com' }));
+      vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+      vi.spyOn(console, 'warn').mockImplementationOnce(() => {});
+      const digest = { username: 'ada' } as unknown as NonNullable<HttpRequest['auth']['digest']>;
+      const kept = useRequestStore.getState().updateRequest({ auth: { type: 'digest', digest } });
+      expect(kept).toBe(false);
+      const [title, options] = vi.mocked(toast.error).mock.lastCall ?? [];
+      expect(title).toBe('Change not saved');
+      expect(options?.description).toMatch(/left as it was\.$/);
+      expect(JSON.stringify(options)).not.toMatch(/schema|invalid_type|\{\\"/);
     });
 
     it('does not mutate other tabs', () => {
@@ -318,6 +332,22 @@ describe('useRequestStore — tabs', () => {
       const dupTab = useRequestStore.getState().tabs.find((t) => t.id === dup)!;
       expect((dupTab.request as HttpRequest).url).toBe('https://a.com');
       expect(dupTab.request.id).not.toBe('orig');
+    });
+
+    it('keeps the saved item as scope only, and carries the unsaved-changes mark', () => {
+      const store = useRequestStore.getState();
+      const saved = store.openTab(makeHttp({ id: 'orig' }), { savedRequestId: 'item-1' });
+      const tabOf = (id: string | null) =>
+        useRequestStore.getState().tabs.find((t) => t.id === id)!;
+      const clean = tabOf(store.duplicateTab(saved));
+      expect(clean).toMatchObject({ originItemId: 'item-1', isDirty: false });
+      expect(clean.savedRequestId).toBeUndefined();
+
+      store.updateRequestForTab(clean.id, { url: 'https://edited.test' });
+      expect(tabOf(store.duplicateTab(clean.id))).toMatchObject({
+        originItemId: 'item-1',
+        isDirty: true,
+      });
     });
 
     it('returns null when source tab does not exist', () => {

@@ -57,7 +57,9 @@ export function ResponseHeadersPanel({ entries }: { entries: HeaderEntry[] }) {
         </button>
       </div>
       {visible.length === 0 && (
-        <p className="px-3 py-6 text-center text-sp-12 text-sp-dim">No headers match “{filter}”.</p>
+        <p className="px-3 py-6 text-center text-sp-12 text-sp-dim">
+          {entries.length === 0 ? 'The response has no headers.' : `No headers match “${filter}”.`}
+        </p>
       )}
       <div className="flex-1 min-h-0 overflow-auto">
         {visible.map(([key, value], index) => {

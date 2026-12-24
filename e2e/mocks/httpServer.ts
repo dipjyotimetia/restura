@@ -6,7 +6,7 @@ import {
 } from 'node:http';
 import { createServer as createHttpsServer, type Server as HttpsServer } from 'node:https';
 import { URL } from 'node:url';
-import { gzipSync } from 'node:zlib';
+import { deflateRawSync, gzipSync } from 'node:zlib';
 import { createSession, type Session } from 'better-sse';
 import { type DocumentNode, execute, GraphQLError, parse, validate } from 'graphql';
 import {
@@ -383,6 +383,16 @@ const routes: Route[] = [
         'content-encoding': 'gzip',
         'content-length': String(compressed.length),
       });
+      res.end(compressed);
+    },
+  },
+  // `deflate` without the zlib wrapper: against the RFC, but common in the wild.
+  {
+    method: 'GET',
+    test: '/deflate-raw',
+    handle: ({ res }) => {
+      const compressed = deflateRawSync(Buffer.from(JSON.stringify({ deflated: 'raw' })));
+      res.writeHead(200, { 'content-type': 'application/json', 'content-encoding': 'deflate' });
       res.end(compressed);
     },
   },

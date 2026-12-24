@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  contentDispositionFileName,
   downloadExtension,
   downloadFileName,
   downloadMime,
@@ -37,6 +38,45 @@ describe('response downloads', () => {
     expect(downloadExtension('text/html', { ...opts, language: 'html' })).toBe('html');
     expect(downloadExtension('application/xml', { ...opts, language: 'xml' })).toBe('xml');
     expect(downloadExtension('text/plain', { ...opts, language: 'text' })).toBe('txt');
+  });
+
+  it.each([
+    ['application/octet-stream', 'bin'],
+    ['application/x-protobuf', 'bin'],
+    ['', 'bin'],
+    ['application/x-tar', 'tar'],
+    ['font/ttf', 'ttf'],
+    ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xlsx'],
+  ])('names a binary %s file .%s', (type, extension) => {
+    expect(downloadExtension(type, { isBase64: true, language: 'text', isCsv: false })).toBe(
+      extension
+    );
+  });
+
+  it.each([
+    ['attachment; filename="report 2026.pdf"', 'report 2026.pdf'],
+    ['attachment; filename=plain.csv; size=12', 'plain.csv'],
+    [
+      `attachment; filename="fallback.txt"; filename*=UTF-8''na%C3%AFve%20file.txt`,
+      'naïve file.txt',
+    ],
+    [`attachment; filename*=UTF-8''%E0%A4%A; filename="ok.txt"`, 'ok.txt'],
+    ['attachment; filename="a \\"b\\" c.txt"', 'a b c.txt'],
+    ['attachment; filename="../../etc/passwd"', 'passwd'],
+    ['attachment; filename="C:\\\\Users\\\\x\\\\run.bat"', 'run.bat'],
+    ['attachment; filename=".."', undefined],
+    ['attachment; filename="photo\u202egnp.exe"', 'photo gnp.exe'],
+    [`attachment; filename*=ISO-8859-1''caf%E9.txt`, 'café.txt'],
+    [`attachment; filename*=UTF-16''x.txt; filename="ok.txt"`, 'ok.txt'],
+    ['inline', undefined],
+    [undefined, undefined],
+  ])('reads the file name of %s', (header, name) => {
+    expect(contentDispositionFileName(header)).toBe(name);
+  });
+
+  it('caps a long suggested name without losing its extension', () => {
+    const name = contentDispositionFileName(`attachment; filename="${'x'.repeat(500)}.tar"`);
+    expect(name).toBe(`${'x'.repeat(120)}.tar`);
   });
 
   it('keeps the response MIME type, defaulting by encoding', () => {

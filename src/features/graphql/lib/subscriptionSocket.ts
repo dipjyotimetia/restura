@@ -127,8 +127,11 @@ export function describeSubscriptionError(err: unknown, fallback: string): strin
   if (err && typeof err === 'object') {
     const o = err as { message?: unknown; reason?: unknown; code?: unknown };
     if (typeof o.message === 'string' && o.message) return o.message;
-    if (typeof o.reason === 'string' && o.reason) return o.reason;
-    if (typeof o.code === 'number') return `Connection closed (${o.code})`;
+    const reason = typeof o.reason === 'string' ? o.reason : '';
+    if (typeof o.code === 'number') {
+      return `Connection closed (${o.code}${reason ? `: ${reason}` : ''})`;
+    }
+    if (reason) return reason;
   }
   if (typeof err === 'string' && err) return err;
   return fallback;

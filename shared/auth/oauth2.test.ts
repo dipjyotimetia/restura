@@ -7,6 +7,7 @@ import {
   fetchPasswordToken,
   fetchRefreshToken,
   OAuth2TokenError,
+  pollForDeviceToken,
 } from './oauth2';
 
 const config = {
@@ -196,5 +197,39 @@ describe('injected token transport', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe('device code client authentication', () => {
+  it('never sends the placeholder of a secret that cannot be read', async () => {
+    const fetch = respond('{}');
+    await expect(
+      fetchDeviceCode({ ...device, clientSecret: SECRET_HANDLE_PLACEHOLDER }, { fetch })
+    ).rejects.toMatchObject({ errorCode: 'secret_unavailable' });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  const device = {
+    ...config,
+    grantType: 'device_code' as const,
+    deviceAuthorizationUrl: 'https://idp/device',
+  };
+  const sent = (fetch: typeof globalThis.fetch) =>
+    vi
+      .mocked(fetch)
+      .mock.calls.map(([, init]) => Object.fromEntries(new URLSearchParams(init?.body as string)));
+
+  it.each([
+    ['confidential', device, 's'],
+    ['public', { ...device, clientSecret: undefined }, undefined],
+  ])('a %s client', async (_kind, client, secret) => {
+    const deviceFetch = respond('{}');
+    await fetchDeviceCode(client as typeof device, { fetch: deviceFetch });
+    expect(sent(deviceFetch)[0]?.client_secret).toBe(secret);
+
+    const fetch = respond(JSON.stringify({ access_token: 'at' }));
+    await pollForDeviceToken(client as typeof device, 'dc', 0, 1, { fetch });
+    expect(sent(fetch)[0]).toMatchObject({ client_id: 'c', device_code: 'dc' });
+    expect(sent(fetch)[0]?.client_secret).toBe(secret);
   });
 });

@@ -2,6 +2,7 @@ import { executeHttpProxyStreaming } from '@shared/protocol/http-proxy';
 import { RedirectPolicyError } from '@shared/protocol/redirect-follower';
 import { isReconnectableSseResponse } from '@shared/protocol/sse-parser';
 import { readSseErrorBody } from '@shared/protocol/sse-run';
+import { withoutProxyWording } from '@shared/protocol/transport-failure';
 import type { Fetcher } from '@shared/protocol/types';
 import { createLogger } from '@shared/runtime/logger';
 import { ipcMain } from 'electron';
@@ -363,7 +364,7 @@ export function registerSseHandlerIPC(): void {
       );
 
       if (!result.ok) {
-        const message = redact(result.payload.error);
+        const message = redact(withoutProxyWording(result.payload.error));
         if (connections.get(connectionId, webContentsId) === entry) {
           connections.emit(connectionId, webContentsId, 'error', { message });
           connections.emitAndRemove(connectionId, webContentsId, 'close', { reason: message });

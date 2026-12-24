@@ -1,6 +1,7 @@
 /**
  * Vite plugin that generates `sandboxLibraries/bundle.generated.ts` at
- * `buildStart` (dev-server start and `vite build`) when it's missing.
+ * `buildStart` (dev-server start and `vite build`) when it's missing or older
+ * than its sources.
  * Delegates to the standalone Node script `scripts/build-sandbox-libs.mjs`,
  * which is the authoritative regen path (`npm run build:sandbox-libs`) and
  * is also reused by the CLI's prebuild — same bundling logic everywhere.
@@ -11,11 +12,11 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Plugin } from 'vite';
+import { sandboxLibsBuildReason } from './sandbox-libs-state.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
 const scriptPath = path.join(repoRoot, 'scripts/build-sandbox-libs.mjs');
-const outFile = path.join(repoRoot, 'shared/scripts/sandbox-libraries/bundle.generated.ts');
 
 function runBuild(reason: string): void {
   if (!existsSync(scriptPath)) {
@@ -38,12 +39,10 @@ export function sandboxLibsPlugin(): Plugin {
     name: 'sandbox-libs',
     enforce: 'pre',
     buildStart() {
-      // Only re-bundle if the generated file is missing — the standalone
-      // npm script (`npm run build:sandbox-libs`) is the authoritative
-      // regen path. This keeps Vite startup fast on incremental dev runs.
-      if (!existsSync(outFile)) {
-        runBuild('first-time build');
-      }
+      // Skipped while the file is current, which keeps Vite startup fast on
+      // incremental dev runs (`npm run build:sandbox-libs` forces it).
+      const reason = sandboxLibsBuildReason();
+      if (reason !== null) runBuild(reason);
     },
   };
 }

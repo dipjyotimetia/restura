@@ -8,7 +8,8 @@ import { getQuickJS } from 'quickjs-emscripten';
 import { EvalBudget } from './eval-budget';
 import { PM_EXPECT_BOOTSTRAP } from './expect-bootstrap';
 import { RejectionTracker } from './rejection-tracker';
-import { buildRequireShimSource, loadSandboxLibraries } from './sandbox-libraries';
+import { loadSandboxLibraries } from './sandbox-libraries';
+import { SandboxLibraryLoader } from './sandbox-libraries/library-loader';
 import {
   QUICKJS_MAX_EXECUTION_TIME_MS,
   QUICKJS_MAX_EXECUTION_TIME_MS_ASYNC,
@@ -65,6 +66,8 @@ export type {
 // Security constants — shared with the other QuickJS sandboxes.
 const MAX_EXECUTION_TIME_MS = QUICKJS_MAX_EXECUTION_TIME_MS;
 const MAX_EXECUTION_TIME_MS_ASYNC = QUICKJS_MAX_EXECUTION_TIME_MS_ASYNC;
+/** Total for one run's libraries: all of them take about 0.35 s, or a few on a slow device. */
+const MAX_LIBRARY_LOAD_MS = 5_000;
 const MAX_MEMORY_BYTES = QUICKJS_MAX_MEMORY_BYTES;
 const MAX_STACK_BYTES = QUICKJS_MAX_STACK_BYTES;
 
@@ -80,6 +83,7 @@ class ScriptExecutor {
   /** Host-side bridges wired in by the caller (sendRequest, cookies, vault). */
   private host: ScriptHostBridges;
   private readonly libraries: boolean;
+  private libraryLoader: SandboxLibraryLoader | undefined;
   /** Default `pm.info` applied unless `eval(context.info)` overrides per-call. */
   private defaultInfo: PmRequestInfo;
   /** Default `pm.execution.location` applied unless overridden per-call. */
@@ -166,6 +170,9 @@ class ScriptExecutor {
    */
   private evalStartTime = 0;
   private evalInterrupted = false;
+  /** Time left in this eval for loading libraries, and when the load under way runs out of it. */
+  private libraryMsLeft = MAX_LIBRARY_LOAD_MS;
+  private libraryLoadEndsAt: number | undefined;
   /** CPU vs wall-clock ceilings of the running eval (see eval-budget.ts). */
   private readonly budget = new EvalBudget();
 
@@ -283,10 +290,16 @@ class ScriptExecutor {
     runtime.setInterruptHandler(() => {
       // Only enforce timeouts inside `eval()`, which is timed end to end
       // (its setup and harvest evals can hit user-installed accessors) and
-      // resets `evalStartTime` to 0 on exit. `initialize()` (library bundle,
-      // pm.* setup, PM_EXPECT bootstrap) runs our own code untimed: the 2MB
-      // bundle can take seconds to parse on slower devices.
+      // resets `evalStartTime` to 0 on exit. `initialize()` (pm.* setup,
+      // PM_EXPECT bootstrap) and library loads run our own code untimed: a
+      // library can take seconds to parse on slower devices.
+      if (this.libraryLoadEndsAt !== undefined) {
+        if (Date.now() < this.libraryLoadEndsAt) return false;
+        this.evalInterrupted = this.budget.stop(MAX_LIBRARY_LOAD_MS);
+        return true;
+      }
       if (this.evalStartTime === 0) return false;
+      if (this.evalInterrupted) return true;
       const cpuCeilingMs = this.syncCeilingMs();
       if (!this.budget.exceeded(this.evalStartTime, cpuCeilingMs, this.executionCeilingMs())) {
         return false;
@@ -297,16 +310,21 @@ class ScriptExecutor {
     const vm = runtime.newContext();
     this.runtime = runtime;
     this.vm = vm;
-    // Load the Postman-compatible library bundle (lodash, chai, crypto-js,
-    // moment, uuid, ajv, tv4, csv-parse, xml2js, cheerio, postman-collection).
-    // Lazy dynamic import: the chunk only loads the first time any
+    // Wire up `require()` for the Postman-compatible libraries (lodash, chai,
+    // crypto-js, …); each is evaluated only when a script needs it. The bundle is
+    // a dynamic import: the chunk only loads the first time any
     // ScriptExecutor.initialize() runs in the session. Failure here is
     // soft — pm.expect / require() are dependent surfaces, and we still
     // want the basic pm.test / pm.variables surface to function for
     // diagnostics.
     try {
       const bundle = await loadSandboxLibraries();
-      this.loadLibraryBundle(vm, this.libraries ? bundle : { ...bundle, sources: {} });
+      this.libraryLoader = new SandboxLibraryLoader(
+        vm,
+        this.libraries ? bundle : { ...bundle, sources: {} },
+        (message) => this.addLog('error', message)
+      );
+      this.libraryLoader.install((load) => this.loadLibrary(load));
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       this.addLog('error', `Failed to load sandbox library bundle: ${msg}`);
@@ -319,43 +337,24 @@ class ScriptExecutor {
   }
 
   /**
-   * Eval the library bundle into the QuickJS sandbox:
-   *   1. Prelude — Node-shim globals (process, Buffer, setImmediate)
-   *      and `atob`/`btoa`.
-   *   2. Each library's IIFE source — each one assigns its exports to
-   *      `globalThis.__sandboxLib_<name>` (esbuild's `globalName`).
-   *   3. The `require()` shim — maps user-facing names like 'lodash'
-   *      to the corresponding global and unwraps esbuild's
-   *      `{ default: x }` CJS envelope.
-   *
-   * Errors from any individual library are logged but don't abort —
-   * a misbehaving library shouldn't make the whole sandbox unavailable.
+   * Load a library without spending the script's time budget. It has a budget of
+   * its own, because a script can replace a builtin that the library calls.
    */
-  private loadLibraryBundle(
-    vm: QuickJSContext,
-    bundle: {
-      prelude: string;
-      sources: Record<string, string>;
-      globalNames: Record<string, string>;
+  private loadLibrary(work: () => void): void {
+    if (this.libraryLoadEndsAt !== undefined) {
+      work(); // one library requires another
+      return;
     }
-  ): void {
-    const evalSegment = (label: string, source: string) => {
-      const r = vm.evalCode(source);
-      if (r.error) {
-        const dump = vm.dump(r.error);
-        const msg = typeof dump === 'string' ? dump : JSON.stringify(dump);
-        this.addLog('error', `[${label}] ${msg}`);
-        r.error.dispose();
-      } else {
-        r.value.dispose();
-      }
-    };
-    evalSegment('sandbox-prelude', bundle.prelude);
-    for (const [name, src] of Object.entries(bundle.sources)) {
-      if (!src || src.startsWith('/* not bundled')) continue;
-      evalSegment(`sandbox-lib:${name}`, src);
+    const startedAt = Date.now();
+    this.libraryLoadEndsAt = startedAt + this.libraryMsLeft;
+    try {
+      this.budget.exclude(work);
+    } finally {
+      const spentMs = Date.now() - startedAt;
+      this.libraryLoadEndsAt = undefined;
+      this.libraryMsLeft = Math.max(0, this.libraryMsLeft - spentMs);
+      if (this.evalStartTime !== 0) this.evalStartTime += spentMs;
     }
-    evalSegment('require-shim', buildRequireShimSource(bundle.globalNames));
   }
 
   /**
@@ -669,7 +668,9 @@ class ScriptExecutor {
       collection: { ...this.collectionVars },
       globals: { ...this.globalVars },
     };
-    // The whole eval() is timed: the sentinel reset and bindings below can run
+    this.libraryMsLeft = MAX_LIBRARY_LOAD_MS;
+    this.loadLibrary(() => this.libraryLoader?.preload(script));
+    // The rest of eval() is timed: the sentinel reset and bindings below can run
     // getters/setters an earlier user script installed. Reset on every exit.
     this.evalStartTime = Date.now();
     this.evalInterrupted = false;
@@ -687,7 +688,8 @@ class ScriptExecutor {
       if (sentinelReset.error) sentinelReset.error.dispose();
       else sentinelReset.value.dispose();
 
-      const trimmedScript = typeof script === 'string' ? script.trim() : '';
+      // Only the end: leading blank lines count in the line numbers of an error.
+      const trimmedScript = typeof script === 'string' ? script.trimEnd() : '';
       if (!trimmedScript && !this.evalInterrupted) {
         return {
           success: true,
@@ -1051,9 +1053,7 @@ class ScriptExecutor {
     if (pmInfo.error) pmInfo.error.dispose();
     else pmInfo.value.dispose();
 
-    // pm.expect via require('chai') + pm.response convenience wrappers.
-    // Imported from pmExpect.ts. The legacy chaiSubset.ts has been removed
-    // — the full chai library is now available via the require() shim.
+    // pm.expect (chai, loaded on first use) + pm.response convenience wrappers.
     const setupResult = vm.evalCode(PM_EXPECT_BOOTSTRAP);
     if (setupResult.error) {
       const errorMsg = vm.dump(setupResult.error);

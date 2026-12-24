@@ -11,6 +11,7 @@ import { formatBytes, formatTime } from '@/lib/shared/utils';
 import { useActiveResponse } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
 import { type GrpcResponse, type GrpcStatusCode, GrpcStatusCodeName } from '@/types';
+import { grpcFailureMessage } from '../lib/grpcFailureMessage';
 import { useGrpcViolationFocus } from '../lib/grpcViolationFocus';
 import { GrpcStatusDetailsView } from './GrpcStatusDetailsView';
 
@@ -181,11 +182,9 @@ export function GrpcResponsePanel() {
               </span>
               <span className="text-sp-muted">grpc-message</span>
               <span className="text-sp-text truncate">
-                {response.grpcStatusText && response.grpcStatusText.length > 0
-                  ? response.grpcStatusText
-                  : '—'}
+                {isOk ? response.grpcStatusText || '—' : grpcFailureMessage(response)}
               </span>
-              {extraTrailers.slice(0, 6).map(([k, v]) => (
+              {extraTrailers.map(([k, v]) => (
                 <Fragment key={k}>
                   <span className="text-sp-muted">{k}</span>
                   <span className="text-sp-text truncate">{v}</span>

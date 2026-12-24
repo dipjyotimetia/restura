@@ -32,6 +32,14 @@ import {
 } from '../syncBaseDb';
 import { workerBucket } from './workerBucket';
 
+// jsdom's TextEncoder returns another realm's Uint8Array, which the sync crypto refuses.
+vi.hoisted(() => {
+  const { encode } = TextEncoder.prototype;
+  TextEncoder.prototype.encode = function (text) {
+    return Uint8Array.from(encode.call(this, text));
+  };
+});
+
 vi.mock('../syncBaseDb', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../syncBaseDb')>();
   return { ...actual, saveBlankedNotice: vi.fn(actual.saveBlankedNotice) };
@@ -713,6 +721,35 @@ describe('web bucket sync service', () => {
     await unbindCollection('col-web');
     expect(hasSessionCredentials('col-web')).toBe(false);
     expect(await loadBindingInfos()).toEqual([]);
+  });
+
+  it('refuses a passphrase that does not open the collection in the bucket, keeping the old one', async () => {
+    vi.stubGlobal('fetch', workerBucket().fetchImpl);
+    const encrypted = { ...input, collectionId: 'col-pull' };
+    useCollectionStore.getState().addCollection(sampleCollection());
+    const sync = () => syncNow(useCollectionStore.getState().collections[0] as Collection);
+    // Nothing to check against yet.
+    await bindCollectionToBucket(encrypted);
+    await sync();
+    await expect(
+      bindCollectionToBucket({ ...encrypted, passphrase: 'correct house' })
+    ).rejects.toThrow(/wrong passphrase/);
+    await expect(sync()).resolves.toMatchObject({ status: 'synced' });
+    await bindCollectionToBucket(encrypted);
+    await expect(sync()).resolves.toMatchObject({ status: 'synced' });
+  });
+
+  it('refuses a passphrase for a plain collection in the bucket', async () => {
+    vi.stubGlobal('fetch', workerBucket().fetchImpl);
+    useCollectionStore.getState().addCollection(sampleCollection());
+    const sync = () => syncNow(useCollectionStore.getState().collections[0] as Collection);
+    await bindCollectionToBucket(plain);
+    await sync();
+    await expect(
+      bindCollectionToBucket({ ...plain, encrypt: true, passphrase: 'correct horse' })
+    ).rejects.toThrow(/The bucket collection is not encrypted/);
+    expect(useSyncStore.getState().bindings['col-pull']?.encrypt).toBe(false);
+    await expect(sync()).resolves.toMatchObject({ status: 'synced' });
   });
 
   it('refuses a folder/git-backed collection', async () => {

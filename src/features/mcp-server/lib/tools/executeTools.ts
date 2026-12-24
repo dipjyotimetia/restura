@@ -6,6 +6,7 @@
  * agents. Each send is recorded in the Runs panel.
  */
 
+import { isGraphQLSubscriptionRequest, SUBSCRIPTION_SKIP_REASON } from '@shared/graphql/wire';
 import {
   canExecute,
   canExecuteWithEnvironment,
@@ -23,6 +24,7 @@ import {
 import {
   flattenRunnables,
   type RunnableRequest,
+  skippedRunItemsNotice,
 } from '@/features/collections/lib/flattenRunnables';
 import { resolveRunVariables } from '@/features/collections/lib/runVariables';
 import { useCollectionRunStore } from '@/store/useCollectionRunStore';
@@ -282,6 +284,7 @@ const sendRequest: ToolImpl<ControlToolInput<'send_request'>> = (input, env) => 
   if (located.item.type !== 'request' || !located.item.request) {
     return refuse(`${input.requestId} is a folder; use run_collection with folderId.`);
   }
+  if (isGraphQLSubscriptionRequest(located.item.request)) return refuse(SUBSCRIPTION_SKIP_REASON);
   const environment = sendEnvironment(input.environmentId, collection, env);
   if (environment && 'refused' in environment) return environment;
   const req = located.item.request;
@@ -381,11 +384,13 @@ const runCollectionTool: ToolImpl<ControlToolInput<'run_collection'>> = (input, 
     collection
   );
   const iterations = input.iterations ?? 1;
+  const skippedNotice = skippedRunItemsNotice(collection.items, input.folderId);
   return {
     title: `Run ${input.folderId ? 'folder' : 'collection'} in “${collection.name}”`,
     fingerprint: sendFingerprint(collection, environment),
     details: [
       `${runnables.length} request(s) × ${iterations} iteration(s)`,
+      ...(skippedNotice ? [skippedNotice] : []),
       ...runDestinations(
         runnables,
         resolveRunVariables(environment?.id ?? 'none', collection).baseVars

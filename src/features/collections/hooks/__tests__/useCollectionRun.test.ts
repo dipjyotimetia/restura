@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Collection, Environment, HttpRequest, Response } from '@/types';
 import type {
@@ -204,6 +204,29 @@ describe('useCollectionRun lifecycle', () => {
     expect(mocks.runCollection.mock.calls[0]?.[0].secretNames).toEqual(['baseSecret', 'subSecret']);
     unmount();
     mocks.environments = [];
+  });
+
+  it('shows a held-back progress update once the 100 ms window is over', async () => {
+    let report: ((p: RunProgress) => void) | undefined;
+    mocks.runCollection.mockImplementation((_options, onProgress) => {
+      report = onProgress;
+      return new Promise(() => {});
+    });
+    const { result } = renderHook(() => useCollectionRun());
+    act(() => result.current.start(startArgs()));
+    const progress = (itemName: string): RunProgress => ({
+      completed: 0,
+      total: 2,
+      current: { itemName, iteration: 0 },
+      results: [],
+      done: false,
+    });
+    act(() => {
+      report?.(progress('first'));
+      report?.(progress('second, slow'));
+    });
+    expect(result.current.progress?.current?.itemName).toBe('first');
+    await waitFor(() => expect(result.current.progress?.current?.itemName).toBe('second, slow'));
   });
 
   it('aborts an active run on unmount and rejects all late successful publications', async () => {

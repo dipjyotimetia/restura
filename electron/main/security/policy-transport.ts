@@ -14,6 +14,7 @@ import { resolveEnvProxy } from './env-proxy';
 import { assertExecutionPolicyReady, getExecutionPolicy } from './execution-policy';
 import {
   explainProxiedFetchError,
+  explainProxyDial,
   needsOwnTunnel,
   type ProxyEndpoint,
   proxiedUndiciConnector,
@@ -254,7 +255,7 @@ function createClosableProxiedFetch(
         { ...(init as UndiciRequestInit | undefined), dispatcher } as UndiciRequestInit
       )) as unknown as Response;
     } catch (error) {
-      throw explainProxiedFetchError(error);
+      throw explainProxyDial(explainProxiedFetchError(error), proxy);
     }
   }) as typeof globalThis.fetch;
   return { fetch: fetchImpl, close: () => dispatcher.close() };

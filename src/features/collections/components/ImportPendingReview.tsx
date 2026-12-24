@@ -1,6 +1,11 @@
 import { describeWarning } from '@/components/shared/ImportStatusBanner';
-import type { ImportResult, ImportWarning } from '@/features/collections/lib/importers';
+import type {
+  EnvironmentImportResult,
+  ImportResult,
+  ImportWarning,
+} from '@/features/collections/lib/importers';
 import { useCollectionNameIsBucketSynced } from '@/features/sync/useCollectionNameIsBucketSynced';
+import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { countFolders, countRequests } from '../lib/countRequests';
 import { uniqueName } from '../lib/names';
 
@@ -20,7 +25,10 @@ export type NameClashChoice = 'keep-both' | 'replace';
 interface ImportPendingReviewProps {
   outcome:
     | ImportResult
-    | { kind: 'environment-only'; environment: { name: string }; droppedSecretKeys: string[] };
+    | ({ kind: 'environment-only' } & Pick<
+        EnvironmentImportResult,
+        'environment' | 'droppedSecretKeys' | 'scope'
+      >);
   /** Detected-format label, when the format was auto-detected. */
   formatName: string | undefined;
   warnings: readonly ImportWarning[];
@@ -62,9 +70,13 @@ export function ImportPendingReview({
       {formatName && <p className="mt-1 text-sp-12 text-sp-muted">Detected format: {formatName}</p>}
       {'kind' in outcome ? (
         <>
-          <p className="mt-1 text-sp-12 text-sp-text">
-            Environment: <strong>{outcome.environment.name}</strong>
-          </p>
+          {outcome.scope === 'globals' ? (
+            <GlobalsSummary variables={outcome.environment.variables} />
+          ) : (
+            <p className="mt-1 text-sp-12 text-sp-text">
+              Environment: <strong>{outcome.environment.name}</strong>
+            </p>
+          )}
           {outcome.droppedSecretKeys.length > 0 && (
             <p className="mt-1 text-sp-12 text-warning">
               Secret values are not imported in the browser. Re-enter after import:{' '}
@@ -155,6 +167,31 @@ export function ImportPendingReview({
         </button>
       </div>
     </section>
+  );
+}
+
+/** How many globals are added, and which existing ones get another value. */
+function GlobalsSummary({
+  variables,
+}: {
+  variables: ReadonlyArray<{ key: string; value: string }>;
+}) {
+  const existing = useGlobalsStore((s) => s.vars);
+  const replaced = variables.filter(
+    ({ key, value }) => Object.hasOwn(existing, key) && existing[key] !== value
+  );
+  return (
+    <>
+      <p className="mt-1 text-sp-12 text-sp-text">
+        <strong>{plural(variables.length, 'global variable')}</strong>, added to Globals for every
+        request
+      </p>
+      {replaced.length > 0 && (
+        <p className="mt-1 text-sp-12 text-warning">
+          Replaces the current value of: {replaced.map(({ key }) => key).join(', ')}
+        </p>
+      )}
+    </>
   );
 }
 

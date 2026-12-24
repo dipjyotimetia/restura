@@ -25,6 +25,23 @@ const subResponse = (): PmSubResponse => ({
 const unhandled = (errors: string[]) =>
   errors.filter((e) => e.startsWith('Unhandled promise rejection: '));
 
+describe('errors read like errors', () => {
+  it.each([
+    ['a', "console.log('x');\ntokn.value;", "ReferenceError: 'tokn' is not defined (line 2)"],
+    ['b', "\n\nthrow new Error('no token');", 'Error: no token (line 3)'],
+    ['c', 'var ok = 1;\nvar x = ;', /^SyntaxError: .* \(line 2\)$/],
+    ['d', "await Promise.resolve();\nthrow new TypeError('late');", 'TypeError: late (line 2)'],
+    ['e', "throw 'plain text';", 'plain text'],
+    ['f', 'throw { code: 7 };', '{"code":7}'],
+  ])('%s', async (_case, script, expected) => {
+    const [error = ''] = (await run(script)).errors;
+    expect(error).toMatch(/^Script execution error: /);
+    const text = error.replace('Script execution error: ', '');
+    if (typeof expected === 'string') expect(text).toBe(expected);
+    else expect(text).toMatch(expected);
+  });
+});
+
 describe('dropped rejections are reported', () => {
   it('Promise.reject dropped mid-script', async () => {
     const r = await run("Promise.reject(new Error('dropped')); console.log('after'); 1");

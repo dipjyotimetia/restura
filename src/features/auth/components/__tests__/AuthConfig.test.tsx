@@ -1,5 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { authConfigSchema } from '@shared/schemas/auth';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthConfig as AuthConfigType } from '@/types';
 
@@ -36,6 +38,42 @@ import { useRequestStore } from '@/store/useRequestStore';
 import AuthConfiguration from '../AuthConfig';
 
 const noneAuth: AuthConfigType = { type: 'none' };
+
+// Every type starts without its settings object, as the type picker leaves it, and
+// the store drops an edit whose auth does not match the schema.
+describe('AuthConfiguration — first edit of a fresh request', () => {
+  function FreshAuth({ type }: { type: AuthConfigType['type'] }) {
+    const [auth, setAuth] = useState<AuthConfigType>({ type });
+    const save = (next: AuthConfigType) => {
+      if (authConfigSchema.safeParse(next).success) setAuth(next);
+    };
+    return <AuthConfiguration auth={auth} onChange={save} />;
+  }
+
+  it.each([
+    'basic',
+    'bearer',
+    'api-key',
+    'oauth2',
+    'digest',
+    'aws-signature',
+    'oauth1',
+    'ntlm',
+    'wsse',
+  ] as const)('%s keeps what is typed in each field', async (type) => {
+    const user = userEvent.setup();
+    const { container, unmount } = render(<FreshAuth type={type} />);
+    const ids = [...container.querySelectorAll('input[id^="auth-"]')].map((input) => input.id);
+    unmount();
+    expect(ids.length).toBeGreaterThan(0);
+    for (const id of ids) {
+      const { container: fresh, unmount: close } = render(<FreshAuth type={type} />);
+      await user.type(fresh.querySelector(`#${id}`)!, 'ab');
+      expect(fresh.querySelector(`#${id}`), id).toHaveValue('ab');
+      close();
+    }
+  });
+});
 
 describe('AuthConfiguration — new auth variants', () => {
   beforeEach(() => {
@@ -563,6 +601,21 @@ describe('AuthConfiguration — new auth variants', () => {
       await user.type(screen.getByPlaceholderText('e.g., X-API-Key'), 'a');
       const last = onChange.mock.calls.at(-1)?.[0] as AuthConfigType;
       expect(last.apiKey).toEqual({ key: 'a', value: '', in: 'header' });
+    });
+
+    it('aws-signature: a session token is added to the credentials already there', () => {
+      const onChange = vi.fn();
+      const awsSignature = { accessKey: 'a', secretKey: 's', region: 'r', service: 'x' };
+      render(
+        <AuthConfiguration auth={{ type: 'aws-signature', awsSignature }} onChange={onChange} />
+      );
+      fireEvent.change(screen.getByLabelText('Session Token (optional)'), {
+        target: { value: 'ST' },
+      });
+      expect(onChange.mock.calls.at(-1)?.[0].awsSignature).toEqual({
+        ...awsSignature,
+        sessionToken: { kind: 'inline', value: 'ST' },
+      });
     });
 
     it('aws-signature: typing an access key emits all four fields', async () => {

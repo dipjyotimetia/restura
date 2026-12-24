@@ -70,8 +70,13 @@ function startUpstream() {
         router.service(EDGE, {
           wrap: (req: unknown) => req,
           get_item: (req: { note: string }) => create(envelope, { note: `got ${req.note}` }),
-          fail: () => {
-            throw new ConnectError('order 42 is locked', Code.FailedPrecondition);
+          fail: (_req: unknown, ctx: { responseHeader: Headers }) => {
+            ctx.responseHeader.set('x-lead', 'L');
+            ctx.responseHeader.set('x-both', 'header');
+            const error = new ConnectError('order 42 is locked', Code.FailedPrecondition);
+            error.metadata.set('x-trail', 'T');
+            error.metadata.set('x-both', 'trailer');
+            throw error;
           },
           async *many(req: { note: string }) {
             for (let i = 0; i < 3; i++) yield create(envelope, { note: `${req.note}#${i}` });
@@ -273,6 +278,17 @@ describe('native gRPC → Connect fallback (live)', () => {
     expect(r.status).toBe(Code.FailedPrecondition);
     expect(r.error).toBe('order 42 is locked');
     expect(upstream.state.seen.map((s) => s.wire)).toEqual(['grpc']);
+  });
+});
+
+describe('metadata of a failed unary call (live)', () => {
+  it('keeps leading headers and trailers apart on native gRPC', async () => {
+    const r = await call('Fail', { note: 'a' }, { wireProtocol: 'grpc' });
+    expect(r.error).toBe('order 42 is locked');
+    expect(r.headers).toMatchObject({ 'x-lead': 'L', 'x-both': 'header' });
+    expect(r.headers).not.toHaveProperty('x-trail');
+    expect(r.trailers).toMatchObject({ 'x-trail': 'T', 'x-both': 'trailer' });
+    expect(r.trailers).not.toHaveProperty('x-lead');
   });
 });
 

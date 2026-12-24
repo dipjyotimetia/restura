@@ -76,9 +76,7 @@ export function matchRoute(
   // Prefer an exact path match before falling back to pattern matching.
   const exact = candidates.find((r) => r.path === pathname);
   if (exact) return exact;
-  const matches = candidates.filter(
-    (r) => /[:{*]/.test(r.path) && pathToRegExp(r.path).test(pathname)
-  );
+  const matches = candidates.filter((r) => pathToRegExp(r.path).test(pathname));
   return matches.reduce<MockRoute | null>(
     (best, r) => (best && specificity(best.path) >= specificity(r.path) ? best : r),
     null
@@ -106,6 +104,48 @@ export function isAllowedMockHost(hostHeader: string | undefined, port: number):
   const names = ['127.0.0.1', 'localhost', '[::1]'];
   // Clients omit the default port from Host (RFC 9110 §7.2).
   return names.some((n) => h === `${n}:${port}` || (port === 80 && h === n));
+}
+
+/** Origins a frontend under development is served from: this computer, over plain HTTP. */
+const LOCAL_ORIGIN = /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?$/;
+
+/**
+ * `headers` for a reply that the calling page may read: a page on this computer
+ * gets its own origin allowed, in place of whatever the recorded backend
+ * allowed. Any other origin gets the headers as they are, so a website still
+ * cannot read mock responses.
+ */
+export function withLocalCors(
+  headers: Record<string, string>,
+  origin: string | undefined
+): Record<string, string> {
+  if (!origin || !LOCAL_ORIGIN.test(origin)) return headers;
+  const kept = Object.entries(headers).filter(
+    ([name]) => !/^(access-control-.*|vary)$/i.test(name)
+  );
+  const vary = Object.entries(headers).find(([name]) => name.toLowerCase() === 'vary')?.[1];
+  return {
+    ...Object.fromEntries(kept),
+    'access-control-allow-origin': origin,
+    'access-control-allow-credentials': 'true',
+    ...(kept.length > 0
+      ? { 'access-control-expose-headers': kept.map(([name]) => name).join(', ') }
+      : {}),
+    vary: vary ? `${vary}, Origin` : 'Origin',
+  };
+}
+
+/** The reply to a CORS preflight from a page on this computer, or null for any other request. */
+function preflightHeaders(req: http.IncomingMessage): Record<string, string> | null {
+  const { origin } = req.headers;
+  const method = req.headers['access-control-request-method'];
+  if (req.method !== 'OPTIONS' || !method || !origin || !LOCAL_ORIGIN.test(origin)) return null;
+  const requested = req.headers['access-control-request-headers'];
+  return {
+    ...withLocalCors({}, origin),
+    'access-control-allow-methods': method,
+    ...(requested ? { 'access-control-allow-headers': requested } : {}),
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -159,6 +199,13 @@ async function startMockServerNow(opts: {
       res.end(JSON.stringify({ error: 'Misdirected request: unexpected Host header' }));
       return;
     }
+    const preflight = preflightHeaders(req);
+    if (preflight) {
+      res.writeHead(204, preflight);
+      res.end();
+      return;
+    }
+    const jsonHeaders = withLocalCors({ 'content-type': 'application/json' }, req.headers.origin);
     void (async () => {
       const method = req.method ?? 'GET';
       const pathname = (() => {
@@ -171,12 +218,15 @@ async function startMockServerNow(opts: {
 
       const route = matchRoute(routes, method, pathname);
       if (!route) {
-        res.writeHead(404, { 'content-type': 'application/json' });
+        res.writeHead(404, jsonHeaders);
         res.end(JSON.stringify({ error: 'No matching mock route', method, path: pathname }));
         return;
       }
       if (route.delayMs && route.delayMs > 0) await delay(route.delayMs);
-      const headers = { ...route.headers, 'x-restura-mock': 'true' };
+      const headers = withLocalCors(
+        { ...route.headers, 'x-restura-mock': 'true' },
+        req.headers.origin
+      );
       try {
         res.writeHead(route.status, headers);
         // Base64 routes carry binary bytes — decode and send raw, never templated.
@@ -194,7 +244,7 @@ async function startMockServerNow(opts: {
         });
         if (!res.headersSent) {
           try {
-            res.writeHead(500, { 'content-type': 'application/json' });
+            res.writeHead(500, jsonHeaders);
           } catch {
             /* socket already unusable */
           }

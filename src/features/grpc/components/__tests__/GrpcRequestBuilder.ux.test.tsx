@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GrpcRequest } from '@/types';
@@ -89,6 +89,18 @@ describe('GrpcRequestBuilder — uploaded .proto drives the method picker', () =
     expect(JSON.parse(active().message)).toEqual({ name: '<name>' });
   });
 
+  it('a method without input replaces the previous message with {}', async () => {
+    seed({ service: 'old.Svc', method: 'Old', message: '{"stale": 1}' });
+    render(<GrpcRequestBuilder />);
+    const proto = `syntax = "proto3";
+import "google/protobuf/empty.proto";
+service Health { rpc Ping (google.protobuf.Empty) returns (google.protobuf.Empty); }`;
+    const file = new File([proto], 'health.proto', { type: 'text/plain' });
+    fireEvent.change(screen.getByLabelText('Upload .proto file'), { target: { files: [file] } });
+    await waitFor(() => expect(active().method).toBe('Ping'));
+    expect(active().message).toBe('{}');
+  });
+
   it('offers uploaded services in dropdowns even when reflection failed', () => {
     seed({
       schema: { kind: 'proto', fileName: 'demo.proto', text: PROTO },
@@ -98,6 +110,29 @@ describe('GrpcRequestBuilder — uploaded .proto drives the method picker', () =
     render(<GrpcRequestBuilder />);
     expect(screen.queryByPlaceholderText(/Service \(e\.g\./)).toBeNull();
     expect(screen.getAllByRole('combobox').length).toBeGreaterThanOrEqual(2);
+  });
+});
+
+describe('GrpcRequestBuilder — metadata bulk edit', () => {
+  it('does not carry the bulk-edit text to another tab', () => {
+    seed();
+    const other = makeRequest({
+      id: 'req-2',
+      metadata: [{ id: 'm2', key: 'x-other', value: 'two', enabled: true }],
+    });
+    useRequestStore.setState((s) => ({
+      tabs: [...s.tabs, { id: 'tab-2', request: other, isDirty: false }],
+    }));
+    render(<GrpcRequestBuilder />);
+    fireEvent.click(screen.getByRole('tab', { name: /Metadata/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Bulk edit/ }));
+    expect(screen.getByRole('textbox', { name: 'Bulk edit metadatas' })).toHaveValue(
+      'x-tenant: acme'
+    );
+
+    act(() => useRequestStore.setState({ activeTabId: 'tab-2' }));
+    expect(screen.queryByRole('textbox', { name: 'Bulk edit metadatas' })).toBeNull();
+    expect(screen.getByDisplayValue('x-other')).toBeInTheDocument();
   });
 });
 

@@ -7,7 +7,9 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { ProtocolMeta } from '@/features/registry/lazyProtocol';
 import { injectString } from '@/features/workflows/lib/variableHelpers';
+import { tabStoreConnectionLifecycle } from '@/lib/shared/connection-lifecycle';
 import type { McpRequest, Request } from '@/types';
+import { useMcpStore } from './store/useMcpStore';
 
 export function createDefaultMcpRequest(): McpRequest {
   return {
@@ -39,10 +41,21 @@ export function injectMcpVariables(
   };
 }
 
+/**
+ * Closing an MCP tab drops its connection record. The builder closes the
+ * session itself when it leaves a tab, so nothing is open in the background:
+ * there is nothing to disconnect here, or to confirm (`isLive`).
+ */
+const { isLive: _isLive, ...connectionLifecycle } = tabStoreConnectionLifecycle(
+  useMcpStore,
+  () => undefined
+);
+
 export const mcpProtocolMeta: ProtocolMeta = {
   id: 'mcp',
   label: 'MCP',
   tabType: 'mcp',
   defaultRequest: createDefaultMcpRequest,
   injectVariables: injectMcpVariables,
+  connectionLifecycle,
 };

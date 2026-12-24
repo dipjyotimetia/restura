@@ -17,14 +17,16 @@ import { type BuildRequestBodyArgs, buildRequestBody } from './body-builder';
 import { type DigestRetryOptions, followRedirectsWithDigest } from './digest-auth';
 import {
   extractSetCookies,
+  invalidHeaderName,
   sanitizeRequestHeaders,
   sanitizeResponseHeaders,
 } from './header-policy';
-import { checkHttpMethod } from './http-method';
+import { checkHttpMethod, type HttpMethodCheck } from './http-method';
 import { MAX_RESPONSE_SIZE } from './proxy-limits';
 import { discardBody, RedirectPolicyError } from './redirect-follower';
 import { appendQueryPairs, mergeAuthHeaders } from './request-spec';
 import { type CookieHop, RedirectCookieChain } from './set-cookie';
+import { transportFailure } from './transport-failure';
 import type {
   ConnectionTimings,
   ExecuteResult,
@@ -276,24 +278,27 @@ function bodyRefusedError(err: unknown, method: string, hasBody: boolean): strin
   );
 }
 
+/** What makes a request unsendable before anything is built, in words for the user. */
+function checkSpec(spec: RequestSpec, options: ExecuteHttpProxyOptions): HttpMethodCheck {
+  const methodCheck = checkHttpMethod(spec.method);
+  if (!methodCheck.ok) return methodCheck;
+  const validation = validateURL(urlForValidation(spec.url), {
+    allowPrivateIPs: options.allowPrivateIPs === true,
+    allowLocalhost: options.allowLocalhost,
+  });
+  if (!validation.valid) return { ok: false, error: `Invalid URL: ${validation.error}` };
+  const badHeader = invalidHeaderName(spec.headers ?? {});
+  return badHeader ? { ok: false, error: badHeader } : methodCheck;
+}
+
 export async function executeHttpProxy(
   spec: RequestSpec,
   fetcher: Fetcher,
   options: ExecuteHttpProxyOptions
 ): Promise<ExecuteResult> {
-  const methodCheck = checkHttpMethod(spec.method);
-  if (!methodCheck.ok) {
-    return { ok: false, status: 400, payload: { error: methodCheck.error } };
-  }
-  const method = methodCheck.method;
-
-  const validation = validateURL(urlForValidation(spec.url), {
-    allowPrivateIPs: options.allowPrivateIPs === true,
-    allowLocalhost: options.allowLocalhost,
-  });
-  if (!validation.valid) {
-    return { ok: false, status: 400, payload: { error: `Invalid URL: ${validation.error}` } };
-  }
+  const check = checkSpec(spec, options);
+  if (!check.ok) return { ok: false, status: 400, payload: { error: check.error } };
+  const { method } = check;
 
   const { headers, body } = prepareRequest(spec, method);
   const { wireUrl, basicFromUrl } = moveUrlUserinfo(buildTargetUrl(spec), spec, headers);
@@ -484,8 +489,7 @@ export async function executeHttpProxy(
     }
     const bodyRefused = bodyRefusedError(err, method, body !== undefined);
     if (bodyRefused) return { ok: false, status: 400, payload: { error: bodyRefused } };
-    const message = err instanceof Error ? err.message : 'Proxy request failed';
-    return { ok: false, status: 502, payload: { error: `Proxy request failed: ${message}` } };
+    return { ok: false, status: 502, payload: { error: transportFailure(err) } };
   } finally {
     if (timer !== null) clearTimeout(timer);
     options.signal?.removeEventListener('abort', abortFromCaller);
@@ -541,19 +545,9 @@ export async function executeHttpProxyStreaming(
   fetcher: Fetcher,
   options: ExecuteHttpProxyOptions
 ): Promise<StreamingExecuteResult> {
-  const methodCheck = checkHttpMethod(spec.method);
-  if (!methodCheck.ok) {
-    return { ok: false, status: 400, payload: { error: methodCheck.error } };
-  }
-  const method = methodCheck.method;
-
-  const validation = validateURL(urlForValidation(spec.url), {
-    allowPrivateIPs: options.allowPrivateIPs === true,
-    allowLocalhost: options.allowLocalhost,
-  });
-  if (!validation.valid) {
-    return { ok: false, status: 400, payload: { error: `Invalid URL: ${validation.error}` } };
-  }
+  const check = checkSpec(spec, options);
+  if (!check.ok) return { ok: false, status: 400, payload: { error: check.error } };
+  const { method } = check;
 
   const { headers, body: requestBody } = prepareRequest(spec, method);
   const { wireUrl, basicFromUrl } = moveUrlUserinfo(buildTargetUrl(spec), spec, headers);
@@ -692,8 +686,7 @@ export async function executeHttpProxyStreaming(
     }
     const bodyRefused = bodyRefusedError(err, method, requestBody !== undefined);
     if (bodyRefused) return { ok: false, status: 400, payload: { error: bodyRefused } };
-    const message = err instanceof Error ? err.message : 'Proxy request failed';
-    return { ok: false, status: 502, payload: { error: `Proxy request failed: ${message}` } };
+    return { ok: false, status: 502, payload: { error: transportFailure(err) } };
   } finally {
     if (timer !== null) clearTimeout(timer);
   }

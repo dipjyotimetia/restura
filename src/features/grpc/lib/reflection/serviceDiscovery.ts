@@ -1,3 +1,4 @@
+import { hasVariableToken } from '@shared/variables/tokens';
 import type {
   FieldSchema,
   FieldType,
@@ -140,11 +141,7 @@ function generateFieldValue(
         // Match the full name: a user type like `acme.v1.Duration` shares the
         // short name but not the JSON mapping, so a WKT placeholder would fail
         // to decode against it.
-        const wktName = field.typeName.replace(/^\./, '');
-        const shortName = wktName.startsWith('google.protobuf.')
-          ? wktName.slice('google.protobuf.'.length)
-          : undefined;
-        switch (shortName) {
+        switch (wellKnownTypeName(field.typeName)) {
           case 'Timestamp':
             return new Date().toISOString();
           case 'Duration':
@@ -192,6 +189,11 @@ function generateFieldValue(
     default:
       return null;
   }
+}
+
+/** `Timestamp` for `google.protobuf.Timestamp` (either spelling), undefined for a user type. */
+function wellKnownTypeName(typeName: string | undefined): string | undefined {
+  return /^\.?google\.protobuf\.(\w+)$/.exec(typeName ?? '')?.[1];
 }
 
 export function getFieldTypeDescription(type: FieldType): string {
@@ -248,19 +250,21 @@ export function validateRequestAgainstSchema(
   }
 
   const messageObj = message as Record<string, unknown>;
-  const knownFields = new Set(schema.fields.map((f) => f.jsonName));
+  // Proto3 JSON accepts the original proto name (`delay_ms`) as well as `delayMs`.
+  const knownFields = new Set(schema.fields.flatMap((f) => [f.jsonName, f.name]));
 
   for (const key of Object.keys(messageObj)) {
     if (!knownFields.has(key)) errors.push(`Unknown field: ${key}`);
   }
 
   for (const field of schema.fields) {
-    const value = messageObj[field.jsonName];
-    if (field.label === 'LABEL_REQUIRED' && value === undefined) {
+    const value = messageObj[field.jsonName] ?? messageObj[field.name];
+    if (field.label === 'LABEL_REQUIRED' && (value === undefined || value === null)) {
       errors.push(`Missing required field: ${field.jsonName}`);
       continue;
     }
-    if (value === undefined) continue;
+    // In proto3 JSON `null` leaves any field unset.
+    if (value === undefined || value === null) continue;
     const typeError = validateFieldType(value, field);
     if (typeError) errors.push(`Field ${field.jsonName}: ${typeError}`);
   }
@@ -291,7 +295,38 @@ function validateFieldType(value: unknown, field: FieldSchema): string | null {
   return validateSingleFieldType(value, field);
 }
 
+const isObject = (value: unknown): boolean => typeof value === 'object' && value !== null;
+
+/** JSON shape of a well-known type (proto3 JSON mapping): a wrapper is a bare scalar, a timestamp a string. */
+function validateWellKnownType(value: unknown, name: string): string | null {
+  switch (name) {
+    case 'Value':
+      return null;
+    case 'ListValue':
+      return Array.isArray(value) ? null : 'expected array';
+    case 'Timestamp':
+    case 'Duration':
+    case 'FieldMask':
+    case 'StringValue':
+    case 'BytesValue':
+      return typeof value === 'string' ? null : 'expected string';
+    case 'BoolValue':
+      return typeof value === 'boolean' ? null : 'expected boolean';
+    case 'DoubleValue':
+    case 'FloatValue':
+    case 'Int32Value':
+    case 'UInt32Value':
+    case 'Int64Value':
+    case 'UInt64Value':
+      return typeof value === 'number' || typeof value === 'string' ? null : 'expected number';
+    default:
+      return isObject(value) ? null : 'expected object';
+  }
+}
+
 function validateSingleFieldType(value: unknown, field: FieldSchema): string | null {
+  // A `{{variable}}` has no type until it is resolved.
+  if (typeof value === 'string' && hasVariableToken(value)) return null;
   switch (field.type) {
     case 'TYPE_DOUBLE':
     case 'TYPE_FLOAT':
@@ -318,9 +353,12 @@ function validateSingleFieldType(value: unknown, field: FieldSchema): string | n
       if (typeof value !== 'string' && typeof value !== 'number')
         return 'expected string or number';
       break;
-    case 'TYPE_MESSAGE':
-      if (typeof value !== 'object' || value === null) return 'expected object';
+    case 'TYPE_MESSAGE': {
+      const wellKnown = wellKnownTypeName(field.typeName);
+      if (wellKnown) return validateWellKnownType(value, wellKnown);
+      if (!isObject(value)) return 'expected object';
       break;
+    }
   }
   return null;
 }

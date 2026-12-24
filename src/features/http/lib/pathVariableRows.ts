@@ -26,10 +26,10 @@ export function pathVariablesPatch(
  * `updateRequest({ url })`.
  */
 export function httpUrlPatch(
-  request: Pick<HttpRequest, 'params' | 'pathVariables'>,
+  request: Pick<HttpRequest, 'url' | 'params' | 'pathVariables'>,
   text: string,
   makeId: () => string
 ): Pick<HttpRequest, 'url' | 'params'> & Partial<Pick<HttpRequest, 'pathVariables'>> {
-  const next = applyUrlInput(text, request.params, makeId);
+  const next = applyUrlInput(text, request.params, makeId, request.url);
   return { ...next, ...pathVariablesPatch(next.url, request.pathVariables, makeId) };
 }

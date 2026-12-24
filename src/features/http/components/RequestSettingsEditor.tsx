@@ -1,8 +1,10 @@
 'use client';
 
+import { MAX_PROXY_TIMEOUT_MS } from '@shared/protocol/proxy-limits';
 import { ChevronDown } from 'lucide-react';
 import { useId, useState } from 'react';
 import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
+import { DraftNumberInput } from '@/components/shared/DraftNumberInput';
 import { ProxySignInMethod } from '@/components/shared/ProxySignInMethod';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -17,6 +19,7 @@ import { Switch } from '@/components/ui/switch';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
 import { describeProxy } from '@/features/http/lib/proxyHelper';
 import type { RequestSettingsPatch } from '@/features/http/lib/settingsPatch';
+import { wholeNumber } from '@/hooks/useNumberDraft';
 import { CAPABILITIES } from '@/lib/shared/capabilities';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { cn } from '@/lib/shared/utils';
@@ -29,6 +32,7 @@ import type {
   RequestSettingsOverride,
 } from '@/types';
 import { CertificateOverride } from './CertificateOverride';
+import { ProxyBypassNote } from './ProxyBypassNote';
 
 const HTTP_VERSION_OPTIONS: ReadonlyArray<{ value: HttpVersionPreference; label: string }> = [
   { value: 'auto', label: 'Auto (negotiate via ALPN)' },
@@ -36,6 +40,11 @@ const HTTP_VERSION_OPTIONS: ReadonlyArray<{ value: HttpVersionPreference; label:
   { value: 'http2', label: 'HTTP/2 only' },
   { value: 'h2c-prior-knowledge', label: 'HTTP/2 cleartext (h2c, prior knowledge)' },
 ];
+
+function describeTimeout(ms: number): string {
+  if (ms === 0) return 'ms · no time limit';
+  return `ms · ~${ms < 1000 ? (ms / 1000).toFixed(1) : (ms / 1000).toFixed(0)}s`;
+}
 
 interface RequestSettingsEditorProps {
   settings: RequestSettingsOverride | undefined;
@@ -132,20 +141,18 @@ export default function RequestSettingsEditor({
             <div className="space-y-2">
               <Label htmlFor={`${uid}-timeout`}>Request timeout</Label>
               <div className="flex items-center gap-2">
-                <Input
+                <DraftNumberInput
                   id={`${uid}-timeout`}
-                  type="number"
                   value={getEffectiveSettings().timeout}
-                  onChange={(e) =>
-                    onSettingsChange({ timeout: parseInt(e.target.value, 10) || 30000 })
-                  }
-                  min={1000}
-                  max={600000}
+                  toSaved={wholeNumber(0, MAX_PROXY_TIMEOUT_MS)}
+                  onValueChange={(timeout) => onSettingsChange({ timeout })}
+                  min={0}
+                  max={MAX_PROXY_TIMEOUT_MS}
                   step={1000}
                   className="w-40"
                 />
                 <span className="text-xs text-muted-foreground">
-                  ms · ~{(getEffectiveSettings().timeout / 1000).toFixed(0)}s
+                  {describeTimeout(getEffectiveSettings().timeout)}
                 </span>
               </div>
             </div>
@@ -170,14 +177,12 @@ export default function RequestSettingsEditor({
               <div className="space-y-4 rounded-sp-card border border-sp-line bg-sp-surface p-3">
                 <div className="space-y-2">
                   <Label htmlFor={`${uid}-maxRedirects`}>Max redirects</Label>
-                  <Input
+                  <DraftNumberInput
                     id={`${uid}-maxRedirects`}
-                    type="number"
                     value={getEffectiveSettings().maxRedirects}
-                    onChange={(e) =>
-                      onSettingsChange({ maxRedirects: parseInt(e.target.value, 10) || 10 })
-                    }
-                    min={1}
+                    toSaved={wholeNumber(0, 50)}
+                    onValueChange={(maxRedirects) => onSettingsChange({ maxRedirects })}
+                    min={0}
                     max={50}
                     className="w-28"
                   />
@@ -490,17 +495,12 @@ export default function RequestSettingsEditor({
                         </div>
                         <div className="space-y-2">
                           <Label htmlFor={`${uid}-proxyPort`}>Port</Label>
-                          <Input
+                          <DraftNumberInput
                             id={`${uid}-proxyPort`}
-                            type="number"
                             value={settings.proxy.port}
-                            onChange={(e) =>
-                              onSettingsChange({
-                                proxy: {
-                                  ...settings.proxy!,
-                                  port: parseInt(e.target.value, 10) || 8080,
-                                },
-                              })
+                            toSaved={wholeNumber(1, 65535)}
+                            onValueChange={(port) =>
+                              onSettingsChange({ proxy: { ...settings.proxy!, port } })
                             }
                             placeholder="8080"
                             min={1}
@@ -537,14 +537,18 @@ export default function RequestSettingsEditor({
                         </div>
                       </div>
 
-                      <div>
-                        <p className="text-xs text-muted-foreground">
-                          <strong>Proxy URL:</strong>{' '}
-                          <code className="bg-sp-hover px-1 rounded-sp-chip">
-                            {settings.proxy.type}://{settings.proxy.host}:{settings.proxy.port}
-                          </code>
-                        </p>
-                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        <strong>Proxy URL:</strong>{' '}
+                        <code className="bg-sp-hover px-1 rounded-sp-chip">
+                          {settings.proxy.type}://{settings.proxy.host}:{settings.proxy.port}
+                        </code>
+                      </p>
+                      <ProxyBypassNote
+                        hosts={settings.proxy.bypassList}
+                        onUseProxy={() =>
+                          onSettingsChange({ proxy: { ...settings.proxy!, bypassList: [] } })
+                        }
+                      />
                     </>
                   )}
                 </div>

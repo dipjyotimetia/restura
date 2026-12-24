@@ -1,5 +1,6 @@
 import { Plus, X } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
+import { DraftNumberInput } from '@/components/shared/DraftNumberInput';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -15,7 +16,6 @@ import { Floater } from '@/components/ui/spatial';
 import { Textarea } from '@/components/ui/textarea';
 import { type ModelOption, modelKey, parseModelKey } from '../lib/modelOptions';
 import type { ModelRef, ScorerConfig, ScorerKind } from '../types';
-import { DraftNumberInput } from './DraftNumberInput';
 import { JudgeAnchorsEditor } from './JudgeAnchorsEditor';
 
 const SCORER_KINDS: Array<{ kind: ScorerKind; label: string }> = [
@@ -220,23 +220,23 @@ function ScorerRow({
         />
       )}
       {scorer.kind === 'latency' && (
-        <Input
+        <DraftNumberInput
           aria-label="Maximum latency (ms)"
           className="w-32"
-          type="number"
           value={scorer.maxMs}
-          onChange={(event) => onChange({ maxMs: Number(event.target.value) || 0 })}
+          toSaved={(ms) => ms}
+          onValueChange={(maxMs) => onChange({ maxMs })}
         />
       )}
       {scorer.kind === 'cost' && (
-        <Input
+        <DraftNumberInput
           aria-label="Maximum cost (USD)"
           className="w-32"
-          type="number"
           step={0.001}
           min={0}
           value={scorer.maxUSD}
-          onChange={(event) => onChange({ maxUSD: Number(event.target.value) || 0 })}
+          toSaved={(usd) => usd}
+          onValueChange={(maxUSD) => onChange({ maxUSD })}
         />
       )}
       {scorer.kind === 'script' && (
@@ -447,15 +447,15 @@ function JudgeScorerEditor({
           title="Per-criterion score bar (0–1)"
         >
           pass ≥
-          <Input
+          <DraftNumberInput
             id={`eval-judge-pass-threshold-${scorer.id}`}
             className="w-16"
-            type="number"
             step={0.05}
             min={0}
             max={1}
             value={scorer.passThreshold}
-            onChange={(event) => onChange({ passThreshold: Number(event.target.value) || 0 })}
+            toSaved={(threshold) => Math.max(0, Math.min(1, threshold))}
+            onValueChange={(passThreshold) => onChange({ passThreshold })}
           />
         </label>
         <label

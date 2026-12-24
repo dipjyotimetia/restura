@@ -170,61 +170,64 @@ export function SidebarCollectionsPanel({
       className="flex-1 overflow-auto px-0.5 pt-1.5 pb-1 mt-0 min-h-0"
     >
       <div className="flex flex-col gap-1.5">
-        <div className="flex items-center gap-1">
+        {/* A narrow sidebar puts the icon buttons on a second row instead of cutting the label. */}
+        <div className="flex flex-wrap items-center">
           <Button
             onClick={onNewCollection}
             variant="ghost"
             size="sm"
-            className="flex-1 justify-start h-7 px-1.5 text-xs text-muted-foreground hover:text-foreground"
+            className="flex-auto justify-start h-7 px-1.5 text-xs text-muted-foreground hover:text-foreground"
           >
             <FolderPlus className="h-3.5 w-3.5" /> New collection
           </Button>
-          {onOpenImport && (
-            <Tooltip>
-              <TooltipTrigger asChild>
+          <div className="flex items-center">
+            {onOpenImport && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    onClick={onOpenImport}
+                    aria-label="Import collection"
+                    variant="ghost"
+                    size="icon"
+                    className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                  >
+                    <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  Import collection (Postman / Insomnia / OpenCollection)
+                </TooltipContent>
+              </Tooltip>
+            )}
+            {collections.length > 0 && (
+              <>
                 <Button
-                  onClick={onOpenImport}
-                  aria-label="Import collection"
+                  onClick={expandAllTree}
                   variant="ghost"
                   size="icon"
                   className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                  aria-label="Expand all"
+                  title="Expand all"
                 >
-                  <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                  <ChevronsUpDown className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                Import collection (Postman / Insomnia / OpenCollection)
-              </TooltipContent>
-            </Tooltip>
-          )}
-          {collections.length > 0 && (
-            <>
-              <Button
-                onClick={expandAllTree}
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                aria-label="Expand all"
-                title="Expand all"
-              >
-                <ChevronsUpDown className="h-3.5 w-3.5" aria-hidden="true" />
-              </Button>
-              <Button
-                onClick={collapseAllTree}
-                variant="ghost"
-                size="icon"
-                className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                aria-label="Collapse all"
-                title="Collapse all"
-              >
-                <ChevronsDownUp className="h-3.5 w-3.5" aria-hidden="true" />
-              </Button>
-            </>
-          )}
-          {isElectron && (
-            <CollectionWorkspaceActions onOpen={onOpenFromFolder} onClone={onCloneWorkspace} />
-          )}
-          <PullFromBucketButton />
+                <Button
+                  onClick={collapseAllTree}
+                  variant="ghost"
+                  size="icon"
+                  className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                  aria-label="Collapse all"
+                  title="Collapse all"
+                >
+                  <ChevronsDownUp className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              </>
+            )}
+            {isElectron && (
+              <CollectionWorkspaceActions onOpen={onOpenFromFolder} onClone={onCloneWorkspace} />
+            )}
+            <PullFromBucketButton />
+          </div>
         </div>
         <S3SyncDialogHost />
 

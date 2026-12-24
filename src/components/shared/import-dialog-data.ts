@@ -7,7 +7,10 @@ import {
 import { collectPostmanFolderFiles } from '@shared/collections/postman/v3-folder';
 import { YAML_IMPORT_SCHEMA } from '@shared/yaml/import-schema';
 import { load } from 'js-yaml';
-import { validateImportedCollection } from '@/features/collections/lib/importers';
+import {
+  isHoppscotchEnvironment,
+  validateImportedCollection,
+} from '@/features/collections/lib/importers';
 import type { ImportWarning } from '@/features/collections/lib/importers/types';
 import { getElectronAPI, workerAuthHeaders, workerBaseUrl } from '@/lib/shared/platform';
 import type { Collection } from '@/types';
@@ -46,7 +49,7 @@ export const FORMATS: FormatMeta[] = [
   {
     id: 'postman',
     name: 'Postman',
-    tagline: 'v2.1 & v3 collections, environments',
+    tagline: 'v2.1 & v3 collections, environments, globals',
     initials: 'PM',
     color: '#ff6c37',
     accept: '.json,.yaml,.yml,.zip',
@@ -134,7 +137,7 @@ export const FEATURE_LISTS: Record<ImportType, string[]> = {
     'Request body (JSON, form-data, etc.)',
     'Auth (Basic, Bearer, API Key, OAuth2, AWS Sig)',
     'Pre-request and test scripts',
-    'Environment variables',
+    'Environment and globals files',
     'v3: GraphQL, gRPC, MQTT, Kafka and MCP requests',
   ],
   insomnia: [
@@ -167,7 +170,7 @@ export const FEATURE_LISTS: Record<ImportType, string[]> = {
     'Pre-request & test scripts',
     'Auth (Basic, Bearer, API Key, OAuth2, AWS SigV4, Digest)',
     'Environment variables with secret flag',
-    'pw.* / hopp.* script aliases',
+    'pw.* / hopp.* scripts are kept, but need rewriting to rs.*',
   ],
   bruno: [
     'Bruno legacy .bru files (text DSL)',
@@ -175,7 +178,8 @@ export const FEATURE_LISTS: Record<ImportType, string[]> = {
     'Single .bru: drop or paste the file',
     'Multi-file workspace: drop a .zip export',
     'Auth (Basic, Bearer, API Key, Digest, OAuth2, OAuth1, NTLM, WSSE, AWS SigV4)',
-    'Pre-request, test scripts, assertions',
+    'Pre-request & test scripts (kept; bru / req / res need rewriting to rs.*)',
+    'Assertions are not imported',
     'Pre-request and post-response variables',
   ],
   http: [
@@ -245,7 +249,7 @@ export function detectImportFormat(text: string, fileName: string): ParsedImport
   if (!data || typeof data !== 'object') {
     if (/^\s*(?:###|[A-Z]+\s+https?:\/\/)/m.test(text)) return 'http';
     if (parseError) throw parseError;
-    throw new Error('Remote import format could not be detected.');
+    throw new Error('The format of this file could not be detected.');
   }
   // Hoppscotch "Export all collections" writes a top-level array.
   if (Array.isArray(data)) {
@@ -265,10 +269,14 @@ export function detectImportFormat(text: string, fileName: string): ParsedImport
   if (typeof record.opencollection === 'string') return 'opencollection';
   if (typeof record.openapi === 'string' || typeof record.swagger === 'string') return 'openapi';
   if (record.info && typeof record.info === 'object' && 'schema' in record.info) return 'postman';
+  // A Postman environment or globals file (`*.postman_environment.json`).
+  if (typeof record._postman_variable_scope === 'string' && Array.isArray(record.values)) {
+    return 'postman';
+  }
   // Postman v3 logical tree (single JSON / YAML file).
   if (record.$kind === 'collection') return 'postman';
   if (record._type === 'export' || Array.isArray(record.resources)) return 'insomnia';
-  if (isHoppscotchCollectionShape(record)) return 'hoppscotch';
+  if (isHoppscotchCollectionShape(record) || isHoppscotchEnvironment(record)) return 'hoppscotch';
   throw new Error('This file is not a supported collection, environment, or specification format.');
 }
 

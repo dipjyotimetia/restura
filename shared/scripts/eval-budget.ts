@@ -75,6 +75,17 @@ export class EvalBudget {
     if (this.active && this.segmentStart === undefined) this.segmentStart = Date.now();
   }
 
+  /** Run `work` off the CPU clock, restoring the running state after it. */
+  exclude<T>(work: () => T): T {
+    const wasRunning = this.segmentStart !== undefined;
+    this.pause();
+    try {
+      return work();
+    } finally {
+      if (wasRunning) this.resume();
+    }
+  }
+
   /** Run `work` on the CPU clock, restoring the paused state after it. */
   run<T>(work: () => T): T {
     if (!this.active || this.segmentStart !== undefined) return work();

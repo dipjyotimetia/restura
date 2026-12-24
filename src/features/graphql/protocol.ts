@@ -22,6 +22,7 @@ import {
   graphqlEnvelopeFromBody,
   normalizeGraphQLResponse,
 } from '@/features/graphql/lib/graphqlHttp';
+import { markBareVariables, restoreBareVariables } from '@/features/graphql/lib/variablesText';
 import type { RequestEvidence } from '@/features/http/lib/requestEvidence';
 import { executeRequest } from '@/features/http/lib/requestExecutor';
 import { reportTransportError } from '@/features/http/lib/transportOutcome';
@@ -45,12 +46,15 @@ function defaultResolveVariables(text: string, vars: Record<string, string>): st
  * Saved GraphQL requests retain the query document as `body.raw` and a
  * `graphql` body marker; shape them for the wire (method, Accept, envelope or
  * GET params). Interactive Send arrives already shaped and passes through.
+ * The executor substitutes `{{vars}}` after the pre-request script, so a bare
+ * token in the variables JSON (`{"limit": {{n}}}`) must survive the shaping.
  */
 function toExecutable(http: HttpRequest): HttpRequest {
   if (http.body.type !== 'graphql') return http;
-  const wire = buildGraphQLWireRequest(http, graphqlEnvelopeFromBody(http.body));
+  const { body, restore } = markBareVariables(http.body);
+  const wire = buildGraphQLWireRequest(http, graphqlEnvelopeFromBody(body));
   if (!wire.ok) throw new Error(wire.error);
-  return wire.request;
+  return restoreBareVariables(wire.request, restore);
 }
 
 export const graphqlProtocol: ProtocolModule = {
@@ -74,6 +78,7 @@ export const graphqlProtocol: ProtocolModule = {
     try {
       result = await executeRequest({
         request: executable,
+        graphqlShaped: true,
         envVars: { ...variables },
         globalSettings,
         signal: ctx.signal,

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { isValidGrpcMethodName, isValidGrpcServiceName } from '../grpc-names';
 import { CONNECT_RESERVED_REQUEST_HEADERS } from '../grpc-proxy';
 import {
+  addGrpcMetadata,
   GRPC_TRANSPORT_RESERVED_HEADERS,
   grpcMetadataBytes,
   grpcMetadataSizeError,
@@ -131,6 +132,29 @@ describe('gRPC identifier rules', () => {
         { signsSigV4: true }
       )
     ).toBeNull();
+  });
+});
+
+describe('addGrpcMetadata', () => {
+  it('keeps every value of a repeated key, whatever its case', () => {
+    const metadata: Record<string, string> = {};
+    addGrpcMetadata(metadata, 'X-Tag', 'a');
+    addGrpcMetadata(metadata, 'x-tag', 'b');
+    expect(metadata).toEqual({ 'x-tag': 'a,b' });
+  });
+
+  it('encodes repeated -bin values one by one and does not encode them again', () => {
+    const metadata: Record<string, string> = {};
+    addGrpcMetadata(metadata, 'trace-bin', 'hello world');
+    addGrpcMetadata(metadata, 'trace-bin', 'AAEC');
+    expect(metadata).toEqual({ 'trace-bin': `${btoa('hello world')},AAEC` });
+    expect(normalizeBinaryMetadata(metadata)).toBe(metadata);
+  });
+
+  it('encodes one typed -bin value that has a comma as text', () => {
+    const metadata: Record<string, string> = {};
+    addGrpcMetadata(metadata, 'tag-bin', 'John,Mary');
+    expect(metadata).toEqual({ 'tag-bin': btoa('John,Mary') });
   });
 });
 

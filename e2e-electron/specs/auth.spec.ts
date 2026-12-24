@@ -92,6 +92,23 @@ test.describe('Desktop HTTP auth signing (echo-local)', () => {
     await expect(page.getByText(/AKIDEXAMPLE/).first()).toBeVisible();
   });
 
+  test('AWS SigV4 sends the session token of temporary credentials', async ({
+    app: page,
+    echo,
+  }) => {
+    await switchMode(page, 'http');
+    await setUrl(page, `${echo.httpUrl}/echo`);
+    await chooseAuth(page, 'AWS Sig v4');
+    await page.getByPlaceholder('Enter AWS access key').fill(AWS.accessKey);
+    await page.getByPlaceholder('Enter AWS secret key').fill(AWS.secretKey);
+    await page.getByLabel('Session Token (optional)').fill('SESSION-TOKEN');
+    await page.getByPlaceholder('e.g., us-east-1').fill(AWS.region);
+    await page.getByPlaceholder('e.g., execute-api').fill(AWS.service);
+    await sendButton(page).click();
+    await expect(page.getByText(/SESSION-TOKEN/).first()).toBeVisible();
+    await expect(page.getByText(/SignedHeaders=[^,]*x-amz-security-token/).first()).toBeVisible();
+  });
+
   // A second sign-at-wire type (signed in the main process by buildWsseHeader,
   // not in the renderer) — confirms the desktop forwards the auth descriptor for
   // the whole sign-at-wire family, not just AWS SigV4. echo verifies the digest.
@@ -101,6 +118,21 @@ test.describe('Desktop HTTP auth signing (echo-local)', () => {
     await chooseAuth(page, 'WSSE');
     await page.getByPlaceholder('Enter username').fill(USER.username);
     await page.getByPlaceholder('Enter password').fill(USER.password);
+    await sendButton(page).click();
+    await expectAuthenticated(page);
+  });
+
+  // Typed with the keyboard, one field after the other: `fill` on both fields
+  // hid that the first key of a fresh Digest auth was refused by the store.
+  test('Digest credentials can be typed and answer the challenge', async ({ app: page, echo }) => {
+    await switchMode(page, 'http');
+    await setUrl(page, `${echo.httpUrl}/digest-auth/${USER.username}/${USER.password}`);
+    await chooseAuth(page, 'Digest');
+    await page.getByPlaceholder('Enter username').click();
+    await page.keyboard.type(USER.username);
+    await expect(page.getByPlaceholder('Enter username')).toHaveValue(USER.username);
+    await page.getByPlaceholder('Enter password').click();
+    await page.keyboard.type(USER.password);
     await sendButton(page).click();
     await expectAuthenticated(page);
   });

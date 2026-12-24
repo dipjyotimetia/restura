@@ -30,6 +30,12 @@ describe('G-14: JSON-safe variable substitution', () => {
     );
   });
 
+  it('still escapes values inside strings when a bare token is present', () => {
+    expect(
+      substituteJsonMessage('{"n": {{count}}, "s": "{{s}}"}', resolver({ count: '5', s: 'a"b' }))
+    ).toBe('{"n": 5, "s": "a\\"b"}');
+  });
+
   it('falls back to plain text for non-JSON messages', () => {
     expect(substituteJsonMessage('{"n": {{count}}}', resolver({ count: '5' }))).toBe('{"n": 5}');
   });

@@ -52,7 +52,7 @@ Custom methods must be a valid HTTP method token (RFC 9110: letters, digits and 
 ## Body types
 
 - **none**
-- **JSON**: the **Beautify** button formats the body and keeps `{{variable}}` references exactly as written, including bare ones like `"id": {{id}}`.
+- **JSON**: the **Beautify** button formats the body and keeps `{{variable}}` references exactly as written, including bare ones like `"id": {{id}}`. Only spaces and line breaks change: large integers, `1.10` and the order of the keys stay as you typed them.
 - **raw**: plain text (UTF-8), sent with `Content-Type: text/plain` unless you set your own.
 - **XML**: syntax highlighted; sent with `Content-Type: application/xml` unless you set your own.
 - **form-data (`multipart/form-data`)**: supports file inputs. Text field values resolve `{{variables}}`; field names are sent as typed (`restura run` resolves them too) and file fields as picked.
@@ -68,12 +68,12 @@ There is no Protobuf body type: to send protobuf over HTTP use **binary**, or us
 
 ## Headers, params, cookies
 
-- **Query parameters**: kept in sync with the URL. Type or paste `?a=1&b=2` into the URL bar and the rows appear in **Params**; edit a row and the URL updates. Disabled rows stay in the table and are left out of the URL. Values go out exactly as typed: `+`, `:`, `,`, `/` and existing `%XX` escapes are not rewritten (a pasted `%2B` stays `%2B`, a `+` stays `+`); only a space is encoded, as `%20`. Repeated keys (`?id=1&id=2`) are all sent, in order.
+- **Query parameters**: kept in sync with the URL. Type or paste `?a=1&b=2` into the URL bar and the rows appear in **Params**; edit a row and the URL updates. Disabled rows stay in the table and are left out of the URL. Values go out exactly as typed: `+`, `:`, `,`, `/` and existing `%XX` escapes are not rewritten (a pasted `%2B` stays `%2B`, a `+` stays `+`); only a space is encoded, as `%20`. Repeated keys (`?id=1&id=2`) are all sent, in order. Renaming a key in the URL bar keeps the row, with its description.
 - **Paste a cURL command** into the URL bar to fill in the method, URL, headers and body. A toast offers **Undo**.
 - **Removing a row**: deleting a param or header row names it in a toast with **Undo**, which puts it back where it was.
 - **Bulk edit**: switch params or headers to a text view with one `key: value` per line. Prefix a line with `//` to disable it.
 - **Variables**: hover a `{{variable}}` in the URL or a param value to see its value and where it comes from (environment, collection, folder, globals). Secret values are masked. If the URL, params, headers or body reference a variable that won't resolve in the active environment, a **N unresolved** chip next to **Send** lists them (hover for the names); the request is still sent with the references as-is.
-- **Headers**: autocompletion for standard names + values where applicable. Repeated header rows are all kept: they combine into one header separated by `, ` (`; ` for `Cookie`) instead of the last row winning.
+- **Headers**: autocompletion for standard names + values where applicable. Repeated header rows are all kept: they combine into one header separated by `, ` (`; ` for `Cookie`) instead of the last row winning. Type several in a run: **Tab** moves to the value, **Enter** adds the row and returns to the blank one. A header that Restura sets itself (`Host`, `Content-Length`, `Connection` and other connection headers) is marked **not sent**, with the reason on hover.
 - **Cookies**: per-request override, plus a session-wide cookie jar. When a response sends several `Set-Cookie` headers (a session cookie plus a CSRF token, say), every one is kept: the cookie jar stores each, the response **Headers** tab shows each on its own row, scripts see them all, and `restura run` results list them all. Streaming responses (SSE, NDJSON) have no **Headers** tab, but their cookies still reach the jar. On the web they travel in an `x-restura-set-cookies` header, so the browser never stores them for the Restura site. The network console lists each response cookie's name and attributes with the value redacted. The jar follows RFC 6265: `Max-Age` wins over `Expires` (zero or negative deletes the cookie), a `Domain` attribute must domain-match the host and may not be a public suffix, cookies without `Domain` are host-only, and the default path is derived per the RFC. A `Cookie` header you set yourself merges with the jar (your names win). On redirects, cookies set by each hop are sent on the later hops and stored against the URL that set them. This works the same on the web or self-hosted proxy and on desktop.
 
 - **URL problems**: an invalid URL disables **Send** and says what's wrong: an unsupported scheme, a missing host, spaces in the host, or a port outside 1–65535.
@@ -87,7 +87,7 @@ Every auth scheme Restura sends works on HTTP: Bearer, Basic, API Key, OAuth 2.0
 
 Click the `</>` icon next to the URL, or run **Copy as cURL** from the command palette. Snippets resolve variables from every scope and include the request's auth, including auth inherited from a folder or collection.
 
-**Mask secrets** is on by default: secret variables stay as `{{name}}` references and credentials become placeholders such as `<token>`. Values stored in the desktop keychain are never printed. Auth that's computed per request (Digest, NTLM, AWS Signature v4, OAuth 1.0, WSSE) and binary bodies are noted as comments rather than generated. Multipart form-data is generated for cURL, Python and JavaScript. The last language you picked is remembered.
+**Mask secrets** is on by default: secret variables stay as `{{name}}` references and credentials become placeholders such as `<token>`. Values stored in the desktop keychain are never printed. Auth that's computed per request (Digest, NTLM, AWS Signature v4, OAuth 1.0, WSSE) and binary bodies are noted as comments rather than generated. Multipart form-data is generated for cURL, Python and JavaScript. The last language you picked is remembered. Credentials typed straight into a header, a query parameter, a form field or a JSON body (`X-Api-Key`, `api_key`, `password` and similar names) show as `[REDACTED]`.
 
 Available languages:
 
@@ -119,7 +119,7 @@ Every send is recorded to history with status, timing, request hash, and a quick
 - **Body**:
   - pretty-printed JSON with a collapsible **Tree** view (*Copy path* gives a JSONPath you can paste into the JSONPath box)
   - syntax-highlighted XML
-  - **Download**, saved under the request's name with the right extension
+  - **Download**, saved under the file name the server suggests (`Content-Disposition`), else under the request's name with an extension for its type
 - **Compare with previous**: once a request has an earlier response in history, a toolbar button diffs the two side by side.
 - **Cancel**: while a request runs, the response panel shows the elapsed time and a **Cancel** button. GraphQL can be cancelled too. Loading and Cancel are per tab: you can switch tabs and send another request while one is in flight, and Cancel only stops the visible tab's send. If you cancel while an earlier response is on screen, it stays visible with a notice ("Cancelled after 1.2s — showing previous response"). A request that gets no HTTP response shows its classified failure (for example "Connection refused") in the status pill instead of a bare `0`.
 

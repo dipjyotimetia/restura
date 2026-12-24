@@ -23,8 +23,10 @@ import { McpScriptsBar } from '@/features/mcp/components/McpScriptsBar';
 import { McpTemplateForm } from '@/features/mcp/components/McpTemplateForm';
 import { useMcpClientRequests } from '@/features/mcp/hooks/useMcpClientRequests';
 import { useMcpConnectionActions } from '@/features/mcp/hooks/useMcpConnectionActions';
+import { useMcpRunningCall } from '@/features/mcp/hooks/useMcpRunningCall';
 import { useMcpScriptedCall } from '@/features/mcp/hooks/useMcpScriptedCall';
 import { useMcpServerEvents } from '@/features/mcp/hooks/useMcpServerEvents';
+import { useMcpTabConnection } from '@/features/mcp/hooks/useMcpTabConnection';
 import {
   getActiveMcpResolver,
   type McpResolvedCallMeta,
@@ -51,13 +53,11 @@ import {
   useMcpNotifications,
   useMcpSubscribedUris,
 } from '@/features/mcp/store/useMcpNotificationStore';
-import { type McpRoot, useMcpStore } from '@/features/mcp/store/useMcpStore';
 import { useSendShortcut } from '@/hooks/useSendShortcut';
 import { previewConnectText, resolveMcpConnect } from '@/lib/shared/connectSpec';
 import { isElectron } from '@/lib/shared/platform';
-import { useActiveRequest, useActiveTabId } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
-import type { McpRequest } from '@/types';
+import type { McpRequest, McpRoot } from '@/types';
 
 const NO_ROOTS: McpRoot[] = [];
 const MCP_REAUTH_PROMPT =
@@ -78,26 +78,16 @@ function discoveryTabFor(operation: McpOperation | null): McpDiscoveryTab {
  * MCP workspace coordinator. It owns the connection-scoped client and the
  * console/log side effects; presentation modules receive callbacks only.
  *
- * Request config (url, transport, headers, auth, scripts) and the selected
+ * Request config (url, transport, headers, auth, roots, scripts) and the selected
  * operation (`defaultMethod`/`defaultParams`, see `mcpOperation.ts`) live on
  * the active tab's `McpRequest`, edited through `useRequestStore` like the
  * HTTP/gRPC builders, so Save to Collection persists them and opening a saved
- * item restores them. `useMcpStore` keeps the runtime session (status,
- * capabilities, log); its url/transport/headers are a one-way mirror of the
- * active tab so AI Lab can keep using connections as MCP profiles.
+ * item restores them. `useMcpStore` keeps each tab's runtime session (status,
+ * capabilities, log); see `useMcpTabConnection`.
  */
 export default function McpRequestBuilder() {
-  const hasConnections = useMcpStore((state) => Object.keys(state.connections).length > 0);
-  const activeConnectionId = useMcpStore((state) => state.activeConnectionId);
-  const active = useMcpStore((state) =>
-    activeConnectionId ? (state.connections[activeConnectionId] ?? null) : null
-  );
+  const { activeTabId, request, active } = useMcpTabConnection();
   const {
-    createConnection,
-    setUrl,
-    setTransport,
-    setHeaders,
-    setRoots,
     setStatus,
     setCapabilities,
     resetConnectionSession,
@@ -106,9 +96,8 @@ export default function McpRequestBuilder() {
     appendStderr,
     clearStderr,
   } = useMcpConnectionActions();
-  const request = useActiveRequest('mcp');
-  const activeTabId = useActiveTabId();
   const updateRequest = useRequestStore((state) => state.updateRequest);
+  const updateRequestForTab = useRequestStore((state) => state.updateRequestForTab);
   const clientRef = useRef<McpClientSession | null>(null);
   const clientGenerationRef = useRef(0);
   const [showCatalog, setShowCatalog] = useState(false);
@@ -162,44 +151,12 @@ export default function McpRequestBuilder() {
     },
   });
 
-  useEffect(() => {
-    if (!hasConnections) createConnection('');
-  }, [hasConnections, createConnection]);
-
   // Each tab restores its own saved operation's catalog tab.
   const operationRef = useRef(operation);
   operationRef.current = operation;
   useEffect(() => {
     if (activeTabId) setDiscoveryTab(discoveryTabFor(operationRef.current));
   }, [activeTabId]);
-
-  // One-way mirror of the tab's endpoint onto the connection profile.
-  const activeConnectionIdForMirror = active?.id;
-  const mirrorUrl = request?.url;
-  const mirrorTransport = request?.transport;
-  const mirrorHeaders = request?.headers;
-  useEffect(() => {
-    if (!activeConnectionIdForMirror) return;
-    const connection = useMcpStore.getState().connections[activeConnectionIdForMirror];
-    if (!connection) return;
-    if (mirrorUrl !== undefined && connection.url !== mirrorUrl) {
-      setUrl(activeConnectionIdForMirror, mirrorUrl);
-    }
-    if (mirrorTransport !== undefined && connection.transport !== mirrorTransport) {
-      setTransport(activeConnectionIdForMirror, mirrorTransport);
-    }
-    if (mirrorHeaders !== undefined && connection.headers !== mirrorHeaders) {
-      setHeaders(activeConnectionIdForMirror, mirrorHeaders);
-    }
-  }, [
-    activeConnectionIdForMirror,
-    mirrorUrl,
-    mirrorTransport,
-    mirrorHeaders,
-    setUrl,
-    setTransport,
-    setHeaders,
-  ]);
 
   // The live session was opened with one tab's endpoint: drop it when the
   // component unmounts, the connection changes, or another MCP tab activates.
@@ -223,6 +180,7 @@ export default function McpRequestBuilder() {
   // Server→client requests (elicitation / sampling) are desktop-only (#860).
   useMcpClientRequests(active?.id, active?.status);
 
+  const runningCall = useMcpRunningCall(activeTabId);
   const announcer = useOptionalAnnouncer();
   const scripted = useMcpScriptedCall(request);
   const sendShortcut = useSendShortcut();
@@ -361,7 +319,7 @@ export default function McpRequestBuilder() {
 
     // Roots must be in main before the server can ask for them.
     if (isElectron()) {
-      const pushed = await pushMcpRoots(active.id, active.roots ?? NO_ROOTS);
+      const pushed = await pushMcpRoots(active.id, request.roots ?? NO_ROOTS);
       if (!isCurrent()) return;
       if (!pushed.ok) {
         abandon(pushed.error);
@@ -544,10 +502,11 @@ export default function McpRequestBuilder() {
       {isElectron() && (
         <McpRootsPanel
           key={active.id}
-          roots={active.roots ?? NO_ROOTS}
+          roots={request.roots ?? NO_ROOTS}
           onSave={async (roots) => {
             const result = await pushMcpRoots(active.id, roots);
-            if (result.ok) setRoots(active.id, roots);
+            // By tab: another one may have become active while main answered.
+            if (result.ok && activeTabId) updateRequestForTab(activeTabId, { roots });
             return result;
           }}
         />
@@ -573,6 +532,7 @@ export default function McpRequestBuilder() {
       <div className="flex-1 flex max-sm:flex-col gap-pane px-pane pb-pane overflow-hidden max-sm:overflow-y-auto min-h-0">
         {showCatalog && (
           <McpDiscoveryPanel
+            key={active.id}
             connected={active.status === 'connected'}
             tools={tools}
             resources={resources}
@@ -647,6 +607,7 @@ export default function McpRequestBuilder() {
                 }
               }}
               getResolver={getActiveMcpResolver}
+              runningCall={runningCall}
               onCall={async (tool, args, signal, meta) => {
                 const client = getCurrentClient();
                 if (!client) return;

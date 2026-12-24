@@ -1,16 +1,16 @@
+import { prettyPrintJsonLossless } from '@/lib/shared/losslessJson';
+
 /**
- * Pretty-print a JSON request body, tolerating `{{var}}` tokens: Postman-style
+ * Pretty-print a JSON request body without changing its data (large integers,
+ * `1.10`, key order and duplicate keys stay as written), tolerating `{{var}}` tokens: Postman-style
  * bodies often contain bare tokens (`"id": {{id}}`) that aren't valid JSON.
  * Tokens are swapped for placeholders, the JSON is formatted, and the tokens
  * are put back exactly as written. Returns null if the body isn't JSON.
  */
 export function formatJsonBody(text: string, indent = 2): string | null {
   if (!text.trim()) return null;
-  try {
-    return JSON.stringify(JSON.parse(text), null, indent);
-  } catch {
-    // fall through to the token-tolerant pass
-  }
+  const plain = prettyPrintJsonLossless(text, indent);
+  if (plain !== undefined) return plain;
 
   const tokens: string[] = [];
   const bare = new Set<number>();
@@ -36,12 +36,8 @@ export function formatJsonBody(text: string, indent = 2): string | null {
   }
   if (tokens.length === 0) return null;
 
-  let formatted: string;
-  try {
-    formatted = JSON.stringify(JSON.parse(protectedText), null, indent);
-  } catch {
-    return null;
-  }
+  const formatted = prettyPrintJsonLossless(protectedText, indent);
+  if (formatted === undefined) return null;
   return formatted.replace(/"?__RESTURA_VAR_(\d+)__"?/g, (match, n: string) => {
     const index = Number(n);
     const token = tokens[index] ?? match;

@@ -24,6 +24,22 @@ describe('detectImportFormat', () => {
     );
   });
 
+  it.each(['environment', 'globals'])('detects a Postman %s file', (scope) => {
+    const file = { id: '1', name: 'Dev', values: [], _postman_variable_scope: scope };
+    expect(detectImportFormat(JSON.stringify(file), 'dev.json')).toBe('postman');
+  });
+
+  it('detects a Hoppscotch environment', () => {
+    const file = { v: 1, name: 'Dev', variables: [{ key: 'host', value: 'x', secret: false }] };
+    expect(detectImportFormat(JSON.stringify(file), 'dev.json')).toBe('hoppscotch');
+  });
+
+  it('does not call a local file a remote import', () => {
+    expect(() => detectImportFormat('just some words', 'notes.txt')).toThrow(
+      'The format of this file could not be detected.'
+    );
+  });
+
   it('prefers structural YAML over the .http text heuristic', () => {
     const spec = [
       'openapi: 3.0.0',

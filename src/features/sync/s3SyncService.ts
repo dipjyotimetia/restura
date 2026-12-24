@@ -34,6 +34,7 @@ import {
   type S3SyncWireRequest,
   type S3SyncWireResponse,
   s3ProviderLabel,
+  verifySyncPassphrase,
 } from '@shared/sync/s3';
 import type {
   S3SyncBindInput,
@@ -48,6 +49,7 @@ import {
   isCollectionSyncAllowed,
   subscribeCollectionSyncAllowed,
 } from '@/store/lib/collectionSyncAllowed';
+import { refreshSavedTabs } from '@/store/lib/refreshSavedTabs';
 import {
   isCollectionSaved,
   readPersistedCollectionIds,
@@ -153,14 +155,14 @@ export async function bindCollectionToBucket(input: S3SyncBindInput): Promise<S3
       secretAccessKey: input.secretAccessKey,
       ...(input.sessionToken ? { sessionToken: input.sessionToken } : {}),
     };
+    const client = createS3Client({
+      transport: createWorkerS3Transport({ location: input, credentials, post: postToWorker }),
+    });
     // Refuse a provider that ignores conditional writes before anything is kept.
-    await probeConditionalWrites(
-      createS3Client({
-        transport: createWorkerS3Transport({ location: input, credentials, post: postToWorker }),
-      }),
-      input.prefix,
-      s3ProviderLabel(input.endpoint)
-    );
+    await probeConditionalWrites(client, input.prefix, s3ProviderLabel(input.endpoint));
+    if (input.encrypt && input.passphrase) {
+      await verifySyncPassphrase({ ...input, client, passphrase: input.passphrase });
+    }
     dropUncommitted(input.collectionId);
     sessionSecrets.set(input.collectionId, {
       credentials,
@@ -408,6 +410,7 @@ async function applyPulledCollection(
   if (reconciled.conflicts.length > 0) return reconciled.conflicts;
   const { id: _id, ...updates } = reconciled.collection;
   store.updateCollection(sent.id, updates);
+  refreshSavedTabs(current, reconciled.collection);
   if (reconciled.blanked.length > 0) {
     useSyncStore.getState().addBlankedSecrets(sent.id, reconciled.blanked);
     // Persisted (web and desktop renderer) so the notice outlives a reload.

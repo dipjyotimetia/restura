@@ -2,6 +2,7 @@ import { useEffect, useId, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { resolveKafkaList } from '@/features/kafka/lib/kafkaVariables';
 import {
   type KafkaSeekTarget,
   type KafkaTopicPartition,
@@ -23,8 +24,9 @@ const rowKey = (topic: string, partition: number) => `${topic}:${partition}`;
 
 /**
  * Assigned partitions come from the lag monitor (-1 = not assigned to this
- * member); partitions that delivered records are added too, so the table is
- * useful before the first lag tick.
+ * member); partitions of the subscribed topics that delivered records are added
+ * too, so the table is useful before the first lag tick. The log also holds
+ * records of earlier subscriptions, which can't be paused or sought any more.
  */
 function partitionRows(connection: KafkaConnection): PartitionRow[] {
   const rows = new Map<string, PartitionRow>();
@@ -34,7 +36,12 @@ function partitionRows(connection: KafkaConnection): PartitionRow[] {
       rows.set(rowKey(topic, partition), { key: rowKey(topic, partition), topic, partition, lag });
     });
   }
+  const topics = new Set([
+    ...resolveKafkaList(connection.consumer.topics).values,
+    ...(connection.consumer.lag ?? []).map(({ topic }) => topic),
+  ]);
   for (const m of connection.messages) {
+    if (!topics.has(m.topic)) continue;
     if (m.direction !== 'received' || m.partition === undefined || m.offset === undefined) continue;
     const key = rowKey(m.topic, m.partition);
     const row = rows.get(key) ?? { key, topic: m.topic, partition: m.partition };

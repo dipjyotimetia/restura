@@ -19,6 +19,10 @@ test.describe('Desktop variable highlighting', () => {
     // --- active env with a single `baseUrl` variable -----------------------
     await page.getByRole('button', { name: /Switch environment/ }).click();
     const envDialog = page.getByRole('dialog', { name: 'Environments' });
+    // An environment left by an earlier spec turns the button into a menu.
+    const manage = page.getByRole('menuitem', { name: 'Manage environments…' });
+    await expect(envDialog.or(manage)).toBeVisible();
+    if (await manage.isVisible()) await manage.click();
     await envDialog.getByRole('button').filter({ hasText: 'Local' }).first().click();
     await envDialog.getByRole('button', { name: 'Add variable' }).click();
     await envDialog.getByPlaceholder('Variable name').last().fill('baseUrl');
@@ -42,6 +46,12 @@ test.describe('Desktop variable highlighting', () => {
     // --- 2. Params value overlay ------------------------------------------
     // Scope to the rows container — the URL bar overlay above also paints a
     // `.sp-variable` for {{baseUrl}}, so the page-wide locator isn't unique.
+    // The app reopens the last used section, so an earlier spec may have left another one open.
+    await page
+      .getByRole('tab', { name: /^Params/ })
+      .filter({ visible: true })
+      .first()
+      .click();
     const rows = page.getByTestId('param-rows').filter({ visible: true }).first();
     await page.getByPlaceholder('Key', { exact: true }).last().fill('q');
     const ghostValue = page.getByPlaceholder('Value', { exact: true }).last();

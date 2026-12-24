@@ -32,6 +32,33 @@ describe('WebSocket inbound coalescing (T-8)', () => {
     spy.mockRestore();
   });
 
+  it('stamps each frame when it arrives, not when the batch lands', () => {
+    const start = Date.now();
+    for (let i = 0; i < 3; i++) {
+      bufferReceivedMessage(id, { type: 'received', content: String(i) });
+      vi.advanceTimersByTime(20);
+    }
+    vi.advanceTimersByTime(150);
+
+    expect(messages().map((m) => m.timestamp - start)).toEqual([0, 20, 40]);
+  });
+
+  it('keeps counting sent and received frames the log cap has dropped', () => {
+    const store = useWebSocketStore.getState();
+    store.addMessage(id, 'sent', 'hi');
+    store.addMessages(
+      id,
+      Array.from({ length: 8000 }, () => ({ type: 'received' as const, content: 'x' }))
+    );
+    const conn = useWebSocketStore.getState().connections[id]!;
+    expect(conn.messages).toHaveLength(1000);
+    expect(conn.droppedCount).toBe(7001);
+    expect(conn.evicted).toEqual({ sent: 1, received: 7000 });
+
+    store.clearMessages(id);
+    expect(useWebSocketStore.getState().connections[id]!.evicted).toBeUndefined();
+  });
+
   it('lands buffered frames before a later system/sent message', () => {
     bufferReceivedMessage(id, { type: 'received', content: 'first' });
     useWebSocketStore.getState().addMessage(id, 'system', 'closed');

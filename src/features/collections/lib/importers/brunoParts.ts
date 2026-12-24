@@ -128,6 +128,7 @@ export function bruAuthToInternal(
         awsSignature: {
           accessKey: str('accessKeyId'),
           secretKey: str('secretAccessKey'),
+          ...(str('sessionToken') ? { sessionToken: str('sessionToken') } : {}),
           region: str('region') || 'us-east-1',
           service: str('service') || 'execute-api',
         },
@@ -154,6 +155,8 @@ export function bruAuthToInternal(
           ...(str('authorizationUrl') ? { authorizationUrl: str('authorizationUrl') } : {}),
           ...(str('accessTokenUrl') ? { tokenUrl: str('accessTokenUrl') } : {}),
           ...(str('scope') ? { scope: str('scope') } : {}),
+          ...(str('username') ? { username: str('username') } : {}),
+          ...(str('password') ? { password: str('password') } : {}),
         },
       };
     }

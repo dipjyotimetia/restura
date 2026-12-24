@@ -2,7 +2,7 @@
 
 import { ChevronDown, FlaskConical } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
-import { ResponseTestsPanel } from '@/components/shared/ResponseTestsPanel';
+import { ResponseTestsPanel, scriptsFailed } from '@/components/shared/ResponseTestsPanel';
 import { Segmented } from '@/components/ui/spatial';
 import { cn } from '@/lib/shared/utils';
 import { useActiveTabField } from '@/store/selectors';
@@ -38,9 +38,10 @@ export function ScriptsDrawer({
 }: ScriptsDrawerProps) {
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<DrawerView>('scripts');
-  const testResult = useActiveTabField((tab) => tab?.scriptResult?.test);
-  const tests = testResult?.tests ?? [];
+  const scriptResult = useActiveTabField((tab) => tab?.scriptResult);
+  const tests = scriptResult?.test?.tests ?? [];
   const failed = tests.filter((t) => !t.passed && !t.skipped).length;
+  const scriptError = scriptsFailed(scriptResult);
   const passed = tests.filter((t) => t.passed && !t.skipped).length;
   const hasScripts = preRequestScript.trim() !== '' || testScript.trim() !== '';
 
@@ -68,17 +69,17 @@ export function ScriptsDrawer({
             />
           )}
         </button>
-        {tests.length > 0 && (
+        {(tests.length > 0 || scriptError) && (
           <button
             type="button"
             onClick={showTests}
             className={cn(
               'inline-flex items-center gap-1 text-sp-11 rounded-sp-chip px-1.5 py-0.5',
-              failed > 0 ? 'text-danger' : 'text-success'
+              failed > 0 || scriptError ? 'text-danger' : 'text-success'
             )}
           >
             <FlaskConical size={12} />
-            {passed}/{tests.length} passed
+            {scriptError ? 'Script error' : `${passed}/${tests.length} passed`}
           </button>
         )}
         <span className="ml-auto truncate text-sp-11 text-sp-dim">{hint}</span>
@@ -105,7 +106,10 @@ export function ScriptsDrawer({
             />
           ) : (
             <div className="min-h-[120px]">
-              <ResponseTestsPanel result={testResult} />
+              <ResponseTestsPanel
+                result={scriptResult?.test}
+                preRequest={scriptResult?.preRequest}
+              />
             </div>
           )}
         </div>

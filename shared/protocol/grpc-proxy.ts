@@ -8,6 +8,7 @@ import { grpcMethodUrl } from './grpc-url';
 import { sanitizeRequestHeaders, sanitizeResponseHeaders } from './header-policy';
 import { MAX_RESPONSE_SIZE } from './http-proxy';
 import { discardBody } from './redirect-follower';
+import { transportFailure } from './transport-failure';
 import type { Fetcher } from './types';
 import { validateURL } from './url-validation';
 import { wsseMetadata } from './wsse-header';
@@ -303,11 +304,10 @@ export async function executeGrpcProxy(
         ),
       };
     }
-    const message = err instanceof Error ? err.message : 'Proxy request failed';
     return {
       ok: false,
       status: 502,
-      payload: emptyGrpcResponse(GrpcStatusCode.UNAVAILABLE, `Proxy request failed: ${message}`),
+      payload: emptyGrpcResponse(GrpcStatusCode.UNAVAILABLE, transportFailure(err)),
     };
   } finally {
     clearTimeout(timer);

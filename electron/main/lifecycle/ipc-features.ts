@@ -73,6 +73,10 @@ export function createDesktopFeatures(deps: DesktopFeatureDeps): StartupFeature[
     }),
     feature('mcp', () => {
       const m = require('../handlers/mcp-handler') as typeof import('../handlers/mcp-handler');
+      const sdk =
+        require('../handlers/mcp-sdk-client') as typeof import('../handlers/mcp-sdk-client');
+      const { app } = require('electron') as typeof import('electron');
+      sdk.setMcpClientVersion(app.getVersion());
       m.registerMcpHandlerIPC();
       return () => m.stopMcpCleanup();
     }),

@@ -373,14 +373,19 @@ export async function setMcpRoots(
   sender: Pick<WebContents, 'id'> & Partial<Pick<WebContents, 'isDestroyed' | 'once'>>
 ): Promise<{ success: true; notified: number } | { success: false; error: string }> {
   const key = ownerScopedKey(connectionId, sender.id);
-  if (!rootsByOwner.has(key)) {
-    let owned = 0;
-    for (const entry of rootsByOwner.values()) if (entry.webContentsId === sender.id) owned++;
-    if (owned >= MAX_ROOT_ENTRIES_PER_OWNER) {
-      return { success: false, error: 'Too many MCP connections with roots' };
+  // Each connect sends its list and each tab has its own connection, so entries
+  // of closed tabs would pile up: keep none for an empty list, and at the bound
+  // drop the oldest one that no session uses.
+  rootsByOwner.delete(key);
+  if (roots.length > 0) {
+    const owned = [...rootsByOwner].filter(([, entry]) => entry.webContentsId === sender.id);
+    if (owned.length >= MAX_ROOT_ENTRIES_PER_OWNER) {
+      const unused = owned.find(([ownedKey]) => !liveBridges.get(ownedKey)?.size);
+      if (!unused) return { success: false, error: 'Too many MCP connections with roots' };
+      rootsByOwner.delete(unused[0]);
     }
+    rootsByOwner.set(key, { webContentsId: sender.id, roots: roots.map((root) => ({ ...root })) });
   }
-  rootsByOwner.set(key, { webContentsId: sender.id, roots: roots.map((root) => ({ ...root })) });
   if (typeof sender.once === 'function' && typeof sender.isDestroyed === 'function') {
     bindRendererCleanup(rootsByOwner, sender as WebContents, (deadId) =>
       disposeByOwner(rootsByOwner, deadId, () => undefined)

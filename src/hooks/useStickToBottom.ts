@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { type RefObject, useCallback, useLayoutEffect, useRef, useState } from 'react';
 
 /** How close to the bottom (px) still counts as "following the stream". */
 const DEFAULT_THRESHOLD = 48;
@@ -25,8 +25,22 @@ export function useStickToBottom<T extends HTMLElement = HTMLDivElement>(
   version: number,
   threshold: number = DEFAULT_THRESHOLD
 ) {
-  const ref = useRef<T | null>(null);
   const atBottomRef = useRef(true);
+  // A panel that is hidden and shown again mounts a new element at the top, with
+  // no new row to scroll for: go to the end as it is attached. A setter rather
+  // than an effect, because the element can mount without this hook rendering.
+  const [ref] = useState<RefObject<T | null>>(() => {
+    let attached: T | null = null;
+    return {
+      get current() {
+        return attached;
+      },
+      set current(el) {
+        attached = el;
+        if (el && atBottomRef.current) el.scrollTop = el.scrollHeight;
+      },
+    };
+  });
   const prevVersionRef = useRef(version);
   const [showJump, setShowJump] = useState(false);
 
@@ -36,7 +50,7 @@ export function useStickToBottom<T extends HTMLElement = HTMLDivElement>(
     const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight <= threshold;
     atBottomRef.current = atBottom;
     if (atBottom) setShowJump(false);
-  }, [threshold]);
+  }, [ref, threshold]);
 
   useLayoutEffect(() => {
     const grew = version > prevVersionRef.current;
@@ -53,14 +67,14 @@ export function useStickToBottom<T extends HTMLElement = HTMLDivElement>(
       atBottomRef.current = true;
       setShowJump(false);
     }
-  }, [version]);
+  }, [ref, version]);
 
   const jumpToLatest = useCallback(() => {
     const el = ref.current;
     if (el) el.scrollTop = el.scrollHeight;
     atBottomRef.current = true;
     setShowJump(false);
-  }, []);
+  }, [ref]);
 
   return { ref, onScroll, showJump, jumpToLatest };
 }

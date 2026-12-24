@@ -16,7 +16,10 @@ vi.mock('../security/secret-handle-store', () => ({
 
 import { executeConnectUnary, runConnectStream } from '../handlers/grpc-connect';
 import { grpcSigV4Interceptors } from '../handlers/grpc-sigv4-interceptor';
-import { resetProtocolFallbackStateForTests } from '../handlers/grpc-transport';
+import {
+  buildNodeTransportBase,
+  resetProtocolFallbackStateForTests,
+} from '../handlers/grpc-transport';
 
 /**
  * #1098 — desktop gRPC calls with AWS SigV4 auth are signed in main, per
@@ -143,6 +146,25 @@ describe('desktop gRPC AWS SigV4 (#1098)', () => {
     expect(call.headers.authorization).toBe(await expectedAuthorization(call));
   });
 
+  it('sends the session token of temporary credentials, resolved in main', async () => {
+    const withToken = (sessionToken: unknown) =>
+      grpcSigV4Interceptors({
+        type: 'aws-signature',
+        awsSignature: { ...AWS, sessionToken },
+      } as never);
+    const r = await executeConnectUnary({ ...args('grpc'), interceptors: withToken('SESSION') });
+    expect(r.status).toBe(0);
+    expect(seen[0]?.headers['x-amz-security-token']).toBe('SESSION');
+    expect(seen[0]?.headers.authorization).toContain('x-amz-security-token');
+
+    const gone = await executeConnectUnary({
+      ...args('grpc'),
+      interceptors: withToken({ kind: 'handle', id: 'gone' }),
+    });
+    expect(gone.error).toMatch(/unavailable on this device/);
+    expect(seen).toHaveLength(1);
+  });
+
   it('signs a client stream before its body is known', async () => {
     const result = await new Promise<{ code: number; message?: unknown }>((resolve) => {
       let message: unknown;
@@ -187,27 +209,37 @@ describe('desktop gRPC AWS SigV4 (#1098)', () => {
   });
 
   // Node's HTTP/2 client sends `:authority` as host:port even on 443, which
-  // URL.host drops; its HTTP/1.1 client (gRPC-Web) sends Host without it.
+  // URL.host drops; an HTTP/1.1 attempt states its Host, and that one is signed.
   it.each([
-    ['HTTP/2 (native gRPC, Connect)', 'application/grpc+proto', 'svc.example.com:443'],
-    ['HTTP/1.1 (gRPC-Web)', 'application/grpc-web+proto', 'svc.example.com'],
-  ])('signs the host the wire carries on a default port: %s', async (_l, contentType, host) => {
-    const [interceptor] = grpcSigV4Interceptors(auth()) ?? [];
-    const header = new Headers({ 'content-type': contentType });
-    const url = 'https://svc.example.com:443/lattice.v1.Edge/Echo';
-    await interceptor!(async (req) => req as never)({ url, header } as never);
-    const authority = header.get('authorization');
-    expect(
-      await expectedAuthorization(
-        {
-          path: '/lattice.v1.Edge/Echo',
-          authority: host,
-          headers: Object.fromEntries(header),
-        },
-        'https:'
-      )
-    ).toBe(authority);
-  });
+    ['2', 'svc.example.com:443'],
+    ['1.1', 'svc.example.com'],
+  ] as const)(
+    'signs the host the wire carries on a default port: HTTP/%s',
+    async (version, host) => {
+      const url = 'https://svc.example.com:443/lattice.v1.Edge/Echo';
+      const dial = { ip: '127.0.0.1', port: 443, family: 4 as const };
+      const signing = grpcSigV4Interceptors(auth());
+      const base = buildNodeTransportBase(url, dial, undefined, signing, undefined, version);
+      const header = new Headers();
+      let send = async (req: unknown) => req as never;
+      for (const interceptor of [...(base.interceptors ?? [])].reverse()) {
+        send = interceptor(send as never) as never;
+      }
+      await send({ url, header });
+      expect(header.get('host')).toBe(version === '1.1' ? host : null);
+      const authority = header.get('authorization');
+      expect(
+        await expectedAuthorization(
+          {
+            path: '/lattice.v1.Edge/Echo',
+            authority: host,
+            headers: Object.fromEntries(header),
+          },
+          'https:'
+        )
+      ).toBe(authority);
+    }
+  );
 
   it('adds nothing for other auth types', () => {
     expect(

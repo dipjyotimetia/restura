@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { cleanup, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
@@ -126,6 +126,30 @@ function renderForm(
   return controller;
 }
 
+describe('KafkaConnectionForm — switches', () => {
+  it('adds a broker with Enter only', async () => {
+    const controller = renderForm(undefined);
+    await userEvent.type(document.getElementById('kafka-broker-draft') as HTMLElement, 'x{Enter}');
+    expect(controller.addBroker).toHaveBeenCalledTimes(1);
+  });
+
+  it('turns the registry on and off, and certificate checks off without TLS files', async () => {
+    const id = baseConnection.id;
+    const off = renderForm(undefined, '', { auth: { securityProtocol: 'SSL' } });
+    await userEvent.click(screen.getByRole('switch', { name: 'Verify server certificate' }));
+    expect(off.updateAuth).toHaveBeenCalledWith(id, {
+      securityProtocol: 'SSL',
+      tls: { rejectUnauthorized: false },
+    });
+    await userEvent.click(screen.getByRole('switch', { name: 'Schema Registry' }));
+    expect(off.updateConnection).toHaveBeenLastCalledWith(id, { registry: { url: '' } });
+    cleanup();
+    const on = renderForm({ url: 'https://registry.example.test' });
+    await userEvent.click(screen.getByRole('switch', { name: 'Schema Registry' }));
+    expect(on.updateConnection).toHaveBeenLastCalledWith(id, { registry: undefined });
+  });
+});
+
 describe('KafkaConnectionForm — Schema Registry auth', () => {
   it('keeps HTTP Basic as the default and switches to bearer', async () => {
     const user = userEvent.setup();
@@ -204,6 +228,12 @@ describe('KafkaConnectionForm — Schema Registry auth', () => {
 });
 
 describe('KafkaConnectionForm — broker auth', () => {
+  it('adds the typed broker on Enter', async () => {
+    const controller = renderForm(undefined);
+    await userEvent.setup().type(screen.getByLabelText('Bootstrap brokers'), '{Enter}');
+    expect(controller.addBroker).toHaveBeenCalledOnce();
+  });
+
   it('drives SASL/PLAIN + TLS fields with stored-secret hints', async () => {
     const user = userEvent.setup();
     const controller = renderForm(undefined, '', {

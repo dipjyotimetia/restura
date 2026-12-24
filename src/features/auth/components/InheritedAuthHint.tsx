@@ -6,7 +6,9 @@ import {
   type InheritedAuth,
   isConfiguredAuth,
 } from '@/features/auth/lib/authInheritance';
+import { authScopeRequestId } from '@/features/auth/lib/savedItemRequestId';
 import { useCollectionStore } from '@/store/useCollectionStore';
+import { useRequestStore } from '@/store/useRequestStore';
 import type { AuthConfig, AuthType, Request } from '@/types';
 
 /**
@@ -17,17 +19,17 @@ export function useInheritedAuth(
   request: Pick<Request, 'id'> & { auth: AuthConfig }
 ): InheritedAuth | undefined {
   const collections = useCollectionStore((s) => s.collections);
+  const requestId = useRequestStore((s) => authScopeRequestId(request.id, s));
   return useMemo(() => {
     if (isConfiguredAuth(request.auth)) return undefined;
     for (const collection of collections) {
       // A Postman-guard-blocked request inherits nothing (#1232).
-      if (postmanBlockedReasonFor(collection, request.id, 'Restura', request.auth))
-        return undefined;
-      const found = findInheritedAuthWithSource(collection, request.id);
+      if (postmanBlockedReasonFor(collection, requestId, 'Restura', request.auth)) return undefined;
+      const found = findInheritedAuthWithSource(collection, requestId);
       if (found) return found;
     }
     return undefined;
-  }, [collections, request.id, request.auth]);
+  }, [collections, requestId, request.auth]);
 }
 
 /** Why the Postman send guard refuses this request (#1232), or `undefined`. Live. */
@@ -35,13 +37,14 @@ export function usePostmanSendBlock(
   request: Pick<Request, 'id'> & { auth: AuthConfig }
 ): string | undefined {
   const collections = useCollectionStore((s) => s.collections);
+  const requestId = useRequestStore((s) => authScopeRequestId(request.id, s));
   return useMemo(() => {
     for (const collection of collections) {
-      const reason = postmanBlockedReasonFor(collection, request.id, 'Restura', request.auth);
+      const reason = postmanBlockedReasonFor(collection, requestId, 'Restura', request.auth);
       if (reason) return reason;
     }
     return undefined;
-  }, [collections, request.id, request.auth]);
+  }, [collections, requestId, request.auth]);
 }
 
 export function authTypeLabel(type: AuthType): string {

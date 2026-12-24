@@ -20,6 +20,7 @@
     "../shared/**/*.test.ts",
     "../shared/**/*.spec.ts",
     "../shared/**/__tests__/**",
+    "../shared/protocol/deflate-decoder.ts",
     "../shared/protocol/ntlm-message.ts",
     "../shared/protocol/proxy-connect.ts",
     "../shared/opencollection/node/**",

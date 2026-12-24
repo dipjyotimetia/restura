@@ -154,10 +154,13 @@ describe('collection watchers are owned by the registering renderer', () => {
       request: isIgnored(path.join(root, 'users', 'get.yml')),
       dotDir: isIgnored(path.join(root, '.git', 'HEAD')),
       dotFile: isIgnored(path.join(root, 'users', '.DS_Store')),
+      // Reported when the folder is deleted: it is not a file of this collection.
+      neighbour: isIgnored(path.join(path.dirname(root), 'notes.txt')),
     }).toMatchInlineSnapshot(`
       {
         "dotDir": true,
         "dotFile": true,
+        "neighbour": true,
         "request": false,
         "root": false,
       }

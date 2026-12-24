@@ -211,6 +211,31 @@ function parsedPayload(event: StreamEvent): { value: unknown } | null {
  * Synchronous matchers for the modes that are safe to run on the main thread.
  * Regex mode is deliberately absent: it runs in a time-boxed worker.
  */
+/**
+ * Mistakes jsonpath-plus reads past instead of reporting: it drops an unclosed
+ * bracket or a trailing dot, so `$..[` would match every event.
+ */
+function jsonPathSyntaxError(path: string): string | null {
+  const open: string[] = [];
+  let quote = '';
+  for (let i = 0; i < path.length; i++) {
+    const ch = path[i] as string;
+    if (quote) {
+      if (ch === '\\') i++;
+      else if (ch === quote) quote = '';
+    } else if (open.length > 0 && (ch === '"' || ch === "'")) quote = ch;
+    else if (ch === '[' || ch === '(') {
+      if (ch === '[' && path[i + 1] === ']') return 'nothing between [ and ]';
+      open.push(ch);
+    } else if (ch === ']' || ch === ')') {
+      if (open.pop() !== (ch === ']' ? '[' : '(')) return `"${ch}" was never opened`;
+    }
+  }
+  if (quote) return 'a quote is not closed';
+  if (open.length > 0) return `"${open.at(-1)}" is not closed`;
+  return path.endsWith('.') ? 'nothing after the last "."' : null;
+}
+
 export function compileTimelineSearch(
   mode: Exclude<TimelineSearchMode, 'regex'>,
   query: string
@@ -228,6 +253,8 @@ export function compileTimelineSearch(
     };
   }
   if (!q.startsWith('$')) return { ok: false, error: 'JSONPath must start with $' };
+  const syntaxError = jsonPathSyntaxError(q);
+  if (syntaxError) return { ok: false, error: `Invalid JSONPath: ${syntaxError}` };
   try {
     // Probe once so syntax errors surface as a message, not per-event throws.
     // Filters only evaluate against children, so the probe needs a nested value.

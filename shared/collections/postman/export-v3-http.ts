@@ -1,4 +1,3 @@
-import { isConfiguredAuth } from '../../auth/inheritance';
 import { filledResponseVariables } from '../../scripts/response-variable-rows';
 import type { AuthConfig, GrpcRequest, HttpRequest, RequestSettingsOverride } from '../../types';
 import { arr, isObj, queryPair, type Raw, str } from './common';
@@ -30,13 +29,11 @@ export interface RequestOut {
 }
 
 /**
- * Request auth: omitted (Postman `inherit`) when it equals what the importer
- * bakes in from the nearest ancestor (secret refs compared as exported, see
- * `sameAuth`), or when it is `none` with nothing to inherit. A `none` under a
- * configured ancestor stays an explicit `noauth`: the importer only leaves
- * `none` there when Postman said `noauth` (an inheriting request gets the
- * ancestor's auth baked in), so exporting it as inherit would flip it on
- * re-import.
+ * Request auth: omitted (Postman `inherit`) when it is `none`, which is what
+ * Restura sends it with, or when it equals the nearest ancestor's (secret refs
+ * compared as exported, see `sameAuth`): older imports copied that auth into
+ * each inheriting request. Postman's own "No Auth" carries the
+ * `_postman.noauth` marker and stays an explicit `noauth`.
  */
 export function requestAuth(
   auth: AuthConfig,
@@ -48,12 +45,7 @@ export function requestAuth(
 ): Raw | undefined {
   if (isExplicitNoauth(auth, sidecar)) return { type: 'noauth' };
   const sidecarAuth = sidecar?.auth !== undefined && !sidecar.authBagOnly;
-  if (
-    !sidecarAuth &&
-    (sameAuth(auth, inherited) || (!isConfiguredAuth(inherited) && auth.type === 'none'))
-  ) {
-    return undefined;
-  }
+  if (!sidecarAuth && (auth.type === 'none' || sameAuth(auth, inherited))) return undefined;
   return exportAuth(auth, sidecar, allowed, owner, ctx);
 }
 

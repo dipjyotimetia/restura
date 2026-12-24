@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { ResponseTestsPanel } from './ResponseTestsPanel';
+import { ResponseTestsPanel, testsBadge } from './ResponseTestsPanel';
 
 const base = { success: true, logs: [], errors: [], variables: {} };
 
@@ -61,5 +61,30 @@ describe('ResponseTestsPanel', () => {
   it('surfaces test-script errors even when no assertions were recorded', () => {
     render(<ResponseTestsPanel result={{ ...base, success: false, errors: ['boom'] }} />);
     expect(screen.getByRole('alert')).toHaveTextContent('boom');
+  });
+
+  it('shows what a failed pre-request script reported, labelled as such', () => {
+    const message = 'Script execution error: ReferenceError: tokn is not defined (line 2)';
+    const preRequest = {
+      ...base,
+      success: false,
+      errors: [message],
+      logs: [
+        { type: 'log' as const, message: 'signing request', timestamp: 1 },
+        { type: 'error' as const, message, timestamp: 2 },
+      ],
+    };
+    const test = { ...base, tests: [{ name: 'status is 200', passed: true }] };
+    render(<ResponseTestsPanel result={test} preRequest={preRequest} />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(`Pre-request script error${message}`);
+    const logs = screen.getByRole('region', { name: 'Pre-request script logs' });
+    expect(logs).toHaveTextContent('signing request');
+    expect(logs).not.toHaveTextContent('ReferenceError');
+    expect(screen.getByText('1 passed · 1 total')).toBeInTheDocument();
+    expect(testsBadge({ preRequest, test })).toBe('1/1 · Error');
+    expect(testsBadge({ preRequest })).toBe('Error');
+    expect(testsBadge({ test })).toBe('1/1');
+    expect(testsBadge({})).toBeUndefined();
   });
 });

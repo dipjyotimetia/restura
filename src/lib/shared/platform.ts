@@ -18,6 +18,7 @@ export function workerAuthHeaders(): Record<string, string> {
 }
 
 import type { ElectronAPI } from '../../../electron/types/electron-api';
+import { commitPendingDrafts } from './pendingDrafts';
 
 export function isElectron(): boolean {
   if (typeof window === 'undefined') {
@@ -158,6 +159,9 @@ export function onMenuEvent(event: string, callback: (...args: unknown[]) => voi
   if (!api) {
     return () => {};
   }
-  api.on(event, callback);
-  return () => api.removeListener(event, callback);
+  return api.on(event, (...args) => {
+    // A menu item's accelerator leaves focus, and what is typed there, where it was.
+    commitPendingDrafts();
+    callback(...args);
+  });
 }

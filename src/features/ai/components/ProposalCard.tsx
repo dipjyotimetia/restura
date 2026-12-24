@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { describeProposal } from '@/features/ai/agent/proposalPreview';
+import { formatJsonLossless } from '@/lib/shared/losslessJson';
 import type { HttpRequest } from '@/types';
 
 interface Props {
@@ -20,14 +21,6 @@ interface Props {
 }
 
 const MAX_FEEDBACK = 1_000;
-
-function prettyInput(raw: string): string {
-  try {
-    return JSON.stringify(JSON.parse(raw), null, 2);
-  } catch {
-    return raw;
-  }
-}
 
 /** One proposed tool call awaiting the user's Apply / Dismiss. */
 export function ProposalCard({ name, input, activeRequest, onApply, onDismiss, onReject }: Props) {
@@ -98,7 +91,7 @@ export function ProposalCard({ name, input, activeRequest, onApply, onDismiss, o
       >
         <summary className="cursor-pointer select-none">Details ({name})</summary>
         <pre className="mt-1 whitespace-pre-wrap break-words max-h-24 overflow-auto">
-          {prettyInput(input)}
+          {formatJsonLossless(input)}
         </pre>
       </details>
       <div className="mt-1.5 flex gap-1.5">

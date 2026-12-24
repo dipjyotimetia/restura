@@ -148,8 +148,11 @@ function ConflictEditor({
       <div className="space-y-3 rounded-sp-btn border border-sp-line p-3">
         <div className="font-mono text-sp-12 text-sp-text">{detail.path}</div>
         <p className="text-sp-11-5 text-sp-muted">
-          This {detail.kind} file cannot be edited safely here. Keep one complete Git stage or
-          delete the path.
+          {detail.local.present === detail.incoming.present
+            ? `This ${detail.kind} file cannot be edited safely here. Keep one complete version or delete the file.`
+            : `Deleted ${detail.local.present ? 'in the incoming version' : 'locally'} and changed ${
+                detail.local.present ? 'locally' : 'in the incoming version'
+              }. Keep the changed version or delete the file.`}
         </p>
         <ChoiceButtons detail={detail} busy={busy} onSubmit={onSubmit} />
       </div>
@@ -157,7 +160,14 @@ function ConflictEditor({
   }
 
   if (detail.strategy === 'structured' && detail.structured) {
-    return <StructuredConflictEditor detail={detail} busy={busy} onSubmit={onSubmit} />;
+    return (
+      <StructuredConflictEditor
+        detail={detail}
+        structured={detail.structured}
+        busy={busy}
+        onSubmit={onSubmit}
+      />
+    );
   }
 
   return <TextConflictEditor detail={detail} busy={busy} onSubmit={onSubmit} />;
@@ -165,17 +175,17 @@ function ConflictEditor({
 
 function StructuredConflictEditor({
   detail,
+  structured,
   busy,
   onSubmit,
 }: {
   detail: GitMergeConflictDetail;
+  structured: NonNullable<GitMergeConflictDetail['structured']>;
   busy: boolean;
   onSubmit: (resolution: GitConflictResolution) => Promise<void>;
 }) {
-  const structured = detail.structured;
   const [choices, setChoices] = useState<Record<string, StructuredChoice>>({});
   const [content, setContent] = useState(detail.proposedContent ?? '');
-  if (!structured) return null;
   const complete = structured.conflicts.every((conflict) => choices[conflict.path]);
 
   const choose = (path: string, choice: StructuredChoice) => {
@@ -211,7 +221,7 @@ function StructuredConflictEditor({
                   )}
                 >
                   <span className="block capitalize text-sp-muted">{choice}</span>
-                  <code className="mt-1 block overflow-auto whitespace-pre-wrap text-sp-text">
+                  <code className="mt-1 block overflow-auto whitespace-pre-wrap break-words text-sp-text">
                     {formatValue(value)}
                   </code>
                 </button>

@@ -58,7 +58,6 @@ describe('subscribeMcpEvents (#858)', () => {
     first();
     first();
     expect(bridge.listenerCount()).toBe(3);
-    expect(bridge.mcp.removeListener).toHaveBeenCalledTimes(3);
 
     second();
     expect(bridge.listenerCount()).toBe(0);

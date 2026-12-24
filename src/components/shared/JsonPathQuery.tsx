@@ -1,6 +1,8 @@
 import { JSONPath } from 'jsonpath-plus';
 import { X } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { jsonPathProblem } from '@/lib/shared/jsonTreePath';
+import { parseJsonLossless } from '@/lib/shared/losslessJson';
 
 interface JsonPathQueryProps {
   /** The (text) JSON response body. */
@@ -26,7 +28,7 @@ export function JsonPathQuery({ body, onClose }: JsonPathQueryProps) {
 
   const parsed = useMemo<{ value: unknown; error?: string }>(() => {
     try {
-      return { value: JSON.parse(body) };
+      return { value: parseJsonLossless(body) };
     } catch {
       return { value: null, error: 'Response body is not valid JSON' };
     }
@@ -35,6 +37,8 @@ export function JsonPathQuery({ body, onClose }: JsonPathQueryProps) {
   const outcome = useMemo<QueryOutcome>(() => {
     if (parsed.error) return { ok: false, count: 0, output: '', error: parsed.error };
     if (!path.trim()) return { ok: true, count: 0, output: '' };
+    const problem = jsonPathProblem(path);
+    if (problem) return { ok: false, count: 0, output: '', error: problem };
     try {
       const result = JSONPath({ path, json: parsed.value as object, wrap: true });
       const matches = Array.isArray(result) ? result : [result];

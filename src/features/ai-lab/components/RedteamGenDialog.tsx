@@ -1,6 +1,7 @@
 import { ShieldAlert } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { DraftNumberInput } from '@/components/shared/DraftNumberInput';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -11,7 +12,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -21,10 +21,12 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { wholeNumber } from '@/hooks/useNumberDraft';
 import { completeLlm, specFor } from '../lib/llmClient';
 import type { RedteamCategory } from '../lib/redteamGen';
 import { buildRedteamMessages, DATASET_TOOL, parseGeneratedCases } from '../lib/redteamGen';
 import { useAiLabStore } from '../store/useAiLabStore';
+import type { AiLabProviderConfig } from '../types';
 
 const CATEGORIES: Array<{ value: RedteamCategory; label: string }> = [
   { value: 'mixed', label: 'Mixed' },
@@ -45,19 +47,22 @@ export function RedteamGenDialog({ onCreated }: { onCreated?: (datasetId: string
   const [modelKey, setModelKey] = useState('');
   const [busy, setBusy] = useState(false);
   // completeLlm (the non-streaming IPC call) has no cancellation — closing the
-  // dialog can't stop the in-flight request. This ref suppresses the resulting
-  // toast/dataset-creation/onCreated side effects if the user has already
-  // closed the dialog by the time it resolves, so a "cancelled" generation
-  // doesn't silently reappear afterward.
-  const closedRef = useRef(false);
+  // dialog can't stop the in-flight request. Each close (Cancel, Esc, X) moves
+  // this on, so a result from before it is dropped, also once the dialog is
+  // open again.
+  const openingRef = useRef(0);
+  const changeOpen = (next: boolean) => {
+    if (!next) openingRef.current += 1;
+    setOpen(next);
+  };
 
   const modelOptions = useMemo(() => {
-    const out: Array<{ key: string; cfgId: string; model: string; label: string }> = [];
+    const out: Array<{ key: string; cfg: AiLabProviderConfig; model: string; label: string }> = [];
     for (const cfg of Object.values(providers))
       for (const model of cfg.models)
         out.push({
           key: `${cfg.id}:${model}`,
-          cfgId: cfg.id,
+          cfg,
           model,
           label: `${cfg.label} · ${model}`,
         });
@@ -70,20 +75,17 @@ export function RedteamGenDialog({ onCreated }: { onCreated?: (datasetId: string
       toast.error('Pick a model to generate with.');
       return;
     }
-    const cfg = providers[chosen.cfgId];
-    if (!cfg) return;
-    if (!sut.trim()) {
-      toast.error('Describe the system under test.');
-      return;
-    }
-
+    const opening = openingRef.current;
     setBusy(true);
     try {
       const messages = buildRedteamMessages({ systemUnderTest: sut.trim(), category, count });
       const completion = await completeLlm(
-        specFor(cfg, chosen.model, messages, { tools: [DATASET_TOOL], maxOutputTokens: 4096 })
+        specFor(chosen.cfg, chosen.model, messages, {
+          tools: [DATASET_TOOL],
+          maxOutputTokens: 4096,
+        })
       );
-      if (closedRef.current) return;
+      if (openingRef.current !== opening) return;
       if (!completion.ok) {
         toast.error(`Generation failed: ${completion.error?.message ?? 'unknown error'}`);
         return;
@@ -98,7 +100,7 @@ export function RedteamGenDialog({ onCreated }: { onCreated?: (datasetId: string
       }
       const id = upsertDataset({ name: `Red-team: ${category}`, cases });
       toast.success(`Generated ${cases.length} adversarial cases`);
-      setOpen(false);
+      changeOpen(false);
       onCreated?.(id);
     } finally {
       setBusy(false);
@@ -106,13 +108,7 @@ export function RedteamGenDialog({ onCreated }: { onCreated?: (datasetId: string
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        closedRef.current = !next;
-        setOpen(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
         <Button size="sm" variant="outline" className="w-full">
           <ShieldAlert className="h-3.5 w-3.5" /> Red-team
@@ -178,13 +174,13 @@ export function RedteamGenDialog({ onCreated }: { onCreated?: (datasetId: string
               <Label htmlFor="redteam-count" className="sp-label">
                 # cases
               </Label>
-              <Input
+              <DraftNumberInput
                 id="redteam-count"
-                type="number"
                 min={1}
                 max={50}
                 value={count}
-                onChange={(e) => setCount(Number(e.target.value) || 1)}
+                toSaved={wholeNumber(1, 50)}
+                onValueChange={setCount}
               />
             </div>
           </div>
@@ -195,7 +191,7 @@ export function RedteamGenDialog({ onCreated }: { onCreated?: (datasetId: string
               A started generation can&apos;t be cancelled — closing discards its result.
             </span>
           )}
-          <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
+          <Button size="sm" variant="outline" onClick={() => changeOpen(false)}>
             Cancel
           </Button>
           <Button size="sm" onClick={() => void generate()} disabled={busy || !sut.trim()}>

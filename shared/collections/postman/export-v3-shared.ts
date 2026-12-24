@@ -336,6 +336,7 @@ function typedAuthToV3(auth: AuthConfig, owner: string, ctx: ExportContext): Raw
         credentials: credsOf([
           ['accessKey', auth.awsSignature?.accessKey ?? ''],
           ['secretKey', s(auth.awsSignature?.secretKey)],
+          ['sessionToken', s(auth.awsSignature?.sessionToken) || undefined],
           ['region', auth.awsSignature?.region ?? ''],
           ['service', auth.awsSignature?.service ?? ''],
         ]),

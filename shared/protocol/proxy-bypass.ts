@@ -25,6 +25,13 @@ function ipv4ToNumber(value: string): number | undefined {
   return octets.reduce((total, octet) => total * 256 + octet, 0);
 }
 
+/** Whether `range` is an IPv4 range (`a.b.c.d/n`) the bypass list can match. */
+export function isIpv4Cidr(range: string): boolean {
+  const [base = '', prefix = '', ...rest] = range.split('/');
+  const valid = ipv4ToNumber(base) !== undefined && /^\d{1,2}$/.test(prefix);
+  return valid && Number(prefix) <= 32 && rest.length === 0;
+}
+
 /** Whether the IPv4 literal `host` is inside `range` (`a.b.c.d/n`). */
 export function matchesIpv4Cidr(host: string, range: string): boolean {
   const [base = '', prefix = ''] = range.split('/');

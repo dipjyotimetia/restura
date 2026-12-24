@@ -116,6 +116,7 @@ describe('connectSpec', () => {
       ).toEqual({
         ok: true,
         url: 'wss://col.example.com/ws',
+        displayUrl: 'wss://col.example.com/ws',
         headers: { 'X-Tenant': 'from-folder' },
         credentialed: false,
       });
@@ -237,9 +238,20 @@ describe('connectSpec', () => {
       expect(spec).toEqual({
         ok: true,
         url: 'wss://col.example.com/ws',
+        displayUrl: 'wss://col.example.com/ws',
         headers: { Authorization: `Basic ${btoa('u:p')}` },
         credentialed: true,
       });
+    });
+
+    it('offers a Sec-WebSocket-Protocol header row as a subprotocol', () => {
+      seed(sse());
+      const spec = resolveWebSocketConnect({
+        url: 'wss://x',
+        headers: [kv('Sec-WebSocket-Protocol', 'chat, {{folderVar}}')],
+        protocols: ['v1'],
+      });
+      expect(spec).toMatchObject({ headers: {}, protocols: ['v1', 'chat', 'from-folder'] });
     });
 
     it('refuses when the Postman send guard blocks the saved item, as SSE does (#1232)', () => {
@@ -404,7 +416,53 @@ describe('connectSpec', () => {
       expect(spec.ok).toBe(false);
       expect(JSON.stringify(spec)).not.toContain('handle-1');
     });
+
+    it('MCP and gRPC reflection refuse when the Postman send guard blocks the request', () => {
+      const blocked = { ok: false, error: expect.stringMatching(/Postman/i) };
+      const extra = { _postman: { noauth: true } };
+      const folder = { auth: { type: 'bearer', bearer: { token: 'folder-token' } } as AuthConfig };
+      seed(mcp(), {}, folder, extra);
+      expect(resolveMcpConnect(mcp(), createConnectScope(), false)).toEqual(blocked);
+      const request = { ...mcp(), type: 'grpc', metadata: [] } as unknown as GrpcRequest;
+      seed(request as never, {}, folder, extra);
+      expect(resolveGrpcReflectionConnect(request.url, request)).toEqual(blocked);
+    });
+
+    it('reports a thrown value that is not an Error', () => {
+      const scope = {
+        values: {},
+        resolveVariables: () => {
+          throw 'no such chain';
+        },
+      };
+      expect(resolveGrpcReflectionConnect('https://x', undefined, {}, scope)).toEqual({
+        ok: false,
+        error: 'no such chain',
+      });
+    });
   });
+
+  it('works with a scope that has no secrets at all', () => {
+    const scope = { values: { host: 'h.test' }, resolveVariables: (text: string) => text };
+    expect(resolveWebSocketConnect({ url: 'wss://{{host}}/ws', headers: [] }, scope)).toMatchObject(
+      {
+        ok: true,
+        url: 'wss://h.test/ws',
+        displayUrl: 'wss://h.test/ws',
+      }
+    );
+  });
+
+  it('gives a stdio MCP connect its launch, with variables resolved', () => {
+    const request = mcp({ transport: 'stdio', stdio: { command: 'npx', args: ['{{host}}'] } });
+    seed(request);
+    expect(resolveMcpConnect(request, createConnectScope(), true)).toMatchObject({
+      ok: true,
+      transport: 'stdio',
+      stdio: { command: 'npx', args: ['col.example.com'] },
+    });
+  });
+
   describe('credentials', () => {
     const vaultVar = {
       id: 'sv',
@@ -428,6 +486,31 @@ describe('connectSpec', () => {
         ...extra,
       }) as unknown as GrpcRequest;
 
+    describe('displayUrl', () => {
+      const secret = { id: 's', key: 'tok', value: 's3 cr', enabled: true, secret: true };
+      const auth = {
+        type: 'api-key',
+        apiKey: { key: 'k', value: 'inline-key', in: 'query' },
+      } as AuthConfig;
+
+      it('masks secret-variable values and a query API key for both protocols', () => {
+        const request = sse({ url: 'https://x.example.com/{{tok}}/a?room=1', auth });
+        seed(request, { variables: [secret] });
+        const sent = resolveSseConnect(request);
+        const socket = resolveWebSocketConnect(
+          { url: 'wss://x.example.com/{{tok}}/a?room=1', headers: [], auth },
+          createConnectScope(),
+          true
+        );
+        for (const spec of [sent, socket]) {
+          if (!spec.ok) throw new Error(spec.error);
+          expect(spec.url).toContain('inline-key');
+          expect(spec.displayUrl).toContain('x.example.com/[REDACTED]/a?room=1');
+          expect(spec.displayUrl).not.toMatch(/inline-key|s3/);
+        }
+      });
+    });
+
     describe('WebSocket desktop secret variables (#890)', () => {
       const handle = { kind: 'handle', id: 'handle-1' };
       const conn = (extra: object = {}) => ({
@@ -445,6 +528,7 @@ describe('connectSpec', () => {
         expect(spec).toEqual({
           ok: true,
           url: 'wss://col.example.com/ws?k={{vault}}',
+          displayUrl: 'wss://col.example.com/ws?k={{vault}}',
           headers: { 'X-Key': '{{vault}}' },
           protocols: ['v1.from-folder', '{{vault}}'],
           secretVariables: { vault: handle },

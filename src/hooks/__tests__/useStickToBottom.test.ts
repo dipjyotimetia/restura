@@ -15,8 +15,10 @@ describe('useStickToBottom (T-9)', () => {
     const { result, rerender } = renderHook(({ v }) => useStickToBottom<HTMLDivElement>(v), {
       initialProps: { v: appendedVersion(1000, 0) },
     });
-    result.current.ref.current = scrollableEl();
-    act(() => result.current.onScroll()); // scrolled up: scrollTop 0 of 1000
+    const el = scrollableEl();
+    result.current.ref.current = el;
+    el.scrollTop = 0; // scrolled up, of 1000
+    act(() => result.current.onScroll());
 
     // The log is full: length stays 1000, droppedCount grows with every append.
     rerender({ v: appendedVersion(1000, 1) });
@@ -37,11 +39,37 @@ describe('useStickToBottom (T-9)', () => {
     expect(result.current.showJump).toBe(false);
   });
 
+  it('goes to the end when the log element is mounted again while following', () => {
+    const { result } = renderHook(() => useStickToBottom<HTMLDivElement>(5));
+    result.current.ref.current = scrollableEl();
+    result.current.ref.current = null; // panel hidden
+
+    const shownAgain = scrollableEl();
+    result.current.ref.current = shownAgain;
+
+    expect(shownAgain.scrollTop).toBe(1000);
+  });
+
+  it('leaves a remounted log alone once the reader has scrolled up', () => {
+    const { result } = renderHook(() => useStickToBottom<HTMLDivElement>(5));
+    const el = scrollableEl();
+    result.current.ref.current = el;
+    el.scrollTop = 0;
+    act(() => result.current.onScroll());
+
+    const shownAgain = scrollableEl();
+    result.current.ref.current = shownAgain;
+
+    expect(shownAgain.scrollTop).toBe(0);
+  });
+
   it('treats version 0 as a cleared log and resumes following', () => {
     const { result, rerender } = renderHook(({ v }) => useStickToBottom<HTMLDivElement>(v), {
       initialProps: { v: 10 },
     });
-    result.current.ref.current = scrollableEl();
+    const el = scrollableEl();
+    result.current.ref.current = el;
+    el.scrollTop = 0;
     act(() => result.current.onScroll());
     rerender({ v: 11 });
     expect(result.current.showJump).toBe(true);

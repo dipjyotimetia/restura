@@ -24,7 +24,7 @@ export function McpTemplatesPanel({
     );
   }
   return (
-    <ScrollArea className="h-full">
+    <ScrollArea fitWidth className="h-full">
       <div className="p-2 space-y-1">
         {templates.map((template) => {
           const isSelected = selected === template.uriTemplate;

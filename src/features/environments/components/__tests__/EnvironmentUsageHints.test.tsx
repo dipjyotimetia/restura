@@ -10,7 +10,11 @@ describe('EnvironmentUsageHints', () => {
       'aria-selected',
       'true'
     );
-    expect(screen.getByText(/missing variables surface as inline warnings/i)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        /folder variables win, then collection variables, then the active environment/i
+      )
+    ).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: '{{$dynamic}}' }));
 

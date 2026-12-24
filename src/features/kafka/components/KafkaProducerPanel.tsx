@@ -304,6 +304,7 @@ export function KafkaProducerPanel({
               <p className="text-xs sp-label">Headers</p>
               {/* Record headers are produced as typed — no {{var}} resolution. */}
               <KeyValueTable
+                key={connection.id}
                 items={produceHeaders}
                 onChange={setProduceHeaders}
                 itemLabel="Kafka header"

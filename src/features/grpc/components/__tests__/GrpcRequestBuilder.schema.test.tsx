@@ -15,6 +15,7 @@ import type { GrpcRequest, ReflectionServiceInfo } from '@/types';
 const mocks = vi.hoisted(() => ({
   run: vi.fn(),
   reflectionOptions: null as UseGrpcReflectionOptions | null,
+  reflectionError: undefined as string | undefined,
 }));
 
 const reflectedService: ReflectionServiceInfo = {
@@ -32,7 +33,15 @@ vi.mock('@/features/grpc/hooks/useGrpcReflection', () => ({
   useGrpcReflection: (opts: UseGrpcReflectionOptions) => {
     mocks.reflectionOptions = opts;
     return {
-      result: { success: true, services: [reflectedService], serverUrl: 'x', timestamp: 1 },
+      result: mocks.reflectionError
+        ? {
+            success: false,
+            services: [],
+            error: mocks.reflectionError,
+            serverUrl: 'x',
+            timestamp: 1,
+          }
+        : { success: true, services: [reflectedService], serverUrl: 'x', timestamp: 1 },
       selectedService: reflectedService,
       selectedMethod: null,
       loading: false,
@@ -119,6 +128,7 @@ beforeEach(() => {
     durationMs: 1,
   });
   mocks.reflectionOptions = null;
+  mocks.reflectionError = undefined;
 });
 
 describe('GrpcRequestBuilder — persisted schema snapshot + timeout', () => {
@@ -140,6 +150,17 @@ describe('GrpcRequestBuilder — persisted schema snapshot + timeout', () => {
     render(<GrpcRequestBuilder />);
     act(() => mocks.reflectionOptions?.onServiceSelected?.(reflectedService));
     expect(activeRequest().schema).toEqual(proto);
+  });
+
+  it('drops the reflection failure once a schema was uploaded', () => {
+    mocks.reflectionError = 'UNIMPLEMENTED';
+    seed();
+    const { unmount } = render(<GrpcRequestBuilder />);
+    expect(screen.getByText(/Reflection failed: UNIMPLEMENTED/)).toBeInTheDocument();
+    unmount();
+    seed({ schema: { kind: 'proto', fileName: 'a.proto', text: PROTO_V1 } });
+    render(<GrpcRequestBuilder />);
+    expect(screen.queryByText(/Reflection failed/)).toBeNull();
   });
 
   it('persists an uploaded .proto on the request and sends it (precedence over reflection)', async () => {

@@ -39,8 +39,7 @@ const api = {
   shell: {
     openExternal: vi.fn(async () => undefined),
   },
-  on: vi.fn(),
-  removeListener: vi.fn(),
+  on: vi.fn((_channel: string, _listener: () => void) => () => undefined),
 };
 
 vi.mock('@/lib/shared/platform', async (orig) => {
@@ -303,7 +302,7 @@ describe('UpdateNotification', () => {
     const call = api.on.mock.calls.find(([ch]) => ch === 'app:check-updates');
     expect(call).toBeDefined();
     act(() => {
-      (call![1] as () => void)();
+      call?.[1]();
     });
     expect(updater.check).toHaveBeenCalledOnce();
     expect(toastMock.promise).toHaveBeenCalledOnce();

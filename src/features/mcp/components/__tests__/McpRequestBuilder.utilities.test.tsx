@@ -64,7 +64,11 @@ const connection: McpConnection = {
 function setup(caps: McpServerCapabilities) {
   mocks.caps = caps;
   mocks.client = undefined;
-  useMcpStore.setState({ connections: { c1: connection }, activeConnectionId: 'c1' });
+  useMcpStore.setState({
+    connections: { c1: connection },
+    activeConnectionId: 'c1',
+    connectionByTabId: {},
+  });
   useRequestStore.setState({ tabs: [], activeTabId: null, isLoading: false });
   const tabId = useRequestStore.getState().createNewRequest('mcp');
   useRequestStore.getState().updateRequestForTab(tabId, { url: connection.url });

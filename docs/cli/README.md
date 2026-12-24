@@ -24,7 +24,7 @@ Supported protocols in collection runs: HTTP, GraphQL, gRPC (unary), SSE, WebSoc
 
 | Code | Meaning |
 |---|---|
-| `0` | Every request passed and at least one request ran. Skipped items (Kafka / MQTT / Socket.IO presets, placeholders, unknown kinds) are not requests: they neither fail the run nor count as "a request ran" |
+| `0` | Every request passed and at least one request ran. Skipped items (Kafka / MQTT / Socket.IO presets, GraphQL subscriptions, placeholders, unknown kinds) are not requests: they neither fail the run nor count as "a request ran" |
 | `1` | A request failed or errored; no request ran (empty collection or filter, or only skipped items); the run was interrupted (first SIGINT / SIGTERM cancels cooperatively and the partial result is reported); or `--fail-on-skip` was set and an item was skipped |
 | `2` | Internal error or invalid input: missing collection, bad flag or reporter name, I/O failure, a Postman input over the caps, `--strict-import` with a non-empty import report, a share link or `s3://` source that cannot be opened (bad link or key, no AWS credentials, missing passphrase, nothing synced at that prefix) |
 | `130` | A second SIGINT / SIGTERM while the first is still cancelling (forced exit) |

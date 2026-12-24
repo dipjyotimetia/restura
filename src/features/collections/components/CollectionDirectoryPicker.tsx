@@ -53,6 +53,14 @@ interface CollectionDirectoryPickerProps {
   onSuccess?: (collectionId: string) => void;
 }
 
+/** One file that can't be read keeps the whole folder closed: say what to do about it. */
+function openErrorText(error: string | undefined): string {
+  if (!error) return 'Failed to load collection';
+  return /is not valid YAML|^Could not read /.test(error)
+    ? `${error}. Fix that file in a text editor, or move it out of the folder, then choose Open again.`
+    : error;
+}
+
 export function CollectionDirectoryPicker({
   open,
   onOpenChange,
@@ -102,7 +110,7 @@ export function CollectionDirectoryPicker({
           onOpenChange(false);
           resetState();
         } else {
-          setError(result.error || 'Failed to load collection');
+          setError(openErrorText(result.error));
         }
       } else if (mode === 'clone') {
         const electron = window.electron;
@@ -225,7 +233,7 @@ export function CollectionDirectoryPicker({
           </DialogTitle>
           <DialogDescription>
             {mode === 'open'
-              ? 'Select a folder containing a collection to open. The folder should contain a _collection.yaml file.'
+              ? 'Select a folder containing a collection to open. The folder must contain an opencollection.yml file.'
               : mode === 'clone'
                 ? 'Clone into a new folder. Restura opens it only after validating its OpenCollection workspace.'
                 : 'Select a folder to save this collection as YAML files for Git version control.'}
@@ -293,7 +301,7 @@ export function CollectionDirectoryPicker({
           )}
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

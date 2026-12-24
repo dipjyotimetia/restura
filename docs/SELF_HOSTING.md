@@ -206,8 +206,11 @@ The server adds the same headers Cloudflare Pages applies to the hosted SPA
 (CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`,
 `Permissions-Policy`) to every non-`/api` response. They are read at startup
 from the `_headers` file bundled with the SPA (`public/_headers`), so the policy
-has one source. `Strict-Transport-Security` is sent only when the request is
-HTTPS, or `TRUST_PROXY=true` and the proxy sets `X-Forwarded-Proto: https`.
+has one source. The response visualizer's page (`/visualizer-sandbox.html`)
+gets its own policy from the same file, so don't replace `Content-Security-Policy`
+or `X-Frame-Options` for every path in your reverse proxy.
+`Strict-Transport-Security` is sent only when the request is HTTPS, or
+`TRUST_PROXY=true` and the proxy sets `X-Forwarded-Proto: https`.
 
 ### Compression and caching
 
@@ -231,9 +234,6 @@ restura.corp.example {
     encode zstd gzip
     header {
         Strict-Transport-Security "max-age=31536000; includeSubDomains"
-        Content-Security-Policy "default-src 'self'; connect-src 'self' wss:; img-src 'self' data:;"
-        Referrer-Policy "strict-origin-when-cross-origin"
-        X-Frame-Options "DENY"
     }
 }
 ```

@@ -5,6 +5,7 @@ import {
   useMcpClientRequestStore,
 } from '@/features/mcp/store/useMcpClientRequestStore';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
+import type { McpRoot } from '@/types';
 
 /**
  * Renderer side of MCP server→client requests (#860, desktop-only).
@@ -15,11 +16,6 @@ import { getElectronAPI, isElectron } from '@/lib/shared/platform';
  * The web build has no server→client channel, so everything here is a no-op
  * there.
  */
-
-export interface McpRoot {
-  uri: string;
-  name?: string;
-}
 
 export type McpElicitationResponse =
   | { action: 'accept'; content: Record<string, string | number | boolean | string[]> }
@@ -65,13 +61,11 @@ export function subscribeMcpClientRequests(connectionId: string): () => void {
     if (event && typeof event.requestId === 'string') store.remove(event.requestId);
   };
 
-  const requestChannel = `${REQUEST_PREFIX}${connectionId}`;
-  const cancelledChannel = `${CANCELLED_PREFIX}${connectionId}`;
-  api.on(requestChannel, onRequest);
-  api.on(cancelledChannel, onCancelled);
+  const stopRequests = api.on(`${REQUEST_PREFIX}${connectionId}`, onRequest);
+  const stopCancelled = api.on(`${CANCELLED_PREFIX}${connectionId}`, onCancelled);
   return () => {
-    api.removeListener(requestChannel, onRequest);
-    api.removeListener(cancelledChannel, onCancelled);
+    stopRequests();
+    stopCancelled();
     // Answer anything still queued so main settles it now instead of orphaning
     // it until the timeout (a no-op "Unknown client request" if already closed).
     for (const request of useMcpClientRequestStore.getState().requests) {

@@ -7,6 +7,7 @@ import descriptorExt from 'protobufjs/ext/descriptor';
 import { describe, expect, it } from 'vitest';
 import {
   callKindOf,
+  descriptorsFromDescriptorSet,
   inputFromJson,
   outputToJson,
   registryFromDescriptors,
@@ -176,5 +177,25 @@ service AnyService { rpc Wrap(Envelope) returns (Envelope); }`;
     const { method } = resolveMethod(fromReflection, 'anyt.v1.AnyService', 'Wrap');
     const msg = inputFromJson(method, { payload: INNER });
     expect(outputToJson(method, msg)).toMatchObject({ payload: INNER });
+  });
+});
+
+describe('grpc-registry: empty input', () => {
+  it('refuses a descriptor set without files, and one that is not a set', () => {
+    expect(() => descriptorsFromDescriptorSet(new Uint8Array())).toThrow('contains no files');
+    expect(() => descriptorsFromDescriptorSet(new Uint8Array([0x0a, 0xff]))).toThrow(
+      'Not a valid FileDescriptorSet'
+    );
+  });
+
+  it('reads a missing message as the empty one, with or without a registry', () => {
+    const registry = registryFromProtoText(
+      'syntax = "proto3"; message M { string a = 1; } service S { rpc R(M) returns (M); }'
+    );
+    const method = registry.getService('S')?.methods[0];
+    if (!method) throw new Error('no method');
+    const empty = inputFromJson(method, null);
+    expect(outputToJson(method, empty)).toEqual({ a: '' });
+    expect(outputToJson(method, empty, { registry })).toEqual({ a: '' });
   });
 });

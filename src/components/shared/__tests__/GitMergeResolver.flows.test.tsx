@@ -130,6 +130,26 @@ describe('GitMergeResolver editors', () => {
     expect(props.onBusyChange).toHaveBeenLastCalledWith(false);
   });
 
+  it.each([
+    [true, true, /^This request file cannot be edited safely here/],
+    [true, false, /^Deleted in the incoming version and changed locally\./],
+    [false, true, /^Deleted locally and changed in the incoming version\./],
+  ])('says what happened to a whole file (local %s, incoming %s)', async (here, there, text) => {
+    setup({
+      getConflict: vi.fn().mockResolvedValue(
+        detail({
+          id: 'a',
+          strategy: 'choice-only',
+          local: side('l', here),
+          incoming: side('i', there),
+        } as never)
+      ),
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Resolve a.yml' }));
+    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Use local file' }).matches(':disabled')).toBe(!here);
+  });
+
   it('shows deleted and preview-less sides, and prefers the proposed content', async () => {
     setup({
       getConflict: vi.fn().mockResolvedValue(

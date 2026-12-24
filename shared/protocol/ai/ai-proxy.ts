@@ -1,7 +1,9 @@
+import { messageWithRootCause } from '@shared/protocol/error-chain';
 import { MAX_RESPONSE_SIZE } from '@shared/protocol/proxy-limits';
 import { SseParser } from '@shared/protocol/sse-parser';
 import type { Fetcher, FetcherResponse } from '@shared/protocol/types';
 import { ResponseTooLargeError, readBoundedText, readErrorPreview } from './bounded-read';
+import { lostConnectionMessage } from './provider-error';
 import { PROVIDER_ROUTES, type ProviderRouteContext } from './provider-routes';
 import { getProviderModule } from './providers';
 import { truncatedStreamError } from './providers/types';
@@ -144,7 +146,7 @@ async function* executeAiChatInner(
       yield {
         type: 'error',
         code: 'network',
-        message: scrubSecretText(e instanceof Error ? e.message : String(e), apiKey),
+        message: scrubSecretText(messageWithRootCause(e), apiKey),
       };
     }
     yield { type: 'done' };
@@ -181,7 +183,7 @@ async function* executeAiChatInner(
         code: isAbortError(e, spec.signal) ? 'aborted' : 'network',
         message: isAbortError(e, spec.signal)
           ? 'Stream aborted.'
-          : scrubSecretText(e instanceof Error ? e.message : String(e), apiKey),
+          : scrubSecretText(lostConnectionMessage(e), apiKey),
       };
       yield { type: 'done' };
     }
@@ -223,7 +225,7 @@ async function* executeAiChatInner(
       yield {
         type: 'error',
         code: 'network',
-        message: scrubSecretText(e instanceof Error ? e.message : String(e), apiKey),
+        message: scrubSecretText(lostConnectionMessage(e), apiKey),
       };
     }
     yield { type: 'done' };

@@ -231,6 +231,62 @@ describe('OWS executor', () => {
     expect(dispatcher.dispatch).not.toHaveBeenCalled();
   });
 
+  it('forgets the output of an earlier round when a later one skips the call', async () => {
+    const seen: unknown[] = [];
+    const call = {
+      call: 'http',
+      with: { method: 'GET', endpoint: { uri: 'restura://saved-request' } },
+    };
+    const loop = {
+      ...workflow,
+      do: [
+        {
+          each: {
+            for: { each: 'item', in: '${.items}' },
+            do: [{ request: call }, { after: call }],
+          },
+        },
+      ],
+    } as OwsWorkflow;
+    const saved = { kind: 'saved-request', call: 'http', resourceId: 'request-1' } as const;
+    await executeOwsWorkflow({
+      workflow: loop,
+      bindings: {
+        version: 1,
+        tasks: { '/do/0/each/do/0/request': saved, '/do/0/each/do/1/after': saved },
+      },
+      variables: { items: [1, 2] },
+      dispatcher: {
+        dispatch: async ({ taskPath, variables, skip }) => {
+          if (taskPath.endsWith('after')) seen.push(variables.request);
+          else if (variables.item === 2) skip();
+          return `answer ${String(variables.item)}`;
+        },
+      },
+    });
+    expect(seen).toEqual(['answer 1', undefined]);
+  });
+
+  it('records a call its dispatcher skips, without an output', async () => {
+    const result = await executeOwsWorkflow({
+      workflow: boundHttpWorkflow,
+      bindings: {
+        version: 1,
+        tasks: {
+          '/do/0/request': { kind: 'saved-request', call: 'http', resourceId: 'request-1' },
+        },
+      },
+      variables: {},
+      dispatcher: { dispatch: async ({ skip }) => skip() },
+    });
+
+    expect(result).toMatchObject({
+      status: 'success',
+      steps: [{ taskPath: '/do/0/request', status: 'skipped' }],
+    });
+    expect(result.variables).not.toHaveProperty('request');
+  });
+
   it('applies an explicit execution cap to set and wait controls', async () => {
     const result = await executeOwsWorkflow({
       workflow: { ...workflow, do: [{ slow: { wait: { milliseconds: 25 } } }] },
@@ -383,5 +439,152 @@ describe('OWS executor', () => {
         dispatcher: { dispatch: vi.fn() },
       })
     ).rejects.toThrow('timeout cap');
+  });
+});
+
+describe('OWS executor: calls, limits and error paths', () => {
+  const binding = { kind: 'saved-request', call: 'http', resourceId: 'request-1' } as const;
+  const call = (timeout?: object) => ({
+    call: 'http',
+    with: { method: 'GET', endpoint: { uri: 'restura://saved-request' } },
+    ...(timeout && { timeout }),
+  });
+  const run = (
+    doc: object,
+    options: Partial<Parameters<typeof executeOwsWorkflow>[0]> = {},
+    boundPaths: string[] = []
+  ) =>
+    executeOwsWorkflow({
+      workflow: { ...workflow, ...doc } as OwsWorkflow,
+      bindings: { version: 1, tasks: Object.fromEntries(boundPaths.map((p) => [p, binding])) },
+      variables: {},
+      dispatcher: { dispatch: vi.fn() },
+      ...options,
+    });
+
+  it.each([
+    ['the task limit in minutes', { minutes: 1 }, undefined, 60_000],
+    ['the task limit in hours', { hours: 2 }, undefined, 7_200_000],
+    ['the task limit in days', { days: 1 }, undefined, 86_400_000],
+    ['the caller cap without a task limit', undefined, 5_000, 5_000],
+    ['the smaller one, the cap', { minutes: 1 }, 5_000, 5_000],
+    ['the smaller one, the task limit', { seconds: 1 }, 5_000, 1_000],
+    ['no limit at all', undefined, undefined, undefined],
+  ])('gives a call %s', async (_name, after, timeoutMs, expected) => {
+    const dispatch = vi.fn().mockResolvedValue('ok');
+    const doc = { do: [{ request: call(after && { after }) }] };
+    const result = await run(
+      doc,
+      { dispatcher: { dispatch }, ...(timeoutMs !== undefined && { timeoutMs }) },
+      ['/do/0/request']
+    );
+    expect(result.status).toBe('success');
+    expect(dispatch.mock.calls[0]?.[0].timeoutMs).toBe(expected);
+  });
+
+  it('stops at the document timeout when the caller cap is longer', async () => {
+    const result = await run(
+      { timeout: { after: { milliseconds: 5 } }, do: [{ pause: { wait: { seconds: 5 } } }] },
+      { timeoutMs: 60_000 }
+    );
+    expect(result).toMatchObject({ status: 'failed', error: 'OWS workflow timed out.' });
+  });
+
+  it('lets a call write and remove workflow variables', async () => {
+    const result = await run(
+      { do: [{ request: call() }] },
+      {
+        variables: { old: 1 },
+        dispatcher: {
+          dispatch: async ({ assign }) => {
+            assign({ old: undefined, token: 't' });
+            return 'out';
+          },
+        },
+      },
+      ['/do/0/request']
+    );
+    expect(result.variables).toEqual({ token: 't', request: 'out' });
+  });
+
+  it.each([
+    ['catches it under the default name', { catch: {} }, 'success', { error: { message: 'm' } }],
+    ['fails the run without a catch', {}, 'failed', {}],
+  ])('a failure inside try: %s', async (_name, extra, status, variables) => {
+    const result = await run(
+      { do: [{ guarded: { try: [{ request: call() }], ...extra } }] },
+      { dispatcher: { dispatch: vi.fn().mockRejectedValue(new Error('m')) } },
+      ['/do/0/guarded/try/0/request']
+    );
+    expect(result.status).toBe(status);
+    expect(result.variables).toEqual(variables);
+  });
+
+  it('never catches a timeout', async () => {
+    const result = await run({
+      do: [
+        {
+          guarded: {
+            try: [{ pause: { wait: { seconds: 5 }, timeout: { after: { milliseconds: 5 } } } }],
+            catch: { do: [{ hidden: { set: { hidden: true } } }] },
+          },
+        },
+      ],
+    });
+    expect(result).toMatchObject({ status: 'failed', error: 'OWS task timed out.', variables: {} });
+  });
+
+  it('reports a thrown value that is not an Error', async () => {
+    const options = { dispatcher: { dispatch: vi.fn().mockRejectedValue('boom') } };
+    const plain = await run({ do: [{ request: call() }] }, options, ['/do/0/request']);
+    expect(plain).toMatchObject({ status: 'failed', error: 'Unknown OWS execution error.' });
+    const caught = await run(
+      { do: [{ guarded: { try: [{ request: call() }], catch: { as: 'why' } } }] },
+      options,
+      ['/do/0/guarded/try/0/request']
+    );
+    expect(caught.variables).toEqual({ why: { message: 'Unknown workflow error.' } });
+  });
+
+  it('stops between tasks once the caller cancels', async () => {
+    const controller = new AbortController();
+    const result = await run(
+      { do: [{ one: { set: { one: 1 } } }, { two: { set: { two: 2 } } }] },
+      { signal: controller.signal, onStep: () => controller.abort() }
+    );
+    expect(result).toMatchObject({ status: 'stopped', variables: { one: 1 } });
+    expect(result.steps).toHaveLength(1);
+  });
+
+  it('restores an index variable the loop shadowed', async () => {
+    const doc = {
+      do: [
+        {
+          each: {
+            for: { each: 'item', in: '${items}', at: 'i' },
+            do: [{ keep: { set: { last: '${i}' } } }],
+          },
+        },
+      ],
+    };
+    const result = await run(doc, { variables: { items: ['a', 'b'], i: 'mine' } });
+    expect(result.variables).toEqual({ items: ['a', 'b'], i: 'mine', last: 1 });
+  });
+
+  it('fails a run that loops over too many tasks', async () => {
+    const doc = {
+      do: [
+        {
+          each: {
+            for: { each: 'item', in: '${items}' },
+            do: Array.from({ length: 11 }, (_, i) => ({ [`t${i}`]: { set: { n: i } } })),
+          },
+        },
+      ],
+    };
+    const items = Array.from({ length: 1000 }, (_, i) => i);
+    const result = await run(doc, { variables: { items } });
+    expect(result.status).toBe('failed');
+    expect(result.error).toContain('10000 task execution limit');
   });
 });

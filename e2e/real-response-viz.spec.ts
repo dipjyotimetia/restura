@@ -32,6 +32,20 @@ test.describe('Response visualization', () => {
     await expect(page.getByText('"world"')).toBeVisible();
   });
 
+  test('a pm.visualizer template runs its inline script', async ({ app: page, servers }) => {
+    await setUrl(page, `${servers.http.url}/json`);
+    await page.getByRole('tab', { name: /^Scripts/ }).click();
+    await page.locator('.monaco-editor').filter({ visible: true }).first().click();
+    await page.keyboard.insertText(
+      `pm.visualizer.set('<h1></h1><script>document.querySelector("h1").textContent = "Hi " + pm.getData();</script>', 'chart');`
+    );
+    await expect(page.getByLabel('has script').first()).toBeVisible();
+    await sendButton(page).click();
+    await page.getByRole('tab', { name: 'Visualize' }).click();
+    const frame = page.frameLocator('iframe[title="Visualization"]');
+    await expect(frame.getByRole('heading', { name: 'Hi chart' })).toBeVisible();
+  });
+
   // Image/binary preview isn't asserted here: the Playwright dev harness can't
   // reliably observe the /api/proxy response (waitForResponse + response events
   // both miss it). The underlying path IS verified — the worker base64-encodes

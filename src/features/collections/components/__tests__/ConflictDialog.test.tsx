@@ -212,4 +212,18 @@ describe('ConflictDialog', () => {
     expect(screen.getByRole('button', { name: 'Keep local' })).toBeDisabled();
     release({ success: true });
   });
+
+  it('says what happened once', () => {
+    render(
+      <ConflictDialog
+        conflict={{
+          ...conflict,
+          unsavedSecrets: true,
+          message: 'It changed while you were editing.',
+        }}
+        onClose={vi.fn()}
+      />
+    );
+    expect(screen.getAllByText(/It changed while you were editing/)).toHaveLength(1);
+  });
 });

@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   importPostmanEnvironment,
   importPostmanEnvironmentDetailed,
+  importPostmanGlobals,
   isPostmanEnvironment,
 } from '../importers/postman-environment';
 
@@ -249,4 +250,35 @@ describe('importPostmanEnvironmentDetailed — non-string values', () => {
     ]);
     for (const v of environment.variables) expect(keyValueSchema.safeParse(v).success).toBe(true);
   });
+});
+
+describe('importPostmanGlobals', () => {
+  it('leaves secret and disabled variables out and reports them, without the value', () => {
+    const { environment, warnings } = importPostmanGlobals({
+      id: 'g',
+      values: [
+        { key: 'host', value: 'a.test', enabled: true },
+        { key: 'token', value: 's3cret', type: 'secret', enabled: true },
+        { key: 'old', value: 'x', enabled: false },
+      ],
+      _postman_variable_scope: 'globals',
+    });
+    expect(environment.variables.map((v) => v.key)).toEqual(['host']);
+    expect(warnings.map((w) => ('detail' in w ? w.detail : ''))).toEqual([
+      expect.stringMatching(/add it to an environment instead: token$/),
+      expect.stringMatching(/no off switch: old$/),
+    ]);
+    expect(JSON.stringify(warnings)).not.toContain('s3cret');
+  });
+});
+
+it('refuses a file that holds no globals, and keeps a variable without a value', () => {
+  expect(() => importPostmanGlobals({ name: 'E', _postman_variable_scope: 'environment' })).toThrow(
+    'Not a Postman globals file'
+  );
+  const { environment } = importPostmanGlobals({
+    values: [{ key: 'host' }, { value: 'no name' }],
+    _postman_variable_scope: 'globals',
+  });
+  expect(environment.variables.map((v) => [v.key, v.value])).toEqual([['host', '']]);
 });

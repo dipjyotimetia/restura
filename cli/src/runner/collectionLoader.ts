@@ -11,6 +11,7 @@ import {
   getRequestTypeFromFilename,
 } from '@shared/collections/legacy-file-schema';
 import { getPostmanSidecar } from '@shared/collections/postman';
+import { isGraphQLSubscriptionRequest, SUBSCRIPTION_SKIP_REASON } from '@shared/graphql/wire';
 import {
   loadCollectionFromDir,
   loadCollectionFromFile,
@@ -378,16 +379,18 @@ function flattenInternal(
         }
         return 'run';
       }
-      // GraphQL is not in the internal Request union (ocToInternal converts
-      // it to http with a graphql body) and the connection presets were
-      // handled above, so anything else here is genuinely unrunnable.
-      if (t === 'http' || t === 'grpc' || t === 'sse' || t === 'mcp') return 'run';
-      const reason = `unsupported item type "${String(t)}"; the CLI cannot run it.`;
+      // GraphQL is http with a graphql body here and the presets were handled
+      // above, so anything else is genuinely unrunnable.
+      const isSubscription = isGraphQLSubscriptionRequest(item.request);
+      if (!isSubscription && ['http', 'grpc', 'sse', 'mcp'].includes(String(t))) return 'run';
+      const reason = isSubscription
+        ? SUBSCRIPTION_SKIP_REASON
+        : `unsupported item type "${String(t)}"; the CLI cannot run it.`;
       if (emitSkipNotices) process.stderr.write(`[restura] skipping "${path}": ${reason}\n`);
       skipped.push({
         name: item.name,
         path,
-        type: String(t),
+        type: isSubscription ? 'graphql-subscription' : String(t),
         reason,
         folderPath: path.split('/').slice(0, -1),
       });
@@ -729,6 +732,7 @@ function parseLegacyRequest(
           ...(parsed.stdio.cwd !== undefined ? { cwd: parsed.stdio.cwd } : {}),
         };
       }
+      if (parsed.roots) out.roots = parsed.roots as McpRequest['roots'] & object;
       if (parsed.defaultMethod) out.defaultMethod = parsed.defaultMethod;
       if (parsed.defaultParams) out.defaultParams = parsed.defaultParams;
       if (parsed.preRequestScript !== undefined) out.preRequestScript = parsed.preRequestScript;

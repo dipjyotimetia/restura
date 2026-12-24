@@ -101,6 +101,18 @@ describe('GraphQLBodyEditor — operations (#903)', () => {
     expect(JSON.parse(onVariablesChange.mock.calls[0]?.[0] as string)).toEqual({ room: '' });
   });
 
+  it('waits for the query to parse before it fills in the variables', () => {
+    const { onVariablesChange } = renderEditor({ query: 'query Q($id: I) { a(id: $id' });
+    expect(onVariablesChange).not.toHaveBeenCalled();
+  });
+
+  it('accepts a bare {{variable}} in the variables', () => {
+    renderEditor({ variables: '{"n": {{n}}}' });
+    expect(screen.getByText('valid')).toBeTruthy();
+    renderEditor({ variables: '{"n": {{n}}' });
+    expect(screen.getByText('invalid')).toBeTruthy();
+  });
+
   it('binds Cmd/Ctrl+Enter to run the operation under the cursor', () => {
     const onRunAtCursor = vi.fn();
     renderEditor({ onRunAtCursor });

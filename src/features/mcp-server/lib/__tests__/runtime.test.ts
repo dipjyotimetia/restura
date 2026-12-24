@@ -638,6 +638,34 @@ describe('execute tools', () => {
     expect(runner.runCollection).not.toHaveBeenCalled();
   });
 
+  it('refuses a GraphQL subscription, which a send would POST as a query', async () => {
+    grant((c) => setCollectionConsent(c, ORDERS.id, 'full'));
+    const [collection] = useCollectionStore.getState().collections;
+    if (!collection) throw new Error('no collection');
+    const subscription = {
+      id: 'req-sub',
+      name: 'Ticks',
+      type: 'request' as const,
+      request: {
+        id: 'r-sub',
+        name: 'Ticks',
+        type: 'http' as const,
+        method: 'POST' as const,
+        url: 'https://api.example.com/graphql',
+        headers: [],
+        params: [],
+        body: { type: 'graphql' as const, raw: 'subscription { tick }' },
+        auth: { type: 'none' as const },
+      },
+    };
+    useCollectionStore.setState({
+      collections: [{ ...collection, items: [...collection.items, subscription] }],
+    });
+    const r = await runControlTool(call('send_request', { requestId: 'req-sub' }));
+    expect(!r.ok && r.error).toMatch(/GraphQL subscriptions/);
+    expect(runner.runCollection).not.toHaveBeenCalled();
+  });
+
   it('needs the per-environment send flag, not just read access', async () => {
     grant((c) =>
       setEnvironmentConsent(setCollectionConsent(c, ORDERS.id, 'full'), STAGING.id, 'edit')

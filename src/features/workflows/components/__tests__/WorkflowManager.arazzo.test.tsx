@@ -43,6 +43,25 @@ beforeEach(() => {
   for (const fn of Object.values(toast)) fn.mockClear();
 });
 
+describe('WorkflowManager import of a name in use', () => {
+  it('numbers the copy instead of adding a second workflow of that name', async () => {
+    const user = userEvent.setup();
+    const store = useWorkflowStore.getState();
+    const original = store.createNewWorkflow('Login', 'c1');
+    store.addWorkflow(original);
+    renderManager();
+    const file = new File([exportWorkflow(original)], 'login.ows.json', {
+      type: 'application/json',
+    });
+    await user.upload(importInput(), file);
+    await waitFor(() => expect(useWorkflowStore.getState().workflows).toHaveLength(2));
+    expect(useWorkflowStore.getState().workflows.map((w) => w.document.document.name)).toEqual([
+      'login',
+      'login-2',
+    ]);
+  });
+});
+
 describe('WorkflowManager Arazzo import', () => {
   it('imports an Arazzo file with its sources and lists it instead of the empty state', async () => {
     const user = userEvent.setup();

@@ -11,6 +11,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { TextField } from '@/components/ui/spatial';
+import { tabScopeItemId } from '@/store/lib/tabs';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useRequestStore } from '@/store/useRequestStore';
@@ -33,7 +34,7 @@ interface ResponseVariablesEditorProps {
 
 /** Why a row will not be saved where it says, in one line; undefined when it will. */
 function useScopeNotice(rows: ResponseVariable[]): string | undefined {
-  const savedRequestId = useRequestStore((s) => s.getActiveTab()?.savedRequestId);
+  const savedRequestId = useRequestStore((s) => tabScopeItemId(s.getActiveTab()));
   const collectionId = useCollectionStore((s) =>
     savedRequestId ? s.getCollectionByItemId(savedRequestId)?.id : undefined
   );
@@ -53,7 +54,7 @@ function useScopeNotice(rows: ResponseVariable[]): string | undefined {
 
 /** Session values this request can read, with a way to forget them. */
 function SessionValues() {
-  const savedRequestId = useRequestStore((s) => s.getActiveTab()?.savedRequestId);
+  const savedRequestId = useRequestStore((s) => tabScopeItemId(s.getActiveTab()));
   const collectionId = useCollectionStore((s) =>
     savedRequestId ? s.getCollectionByItemId(savedRequestId)?.id : undefined
   );

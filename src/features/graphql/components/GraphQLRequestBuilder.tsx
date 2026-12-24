@@ -1,12 +1,10 @@
 'use client';
 
-import { parseJsonLossless } from '@shared/graphql/lossless-json';
 import { hasResponseVariables } from '@shared/scripts/response-variable-rows';
 import { CheckCircle } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
-import { CodeEditorSkeleton } from '@/components/shared/CodeEditorSkeleton';
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
@@ -34,8 +32,10 @@ import { createIncrementalSend } from '@/features/graphql/lib/incrementalSend';
 import { insertFieldIntoSelection } from '@/features/graphql/lib/insertField';
 import {
   applyOperationSelection,
+  applyQueryEdit,
   type GraphQLOperationInfo,
   isSameOperation,
+  type OperationAnchor,
   operationForRun,
   resolveGraphQLOperationState,
   runButtonLabel,
@@ -49,14 +49,21 @@ import {
   emptySubscriptionLog,
   type SubscriptionLogState,
 } from '@/features/graphql/lib/subscriptionLog';
+import { describeSubscriptionError } from '@/features/graphql/lib/subscriptionSocket';
 import { useEffectiveGraphQLSchema } from '@/features/graphql/lib/useEffectiveGraphQLSchema';
-import { markVariablesEdited } from '@/features/graphql/lib/variablesEdited';
+import {
+  type ParsedVariablesText,
+  parseVariablesText,
+  readVariablesText,
+  restoreBareVariables,
+} from '@/features/graphql/lib/variablesText';
 import {
   useGraphQLErrorStore,
   useOnGraphQLErrorFocus,
 } from '@/features/graphql/store/useGraphQLErrorStore';
 import type { RequestEvidence } from '@/features/http/lib/requestEvidence';
 import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
+import { unsentHeaderReason } from '@/features/http/lib/unsentHeaders';
 import { buildDisplayUrl } from '@/features/http/lib/urlQuery';
 import type { ProtocolScriptResult } from '@/features/registry/types';
 import { useRequestRunner } from '@/features/registry/useRequestRunner';
@@ -87,6 +94,7 @@ import { GraphQLScriptsTab } from './GraphQLScriptsTab';
 import { GraphQLSubscriptionErrors } from './GraphQLSubscriptionErrors';
 import { GraphQLSubscriptionLog } from './GraphQLSubscriptionLog';
 import { GraphQLTargetBar } from './GraphQLTargetBar';
+import { GraphQLVariablesTab } from './GraphQLVariablesTab';
 import { LoadSchemaDialog } from './LoadSchemaDialog';
 import SchemaExplorer from './SchemaExplorer';
 import { SubscriptionAuthNotice } from './SubscriptionAuthNotice';
@@ -103,10 +111,6 @@ const REPLACE_IMPORTED_CONFIRM = {
 } as const;
 
 const GraphQLBodyEditor = lazyComponent(() => import('./GraphQLBodyEditor'));
-const CodeEditor = lazyComponent(
-  () => import('@/components/shared/CodeEditor'),
-  <CodeEditorSkeleton className="h-[260px]" />
-);
 
 type TabValue = 'query' | 'variables' | 'headers' | 'auth' | 'scripts' | 'subscription';
 
@@ -146,6 +150,7 @@ function GraphQLRequestBuilder() {
     useState<SubscriptionLogState>(emptySubscriptionLog);
   const [isSubscribed, setIsSubscribed] = useState(false);
   const subscriptionClientRef = useRef<GraphQLSubscriptionClient | null>(null);
+  const operationAnchorRef = useRef<OperationAnchor | null>(null);
   const recordCancelRef = useRef<(() => void) | null>(null);
   const endSubscription = () => {
     if (subscriptionClientRef.current) recordCancelRef.current?.();
@@ -197,14 +202,7 @@ function GraphQLRequestBuilder() {
     selectedTab === 'subscription' && !isSubscription ? 'query' : selectedTab;
 
   const activeHeaderCount = httpRequest.headers.filter((h) => h.enabled && h.key).length;
-  const detectedVarCount = (() => {
-    try {
-      const parsed = JSON.parse(graphqlVariables || '{}');
-      return parsed && typeof parsed === 'object' ? Object.keys(parsed).length : 0;
-    } catch {
-      return 0;
-    }
-  })();
+  const detectedVarCount = Object.keys(readVariablesText(graphqlVariables) ?? {}).length;
   const queryBytes = new Blob([query]).size;
 
   const handleSubscribe = async (
@@ -290,7 +288,7 @@ function GraphQLRequestBuilder() {
         setIsSubscribed(false);
         subscriptionClientRef.current = null;
         toast.error('Subscription error', {
-          description: errorDetail(err) ?? 'See the Messages tab for details.',
+          description: describeSubscriptionError(err, 'See the Messages tab for details.'),
         });
       },
     });
@@ -314,29 +312,30 @@ function GraphQLRequestBuilder() {
       return;
     }
 
-    let parsedVariables: Record<string, unknown>;
+    let parsedVariables: ParsedVariablesText;
     try {
-      parsedVariables = parseJsonLossless(variablesText || '{}') as Record<string, unknown>;
+      parsedVariables = parseVariablesText(variablesText);
     } catch (err) {
       toast.error('Invalid JSON in variables', { description: errorDetail(err) });
       return;
     }
 
-    const envelope = buildGraphQLRequestBody(query, parsedVariables, operationName);
+    const envelope = buildGraphQLRequestBody(query, parsedVariables.variables, operationName);
     const wire = buildGraphQLWireRequest(httpRequest, envelope);
     if (!wire.ok) {
       toast.error('Cannot send with GET', { description: wire.error });
       return;
     }
-    const wireRequest = wire.request;
+    const { restore } = parsedVariables;
+    const wireRequest = restoreBareVariables(wire.request, restore);
     let sent: RequestEvidence | undefined;
     const recordCall = (response: ApiResponse, scripts?: ProtocolScriptResult) =>
       mirrorGraphQLCallToConsole({
         request: wireRequest,
         typedUrl: buildDisplayUrl(httpRequest.url, httpRequest.params),
-        body: JSON.stringify(envelope),
+        body: restore(JSON.stringify(envelope)),
         query,
-        variables: JSON.stringify(parsedVariables),
+        variables: restore(JSON.stringify(parsedVariables.variables)),
         operationName,
         response,
         sent,
@@ -451,6 +450,14 @@ function GraphQLRequestBuilder() {
     } else if (!isLoading) {
       void handleSendRequest(operation.name, variablesText);
     }
+  };
+
+  const handleQueryChange = (raw: string) => {
+    const last = operationAnchorRef.current;
+    const anchor = last && last.tabId === activeTabId ? last : { tabId: activeTabId, index: 0 };
+    const edit = applyQueryEdit(httpRequest.body, raw, anchor);
+    operationAnchorRef.current = edit.anchor;
+    updateRequest({ body: edit.body });
   };
 
   const handleVariablesChange = (value: string) => {
@@ -662,7 +669,7 @@ function GraphQLRequestBuilder() {
                 variables={graphqlVariables}
                 url={httpRequest.url}
                 importedSchema={importedSchema}
-                onQueryChange={(q) => updateRequest({ body: { ...httpRequest.body, raw: q } })}
+                onQueryChange={handleQueryChange}
                 onVariablesChange={handleVariablesChange}
                 operationName={operationState.operationName}
                 onSelectOperation={selectOperation}
@@ -671,26 +678,11 @@ function GraphQLRequestBuilder() {
             )}
 
             {activeTab === 'variables' && (
-              <div className="p-3 h-full">
-                <div
-                  className="rounded-sp-card border border-sp-line overflow-hidden h-full"
-                  style={{ background: 'var(--sp-code)' }}
-                >
-                  <CodeEditor
-                    value={graphqlVariables || '{}'}
-                    onChange={(value) => {
-                      markVariablesEdited(activeTabId);
-                      handleVariablesChange(value);
-                    }}
-                    language="json"
-                    height="100%"
-                    ariaLabel="GraphQL variables"
-                    formatOnMount={false}
-                    {...(activeTabId ? { path: `tab-${activeTabId}-graphql-variables-full` } : {})}
-                    {...(activeTabId ? { modelOwner: activeTabId } : {})}
-                  />
-                </div>
-              </div>
+              <GraphQLVariablesTab
+                tabId={activeTabId}
+                value={graphqlVariables}
+                onChange={handleVariablesChange}
+              />
             )}
 
             {activeTab === 'headers' && (
@@ -708,6 +700,7 @@ function GraphQLRequestBuilder() {
                   addLabel="Add header"
                   resolvesVariables="connection"
                   httpHeaders
+                  unsentReasonFor={unsentHeaderReason}
                 />
               </div>
             )}
@@ -742,6 +735,7 @@ function GraphQLRequestBuilder() {
                 />
                 <GraphQLSubscriptionLog
                   messages={subscriptionLog.messages}
+                  dropped={subscriptionLog.dropped}
                   isSubscribed={isSubscribed}
                   exportName={`${operationState.operationName ?? 'graphql'}-subscription`}
                   exportMeta={{ protocol: 'graphql', url: httpRequest.url }}

@@ -389,7 +389,7 @@ describe('gRPC, MCP, MQTT, Kafka details', () => {
         }),
         { settings: { requestTimeout: 5, strictSSL: true } }
       ),
-      item('nostdio', mcp('nostdio', { transport: 'stdio' })),
+      item('nostdio', mcp('nostdio', { transport: 'stdio', roots: [{ uri: 'file:///a' }] })),
     ]);
     expect(items[0]).toMatchObject({
       message: '{"jsonrpc":"2.0","id":1,"method":"m"}',
@@ -400,7 +400,7 @@ describe('gRPC, MCP, MQTT, Kafka details', () => {
       env: [{ key: 'K', value: '' }],
     });
     expect(items[2]?.command).toBeUndefined();
-    expect(constructs).toEqual(['mcp-params', 'mcp-stdio-extras', 'secret-handle']);
+    expect(constructs).toEqual(['mcp-params', 'mcp-stdio-extras', 'secret-handle', 'mcp-roots']);
   });
 
   it('joinCommandLine is the inverse of splitCommandLine where possible', () => {
@@ -1030,9 +1030,9 @@ describe('review fixes (#1212)', () => {
       type: 'bearer',
       credentials: [{ key: 'token', value: 'plain' }],
     });
-    // `none` under a configured ancestor is Postman's explicit `noauth` (an
-    // inheriting request would carry the baked ancestor auth instead).
-    expect(items[2]?.auth).toEqual({ type: 'noauth' });
+    // `none` is sent with the ancestor's auth, so Postman must inherit it as well;
+    // its own "No Auth" carries the `_postman.noauth` marker.
+    expect(items[2]?.auth).toBeUndefined();
     expect(items[3]?.auth).toEqual({
       type: 'basic',
       credentials: [

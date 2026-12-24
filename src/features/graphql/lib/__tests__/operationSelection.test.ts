@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import type { RequestBody } from '@/types';
 import {
   applyOperationSelection,
+  applyQueryEdit,
   isSameOperation,
+  type OperationAnchor,
   operationChipLabel,
   operationForRun,
   resolveGraphQLOperationState,
@@ -93,6 +95,49 @@ describe('applyOperationSelection', () => {
     const next = applyOperationSelection({ ...body, graphqlOperationName: 'Old' }, anon!, '{}');
     expect('graphqlOperationName' in next.body).toBe(false);
     expect(next.variables).toBe('{}');
+  });
+});
+
+describe('applyQueryEdit', () => {
+  /** Replays a series of document texts the way typing produces them. */
+  const type = (selected: string | undefined, texts: string[]) => {
+    let body: RequestBody = {
+      type: 'graphql',
+      raw: texts[0] as string,
+      ...(selected ? { graphqlOperationName: selected } : {}),
+    };
+    let anchor: OperationAnchor = { tabId: 't', index: 0 };
+    for (const text of texts.slice(1)) ({ body, anchor } = applyQueryEdit(body, text, anchor));
+    return body;
+  };
+  const doc = (second: string) => `query A { a }\nquery ${second} { b }`;
+
+  it('keeps the renamed operation selected', () => {
+    const body = type('Bar', [doc('Bar'), doc('Ba'), doc('Baz')]);
+    expect(body).toMatchObject({ raw: doc('Baz'), graphqlOperationName: 'Baz' });
+  });
+
+  it('survives a name that is empty or taken along the way', () => {
+    expect(type('A2', [doc('A2'), doc('A'), doc('A3')]).graphqlOperationName).toBe('A3');
+    expect(type('B', [doc('B'), doc(''), doc('C')]).graphqlOperationName).toBe('C');
+  });
+
+  it('leaves the selection alone when another operation is edited or added', () => {
+    expect(type('A', [doc('B'), doc('C')]).graphqlOperationName).toBe('A');
+    expect(type('B', [doc('B'), `query Z { z } ${doc('B')}`]).graphqlOperationName).toBe('B');
+  });
+
+  it('has nothing to rename in a body without a document', () => {
+    const anchor = { tabId: 't', index: 0 };
+    const body: RequestBody = { type: 'graphql', graphqlOperationName: 'A' };
+    expect(applyQueryEdit(body, doc('B'), anchor)).toEqual({
+      body: { ...body, raw: doc('B') },
+      anchor,
+    });
+  });
+
+  it('stores nothing while the default (first) operation is selected', () => {
+    expect('graphqlOperationName' in type(undefined, [doc('B'), doc('C')])).toBe(false);
   });
 });
 

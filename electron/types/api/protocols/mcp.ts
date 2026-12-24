@@ -113,8 +113,7 @@ export interface ElectronMcpAPI {
       }
     | { success: false; error: string }
   >;
-  on: (channel: string, callback: (...args: unknown[]) => void) => void;
-  removeListener: (channel: string, callback: (...args: unknown[]) => void) => void;
+  on: (channel: string, callback: (...args: unknown[]) => void) => () => void;
   removeAllListeners: (channel: string) => void;
 }
 

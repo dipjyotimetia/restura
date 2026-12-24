@@ -231,6 +231,7 @@ export function exportMcp(
   ctx: ExportContext
 ): RequestOut {
   if (req.preRequestScript || req.testScript) ctx.report.dropped('mcp-scripts', name);
+  if (req.roots?.length) ctx.report.dropped('mcp-roots', name);
   const stdio = req.transport === 'stdio';
   const settingsRaw = isObj(sidecar?.settings) ? sidecar.settings : {};
   const allowed = stdio ? MCP_SETTINGS_STDIO : MCP_SETTINGS_SSE;

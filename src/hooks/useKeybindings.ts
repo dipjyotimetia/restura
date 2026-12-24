@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent } from 'react';
 import { isModalOpen } from '@/lib/shared/modal';
+import { commitPendingDrafts } from '@/lib/shared/pendingDrafts';
 import { isAppleBrowser, isMac } from '@/lib/shared/platform';
 
 /**
@@ -117,6 +118,7 @@ export function useKeybindings(bindings: Keybinding[]): void {
         if (modalOpen) continue;
       }
       if (b.preventDefault !== false) e.preventDefault();
+      commitPendingDrafts();
       b.handler(e);
       return;
     }

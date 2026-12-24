@@ -181,12 +181,15 @@ describe('mcp-handler integration (SDK client ↔ SDK server over real HTTP)', (
   });
 
   it('rejects a connect to a non-listening port with a clean error', async () => {
+    const stopped = await startMockMcpServer();
+    await stopped.close();
     const res = await handlerFor('mcp:connect')(trustedEvent, {
       connectionId: 'integ-dead',
-      url: 'http://127.0.0.1:1/mcp',
+      url: stopped.url,
       transport: 'streamable-http',
     });
     expect(res.success).toBe(false);
-    expect(typeof res.error).toBe('string');
+    // The reason, not just undici's "fetch failed".
+    expect(res.error).toMatch(/connect ECONNREFUSED 127\.0\.0\.1:\d+/);
   });
 });

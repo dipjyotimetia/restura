@@ -46,7 +46,6 @@ export interface ElectronSseAPI {
     stripOnOriginChange?: string[];
   }) => Promise<SseConnectResult>;
   disconnect: (config: { connectionId: string }) => Promise<{ success: boolean }>;
-  on: (channel: string, callback: (...args: unknown[]) => void) => void;
-  removeListener: (channel: string, callback: (...args: unknown[]) => void) => void;
+  on: (channel: string, callback: (...args: unknown[]) => void) => () => void;
   removeAllListeners: (channel: string) => void;
 }

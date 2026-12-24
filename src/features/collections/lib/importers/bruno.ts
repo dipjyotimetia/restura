@@ -21,6 +21,7 @@ import {
   warnUnmappedBruBlocks,
 } from './brunoParts';
 import { type BrunoFileReader, bruStreamRequest } from './brunoStreaming';
+import { foreignScriptWarnings } from './foreignScripts';
 import { guardLostAuth, type LostAuth, mergeInheritedHeaders } from './hoppscotch';
 import { applyEnvironmentSecretPolicy, type EnvironmentImportOptions } from './postman-environment';
 import { mergeProtocolDowngrades, protocolDowngrade } from './protocolDowngrades';
@@ -68,10 +69,8 @@ export async function importBrunoCollection(
       () => undefined,
       warnings
     );
-    return {
-      collection: { id: uuid(), name: 'Bruno Import', items: [item] },
-      warnings,
-    };
+    const collection = { id: uuid(), name: 'Bruno Import', items: [item] };
+    return { collection, warnings: [...warnings, ...foreignScriptWarnings('Bruno', collection)] };
   }
 
   // ---------- Directory mode ----------
@@ -117,6 +116,7 @@ export async function importBrunoCollection(
     ...(root?.fields ?? {}),
   };
 
+  warnings.push(...foreignScriptWarnings('Bruno', collection));
   return { collection, environments, warnings: mergeProtocolDowngrades(warnings) };
 }
 

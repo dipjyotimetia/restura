@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
@@ -43,6 +44,36 @@ export function bindWebSocketTokenTarget(connectionId: string): IssuedTokenWrite
   };
 }
 
+/** Keeps the text as typed: re-joining the parsed list would eat the comma being typed. */
+function SubprotocolsInput({
+  protocols,
+  onChange,
+}: {
+  protocols: string[];
+  onChange: (protocols: string[]) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return (
+    <Input
+      id="ws-subprotocols"
+      value={draft ?? protocols.join(', ')}
+      onChange={(e) => {
+        setDraft(e.target.value);
+        onChange(
+          e.target.value
+            .split(',')
+            .map((s) => s.trim())
+            .filter(Boolean)
+        );
+      }}
+      onBlur={() => setDraft(null)}
+      placeholder="comma-separated, e.g. graphql-transport-ws"
+      className="h-7 mt-1 font-mono text-sp-12"
+      aria-label="WebSocket subprotocols"
+    />
+  );
+}
+
 interface WebSocketConnectionOptionsProps {
   connectionId: string;
   /** Collection item the tab was opened from: folder / collection auth is inherited from it. */
@@ -77,21 +108,9 @@ export function WebSocketConnectionOptions({
           Subprotocols
         </label>
         {/* {{vars}} resolve at connect time, like the URL and headers (#890). */}
-        <Input
-          id="ws-subprotocols"
-          value={connection.protocols.join(', ')}
-          onChange={(e) =>
-            setProtocols(
-              connectionId,
-              e.target.value
-                .split(',')
-                .map((s) => s.trim())
-                .filter(Boolean)
-            )
-          }
-          placeholder="comma-separated, e.g. graphql-transport-ws"
-          className="h-7 mt-1 font-mono text-sp-12"
-          aria-label="WebSocket subprotocols"
+        <SubprotocolsInput
+          protocols={connection.protocols}
+          onChange={(protocols) => setProtocols(connectionId, protocols)}
         />
       </div>
       <div>

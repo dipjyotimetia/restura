@@ -37,6 +37,7 @@ import { GrpcWebFrameDecoder, GrpcWebFramingError } from './grpc-web-framing';
 import { type GrpcWebEndEvent, readChunks } from './grpc-web-proxy';
 import { sanitizeRequestHeaders, sanitizeResponseHeaders } from './header-policy';
 import { MAX_RESPONSE_SIZE } from './http-proxy';
+import { transportFailure } from './transport-failure';
 import type { Fetcher, FetcherResponse } from './types';
 import { validateURL } from './url-validation';
 import { wsseMetadata } from './wsse-header';
@@ -228,8 +229,7 @@ export function executeConnectServerStream(
           yield abortEnd();
           return;
         }
-        const message = err instanceof Error ? err.message : 'Proxy request failed';
-        yield endEvent(GrpcStatusCode.UNAVAILABLE, `Proxy request failed: ${message}`, {}, 0);
+        yield endEvent(GrpcStatusCode.UNAVAILABLE, transportFailure(err), {}, 0);
         return;
       }
 

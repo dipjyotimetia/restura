@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -13,39 +13,26 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError, success: mocks.toastSuccess } }));
-vi.mock('@/store/useCollectionStore', () => ({
-  useCollectionStore: (
-    selector: (state: { updateCollection: unknown; updateCollectionItem: unknown }) => unknown
-  ) =>
-    selector({
-      updateCollection: mocks.updateCollection,
-      updateCollectionItem: mocks.updateCollectionItem,
+vi.mock('@/store/useCollectionStore', () => {
+  const state = {
+    collections: [],
+    updateCollection: mocks.updateCollection,
+    updateCollectionItem: mocks.updateCollectionItem,
+  };
+  return {
+    useCollectionStore: Object.assign((selector: (s: typeof state) => unknown) => selector(state), {
+      getState: () => state,
     }),
-}));
+  };
+});
 vi.mock('@/features/contracts/lib/specLoader', () => ({
   loadContractSpec: mocks.loadContractSpec,
 }));
 vi.mock('@/components/shared/MarkdownPreview', () => ({
   default: ({ source }: { source: string }) => <div data-testid="md-preview">{source}</div>,
 }));
-// The real auth/scripts editors are heavy (Monaco); these stand-ins expose the
-// current draft and a way to change it.
-vi.mock('@/features/auth/components/AuthConfig', () => ({
-  default: ({ auth, onChange }: { auth: AuthConfig; onChange: (a: AuthConfig) => void }) => (
-    <div>
-      <span data-testid="auth-type">{auth.type}</span>
-      <button
-        type="button"
-        onClick={() => onChange({ type: 'bearer', bearer: { token: 't0k' } } as AuthConfig)}
-      >
-        Use bearer
-      </button>
-      <button type="button" onClick={() => onChange({ type: 'none' })}>
-        Use no auth
-      </button>
-    </div>
-  ),
-}));
+// The real scripts editor is heavy (Monaco); this stand-in exposes the current
+// draft and a way to change it.
 vi.mock('@/features/scripts/components/ScriptsEditor', () => ({
   default: (props: {
     preRequestScript: string;
@@ -108,6 +95,11 @@ function renderDialog(target: SettingsTarget | null, onClose = vi.fn()) {
 
 const user = () => userEvent.setup();
 
+const pressedAuthType = () =>
+  within(screen.getByRole('group', { name: 'Authentication type' }))
+    .getAllByRole('button', { pressed: true })
+    .map((button) => button.textContent);
+
 describe('CollectionSettingsDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -145,7 +137,7 @@ describe('CollectionSettingsDialog', () => {
   it('keeps the dialog and drafts when the discard prompt is cancelled', async () => {
     const u = user();
     const { onClose } = renderDialog({ scope: 'collection', collection });
-    await u.click(screen.getByRole('button', { name: 'Use bearer' }));
+    await u.click(screen.getByRole('button', { name: 'Bearer' }));
     // Escape on the main dialog goes through onOpenChange(false) → requestClose.
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(await screen.findByText('Discard unsaved settings changes?')).toBeInTheDocument();
@@ -159,16 +151,49 @@ describe('CollectionSettingsDialog', () => {
       expect(screen.queryByText('Discard unsaved settings changes?')).not.toBeInTheDocument()
     );
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByTestId('auth-type')).toHaveTextContent('bearer');
+    expect(pressedAuthType()).toEqual(['Bearer']);
   });
 
   it('is not dirty again once an edit is reverted', async () => {
     const u = user();
     const { onClose } = renderDialog({ scope: 'collection', collection });
-    await u.click(screen.getByRole('button', { name: 'Use bearer' }));
-    await u.click(screen.getByRole('button', { name: 'Use no auth' }));
+    await u.click(screen.getByRole('button', { name: 'Bearer' }));
+    await u.click(screen.getByRole('button', { name: 'No Auth' }));
     await u.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  describe('auth type', () => {
+    it('lets a collection choose a type, fill it in and remove it again', async () => {
+      const u = user();
+      renderDialog({ scope: 'collection', collection });
+      expect(pressedAuthType()).toEqual(['No Auth']);
+      await u.click(screen.getByRole('button', { name: 'Bearer' }));
+      await u.type(screen.getByPlaceholderText(/token/i), 'abc');
+      await u.click(screen.getByRole('button', { name: 'Save' }));
+      expect(mocks.updateCollection.mock.calls[0]?.[1].auth).toEqual({
+        type: 'bearer',
+        bearer: { token: { kind: 'inline', value: 'abc' } },
+      });
+
+      await u.click(screen.getByRole('button', { name: 'No Auth' }));
+      await u.click(screen.getByRole('button', { name: 'Save' }));
+      expect(mocks.updateCollection.mock.calls[1]?.[1].auth).toBeUndefined();
+    });
+
+    it('offers a folder the same types, with "none" as inheriting', async () => {
+      const u = user();
+      renderDialog({
+        scope: 'folder',
+        collectionId: 'c1',
+        item: folder({ auth: { type: 'basic', basic: { username: 'u', password: 'p' } } }),
+      });
+      expect(pressedAuthType()).toEqual(['Basic']);
+      expect(screen.queryByRole('button', { name: 'No Auth' })).not.toBeInTheDocument();
+      await u.click(screen.getByRole('button', { name: 'Inherit from parent' }));
+      await u.click(screen.getByRole('button', { name: 'Save' }));
+      expect(mocks.updateCollectionItem.mock.calls[0]?.[2].auth).toBeUndefined();
+    });
   });
 
   describe('collection scope', () => {
@@ -203,7 +228,7 @@ describe('CollectionSettingsDialog', () => {
       mocks.loadContractSpec.mockResolvedValue({ ok: true });
       const { onClose } = renderDialog({ scope: 'collection', collection: seeded });
 
-      expect(screen.getByTestId('auth-type')).toHaveTextContent('bearer');
+      expect(pressedAuthType()).toEqual(['Bearer']);
       await u.click(screen.getByRole('tab', { name: 'Scripts' }));
       expect(screen.getByLabelText('Pre-request script')).toHaveValue('pre()');
       await u.click(screen.getByRole('tab', { name: 'Contract' }));
@@ -249,7 +274,7 @@ describe('CollectionSettingsDialog', () => {
       const u = user();
       const { onClose } = renderDialog({ scope: 'collection', collection });
 
-      await u.click(screen.getByRole('button', { name: 'Use bearer' }));
+      await u.click(screen.getByRole('button', { name: 'Bearer' }));
 
       await u.click(screen.getByRole('tab', { name: 'Variables' }));
       await u.click(screen.getByRole('button', { name: /Add variable/ }));
@@ -472,7 +497,7 @@ describe('CollectionSettingsDialog', () => {
         collectionId: 'c1',
         item: folder({ preRequestScript: 'pre()' }),
       });
-      await u.click(screen.getByRole('button', { name: 'Use bearer' }));
+      await u.click(screen.getByRole('button', { name: 'Bearer' }));
       await u.click(screen.getByRole('tab', { name: 'Variables' }));
       await u.click(screen.getByRole('button', { name: /Add variable/ }));
       await u.type(screen.getByLabelText('variable key'), 'id');
@@ -548,7 +573,7 @@ describe('CollectionSettingsDialog', () => {
     it('names the folder in the discard prompt', async () => {
       const u = user();
       renderDialog({ scope: 'folder', collectionId: 'c1', item: folder() });
-      await u.click(screen.getByRole('button', { name: 'Use bearer' }));
+      await u.click(screen.getByRole('button', { name: 'Bearer' }));
       await u.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(
         screen.getByText('Your edits to the folder settings will be lost.')
@@ -562,14 +587,14 @@ describe('CollectionSettingsDialog', () => {
     const { rerender } = render(
       <CollectionSettingsDialog target={{ scope: 'collection', collection }} onClose={onClose} />
     );
-    await u.click(screen.getByRole('button', { name: 'Use bearer' }));
+    await u.click(screen.getByRole('button', { name: 'Bearer' }));
     rerender(
       <CollectionSettingsDialog
         target={{ scope: 'folder', collectionId: 'c1', item: folder() }}
         onClose={onClose}
       />
     );
-    expect(screen.getByTestId('auth-type')).toHaveTextContent('none');
+    expect(pressedAuthType()).toEqual(['Inherit from parent']);
     await u.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });

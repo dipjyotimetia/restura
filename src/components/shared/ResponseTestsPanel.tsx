@@ -1,9 +1,80 @@
 import { CheckCircle2, CircleDashed, XCircle } from 'lucide-react';
+import { cn } from '@/lib/shared/utils';
 import type { ResponseVariableOutcome, ScriptResult } from '@/types';
 
 interface ResponseTestsPanelProps {
   /** Result of the post-response (test) script for the active tab, if it ran. */
   result: ScriptResult | undefined;
+  /** Result of the pre-request script, if one ran: its errors and logs are listed too. */
+  preRequest?: ScriptResult | undefined;
+}
+
+/**
+ * Errors of a phase that `pm.test` rows don't already show: the executor also
+ * records each failed assertion as an error ("✗ name: msg").
+ */
+function scriptErrors(result: ScriptResult | undefined): string[] {
+  const failureLines = new Set(
+    (result?.tests ?? [])
+      .filter((t) => !t.passed)
+      .map((t) => `✗ ${t.name}: ${t.error || 'Test failed'}`)
+  );
+  return (result?.errors ?? []).filter((e) => !failureLines.has(e));
+}
+
+type SendScripts = { preRequest?: ScriptResult; test?: ScriptResult } | null | undefined;
+
+/** Whether the pre-request or the test script itself failed, not just an assertion. */
+export function scriptsFailed(scripts: SendScripts): boolean {
+  return scriptErrors(scripts?.preRequest).length + scriptErrors(scripts?.test).length > 0;
+}
+
+/** The Tests tab's badge: "Error" when either script failed, else passed/total. */
+export function testsBadge(scripts: SendScripts): string | undefined {
+  const failed = scriptsFailed(scripts);
+  const tests = scripts?.test?.tests ?? [];
+  const count = `${tests.filter((t) => t.passed).length}/${tests.length}`;
+  if (failed) return tests.length > 0 ? `${count} · Error` : 'Error';
+  return tests.length > 0 ? count : undefined;
+}
+
+function ScriptErrorCard({ title, errors }: { title: string; errors: string[] }) {
+  if (errors.length === 0) return null;
+  return (
+    <div
+      role="alert"
+      className="rounded-sp-card border border-danger/40 bg-danger/10 p-3 text-sp-12"
+    >
+      <p className="font-medium text-danger">{title}</p>
+      {[...new Set(errors)].map((err) => (
+        <p key={err} className="font-mono text-sp-muted whitespace-pre-wrap break-words">
+          {err}
+        </p>
+      ))}
+    </div>
+  );
+}
+
+function ScriptLogList({ title, logs }: { title: string; logs: ScriptResult['logs'] }) {
+  if (logs.length === 0) return null;
+  return (
+    <section aria-label={title} className="space-y-1">
+      <p className="text-sp-12 text-sp-muted">{title}</p>
+      <ul className="space-y-0.5 px-2">
+        {logs.map((log, i) => (
+          <li
+            key={i}
+            className={cn(
+              'font-mono text-sp-12 whitespace-pre-wrap break-words',
+              log.type === 'warn' ? 'text-warning' : 'text-sp-text'
+            )}
+          >
+            {log.message}
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 }
 
 const KEPT_IN: Record<ResponseVariableOutcome['scope'], string> = {
@@ -39,19 +110,24 @@ function ResponseVariableList({ outcomes }: { outcomes: ResponseVariableOutcome[
   );
 }
 
-/** Pass/fail list for `pm.test(...)` assertions from the most recent send. */
-export function ResponseTestsPanel({ result }: ResponseTestsPanelProps) {
+/**
+ * What the scripts of the most recent send did: `pm.test(...)` results, and the
+ * errors of both phases. A failed pre-request script does not stop the send, so
+ * this is where it shows.
+ */
+export function ResponseTestsPanel({ result, preRequest }: ResponseTestsPanelProps) {
   const tests = result?.tests ?? [];
-  // The executor also logs each failed assertion as an error ("✗ name: msg");
-  // those are already shown inline, so keep only genuine script errors.
-  const failureLines = new Set(
-    tests.filter((t) => !t.passed).map((t) => `✗ ${t.name}: ${t.error || 'Test failed'}`)
-  );
-  const errors = (result?.errors ?? []).filter((e) => !failureLines.has(e));
-
+  const errors = scriptErrors(result);
+  const preErrors = scriptErrors(preRequest);
+  // Errors are logged as well; the card above already shows them.
+  const preLogs = (preRequest?.logs ?? []).filter((log) => log.type !== 'error');
   const outcomes = result?.responseVariables ?? [];
 
-  if (tests.length === 0 && errors.length === 0 && outcomes.length === 0) {
+  if (
+    tests.length === 0 &&
+    errors.length + preErrors.length + preLogs.length === 0 &&
+    outcomes.length === 0
+  ) {
     return (
       <div className="flex flex-col items-center justify-center h-full gap-1 text-center px-6">
         <p className="text-sp-12 text-sp-text">No tests ran for this response</p>
@@ -70,6 +146,8 @@ export function ResponseTestsPanel({ result }: ResponseTestsPanelProps) {
 
   return (
     <div className="h-full overflow-auto p-3 space-y-3">
+      <ScriptErrorCard title="Pre-request script error" errors={preErrors} />
+      <ScriptLogList title="Pre-request script logs" logs={preLogs} />
       {tests.length > 0 && (
         <p className="text-sp-12 text-sp-muted" aria-live="polite">
           {passed} passed{failed > 0 && `, ${failed} failed`}
@@ -77,19 +155,7 @@ export function ResponseTestsPanel({ result }: ResponseTestsPanelProps) {
         </p>
       )}
       {outcomes.length > 0 && <ResponseVariableList outcomes={outcomes} />}
-      {errors.length > 0 && (
-        <div
-          role="alert"
-          className="rounded-sp-card border border-danger/40 bg-danger/10 p-3 text-sp-12"
-        >
-          <p className="font-medium text-danger">Test script error</p>
-          {errors.map((err, i) => (
-            <p key={i} className="font-mono text-sp-muted whitespace-pre-wrap">
-              {err}
-            </p>
-          ))}
-        </div>
-      )}
+      <ScriptErrorCard title="Test script error" errors={errors} />
       <ul className="space-y-1">
         {tests.map((t, i) => (
           <li

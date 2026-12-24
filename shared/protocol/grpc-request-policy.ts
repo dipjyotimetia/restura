@@ -96,12 +96,23 @@ export function grpcMetadataSizeError(metadata: Record<string, string>): string 
 // Standard or URL-safe base64, padded or not (gRPC receivers MUST accept both).
 const BASE64_VALUE_RE = /^(?:[A-Za-z0-9+/]+|[A-Za-z0-9_-]+)={0,2}$/;
 
-/** True when `value` is already a base64 encoding a gRPC receiver can decode. */
-export function isBase64MetadataValue(value: string): boolean {
+/** True when `value` is already base64 a gRPC receiver can decode. */
+function isSingleBase64Value(value: string): boolean {
   if (value === '') return true;
   const unpadded = value.replace(/=+$/, '');
   // A single trailing base64 char can never complete a byte.
   return BASE64_VALUE_RE.test(value) && unpadded.length % 4 !== 1;
+}
+
+/** One base64 value, or several of the same key joined with commas (see `addGrpcMetadata`). */
+export function isBase64MetadataValue(value: string): boolean {
+  return value.split(',').every(isSingleBase64Value);
+}
+
+function encodeUtf8Base64(value: string): string {
+  let bin = '';
+  for (const b of new TextEncoder().encode(value)) bin += String.fromCharCode(b);
+  return btoa(bin);
 }
 
 /**
@@ -116,11 +127,26 @@ export function normalizeBinaryMetadata(metadata: Record<string, string>): Recor
   for (const [key, value] of Object.entries(metadata)) {
     if (!key.toLowerCase().endsWith('-bin') || isBase64MetadataValue(value)) continue;
     out ??= { ...metadata };
-    let bin = '';
-    for (const b of new TextEncoder().encode(value)) bin += String.fromCharCode(b);
-    out[key] = btoa(bin);
+    out[key] = encodeUtf8Base64(value);
   }
   return out ?? metadata;
+}
+
+/**
+ * Add one metadata entry. A key that is already there keeps both values, joined
+ * with a comma: the gRPC HTTP/2 spec makes that equivalent to repeating the
+ * header, so it holds on every wire. `-bin` values are encoded one by one first;
+ * a comma typed inside one is text (`John,Mary`), not a list.
+ */
+export function addGrpcMetadata(
+  metadata: Record<string, string>,
+  key: string,
+  value: string
+): void {
+  const name = key.toLowerCase();
+  const encoded =
+    name.endsWith('-bin') && !isSingleBase64Value(value) ? encodeUtf8Base64(value) : value;
+  metadata[name] = Object.hasOwn(metadata, name) ? `${metadata[name]},${encoded}` : encoded;
 }
 
 /**

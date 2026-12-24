@@ -1,4 +1,5 @@
 import type { SecretValue } from '@shared/secrets/secret-ref';
+import { socketIoConnectErrorMessage } from '@shared/socketio-connect-error';
 import { SOCKETIO_RESERVED_EVENTS, socketioChannels } from '@shared/socketio-constants';
 import { encodeBinaryArgs, prepareIncomingArgs } from '@shared/socketio-payload';
 import { io as ioClient, type Socket } from 'socket.io-client';
@@ -9,7 +10,7 @@ import {
   onSocketIOEventsCleared,
   SOCKETIO_CONNECTION_OPTION_DEFAULTS,
   type SocketIOEmitOptions,
-  type SocketIOEvent,
+  type SocketIOEventInput,
   type SocketIOTransport,
   useSocketIOStore,
 } from '@/features/socketio/store/useSocketIOStore';
@@ -26,8 +27,6 @@ type SecretVariables = Record<string, SecretValue>;
 
 /** Inbound events are batched into one store update per tick (a flood must not re-render per frame). */
 const FLUSH_INTERVAL_MS = 100;
-
-type InboundEvent = Omit<SocketIOEvent, 'id' | 'timestamp'>;
 
 interface ConnectConfig {
   url: string;
@@ -76,7 +75,7 @@ class SocketIOManager {
   // serverAckIds with a desktop reply-ack IPC in flight — a double click must not send twice.
   private inFlightServerAckReplies = new Set<string>();
   /** Inbound event batching and per-connection attempt tokens (a stale connect result must not touch the newer attempt). */
-  private session = new SessionLifecycle<InboundEvent>({
+  private session = new SessionLifecycle<SocketIOEventInput>({
     sink: (connectionId, batch) => useSocketIOStore.getState().addEvents(connectionId, batch),
     flushIntervalMs: FLUSH_INTERVAL_MS,
     // Clearing the log must also drop events still waiting for the next flush.
@@ -103,7 +102,7 @@ class SocketIOManager {
   }
 
   /** Log a non-inbound event, after the inbound events that arrived before it. */
-  private logEvent(connectionId: string, event: InboundEvent): void {
+  private logEvent(connectionId: string, event: SocketIOEventInput): void {
     this.session.flush(connectionId);
     useSocketIOStore.getState().addEvent(connectionId, event);
   }
@@ -478,7 +477,7 @@ class SocketIOManager {
       lifecycle.closed(reason, socketWillRetry(socket))
     );
     socket.on('connect_error', (err: Error) =>
-      lifecycle.connectError(err.message, socketWillRetry(socket))
+      lifecycle.connectError(socketIoConnectErrorMessage(err), socketWillRetry(socket))
     );
     socket.io.on('reconnect_attempt', (attempt: number) => lifecycle.reconnectAttempt(attempt));
     socket.io.on('reconnect', (attempt: number) => lifecycle.reconnected({ attempt }));
@@ -501,6 +500,7 @@ class SocketIOManager {
         this.browserServerAcks.set(connectionId, acks);
       }
       this.session.push(connectionId, {
+        timestamp: Date.now(),
         direction: 'received',
         eventName,
         args,
@@ -544,6 +544,7 @@ class SocketIOManager {
           | undefined;
         if (!data?.eventName) return;
         this.session.push(connectionId, {
+          timestamp: Date.now(),
           direction: 'received',
           eventName: data.eventName,
           args: data.args ?? [],

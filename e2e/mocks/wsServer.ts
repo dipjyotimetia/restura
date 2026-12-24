@@ -27,6 +27,9 @@ export interface MockWsServerHandle {
  *   /close    — closes with the `code`/`reason` taken from the path query.
  *   /graphql  — graphql-transport-ws via the SDK's `useServer` adapter,
  *               backed by the same schema as the HTTP `/graphql` endpoint.
+ *   /graphql-forbidden — same, but every connection_init is refused (4403).
+ *   /graphql-drop — same, but the socket closes right after `subscribe`, with
+ *               the `code`/`reason` taken from the path query (default 1000).
  */
 export async function startMockWsServer(
   opts: { port?: number; tls?: { key: string | Buffer; cert: string | Buffer } } = {}
@@ -88,6 +91,7 @@ export async function startMockWsServer(
   useGraphqlWsServer(
     {
       schema: graphqlSchema,
+      onConnect: (ctx) => !ctx.extra.request.url?.startsWith('/graphql-forbidden'),
       onSubscribe: (_ctx, _id, payload) => {
         graphqlSubscribePayloads.push(payload as unknown as Record<string, unknown>);
       },
@@ -166,8 +170,14 @@ export async function startMockWsServer(
   });
 
   // Track graphql-ws connections for the connectionCount metric.
-  wssGraphql.on('connection', () => {
+  wssGraphql.on('connection', (ws, req) => {
     connectionCount += 1;
+    if (!req.url?.startsWith('/graphql-drop')) return;
+    const params = new URL(req.url, 'http://localhost').searchParams;
+    ws.on('message', (data) => {
+      if (!data.toString().includes('"type":"subscribe"')) return;
+      ws.close(Number(params.get('code') ?? '1000'), params.get('reason') ?? '');
+    });
   });
 
   const port = await bindLocalhost(httpServer, opts.port);

@@ -11,6 +11,7 @@ import {
 import { isExternalSecretRef, isSecretHandle, type SecretValue } from '@shared/secrets/secret-ref';
 import type { AuthConfig, HttpRequest, RequestSettings } from '@/types';
 import { serializeUrlEncoded } from '../urlEncodedBody';
+import { maskField, maskFormText, maskHeader, maskText, maskUrl } from './maskCredentials';
 import { type GenerateOptions, PROXY_PASSWORD_PLACEHOLDER } from './types';
 
 /** A secret the renderer cannot (handle) or must not (external ref) resolve. */
@@ -81,7 +82,7 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
   // Names resolve like values, and repeated headers combine, as in the app.
   const resolvedHeaders = collectEnabledHeaders(
     request.headers.map((h) => ({ ...h, key: resolve(h.key) })),
-    (h) => resolve(h.value)
+    (h) => (maskSecrets ? maskHeader(h.key, resolve(h.value)) : resolve(h.value))
   );
   // Ordered pairs: repeated keys survive, and values go out as typed (rows the
   // app built itself, e.g. GraphQL GET params, are already resolved and are
@@ -89,7 +90,7 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
   const queryPairs: QueryPair[] = request.params.flatMap((p) =>
     collectQueryPairs(
       builtParams?.has(p) ? [p] : [{ ...p, key: resolve(p.key), value: resolve(p.value) }],
-      (row) => row.value
+      (row) => (maskSecrets ? maskField(row.key, row.value) : row.value)
     )
   );
 
@@ -150,6 +151,8 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
   }
 
   const body = request.body;
+  const fieldValue = (f: { key: string; value: string }) =>
+    maskSecrets ? maskField(resolve(f.key), resolve(f.value)) : resolve(f.value);
   const formData =
     body.type === 'form-data'
       ? (body.formData ?? [])
@@ -157,7 +160,7 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
           .map((f) =>
             f.type === 'file'
               ? { key: resolve(f.key), value: f.fileName || 'file', type: 'file' as const }
-              : { key: resolve(f.key), value: resolve(f.value), type: 'text' as const }
+              : { key: resolve(f.key), value: fieldValue(f), type: 'text' as const }
           )
       : undefined;
   if (body.type === 'binary')
@@ -169,7 +172,7 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
     body.type === 'x-www-form-urlencoded'
       ? (body.formData ?? []).filter((f) => f.enabled && f.key && f.type !== 'file')
       : [];
-  const raw =
+  const plainRaw =
     shaped && body.type !== 'binary'
       ? body.raw
       : urlEncodedFields.length > 0
@@ -179,6 +182,9 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
         : body.raw !== undefined
           ? resolve(body.raw)
           : undefined;
+  const maskBody = body.type === 'x-www-form-urlencoded' ? maskFormText : maskText;
+  const raw =
+    maskSecrets && plainRaw !== undefined && body.type !== 'binary' ? maskBody(plainRaw) : plainRaw;
   const resolvedRequest: HttpRequest =
     raw !== undefined && body.type !== 'binary' ? { ...request, body: { ...body, raw } } : request;
 
@@ -210,11 +216,15 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
     // as-is are not re-encoded by a generator's own params helper.
     resolvedUrl: unbraceVariables(
       appendQueryPairs(
-        applyPathVariables(resolve(request.url), request.pathVariables, {
-          resolve: (row) => resolve(row.value),
-          encode: request.settings?.encodeUrlAutomatically !== false,
-          keepToken: (name) => secretNames.has(name),
-        }),
+        applyPathVariables(
+          maskSecrets ? maskUrl(resolve(request.url)) : resolve(request.url),
+          request.pathVariables,
+          {
+            resolve: (row) => resolve(row.value),
+            encode: request.settings?.encodeUrlAutomatically !== false,
+            keepToken: (name) => secretNames.has(name),
+          }
+        ),
         queryPairs,
         { encode: (input.settings ?? request.settings)?.encodeUrlAutomatically !== false }
       )

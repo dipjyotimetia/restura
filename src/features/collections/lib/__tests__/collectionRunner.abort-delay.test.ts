@@ -69,6 +69,41 @@ const base = (delayMs: number) => ({
 });
 
 describe('runCollection abort + delay edge cases', () => {
+  it('marks a request that Stop cancelled as stopped, not failed, even as the last one', async () => {
+    const ac = new AbortController();
+    onCall = (i) => {
+      if (i !== 1) return;
+      ac.abort();
+      throw new DOMException('Request aborted', 'AbortError');
+    };
+    const progress = vi.fn();
+    const result = await runCollection({ ...base(0), stopOnFailure: true }, progress, ac.signal);
+    expect(result.outcome).toBe('aborted');
+    expect(result.summary).toMatchObject({ passed: 1, failed: 0, skipped: 1 });
+    expect(result.requests[1]).toMatchObject({
+      status: 'skipped',
+      skippedReason: 'Stopped before it finished',
+    });
+    expect(result.requests[1]?.error).toBeUndefined();
+    expect(progress.mock.lastCall?.[0]).toMatchObject({ done: true, outcome: 'aborted' });
+  });
+
+  it('times a request by its response, leaving its scripts out', async () => {
+    runRequestMock.mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      return {
+        id: 'r',
+        requestId: 'q',
+        status: 200,
+        headers: {},
+        body: '',
+        time: 7,
+      } as ApiResponse;
+    });
+    const result = await runCollection(base(0), () => {}, new AbortController().signal);
+    expect(result.requests[0]?.durationMs).toBe(7);
+  });
+
   it('is completed, not aborted, when Stop is pressed during the final request', async () => {
     const ac = new AbortController();
     onCall = (i) => {
@@ -96,5 +131,35 @@ describe('runCollection abort + delay edge cases', () => {
     // One inter-request delay (400ms) only, not two.
     expect(elapsed).toBeGreaterThanOrEqual(350);
     expect(elapsed).toBeLessThan(700);
+  });
+});
+
+describe('runCollection results of unusual requests', () => {
+  const run = (runnables: RunnableRequest[], signal = new AbortController().signal) =>
+    runCollection({ ...base(0), runnables }, () => {}, signal);
+
+  it('skips a request whose protocol is unknown, with the reason', async () => {
+    const odd = runnable('1');
+    odd.request = { ...odd.request, type: 'telepathy' } as never;
+    const { requests, outcome } = await run([odd]);
+    expect(requests).toMatchObject([
+      { status: 'skipped', skippedReason: 'Unknown protocol: telepathy' },
+    ]);
+    expect(outcome).toBe('completed');
+  });
+
+  it('times a response that carries no time by the clock', async () => {
+    runRequestMock.mockImplementationOnce(
+      async () => ({ status: 200, statusText: 'OK', headers: {}, body: '', size: 0 }) as never
+    );
+    const { requests } = await run([runnable('1')]);
+    expect(requests[0]?.status).toBe('success');
+    expect(requests[0]?.durationMs).toBeGreaterThanOrEqual(0);
+  });
+
+  it('shows what a request threw even when it was not an Error', async () => {
+    runRequestMock.mockRejectedValueOnce('socket gone');
+    const { requests } = await run([runnable('1')]);
+    expect(requests).toMatchObject([{ status: 'failed', error: 'socket gone' }]);
   });
 });

@@ -29,6 +29,7 @@ import type {
   TabModeOverride,
 } from '@/types';
 import { requestClientCertForPlatform } from './lib/clientCertPersistence';
+import { copyTabConnection, rememberClosed, restoreClosedConnection } from './lib/tabConnections';
 import {
   type BulkCloseSplit,
   nextActiveAfter,
@@ -42,7 +43,9 @@ import {
   createTabFromRequest,
   findTabIndex,
   type LegacyRequestState,
+  markSaved,
   migrateLegacyStateToTabs,
+  tabScopeItemId,
 } from './lib/tabs';
 import { persistableScriptResult } from './persistableScriptResult';
 
@@ -234,8 +237,6 @@ function patchTab(
   return tabs.map((tab) => (tab.id === tabId ? patch(tab) : tab));
 }
 
-const MAX_CLOSED_TABS = 20;
-
 /** `isLoading` for a given active tab, derived from the per-tab set. */
 function loadingFor(loadingTabIds: readonly string[], activeTabId: string | null): boolean {
   return activeTabId !== null && loadingTabIds.includes(activeTabId);
@@ -252,14 +253,6 @@ function activeLoadingPatch(
 ): { loadingTabIds: string[]; isLoading: boolean } {
   const live = loadingTabIds.filter((id) => tabs.some((t) => t.id === id));
   return { loadingTabIds: live, isLoading: loadingFor(live, activeTabId) };
-}
-
-/** Push closed tabs onto the reopen stack without live response/stream state. */
-function rememberClosed(stack: RequestTab[], closed: RequestTab[]): RequestTab[] {
-  const snapshots = closed.map(
-    ({ streamingEvents: _streamingEvents, ...rest }) => ({ ...rest, response: null }) as RequestTab
-  );
-  return [...stack, ...snapshots].slice(-MAX_CLOSED_TABS);
 }
 
 /**
@@ -422,10 +415,15 @@ export const useRequestStore = create<RequestState>()(
           // to showing their URL, so leave those alone.
           const name = DEFAULT_REQUEST_NAMES.has(copy.name) ? copy.name : `${copy.name} (copy)`;
           const clonedRequest: Request = { ...copy, id: uuidv4(), name };
-          const tab = createTabFromRequest(
-            clonedRequest,
-            source.modeOverride !== undefined ? { modeOverride: source.modeOverride } : {}
-          );
+          const originItemId = tabScopeItemId(source);
+          const tab: RequestTab = {
+            ...createTabFromRequest(clonedRequest, {
+              ...(originItemId !== undefined && { originItemId }),
+              ...(source.modeOverride !== undefined && { modeOverride: source.modeOverride }),
+            }),
+            isDirty: source.isDirty,
+          };
+          copyTabConnection(source, tab);
           set((s) => ({
             tabs: [...s.tabs, tab],
             activeTabId: tab.id,
@@ -476,6 +474,7 @@ export const useRequestStore = create<RequestState>()(
           if (!last) return;
           // Fresh tab id: cleanup listeners already tore down the old one.
           const tab: RequestTab = { ...last, id: uuidv4() };
+          restoreClosedConnection(last.id, tab);
           set({
             tabs: pinnedFirst([...state.tabs, tab]),
             activeTabId: tab.id,
@@ -498,7 +497,9 @@ export const useRequestStore = create<RequestState>()(
           } catch (error) {
             const msg = error instanceof Error ? error.message : 'Invalid request update';
             console.warn('Request update rejected:', msg, Object.keys(updates));
-            toast.error('Invalid input', { description: msg });
+            toast.error('Change not saved', {
+              description: 'This request can’t hold that value, so it was left as it was.',
+            });
             return false;
           }
           set((s) => ({
@@ -643,11 +644,10 @@ export const useRequestStore = create<RequestState>()(
           const existing = get().tabs.find((t) => t.id === tabId);
           if (!existing || (existing.savedRequestId === savedRequestId && !existing.isDirty))
             return;
-          set((s) => ({
-            tabs: s.tabs.map((t) =>
-              t.id === tabId ? { ...t, savedRequestId, isDirty: false } : t
-            ),
-          }));
+          // The tab belongs to the new item now, also after that item is deleted.
+          const link = ({ originItemId: _originItemId, ...tab }: RequestTab): RequestTab =>
+            markSaved({ ...tab, savedRequestId });
+          set((s) => ({ tabs: s.tabs.map((t) => (t.id === tabId ? link(t) : t)) }));
         },
 
         detachTabsFromSavedRequests: (savedRequestIds) => {
@@ -657,7 +657,7 @@ export const useRequestStore = create<RequestState>()(
           if (!current.tabs.some(linked) && !current.closedTabs.some(linked)) return;
           const detach = (tab: RequestTab): RequestTab => {
             if (!linked(tab)) return tab;
-            const { savedRequestId: _savedRequestId, ...detached } = tab;
+            const { savedRequestId: _savedRequestId, ...detached } = markSaved(tab);
             return { ...detached, isDirty: true };
           };
           set((state) => ({
@@ -668,9 +668,9 @@ export const useRequestStore = create<RequestState>()(
 
         clearTabDirty: (tabId) => {
           const existing = get().tabs.find((t) => t.id === tabId);
-          if (!existing?.isDirty) return;
+          if (!existing?.isDirty && !existing?.savedItemChanged) return;
           set((s) => ({
-            tabs: s.tabs.map((t) => (t.id === tabId ? { ...t, isDirty: false } : t)),
+            tabs: s.tabs.map((t) => (t.id === tabId ? markSaved(t) : t)),
           }));
         },
 

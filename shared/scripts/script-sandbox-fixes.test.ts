@@ -46,7 +46,7 @@ describe('top-level await', () => {
 
   it('keeps the line number of an error after an await', async () => {
     const r = await run('await 1;\nnull.x;');
-    expect(r.errors.join('\n')).toMatch(/user-script\.js:2/);
+    expect(r.errors.join('\n')).toMatch(/\(line 2\)$/);
   });
 
   it('leaves scripts without await unchanged (var stays global, last value ignored)', async () => {

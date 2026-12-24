@@ -75,4 +75,56 @@ describe('fs-reader', () => {
     expect(loaded.collection.items).toEqual([]);
     expect(loaded.managedFiles).toEqual(['opencollection.yml']);
   });
+
+  it('names the file, and the line, that is not valid YAML', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'oc-reader-'));
+    const root = 'opencollection: 1.0.0\ninfo:\n  name: Demo\n';
+    await writeFile(join(dir, 'opencollection.yml'), root);
+    await mkdir(join(dir, 'users'));
+    await writeFile(join(dir, 'users', 'get.yml'), 'info:\n  name: "Get\n');
+    await expect(loadCollectionDirectory(dir)).rejects.toThrow(
+      /^users\/get\.yml is not valid YAML \(line \d+\): /
+    );
+
+    await writeFile(join(dir, 'opencollection.yml'), `${root}bad: [`);
+    await expect(loadCollectionDirectory(dir)).rejects.toThrow(
+      /^Could not read opencollection\.yml: Invalid YAML/
+    );
+  });
+
+  it('says which file is not valid YAML when the parser gives no line', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'oc-reader-'));
+    await writeFile(
+      join(dir, 'opencollection.yml'),
+      'opencollection: 1.0.0\ninfo:\n  name: Demo\n'
+    );
+    await writeFile(join(dir, 'get.yaml'), 'a: 1\n---\nb: 2\n');
+    await expect(loadCollectionFromDir(dir)).rejects.toThrow(
+      /^get\.yaml is not valid YAML: expected a single document/
+    );
+  });
+
+  it('names the folder without a root file, and a folder whose metadata is no use', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'oc-reader-'));
+    await expect(loadCollectionDirectory(dir)).rejects.toThrow(`opencollection.yaml in ${dir}`);
+    await writeFile(
+      join(dir, 'opencollection.yml'),
+      'opencollection: 1.0.0\ninfo:\n  name: Demo\n'
+    );
+    await mkdir(join(dir, 'users', '_folder.yaml'), { recursive: true });
+    await mkdir(join(dir, 'orders'));
+    await writeFile(join(dir, 'orders', '_folder.yaml'), 'info: 5\n');
+    for (const folder of ['users', 'orders']) {
+      await writeFile(
+        join(dir, folder, 'get.yaml'),
+        'info:\n  name: Get\n  type: http\nhttp:\n  method: GET\n  url: https://a.test\n'
+      );
+    }
+    const { collection, managedFiles } = await loadCollectionDirectory(dir);
+    expect(collection.items).toMatchObject([
+      { info: { name: 'orders' }, items: [{ info: { name: 'Get' } }] },
+      { info: { name: 'users' }, items: [{ info: { name: 'Get' } }] },
+    ]);
+    expect(managedFiles).not.toContain('orders/_folder.yaml');
+  });
 });

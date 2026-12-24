@@ -1,3 +1,4 @@
+import { redactUrlCredentialsForStorage } from '@shared/collections/postman/text-redaction';
 import { PROXY_STREAM_MARKER_HEADER } from '@shared/protocol/proxy-limits';
 import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
 import { isReconnectableSseResponse } from '@shared/protocol/sse-parser';
@@ -79,6 +80,8 @@ interface Attempt {
  */
 interface SseSession {
   url: string;
+  /** `url` as the log shows it, secrets masked. */
+  displayUrl: string;
   /** User headers, without `Last-Event-ID` (recomputed per attempt). */
   headers: Record<string, string>;
   reconnectOnResume: boolean;
@@ -140,6 +143,8 @@ class SseManager {
       reconnectOnResume?: boolean;
       autoReconnect?: boolean;
       stripOnOriginChange?: string[];
+      /** The URL to show in the log; defaults to `url` without its credentials. */
+      displayUrl?: string;
     } = {}
   ): void {
     this.disconnect(connectionId);
@@ -161,6 +166,7 @@ class SseManager {
 
     const session: SseSession = {
       url,
+      displayUrl: options.displayUrl ?? redactUrlCredentialsForStorage(url),
       headers: { ...(headers ?? {}) },
       reconnectOnResume: options.reconnectOnResume ?? true,
       stripOnOriginChange: options.stripOnOriginChange ?? [],
@@ -261,14 +267,14 @@ class SseManager {
     return !attempt.ended && this.sessions.get(connectionId)?.attempt === attempt;
   }
 
-  private onOpened(connectionId: string, attempt: Attempt, url: string): void {
+  private onOpened(connectionId: string, attempt: Attempt): void {
     const session = this.sessions.get(connectionId);
     if (!session || !this.isCurrent(connectionId, attempt)) return;
     session.opened = true;
     const s = useSseStore.getState();
     s.updateConnectionStatus(connectionId, 'connected');
     s.setLastConnectedAt(connectionId, Date.now());
-    s.appendSystem(connectionId, `Connected to ${url}`);
+    s.appendSystem(connectionId, `Connected to ${session.displayUrl}`);
   }
 
   private onEvent(connectionId: string, attempt: Attempt, e: ParsedSseEvent): void {
@@ -397,7 +403,7 @@ class SseManager {
         response.status,
         response.headers.get('content-type')
       );
-      this.onOpened(connectionId, attempt, url);
+      this.onOpened(connectionId, attempt);
 
       const decoder = new TextDecoder();
       const parser = new SseParser();
@@ -494,7 +500,7 @@ class SseManager {
       {
         listeners: {
           open: () => {
-            this.onOpened(connectionId, attempt, url);
+            this.onOpened(connectionId, attempt);
           },
           event: (payload) => {
             this.onEvent(connectionId, attempt, payload as ParsedSseEvent);

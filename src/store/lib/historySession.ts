@@ -39,7 +39,19 @@ interface Kept {
 export interface SessionRecorder {
   readonly startedAt: number;
   push: (message: SessionMessageInput) => void;
+  /** Count received messages that a full log evicted before they could be read. */
+  countMissed: (received: number) => void;
   finish: (endedAt?: number) => HistorySession;
+}
+
+/**
+ * How many rows a capped log took in and evicted again between two looks at it
+ * (a flood lands in batches larger than the cap). `appended` is every row since
+ * the last clear: rows in the log plus the evicted ones. Only inbound rows come
+ * in batches, so the missed ones were received.
+ */
+export function missedRows(before: number, appended: number, newRowsSeen: number): number {
+  return Math.max(0, appended - (appended < before ? 0 : before) - newRowsSeen);
 }
 
 const clip = (value: string, limit: number) =>
@@ -111,6 +123,9 @@ export function createSessionRecorder(startedAt: number = Date.now()): SessionRe
       tail.push(kept);
       if (tail.length > HISTORY_SESSION_LIMITS.tail)
         tail = tail.slice(-HISTORY_SESSION_LIMITS.tail);
+    },
+    countMissed(count) {
+      received += count;
     },
     finish(endedAt = Date.now()) {
       const kept = [...head, ...tail];

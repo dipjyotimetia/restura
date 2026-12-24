@@ -18,6 +18,7 @@ export function installFakeMcpBridge(overrides: Record<string, unknown> = {}) {
       })
     ),
     disconnect: vi.fn(async (_config: unknown): Promise<unknown> => ({ success: true })),
+    cancel: vi.fn(async (_config: unknown): Promise<unknown> => ({ success: true })),
     setRoots: vi.fn(async (_config: unknown): Promise<unknown> => ({ success: true, notified: 0 })),
     on: vi.fn((channel: string, callback: Listener) => {
       let set = listeners.get(channel);
@@ -25,12 +26,12 @@ export function installFakeMcpBridge(overrides: Record<string, unknown> = {}) {
         set = new Set();
         listeners.set(channel, set);
       }
-      set.add(callback);
-    }),
-    removeListener: vi.fn((channel: string, callback: Listener) => {
-      const set = listeners.get(channel);
-      set?.delete(callback);
-      if (set?.size === 0) listeners.delete(channel);
+      const subscribed = set;
+      subscribed.add(callback);
+      return () => {
+        subscribed.delete(callback);
+        if (subscribed.size === 0) listeners.delete(channel);
+      };
     }),
     removeAllListeners: vi.fn((channel: string) => {
       listeners.delete(channel);

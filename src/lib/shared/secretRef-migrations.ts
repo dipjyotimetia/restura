@@ -143,7 +143,7 @@ const SENSITIVE_AUTH_PATHS: ReadonlyArray<[keyof AuthConfig, readonly string[]]>
   ['apiKey', ['value']],
   ['oauth2', ['accessToken', 'refreshToken', 'clientSecret', 'password']],
   ['oauth1', ['consumerSecret', 'accessToken', 'accessTokenSecret']],
-  ['awsSignature', ['secretKey']],
+  ['awsSignature', ['secretKey', 'sessionToken']],
   ['digest', ['password']],
   ['ntlm', ['password']],
   ['wsse', ['password']],
@@ -260,8 +260,8 @@ function ancestorForChildren(
  * field into a keychain-backed handle. Returns a new tree; original is not
  * mutated. No-op on web (silently passes the collection through).
  *
- * #1226: importers bake an inheriting request's ancestor auth into the
- * request. Minting a fresh handle there makes `sameAuth` see two different
+ * #1226: some importers (and Postman imports of older versions) copy an
+ * inheriting request's ancestor auth into the request. Minting a fresh handle there makes `sameAuth` see two different
  * credentials, so a Postman export writes an explicit blank-secret block
  * instead of `inherit`. A request whose WHOLE auth config equals its NEAREST
  * ancestor's (secrets compared by plaintext via `sameAuth`) therefore reuses

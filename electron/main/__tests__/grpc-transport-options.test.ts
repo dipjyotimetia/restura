@@ -10,6 +10,7 @@ vi.mock('@connectrpc/connect-node', () => ({
   createConnectTransport: (opts: unknown) => createConnectTransportMock(opts),
   createGrpcWebTransport: (opts: unknown) => createGrpcWebTransportMock(opts),
   compressionGzip: { name: 'gzip' },
+  Http2SessionManager: class {},
 }));
 
 vi.mock('../security/secret-handle-store', () => ({
@@ -169,7 +170,7 @@ describe('pinned wire-protocol transports (#914) keep the response-size caps', (
 
   for (const wireProtocol of ['grpc', 'connect', 'grpc-web'] as const) {
     it(`${wireProtocol}: forwards readMaxBytes / writeMaxBytes and the pinned dial`, () => {
-      createPinnedTransport({ url: base.baseUrl, dial: DIAL, wireProtocol }, () => base);
+      createPinnedTransport({ url: base.baseUrl, dial: DIAL, wireProtocol }, () => base, '2');
       const opts = mocks[wireProtocol].mock.calls.at(-1)?.[0] as Record<string, unknown>;
       expect(opts.readMaxBytes).toBe(MAX_RESPONSE_SIZE);
       expect(opts.writeMaxBytes).toBe(MAX_RESPONSE_SIZE);

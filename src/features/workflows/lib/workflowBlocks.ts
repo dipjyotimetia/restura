@@ -2,15 +2,16 @@
 import type { WorkflowBlock } from './owsFlowMapper';
 
 /**
- * `prefix-N` with the first number no sibling uses. Counting blocks is not
- * enough: deleting an earlier block frees a lower number, and a repeated name is
- * refused when the workflow is saved.
+ * `prefixN` with the first number no sibling uses. No separator: a later step
+ * reads this one as `${.request1.body}`, and paths take only letters, digits,
+ * `_` and `$`. Counting blocks is not enough: deleting an earlier block frees a
+ * lower number, and a repeated name is refused when the workflow is saved.
  */
 export function uniqueBlockName(siblings: readonly WorkflowBlock[], prefix: string): string {
   const used = new Set(siblings.map((block) => block.name));
   let n = 1;
-  while (used.has(`${prefix}-${n}`)) n += 1;
-  return `${prefix}-${n}`;
+  while (used.has(`${prefix}${n}`)) n += 1;
+  return `${prefix}${n}`;
 }
 
 /**

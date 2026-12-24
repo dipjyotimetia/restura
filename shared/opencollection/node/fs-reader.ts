@@ -1,6 +1,6 @@
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { basename, join, relative, sep } from 'node:path';
-import { JSON_SCHEMA, load } from 'js-yaml';
+import { JSON_SCHEMA, load, YAMLException } from 'js-yaml';
 import type { OpenCollection } from '../schemas';
 import {
   assertBoundedDocument,
@@ -67,7 +67,7 @@ export async function loadCollectionDirectory(
     throw new Error(`No opencollection.yml or opencollection.yaml in ${dir}`);
   }
   const rootRaw = await readFile(rootPath, 'utf8');
-  const root = parseOpenCollectionYAML(rootRaw);
+  const root = naming(basename(rootPath), () => parseOpenCollectionYAML(rootRaw));
   const managedFiles = [relative(dir, rootPath).split(sep).join('/')];
   const items = await readItems(dir, dir, managedFiles, basename(rootPath), options);
   const collection = { ...root, items, bundled: false };
@@ -75,6 +75,20 @@ export async function loadCollectionDirectory(
   const validation = openCollectionSchema.safeParse(collection);
   if (!validation.success) throw new Error('Invalid OpenCollection directory layout');
   return { collection, managedFiles };
+}
+
+/** Say which file could not be read: a collection may hold hundreds. */
+function naming<T>(relativePath: string, parse: () => T): T {
+  try {
+    return parse();
+  } catch (error) {
+    if (!(error instanceof YAMLException)) {
+      const reason = error instanceof Error ? error.message : String(error);
+      throw new Error(`Could not read ${relativePath}: ${reason}`, { cause: error });
+    }
+    const line = error.mark ? ` (line ${error.mark.line + 1})` : '';
+    throw new Error(`${relativePath} is not valid YAML${line}: ${error.reason}`, { cause: error });
+  }
 }
 
 async function findRootFile(dir: string): Promise<string | null> {
@@ -123,11 +137,12 @@ async function readItems(
     if (entry.name === FOLDER_META) continue;
     if (!entry.name.endsWith('.yaml') && !entry.name.endsWith('.yml')) continue;
 
-    if (await options.skipFile?.(relative(rootDir, fullPath).split(sep).join('/'))) continue;
+    const relativePath = relative(rootDir, fullPath).split(sep).join('/');
+    if (await options.skipFile?.(relativePath)) continue;
     const raw = await readFile(fullPath, 'utf8');
-    const parsed = load(raw, { schema: JSON_SCHEMA });
+    const parsed = naming(relativePath, () => load(raw, { schema: JSON_SCHEMA }));
     if (!isOpenCollectionRequestItem(parsed)) continue;
-    managedFiles.push(relative(rootDir, fullPath).split(sep).join('/'));
+    managedFiles.push(relativePath);
     indexed.push({ item: parsed, sortName: entry.name });
   }
 
@@ -157,15 +172,16 @@ async function readFolder(
     const metaStat = await lstat(metaPath);
     if (!metaStat.isFile()) throw new Error('Folder metadata must be a regular file');
     const raw = await readFile(metaPath, 'utf8');
-    meta = load(raw, { schema: JSON_SCHEMA });
-    assertBoundedDocument(meta);
-    if (!folderSchema.safeParse(meta).success) {
+    const parsed = load(raw, { schema: JSON_SCHEMA });
+    assertBoundedDocument(parsed);
+    if (!folderSchema.safeParse(parsed).success) {
       throw new Error('Invalid OpenCollection folder metadata');
     }
+    meta = parsed;
     managedFiles.push(relative(rootDir, metaPath).split(sep).join('/'));
     hasMeta = true;
   } catch {
-    // _folder.yaml is optional; fall back to dir basename
+    // _folder.yaml is missing or unusable; fall back to dir basename
   }
   const items = await readItems(dir, rootDir, managedFiles, undefined, options);
   if (!hasMeta && items.length === 0) return null;

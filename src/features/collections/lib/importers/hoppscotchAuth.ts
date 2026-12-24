@@ -24,6 +24,7 @@ const hoppAuth = z
     secretKey: z.string().optional(),
     region: z.string().optional(),
     serviceName: z.string().optional(),
+    serviceToken: z.string().optional(),
     // Hoppscotch REST v5+ nests every OAuth 2 setting here; older exports
     // used the flat fields above.
     grantTypeInfo: z
@@ -86,6 +87,8 @@ export function hoppAuthToInternal(
         awsSignature: {
           accessKey: auth.accessKey ?? '',
           secretKey: auth.secretKey ?? '',
+          // Hoppscotch's name for the session token.
+          ...(auth.serviceToken ? { sessionToken: auth.serviceToken } : {}),
           region: auth.region ?? 'us-east-1',
           service: auth.serviceName ?? 'execute-api',
         },

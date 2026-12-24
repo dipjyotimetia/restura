@@ -35,6 +35,7 @@ const { ipcHandlers, openedWindows, FakeWindow } = vi.hoisted(() => {
       once: (event: string, cb: (...args: unknown[]) => void) => void;
       on: (event: string, cb: (...args: unknown[]) => void) => void;
       setWindowOpenHandler: ReturnType<typeof vi.fn>;
+      setWebRTCIPHandlingPolicy: ReturnType<typeof vi.fn>;
       openDevTools: ReturnType<typeof vi.fn>;
       loadFile: ReturnType<typeof vi.fn>;
       loadURL: ReturnType<typeof vi.fn>;
@@ -50,6 +51,7 @@ const { ipcHandlers, openedWindows, FakeWindow } = vi.hoisted(() => {
         once: add,
         on: add,
         setWindowOpenHandler: vi.fn(),
+        setWebRTCIPHandlingPolicy: vi.fn(),
         openDevTools: vi.fn(),
         loadFile: vi.fn(),
         loadURL: vi.fn(),

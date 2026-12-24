@@ -77,7 +77,8 @@ const makeId = (): string => `${Date.now()}-${Math.random().toString(36).slice(2
  * - `subscriptions-transport-ws` — hand-rolled legacy Apollo client (`legacyWsSubscription`).
  * - `graphql-sse` — distinct-connections GraphQL over SSE (`graphqlSseSubscription`).
  * - `auto` — one WebSocket offering both subprotocols; dispatch on the server's pick
- *   (an empty pick falls back to graphql-transport-ws).
+ *   (an empty pick, which Chromium and the desktop bridge refuse, falls back to
+ *   graphql-transport-ws).
  *
  * Handshake headers ride the WebSocket upgrade on desktop (IPC bridge) and are
  * also sent as connection params; graphql-sse sends them as HTTP headers.
@@ -177,7 +178,7 @@ export class GraphQLSubscriptionClient {
     }
     this.unsubscribe?.();
     this.unsubscribe = null;
-    this.client?.dispose();
+    disposeClient(this.client);
     this.client = null;
   }
 
@@ -208,8 +209,7 @@ export class GraphQLSubscriptionClient {
 
   /**
    * Adapts the protocol-neutral sink onto SubscriptionMessage + the caller's
-   * callbacks. Terminal events are reported once and tear the run down (so a
-   * failed graphql-ws client stops retrying in the background).
+   * callbacks. Terminal events are reported once and tear the run down.
    */
   private createSink(options: SubscriptionOptions): SubscriptionSink {
     const gen = this.generation;
@@ -318,7 +318,7 @@ export class GraphQLSubscriptionClient {
         const client = this.client;
         this.client = null;
         this.unsubscribe = null;
-        client?.dispose();
+        disposeClient(client);
         try {
           this.unsubscribe = runLegacyWsSubscription(
             openSubscriptionSocket(
@@ -359,8 +359,13 @@ export class GraphQLSubscriptionClient {
         ? createElectronGraphQLSocketClass(this.headers, this.mainSide)
         : undefined;
 
+    let ended = false;
+    let unsubscribe: (() => void) | undefined;
     this.client = createClient({
       url: wsUrl,
+      // A rejected or dropped socket is final: reconnecting would hide the close
+      // reason behind the connect timeout, or resubscribe without telling anyone.
+      retryAttempts: 0,
       connectionParams: Object.keys(this.initParams).length > 0 ? this.initParams : undefined,
       ...(webSocketImpl ? { webSocketImpl } : {}),
       on: {
@@ -368,9 +373,18 @@ export class GraphQLSubscriptionClient {
           const negotiated = (socket as { protocol?: string } | undefined)?.protocol;
           sink.connected(negotiated || GRAPHQL_TRANSPORT_WS_SUBPROTOCOL);
         },
-        // A transport error is terminal for the request builder: report it now
-        // rather than after graphql-ws exhausts its silent retries.
         error: (err) => sink.error(err),
+        message: (msg) => {
+          if (msg.type === 'complete' || msg.type === 'error') ended = true;
+        },
+        // graphql-ws reconnects after a normal closure (1000) whatever
+        // `retryAttempts` says, so end the operation here. Our own close after
+        // `complete` is not a failure.
+        closed: (ev) => {
+          if (ended || (ev as { code?: number }).code !== 1000) return;
+          sink.error(ev);
+          unsubscribe?.();
+        },
       },
     });
 
@@ -380,8 +394,14 @@ export class GraphQLSubscriptionClient {
       complete: () => sink.complete(),
     };
 
-    this.unsubscribe = this.client.subscribe(this.operation(options), wsSink);
+    unsubscribe = this.client.subscribe(this.operation(options), wsSink);
+    this.unsubscribe = unsubscribe;
   }
+}
+
+/** Dispose without waiting. A client torn down while it connects rejects with the close. */
+function disposeClient(client: Client | null): void {
+  void Promise.resolve(client?.dispose()).catch(() => {});
 }
 
 /** Close codes meaning "the server doesn't actually speak graphql-transport-ws". */
@@ -398,7 +418,7 @@ interface AdoptedSocket {
 /**
  * A WebSocket class for graphql-ws's `webSocketImpl` whose FIRST instance adopts
  * the socket `auto` already negotiated on (firing `onopen` once graphql-ws has
- * attached its handlers); retries open fresh graphql-transport-ws sockets.
+ * attached its handlers).
  */
 function createAdoptingSocketClass(
   adopted: AdoptedSocket,

@@ -62,6 +62,7 @@ vi.mock('../handlers/mcp-sdk-client', () => ({
       return {
         close: vi.fn(async () => undefined),
         terminateSession: vi.fn(async () => undefined),
+        hasSession: () => false,
         notification: vi.fn(async () => undefined),
         getProtocolVersion: () => '2025-06-18',
         getServerCapabilities: () => ({ experimental: { seen: echo } }),

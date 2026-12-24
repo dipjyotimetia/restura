@@ -34,7 +34,10 @@ export function makeFetchFetcher(
     return {
       status: res.status,
       statusText: res.statusText,
-      headers: res.headers,
+      // A runtime-global Headers: the pinned fetches come from npm undici, whose
+      // class is distinct from Node's, and the shared core reads headers through
+      // `instanceof Headers` (Location, Content-Type, ETag, Retry-After).
+      headers: new Headers([...res.headers]),
       body: res.body,
       contentLengthHeader: res.headers.get('content-length'),
       text: () => res.text(),

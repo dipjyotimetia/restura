@@ -1,5 +1,13 @@
 import { readKey, writeKey } from '@shared/object-keys';
 import type { Collection, CollectionItem, CollectionRequest, KeyValue } from '@/types';
+import {
+  isUnchangedOnDisk,
+  keepUnstoredFields,
+  keepUntouched,
+  requestTarget,
+  type StoredRequest,
+  storedRequest,
+} from './storedRequest';
 
 /** Keep stable ids across a disk reload of a file-backed collection (moved from useFileCollectionStore). */
 /**
@@ -20,6 +28,23 @@ export function reconcileCollectionIds(existing: Collection, incoming: Collectio
   };
   collect(existing.items);
   const used = new Set<CollectionItem>();
+  const storedByItem = new Map<CollectionItem, StoredRequest | undefined>();
+  const stored = (item: CollectionItem): StoredRequest | undefined => {
+    if (!storedByItem.has(item)) storedByItem.set(item, storedRequest(item));
+    return storedByItem.get(item);
+  };
+  /** Same type and same content apart from the name and the ids. */
+  const isSameContent = (previous: CollectionItem, next: CollectionItem): boolean =>
+    previous.type === 'request' &&
+    next.type === 'request' &&
+    (next.request ? isUnchangedOnDisk(stored(previous), next.request) : !previous.request);
+  /** A renamed item that was also edited: same operation, or a folder that kept a child. */
+  const isSameTarget = (previous: CollectionItem, next: CollectionItem): boolean => {
+    if (previous.type !== next.type) return false;
+    if (previous.type === 'folder') return keptAChild(previous.items ?? [], next.items ?? []);
+    const target = requestTarget(next.request);
+    return target !== undefined && target === requestTarget(stored(previous)?.request);
+  };
 
   const reconcileItems = (
     previousSiblings: CollectionItem[],
@@ -50,16 +75,20 @@ export function reconcileCollectionIds(existing: Collection, incoming: Collectio
       }
     }
 
-    const unmatchedNext = nextSiblings.filter((item) => !matches.has(item));
-    const unmatchedPrevious = previousSiblings.filter((item) => !used.has(item));
-    if (unmatchedNext.length === unmatchedPrevious.length) {
-      unmatchedNext.forEach((next, index) => {
-        const previous = unmatchedPrevious[index];
-        if (previous?.type === next.type) {
-          used.add(previous);
-          matches.set(next, previous);
-        }
-      });
+    // What is left was renamed, or removed and added. Only a sibling that says
+    // the same thing is a rename: pairing by position would hand a deleted
+    // request's id, and the tab opened from it, to an unrelated new one.
+    for (const isRenameOf of [isSameContent, isSameTarget]) {
+      for (const next of nextSiblings) {
+        if (matches.has(next)) continue;
+        const candidates = previousSiblings.filter(
+          (item) => !used.has(item) && isRenameOf(item, next)
+        );
+        const renamed = candidates[0];
+        if (!renamed || (isRenameOf === isSameTarget && candidates.length > 1)) continue;
+        used.add(renamed);
+        matches.set(next, renamed);
+      }
     }
 
     return nextSiblings.map((next) => {
@@ -68,7 +97,12 @@ export function reconcileCollectionIds(existing: Collection, incoming: Collectio
 
       next.id = previous.id;
       if (next.request && previous.request) {
-        next.request = reconcileRequestIds(previous.request, next.request);
+        next.request = isSameContent(previous, next)
+          ? keepUntouched(previous.request, stored(previous), next.request)
+          : keepUnstoredFields(
+              previous.request,
+              reconcileRequestIds(previous.request, next.request)
+            );
       }
       if (next.items) next.items = reconcileItems(previous.items ?? [], next.items);
       return next;
@@ -77,6 +111,13 @@ export function reconcileCollectionIds(existing: Collection, incoming: Collectio
 
   incoming.items = reconcileItems(existing.items, incoming.items);
   return incoming;
+}
+
+function keptAChild(children: CollectionItem[], nextChildren: CollectionItem[]): boolean {
+  if (children.length === 0 && nextChildren.length === 0) return true;
+  return nextChildren.some((child) =>
+    children.some((item) => item.type === child.type && item.name === child.name)
+  );
 }
 
 function reconcileRequestIds(

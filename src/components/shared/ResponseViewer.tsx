@@ -16,7 +16,7 @@ import {
 import { ResponseHeadersPanel } from '@/components/shared/ResponseHeadersPanel';
 import { ResponseSkeleton } from '@/components/shared/ResponseSkeleton';
 import { ResponseStatus } from '@/components/shared/ResponseStatus';
-import { ResponseTestsPanel } from '@/components/shared/ResponseTestsPanel';
+import { ResponseTestsPanel, testsBadge } from '@/components/shared/ResponseTestsPanel';
 import { IconButton, LayoutToggleButton } from '@/components/shared/ResponseToolbarButtons';
 import {
   formatCancelElapsed,
@@ -49,9 +49,14 @@ import { base64ToBytes } from '@/lib/shared/binaryBody';
 import { detectLanguage } from '@/lib/shared/console-format';
 import { isCsvResponse } from '@/lib/shared/csvDetect';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
-import { formatJsonLossless } from '@/lib/shared/losslessJson';
+import { formatJsonLossless, parseJsonLossless } from '@/lib/shared/losslessJson';
 import { isElectron } from '@/lib/shared/platform';
-import { downloadExtension, downloadFileName, downloadMime } from '@/lib/shared/responseFiles';
+import {
+  contentDispositionFileName,
+  downloadExtension,
+  downloadFileName,
+  downloadMime,
+} from '@/lib/shared/responseFiles';
 import { timingSegments } from '@/lib/shared/responseTimingSegments';
 import { cn, formatBytes } from '@/lib/shared/utils';
 import { useActiveResponse, useActiveStreamingEvents, useActiveTabField } from '@/store/selectors';
@@ -141,7 +146,6 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
   // pm.visualizer.set output, from either phase; the test phase wins if both fired.
   const visualization =
     scriptResult?.test?.visualization ?? scriptResult?.preRequest?.visualization;
-  const testResults = scriptResult?.test?.tests ?? [];
   const contract = currentResponse?.contract;
   const isLoading = useRequestStore((state) => state.isLoading);
   // A cancelled send leaves the previous response (if any) on screen: say so.
@@ -280,7 +284,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
   const treeValue = useMemo(() => {
     if (bodyFormat !== 'tree' || !currentResponse) return undefined;
     try {
-      return { value: JSON.parse(currentResponse.body) as unknown };
+      return { value: parseJsonLossless(currentResponse.body) };
     } catch {
       return null;
     }
@@ -373,7 +377,9 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = downloadFileName(requestName, ext);
+    const disposition = headerEntries.find(([k]) => k.toLowerCase() === 'content-disposition');
+    const suggested = contentDispositionFileName(disposition?.[1].toString());
+    a.download = suggested ?? downloadFileName(requestName, ext);
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -382,6 +388,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
 
   if (streamingEvents) return <StreamingResponsePanel events={streamingEvents} />;
 
+  const scriptBadge = testsBadge(scriptResult);
   const tabs: ReadonlyArray<SubTab<ResponseTab>> = [
     ...(language === 'html' ? [{ value: 'preview' as const, label: 'Preview' }] : []),
     {
@@ -398,9 +405,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
     {
       value: 'tests' as const,
       label: 'Tests',
-      ...(testResults.length > 0 && {
-        badge: `${testResults.filter((t) => t.passed).length}/${testResults.length}`,
-      }),
+      ...(scriptBadge && { badge: scriptBadge }),
     },
     // Contract tab — only when the request's collection has an OpenAPI spec.
     ...(contract
@@ -619,7 +624,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
                           This body isn’t valid JSON, so it can’t be shown as a tree.
                         </p>
                       )
-                    ) : bodyFormat === 'table' ? (
+                    ) : bodyFormat === 'table' && currentResponse.body ? (
                       <CsvTableViewer body={currentResponse.body} />
                     ) : formattedBody ? (
                       <div className="flex h-full flex-col">
@@ -730,7 +735,12 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
                   </div>
                 )}
 
-                {activeTab === 'tests' && <ResponseTestsPanel result={scriptResult?.test} />}
+                {activeTab === 'tests' && (
+                  <ResponseTestsPanel
+                    result={scriptResult?.test}
+                    preRequest={scriptResult?.preRequest}
+                  />
+                )}
 
                 {activeTab === 'contract' && contract && <ResponseContractPanel check={contract} />}
 

@@ -1,5 +1,6 @@
 import { batchBlocker } from '@shared/ai-lab/evalCore';
 import { buildEvalFile } from '@shared/ai-lab/evalFile';
+import { blankScorerField } from '@shared/ai-lab/scorers';
 import type { ReasoningEffort } from '@shared/protocol/ai/types';
 import { memo, useCallback, useMemo } from 'react';
 import { toast } from 'sonner';
@@ -108,6 +109,10 @@ export function EvalBuilder() {
       (scorer.kind === 'judge' || scorer.kind === 'pairwise') &&
       (!scorer.judgeModel.providerConfigId || !scorer.judgeModel.model)
   );
+  const blankScorer = scorers.find((scorer) => blankScorerField(scorer));
+  const blankScorerReason = blankScorer
+    ? `Enter ${blankScorerField(blankScorer)} for the ${SCORER_LABEL[blankScorer.kind]} scorer.`
+    : null;
   // A judge must not be a model under test: it would grade its own output. Refuse
   // here with one message rather than failing every cell.
   const selectedModelRefs = useMemo<ModelRef[]>(
@@ -158,28 +163,8 @@ export function EvalBuilder() {
     run(efforts);
   };
 
+  /** Reached only while Run is enabled, so `runDisabledReason` needs no second check. */
   const run = (efforts?: readonly ReasoningEffort[]) => {
-    if (!draft.datasetId) {
-      toast.error('Pick a dataset.');
-      return;
-    }
-    const models: ModelRef[] = modelOptions
-      .filter((model) => selectedSet.has(model.key))
-      .map((model) => ({ providerConfigId: model.cfg.id, model: model.model }));
-    if (models.length === 0) {
-      toast.error('Select at least one model.');
-      return;
-    }
-    if (unconfiguredJudgeScorer) {
-      toast.error(
-        `Pick a judge model for the ${SCORER_LABEL[unconfiguredJudgeScorer.kind]} scorer.`
-      );
-      return;
-    }
-    if (selfJudging) {
-      toast.error(selfJudgingReason(selfJudging));
-      return;
-    }
     const blocked = draft.batch ? batchBlocker(scorers) : null;
     if (blocked) {
       toast.error(blocked);
@@ -192,7 +177,11 @@ export function EvalBuilder() {
       system: draft.system,
       user: draft.user,
     });
-    const config = evalConfigFromDraft(draft, { promptId, models, now: Date.now() });
+    const config = evalConfigFromDraft(draft, {
+      promptId,
+      models: selectedModelRefs,
+      now: Date.now(),
+    });
     upsertEvalConfig(config);
     if (efforts) startSweep(config, efforts);
     else start(config);
@@ -237,7 +226,7 @@ export function EvalBuilder() {
           ])
         ),
       });
-      const safe = config.name.replace(/[^a-z0-9-_]+/gi, '_') || 'eval';
+      const safe = config.name.replace(/[^a-z0-9-_]+/gi, '_');
       downloadBlob(`${JSON.stringify(file, null, 2)}\n`, `${safe}.eval.json`, 'application/json');
       toast.success(`Exported. Run it with: restura eval run ${safe}.eval.json`);
     } catch (cause) {
@@ -249,24 +238,16 @@ export function EvalBuilder() {
     () => progress?.cells.reduce((count, cell) => count + (cell.passed ? 1 : 0), 0) ?? 0,
     [progress]
   );
-  const canRun =
-    !!draft.datasetId &&
-    selectedSet.size > 0 &&
-    !unconfiguredJudgeScorer &&
-    !selfJudging &&
-    !running;
   const runDisabledReason = !draft.datasetId
     ? 'Pick a dataset to run.'
-    : selectedSet.size === 0
+    : selectedModelRefs.length === 0
       ? 'Select at least one model.'
       : unconfiguredJudgeScorer
         ? `Pick a judge model for the ${SCORER_LABEL[unconfiguredJudgeScorer.kind]} scorer.`
-        : selfJudging
-          ? selfJudgingReason(selfJudging)
-          : null;
+        : (blankScorerReason ?? (selfJudging ? selfJudgingReason(selfJudging) : null));
 
   useCmdEnterRun(() => {
-    if (canRun) run();
+    if (runDisabledReason === null && !running) run();
   });
 
   const labelByModel = useMemo(

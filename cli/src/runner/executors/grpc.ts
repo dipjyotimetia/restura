@@ -11,6 +11,7 @@ import {
   resolveMethod,
 } from '@shared/protocol/grpc-registry';
 import {
+  addGrpcMetadata,
   grpcMetadataSizeError,
   grpcUnsupportedAuthMessage,
   normalizeBinaryMetadata,
@@ -119,6 +120,9 @@ async function sigV4Metadata(
     secretKey: secretString(aws.secretKey) ?? '',
     region: aws.region,
     service: aws.service,
+    ...(aws.sessionToken !== undefined
+      ? { sessionToken: secretString(aws.sessionToken) ?? '' }
+      : {}),
   });
 }
 
@@ -190,7 +194,7 @@ async function executeGrpcCall(
     // Keys are templated too (`{{tenantHeader}}`), as in the app; a key that
     // resolves to empty is skipped like the SSE / WebSocket executors do.
     const key = m.enabled && m.key ? resolveVarsDeep(m.key, opts.vars) : '';
-    if (key) metadata[key] = resolveVarsDeep(m.value, opts.vars);
+    if (key) addGrpcMetadata(metadata, key, resolveVarsDeep(m.value, opts.vars));
   }
   const message = req.message ? resolveVarsDeep(req.message, opts.vars) : '';
   let parsedMessage: unknown = {};

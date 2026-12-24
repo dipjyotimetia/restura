@@ -25,7 +25,9 @@ export {
   type EnvironmentImportResult,
   importPostmanEnvironment,
   importPostmanEnvironmentDetailed,
+  importPostmanGlobals,
   isPostmanEnvironment,
+  isPostmanGlobals,
 } from './postman-environment';
 export type { ImportResult, ImportWarning } from './types';
 export { summarizeWarnings } from './types';

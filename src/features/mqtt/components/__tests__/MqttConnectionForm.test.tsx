@@ -3,11 +3,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { Tabs } from '@/components/ui/tabs';
 import type { MqttConnection } from '@/features/mqtt/store/useMqttStore';
 import { MQTT_SECRET_SENTINEL } from '@/features/mqtt/store/useMqttStore';
-import {
-  formatUserProperties,
-  MqttConnectionForm,
-  parseUserProperties,
-} from '../MqttConnectionForm';
+import { MqttConnectionForm } from '../MqttConnectionForm';
+import { formatUserProperties, parseUserProperties } from '../MqttUserPropertiesField';
 
 vi.mock('@/components/ui/select', async () => {
   const mod = await import('./selectMock');
@@ -59,6 +56,46 @@ function setup(over: Partial<MqttConnection> = {}, extra: { noAuth?: boolean } =
   return { handlers, ...view };
 }
 
+it('waits for a connect timeout that is more than 0', () => {
+  const { handlers } = setup();
+  const field = screen.getByLabelText('Connect timeout (ms)');
+  fireEvent.change(field, { target: { value: '0' } });
+  expect(handlers.onUpdateConnection).not.toHaveBeenCalled();
+  fireEvent.change(field, { target: { value: '5000' } });
+  expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({ connectTimeout: 5000 });
+});
+
+it('shows each connection its own user properties, and keeps half-typed lines', () => {
+  const form = (id: string, userProperties: Record<string, string>) => (
+    <Tabs defaultValue="connection">
+      <MqttConnectionForm
+        connection={makeConnection({
+          id,
+          protocolVersion: 5,
+          connectProperties: { userProperties },
+          lwt: { topic: 't', payload: '', qos: 0, retain: false, properties: { userProperties } },
+        })}
+        passwordDraft=""
+        passphraseDraft=""
+        onPasswordDraftChange={vi.fn()}
+        onPassphraseDraftChange={vi.fn()}
+        onPickTlsFile={vi.fn()}
+        onUpdateConnection={vi.fn()}
+        onUpdateLwt={vi.fn()}
+        onUpdateTls={vi.fn()}
+      />
+    </Tabs>
+  );
+  const { rerender } = render(form('a', { tab: 'one' }));
+  const fields = () => screen.getAllByLabelText('User properties (key=value per line)');
+  expect(fields().map((el) => (el as HTMLTextAreaElement).value)).toEqual(['tab=one', 'tab=one']);
+  rerender(form('b', { tab: 'two' }));
+  expect(fields().map((el) => (el as HTMLTextAreaElement).value)).toEqual(['tab=two', 'tab=two']);
+
+  change(fields()[0]!, 'tab=two\nhalf');
+  expect(fields()[0]).toHaveValue('tab=two\nhalf');
+});
+
 const change = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 
 describe('user property helpers', () => {
@@ -86,12 +123,14 @@ describe('MqttConnectionForm (3.1.1)', () => {
     expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({ clientId: 'zzz' });
     change(screen.getByDisplayValue('60'), '30');
     expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({ keepalive: 30 });
-    change(screen.getByDisplayValue('60'), '');
-    expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({ keepalive: 0 });
-    change(screen.getByDisplayValue('30000'), '500');
+    const timeout = screen.getByLabelText('Connect timeout (ms)');
+    // Emptying the field to type another number keeps it empty and saves nothing.
+    handlers.onUpdateConnection.mockClear();
+    change(timeout, '');
+    expect(timeout).toHaveValue(null);
+    expect(handlers.onUpdateConnection).not.toHaveBeenCalled();
+    change(timeout, '500');
     expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({ connectTimeout: 500 });
-    change(screen.getByDisplayValue('30000'), '');
-    expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({ connectTimeout: 30000 });
     change(screen.getByPlaceholderText('Username (optional)'), 'bob');
     expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({ username: 'bob' });
     change(screen.getByPlaceholderText('Username (optional)'), '');

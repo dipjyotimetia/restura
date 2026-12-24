@@ -52,6 +52,12 @@ export function sanitizeErrorMessage(message: string | undefined): string {
   // Remove internal error codes/references
   sanitized = sanitized.replace(/\[internal:[^\]]+\]/gi, '');
 
+  // Node's advice for its own command line; in the app the CA goes in Settings → Certificates.
+  sanitized = sanitized.replace(
+    /;? if the root CA is installed locally, try running Node.*?--use-system-ca/i,
+    ''
+  );
+
   // Truncate very long messages
   if (sanitized.length > 500) {
     sanitized = `${sanitized.substring(0, 500)}...`;

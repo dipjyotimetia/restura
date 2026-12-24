@@ -28,6 +28,7 @@ export type PostmanExportConstruct =
   | 'mcp-scripts'
   | 'response-variables'
   | 'mcp-stdio-extras'
+  | 'mcp-roots'
   | 'mcp-params'
   | 'mqtt-extras'
   | 'kafka-extras'
@@ -87,6 +88,7 @@ const DETAIL: Record<PostmanExportConstruct, string> = {
   'mcp-scripts': 'Postman v3 MCP requests have no scripts; not exported',
   'mcp-stdio-extras':
     'Working directory or arguments that cannot be quoted in one command line were not exported',
+  'mcp-roots': 'Postman MCP requests have no roots; the folders were not exported',
   'mcp-params': 'Default MCP params are not valid JSON; exported without params',
   'mqtt-extras':
     'Some MQTT preset options (username, TLS, session expiry, message properties) are Restura-only; not exported',

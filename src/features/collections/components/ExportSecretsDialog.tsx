@@ -47,7 +47,7 @@ export function ExportSecretsDialog({
             keys) would be written into the exported file. {redactedHint}
           </DialogDescription>
         </DialogHeader>
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button variant="ghost" onClick={onCancel}>
             Cancel
           </Button>

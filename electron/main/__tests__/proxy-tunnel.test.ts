@@ -11,6 +11,7 @@ import { ensureCerts } from '../../../echo-local/certs';
 import { getExecutionPolicy, setExecutionPolicy } from '../security/execution-policy';
 import {
   explainProxiedFetchError,
+  explainProxyDial,
   lazyProxyStream,
   openPlainProxyTunnel,
   openProxyTunnel,
@@ -178,6 +179,26 @@ describe('explainProxiedFetchError', () => {
     expect(explainProxiedFetchError(failed)).toBe(dial);
     const bare = new TypeError('fetch failed');
     expect(explainProxiedFetchError(bare)).toBe(bare);
+  });
+});
+
+describe('a proxy that cannot be reached', () => {
+  const unreachable = { host: '127.0.0.1', port: 1 };
+
+  it.each(['http', 'socks5'] as const)('is named for a %s tunnel', async (type) => {
+    await expect(
+      openProxyTunnel({ type, ...unreachable }, 'svc.corp.test', 443)
+    ).rejects.toMatchObject({
+      message: expect.stringMatching(/^Could not reach the proxy 127\.0\.0\.1:1: .*ECONNREFUSED/),
+      code: 'ECONNREFUSED',
+    });
+  });
+
+  it('leaves every other failure as it is', () => {
+    const expired = Object.assign(new Error('certificate has expired'), {
+      code: 'CERT_HAS_EXPIRED',
+    });
+    expect(explainProxyDial(expired, unreachable)).toBe(expired);
   });
 });
 
