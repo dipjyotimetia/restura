@@ -116,6 +116,8 @@ The loader auto-detects these layouts:
 
 The legacy format prints a stderr deprecation warning the first time it's loaded.
 
+In an OpenCollection directory every request file and `_folder.yaml` must be readable. If one has Git conflict markers, a YAML mistake or a missing field, the run fails before it sends anything, and the error names each file, the line and the reason. The desktop app opens such a folder and lists the file; the CLI does not, because a pipeline must not pass without its requests. YAML files that are not requests are ignored.
+
 ### Postman collections
 
 Postman input is parsed by the **same shared importer the Restura app uses** (`shared/collections/postman/`, [ADR 0034](../docs/adr/0034-postman-shared-parser-and-sidecar.md)), so a collection runs in CI the way it imports in the app. `pm.*` scripts are migrated to `rs.*` as on import.
@@ -401,6 +403,7 @@ The table is for `restura run`. Other commands document their own codes: [`restu
 ## Troubleshooting
 
 - **`No recognised collection layout`** — your target directory needs one of `opencollection.yml`, `opencollection.yaml`, or `_collection.yaml`, or must be a Postman v3 folder (`*.request.yaml` / `.resources/definition.yaml`). Re-export from the Restura app if unsure.
+- **`… is not valid YAML (line N)`** or **`… is not a valid request file`** — the run stops because it would leave out a request. Fix the named file, or move it out of the collection.
 - **`not sent: Postman auth type "…" is not supported`** — the Postman request (or a folder above it) uses an auth type Restura cannot sign. Switch it to a supported auth in the app, or `--exclude` it.
 - **`Invalid URL`** — the URL after `{{var}}` resolution isn't a valid absolute URL. Check that `--env` is loaded and your var names match.
 - **`Localhost URLs are not allowed`** — add `--allow-localhost` for local upstreams. Off by default to prevent SSRF in shared CI.

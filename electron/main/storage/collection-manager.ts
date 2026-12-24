@@ -8,19 +8,12 @@
 import { createHash } from 'node:crypto';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
-import { internalToOC } from '@shared/opencollection/from-internal';
-import { loadCollectionDirectory } from '@shared/opencollection/node/fs-reader';
+import type { ItemFiles } from '@shared/opencollection/item-files';
+import { type UnreadableFile, UnreadableFileError } from '@shared/opencollection/node/fs-reader';
 import { saveCollectionToDir } from '@shared/opencollection/node/fs-writer';
-import { ocToInternal } from '@shared/opencollection/to-internal';
 import { createLogger } from '@shared/runtime/logger';
-import { countBlankedAddresses } from '@shared/secrets/broker-preset-redaction';
-import {
-  countCollectionInlineSecrets,
-  countVariableSecrets,
-  redactCollectionSecrets,
-} from '@shared/secrets/collection-redaction';
-import { countRequestSecrets } from '@shared/secrets/request-secret-slots';
-import type { Collection, CollectionRequest } from '@shared/types';
+import { redactCollectionSecrets } from '@shared/secrets/collection-redaction';
+import type { Collection } from '@shared/types';
 import type { FSWatcher } from 'chokidar';
 import chokidar from 'chokidar';
 import type { BrowserWindow, WebContents } from 'electron';
@@ -28,81 +21,6 @@ import { BrowserWindow as BrowserWindowCtor, dialog, ipcMain, shell } from 'elec
 import { z } from 'zod';
 
 const log = createLogger('collections');
-
-/** What `redactCollectionSecrets` removes from a directory save. Names only, never values. */
-export interface SaveRedactionNotices {
-  /** Items holding auth, URL, broker or passthrough credentials that are not written. */
-  credentialsRemovedFrom: string[];
-  /** Kafka / MQTT presets with an address that reloads empty and needs re-entering. */
-  addressesBlankedIn: string[];
-}
-
-/** A shape the counters cannot read is reported, and never fails the save it warns about. */
-function countOrAssumeOne(count: () => number): number {
-  try {
-    return count();
-  } catch {
-    return 1;
-  }
-}
-
-export function describeSaveRedactions(collection: FileCollection): SaveRedactionNotices {
-  const credentialsRemovedFrom: string[] = [];
-  const addressesBlankedIn: string[] = [];
-  if (authHasPlaintextSecret(collection.auth) || countVariableSecrets(collection) > 0) {
-    credentialsRemovedFrom.push('<collection>');
-  }
-  const visit = (items: FileCollectionItem[]): void => {
-    for (const item of items) {
-      const request = item.request as CollectionRequest | undefined;
-      const inRequest =
-        item.type === 'request' && request
-          ? countOrAssumeOne(() => countRequestSecrets(request))
-          : 0;
-      if (
-        inRequest > 0 ||
-        authHasPlaintextSecret((item as { auth?: unknown }).auth) ||
-        countVariableSecrets(item) > 0
-      ) {
-        credentialsRemovedFrom.push(item.name);
-      }
-      if (
-        item.type === 'request' &&
-        request &&
-        countOrAssumeOne(() => countBlankedAddresses(request)) > 0
-      ) {
-        addressesBlankedIn.push(item.name);
-      }
-      if (item.items?.length) visit(item.items);
-    }
-  };
-  visit(collection.items);
-  // Passthrough bags and contract specs are not per-request.
-  if (
-    credentialsRemovedFrom.length === 0 &&
-    countOrAssumeOne(() => countCollectionInlineSecrets(collection as unknown as Collection)) > 0
-  ) {
-    credentialsRemovedFrom.push('<collection>');
-  }
-  return { credentialsRemovedFrom, addressesBlankedIn };
-}
-
-/** For operators; the renderer gets the same names in the save result. */
-function logSaveRedactions({
-  credentialsRemovedFrom,
-  addressesBlankedIn,
-}: SaveRedactionNotices): void {
-  if (credentialsRemovedFrom.length > 0) {
-    log.warn('plaintext credentials not written on save — re-enter after import', {
-      offenders: credentialsRemovedFrom,
-    });
-  }
-  if (addressesBlankedIn.length > 0) {
-    log.warn('broker / registry address saved blank — re-enter it without credentials', {
-      offenders: addressesBlankedIn,
-    });
-  }
-}
 
 import { EVENT, IPC } from '../../shared/channels';
 import { bindRendererCleanup } from '../ipc/connection-cleanup';
@@ -112,7 +30,6 @@ import {
   FilePathSchema,
   NoInputSchema,
 } from '../ipc/ipc-validators';
-import { authHasPlaintextSecret } from '../security/collection-export-redactor';
 import { debounce } from '../util/debounce';
 import {
   beforeCollectionSave,
@@ -127,7 +44,20 @@ import {
   onCollectionSaved,
   registerFolderSyncIPC,
 } from './collection-folder-sync';
+import {
+  type FolderView,
+  FolderViewSchema,
+  loadReadableFiles,
+  planCollectionSave,
+  toPosix,
+} from './collection-unreadable';
 import { getAllowedRootForPath, grantCollectionRoot, isPathRealSafe } from './file-operations';
+import {
+  describeSaveRedactions,
+  type FileCollection,
+  logSaveRedactions,
+  type SaveRedactionNotices,
+} from './save-redactions';
 import {
   beginCollectionSave,
   type PendingWatchEvent,
@@ -137,39 +67,7 @@ import {
   settleCollectionSave,
 } from './self-writes';
 
-interface FileKeyValue {
-  id: string;
-  key: string;
-  value: string;
-  enabled?: boolean;
-  description?: string;
-}
-
-interface FileRequest {
-  id: string;
-  type: string;
-  headers?: FileKeyValue[];
-  params?: FileKeyValue[];
-  metadata?: FileKeyValue[];
-  [key: string]: unknown;
-}
-
-interface FileCollectionItem {
-  type: 'folder' | 'request';
-  name: string;
-  description?: string;
-  request?: FileRequest;
-  items?: FileCollectionItem[];
-}
-
-export interface FileCollection {
-  id: string;
-  name: string;
-  description?: string;
-  items: FileCollectionItem[];
-  auth?: unknown;
-  variables?: FileKeyValue[];
-}
+export { describeSaveRedactions, type FileCollection };
 
 /**
  * One chokidar watcher per canonical directory, shared by every renderer
@@ -300,31 +198,52 @@ async function managedFilesFromManifest(directoryPath: string): Promise<string[]
   }
 }
 
-async function loadCollectionFromDirectory(directoryPath: string): Promise<{
-  success: boolean;
-  collection?: unknown;
-  error?: string;
-}> {
+/** Files left out of a load, or of a save, because they cannot be read. */
+interface FolderStatus {
+  itemFiles?: ItemFiles;
+  unreadableFiles?: UnreadableFile[];
+}
+
+async function hasRootDocument(directoryPath: string): Promise<boolean> {
+  return (
+    (await statOrNull(path.join(directoryPath, 'opencollection.yml'))) !== null ||
+    (await statOrNull(path.join(directoryPath, 'opencollection.yaml'))) !== null
+  );
+}
+
+async function loadCollectionFromDirectory(directoryPath: string): Promise<
+  FolderStatus & {
+    success: boolean;
+    collection?: unknown;
+    error?: string;
+  }
+> {
   if (!(await isPathRealSafe(directoryPath))) {
     return { success: false, error: 'Access denied: Path is outside allowed directories' };
   }
 
-  const hasOpenCollection =
-    (await statOrNull(path.join(directoryPath, 'opencollection.yml'))) !== null ||
-    (await statOrNull(path.join(directoryPath, 'opencollection.yaml'))) !== null;
-  if (hasOpenCollection) {
+  if (await hasRootDocument(directoryPath)) {
     try {
-      const loaded = await loadCollectionDirectory(
+      const known = await managedFilesFromManifest(directoryPath);
+      const { collection, managedFiles, itemFiles, unreadableFiles } = await loadReadableFiles(
         directoryPath,
-        folderSyncLoadOptions(directoryPath)
+        {
+          ...folderSyncLoadOptions(directoryPath),
+          knownFiles: [
+            ...known.map(toPosix),
+            ...(loadedManagedFiles.get(watcherKey(directoryPath)) ?? []),
+          ],
+        }
       );
-      loadedManagedFiles.set(watcherKey(directoryPath), loaded.managedFiles);
-      await onCollectionLoaded(directoryPath, loaded.managedFiles);
-      const collection = ocToInternal(loaded.collection);
-      (collection as Collection & { _filePath?: string })._filePath = directoryPath;
-      return { success: true, collection };
+      loadedManagedFiles.set(watcherKey(directoryPath), managedFiles);
+      await onCollectionLoaded(directoryPath, managedFiles);
+      return { success: true, collection, itemFiles, unreadableFiles };
     } catch (error) {
-      return { success: false, error: error instanceof Error ? error.message : String(error) };
+      return {
+        success: false,
+        error: error instanceof Error ? error.message : String(error),
+        ...(error instanceof UnreadableFileError && { unreadableFiles: [error.file] }),
+      };
     }
   }
 
@@ -337,8 +256,16 @@ async function loadCollectionFromDirectory(directoryPath: string): Promise<{
 
 async function saveCollectionToDirectory(
   collection: FileCollection,
-  directoryPath: string
-): Promise<{ success: boolean; error?: string; redactions?: SaveRedactionNotices }> {
+  directoryPath: string,
+  view?: FolderView
+): Promise<
+  FolderStatus & {
+    success: boolean;
+    error?: string;
+    redactions?: SaveRedactionNotices;
+    heldItems?: string[];
+  }
+> {
   const dirKey = watcherKey(directoryPath);
   try {
     if (!(await isPathRealSafe(directoryPath))) {
@@ -347,9 +274,9 @@ async function saveCollectionToDirectory(
 
     const redactions = describeSaveRedactions(collection);
     logSaveRedactions(redactions);
-    const previousManagedFiles =
+    const knownFiles =
       loadedManagedFiles.get(dirKey) ?? (await managedFilesFromManifest(directoryPath));
-    const before = await expectedFingerprints(directoryPath, previousManagedFiles);
+    const before = await expectedFingerprints(directoryPath, knownFiles);
     const expectedManifestFingerprint = await fileFingerprint(
       path.join(directoryPath, '.restura-managed-files.json')
     );
@@ -366,6 +293,17 @@ async function saveCollectionToDirectory(
     if (!trustedRoot) {
       return { success: false, error: 'Access denied: Path is outside allowed directories' };
     }
+    // After the fingerprints: a file that turns unreadable later no longer matches its own.
+    const plan = await planCollectionSave(
+      redactCollectionSecrets(collection as Collection),
+      directoryPath,
+      knownFiles,
+      view ?? { itemFiles: {}, unreadable: [] },
+      {
+        hasRoot: await hasRootDocument(directoryPath),
+        load: folderSyncLoadOptions(directoryPath),
+      }
+    );
     try {
       await beforeCollectionSave(directoryPath);
     } catch (error) {
@@ -376,9 +314,9 @@ async function saveCollectionToDirectory(
       };
     }
     const writeState = beginCollectionSave(dirKey, before);
-    const safeCollection = redactCollectionSecrets(collection as Collection);
-    const saveResult = await saveCollectionToDir(internalToOC(safeCollection), directoryPath, {
-      previousManagedFiles,
+    const saveResult = await saveCollectionToDir(plan.oc, directoryPath, {
+      layoutFiles: plan.layoutFiles,
+      previousManagedFiles: plan.managedFiles,
       expectedPreviousFingerprints,
       expectedManifestFingerprint,
       trustedRoot,
@@ -398,14 +336,25 @@ async function saveCollectionToDirectory(
     writeState.active = false;
     await onCollectionSaved(directoryPath, saveResult.fingerprints, saveResult.removedFiles);
     await flushQueuedWatchEvents(dirKey, directoryPath, writeState);
-    return redactions.credentialsRemovedFrom.length > 0 || redactions.addressesBlankedIn.length > 0
-      ? { success: true, redactions }
-      : { success: true };
+    const { itemFiles, unreadableFiles, heldItems } = plan;
+    return {
+      success: true,
+      ...(view && { itemFiles, unreadableFiles, heldItems }),
+      ...((redactions.credentialsRemovedFrom.length > 0 ||
+        redactions.addressesBlankedIn.length > 0) && { redactions }),
+    };
   } catch (error) {
     const writeState = selfWriteStates.get(dirKey);
     if (writeState) {
       writeState.active = false;
       await flushQueuedWatchEvents(dirKey, directoryPath, writeState);
+    }
+    if (error instanceof UnreadableFileError) {
+      return {
+        success: false,
+        error: `${error.message}. Nothing was saved: Restura does not replace a file that it cannot read. Fix the file, then save again.`,
+        unreadableFiles: [error.file],
+      };
     }
     return { success: false, error: String(error) };
   }
@@ -616,7 +565,11 @@ const CollectionDataSchema = z.object({
   _postman: z.unknown().optional(),
 });
 
-const SaveCollectionSchema = z.tuple([CollectionDataSchema, FilePathSchema]);
+const SaveCollectionSchema = z.tuple([
+  CollectionDataSchema,
+  FilePathSchema,
+  FolderViewSchema.optional(),
+]);
 
 export function registerCollectionManagerIPC(getMainWindow: () => BrowserWindow | null): void {
   ipcMain.handle(
@@ -635,8 +588,8 @@ export function registerCollectionManagerIPC(getMainWindow: () => BrowserWindow 
     createValidatedHandler(
       IPC.collection.saveDirectory,
       SaveCollectionSchema,
-      async ([collection, directoryPath]) => {
-        return saveCollectionToDirectory(collection as FileCollection, directoryPath);
+      async ([collection, directoryPath, view]) => {
+        return saveCollectionToDirectory(collection as FileCollection, directoryPath, view);
       }
     )
   );
@@ -660,19 +613,27 @@ export function registerCollectionManagerIPC(getMainWindow: () => BrowserWindow 
     createValidatedHandler(
       IPC.collection.openInExplorer,
       FilePathSchema,
-      async (directoryPath: string) => {
+      async (target: string) => {
         // Restrict to directories the renderer has registered as file-backed
         // collections (active watcher) — the same allowlist the git handler
         // uses. Without this, a compromised renderer could shell.openPath() an
         // arbitrary file, which launches it via its default OS handler.
-        if (!isRegisteredCollectionDirectory(directoryPath)) {
+        if (isRegisteredCollectionDirectory(target)) {
+          const stat = await statOrNull(target);
+          if (!stat?.isDirectory) {
+            return { success: false, error: 'Access denied: not a directory' };
+          }
+          await shell.openPath(target);
+          return { success: true };
+        }
+        if (!isPathWithinRegisteredCollection(target)) {
           return { success: false, error: 'Access denied' };
         }
-        const stat = await statOrNull(directoryPath);
-        if (!stat?.isDirectory) {
-          return { success: false, error: 'Access denied: not a directory' };
+        // A file is only shown in its folder, never opened.
+        if (!(await statOrNull(target))) {
+          return { success: false, error: 'The file is no longer there' };
         }
-        await shell.openPath(directoryPath);
+        shell.showItemInFolder(path.resolve(target));
         return { success: true };
       }
     )

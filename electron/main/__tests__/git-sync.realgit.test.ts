@@ -203,6 +203,32 @@ describe.skipIf(!gitAvailable)('git sync against real git (network stubbed)', ()
       expect(git(['status', '--porcelain'])).toBe('');
     });
 
+    it('never commits a file it cannot read, and says why', async () => {
+      write('users/list.yaml', requestYaml('https://edited.example/list'));
+      write('users/get-users.yaml', `<<<<<<< HEAD\n${requestYaml('https://a.example')}=======\n`);
+      const status = git(['status', '--porcelain']);
+      await expect(gitSync(dir)).rejects.toMatchObject({
+        code: 'invalid-collection-file',
+        message: expect.stringContaining(
+          'users/get-users.yaml is not valid YAML (line 1): it still has Git conflict markers'
+        ),
+      });
+      expect(git(['status', '--porcelain'])).toBe(status);
+      expect(net.calls.some((c) => c[0] === 'push')).toBe(false);
+    });
+
+    it('syncs other changes past a broken file the remote already has', async () => {
+      write('users/list.yaml', 'info: [');
+      git(['commit', '-q', '-am', 'broken by a teammate']);
+      git(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+      write('users/get-users.yaml', requestYaml('https://edited.example/users'));
+      await expect(gitSync(dir)).resolves.toMatchObject({
+        status: 'synced',
+        committed: { changes: 1 },
+      });
+      expect(git(['show', 'HEAD:users/list.yaml'])).toBe('info: [');
+    });
+
     it('publishes a branch without upstream', async () => {
       git(['checkout', '-q', '-b', 'feature']);
       write('users/get-users.yaml', requestYaml('https://feature.example/users'));

@@ -15,6 +15,14 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Added
 
+- **A folder collection opens even when some of its files cannot be read**
+  (desktop). A conflict marker or a slip in a hand edit no longer keeps the whole
+  folder closed. The sidebar lists each damaged file with its line and reason
+  until it is fixed, then the request appears by itself. Restura never writes,
+  deletes or commits such a file, and the open tab of its request keeps working.
+  `restura run` still fails, and now also names request files that are valid YAML
+  but not valid requests, and unreadable `_folder.yaml` files, instead of
+  leaving them out (ADR 0008 amendment, 2026-12-24).
 - **Response variables**: set a variable from an HTTP or GraphQL response with
   an expression such as `res.body.token`, no script needed (**Scripts →
   Response variables**). Keep the value for the session, or save it to the

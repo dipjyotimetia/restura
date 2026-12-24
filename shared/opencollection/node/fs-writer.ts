@@ -53,6 +53,8 @@ export interface SaveCollectionDirectoryOptions {
   expectedPreviousFingerprints?: Record<string, string | null>;
   /** Snapshot of the ownership manifest itself; null means it did not exist. */
   expectedManifestFingerprint?: string | null;
+  /** The layout to write, when it is not simply all of `oc` (see collection-unreadable.ts). */
+  layoutFiles?: Record<string, string>;
   /** @internal Deterministic coordination hook used by transaction tests. */
   beforeMutation?: (relativePath: string) => Promise<void>;
 }
@@ -83,7 +85,7 @@ async function saveCollectionToDirNow(
   await mkdir(dir, { recursive: true });
   const staging = await mkdtemp(join(dirname(resolve(dir)), '.restura-stage-'));
   try {
-    await writeCollectionLayout(oc, staging);
+    await writeCollectionLayout(options.layoutFiles ?? collectionToLayoutFiles(oc), staging);
     // Refuse to touch the destination unless the complete staged document can
     // be parsed back through the same schema used on load.
     await loadCollectionFromDir(staging);
@@ -101,8 +103,8 @@ async function saveCollectionToDirNow(
   }
 }
 
-async function writeCollectionLayout(oc: OpenCollection, dir: string): Promise<void> {
-  for (const [relativePath, contents] of Object.entries(collectionToLayoutFiles(oc))) {
+async function writeCollectionLayout(files: Record<string, string>, dir: string): Promise<void> {
+  for (const [relativePath, contents] of Object.entries(files)) {
     const target = join(dir, ...relativePath.split('/'));
     await mkdir(dirname(target), { recursive: true });
     await writeFile(target, contents, 'utf8');

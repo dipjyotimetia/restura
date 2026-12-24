@@ -38,6 +38,8 @@ my-api/
     └── ...
 ```
 
+A file that cannot be read (conflict markers, invalid YAML, a missing field) does not stop the desktop app from opening the rest: it lists the file and never changes it. The CLI fails instead (ADR 0008, amendment 2026-12-24).
+
 Each request file's `info.type` field discriminates the protocol — `http`, `grpc`, `graphql`, `websocket`, `sse`, or `mcp` — so file extensions don't need to vary.
 
 ## Restura-specific extensions
