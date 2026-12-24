@@ -14,32 +14,34 @@ export interface McpRunningCall {
  */
 export function useMcpRunningCall(resetKey?: string | null): McpRunningCall {
   const [name, setName] = useState<string | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
+  const calls = useRef(new Map<string | null | undefined, AbortController>());
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: resetKey is the reset trigger
-  useEffect(
-    () => () => {
-      abortRef.current?.abort();
-      abortRef.current = null;
+  useEffect(() => {
+    const running = calls.current;
+    return () => {
+      running.get(resetKey)?.abort();
+      running.delete(resetKey);
       setName(null);
+    };
+  }, [resetKey]);
+
+  const run = useCallback<McpRunningCall['run']>(
+    async (callName, call) => {
+      const controller = new AbortController();
+      calls.current.set(resetKey, controller);
+      setName(callName);
+      try {
+        await call(controller.signal);
+      } finally {
+        if (calls.current.get(resetKey) === controller) {
+          calls.current.delete(resetKey);
+          setName(null);
+        }
+      }
     },
     [resetKey]
   );
-
-  const run = useCallback<McpRunningCall['run']>(async (callName, call) => {
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setName(callName);
-    try {
-      await call(controller.signal);
-    } finally {
-      if (abortRef.current === controller) {
-        abortRef.current = null;
-        setName(null);
-      }
-    }
-  }, []);
-  const cancel = useCallback(() => abortRef.current?.abort(), []);
+  const cancel = useCallback(() => calls.current.get(resetKey)?.abort(), [resetKey]);
 
   return { name, run, cancel };
 }

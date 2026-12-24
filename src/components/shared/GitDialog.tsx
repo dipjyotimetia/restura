@@ -76,7 +76,11 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
   const [message, setMessage] = useState('');
   const [newBranch, setNewBranch] = useState('');
   const [busy, setBusy] = useState(false);
-  const [shownDiff, setShownDiff] = useState<{ path: string; text: string } | null>(null);
+  const [shownDiff, setShownDiff] = useState<{
+    folder: string | null | undefined;
+    path: string;
+    text: string;
+  } | null>(null);
   const [discardTarget, setDiscardTarget] = useState<string | null>(null);
   const [mergeSource, setMergeSource] = useState('');
   const [mergeMessage, setMergeMessage] = useState('');
@@ -84,7 +88,8 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
 
   const changedFiles = useMemo(() => status?.files ?? [], [status]);
 
-  useEffect(() => setShownDiff(null), [activeDirectoryPath]);
+  // A diff belongs to the folder it was read from.
+  const visibleDiff = shownDiff?.folder === activeDirectoryPath ? shownDiff : null;
 
   const outsideChanges = status?.outsideChanges ?? 0;
 
@@ -150,7 +155,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
       const nothing = untracked
         ? 'This file is new to Git, so there is nothing to compare it with. Stage it to see its contents here.'
         : 'No diff available.';
-      setShownDiff({ path: filePath, text: result || nothing });
+      setShownDiff({ folder: activeDirectoryPath, path: filePath, text: result || nothing });
     } catch (error) {
       toast.error(`Diff failed: ${error instanceof Error ? error.message : String(error)}`);
     } finally {
@@ -430,11 +435,11 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                 )}
               </section>
 
-              {shownDiff && (
+              {visibleDiff && (
                 <section className="space-y-2">
-                  <div className="sp-label">File diff: {shownDiff.path}</div>
+                  <div className="sp-label">File diff: {visibleDiff.path}</div>
                   <pre className="max-h-56 overflow-auto rounded-sp-btn border border-sp-line p-2 text-sp-11-5 font-mono whitespace-pre-wrap">
-                    {shownDiff.text}
+                    {visibleDiff.text}
                   </pre>
                 </section>
               )}

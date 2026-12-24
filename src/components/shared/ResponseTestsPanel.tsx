@@ -46,8 +46,8 @@ function ScriptErrorCard({ title, errors }: { title: string; errors: string[] })
       className="rounded-sp-card border border-danger/40 bg-danger/10 p-3 text-sp-12"
     >
       <p className="font-medium text-danger">{title}</p>
-      {errors.map((err, i) => (
-        <p key={i} className="font-mono text-sp-muted whitespace-pre-wrap break-words">
+      {[...new Set(errors)].map((err) => (
+        <p key={err} className="font-mono text-sp-muted whitespace-pre-wrap break-words">
           {err}
         </p>
       ))}

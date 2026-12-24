@@ -87,24 +87,26 @@ describe('approximated typed auth keeps only unmapped keys in the sidecar (ADR-0
     expect(bag).toContain('BAG_ONLY_REFRESH');
   });
 
-  it('awsv4 sessionToken: kept for export, counted, and blanked when secrets are excluded', () => {
+  it('awsv4 sessionToken: mapped once, counted, and blanked when secrets are excluded', () => {
     const { collection } = importPostmanCollection(
       withAuth({
         type: 'awsv4',
         awsv4: [
           { key: 'accessKey', value: 'AK' },
           { key: 'secretKey', value: 'MAPPED_SECRET_KEY' },
-          { key: 'sessionToken', value: 'BAG_ONLY_SESSION_TOKEN' },
+          { key: 'sessionToken', value: 'MAPPED_SESSION_TOKEN' },
         ],
       })
     );
-    const bag = JSON.stringify((collection.items[0] as { _postman?: unknown })._postman);
+    const item = collection.items[0] as { request?: { auth?: unknown }; _postman?: unknown };
+    const bag = JSON.stringify(item._postman) ?? '';
     expect(bag).not.toContain('MAPPED_SECRET_KEY');
-    expect(bag).toContain('BAG_ONLY_SESSION_TOKEN');
-    // secretKey (typed) + sessionToken (bag)
+    expect(bag).not.toContain('MAPPED_SESSION_TOKEN');
+    expect(JSON.stringify(item.request?.auth)).toContain('MAPPED_SESSION_TOKEN');
+    // secretKey and sessionToken, both on the typed auth
     expect(countCollectionInlineSecrets(collection)).toBeGreaterThanOrEqual(2);
     const redacted = JSON.stringify(redactCollectionSecrets(collection));
-    expect(redacted).not.toContain('BAG_ONLY_SESSION_TOKEN');
+    expect(redacted).not.toContain('MAPPED_SESSION_TOKEN');
     expect(redacted).not.toContain('MAPPED_SECRET_KEY');
   });
 
