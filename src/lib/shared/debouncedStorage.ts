@@ -1,4 +1,5 @@
 import type { PersistStorage, StorageValue } from 'zustand/middleware';
+import { commitPendingDrafts } from './pendingDrafts';
 import {
   captureStorageWriteGate,
   setStorageItemGated,
@@ -61,8 +62,12 @@ export function debouncedStorage<T>(
   flushers.add(flush);
 
   if (typeof window !== 'undefined') {
-    window.addEventListener('pagehide', flushNow);
-    window.addEventListener('beforeunload', flushNow);
+    const onLeave = () => {
+      commitPendingDrafts();
+      flushNow();
+    };
+    window.addEventListener('pagehide', onLeave);
+    window.addEventListener('beforeunload', onLeave);
     // pagehide/beforeunload are not guaranteed on desktop quit or mobile
     // backgrounding; a hidden document is the last reliable chance to start the
     // write (the inner adapter serializes it per name, so it cannot be overtaken).

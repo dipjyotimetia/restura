@@ -1,4 +1,5 @@
 import { ChevronDown, ChevronUp } from 'lucide-react';
+import { useState } from 'react';
 import { cn } from '@/lib/shared/utils';
 
 export interface StepperProps {
@@ -22,8 +23,24 @@ export function Stepper({
   className,
   ariaLabel,
 }: StepperProps) {
-  const inc = () => onChange(Math.min(max, value + step));
-  const dec = () => onChange(Math.max(min, value - step));
+  // What is being typed, until blur or Enter. Clamping each keystroke would turn
+  // the "5" of "50" into the minimum and leave the user typing after it.
+  const [draft, setDraft] = useState<string | null>(null);
+  const clamp = (next: number) => Math.min(max, Math.max(min, next));
+  const inc = () => onChange(clamp(value + step));
+  const dec = () => onChange(clamp(value - step));
+  const edit = (text: string) => {
+    setDraft(text);
+    // A number that already fits applies at once, so closing the panel keeps it.
+    const next = Number(text);
+    if (text !== '' && next === clamp(next)) onChange(next);
+  };
+  const commit = () => {
+    if (draft === null) return;
+    setDraft(null);
+    const next = Number(draft);
+    if (draft !== '' && !Number.isNaN(next)) onChange(clamp(next));
+  };
   return (
     <div
       className={cn(
@@ -35,13 +52,14 @@ export function Stepper({
       <input
         type="number"
         aria-label={ariaLabel ?? 'Value'}
-        value={value}
+        value={draft ?? value}
         min={min}
         max={max}
         step={step}
-        onChange={(e) => {
-          const v = Number(e.target.value);
-          if (!Number.isNaN(v)) onChange(Math.min(max, Math.max(min, v)));
+        onChange={(e) => edit(e.target.value)}
+        onBlur={commit}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') commit();
         }}
         className="w-16 h-full bg-transparent text-sp-text font-mono text-sp-12 text-right px-2 outline-none tabular-nums"
       />

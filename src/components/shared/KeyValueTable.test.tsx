@@ -1,7 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { commitPendingDrafts } from '@/lib/shared/pendingDrafts';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import type { KeyValue } from '@/types';
@@ -67,6 +68,23 @@ describe('KeyValueTable', () => {
     expect(latest).toEqual([
       expect.objectContaining({ key: 'trace-id', value: '42', enabled: true }),
     ]);
+  });
+
+  it('adds the typed row once when a shortcut commits it before focus leaves', () => {
+    render(<Harness initial={[]} />);
+    const key = screen.getByRole('textbox', { name: 'New entry key' });
+    key.focus();
+    fireEvent.change(key, { target: { value: 'x-draft' } });
+    // Ctrl+S, Ctrl+Tab, a menu item or a quit: nothing blurs the field.
+    act(() => {
+      commitPendingDrafts();
+      commitPendingDrafts();
+      key.blur();
+    });
+    expect(latest.map((r) => r.key)).toEqual(['x-draft']);
+    expect(key).toHaveValue('');
+    act(() => commitPendingDrafts());
+    expect(latest).toHaveLength(1);
   });
 
   it('edits and removes a row, keeping the others', () => {
