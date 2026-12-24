@@ -67,6 +67,13 @@ export const UPSTREAM_IDLE_TIMEOUTS = {
 export const PROXY_STREAM_MARKER_HEADER = 'x-restura-proxy-stream';
 
 /**
+ * The proxy's response size limit in bytes, on a streamed reply. The proxy
+ * passes such a body through unread, so the renderer enforces the limit when it
+ * collects one. Absent (an older proxy) = `MAX_RESPONSE_SIZE`.
+ */
+export const PROXY_MAX_RESPONSE_HEADER = 'x-restura-max-response-bytes';
+
+/**
  * Stamped by the proxy on every `/api/*` reply it produces — its own errors
  * included. Together with the marker it disambiguates a streamed reply:
  * capability header present + no marker ⇒ the proxy's own error; capability

@@ -284,6 +284,7 @@ describe('CORS closed-by-default when ALLOWED_ORIGIN is unset', () => {
     for (const h of [
       'x-restura-proxy',
       'x-restura-proxy-stream',
+      'x-restura-max-response-bytes',
       'x-restura-upstream-status',
       'x-restura-upstream-status-text',
       'x-restura-upstream-headers',

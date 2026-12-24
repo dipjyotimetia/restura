@@ -6,6 +6,7 @@ import {
   encodeHeaderSideChannel,
   isBrowserActionableStatus,
   MAX_RESPONSE_SIZE,
+  PROXY_MAX_RESPONSE_HEADER,
   PROXY_STREAM_MARKER_HEADER,
   PROXY_STREAM_SIDE_CHANNEL_PREFIX,
   PROXY_UPSTREAM_HEADERS_HEADER,
@@ -156,8 +157,20 @@ function buildFetcher(
       if (req.body !== undefined) init.body = req.body;
       response =
         targetUrl.protocol === 'https:'
-          ? await tcpProxy.httpsViaConnectProxy(targetUrl, upstream, init, req.signal)
-          : await tcpProxy.httpViaProxy(targetUrl, upstream, init, req.signal);
+          ? await tcpProxy.httpsViaConnectProxy(
+              targetUrl,
+              upstream,
+              init,
+              req.signal,
+              req.maxResponseBytes
+            )
+          : await tcpProxy.httpViaProxy(
+              targetUrl,
+              upstream,
+              init,
+              req.signal,
+              req.maxResponseBytes
+            );
     } else {
       const init: RequestInit = {
         method: req.method,
@@ -331,6 +344,7 @@ export function createProxyHandler(
         c.header(k, v);
       }
       c.header(PROXY_STREAM_MARKER_HEADER, '1');
+      c.header(PROXY_MAX_RESPONSE_HEADER, String(maxResponseBytes));
       if (Object.keys(withheld).length > 0) {
         c.header(PROXY_UPSTREAM_HEADERS_HEADER, encodeHeaderSideChannel(withheld));
       }

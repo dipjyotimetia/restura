@@ -22,7 +22,9 @@ import {
 import {
   MAX_RESPONSE_SIZE,
   PROXY_CAPABILITY_HEADER,
+  PROXY_MAX_RESPONSE_HEADER,
   PROXY_STREAM_MARKER_HEADER,
+  responseTooLargeMessage,
 } from '@shared/protocol/proxy-limits';
 import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
 import {
@@ -86,6 +88,7 @@ const STREAM_SIDE_CHANNEL_HEADERS = new Set([
   COOKIE_HOPS_SIDE_CHANNEL_HEADER,
   PROXY_STREAM_MARKER_HEADER,
   PROXY_CAPABILITY_HEADER,
+  PROXY_MAX_RESPONSE_HEADER,
 ]);
 
 /**
@@ -167,6 +170,7 @@ export async function executeProxiedRequestWithProgress(
   const { headers, setCookies, finalUrl, cookieHops } = readStreamSideChannels(response);
   const meta = { status: response.status, statusText: response.statusText, headers };
 
+  const maxBytes = Number(response.headers.get(PROXY_MAX_RESPONSE_HEADER)) || MAX_RESPONSE_SIZE;
   const chunks: Uint8Array[] = [];
   let size = 0;
   if (response.body) {
@@ -180,11 +184,8 @@ export async function executeProxiedRequestWithProgress(
           break;
         }
         size += value.byteLength;
-        if (size > MAX_RESPONSE_SIZE) {
-          throw new ProxyTransportError(
-            `Response too large (max ${MAX_RESPONSE_SIZE / 1024 / 1024}MB)`,
-            413
-          );
+        if (size > maxBytes) {
+          throw new ProxyTransportError(responseTooLargeMessage(maxBytes), 413);
         }
         chunks.push(value);
         onProgress({ ...meta, chunk: value });
