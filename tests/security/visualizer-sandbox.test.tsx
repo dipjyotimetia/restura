@@ -83,7 +83,8 @@ describe('VisualizerFrame — sandboxing & CSP', () => {
   });
 
   it('the sandbox page takes a template only from its parent and only while sandboxed', () => {
-    const script = /<script>([\s\S]*)<\/script>/.exec(sandboxPage)![1]!;
+    const start = sandboxPage.indexOf('<script>') + '<script>'.length;
+    const script = sandboxPage.slice(start, sandboxPage.lastIndexOf('</script>'));
     const run = (win: { parent?: object; origin: string; source?: object }) => {
       let listener: (e: unknown) => void = () => {};
       const parent = {};
