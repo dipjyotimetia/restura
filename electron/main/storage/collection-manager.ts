@@ -610,9 +610,8 @@ const CollectionDataSchema = z.object({
   contractSpec: z.unknown().optional(),
   preRequestScript: z.string().optional(),
   testScript: z.string().optional(),
-  // `_oc` preserves unknown spec fields/extensions across a load-edit-save
-  // cycle, `_postman` names an auth type the root cannot sign. Nested bags survive
-  // because items are validated at the renderer store and stay opaque here.
+  // `_oc` keeps unknown spec fields across a load-edit-save cycle, `_postman` names an
+  // auth type the root cannot sign. The renderer store validates items; opaque here.
   _oc: z.unknown().optional(),
   _postman: z.unknown().optional(),
 });
