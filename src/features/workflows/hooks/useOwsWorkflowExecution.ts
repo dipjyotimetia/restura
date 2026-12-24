@@ -116,7 +116,8 @@ export function useOwsWorkflowExecution() {
           variables: scope.initial,
           signal: controller.signal,
           dispatcher: {
-            dispatch: async ({ binding, call: callKind, method, signal, variables, assign }) => {
+            dispatch: async (bound) => {
+              const { binding, call: callKind, method, signal, variables, assign } = bound;
               if (
                 binding.kind !== 'saved-request' ||
                 binding.call !== 'http' ||
@@ -189,6 +190,7 @@ export function useOwsWorkflowExecution() {
                 // Kept when the step fails too, as in a Collection run.
                 assign(call.settle());
               }
+              if (call.skipped()) return bound.skip();
               const failure = owsCallFailure({
                 resourceId: binding.resourceId,
                 status: response.status,

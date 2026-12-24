@@ -50,6 +50,8 @@ export interface OwsBoundCallRequest {
   variables: Record<string, unknown>;
   /** Write into the workflow scope (a script's variable writes); undefined removes the name. */
   assign: (updates: Record<string, unknown>) => void;
+  /** Record the step as skipped (`pm.execution.skipRequest()`): it leaves no output. */
+  skip: () => void;
   signal: AbortSignal;
   timeoutMs?: number;
 }
@@ -202,7 +204,7 @@ export async function executeOwsWorkflow(options: OwsExecutorOptions): Promise<O
                   : taskTimeout === undefined
                     ? options.timeoutMs
                     : Math.min(taskTimeout, options.timeoutMs);
-              variables[name] = await options.dispatcher.dispatch({
+              const output = await options.dispatcher.dispatch({
                 taskPath,
                 binding,
                 call: 'http',
@@ -214,9 +216,13 @@ export async function executeOwsWorkflow(options: OwsExecutorOptions): Promise<O
                     else writeKey(variables, key, value);
                   }
                 },
+                skip: () => {
+                  step.status = 'skipped';
+                },
                 signal,
                 ...(callTimeout === undefined ? {} : { timeoutMs: callTimeout }),
               });
+              if (step.status !== 'skipped') variables[name] = output;
             } else if ('for' in taskValue) {
               const config = taskValue.for;
               if (

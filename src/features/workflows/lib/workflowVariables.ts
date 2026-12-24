@@ -63,7 +63,10 @@ export function createWorkflowVariables(input: WorkflowVariablesInput) {
         onScriptResult: (result: ProtocolScriptResult) => {
           scripts = result;
         },
+        /** The pre-request script called `pm.execution.skipRequest()`: nothing was sent. */
+        skipped: () => scripts?.preRequest?.execution?.skipRequested === true,
         protocolOptions: {
+          honorSkipRequest: true,
           collectionId: collection.id, // its script permissions gate rs.vault and the jar
           collectionVars: { ...collectionVars },
           environmentVars: { ...runEnvironment },

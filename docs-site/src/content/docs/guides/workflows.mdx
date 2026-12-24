@@ -46,7 +46,7 @@ A call leaves its response in the workflow under the step's name. For a step nam
 
 Store a field in a variable with a `set` task (`{ "token": "${.login.body.token}" }`) and use it in a later saved request as `{{token}}`. A step name can hold any character, but only names made of letters, digits, `_` and `$` can be used in a path, so new blocks are named `request1`, `wait1` and so on.
 
-In the app, a saved request's own scripts and response variables run too, as in a [collection run](/guides/collections/): what `pm.environment.set`, `pm.collectionVariables.set` or `pm.variables.set` writes in one step is available to the next, and a write to an environment or the collection is saved. `restura workflow run` does not run scripts and warns when a bound request has some; read the value from the response instead.
+In the app, a saved request's own scripts and response variables run too, as in a [collection run](/guides/collections/): what `pm.environment.set`, `pm.collectionVariables.set` or `pm.variables.set` writes in one step is available to the next, and a write to an environment or the collection is saved. A request whose pre-request script calls `pm.execution.skipRequest()` is not sent: its step is recorded as skipped, it leaves no output, and the workflow goes on. `restura workflow run` does not run scripts and warns when a bound request has some; read the value from the response instead.
 
 ## When a step fails
 

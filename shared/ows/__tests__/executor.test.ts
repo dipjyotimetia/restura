@@ -231,6 +231,26 @@ describe('OWS executor', () => {
     expect(dispatcher.dispatch).not.toHaveBeenCalled();
   });
 
+  it('records a call its dispatcher skips, without an output', async () => {
+    const result = await executeOwsWorkflow({
+      workflow: boundHttpWorkflow,
+      bindings: {
+        version: 1,
+        tasks: {
+          '/do/0/request': { kind: 'saved-request', call: 'http', resourceId: 'request-1' },
+        },
+      },
+      variables: {},
+      dispatcher: { dispatch: async ({ skip }) => skip() },
+    });
+
+    expect(result).toMatchObject({
+      status: 'success',
+      steps: [{ taskPath: '/do/0/request', status: 'skipped' }],
+    });
+    expect(result.variables).not.toHaveProperty('request');
+  });
+
   it('applies an explicit execution cap to set and wait controls', async () => {
     const result = await executeOwsWorkflow({
       workflow: { ...workflow, do: [{ slow: { wait: { milliseconds: 25 } } }] },

@@ -365,6 +365,24 @@ describe('useOwsWorkflowExecution', () => {
     );
   });
 
+  it('records a request its script skips as a skipped step and goes on', async () => {
+    runRequest.mockImplementationOnce(async (_request, ctx) => {
+      expect(ctx.protocolOptions).toMatchObject({ honorSkipRequest: true });
+      const execution = { skipRequested: true };
+      const variables = { ...ctx.variables, seen: 'from-script' };
+      ctx.onScriptResult({
+        preRequest: { success: true, logs: [], errors: [], variables, execution },
+      });
+      return { status: 0, statusText: 'Skipped', headers: {}, body: '' };
+    });
+    runRequest.mockResolvedValueOnce({ status: 200, headers: {}, body: '' });
+    const state = await runWorkflow(chain('login', 'use'));
+    expect(state.result?.status).toBe('success');
+    expect(state.steps.map((step) => step.status)).toEqual(['skipped', 'success']);
+    expect(state.result?.variables).not.toHaveProperty('login');
+    expect(sentVariables()).toMatchObject({ seen: 'from-script' });
+  });
+
   it('reports steps while the workflow is still running', async () => {
     let finishSecond: (() => void) | undefined;
     runRequest.mockResolvedValueOnce({ status: 200, headers: {}, body: '' });
