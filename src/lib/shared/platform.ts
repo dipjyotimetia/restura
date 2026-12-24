@@ -158,6 +158,5 @@ export function onMenuEvent(event: string, callback: (...args: unknown[]) => voi
   if (!api) {
     return () => {};
   }
-  api.on(event, callback);
-  return () => api.removeListener(event, callback);
+  return api.on(event, callback);
 }

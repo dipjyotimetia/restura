@@ -11,6 +11,7 @@ import {
 import type { FormField, ProxyBodyType } from '@shared/protocol/body-builder';
 import { flattenHeaders } from '@shared/protocol/header-utils';
 import { executeHttpProxy, UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/http-proxy';
+import { withoutProxyWording } from '@shared/protocol/transport-failure';
 import type {
   ConnectionTimings,
   Fetcher,
@@ -648,7 +649,7 @@ async function makeHttpRequest(config: HttpRequestConfig): Promise<HttpResponse>
   );
 
   if (!result.ok) {
-    throw new Error(result.payload.error);
+    throw new Error(withoutProxyWording(result.payload.error));
   }
 
   // Translate NormalizedResponse → IPC HttpResponse shape. The body is the exact

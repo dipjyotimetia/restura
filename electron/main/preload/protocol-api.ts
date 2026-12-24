@@ -22,7 +22,6 @@ export const protocolApi: ProtocolApi = {
     endStream: send<ElectronAPI['grpc']['endStream']>(IPC.grpc.endStream),
     cancelStream: send<ElectronAPI['grpc']['cancelStream']>(IPC.grpc.cancelStream),
     on: channelEventBridge(CHANNEL_PREFIXES.grpc).on,
-    removeListener: channelEventBridge(CHANNEL_PREFIXES.grpc).removeListener,
   },
   websocket: {
     connect: invoke<ElectronAPI['websocket']['connect']>(IPC.ws.connect),

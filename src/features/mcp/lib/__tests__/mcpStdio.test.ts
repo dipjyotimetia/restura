@@ -54,9 +54,7 @@ function stubElectron(connectResult: { success: boolean; error?: string }) {
     on: vi.fn((channel: string, cb: Listener) => {
       order.push(`on:${channel}`);
       listeners.set(channel, cb);
-    }),
-    removeListener: vi.fn((channel: string) => {
-      listeners.delete(channel);
+      return () => listeners.delete(channel);
     }),
   };
   (window as unknown as { electron: unknown }).electron = { isElectron: true, mcp };
@@ -115,14 +113,14 @@ describe('McpClient stdio transport', () => {
 
     await client.disconnect();
     expect(mcp.disconnect).toHaveBeenCalledWith({ connectionId: 'conn-1' });
-    expect(mcp.removeListener).toHaveBeenCalledWith('mcp:stderr:conn-1', expect.any(Function));
+    expect(listeners.size).toBe(0);
   });
 
   it('removes the stderr listener when the launch fails or is denied', async () => {
-    const { mcp } = stubElectron({ success: false, error: 'not approved' });
+    const { listeners } = stubElectron({ success: false, error: 'not approved' });
     const client = stdioClient(() => {});
     expect(await client.connect()).toEqual({ ok: false, error: 'not approved' });
-    expect(mcp.removeListener).toHaveBeenCalledTimes(1);
+    expect(listeners.size).toBe(0);
   });
 
   it('rejects external vault secrets and an empty command before any IPC', async () => {

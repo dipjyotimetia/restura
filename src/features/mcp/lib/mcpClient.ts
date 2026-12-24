@@ -244,12 +244,10 @@ export class McpClient {
     const onStderr = this.opts.onStderr;
     if (!onStderr) return;
     const channel = eventChannel(EVENT_PREFIX.mcp.stderr, this.opts.connectionId);
-    const listener = (payload: unknown) => {
+    this.stderrUnsubscribe = mcp.on(channel, (payload: unknown) => {
       const text = (payload as { text?: unknown } | undefined)?.text;
       if (typeof text === 'string') onStderr(text);
-    };
-    mcp.on(channel, listener);
-    this.stderrUnsubscribe = () => mcp.removeListener(channel, listener);
+    });
   }
 
   private unsubscribeStderr(): void {

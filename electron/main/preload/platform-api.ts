@@ -1,7 +1,7 @@
 import { ipcRenderer } from 'electron';
 import { EVENT, IPC, VALID_EVENT_CHANNELS } from '../../shared/channels';
 import type { ElectronAPI, QuitRequest, UpdaterStatus } from '../../types/electron-api';
-import { addWrappedListener, removeWrappedListener } from '../handlers/channel-event-bridge';
+import { addWrappedListener } from '../handlers/channel-event-bridge';
 import { invoke, send } from './invoke';
 
 type PlatformApi = Pick<
@@ -23,7 +23,6 @@ type PlatformApi = Pick<
   | 'security'
   | 'bugReport'
   | 'on'
-  | 'removeListener'
 >;
 
 const validEventChannels: readonly string[] = VALID_EVENT_CHANNELS;
@@ -130,10 +129,6 @@ export const platformApi: PlatformApi = {
       IPC.bugReport.copyScreenshot
     ),
   },
-  on: (channel: string, callback: (...args: unknown[]) => void): void => {
-    if (validEventChannels.includes(channel)) addWrappedListener(channel, callback);
-  },
-  removeListener: (channel: string, callback: (...args: unknown[]) => void): void => {
-    if (validEventChannels.includes(channel)) removeWrappedListener(channel, callback);
-  },
+  on: (channel: string, callback: (...args: unknown[]) => void): (() => void) =>
+    validEventChannels.includes(channel) ? addWrappedListener(channel, callback) : () => undefined,
 };

@@ -65,13 +65,11 @@ export function subscribeMcpClientRequests(connectionId: string): () => void {
     if (event && typeof event.requestId === 'string') store.remove(event.requestId);
   };
 
-  const requestChannel = `${REQUEST_PREFIX}${connectionId}`;
-  const cancelledChannel = `${CANCELLED_PREFIX}${connectionId}`;
-  api.on(requestChannel, onRequest);
-  api.on(cancelledChannel, onCancelled);
+  const stopRequests = api.on(`${REQUEST_PREFIX}${connectionId}`, onRequest);
+  const stopCancelled = api.on(`${CANCELLED_PREFIX}${connectionId}`, onCancelled);
   return () => {
-    api.removeListener(requestChannel, onRequest);
-    api.removeListener(cancelledChannel, onCancelled);
+    stopRequests();
+    stopCancelled();
     // Answer anything still queued so main settles it now instead of orphaning
     // it until the timeout (a no-op "Unknown client request" if already closed).
     for (const request of useMcpClientRequestStore.getState().requests) {

@@ -9,8 +9,7 @@ import { McpRootsPanel } from '@/features/mcp/components/McpRootsPanel';
 import { useMcpClientRequestStore } from '@/features/mcp/store/useMcpClientRequestStore';
 
 const mcp = {
-  on: vi.fn(),
-  removeListener: vi.fn(),
+  on: vi.fn(() => () => undefined),
   respondClientRequest: vi.fn(),
   setRoots: vi.fn(),
 };

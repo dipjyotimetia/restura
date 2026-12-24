@@ -219,13 +219,13 @@ describe('sanitiseRemoteUrl', () => {
 });
 
 describe('gitRateLimiter', () => {
-  it('enforces a per-key budget of 120 requests/min', () => {
+  it('leaves room for staging hundreds of files, and still stops a runaway loop', () => {
     const key = 'wc-git-test';
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 1200; i++) {
       expect(gitRateLimiter.check(key)).toBe(true);
     }
-    // 121st request in the window is rejected. (Per-key independence is covered
-    // by ipc-rate-limiter.test.ts; here we only pin git's specific 120 budget.)
+    // Per-key independence is covered by ipc-rate-limiter.test.ts; here we only
+    // pin git's own budget.
     expect(gitRateLimiter.check(key)).toBe(false);
     gitRateLimiter.dispose(key);
   });

@@ -39,8 +39,7 @@ const api = {
   shell: {
     openExternal: vi.fn(async () => undefined),
   },
-  on: vi.fn(),
-  removeListener: vi.fn(),
+  on: vi.fn(() => () => undefined),
 };
 
 vi.mock('@/lib/shared/platform', async (orig) => {

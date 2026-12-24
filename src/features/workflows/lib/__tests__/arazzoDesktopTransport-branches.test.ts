@@ -18,8 +18,10 @@ function fakeBridge() {
       const set = listeners.get(channel) ?? new Set();
       set.add(cb);
       listeners.set(channel, set);
+      return () => {
+        set.delete(cb);
+      };
     },
-    removeListener: (channel: string, cb: Listener) => listeners.get(channel)?.delete(cb),
   };
   const ok = async (): Promise<{ success: boolean; error?: string; status?: number }> => ({
     success: true,

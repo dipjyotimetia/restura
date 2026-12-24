@@ -1038,8 +1038,7 @@ service S { rpc M(R) returns (R); }`;
           sendMessage: vi.fn(),
           endStream: vi.fn(),
           cancelStream: vi.fn(),
-          on: vi.fn(),
-          removeListener: vi.fn(),
+          on: vi.fn(() => () => undefined),
         },
       };
 
@@ -1106,8 +1105,7 @@ service S { rpc M(R) returns (R); }`;
           sendMessage: vi.fn(),
           endStream: vi.fn(),
           cancelStream: vi.fn(),
-          on: vi.fn(),
-          removeListener: vi.fn(),
+          on: vi.fn(() => () => undefined),
         },
       };
 
@@ -1145,8 +1143,7 @@ service S { rpc M(R) returns (R); }`;
           sendMessage: vi.fn(),
           endStream: vi.fn(),
           cancelStream: vi.fn(),
-          on: vi.fn(),
-          removeListener: vi.fn(),
+          on: vi.fn(() => () => undefined),
         },
       };
 
@@ -1190,8 +1187,7 @@ service S { rpc M(R) returns (R); }`;
           sendMessage: vi.fn(),
           endStream: vi.fn(),
           cancelStream: vi.fn(),
-          on: vi.fn(),
-          removeListener: vi.fn(),
+          on: vi.fn(() => () => undefined),
         },
       };
       Object.defineProperty(window, 'electron', {

@@ -25,6 +25,7 @@ import { MAX_RESPONSE_SIZE } from './proxy-limits';
 import { discardBody, RedirectPolicyError } from './redirect-follower';
 import { appendQueryPairs, mergeAuthHeaders } from './request-spec';
 import { type CookieHop, RedirectCookieChain } from './set-cookie';
+import { transportFailure } from './transport-failure';
 import type {
   ConnectionTimings,
   ExecuteResult,
@@ -484,8 +485,7 @@ export async function executeHttpProxy(
     }
     const bodyRefused = bodyRefusedError(err, method, body !== undefined);
     if (bodyRefused) return { ok: false, status: 400, payload: { error: bodyRefused } };
-    const message = err instanceof Error ? err.message : 'Proxy request failed';
-    return { ok: false, status: 502, payload: { error: `Proxy request failed: ${message}` } };
+    return { ok: false, status: 502, payload: { error: transportFailure(err) } };
   } finally {
     if (timer !== null) clearTimeout(timer);
     options.signal?.removeEventListener('abort', abortFromCaller);
@@ -692,8 +692,7 @@ export async function executeHttpProxyStreaming(
     }
     const bodyRefused = bodyRefusedError(err, method, requestBody !== undefined);
     if (bodyRefused) return { ok: false, status: 400, payload: { error: bodyRefused } };
-    const message = err instanceof Error ? err.message : 'Proxy request failed';
-    return { ok: false, status: 502, payload: { error: `Proxy request failed: ${message}` } };
+    return { ok: false, status: 502, payload: { error: transportFailure(err) } };
   } finally {
     if (timer !== null) clearTimeout(timer);
   }

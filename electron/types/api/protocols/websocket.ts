@@ -38,7 +38,6 @@ export interface ElectronWebSocketAPI {
     code?: number;
     reason?: string;
   }) => Promise<{ success: boolean }>;
-  on: (channel: string, callback: (...args: unknown[]) => void) => void;
-  removeListener: (channel: string, callback: (...args: unknown[]) => void) => void;
+  on: (channel: string, callback: (...args: unknown[]) => void) => () => void;
   removeAllListeners: (channel: string) => void;
 }

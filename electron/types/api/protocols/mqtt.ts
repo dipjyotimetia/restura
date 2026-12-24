@@ -201,7 +201,6 @@ export interface ElectronMqttAPI {
     connectionId: string;
     requestId: string;
   }) => Promise<{ success: boolean }>;
-  on: (channel: string, callback: (...args: unknown[]) => void) => void;
-  removeListener: (channel: string, callback: (...args: unknown[]) => void) => void;
+  on: (channel: string, callback: (...args: unknown[]) => void) => () => void;
   removeAllListeners: (channel: string) => void;
 }

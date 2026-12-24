@@ -22,13 +22,15 @@ vi.mock('electron', () => ({
   },
 }));
 
-import {
-  addWrappedListener,
-  channelEventBridge,
-  removeWrappedListener,
-} from '../handlers/channel-event-bridge';
+import { addWrappedListener, channelEventBridge } from '../handlers/channel-event-bridge';
 
 const grpc = channelEventBridge('grpc:');
+
+/** What contextBridge does: every crossing hands the preload a new function. */
+const crossing =
+  (cb: (...args: unknown[]) => void) =>
+  (...args: unknown[]) =>
+    cb(...args);
 
 describe('channelEventBridge', () => {
   it('delivers events to a subscribed callback', () => {
@@ -40,47 +42,38 @@ describe('channelEventBridge', () => {
     expect(cb).toHaveBeenCalledWith({ n: 1 });
   });
 
-  it('removeListener actually removes — the wrapper is found and detached', () => {
+  it('unsubscribes exactly its own listener, whatever identity the callback arrived with', () => {
     const ch = 'grpc:data:remove';
     const cb = vi.fn();
-    grpc.on(ch, cb);
-    grpc.removeListener(ch, cb);
+    const other = vi.fn();
+    const stop = grpc.on(ch, crossing(cb));
+    grpc.on(ch, crossing(other));
+    stop();
+    stop();
     ee.emit(ch, {}, { n: 1 });
     expect(cb).not.toHaveBeenCalled();
-    expect(ee.listenerCount(ch)).toBe(0);
+    expect(other).toHaveBeenCalledTimes(1);
+    expect(ee.listenerCount(ch)).toBe(1);
   });
 
-  it('does not stack duplicate listeners across re-subscribe (the gRPC re-run case)', () => {
-    // Same stable channel (mirrors a per-tab request.id) used across two runs.
+  it('does not stack listeners across reconnects on a stable channel', () => {
     const ch = 'grpc:data:rerun';
-    const cb1 = vi.fn();
-    grpc.on(ch, cb1);
-    grpc.removeListener(ch, cb1);
-
-    const cb2 = vi.fn();
-    grpc.on(ch, cb2);
+    const cb = vi.fn();
+    for (let i = 0; i < 20; i++) grpc.on(ch, crossing(cb))();
+    grpc.on(ch, crossing(cb));
     ee.emit(ch, {}, 'x');
-
-    expect(cb1).not.toHaveBeenCalled();
-    expect(cb2).toHaveBeenCalledTimes(1); // fires once, not N times
+    expect(cb).toHaveBeenCalledTimes(1);
     expect(ee.listenerCount(ch)).toBe(1);
   });
 
-  it('re-subscribing the same callback on the same channel is a no-op', () => {
-    const ch = 'grpc:data:dedupe';
-    const cb = vi.fn();
-    grpc.on(ch, cb);
-    grpc.on(ch, cb);
-    expect(ee.listenerCount(ch)).toBe(1);
-    ee.emit(ch, {}, 'y');
-    expect(cb).toHaveBeenCalledTimes(1);
+  it('offers no removal by callback, which cannot work across contextBridge', () => {
+    expect(grpc).not.toHaveProperty('removeListener');
   });
 
   it('ignores channels outside the prefix allowlist', () => {
-    const cb = vi.fn();
-    grpc.on('ws:message:1', cb);
+    const stop = grpc.on('ws:message:1', vi.fn());
     expect(ee.listenerCount('ws:message:1')).toBe(0);
-    grpc.removeListener('ws:message:1', cb); // also a no-op, must not throw
+    expect(stop).not.toThrow();
   });
 
   it('removeAllListeners detaches everything on the channel', () => {
@@ -92,49 +85,24 @@ describe('channelEventBridge', () => {
   });
 
   it('keeps separate protocol prefixes independent', () => {
-    const ws = channelEventBridge('ws:');
     const wsCb = vi.fn();
-    ws.on('ws:message:7', wsCb);
+    const stop = channelEventBridge('ws:').on('ws:message:7', wsCb);
     ee.emit('ws:message:7', {}, 'hi');
     expect(wsCb).toHaveBeenCalledWith('hi');
-    ws.removeListener('ws:message:7', wsCb);
+    stop();
     ee.emit('ws:message:7', {}, 'bye');
     expect(wsCb).toHaveBeenCalledTimes(1);
   });
 });
 
-describe('addWrappedListener / removeWrappedListener (generic preload bridge)', () => {
-  it('removeWrappedListener detaches the wrapper registered by addWrappedListener', () => {
-    // The preload's generic on/removeListener used to pass the bare callback to
-    // ipcRenderer.removeListener, which never matched the wrapper — unsubscribe
-    // was a permanent no-op (UpdateNotification stacked a listener per remount).
-    const ch = 'app:check-updates';
-    const cb = vi.fn();
-    addWrappedListener(ch, cb);
-    removeWrappedListener(ch, cb);
-    ee.emit(ch, {}, 'tick');
-    expect(cb).not.toHaveBeenCalled();
-    expect(ee.listenerCount(ch)).toBe(0);
-  });
-
-  it('does not stack duplicates across effect remounts (same callback re-subscribed)', () => {
-    const ch = 'menu:settings';
-    const cb = vi.fn();
-    addWrappedListener(ch, cb);
-    addWrappedListener(ch, cb);
-    expect(ee.listenerCount(ch)).toBe(1);
-    ee.emit(ch, {});
-    expect(cb).toHaveBeenCalledTimes(1);
-    removeWrappedListener(ch, cb);
-    expect(ee.listenerCount(ch)).toBe(0);
-  });
-
+describe('addWrappedListener (generic preload bridge)', () => {
   it('strips the IpcRendererEvent argument before invoking the callback', () => {
     const ch = 'app:event-args';
     const cb = vi.fn();
-    addWrappedListener(ch, cb);
+    const stop = addWrappedListener(ch, cb);
     ee.emit(ch, { sender: 'fake-event' }, 'payload', 2);
     expect(cb).toHaveBeenCalledWith('payload', 2);
-    removeWrappedListener(ch, cb);
+    stop();
+    expect(ee.listenerCount(ch)).toBe(0);
   });
 });

@@ -1,7 +1,13 @@
 // @vitest-environment node
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { brotliCompressSync, gzipSync, zstdCompressSync } from 'node:zlib';
+import {
+  brotliCompressSync,
+  deflateRawSync,
+  deflateSync,
+  gzipSync,
+  zstdCompressSync,
+} from 'node:zlib';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 
 // http-handler imports `electron` at module load; stub the surface it touches.
@@ -24,6 +30,9 @@ const routes: Record<string, { encoding: string; body: Buffer }> = {
     body: brotliCompressSync(gzipSync(Buffer.from(payload))),
   },
   '/zstd': { encoding: 'zstd', body: zstdCompressSync(Buffer.from(payload)) },
+  '/deflate': { encoding: 'deflate', body: deflateSync(Buffer.from(payload)) },
+  '/deflate-raw': { encoding: 'deflate', body: deflateRawSync(Buffer.from(payload)) },
+  '/truncated': { encoding: 'gzip', body: gzipSync(Buffer.from(payload)).subarray(0, 20) },
   '/unknown': { encoding: 'compress', body: Buffer.from('raw-lzw-bytes') },
 };
 
@@ -77,5 +86,18 @@ describe('Electron fetcher — Content-Encoding', () => {
     expect(response.body).toBe('raw-lzw-bytes');
     expect(response.headers['content-encoding']).toBe('compress');
     expect(response.bodyNotice).toMatch(/unsupported Content-Encoding "compress"/);
+  });
+
+  it.each(['/deflate', '/deflate-raw'])(
+    'decodes %s (zlib-wrapped and raw deflate)',
+    async (path) => {
+      const response = await get(path);
+      expect(response.body).toBe(payload);
+      expect(response.headers['content-encoding']).toBeUndefined();
+    }
+  );
+
+  it('names the reason when a compressed body is cut short', async () => {
+    await expect(get('/truncated')).rejects.toThrow(/unexpected end of file/);
   });
 });

@@ -70,8 +70,13 @@ export { parsePorcelainV2 };
 
 const log = createLogger('git');
 
-/** Per-webContents budget; registered for cleanup in window-manager.ts. */
-export const gitRateLimiter = createKeyedRateLimiter(120, 60_000);
+/**
+ * Per-webContents budget; registered for cleanup in window-manager.ts. One click
+ * in the Git dialog costs five calls (the action, then status, branches, log and
+ * merge state), so 120 a minute ran out while staging a couple of dozen files.
+ * The limiter only backstops a runaway loop.
+ */
+export const gitRateLimiter = createKeyedRateLimiter(1200, 60_000);
 
 export type { GitBranch, GitCommit, GitStatus, GitStatusFile };
 

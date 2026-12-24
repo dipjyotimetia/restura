@@ -76,9 +76,7 @@ export function matchRoute(
   // Prefer an exact path match before falling back to pattern matching.
   const exact = candidates.find((r) => r.path === pathname);
   if (exact) return exact;
-  const matches = candidates.filter(
-    (r) => /[:{*]/.test(r.path) && pathToRegExp(r.path).test(pathname)
-  );
+  const matches = candidates.filter((r) => pathToRegExp(r.path).test(pathname));
   return matches.reduce<MockRoute | null>(
     (best, r) => (best && specificity(best.path) >= specificity(r.path) ? best : r),
     null

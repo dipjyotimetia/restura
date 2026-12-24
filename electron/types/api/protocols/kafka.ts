@@ -508,8 +508,7 @@ export interface ElectronKafkaAPI {
     subject: string;
     version: KafkaRegistryVersionIpc;
   }) => Promise<{ success: boolean; schema?: KafkaRegistrySchemaIpc; error?: string }>;
-  on: (channel: string, callback: (...args: unknown[]) => void) => void;
-  removeListener: (channel: string, callback: (...args: unknown[]) => void) => void;
+  on: (channel: string, callback: (...args: unknown[]) => void) => () => void;
   removeAllListeners: (channel: string) => void;
 }
 

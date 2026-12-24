@@ -460,9 +460,11 @@ describe('startGrpcStream — Electron interactive (IPC) path', () => {
       sendMessage: vi.fn(),
       endStream: vi.fn(),
       cancelStream: vi.fn(),
-      on: vi.fn((channel: string, cb: Listener) => listeners.set(channel, cb)),
-      removeListener: vi.fn((channel: string, cb: Listener) => {
-        if (listeners.get(channel) === cb) listeners.delete(channel);
+      on: vi.fn((channel: string, cb: Listener) => {
+        listeners.set(channel, cb);
+        return () => {
+          if (listeners.get(channel) === cb) listeners.delete(channel);
+        };
       }),
     };
     Object.defineProperty(window, 'electron', {
@@ -473,7 +475,7 @@ describe('startGrpcStream — Electron interactive (IPC) path', () => {
     const streamId = () => (grpc.startStream.mock.calls.at(-1)?.[0] as { id: string }).id;
     const emit = (suffix: string, payload: unknown) =>
       listeners.get(`grpc:${suffix}:${streamId()}`)?.(payload);
-    return { grpc, emit, streamId };
+    return { grpc, emit, streamId, listeners };
   }
 
   function uninstallElectronMock() {
@@ -487,7 +489,7 @@ describe('startGrpcStream — Electron interactive (IPC) path', () => {
   const proto = 'syntax = "proto3";\nservice Foo {}';
 
   it('routes server-streaming through IPC, iterates data, resolves done with status + headers + trailers, and removes listeners', async () => {
-    const { grpc, emit } = installElectronMock();
+    const { grpc, emit, listeners } = installElectronMock();
     try {
       const handle = await startGrpcStream({
         request: baseRequest,
@@ -524,7 +526,7 @@ describe('startGrpcStream — Electron interactive (IPC) path', () => {
       expect(final.headers['x-h']).toBe('1');
       expect(final.trailers['x-t']).toBe('2');
 
-      expect(grpc.removeListener).toHaveBeenCalledTimes(3);
+      expect(listeners.size).toBe(0);
     } finally {
       uninstallElectronMock();
     }

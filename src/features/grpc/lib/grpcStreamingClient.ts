@@ -646,19 +646,14 @@ function startElectronInteractiveStream<TIn, TOut>(
     cleanup();
   };
 
-  const dataChannel = eventChannel(EVENT_PREFIX.grpc.data, requestId);
-  const errorChannel = eventChannel(EVENT_PREFIX.grpc.error, requestId);
-  const statusChannel = eventChannel(EVENT_PREFIX.grpc.status, requestId);
-
+  const stops = [
+    api.grpc.on(eventChannel(EVENT_PREFIX.grpc.data, requestId), onData),
+    api.grpc.on(eventChannel(EVENT_PREFIX.grpc.error, requestId), onError),
+    api.grpc.on(eventChannel(EVENT_PREFIX.grpc.status, requestId), onStatus),
+  ];
   const cleanup = () => {
-    api.grpc.removeListener(dataChannel, onData);
-    api.grpc.removeListener(errorChannel, onError);
-    api.grpc.removeListener(statusChannel, onStatus);
+    for (const stop of stops) stop();
   };
-
-  api.grpc.on(dataChannel, onData);
-  api.grpc.on(errorChannel, onError);
-  api.grpc.on(statusChannel, onStatus);
 
   // Per-host TLS trust / mTLS material so a self-signed / private-CA / mTLS
   // gRPC server connects instead of failing the handshake.

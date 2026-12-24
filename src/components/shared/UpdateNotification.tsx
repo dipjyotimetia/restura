@@ -99,10 +99,10 @@ export function UpdateNotification(): ReactElement | null {
         error: 'Update check failed',
       });
     };
-    api.on('app:check-updates', onTrayCheck);
+    const stopTrayCheck = api.on('app:check-updates', onTrayCheck);
     return () => {
       unsubscribe();
-      api.removeListener('app:check-updates', onTrayCheck);
+      stopTrayCheck();
     };
   }, []);
 

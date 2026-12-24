@@ -35,13 +35,10 @@ import { type ArazzoBindSecret, kafkaDesktopAuth, mqttDesktopAuth } from './araz
 export interface ArazzoDesktopBridge {
   kafka: Pick<
     ElectronKafkaAPI,
-    'connect' | 'produce' | 'subscribe' | 'unsubscribe' | 'disconnect' | 'on' | 'removeListener'
+    'connect' | 'produce' | 'subscribe' | 'unsubscribe' | 'disconnect' | 'on'
   >;
-  mqtt: Pick<
-    ElectronMqttAPI,
-    'connect' | 'publish' | 'subscribe' | 'disconnect' | 'on' | 'removeListener'
-  >;
-  sse: Pick<ElectronSseAPI, 'connect' | 'disconnect' | 'on' | 'removeListener'>;
+  mqtt: Pick<ElectronMqttAPI, 'connect' | 'publish' | 'subscribe' | 'disconnect' | 'on'>;
+  sse: Pick<ElectronSseAPI, 'connect' | 'disconnect' | 'on'>;
 }
 
 export interface ArazzoDesktopTransport {
@@ -50,8 +47,6 @@ export interface ArazzoDesktopTransport {
   /** Closes every connection this run opened. Safe to call twice. */
   dispose(): Promise<void>;
 }
-
-type Listener = (...args: unknown[]) => void;
 
 interface KafkaConsumedEvent {
   value?: string;
@@ -213,15 +208,6 @@ export function createArazzoDesktopTransport(
     return pending;
   }
 
-  function listen(
-    api: { on(channel: string, cb: Listener): void; removeListener(c: string, cb: Listener): void },
-    channel: string,
-    callback: Listener
-  ): () => void {
-    api.on(channel, callback);
-    return () => api.removeListener(channel, callback);
-  }
-
   async function subscribeKafka(target: ArazzoMessageTarget): Promise<ArazzoSubscription> {
     const connectionId = await connectKafka(target);
     const stops: (() => void)[] = [];
@@ -232,18 +218,18 @@ export function createArazzoDesktopTransport(
     });
     const buffered = createBufferedSubscription(close);
     stops.push(
-      listen(bridge.kafka, eventChannel(EVENT_PREFIX.kafka.message, connectionId), (payload) => {
+      bridge.kafka.on(eventChannel(EVENT_PREFIX.kafka.message, connectionId), (payload) => {
         const record = payload as KafkaConsumedEvent;
         const text = record.tombstone ? null : messageText(record.value, record.valueEncoding);
         buffered.push({ headers: { ...record.headers }, payload: decodeMessagePayload(text) });
       }),
-      listen(bridge.kafka, eventChannel(EVENT_PREFIX.kafka.error, connectionId), (payload) => {
+      bridge.kafka.on(eventChannel(EVENT_PREFIX.kafka.error, connectionId), (payload) => {
         const message = (payload as { message?: string } | undefined)?.message;
         buffered.fail(
           new Error(`Kafka consumer for ${target.address} failed: ${message ?? 'error'}`)
         );
       }),
-      listen(bridge.kafka, eventChannel(EVENT_PREFIX.kafka.consumerClosed, connectionId), () => {
+      bridge.kafka.on(eventChannel(EVENT_PREFIX.kafka.consumerClosed, connectionId), () => {
         buffered.fail(new Error(`Kafka consumer for ${target.address} closed.`));
       })
     );
@@ -268,7 +254,7 @@ export function createArazzoDesktopTransport(
     });
     const buffered = createBufferedSubscription(close);
     stops.push(
-      listen(bridge.mqtt, eventChannel(EVENT_PREFIX.mqtt.message, connectionId), (payload) => {
+      bridge.mqtt.on(eventChannel(EVENT_PREFIX.mqtt.message, connectionId), (payload) => {
         const event = payload as MqttMessageEvent;
         const headers: Record<string, string> = {};
         for (const [key, value] of Object.entries(event.userProperties ?? {})) {
@@ -279,7 +265,7 @@ export function createArazzoDesktopTransport(
           payload: decodeMessagePayload(messageText(event.payload, event.payloadEncoding)),
         });
       }),
-      listen(bridge.mqtt, eventChannel(EVENT_PREFIX.mqtt.close, connectionId), () => {
+      bridge.mqtt.on(eventChannel(EVENT_PREFIX.mqtt.close, connectionId), () => {
         buffered.fail(new Error(`MQTT connection for ${target.address} closed.`));
       })
     );
@@ -304,14 +290,14 @@ export function createArazzoDesktopTransport(
     });
     const buffered = createBufferedSubscription(close);
     stops.push(
-      listen(bridge.sse, eventChannel(EVENT_PREFIX.sse.event, connectionId), (payload) => {
+      bridge.sse.on(eventChannel(EVENT_PREFIX.sse.event, connectionId), (payload) => {
         const event = payload as { event?: string; data?: string };
         buffered.push({
           headers: { event: event.event || 'message' },
           payload: decodeMessagePayload(event.data),
         });
       }),
-      listen(bridge.sse, eventChannel(EVENT_PREFIX.sse.close, connectionId), (payload) => {
+      bridge.sse.on(eventChannel(EVENT_PREFIX.sse.close, connectionId), (payload) => {
         const reason = (payload as { reason?: string } | undefined)?.reason;
         buffered.fail(new Error(`SSE stream ${url} closed${reason ? `: ${reason}` : ''}.`));
       })

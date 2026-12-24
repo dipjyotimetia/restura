@@ -23,8 +23,7 @@ function messageOf(payload: unknown, key: 'message' | 'reason', fallback: string
  * BEFORE `connect` — the main process can emit during the handshake.
  *
  * Returns an idempotent unsubscribe that removes exactly the listeners it
- * added (the preload bridge keys wrappers by callback identity, so passing
- * the same function references back is what makes removal work).
+ * added.
  *
  * Web has no server→client channel: this is a no-op there.
  */
@@ -46,16 +45,16 @@ export function subscribeMcpEvents(
   const onClose = (payload: unknown) =>
     handlers.onClose(messageOf(payload, 'reason', 'connection closed'));
 
-  api.on(channels.notification, onNotification as (...args: unknown[]) => void);
-  api.on(channels.error, onError as (...args: unknown[]) => void);
-  api.on(channels.close, onClose as (...args: unknown[]) => void);
+  const stops = [
+    api.on(channels.notification, onNotification),
+    api.on(channels.error, onError),
+    api.on(channels.close, onClose),
+  ];
 
   let active = true;
   return () => {
     if (!active) return;
     active = false;
-    api.removeListener(channels.notification, onNotification as (...args: unknown[]) => void);
-    api.removeListener(channels.error, onError as (...args: unknown[]) => void);
-    api.removeListener(channels.close, onClose as (...args: unknown[]) => void);
+    for (const stop of stops) stop();
   };
 }
