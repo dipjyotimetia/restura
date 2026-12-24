@@ -1,5 +1,19 @@
+import { internalToOC } from '@shared/opencollection/from-internal';
+import {
+  parseOpenCollectionYAML,
+  serializeOpenCollectionYAML,
+} from '@shared/opencollection/serializer';
+import { ocToInternal } from '@shared/opencollection/to-internal';
+import { redactCollectionSecrets } from '@shared/secrets/collection-redaction';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Collection, CollectionItem, HttpRequest, RequestTab } from '@/types';
+import type {
+  Collection,
+  CollectionItem,
+  CollectionRequest,
+  HttpRequest,
+  McpRequest,
+  RequestTab,
+} from '@/types';
 
 const warning = vi.hoisted(() => vi.fn());
 vi.mock('sonner', () => ({ toast: { warning, error: vi.fn(), success: vi.fn() } }));
@@ -46,6 +60,14 @@ function openTab(item: CollectionItem | undefined, extra: Partial<RequestTab> = 
 const setTabs = (...tabs: RequestTab[]) =>
   useRequestStore.setState({ tabs, activeTabId: tabs[0]?.id ?? null, closedTabs: [] });
 const urls = () => useRequestStore.getState().tabs.map((t) => (t.request as HttpRequest).url);
+
+/** What a reload reads after `collection` was saved to its folder. */
+const savedToDisk = (saved: Collection): Collection =>
+  ocToInternal(
+    parseOpenCollectionYAML(
+      serializeOpenCollectionYAML(internalToOC(redactCollectionSecrets(saved)))
+    )
+  );
 
 describe('open tabs after a collection is reloaded', () => {
   beforeEach(() => warning.mockClear());
@@ -102,6 +124,93 @@ describe('open tabs after a collection is reloaded', () => {
     expect(useRequestStore.getState().tabs[0]?.request).toMatchObject({ auth: auth('s3cret') });
   });
 
+  const SETTINGS = { verifySsl: false, timeout: 5000, httpVersion: 'http2' } as const;
+  const unstored = (): Partial<HttpRequest> => ({
+    settings: { ...SETTINGS },
+    contractRef: { operationId: 'getUser' },
+    body: { type: 'none', raw: '{"draft":1}' },
+    auth: { type: 'bearer', bearer: { token: { kind: 'inline', value: 'tok' } } },
+  });
+
+  it('leaves a request alone when only another file of the folder changed', () => {
+    const before = collection([
+      http('Users', 'https://a.test/users', unstored()),
+      http('Orders', 'https://a.test/v1', unstored()),
+      http('Other', 'https://a.test/other'),
+    ]);
+    useCollectionStore.setState({ collections: [before] });
+    const dirty = openTab(before.items[1], { isDirty: true });
+    setTabs(openTab(before.items[0]), dirty);
+    const fromDisk = savedToDisk(before);
+    (fromDisk.items[2]?.request as HttpRequest).url = 'https://a.test/other/v2';
+
+    adoptReloadedCollection(before, fromDisk);
+
+    const saved = useCollectionStore.getState().collections[0]?.items;
+    expect(saved?.[0]?.request).toEqual(before.items[0]?.request);
+    expect(saved?.[2]?.request).toMatchObject({ url: 'https://a.test/other/v2' });
+    const { tabs } = useRequestStore.getState();
+    expect(tabs[0]?.request).toMatchObject(unstored());
+    expect(tabs[1]).toBe(dirty);
+    expect(warning).not.toHaveBeenCalled();
+  });
+
+  it('takes a changed request but keeps the settings its file cannot hold', () => {
+    const before = collection([
+      http('Users', 'https://a.test/users', {
+        ...unstored(),
+        settings: { ...SETTINGS, clientCert: { format: 'pem', cert: 'PUBLIC', key: 'PRIVATE' } },
+      }),
+    ]);
+    useCollectionStore.setState({ collections: [before] });
+    setTabs(openTab(before.items[0]));
+    const fromDisk = savedToDisk(before);
+    const next = fromDisk.items[0]?.request as HttpRequest;
+    next.url = 'https://b.test/users';
+    next.settings = { httpVersion: 'http1.1' };
+
+    adoptReloadedCollection(before, fromDisk);
+
+    const { request } = useRequestStore.getState().tabs[0] ?? {};
+    expect(request).toMatchObject({
+      url: 'https://b.test/users',
+      settings: { verifySsl: false, timeout: 5000, httpVersion: 'http1.1' },
+      contractRef: { operationId: 'getUser' },
+      auth: { bearer: { token: '' } },
+    });
+    // The changed request may go to another host: no secret comes along.
+    expect(JSON.stringify(request)).not.toContain('PRIVATE');
+  });
+
+  it('takes a credential that was changed in the file', () => {
+    const token = (value: string) => ({
+      auth: { type: 'bearer' as const, bearer: { token: value } },
+    });
+    const before = collection([http('Users', 'https://a.test', token('old'))]);
+    const next = reconcileCollectionIds(
+      before,
+      collection([http('Users', 'https://a.test', token('new'))])
+    );
+    expect(next.items[0]?.request).toMatchObject(token('new'));
+  });
+
+  it('unlinks the tab of a request replaced by another operation at the same address', () => {
+    const graphql = (name: string, raw: string) =>
+      http(name, 'https://a.test/graphql', { method: 'POST', body: { type: 'graphql', raw } });
+    const before = collection([graphql('Get user', 'query { user { id } }')]);
+    useCollectionStore.setState({ collections: [before] });
+    setTabs(openTab(before.items[0]));
+
+    adoptReloadedCollection(
+      before,
+      savedToDisk(collection([graphql('Delete user', 'mutation { deleteUser { id } }')]))
+    );
+
+    const [tab] = useRequestStore.getState().tabs;
+    expect(tab?.savedRequestId).toBeUndefined();
+    expect(tab?.request).toMatchObject({ body: { raw: 'query { user { id } }' } });
+  });
+
   it('unlinks the tab of a removed request instead of attaching it to a new one', () => {
     const before = collection([http('Old report', 'https://a.test/report')]);
     useCollectionStore.setState({ collections: [before] });
@@ -128,6 +237,43 @@ describe('reconcileCollectionIds: renamed or replaced', () => {
       ])
     );
     expect(next.items.map((i) => i.id)).toEqual([before.items[1]?.id, before.items[0]?.id]);
+  });
+
+  it('keeps the id and settings of a renamed request whose file lacks its secrets', () => {
+    const before = collection([
+      http('A', 'https://a.test', {
+        settings: { verifySsl: false },
+        auth: { type: 'bearer', bearer: { token: 'tok' } },
+      }),
+    ]);
+    const fromDisk = savedToDisk(before);
+    Object.assign(fromDisk.items[0] ?? {}, { name: 'A2' });
+    Object.assign(fromDisk.items[0]?.request ?? {}, { name: 'A2' });
+    const [item] = reconcileCollectionIds(before, fromDisk).items;
+    expect(item).toMatchObject({ id: before.items[0]?.id, name: 'A2' });
+    expect(item?.request).toEqual({ ...before.items[0]?.request, name: 'A2' });
+  });
+
+  it('matches a renamed and edited MCP request only when it calls the same tool', () => {
+    const mcp = (name: string, tool: string, value: string): CollectionItem => {
+      const request: McpRequest = {
+        id: freshId(),
+        name,
+        type: 'mcp',
+        url: 'https://a.test/mcp',
+        transport: 'streamable-http',
+        headers: [],
+        auth: { type: 'none' },
+        defaultMethod: 'tools/call',
+        defaultParams: JSON.stringify({ name: tool, arguments: { value } }),
+      };
+      return { id: freshId(), name, type: 'request', request: request as CollectionRequest };
+    };
+    const before = collection([mcp('Search', 'search', '1')]);
+    const idAfter = (item: CollectionItem) =>
+      reconcileCollectionIds(before, savedToDisk(collection([item]))).items[0]?.id;
+    expect(idAfter(mcp('Find', 'search', '2'))).toBe(before.items[0]?.id);
+    expect(idAfter(mcp('Wipe', 'delete_all', '1'))).not.toBe(before.items[0]?.id);
   });
 
   it('does not guess when two removed requests share the endpoint', () => {

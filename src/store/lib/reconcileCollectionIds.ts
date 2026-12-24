@@ -1,6 +1,12 @@
 import { readKey, writeKey } from '@shared/object-keys';
 import type { Collection, CollectionItem, CollectionRequest, KeyValue } from '@/types';
-import { requestContentKey } from './requestContentKey';
+import {
+  isUnchangedOnDisk,
+  keepUnstoredFields,
+  requestTarget,
+  type StoredRequest,
+  storedRequest,
+} from './storedRequest';
 
 /** Keep stable ids across a disk reload of a file-backed collection (moved from useFileCollectionStore). */
 /**
@@ -21,6 +27,23 @@ export function reconcileCollectionIds(existing: Collection, incoming: Collectio
   };
   collect(existing.items);
   const used = new Set<CollectionItem>();
+  const storedByItem = new Map<CollectionItem, StoredRequest | undefined>();
+  const stored = (item: CollectionItem): StoredRequest | undefined => {
+    if (!storedByItem.has(item)) storedByItem.set(item, storedRequest(item));
+    return storedByItem.get(item);
+  };
+  /** Same type and same content apart from the name and the ids. */
+  const isSameContent = (previous: CollectionItem, next: CollectionItem): boolean =>
+    previous.type === 'request' &&
+    next.type === 'request' &&
+    (next.request ? isUnchangedOnDisk(stored(previous), next.request) : !previous.request);
+  /** A renamed item that was also edited: same operation, or a folder that kept a child. */
+  const isSameTarget = (previous: CollectionItem, next: CollectionItem): boolean => {
+    if (previous.type !== next.type) return false;
+    if (previous.type === 'folder') return keptAChild(previous.items ?? [], next.items ?? []);
+    const target = requestTarget(next.request);
+    return target !== undefined && target === requestTarget(stored(previous)?.request);
+  };
 
   const reconcileItems = (
     previousSiblings: CollectionItem[],
@@ -73,7 +96,13 @@ export function reconcileCollectionIds(existing: Collection, incoming: Collectio
 
       next.id = previous.id;
       if (next.request && previous.request) {
-        next.request = reconcileRequestIds(previous.request, next.request);
+        // An untouched file: keep what only memory holds (settings, secrets, a leftover body).
+        next.request = isSameContent(previous, next)
+          ? { ...previous.request, name: next.request.name }
+          : keepUnstoredFields(
+              previous.request,
+              reconcileRequestIds(previous.request, next.request)
+            );
       }
       if (next.items) next.items = reconcileItems(previous.items ?? [], next.items);
       return next;
@@ -84,36 +113,11 @@ export function reconcileCollectionIds(existing: Collection, incoming: Collectio
   return incoming;
 }
 
-/** Same type and same content apart from the name and the ids. */
-function isSameContent(previous: CollectionItem, next: CollectionItem): boolean {
-  if (previous.type !== next.type) return false;
-  if (previous.type === 'folder') return false;
-  return (
-    requestContentKey({ name: '', request: withoutName(previous.request) }) ===
-    requestContentKey({ name: '', request: withoutName(next.request) })
+function keptAChild(children: CollectionItem[], nextChildren: CollectionItem[]): boolean {
+  if (children.length === 0 && nextChildren.length === 0) return true;
+  return nextChildren.some((child) =>
+    children.some((item) => item.type === child.type && item.name === child.name)
   );
-}
-
-function withoutName(request: CollectionRequest | undefined): CollectionRequest | undefined {
-  return request && { ...request, name: '' };
-}
-
-/** A renamed item that was also edited: same endpoint, or a folder that kept a child. */
-function isSameTarget(previous: CollectionItem, next: CollectionItem): boolean {
-  if (previous.type !== next.type) return false;
-  if (previous.type === 'folder') {
-    const children = previous.items ?? [];
-    const nextChildren = next.items ?? [];
-    if (children.length === 0 && nextChildren.length === 0) return true;
-    return nextChildren.some((child) =>
-      children.some((item) => item.type === child.type && item.name === child.name)
-    );
-  }
-  const endpoint = (request: CollectionRequest | undefined) =>
-    request &&
-    ['type', 'method', 'url', 'service'].map((key) => readKey(request, key) ?? '').join(' ');
-  const url = previous.request && readKey(previous.request, 'url');
-  return Boolean(url) && endpoint(previous.request) === endpoint(next.request);
 }
 
 function reconcileRequestIds(
