@@ -5,6 +5,21 @@ import { injectGraphQLBody, injectJsonStrings, injectJsonText } from './inject';
 const vars: Record<string, string> = { name: 'O"Brien\\x', limit: '5', op: 'Find', id: '42' };
 const inject = (text: string) => text.replace(/\{\{(\w+)\}\}/g, (m, k: string) => vars[k] ?? m);
 
+describe('unquoted placeholders', () => {
+  const values: Record<string, string> = { n: '12345678901234567890', name: 'O"Brien' };
+  const inject = (text: string) => text.replace(/\{\{(\w+)\}\}/g, (all, key) => values[key] ?? all);
+
+  it('get their value as it is, next to strings that stay JSON', () => {
+    expect(injectJsonText('{"limit": {{n}}, "name": "{{name}} \\"x\\""}', inject)).toBe(
+      '{"limit":12345678901234567890,"name":"O\\"Brien \\"x\\""}'
+    );
+    const raw = '{"query":"{ a }","variables":{"limit":{{n}},"name":"{{name}}"}}';
+    expect(injectGraphQLBody({ type: 'graphql', raw }, inject).raw).toBe(
+      '{"query":"{ a }","variables":{"limit":12345678901234567890,"name":"O\\"Brien"}}'
+    );
+  });
+});
+
 describe('injectJsonStrings', () => {
   it('substitutes inside nested strings only, leaving keys and non-strings as written', () => {
     expect(
@@ -22,8 +37,8 @@ describe('injectJsonText', () => {
     expect(JSON.parse(out)).toEqual({ name: 'O"Brien\\x' });
   });
 
-  it('falls back to plain substitution for text that is not JSON yet', () => {
-    expect(injectJsonText('{"limit": {{limit}}}', inject)).toBe('{"limit": 5}');
+  it('fills an unquoted placeholder, and leaves text that is not JSON to the envelope builder', () => {
+    expect(injectJsonText('{"limit": {{limit}}}', inject)).toBe('{"limit":5}');
   });
 });
 

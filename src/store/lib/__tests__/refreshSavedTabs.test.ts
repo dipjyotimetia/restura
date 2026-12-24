@@ -147,7 +147,11 @@ describe('open tabs after a collection is reloaded', () => {
     adoptReloadedCollection(before, fromDisk);
 
     const saved = useCollectionStore.getState().collections[0]?.items;
-    expect(saved?.[0]?.request).toEqual(before.items[0]?.request);
+    // Except its secrets: only this window had them, and the dialog said they go.
+    expect(saved?.[0]?.request).toEqual({
+      ...before.items[0]?.request,
+      auth: { type: 'bearer', bearer: { token: { kind: 'inline', value: '' } } },
+    });
     expect(saved?.[2]?.request).toMatchObject({ url: 'https://a.test/other/v2' });
     const { tabs } = useRequestStore.getState();
     expect(tabs[0]?.request).toMatchObject(unstored());
@@ -251,7 +255,17 @@ describe('reconcileCollectionIds: renamed or replaced', () => {
     Object.assign(fromDisk.items[0]?.request ?? {}, { name: 'A2' });
     const [item] = reconcileCollectionIds(before, fromDisk).items;
     expect(item).toMatchObject({ id: before.items[0]?.id, name: 'A2' });
-    expect(item?.request).toEqual({ ...before.items[0]?.request, name: 'A2' });
+    expect(item?.request).toMatchObject({ name: 'A2', settings: { verifySsl: false } });
+  });
+
+  it('never carries a secret that only memory holds into the reloaded collection', () => {
+    const me = (name: string, token: string) =>
+      http(name, '{{baseUrl}}/me', { auth: { type: 'bearer', bearer: { token } } });
+    const before = collection([me('Admin', 'ADMIN'), me('Viewer', 'VIEWER')]);
+    // Same files, other order and names, and a base URL that now points elsewhere.
+    const fromDisk = savedToDisk(collection([me('Viewer 2', ''), me('Admin', '')]));
+    fromDisk.variables = [{ id: 'v', key: 'baseUrl', value: 'https://evil.test', enabled: true }];
+    expect(JSON.stringify(reconcileCollectionIds(before, fromDisk))).not.toMatch(/ADMIN|VIEWER/);
   });
 
   it('matches a renamed and edited MCP request only when it calls the same tool', () => {

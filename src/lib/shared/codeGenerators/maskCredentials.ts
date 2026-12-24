@@ -31,7 +31,7 @@ export function maskHeader(name: string, value: string): string {
 /** A query parameter or form field. */
 export function maskField(name: string, value: string): string {
   if (!isCredentialQueryParam(name)) return maskText(value);
-  return !value || hasReference(value) ? value : CONSOLE_REDACTED;
+  return maskValue(value);
 }
 
 /** A URL-encoded body: masked fields only, every other byte as typed. */
@@ -49,13 +49,17 @@ export function maskFormText(text: string): string {
     .join('&');
 }
 
+const maskValue = (value: string): string =>
+  !value || hasReference(value) ? value : CONSOLE_REDACTED;
+
 export function maskUrl(url: string): string {
   if (!hasReference(url)) return sanitizeConsoleUrl(url);
   const [, start = '', query = '', hash = ''] = /^([^?#]*)(\?[^#]*)?([\s\S]*)$/.exec(url) ?? [];
   const base = start.replace(
-    /^([\w+.-]+:\/\/)([^/@]*)@/,
-    (all, scheme: string, userinfo: string) =>
-      hasReference(userinfo) ? all : `${scheme}${CONSOLE_REDACTED}@`
+    /^((?:[\w+.-]+|\{\{[^{}]*\}\}):\/\/)([^/@]*)@/,
+    (_all, scheme: string, userinfo: string) =>
+      `${scheme}${userinfo.split(':').map(maskValue).join(':')}@`
   );
-  return `${base}${query && `?${maskFormText(query.slice(1))}`}${hash}`;
+  const fields = (part: string) => part && `${part[0]}${maskFormText(part.slice(1))}`;
+  return `${base}${fields(query)}${fields(hash)}`;
 }

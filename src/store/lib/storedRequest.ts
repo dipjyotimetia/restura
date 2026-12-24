@@ -41,6 +41,20 @@ export function isUnchangedOnDisk(
   return stored?.keys.includes(contentKey(disk)) ?? false;
 }
 
+/**
+ * The request of an untouched file, with what only memory holds (settings, a
+ * leftover body). Inline secrets stay only when the file has them: the rest of
+ * the collection may have changed, and a new `{{baseUrl}}` sends them elsewhere.
+ */
+export function keepUntouched(
+  previous: CollectionRequest,
+  stored: StoredRequest | undefined,
+  disk: CollectionRequest
+): CollectionRequest {
+  const inFile = stored?.keys[1] === contentKey(disk);
+  return { ...(inFile ? previous : blankRequestSecrets(previous)), name: disk.name };
+}
+
 /** A changed request from disk, with the fields of `previous` that its file cannot hold. */
 export function keepUnstoredFields(
   previous: CollectionRequest,

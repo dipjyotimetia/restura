@@ -6,9 +6,9 @@
  * Plain string replacement breaks JSON as soon as a value holds a `"`, `\` or
  * a newline (`{"name": "{{name}}"}` with `O"Brien` is no longer JSON). When the
  * text parses as JSON, substitution runs inside each string value instead, so
- * the value is re-escaped on serialisation. Text that is not (yet) JSON — e.g.
- * an unquoted numeric placeholder `{"limit": {{limit}}}` — falls back to plain
- * substitution; the envelope builder then reports it if it is still invalid.
+ * the value is re-escaped on serialisation. An unquoted placeholder
+ * (`{"limit": {{limit}}}`) gets its value as it is. Text that is still not JSON
+ * falls back to plain substitution; the envelope builder then reports it.
  */
 
 import type { HttpRequest } from '../types';
@@ -29,15 +29,44 @@ export function injectJsonStrings(value: unknown, inject: InjectText): unknown {
   return value;
 }
 
+/** A string, or a placeholder outside one. */
+const STRING_OR_TOKEN = /"[^"\\]*(?:\\[\s\S][^"\\]*)*"|\{\{[^{}]*\}\}/g;
+
+/**
+ * Parse a JSON document whose unquoted placeholders are not JSON yet. Each one
+ * is held as a marker string; `stringify` writes its value in the marker's place.
+ */
+function parseWithTokens(
+  text: string,
+  inject: InjectText
+): { value: unknown; stringify: (value: unknown) => string } {
+  try {
+    return { value: parseJsonLossless(text), stringify: (value) => JSON.stringify(value) };
+  } catch {
+    const tokens: string[] = [];
+    const marked = text.replace(STRING_OR_TOKEN, (match) =>
+      match.startsWith('"') ? match : `"\uE000${tokens.push(match) - 1}\uE000"`
+    );
+    return {
+      value: parseJsonLossless(marked),
+      stringify: (value) =>
+        JSON.stringify(value).replace(/"\uE000(\d+)\uE000"/g, (marker, index) => {
+          const token = tokens[Number(index)];
+          return token === undefined ? marker : inject(token);
+        }),
+    };
+  }
+}
+
 /** JSON-safe substitution for a JSON document; plain substitution when it isn't JSON. */
 export function injectJsonText(text: string, inject: InjectText): string {
-  let parsed: unknown;
+  let parsed: ReturnType<typeof parseWithTokens>;
   try {
-    parsed = parseJsonLossless(text);
+    parsed = parseWithTokens(text, inject);
   } catch {
     return inject(text);
   }
-  return JSON.stringify(injectJsonStrings(parsed, inject));
+  return parsed.stringify(injectJsonStrings(parsed.value, inject));
 }
 
 /**
@@ -47,14 +76,15 @@ export function injectJsonText(text: string, inject: InjectText): string {
  * an envelope object) gets plain substitution.
  */
 function injectRaw(raw: string, inject: InjectText): string {
-  let parsed: unknown;
+  let parsed: ReturnType<typeof parseWithTokens>;
   try {
-    parsed = parseJsonLossless(raw);
+    parsed = parseWithTokens(raw, inject);
   } catch {
     return inject(raw);
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return inject(raw);
-  const envelope = parsed as { query?: unknown; variables?: unknown; operationName?: unknown };
+  const { value, stringify } = parsed;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return inject(raw);
+  const envelope = value as { query?: unknown; variables?: unknown; operationName?: unknown };
   const out: Record<string, unknown> = { ...envelope };
   if (typeof envelope.query === 'string') out.query = inject(envelope.query);
   if (envelope.variables && typeof envelope.variables === 'object') {
@@ -63,7 +93,7 @@ function injectRaw(raw: string, inject: InjectText): string {
   if (typeof envelope.operationName === 'string') {
     out.operationName = inject(envelope.operationName);
   }
-  return JSON.stringify(out);
+  return stringify(out);
 }
 
 /** Resolve `{{vars}}` in a GraphQL body's document/envelope and variables JSON. */

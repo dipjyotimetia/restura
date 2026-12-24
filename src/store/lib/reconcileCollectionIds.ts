@@ -3,6 +3,7 @@ import type { Collection, CollectionItem, CollectionRequest, KeyValue } from '@/
 import {
   isUnchangedOnDisk,
   keepUnstoredFields,
+  keepUntouched,
   requestTarget,
   type StoredRequest,
   storedRequest,
@@ -96,9 +97,8 @@ export function reconcileCollectionIds(existing: Collection, incoming: Collectio
 
       next.id = previous.id;
       if (next.request && previous.request) {
-        // An untouched file: keep what only memory holds (settings, secrets, a leftover body).
         next.request = isSameContent(previous, next)
-          ? { ...previous.request, name: next.request.name }
+          ? keepUntouched(previous.request, stored(previous), next.request)
           : keepUnstoredFields(
               previous.request,
               reconcileRequestIds(previous.request, next.request)

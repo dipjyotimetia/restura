@@ -231,6 +231,42 @@ describe('OWS executor', () => {
     expect(dispatcher.dispatch).not.toHaveBeenCalled();
   });
 
+  it('forgets the output of an earlier round when a later one skips the call', async () => {
+    const seen: unknown[] = [];
+    const call = {
+      call: 'http',
+      with: { method: 'GET', endpoint: { uri: 'restura://saved-request' } },
+    };
+    const loop = {
+      ...workflow,
+      do: [
+        {
+          each: {
+            for: { each: 'item', in: '${.items}' },
+            do: [{ request: call }, { after: call }],
+          },
+        },
+      ],
+    } as OwsWorkflow;
+    const saved = { kind: 'saved-request', call: 'http', resourceId: 'request-1' } as const;
+    await executeOwsWorkflow({
+      workflow: loop,
+      bindings: {
+        version: 1,
+        tasks: { '/do/0/each/do/0/request': saved, '/do/0/each/do/1/after': saved },
+      },
+      variables: { items: [1, 2] },
+      dispatcher: {
+        dispatch: async ({ taskPath, variables, skip }) => {
+          if (taskPath.endsWith('after')) seen.push(variables.request);
+          else if (variables.item === 2) skip();
+          return `answer ${String(variables.item)}`;
+        },
+      },
+    });
+    expect(seen).toEqual(['answer 1', undefined]);
+  });
+
   it('records a call its dispatcher skips, without an output', async () => {
     const result = await executeOwsWorkflow({
       workflow: boundHttpWorkflow,

@@ -91,6 +91,13 @@ describe('generateRequestCode', () => {
       );
       expect(out).not.toMatch(/hunter2|typed-param/);
       expect(out).toContain('{{where}}/x');
+      const url = (typedUrl: string) =>
+        generateRequestCode({ ...request, url: typedUrl }, 'curl', {
+          variables,
+          maskSecrets: true,
+        });
+      expect(url('https://{{user}}:hunter2@h.test')).not.toContain('hunter2');
+      expect(url('{{scheme}}://ada:hunter2@h.test')).not.toContain('hunter2');
       expect(out).toContain('page=2');
     });
 

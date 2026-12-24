@@ -222,7 +222,8 @@ export async function executeOwsWorkflow(options: OwsExecutorOptions): Promise<O
                 signal,
                 ...(callTimeout === undefined ? {} : { timeoutMs: callTimeout }),
               });
-              if (step.status !== 'skipped') variables[name] = output;
+              if (step.status === 'skipped') delete variables[name];
+              else variables[name] = output;
             } else if ('for' in taskValue) {
               const config = taskValue.for;
               if (
