@@ -28,6 +28,7 @@ import {
   type S3Location,
   S3SyncProvider,
   s3ProviderLabel,
+  verifySyncPassphrase,
 } from '@shared/sync/s3';
 import type {
   S3SyncBindInput,
@@ -311,6 +312,9 @@ export async function s3SyncBind(
   });
   try {
     await probeConditionalWrites(probeClient, input.prefix, s3ProviderLabel(input.endpoint));
+    if (input.encrypt && input.passphrase) {
+      await verifySyncPassphrase({ ...input, client: probeClient, passphrase: input.passphrase });
+    }
   } finally {
     await probeConnection.close();
   }
