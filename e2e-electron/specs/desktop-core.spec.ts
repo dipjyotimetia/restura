@@ -56,7 +56,11 @@ test.describe('Desktop core', () => {
     await page.getByRole('button', { name: 'New HTTP request' }).click();
     await setUrl(page, 'http://127.0.0.1:1/');
     await sendButton(page).click();
-    const alert = page.getByRole('alert').filter({ hasText: 'Connection refused' });
+    // The visible panel, not the screen reader announcement that says the same.
+    const alert = page
+      .getByRole('alert')
+      .and(page.locator(':not(.sr-only)'))
+      .filter({ hasText: 'Connection refused' });
     await expect(alert).toContainText('connect ECONNREFUSED 127.0.0.1:1');
     await expect(alert).not.toContainText(/remote method|Proxy request/);
   });

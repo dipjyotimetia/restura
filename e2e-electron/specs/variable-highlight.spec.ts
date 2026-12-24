@@ -42,6 +42,12 @@ test.describe('Desktop variable highlighting', () => {
     // --- 2. Params value overlay ------------------------------------------
     // Scope to the rows container — the URL bar overlay above also paints a
     // `.sp-variable` for {{baseUrl}}, so the page-wide locator isn't unique.
+    // The app reopens the last used section, so an earlier spec may have left another one open.
+    await page
+      .getByRole('tab', { name: /^Params/ })
+      .filter({ visible: true })
+      .first()
+      .click();
     const rows = page.getByTestId('param-rows').filter({ visible: true }).first();
     await page.getByPlaceholder('Key', { exact: true }).last().fill('q');
     const ghostValue = page.getByPlaceholder('Value', { exact: true }).last();
