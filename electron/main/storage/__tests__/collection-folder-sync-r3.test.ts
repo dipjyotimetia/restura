@@ -195,6 +195,7 @@ describe('folder sync review round 3', () => {
         addConflict: vi.fn(),
         removeConflict: vi.fn(),
         updateSyncState: vi.fn(),
+        setFolderStatus: vi.fn(),
       }),
       reload: vi.fn(),
     });
