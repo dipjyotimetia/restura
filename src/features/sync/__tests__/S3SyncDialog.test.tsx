@@ -80,10 +80,10 @@ describe('S3SyncDialog for a bound collection', () => {
     await waitFor(() => expect(screen.queryByLabelText('Secret access key')).toBeNull());
   });
 
-  it('asks only for credentials after a web reload, and the passphrase only when encrypted', () => {
+  it('asks only for credentials after a web reload, and requires the passphrase only when encrypted', () => {
     h.hasCreds = false;
     const view = open();
-    expect(screen.queryByLabelText(/Passphrase/)).toBeNull();
+    expect(screen.getByLabelText(/only if the collection in the bucket is encrypted/)).toBeTruthy();
     type('Secret access key', 'S');
     expect(save().disabled).toBe(false);
     expect((screen.getByRole('button', { name: 'Sync now' }) as HTMLButtonElement).disabled).toBe(
@@ -97,6 +97,21 @@ describe('S3SyncDialog for a bound collection', () => {
     expect(save().disabled).toBe(true);
     type(/Passphrase/, 'correct horse');
     expect(save().disabled).toBe(false);
+  });
+
+  it('takes the passphrase of a bucket collection that turned out to be encrypted', async () => {
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Update credentials' }));
+    type('Secret access key', 'S');
+    type(/Passphrase/, 'short');
+    expect(save().disabled).toBe(true);
+    type(/Passphrase/, 'correct horse');
+    fireEvent.click(save());
+    await waitFor(() =>
+      expect(h.bind).toHaveBeenCalledWith(
+        expect.objectContaining({ encrypt: true, passphrase: 'correct horse' })
+      )
+    );
   });
 
   it('sends the session token and passphrase of an encrypted binding', async () => {
@@ -164,6 +179,29 @@ describe('S3SyncDialog bind and pull forms', () => {
     });
     // Secrets do not stay in the form.
     expect((screen.getByLabelText('Secret access key') as HTMLInputElement).value).toBe('');
+  });
+
+  it('keeps the preset endpoint in step with the region, and leaves a typed one alone', () => {
+    open();
+    const endpoint = () => (screen.getByLabelText('Endpoint') as HTMLInputElement).value;
+    type('Region', 'eu-west-1');
+    expect(endpoint()).toBe('https://s3.eu-west-1.amazonaws.com');
+    type('Endpoint', 'https://s3.dualstack.eu-west-1.amazonaws.com');
+    type('Region', 'eu-west-2');
+    expect(endpoint()).toBe('https://s3.dualstack.eu-west-1.amazonaws.com');
+  });
+
+  it('says what is wrong with the passphrase', () => {
+    open();
+    expect(screen.queryByRole('alert')).toBeNull();
+    type('Passphrase (8+ characters)', 'short');
+    expect(screen.getByRole('alert').textContent).toBe('Use at least 8 characters.');
+    type('Passphrase (8+ characters)', 'correct horse');
+    expect(screen.queryByRole('alert')).toBeNull();
+    type('Confirm passphrase', 'correct hoarse');
+    expect(screen.getByRole('alert').textContent).toBe('The passphrases do not match.');
+    type('Confirm passphrase', 'correct horse');
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('follows the chosen provider and sends no passphrase when encryption is off', async () => {

@@ -117,6 +117,8 @@ export function SyncConflictResolver({
   return (
     <GitMergeResolver
       state={state}
+      title="Changed on both sides"
+      description="Local is this device, incoming is the bucket. Resolve every file below; the last one finishes the sync."
       busy={busy}
       getConflict={getConflict}
       resolveConflict={resolveConflict}
