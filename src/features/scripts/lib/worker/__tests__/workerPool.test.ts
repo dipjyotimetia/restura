@@ -211,6 +211,19 @@ describe('ScriptWorkerPool', () => {
     await running;
   });
 
+  it('a held worker that died between scripts refuses the next one at once', async () => {
+    const { at, pool } = setup();
+    const held = pool.take();
+    const first = held.run({ script: 's', context: {}, keep: true });
+    at(0).done();
+    await first;
+    at(0).onerror?.({});
+    await expect(held.run({ script: 's', context: {}, keep: true })).rejects.toThrow(
+      /stopped unexpectedly/
+    );
+    expect(at(0).types()).toEqual(['run']);
+  });
+
   it('lets spare workers go and keeps the last one warm', async () => {
     const { run, at, pool } = setup();
     const runs = [run(), run()];

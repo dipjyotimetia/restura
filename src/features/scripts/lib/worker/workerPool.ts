@@ -113,12 +113,7 @@ export class PooledWorker {
       this.ready = true;
       this.receive?.(data);
     };
-    worker.onerror = () =>
-      this.kill(
-        new ScriptWorkerError(
-          this.ready ? 'The script sandbox stopped unexpectedly.' : NOT_LOADED_MESSAGE
-        )
-      );
+    worker.onerror = () => this.kill(this.crashed());
   }
 
   /** Stop the worker at once. Nothing it sent, or sends, takes effect after this. */
@@ -136,6 +131,8 @@ export class PooledWorker {
 
   /** `onWaiting` is called each time the script starts to wait on a host call. */
   run(run: WorkerRun, onWaiting: () => void = () => undefined): Promise<ScriptResult> {
+    // A held worker can die between two scripts, when there was no run to fail.
+    if (!this.alive) return Promise.reject(this.crashed());
     const { signal, bridges = {}, cookieView, script, context, options, keep = false } = run;
     const cookies = bridges.cookies?.(context.request?.url);
     // Aborted when the script is over, so a sub-request it left behind stops too.
@@ -195,6 +192,12 @@ export class PooledWorker {
       signal?.removeEventListener('abort', onAbort);
       over.abort();
     });
+  }
+
+  private crashed(): ScriptWorkerError {
+    return new ScriptWorkerError(
+      this.ready ? 'The script sandbox stopped unexpectedly.' : NOT_LOADED_MESSAGE
+    );
   }
 
   private post(message: ToWorker): void {
