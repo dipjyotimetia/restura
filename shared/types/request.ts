@@ -96,6 +96,11 @@ export interface RequestTab {
    */
   originItemId?: string;
   /**
+   * The saved request changed underneath this tab's unsaved edits (disk reload,
+   * sync): saving asks before it replaces that newer version.
+   */
+  savedItemChanged?: boolean;
+  /**
    * Pseudo-mode marker. Present when the tab represents a WebSocket / Socket.IO
    * / Kafka / GraphQL session (none of which have their own RequestType). The
    * underlying `request` is an HTTP scaffold acting as a placeholder.

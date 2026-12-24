@@ -225,7 +225,7 @@ export function CollectionDirectoryPicker({
           </DialogTitle>
           <DialogDescription>
             {mode === 'open'
-              ? 'Select a folder containing a collection to open. The folder should contain a _collection.yaml file.'
+              ? 'Select a folder containing a collection to open. The folder must contain an opencollection.yml file.'
               : mode === 'clone'
                 ? 'Clone into a new folder. Restura opens it only after validating its OpenCollection workspace.'
                 : 'Select a folder to save this collection as YAML files for Git version control.'}
@@ -293,7 +293,7 @@ export function CollectionDirectoryPicker({
           )}
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

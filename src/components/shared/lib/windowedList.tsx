@@ -50,6 +50,10 @@ export interface WindowedListProps<T> {
   height?: number;
   overscan?: number;
   renderItem: (item: T, index: number) => ReactNode;
+  /** Stays at the top of the same scroller, so it moves sideways with the rows. */
+  header?: ReactNode;
+  /** CSS width below which the rows and header scroll sideways instead of shrinking. */
+  minWidth?: string;
   onScroll?: (scrollTop: number) => void;
   ref?: Ref<WindowedListHandle>;
 }
@@ -57,7 +61,17 @@ export interface WindowedListProps<T> {
 const AT_BOTTOM_THRESHOLD = 24; // px
 
 export function WindowedList<T>(props: WindowedListProps<T>) {
-  const { items, itemHeight, height: fixedHeight, overscan = 5, renderItem, onScroll, ref } = props;
+  const {
+    items,
+    itemHeight,
+    height: fixedHeight,
+    overscan = 5,
+    renderItem,
+    header,
+    minWidth,
+    onScroll,
+    ref,
+  } = props;
   const viewportRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
   const measured = useMeasuredHeight(
@@ -124,7 +138,10 @@ export function WindowedList<T>(props: WindowedListProps<T>) {
       onScroll={handleScroll}
       style={{ height: fixedHeight ?? '100%', overflowY: 'auto', position: 'relative' }}
     >
-      <div style={{ height: totalHeight, position: 'relative' }}>{visibleItems}</div>
+      <div style={{ minWidth }}>
+        {header && <div className="sticky top-0 z-10">{header}</div>}
+        <div style={{ height: totalHeight, position: 'relative' }}>{visibleItems}</div>
+      </div>
     </div>
   );
 }

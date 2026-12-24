@@ -2,7 +2,8 @@
  * Quit handshake (review findings 4, 28, 29). Before the app quits, and before
  * a window closes, main asks each window's renderer to flush its persistence
  * (debounced snapshots, Dexie writes still encrypting) and to report the
- * folder-backed collections whose edits are not on disk. When some are, and
+ * folder-backed collections whose edits are not on disk and the editors with an
+ * unsaved draft (a workflow). When there are some, and
  * nothing else would keep them (app quit, or the last window), a native
  * Save / Don't Save / Cancel box asks the user. Save runs the renderer's
  * normal save path; Don't Save clears the unsaved marker so the next launch
@@ -36,6 +37,7 @@ export const SAVE_TIMEOUT_MS = 20_000;
 
 const UnsavedSchema = z
   .object({
+    kind: z.enum(['folder', 'editor']).optional(),
     collectionId: z.string().min(1).max(256),
     name: z.string().max(512),
     directoryPath: z.string().max(4096),
@@ -142,7 +144,7 @@ function saveFailures(reply: Reply | null): Array<{ name: string; error: string 
 
 /**
  * Flush every target, then (when `prompt`) ask about unsaved folder-backed
- * collections. Resolves 'cancel' only on the user's choice; every timeout or
+ * collections and editor drafts. Resolves 'cancel' only on the user's choice; every timeout or
  * missing answer resolves towards closing, never towards a stuck quit.
  */
 export async function prepareToClose(
@@ -203,14 +205,25 @@ export const nativeQuitGuardUi: QuitGuardUi = {
   async promptUnsaved(unsaved, action) {
     const first = unsaved[0];
     const verb = action === 'quit' ? 'quitting' : 'closing';
+    const folders = unsaved.filter((item) => item.kind !== 'editor').length;
     const what =
-      unsaved.length === 1 && first ? `"${first.name}"` : `${unsaved.length} folder collections`;
+      unsaved.length === 1 && first
+        ? first.kind === 'editor'
+          ? first.name
+          : `"${first.name}"`
+        : `${unsaved.length} ${folders === unsaved.length ? 'folder collections' : 'items'}`;
     const names = listNames(unsaved.map((item) => item.name));
+    const consequence =
+      folders === 0
+        ? "If you don't save, your changes are lost."
+        : folders === unsaved.length
+          ? "These collections are stored in folders on disk. If you don't save, your changes are lost and the folders are reloaded next time."
+          : "If you don't save, your changes are lost and the collections stored in folders are reloaded from disk next time.";
     const response = await showBox({
       type: 'warning',
       title: 'Unsaved changes',
       message: `Save changes to ${what} before ${verb}?`,
-      detail: `${names}\n\nThese collections are stored in folders on disk. If you don't save, your changes are lost and the folders are reloaded next time.`,
+      detail: `${names}\n\n${consequence}`,
       buttons: ['Save', "Don't Save", 'Cancel'],
       defaultId: 0,
       cancelId: 2,
@@ -223,8 +236,8 @@ export const nativeQuitGuardUi: QuitGuardUi = {
     const response = await showBox({
       type: 'error',
       title: 'Could not save',
-      message: 'Some collections could not be saved.',
-      detail: `${names}\n\nIf you continue, these changes stay in Restura and you are asked to keep or discard them next time.`,
+      message: 'Some changes could not be saved.',
+      detail: `${names}\n\nIf you continue, collection changes stay in Restura and you are asked to keep or discard them next time. A workflow that could not be saved loses its changes.`,
       buttons: ['Cancel', action === 'quit' ? 'Quit Anyway' : 'Close Anyway'],
       defaultId: 0,
       cancelId: 0,

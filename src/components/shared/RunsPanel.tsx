@@ -12,11 +12,13 @@ import { downloadBlob } from '@/lib/shared/file-utils';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { modLabel } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
+import { requestContentKey } from '@/store/lib/requestContentKey';
 import { useCollectionRunStore } from '@/store/useCollectionRunStore';
-import { useLoadTestStore } from '@/store/useLoadTestStore';
+import { type LoadTestRun, useLoadTestStore } from '@/store/useLoadTestStore';
 import { useMockStore } from '@/store/useMockStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useUiStore } from '@/store/useUiStore';
+import type { RequestTab } from '@/types';
 
 function SectionHeader({
   icon,
@@ -106,9 +108,19 @@ export function RunsPanel() {
     toast.success('Base URL copied');
   };
 
-  const rerun = (request: (typeof runs)[number]['request']) => {
-    useRequestStore.getState().openTab(request, { switchTo: true });
-    useUiStore.getState().setLoadTestOpen(true);
+  const rerun = (run: LoadTestRun) => {
+    const { tabs, activeTabId, openTab, switchTab } = useRequestStore.getState();
+    // Use the tab the run came from, unless it says something else by now.
+    const recorded = requestContentKey({ name: run.request.name, request: run.request });
+    const isRecorded = (tab: RequestTab) =>
+      requestContentKey({ name: tab.request.name, request: tab.request }) === recorded;
+    const open =
+      tabs.find((tab) => tab.id === activeTabId && isRecorded(tab)) ?? tabs.find(isRecorded);
+    if (open) switchTab(open.id);
+    else openTab(run.request, { switchTo: true });
+    useUiStore
+      .getState()
+      .setLoadTestOpen(true, { iterations: run.iterations, concurrency: run.concurrency });
   };
 
   return (
@@ -328,7 +340,7 @@ export function RunsPanel() {
                   </span>
                   <button
                     type="button"
-                    onClick={() => rerun(run.request)}
+                    onClick={() => rerun(run)}
                     aria-label="Re-run load test"
                     className="shrink-0 inline-flex items-center justify-center size-5 rounded-sp-chip text-muted-foreground hover:bg-sp-hover hover:text-foreground transition-colors"
                   >
@@ -337,16 +349,24 @@ export function RunsPanel() {
                 </div>
                 <div className="grid grid-cols-4 gap-1 font-mono text-sp-11 text-muted-foreground tabular-nums">
                   <span title="requests/sec">{run.rps.toFixed(0)} rps</span>
-                  <span title="p50 latency">p50 {run.stats.p50.toFixed(0)}</span>
-                  <span title="p95 latency">p95 {run.stats.p95.toFixed(0)}</span>
-                  <span title="p99 latency">p99 {run.stats.p99.toFixed(0)}</span>
+                  <span title="p50 latency">
+                    p50 {run.stats.count > 0 ? run.stats.p50.toFixed(0) : '–'}
+                  </span>
+                  <span title="p95 latency">
+                    p95 {run.stats.count > 0 ? run.stats.p95.toFixed(0) : '–'}
+                  </span>
+                  <span title="p99 latency">
+                    p99 {run.stats.count > 0 ? run.stats.p99.toFixed(0) : '–'}
+                  </span>
                 </div>
                 <div className="flex items-center justify-between font-mono text-sp-11 text-sp-muted">
                   <span>
-                    {run.stats.count} reqs
+                    {run.stats.count + run.stats.errors}
+                    {run.stopped && ` of ${run.iterations}`} sent
                     {run.stats.errors > 0 && (
-                      <span className="text-warning"> · {run.stats.errors} err</span>
+                      <span className="text-warning"> · {run.stats.errors} failed</span>
                     )}
+                    {run.stopped && <span className="text-warning"> · stopped</span>}
                   </span>
                   <span>{formatRelativeTime(run.completedAt)}</span>
                 </div>

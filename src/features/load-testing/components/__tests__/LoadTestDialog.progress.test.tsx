@@ -137,8 +137,55 @@ describe('LoadTestDialog progress and recording', () => {
     };
     render(<LoadTestDialog request={{ ...request, name: '' }} open onClose={vi.fn()} />);
     expect(screen.getByText('2 errors (non-2xx/3xx or failed)')).toBeTruthy();
-    expect(screen.getByText('2 / 4 · 50% · done')).toBeTruthy();
+    expect(screen.getByText('2 / 4 · 50% · stopped')).toBeTruthy();
     expect(useLoadTestStore.getState().runs[0]?.requestName).toBe('https://example.com/ping');
+  });
+
+  it('marks a stopped run, and measures no latency when nothing succeeded', () => {
+    hook.progress = {
+      samples: [sample(0, false)],
+      completed: 1,
+      total: 4,
+      elapsedMs: 1000,
+      done: true,
+    };
+    render(
+      <LoadTestDialog
+        request={request}
+        open
+        onClose={vi.fn()}
+        setup={{ iterations: 4, concurrency: 2 }}
+      />
+    );
+    expect(useLoadTestStore.getState().runs[0]).toMatchObject({
+      stopped: true,
+      iterations: 4,
+      concurrency: 2,
+    });
+    expect(screen.getAllByText('–')).toHaveLength(3);
+    expect(screen.queryByText('p50')).toBeNull();
+  });
+
+  it('can be cleared and retyped without the minimum getting in the way', () => {
+    render(<LoadTestDialog request={request} open onClose={vi.fn()} />);
+    const total = screen.getByRole('spinbutton', { name: 'Total requests' }) as HTMLInputElement;
+    fireEvent.change(total, { target: { value: '' } });
+    expect(total.value).toBe('');
+    fireEvent.blur(total);
+    expect(total.value).toBe('1');
+  });
+
+  it('starts from the numbers of the run being repeated', () => {
+    render(
+      <LoadTestDialog
+        request={request}
+        open
+        onClose={vi.fn()}
+        setup={{ iterations: 25, concurrency: 3 }}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Run/ }));
+    expect(hook.start).toHaveBeenCalledWith(request, { iterations: 25, concurrency: 3 });
   });
 
   it('does not record an unfinished run', () => {

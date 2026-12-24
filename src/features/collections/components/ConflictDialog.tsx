@@ -145,10 +145,9 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
         <DialogHeader icon={AlertTriangle} tone="warning">
           <DialogTitle>File changed on disk</DialogTitle>
           <DialogDescription>
-            The file has been modified externally while you were editing. Choose how to resolve this
-            conflict.
             {/* The store words this for what changed the disk and whether sync archives. */}
-            {conflict.unsavedSecrets && conflict.message ? <> {conflict.message}</> : null}
+            {conflict.message ??
+              'The file has been modified externally while you were editing. Choose how to resolve this conflict.'}
           </DialogDescription>
         </DialogHeader>
 
@@ -177,13 +176,9 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
               </div>
             </div>
           </div>
-
-          {conflict.message && (
-            <div className="text-sm text-muted-foreground">{conflict.message}</div>
-          )}
         </div>
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           <Button variant="outline" onClick={handleLoadExternal} disabled={isLoading}>
             {conflict.origin === 'git' ? "Load git's version" : 'Load external'}
           </Button>

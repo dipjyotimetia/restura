@@ -1,4 +1,5 @@
 import { postmanBlockedReasonFor } from '@shared/collections/postman/auth-guard';
+import { owsCallFailure, owsCallOutput } from '@shared/ows/call-output';
 import type { OwsExecutionResult, OwsExecutionStep } from '@shared/ows/executor';
 import { executeOwsWorkflow } from '@shared/ows/executor';
 import { getGraphqlResponseErrors } from '@shared/ows/graphql-operation';
@@ -7,23 +8,14 @@ import { findInheritedAuth } from '@/features/auth/lib/authInheritance';
 import { createRunAuthSession } from '@/features/collections/lib/collectionRunnerAuth';
 import { protocolRegistry } from '@/features/registry/registry';
 import { findAncestorFolderVariables } from '@/lib/shared/activeRequestScopes';
-import { buildValueMap, secretVariableNames } from '@/lib/shared/variableScopes';
+import { secretVariableNames } from '@/lib/shared/variableScopes';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import type { OwsStoredWorkflow } from '@/store/useWorkflowStore';
 import { findItemByReference } from '../lib/collectionHelpers';
 import { findWorkflowGraphqlMutations } from '../lib/workflowGraphql';
-
-function stringVariables(values: Record<string, unknown>): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(values).flatMap(([key, value]) => {
-      if (typeof value === 'string') return [[key, value]];
-      if (typeof value === 'number' || typeof value === 'boolean') return [[key, String(value)]];
-      return [];
-    })
-  );
-}
+import { createWorkflowVariables } from '../lib/workflowVariables';
 
 function isGraphqlBinding(binding: { kind: string; call: string }): binding is {
   kind: 'saved-request';
@@ -46,6 +38,8 @@ export function useOwsWorkflowExecution() {
   const runGenerationRef = useRef(0);
   const [isRunning, setIsRunning] = useState(false);
   const [result, setResult] = useState<OwsExecutionResult | null>(null);
+  const [steps, setSteps] = useState<OwsExecutionStep[]>([]);
+  const [runningPath, setRunningPath] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   // Closing the executor must have the same cancellation semantics as Stop.
@@ -97,11 +91,11 @@ export function useOwsWorkflowExecution() {
           (environment) =>
             environment.collectionId === undefined || environment.collectionId === collection.id
         );
-      const initialVariables = buildValueMap({
+      const scope = createWorkflowVariables({
+        collection,
         globals: globalVariables,
-        baseEnvironment: baseEnvironment?.variables,
-        subEnvironment: subEnvironment?.variables,
-        collection: collection.variables,
+        baseEnvironment,
+        subEnvironment,
       });
       // A token refreshed by one step is reused by later steps and persisted
       // onto the saved request when it owns that OAuth2 auth.
@@ -111,17 +105,23 @@ export function useOwsWorkflowExecution() {
       const runGeneration = ++runGenerationRef.current;
       setIsRunning(true);
       setResult(null);
+      setSteps([]);
+      setRunningPath(null);
       setError(null);
 
       try {
         const execution = await executeOwsWorkflow({
           workflow: workflow.document,
           bindings: workflow.bindings,
-          variables: initialVariables,
+          variables: scope.initial,
           signal: controller.signal,
           dispatcher: {
-            dispatch: async ({ binding, call, method, signal, variables }) => {
-              if (binding.kind !== 'saved-request' || binding.call !== 'http' || call !== 'http') {
+            dispatch: async ({ binding, call: callKind, method, signal, variables, assign }) => {
+              if (
+                binding.kind !== 'saved-request' ||
+                binding.call !== 'http' ||
+                callKind !== 'http'
+              ) {
                 throw new Error('Workflow calls require an approved saved HTTP request binding.');
               }
               const requestItem = findItemByReference(collection.items, binding.resourceId);
@@ -158,43 +158,44 @@ export function useOwsWorkflowExecution() {
               // Nearest folder auth, else the collection auth (single-send rule).
               const inheritedAuth = findInheritedAuth(collection, request.id);
               const authed = runAuth.authed(request, inheritedAuth);
-              const incomingVariables = stringVariables(variables);
               // Folder scope is keyed by the collection ITEM id, not the logical path.
               const ancestorFolderVariables = findAncestorFolderVariables(
                 collection.items,
                 requestItem.id
               );
-              const folderVariables = buildValueMap({ folders: ancestorFolderVariables });
-              // Workflow state begins with `initialVariables`; only values
-              // changed by prior workflow/script steps are allowed to override
-              // the request's folder scope.
-              const workflowOverrides = Object.fromEntries(
-                Object.entries(incomingVariables).filter(
-                  ([key, value]) => initialVariables[key] !== value
-                )
-              );
-              const resolvedVariables = {
-                ...initialVariables,
-                ...folderVariables,
-                ...workflowOverrides,
-              };
-              const secretNames = secretVariableNames(
-                baseEnvironment?.variables,
-                subEnvironment?.variables,
-                collection.variables,
-                ...(ancestorFolderVariables ?? [])
-              );
-              const injected = protocol.injectVariables
-                ? protocol.injectVariables(authed, resolvedVariables, secretNames)
-                : authed;
-              const response = await protocol.runRequest(injected, {
-                signal,
-                variables: resolvedVariables,
-                secretNames,
-                onAuthRefreshed: runAuth.onRefreshed(request, inheritedAuth),
-                // The collection's script permissions gate rs.vault and the jar.
-                protocolOptions: { collectionId: collection.id },
+              const call = scope.beginCall(variables, ancestorFolderVariables);
+              let transportError: string | undefined;
+              let response: Awaited<ReturnType<typeof protocol.runRequest>>;
+              try {
+                // `runRequest` substitutes after the pre-request script ran, as a
+                // single send and a Collection run do.
+                response = await protocol.runRequest(authed, {
+                  signal,
+                  variables: call.variables,
+                  secretNames: secretVariableNames(
+                    baseEnvironment?.variables,
+                    subEnvironment?.variables,
+                    collection.variables,
+                    ...(ancestorFolderVariables ?? [])
+                  ),
+                  onAuthRefreshed: runAuth.onRefreshed(request, inheritedAuth),
+                  onScriptResult: call.onScriptResult,
+                  onTransportError: (message) => {
+                    transportError = message;
+                  },
+                  protocolOptions: call.protocolOptions,
+                });
+              } finally {
+                // Kept when the step fails too, as in a Collection run.
+                assign(call.settle());
+              }
+              const failure = owsCallFailure({
+                resourceId: binding.resourceId,
+                status: response.status,
+                statusText: response.statusText,
+                transportError,
               });
+              if (failure !== undefined) throw new Error(failure);
               if (graphql) {
                 const errors = getGraphqlResponseErrors(response.body);
                 if (errors.length > 0) {
@@ -203,8 +204,22 @@ export function useOwsWorkflowExecution() {
                   );
                 }
               }
-              return response;
+              return owsCallOutput(
+                {
+                  status: response.status,
+                  text: response.body,
+                  bodyEncoding: response.bodyEncoding,
+                  headers: response.headers,
+                },
+                response
+              );
             },
+          },
+          onStepStart: ({ taskPath }) => {
+            if (runGeneration === runGenerationRef.current) setRunningPath(taskPath);
+          },
+          onStep: (step) => {
+            if (runGeneration === runGenerationRef.current) setSteps((done) => [...done, step]);
           },
         });
         if (runGeneration === runGenerationRef.current) setResult(execution);
@@ -216,7 +231,10 @@ export function useOwsWorkflowExecution() {
       } finally {
         if (controllerRef.current === controller) {
           controllerRef.current = null;
-          if (runGeneration === runGenerationRef.current) setIsRunning(false);
+          if (runGeneration === runGenerationRef.current) {
+            setIsRunning(false);
+            setRunningPath(null);
+          }
         }
       }
     },
@@ -237,6 +255,5 @@ export function useOwsWorkflowExecution() {
     },
     [collections]
   );
-  const steps: OwsExecutionStep[] = result?.steps ?? [];
-  return { isRunning, result, steps, error, run, stop, getMutationSteps };
+  return { isRunning, result, steps, runningPath, error, run, stop, getMutationSteps };
 }

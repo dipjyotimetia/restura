@@ -112,4 +112,21 @@ describe('WindowedList', () => {
       globalThis.ResizeObserver = original;
     }
   });
+
+  it('keeps the header and the rows in one scroller', () => {
+    render(
+      <WindowedList
+        items={['a', 'b']}
+        itemHeight={20}
+        height={200}
+        minWidth="900px"
+        header={<div>Header</div>}
+        renderItem={(item) => <div>{item}</div>}
+      />
+    );
+    const scroller = (node: HTMLElement) => node.closest('[style*="overflow-y: auto"]');
+    expect(scroller(screen.getByText('Header'))).not.toBeNull();
+    expect(scroller(screen.getByText('Header'))).toBe(scroller(screen.getByText('a')));
+    expect(screen.getByText('Header').parentElement).toHaveClass('sticky');
+  });
 });

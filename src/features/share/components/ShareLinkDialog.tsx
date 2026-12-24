@@ -263,7 +263,7 @@ export function ShareLinkDialog({ collection, onClose }: Props) {
           </section>
         )}
 
-        <DialogFooter className="gap-2 sm:gap-0">
+        <DialogFooter>
           {outcome ? (
             <Button onClick={close}>Done</Button>
           ) : (

@@ -1,4 +1,4 @@
-import { act, renderHook } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { protocolRegistry } from '@/features/registry/registry';
 import { useCollectionStore } from '@/store/useCollectionStore';
@@ -38,6 +38,39 @@ const workflow: OwsStoredWorkflow = {
   createdAt: 1,
   updatedAt: 1,
 };
+
+/** The variables the last request was sent with. */
+const sentVariables = () =>
+  (runRequest.mock.lastCall as [unknown, { variables: Record<string, string> }] | undefined)?.[1]
+    .variables;
+
+/** `names` as calls of the saved request, in order, around any other tasks. */
+function chain(...tasks: Array<string | Record<string, unknown>>): OwsStoredWorkflow {
+  const target = { kind: 'saved-request', call: 'http', resourceId: 'Saved%20request' } as const;
+  const bindings: OwsStoredWorkflow['bindings'] = { version: 1, tasks: {} };
+  const call = {
+    call: 'http',
+    with: { method: 'GET', endpoint: { uri: 'restura://saved-request' } },
+  };
+  const steps = tasks.map((task, index) => {
+    if (typeof task !== 'string') return task;
+    bindings.tasks[`/do/${index}/${task}`] = target;
+    return { [task]: call };
+  });
+  return {
+    ...workflow,
+    document: { ...workflow.document, do: steps } as OwsStoredWorkflow['document'],
+    bindings,
+  };
+}
+
+async function runWorkflow(wf: OwsStoredWorkflow) {
+  const { result } = renderHook(() => useOwsWorkflowExecution());
+  await act(async () => {
+    await result.current.run(wf);
+  });
+  return result.current;
+}
 
 describe('useOwsWorkflowExecution', () => {
   beforeEach(() => {
@@ -91,14 +124,13 @@ describe('useOwsWorkflowExecution', () => {
       await result.current.run(workflow);
     });
 
-    expect(injectVariables).toHaveBeenCalledWith(
-      expect.objectContaining({ type: 'http', url: 'https://example.test/saved' }),
-      expect.objectContaining({ globalVar: 'global', collectionVar: 'collection' }),
-      []
-    );
     expect(runRequest).toHaveBeenCalledWith(
       expect.objectContaining({ type: 'http', url: 'https://example.test/saved' }),
-      expect.objectContaining({ signal: expect.any(AbortSignal) })
+      expect.objectContaining({
+        signal: expect.any(AbortSignal),
+        variables: { globalVar: 'global', collectionVar: 'collection' },
+        secretNames: [],
+      })
     );
     expect(result.current.result?.status).toBe('success');
   });
@@ -117,10 +149,7 @@ describe('useOwsWorkflowExecution', () => {
     await act(async () => {
       await result.current.run(workflow);
     });
-    expect(injectVariables.mock.lastCall?.[1 as never]).toMatchObject({
-      host: 'sub',
-      only: 'base',
-    });
+    expect(sentVariables()).toMatchObject({ host: 'sub', only: 'base' });
 
     act(() => {
       useEnvironmentStore.setState({ environments: environments('collection-2') });
@@ -128,7 +157,7 @@ describe('useOwsWorkflowExecution', () => {
     await act(async () => {
       await result.current.run(workflow);
     });
-    expect(injectVariables.mock.lastCall?.[1 as never]).not.toHaveProperty('host');
+    expect(sentVariables()).not.toHaveProperty('host');
   });
 
   it('persists a refreshed OAuth2 token the saved request owns and reuses it on the next step', async () => {
@@ -226,14 +255,138 @@ describe('useOwsWorkflowExecution', () => {
       await result.current.run(workflow);
     });
 
-    expect(injectVariables).toHaveBeenCalledWith(expect.anything(), expect.anything(), [
-      'envSecret',
-      'colSecret',
-    ]);
     expect(runRequest).toHaveBeenCalledWith(
       expect.anything(),
       expect.objectContaining({ secretNames: ['envSecret', 'colSecret'] })
     );
+  });
+
+  describe('a request that did not succeed', () => {
+    it('fails the step on a status outside 2xx and stops the workflow', async () => {
+      runRequest.mockResolvedValue({
+        status: 400,
+        statusText: 'Bad Request',
+        headers: {},
+        body: '',
+      });
+      const state = await runWorkflow(chain('first', 'second'));
+      expect(state.result?.status).toBe('failed');
+      expect(state.result?.error).toBe('Saved request "Saved request" returned 400 Bad Request.');
+      expect(runRequest).toHaveBeenCalledTimes(1);
+    });
+
+    it('fails the step when no response came back, whatever the placeholder says', async () => {
+      runRequest.mockImplementation(async (_request, ctx) => {
+        ctx.onTransportError('connect ECONNREFUSED 127.0.0.1:1');
+        return { status: 502, statusText: 'Proxy Error', headers: {}, body: '' };
+      });
+      const state = await runWorkflow(chain('first'));
+      expect(state.steps[0]).toMatchObject({
+        status: 'failed',
+        error: 'connect ECONNREFUSED 127.0.0.1:1',
+      });
+    });
+
+    it('lets try / catch recover from it', async () => {
+      runRequest.mockResolvedValue({ status: 500, headers: {}, body: '' });
+      const wf = chain('first');
+      const state = await runWorkflow({
+        ...wf,
+        document: {
+          ...wf.document,
+          do: [
+            {
+              guarded: {
+                try: wf.document.do,
+                catch: { as: 'problem', do: [{ note: { set: { said: '${.problem.message}' } } }] },
+              },
+            },
+          ],
+        } as OwsStoredWorkflow['document'],
+        bindings: {
+          version: 1,
+          tasks: {
+            '/do/0/guarded/try/0/first': {
+              kind: 'saved-request',
+              call: 'http',
+              resourceId: 'Saved%20request',
+            },
+          },
+        },
+      });
+      expect(state.result).toMatchObject({
+        status: 'success',
+        variables: { said: 'Saved request "Saved request" returned 500.' },
+      });
+    });
+  });
+
+  describe('passing a value to the next step', () => {
+    it('reads a field of a JSON response body', async () => {
+      runRequest.mockResolvedValue({
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+        body: '{"token":"t-1","user":{"id":7}}',
+      });
+      const wf = chain('login', { pick: { set: { token: '${.login.body.token}' } } }, 'use');
+      const state = await runWorkflow(wf);
+      expect(state.result?.status).toBe('success');
+      expect(sentVariables()).toMatchObject({ token: 't-1' });
+      expect(state.result?.variables.login).toMatchObject({
+        body: { user: { id: 7 } },
+        responseBody: '{"token":"t-1","user":{"id":7}}',
+      });
+    });
+
+    it.each(['collectionMutations', 'environmentMutations', 'variables'])(
+      'carries a script write (%s) into the next request and the workflow scope',
+      async (kind) => {
+        runRequest.mockImplementation(async (_request, ctx) => {
+          if (runRequest.mock.calls.length === 1) {
+            ctx.onScriptResult({
+              test: {
+                success: true,
+                logs: [],
+                errors: [],
+                // A write shows in `variables` too, as the executor reports it.
+                variables: { ...ctx.variables, token: 'from-script' },
+                ...(kind === 'variables' ? {} : { [kind]: { token: 'from-script' } }),
+              },
+            });
+          }
+          return { status: 200, headers: {}, body: '' };
+        });
+        const state = await runWorkflow(
+          chain('login', { copy: { set: { seen: '${.token}' } } }, 'use')
+        );
+        expect(sentVariables()).toMatchObject({ token: 'from-script', seen: 'from-script' });
+        expect(state.result?.status).toBe('success');
+      }
+    );
+  });
+
+  it('reports steps while the workflow is still running', async () => {
+    let finishSecond: (() => void) | undefined;
+    runRequest.mockResolvedValueOnce({ status: 200, headers: {}, body: '' });
+    runRequest.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          finishSecond = () => resolve({ status: 200, headers: {}, body: '' });
+        })
+    );
+    const { result } = renderHook(() => useOwsWorkflowExecution());
+    let run: Promise<unknown> | undefined;
+    act(() => {
+      run = result.current.run(chain('first', 'second'));
+    });
+    await waitFor(() => expect(result.current.runningPath).toBe('/do/1/second'));
+    expect(result.current.steps.map((step) => step.taskPath)).toEqual(['/do/0/first']);
+    await act(async () => {
+      finishSecond?.();
+      await run;
+    });
+    expect(result.current.steps).toHaveLength(2);
+    expect(result.current.runningPath).toBeNull();
   });
 
   it.each([
@@ -654,18 +807,13 @@ describe('useOwsWorkflowExecution', () => {
       expect(state.result?.steps[0]?.error).toContain('HTTP protocol adapter is unavailable');
     });
 
-    it('skips variable injection when the adapter has none', async () => {
+    it('leaves substitution to the adapter, so a pre-request write counts in its own request', async () => {
+      withRequest({ url: 'https://example.test/{{tier}}' });
       runRequest.mockResolvedValue(okResponse);
-      vi.spyOn(protocolRegistry, 'get').mockReturnValue({
-        id: 'http',
-        label: 'HTTP',
-        tabType: 'http',
-        defaultRequest: vi.fn(),
-        runRequest,
-      });
       const state = await runExpectingStepError(workflow);
       expect(state.result?.status).toBe('success');
-      expect(runRequest).toHaveBeenCalledTimes(1);
+      expect(injectVariables).not.toHaveBeenCalled();
+      expect(runRequest.mock.lastCall?.[0]).toMatchObject({ url: 'https://example.test/{{tier}}' });
     });
 
     it('layers the base and sub environment variables into the request scope', async () => {
@@ -690,11 +838,7 @@ describe('useOwsWorkflowExecution', () => {
       } as never);
       const state = await runExpectingStepError(workflow);
       expect(state.result?.status).toBe('success');
-      expect(injectVariables).toHaveBeenCalledWith(
-        expect.anything(),
-        expect.objectContaining({ tier: 'base', sub: 'yes' }),
-        []
-      );
+      expect(sentVariables()).toMatchObject({ tier: 'base', sub: 'yes' });
     });
 
     it('ignores an active environment that belongs to another collection', async () => {
@@ -711,7 +855,7 @@ describe('useOwsWorkflowExecution', () => {
         ],
       } as never);
       await runExpectingStepError(workflow);
-      expect((injectVariables.mock.calls as unknown[][])[0]?.[1]).not.toHaveProperty('leak');
+      expect(sentVariables()).not.toHaveProperty('leak');
     });
 
     it('stop() aborts the in-flight call and leaves the hook idle with an error', async () => {

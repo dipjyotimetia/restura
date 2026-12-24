@@ -17,6 +17,7 @@ import type { WelcomeOnboardingProps } from '@/components/shared/WelcomeOnboardi
 import { MAIN_CONTENT_ID } from '@/components/ui/app-frame';
 import { motion } from '@/components/ui/motion';
 import { useAiChatStore } from '@/features/ai/store';
+import { ReplaceNewerDialog } from '@/features/collections/components/ReplaceNewerDialog';
 import { saveToCollectionBlockedReason } from '@/features/collections/lib/collectable';
 import { canSaveTab, saveTabBackToCollection } from '@/features/collections/lib/saveBack';
 import { queueAutoSend } from '@/features/http/lib/autoSend';
@@ -627,6 +628,7 @@ export default function Home() {
           onOpenGitHubDraft={handleOpenGitHubDraft}
         />
       )}
+      <ReplaceNewerDialog />
       {saveDialogTabId && (
         <SaveToCollectionDialog
           tabId={saveDialogTabId}

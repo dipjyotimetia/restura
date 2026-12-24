@@ -144,6 +144,21 @@ describe('GitDialog', () => {
     git.getMergeConflict.mockReset();
   });
 
+  it('stages every file at once, and closes a diff that it made stale', async () => {
+    git.status.files.push({ path: 'new.yml', staged: '?', unstaged: '?' });
+    git.diff.mockResolvedValue('');
+    render(
+      <GitDialog collectionName="Workspace" directoryPath="/workspace" open onClose={vi.fn()} />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'new.yml' }));
+    expect(await screen.findByText('File diff: new.yml')).toBeInTheDocument();
+    expect(screen.getByText(/new to Git, so there is nothing to compare/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stage all' }));
+    await waitFor(() => expect(git.stage).toHaveBeenCalledWith(['working.yml', 'new.yml']));
+    expect(screen.queryByText(/^File diff/)).toBeNull();
+  });
+
   it('shows one-click Sync only on desktop with the kill switch on', () => {
     const { unmount } = render(
       <GitDialog collectionName="Workspace" directoryPath="/workspace" open onClose={vi.fn()} />

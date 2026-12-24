@@ -64,22 +64,22 @@ describe('WorkflowCanvas', () => {
   });
 
   it.each([
-    ['Sequence', 'sequence-1', { kind: 'do', children: [{ kind: 'wait' }] }, 'Sequence · 1 blocks'],
+    ['Sequence', 'sequence1', { kind: 'do', children: [{ kind: 'wait' }] }, 'Sequence · 1 blocks'],
     [
       'For each',
-      'each-1',
+      'each1',
       { kind: 'for', for: { each: 'item', at: 'index', in: '${.value}' } },
       'For each · ${.value}',
     ],
     [
       'Try / catch',
-      'try-1',
+      'try1',
       { kind: 'try', catchAs: 'error', catchChildren: [{ set: { recovered: true } }] },
       'Try / catch · 1 attempt blocks',
     ],
-    ['Set value', 'set-1', { kind: 'set', set: { value: null } }, 'Set value · set-1'],
-    ['Wait', 'wait-1', { kind: 'wait', wait: { milliseconds: 0 } }, 'Wait · wait-1'],
-    ['Condition', 'sequence-1', { kind: 'do', condition: '${.value}' }, 'Condition · 1 blocks'],
+    ['Set value', 'set1', { kind: 'set', set: { value: null } }, 'Set value · set1'],
+    ['Wait', 'wait1', { kind: 'wait', wait: { milliseconds: 0 } }, 'Wait · wait1'],
+    ['Condition', 'sequence1', { kind: 'do', condition: '${.value}' }, 'Condition · 1 blocks'],
   ])('adds a %s block, labels its node and selects it', (button, name, block, label) => {
     render(<Harness initial={EMPTY} />);
     add(button);
@@ -104,7 +104,7 @@ describe('WorkflowCanvas', () => {
   it('numbers blocks of the same kind', () => {
     render(<Harness />);
     add('Wait');
-    expect(current.blocks.map((block) => block.name)).toEqual(['wait-1', 'wait-2']);
+    expect(current.blocks.map((block) => block.name)).toEqual(['wait-1', 'wait1']);
   });
 
   it('edits the name and condition, and records typing as one undo step per field', () => {
@@ -176,10 +176,10 @@ describe('WorkflowCanvas', () => {
     render(<Harness initial={EMPTY} />);
     add('Wait');
     add('Wait');
-    fireEvent.click(screen.getByText('Wait · wait-1'));
+    fireEvent.click(screen.getByText('Wait · wait1'));
     add('Delete block');
     add('Wait');
-    expect(current.blocks.map((block) => block.name)).toEqual(['wait-2', 'wait-1']);
+    expect(current.blocks.map((block) => block.name)).toEqual(['wait2', 'wait1']);
   });
 
   it('edits a loop and drops the index when its name is cleared', () => {
@@ -255,10 +255,10 @@ describe('WorkflowCanvas', () => {
     expect(current.blocks).toHaveLength(2);
 
     fireEvent.keyDown(document.body, { key: 'Delete' });
-    expect(current.blocks.map((block) => block.name)).toEqual(['wait-1']);
+    expect(current.blocks.map((block) => block.name)).toEqual(['wait1']);
     expect(screen.getByText(/Select a block to edit/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Wait · wait-1'));
+    fireEvent.click(screen.getByText('Wait · wait1'));
     add('Delete block');
     expect(current.blocks).toEqual([]);
   });

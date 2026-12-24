@@ -43,6 +43,7 @@ import {
   createTabFromRequest,
   findTabIndex,
   type LegacyRequestState,
+  markSaved,
   migrateLegacyStateToTabs,
   tabScopeItemId,
 } from './lib/tabs';
@@ -642,9 +643,7 @@ export const useRequestStore = create<RequestState>()(
           if (!existing || (existing.savedRequestId === savedRequestId && !existing.isDirty))
             return;
           set((s) => ({
-            tabs: s.tabs.map((t) =>
-              t.id === tabId ? { ...t, savedRequestId, isDirty: false } : t
-            ),
+            tabs: s.tabs.map((t) => (t.id === tabId ? markSaved({ ...t, savedRequestId }) : t)),
           }));
         },
 
@@ -655,7 +654,7 @@ export const useRequestStore = create<RequestState>()(
           if (!current.tabs.some(linked) && !current.closedTabs.some(linked)) return;
           const detach = (tab: RequestTab): RequestTab => {
             if (!linked(tab)) return tab;
-            const { savedRequestId: _savedRequestId, ...detached } = tab;
+            const { savedRequestId: _savedRequestId, ...detached } = markSaved(tab);
             return { ...detached, isDirty: true };
           };
           set((state) => ({
@@ -666,9 +665,9 @@ export const useRequestStore = create<RequestState>()(
 
         clearTabDirty: (tabId) => {
           const existing = get().tabs.find((t) => t.id === tabId);
-          if (!existing?.isDirty) return;
+          if (!existing?.isDirty && !existing?.savedItemChanged) return;
           set((s) => ({
-            tabs: s.tabs.map((t) => (t.id === tabId ? { ...t, isDirty: false } : t)),
+            tabs: s.tabs.map((t) => (t.id === tabId ? markSaved(t) : t)),
           }));
         },
 

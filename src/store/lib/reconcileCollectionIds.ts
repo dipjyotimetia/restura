@@ -1,5 +1,6 @@
 import { readKey, writeKey } from '@shared/object-keys';
 import type { Collection, CollectionItem, CollectionRequest, KeyValue } from '@/types';
+import { requestContentKey } from './requestContentKey';
 
 /** Keep stable ids across a disk reload of a file-backed collection (moved from useFileCollectionStore). */
 /**
@@ -50,16 +51,20 @@ export function reconcileCollectionIds(existing: Collection, incoming: Collectio
       }
     }
 
-    const unmatchedNext = nextSiblings.filter((item) => !matches.has(item));
-    const unmatchedPrevious = previousSiblings.filter((item) => !used.has(item));
-    if (unmatchedNext.length === unmatchedPrevious.length) {
-      unmatchedNext.forEach((next, index) => {
-        const previous = unmatchedPrevious[index];
-        if (previous?.type === next.type) {
-          used.add(previous);
-          matches.set(next, previous);
-        }
-      });
+    // What is left was renamed, or removed and added. Only a sibling that says
+    // the same thing is a rename: pairing by position would hand a deleted
+    // request's id, and the tab opened from it, to an unrelated new one.
+    for (const isRenameOf of [isSameContent, isSameTarget]) {
+      for (const next of nextSiblings) {
+        if (matches.has(next)) continue;
+        const candidates = previousSiblings.filter(
+          (item) => !used.has(item) && isRenameOf(item, next)
+        );
+        const renamed = candidates[0];
+        if (!renamed || (isRenameOf === isSameTarget && candidates.length > 1)) continue;
+        used.add(renamed);
+        matches.set(next, renamed);
+      }
     }
 
     return nextSiblings.map((next) => {
@@ -77,6 +82,38 @@ export function reconcileCollectionIds(existing: Collection, incoming: Collectio
 
   incoming.items = reconcileItems(existing.items, incoming.items);
   return incoming;
+}
+
+/** Same type and same content apart from the name and the ids. */
+function isSameContent(previous: CollectionItem, next: CollectionItem): boolean {
+  if (previous.type !== next.type) return false;
+  if (previous.type === 'folder') return false;
+  return (
+    requestContentKey({ name: '', request: withoutName(previous.request) }) ===
+    requestContentKey({ name: '', request: withoutName(next.request) })
+  );
+}
+
+function withoutName(request: CollectionRequest | undefined): CollectionRequest | undefined {
+  return request && { ...request, name: '' };
+}
+
+/** A renamed item that was also edited: same endpoint, or a folder that kept a child. */
+function isSameTarget(previous: CollectionItem, next: CollectionItem): boolean {
+  if (previous.type !== next.type) return false;
+  if (previous.type === 'folder') {
+    const children = previous.items ?? [];
+    const nextChildren = next.items ?? [];
+    if (children.length === 0 && nextChildren.length === 0) return true;
+    return nextChildren.some((child) =>
+      children.some((item) => item.type === child.type && item.name === child.name)
+    );
+  }
+  const endpoint = (request: CollectionRequest | undefined) =>
+    request &&
+    ['type', 'method', 'url', 'service'].map((key) => readKey(request, key) ?? '').join(' ');
+  const url = previous.request && readKey(previous.request, 'url');
+  return Boolean(url) && endpoint(previous.request) === endpoint(next.request);
 }
 
 function reconcileRequestIds(

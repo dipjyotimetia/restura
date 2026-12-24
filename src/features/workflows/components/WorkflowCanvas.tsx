@@ -82,7 +82,7 @@ function appendBlock(model: WorkflowFlowModel, kind: WorkflowBlockKind): Workflo
     block.children = [
       {
         id: draftId(),
-        name: 'wait-1',
+        name: 'wait1',
         kind: 'wait',
         position: { x: 0, y: 0 },
         wait: { milliseconds: 0 },
@@ -94,7 +94,7 @@ function appendBlock(model: WorkflowFlowModel, kind: WorkflowBlockKind): Workflo
     block.children = [
       {
         id: draftId(),
-        name: 'save-1',
+        name: 'save1',
         kind: 'set',
         position: { x: 0, y: 0 },
         set: { last: '${.item}' },
@@ -107,7 +107,7 @@ function appendBlock(model: WorkflowFlowModel, kind: WorkflowBlockKind): Workflo
     block.children = [
       {
         id: draftId(),
-        name: 'attempt-1',
+        name: 'attempt1',
         kind: 'wait',
         position: { x: 0, y: 0 },
         wait: { milliseconds: 0 },
@@ -117,7 +117,7 @@ function appendBlock(model: WorkflowFlowModel, kind: WorkflowBlockKind): Workflo
     block.catchChildren = [
       {
         id: draftId(),
-        name: 'recover-1',
+        name: 'recover1',
         kind: 'set',
         position: { x: 0, y: 0 },
         set: { recovered: true },
@@ -526,6 +526,13 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
                   )
                 }
               />
+              {selected.kind === 'call' && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  {/^[A-Za-z_$][\w$]*$/.test(selected.name)
+                    ? `Later steps read the response as \${.${selected.name}.body}.`
+                    : 'Later steps can only read this response if the name has just letters, digits and _.'}
+                </p>
+              )}
             </div>
             {selected.kind !== 'call' && (
               <div>

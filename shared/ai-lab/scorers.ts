@@ -74,7 +74,19 @@ function expectedText(c: DatasetCase, from: 'expected' | 'reference'): string | 
   return from === 'expected' ? c.expected : c.reference;
 }
 
+/**
+ * What a scorer still needs before it can judge anything. Every text contains
+ * '' and matches an empty pattern, so left blank it would pass every case.
+ */
+export function blankScorerField(scorer: ScorerConfig): string | undefined {
+  if (scorer.kind === 'contains' && scorer.needle === '') return 'the text to find';
+  if (scorer.kind === 'regex' && scorer.pattern === '') return 'a pattern';
+  return undefined;
+}
+
 export async function runScorer(scorer: ScorerConfig, ctx: ScorerContext): Promise<ScoreResult> {
+  const blank = blankScorerField(scorer);
+  if (blank) return pass(scorer, false, `the scorer has no value: enter ${blank}`);
   switch (scorer.kind) {
     case 'exact-match': {
       const want = expectedText(ctx.testCase, scorer.expectedFrom);

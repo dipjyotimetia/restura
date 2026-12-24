@@ -178,6 +178,8 @@ restura workflow run <workspace> <workflow-id> [--env ci.env] [--timeout 30000] 
 
 Variables follow the app's workflow runner: the workflow starts from the `--env` values with the collection's enabled variables over them (collection wins, as in `restura run`), so `if:` conditions and `set` tasks see collection values. Each saved-request call then layers the request's folder variables (outer → inner) over that, and values earlier workflow steps produced or changed win over both.
 
+A call that gets no response, or a status outside 200–299, fails its step. The reason is printed to stderr (`Workflow failed: login: …`) and the command exits `1`. Workflow runs do not run a saved request's scripts or response variables: the command warns and names those requests. See [Pass values between steps](/guides/workflows/#pass-values-between-steps) for reading a response.
+
 The workspace must be an OpenCollection directory with `opencollection.yml` and a complete `workflows/<workflow-id>/` artifact set. The command accepts only Restura's safe OWS profile: `do`, `set`, `wait`, timeout/cancellation, and binding-only HTTP calls to saved requests. It rejects inline endpoints, credentials, non-HTTP calls, and controls without a bounded runtime before dispatching any network request.
 
 ## Scripts and assertions

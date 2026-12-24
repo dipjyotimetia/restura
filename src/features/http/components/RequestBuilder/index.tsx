@@ -40,6 +40,7 @@ function RequestBuilder() {
   const codeGenOpen = useUiStore((s) => s.codeGenOpen);
   const setCodeGenOpen = useUiStore((s) => s.setCodeGenOpen);
   const loadTestOpen = useUiStore((s) => s.loadTestOpen);
+  const loadTestSetup = useUiStore((s) => s.loadTestSetup);
   const setLoadTestOpen = useUiStore((s) => s.setLoadTestOpen);
   useEffect(
     () => () => {
@@ -132,6 +133,7 @@ function RequestBuilder() {
         <LoadTestDialog
           open={loadTestOpen}
           onClose={() => setLoadTestOpen(false)}
+          setup={loadTestSetup}
           request={httpRequest}
         />
       )}

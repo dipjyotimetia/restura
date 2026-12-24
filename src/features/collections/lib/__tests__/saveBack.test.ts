@@ -1,6 +1,8 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCollectionStore } from '@/store/useCollectionStore';
+import { useRequestStore } from '@/store/useRequestStore';
 import type { HttpRequest } from '@/types';
+import { useReplaceNewerPrompt } from '../replaceNewerPrompt';
 import { saveTabBackToCollection } from '../saveBack';
 
 const request: HttpRequest = {
@@ -70,5 +72,38 @@ describe('saveTabBackToCollection', () => {
 
   it('fails closed when the owning collection item was deleted', () => {
     expect(saveTabBackToCollection(request, 'missing-item')).toBe(false);
+  });
+
+  it('asks before it replaces a version that changed underneath the tab', () => {
+    const saved = { ...request, url: 'https://newer.test' };
+    useCollectionStore.setState({
+      collections: [
+        {
+          id: 'c',
+          name: 'C',
+          items: [{ id: 'item', name: 'Detached', type: 'request', request: saved }],
+        },
+      ],
+    });
+    const tab = {
+      id: 'tab',
+      request,
+      isDirty: true,
+      savedRequestId: 'item',
+      savedItemChanged: true,
+    };
+    useRequestStore.setState({ tabs: [tab], activeTabId: 'tab' });
+    const urlOnDisk = () => useCollectionStore.getState().collections[0]?.items[0]?.request;
+    const onReplaced = vi.fn();
+
+    expect(saveTabBackToCollection(request, 'item', tab, onReplaced)).toBe(false);
+    expect(urlOnDisk()).toMatchObject({ url: 'https://newer.test' });
+
+    useReplaceNewerPrompt.getState().prompt?.onReplace();
+    expect(urlOnDisk()).toMatchObject({ url: 'https://example.com' });
+    expect(onReplaced).toHaveBeenCalledTimes(1);
+    const after = useRequestStore.getState().tabs[0];
+    expect(after?.isDirty).toBe(false);
+    expect(after?.savedItemChanged).toBeUndefined();
   });
 });

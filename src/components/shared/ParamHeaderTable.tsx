@@ -1,5 +1,5 @@
 import { Plus } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { Button } from '@/components/ui/button';
 import {
@@ -15,6 +15,7 @@ import type { VariableScope } from '@/hooks/useVariableStatus';
 import { fromBulkText, toBulkText } from '@/lib/shared/bulkEdit';
 import { getHeaderDef, STANDARD_HTTP_HEADERS } from '@/lib/shared/http-headers';
 import { isKeyPress } from '@/lib/shared/ime';
+import { registerPendingDraft } from '@/lib/shared/pendingDrafts';
 import { cn } from '@/lib/shared/utils';
 import type { KeyValue } from '@/types';
 
@@ -78,6 +79,7 @@ const GHOST_FIELDS = [
 /** Side padding for every row, and no rules between the cells: hover and the header carry the columns. */
 export const PARAM_ROW = 'px-1.5 [&>*]:border-l-0';
 
+const EMPTY_DRAFT = { key: '', value: '', desc: '' };
 const COLUMN_LABELS = ['KEY', 'VALUE', 'DESCRIPTION'] as const;
 /** How long a held Cmd/Ctrl+Enter waits for its committed row before it is dropped. */
 const PENDING_SEND_TTL_MS = 1000;
@@ -104,7 +106,14 @@ export function ParamHeaderTable({
   layout = 'fill',
 }: ParamHeaderTableProps) {
   const fill = layout === 'fill';
-  const [draft, setDraft] = useState({ key: '', value: '', desc: '' });
+  const [draft, setDraftState] = useState(EMPTY_DRAFT);
+  // The latest draft, cleared at once on commit: a shortcut's commit and the
+  // blur that follows it before the next render must add the row only once.
+  const draftRef = useRef(draft);
+  const setDraft = (next: typeof draft) => {
+    draftRef.current = next;
+    setDraftState(next);
+  };
   // Bulk edit: null = table view; otherwise the text being edited.
   const [bulkText, setBulkText] = useState<string | null>(null);
   const applyBulk = () => {
@@ -160,6 +169,7 @@ export function ParamHeaderTable({
   }, [rows.length]);
 
   function commitDraft(refocus: boolean) {
+    const draft = draftRef.current;
     if (!draft.key.trim() && !draft.value.trim()) return;
     focusNewRow.current = refocus;
     onAdd({
@@ -167,8 +177,11 @@ export function ParamHeaderTable({
       value: draft.value,
       ...(draft.desc ? { description: draft.desc } : {}),
     });
-    setDraft({ key: '', value: '', desc: '' });
+    setDraft(EMPTY_DRAFT);
   }
+
+  const onCommitPending = useEffectEvent(() => commitDraft(false));
+  useEffect(() => registerPendingDraft(onCommitPending), []);
 
   function handleGhostKeyDown(e: React.KeyboardEvent) {
     // A defaultPrevented Enter means a ComboboxInput consumed it to pick a
@@ -283,7 +296,7 @@ export function ParamHeaderTable({
                 {suggestions && suggestions.length > 0 ? (
                   <ComboboxInput
                     value={draft[field]}
-                    onChange={(val) => setDraft((d) => ({ ...d, [field]: val }))}
+                    onChange={(val) => setDraft({ ...draftRef.current, [field]: val })}
                     suggestions={suggestions}
                     placeholder={label}
                     inputClassName={cn(ghostInput, extraClass)}
@@ -292,7 +305,7 @@ export function ParamHeaderTable({
                 ) : (
                   <input
                     value={draft[field]}
-                    onChange={(e) => setDraft((d) => ({ ...d, [field]: e.target.value }))}
+                    onChange={(e) => setDraft({ ...draftRef.current, [field]: e.target.value })}
                     placeholder={label}
                     className={cn(ghostInput, extraClass)}
                     aria-label={`New entry ${label.toLowerCase()}`}

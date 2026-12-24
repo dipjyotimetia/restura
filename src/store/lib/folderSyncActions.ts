@@ -5,12 +5,11 @@ import type { ElectronAPI } from '../../../electron/types/electron-api';
 import { isCleanFileCollection } from '../fileReloadGuard';
 import { useCollectionStore } from '../useCollectionStore';
 import type { ConflictState, FileCollectionInfo, FileSyncUiState } from '../useFileCollectionStore';
+import { adoptReloadedCollection } from './adoptReloadedCollection';
 import { isCollectionSyncAllowed } from './collectionSyncAllowed';
 import { whenCollectionSyncGateReady } from './collectionSyncGate';
-import { diskReloadUpdates } from './diskReloadUpdates';
 import { isGitOpActive } from './gitOpMarker';
 import { hasLocalOnlySecrets } from './localOnlySecrets';
-import { reconcileCollectionIds } from './reconcileCollectionIds';
 
 /**
  * How an external change met unsaved local edits: adopted ('merged'), needs the
@@ -403,8 +402,7 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
       return 'stale';
     }
     merged.id = info.collectionId;
-    reconcileCollectionIds(collection, merged);
-    collectionStore.updateCollection(info.collectionId, diskReloadUpdates(merged));
+    adoptReloadedCollection(collection, merged);
     deps.getFileStore().updateSyncState(info.collectionId, 'modified');
     // Adopted: the disk versions merged are now this window's own.
     if (result.mergeId) {

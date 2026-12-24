@@ -1,5 +1,10 @@
 'use client';
 
+import {
+  type OwsTaskSummary,
+  owsFailureSummary,
+  summarizeOwsSteps,
+} from '@shared/ows/step-summary';
 import { buildOwsGraph } from '@shared/ows/workflow-profile';
 import { Play, Square } from 'lucide-react';
 import { useMemo, useState } from 'react';
@@ -13,6 +18,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { cn } from '@/lib/shared/utils';
 import type { OwsStoredWorkflow } from '@/store/useWorkflowStore';
 import { useOwsWorkflowExecution } from '../hooks/useOwsWorkflowExecution';
 
@@ -22,9 +28,25 @@ interface WorkflowExecutorProps {
   onOpenChange: (open: boolean) => void;
 }
 
+/** "failed (1 of 3 runs)" for a task inside a loop, else its status. */
+function taskStatusText(
+  task: OwsTaskSummary | undefined,
+  running: boolean,
+  workflowRunning: boolean
+): string {
+  if (running) return 'running…';
+  if (!task) return workflowRunning ? 'pending' : 'not run';
+  if (task.runs === 1) return task.status;
+  if (task.failures > 0) return `${task.status} (${task.failures} of ${task.runs} runs)`;
+  return `${task.status} (${task.runs} runs)`;
+}
+
 export function WorkflowExecutor({ workflow, open, onOpenChange }: WorkflowExecutorProps) {
-  const { isRunning, result, steps, error, run, stop, getMutationSteps } =
+  const { isRunning, result, steps, runningPath, error, run, stop, getMutationSteps } =
     useOwsWorkflowExecution();
+  const summaries = useMemo(() => summarizeOwsSteps(steps), [steps]);
+  const failure =
+    error ?? (result && result.status !== 'success' ? owsFailureSummary(result) : null);
   const [awaitingMutationConfirmation, setAwaitingMutationConfirmation] = useState(false);
   const close = () => {
     stop();
@@ -68,24 +90,35 @@ export function WorkflowExecutor({ workflow, open, onOpenChange }: WorkflowExecu
               Start (visual only)
             </li>
             {graphPaths.map((taskPath) => {
-              const step = steps.find((candidate) => candidate.taskPath === taskPath);
+              const task = summaries.get(taskPath);
+              const running =
+                isRunning &&
+                (runningPath === taskPath || runningPath?.startsWith(`${taskPath}/`) === true);
               return (
                 <li
                   key={taskPath}
-                  className="flex items-center justify-between rounded-sp-btn border border-sp-line bg-sp-surface px-3 py-2"
+                  className="rounded-sp-btn border border-sp-line bg-sp-surface px-3 py-2"
                 >
-                  <code className="text-xs">{taskPath}</code>
-                  <span
-                    className={
-                      step?.status === 'failed'
-                        ? 'text-destructive'
-                        : step?.status === 'skipped'
-                          ? 'text-warning'
-                          : 'text-muted-foreground'
-                    }
-                  >
-                    {step?.status ?? 'pending'}
-                  </span>
+                  <div className="flex items-center justify-between gap-3">
+                    <code className="min-w-0 break-all text-xs">{taskPath}</code>
+                    <span
+                      className={cn(
+                        'shrink-0',
+                        task?.status === 'failed'
+                          ? 'text-destructive'
+                          : task?.status === 'skipped'
+                            ? 'text-warning'
+                            : 'text-muted-foreground'
+                      )}
+                    >
+                      {taskStatusText(task, running, isRunning)}
+                    </span>
+                  </div>
+                  {task?.error && (
+                    <p className="mt-1 whitespace-pre-wrap break-words text-xs text-destructive">
+                      {task.error}
+                    </p>
+                  )}
                 </li>
               );
             })}
@@ -99,9 +132,9 @@ export function WorkflowExecutor({ workflow, open, onOpenChange }: WorkflowExecu
             {JSON.stringify(result.output, null, 2)}
           </pre>
         )}
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
+        {failure && (
+          <p role="alert" className="break-words text-sm text-destructive">
+            {failure}
           </p>
         )}
         {awaitingMutationConfirmation && (

@@ -14,8 +14,8 @@ import { isElectron } from '@/lib/shared/platform';
 import type { Collection } from '@/types';
 import type { ElectronAPI } from '../../electron/types/electron-api';
 import { isCleanFileCollection, isDirClean, raiseReloadConflict } from './fileReloadGuard';
+import { adoptReloadedCollection } from './lib/adoptReloadedCollection';
 import { whenCollectionSyncGateReady } from './lib/collectionSyncGate';
-import { diskReloadUpdates } from './lib/diskReloadUpdates';
 import { fileCollectionPersistOptions, keepUnsavedAtLaunch } from './lib/fileCollectionPersistence';
 import { createFolderSyncActions } from './lib/folderSyncActions';
 import { runInTurn } from './lib/runInTurn';
@@ -320,8 +320,6 @@ async function saveOwsWorkspaceForCollection(
 export { reconcileCollectionIds } from './lib/reconcileCollectionIds';
 export { isElectron as isElectronEnvironment };
 
-import { reconcileCollectionIds } from './lib/reconcileCollectionIds';
-
 /**
  * Register a main-process file watcher for a collection directory and reflect
  * the result in the store. The active-watcher set IS the git allowlist (see
@@ -419,8 +417,7 @@ export async function loadCollectionFromDirectory(directoryPath: string): Promis
     const collectionStore = useCollectionStore.getState();
     const openCollection = collectionStore.getCollectionById(collection.id);
     if (openCollection) {
-      reconcileCollectionIds(openCollection, collection);
-      collectionStore.updateCollection(collection.id, diskReloadUpdates(collection));
+      adoptReloadedCollection(openCollection, collection);
     } else {
       collectionStore.addCollection(collection);
     }

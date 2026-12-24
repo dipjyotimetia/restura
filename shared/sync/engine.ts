@@ -446,7 +446,7 @@ async function readIndex(
   } else {
     if (input.encryption) {
       throw new SyncEncryptionError(
-        'The bucket collection is not encrypted, but this binding expects encryption.'
+        'The bucket collection is not encrypted, but this binding expects encryption. Disconnect and bind it again with encryption off, or use another prefix.'
       );
     }
     entries = manifest.objects.map((o) => ({ ...o, blob: o.sha256 }));

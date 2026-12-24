@@ -40,6 +40,9 @@ export function S3SyncDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const binding = useSyncStore((s) => (collection ? s.bindings[collection.id] : undefined));
+  const hasConflicts = useSyncStore((s) =>
+    Boolean(collection && s.runtime[collection.id]?.conflicts?.length)
+  );
   const [remoteId, setRemoteId] = useState('');
   const [presetId, setPresetId] = useState<S3PresetId>('aws');
   const preset = S3_PRESETS.find((p) => p.id === presetId) ?? S3_PRESETS[0];
@@ -65,6 +68,18 @@ export function S3SyncDialog({
     setEndpoint(next.endpoint(next.id === 'r2' ? '' : next.defaultRegion));
   };
 
+  // The endpoint the preset gave carries the region; one the user typed is left alone.
+  const changeRegion = (next: string) => {
+    if (preset && endpoint === preset.endpoint(region)) setEndpoint(preset.endpoint(next));
+    setRegion(next);
+  };
+
+  const passphraseProblem =
+    passphrase !== '' && passphrase.length < 8
+      ? 'Use at least 8 characters.'
+      : confirm !== '' && passphrase !== confirm
+        ? 'The passphrases do not match.'
+        : null;
   const passphraseOk = !encrypt || (passphrase.length >= 8 && passphrase === confirm);
   const canSubmit =
     bucket &&
@@ -99,6 +114,7 @@ export function S3SyncDialog({
       setSessionToken('');
       setPassphrase('');
       setConfirm('');
+      setEditingCredentials(false);
       toast.success(
         collection
           ? `"${collection.name}" is bound to ${bucket}. Use Sync now to upload.`
@@ -116,7 +132,8 @@ export function S3SyncDialog({
     const locked = !hasSessionCredentials(collection.id);
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
-        <DialogContent className="max-w-lg">
+        {/* The three versions of a conflict sit side by side. */}
+        <DialogContent className={hasConflicts ? 'max-w-4xl' : 'max-w-lg'}>
           <DialogHeader>
             <DialogTitle>Bucket sync</DialogTitle>
             <DialogDescription>"{collection.name}" is bound to a bucket.</DialogDescription>
@@ -181,7 +198,7 @@ export function S3SyncDialog({
           )}
           <SyncField id="s3-endpoint" label="Endpoint" value={endpoint} onChange={setEndpoint} />
           <div className="grid grid-cols-2 gap-2">
-            <SyncField id="s3-region" label="Region" value={region} onChange={setRegion} />
+            <SyncField id="s3-region" label="Region" value={region} onChange={changeRegion} />
             <SyncField id="s3-bucket" label="Bucket" value={bucket} onChange={setBucket} />
           </div>
           <SyncField id="s3-prefix" label="Prefix" value={prefix} onChange={setPrefix} />
@@ -225,6 +242,11 @@ export function S3SyncDialog({
                 value={confirm}
                 onChange={setConfirm}
               />
+              {passphraseProblem && (
+                <p className="text-xs text-destructive" role="alert">
+                  {passphraseProblem}
+                </p>
+              )}
               <p className="text-xs text-destructive" role="note">
                 Restura cannot recover this passphrase. If you lose it, the synced data is lost.
                 Share it with teammates out of band.

@@ -17,14 +17,16 @@ To check how one endpoint holds up under load, run it through the built-in load 
 
    Total requests is capped at 100,000 and concurrency at 500; a larger value is clamped and the dialog says **Capped at …** under the field. The runner enforces the same limits.
 
-Results land in the **Runs** panel, where each run is recorded so you can compare and re-run. Export the recorded load runs as JSON or CSV (name, method, URL, completion time, req/s and the latency stats). The request itself (headers, auth, and body) is left out, because it can carry credentials.
+Press **Stop** to end a run early; it is then marked **stopped** rather than done.
+
+Results land in the **Runs** panel, where each run is recorded so you can compare and re-run. Re-running goes back to the request's tab (or opens the request as it was, if you have changed or closed it since) with the same total and concurrency filled in. Export the recorded load runs as JSON or CSV (name, method, URL, completion time, req/s, the latency stats, the numbers you set, and whether you stopped it early). The request itself (headers, auth, and body) is left out, because it can carry credentials.
 
 ## What you get back
 
 | Metric | Meaning |
 | --- | --- |
 | **Req/s** | Throughput across the whole run. |
-| **Mean / Min / Max** | Latency summary in ms. |
+| **Mean / Min / Max** | Latency summary in ms, over the requests that succeeded. |
 | **p50 / p90 / p95 / p99** | Latency percentiles, also drawn as a distribution bar chart. |
 
 Each iteration is recorded as a sample with its status code and outcome, so failures show up in the success rate rather than skewing the latency numbers silently.

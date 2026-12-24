@@ -160,13 +160,13 @@ export default function SecretInput({
 
   if (isExternalSecretRef(value)) {
     return (
-      <div className={cn('flex flex-wrap items-center gap-2', className)}>
+      <div className={cn('flex flex-wrap items-center gap-2 [&>button]:shrink-0', className)}>
         <Cloud className="h-3.5 w-3.5 text-muted-foreground shrink-0" aria-hidden />
         <Input
           value={describeSecret(value)}
           readOnly
           disabled
-          className="w-auto min-w-0 flex-[1_1_180px] font-mono text-xs"
+          className="min-w-32 flex-1 w-auto font-mono text-xs"
         />
         {!disabled && (
           <Button
@@ -239,11 +239,11 @@ export default function SecretInput({
   }
 
   return (
-    // The buttons move below the field when the panel is too narrow for one row.
-    <div className={cn('flex flex-wrap items-center gap-2', className)}>
+    // Wraps in a narrow panel: shrunk buttons would show half their label.
+    <div className={cn('flex flex-wrap items-center gap-2 [&>button]:shrink-0', className)}>
       <Input
         type="password"
-        className="w-auto min-w-0 flex-[1_1_180px]"
+        className="w-auto min-w-32 flex-1"
         id={id}
         value={inlineValue}
         onChange={(e) => onChange({ kind: 'inline', value: e.target.value })}

@@ -1,6 +1,8 @@
 import { type OwsTaskBinding, owsResourceId } from '@shared/ows/bindings';
+import { owsCallFailure, owsCallOutput, owsRequestVariables } from '@shared/ows/call-output';
 import { executeOwsWorkflow, type OwsExecutionResult } from '@shared/ows/executor';
 import { getGraphqlOperation, getGraphqlResponseErrors } from '@shared/ows/graphql-operation';
+import { hasResponseVariables } from '@shared/scripts/response-variable-rows';
 import {
   type LoadedCollection,
   type LoadedRequest,
@@ -34,16 +36,6 @@ function isGraphqlBinding(binding: OwsTaskBinding | undefined): binding is Graph
   return binding !== undefined && 'protocol' in binding && binding.protocol === 'graphql';
 }
 
-function stringVariables(values: Record<string, unknown>): Record<string, string> {
-  return Object.fromEntries(
-    Object.entries(values).flatMap(([key, value]) =>
-      typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean'
-        ? [[key, String(value)]]
-        : []
-    )
-  );
-}
-
 /**
  * The workflow's starting state: `--env` values, then the collection's enabled
  * variables (later wins) — the app's `globals < env < collection` seed.
@@ -70,7 +62,7 @@ export function callVariables(
   folderVariables: Record<string, string> | undefined,
   workflowState: Record<string, unknown>
 ): Record<string, string> {
-  const incoming = stringVariables(workflowState);
+  const incoming = owsRequestVariables(workflowState);
   const overrides = Object.fromEntries(
     Object.entries(incoming).filter(([key, value]) => seed[key] !== value)
   );
@@ -198,6 +190,7 @@ export async function runOwsWorkspaceWorkflow(
       );
     }
   }
+  const warn = dependencies.warn ?? ((message: string) => void process.stderr.write(message));
   // Up-front warning, like `restura run`'s: a bound request whose saved client
   // certificate has no private key is sent without mTLS. Workflow runs take no
   // run-level certificate, so the advice differs. One entry per request, not per
@@ -222,8 +215,26 @@ export async function runOwsWorkspaceWorkflow(
       `[restura] WARNING: the saved client certificate on request "${firstKeyless}"${more} has no ` +
       'private key (only the desktop app stores one), so it is sent without mTLS. ' +
       'Workflow runs cannot supply a certificate; save the request with its key in the desktop app.\n';
-    if (dependencies.warn) dependencies.warn(warning);
-    else process.stderr.write(warning);
+    warn(warning);
+  }
+  // The app runs a bound request's scripts; this command does not, so say so
+  // rather than let a chained `pm.environment.set` go missing without a word.
+  const scripted = new Map<string, string>();
+  for (const call of calls) {
+    const resourceId = selected.artifact.bindings.tasks[call.path]?.resourceId;
+    const request = collection.requests.find((item) => toOwsResourceId(item) === resourceId);
+    if (resourceId === undefined || request?.type !== 'http') continue;
+    const { preRequestScript, testScript } = request.request;
+    if (preRequestScript?.trim() || testScript?.trim() || hasResponseVariables(request.request)) {
+      scripted.set(resourceId, request.request.name);
+    }
+  }
+  if (scripted.size > 0) {
+    const names = [...scripted.values()].map((name) => `"${name}"`).join(', ');
+    warn(
+      `[restura] WARNING: scripts and response variables are not run by workflow runs. Skipped on ${names}. ` +
+        'To pass a value to a later step, read it from the response, for example ${.login.body.token}.\n'
+    );
   }
   // client_credentials tokens are reused within this workflow run only.
   const oauth2TokenCache: OAuth2TokenCache = new Map();
@@ -238,7 +249,7 @@ export async function runOwsWorkspaceWorkflow(
     signal: options.signal,
     timeoutMs: options.timeoutMs,
     dispatcher: {
-      async dispatch(call): Promise<ExecuteOutcome> {
+      async dispatch(call): Promise<unknown> {
         const item = resolveBoundHttpRequest(
           collection,
           call.binding.resourceId,
@@ -256,11 +267,13 @@ export async function runOwsWorkspaceWorkflow(
           ...(options.fetcher ? { fetcher: options.fetcher } : {}),
           ...(options.oauthFetch ? { oauthFetch: options.oauthFetch } : {}),
         });
-        if (!outcome.passed) {
-          throw new Error(
-            outcome.errorMessage ??
-              `Saved HTTP request ${call.binding.resourceId} returned unsuccessful status ${outcome.status}.`
-          );
+        const failure = owsCallFailure({
+          resourceId: call.binding.resourceId,
+          status: outcome.status,
+          transportError: outcome.errorMessage,
+        });
+        if (failure !== undefined || !outcome.passed) {
+          throw new Error(failure ?? `Saved request ${call.binding.resourceId} failed.`);
         }
         if (isGraphqlBinding(call.binding)) {
           const errors = getGraphqlResponseErrors(outcome.responseBody);
@@ -270,7 +283,15 @@ export async function runOwsWorkspaceWorkflow(
             );
           }
         }
-        return outcome;
+        return owsCallOutput(
+          {
+            status: outcome.status,
+            text: outcome.responseBody,
+            bodyEncoding: outcome.responseBodyEncoding,
+            headers: outcome.responseHeaders,
+          },
+          outcome
+        );
       },
     },
   });

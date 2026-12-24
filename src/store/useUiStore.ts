@@ -1,5 +1,11 @@
 import { create } from 'zustand';
 
+/** Numbers a load test is set up with. */
+export interface LoadTestSetup {
+  iterations: number;
+  concurrency: number;
+}
+
 /**
  * Transient, non-persisted UI state shared across components that don't have a
  * parent/child relationship — e.g. the command palette triggering a dialog that
@@ -12,7 +18,9 @@ interface UiState {
   setCodeGenOpen: (open: boolean) => void;
   /** Opens the load-test dialog for the active HTTP request (owned by RequestBuilder). */
   loadTestOpen: boolean;
-  setLoadTestOpen: (open: boolean) => void;
+  /** `setup` fills the dialog in, for running an earlier test again. */
+  loadTestSetup: LoadTestSetup | null;
+  setLoadTestOpen: (open: boolean, setup?: LoadTestSetup) => void;
   /**
    * Requests in flight, keyed by the tab that sent them — drives the response
    * panel's elapsed timer and Cancel button. Loading is per tab, so two tabs
@@ -34,7 +42,8 @@ export const useUiStore = create<UiState>((set) => ({
   codeGenOpen: false,
   setCodeGenOpen: (open) => set({ codeGenOpen: open }),
   loadTestOpen: false,
-  setLoadTestOpen: (open) => set({ loadTestOpen: open }),
+  loadTestSetup: null,
+  setLoadTestOpen: (open, setup) => set({ loadTestOpen: open, loadTestSetup: setup ?? null }),
   inFlightByTab: {},
   setInFlight: (inFlight) =>
     set((state) => ({ inFlightByTab: { ...state.inFlightByTab, [inFlight.tabId]: inFlight } })),

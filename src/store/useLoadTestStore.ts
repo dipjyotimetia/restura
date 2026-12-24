@@ -15,6 +15,11 @@ export interface LoadTestRun {
   /** Snapshot of the request so the run can be re-launched from the panel. */
   request: HttpRequest;
   stats: LoadStats;
+  /** What the run was set up to do, so it can be repeated. */
+  iterations: number;
+  concurrency: number;
+  /** Stop was pressed before every request had been sent. */
+  stopped: boolean;
   /** Throughput over all completed requests (not just successes). */
   rps: number;
   completedAt: number;

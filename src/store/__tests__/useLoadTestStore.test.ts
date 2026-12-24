@@ -33,6 +33,9 @@ function run(id: string): LoadTestRun {
       auth: { type: 'none' },
     } as never,
     stats,
+    iterations: 1,
+    concurrency: 1,
+    stopped: false,
     rps: 1,
     completedAt: Date.now(),
   };

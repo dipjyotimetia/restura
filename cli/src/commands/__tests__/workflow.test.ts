@@ -56,12 +56,18 @@ describe('OWS workflow CLI command', () => {
     expect(process.listenerCount('SIGINT')).toBe(before);
   });
 
-  it('returns a failure exit code for a validated workflow that fails at runtime', async () => {
-    const deps = dependencies();
+  it('returns a failure exit code for a workflow that fails at runtime, and says why', async () => {
+    const log = vi.fn();
+    const deps = { ...dependencies(), log };
+    const failed = { kind: 'call', status: 'failed', startedAt: 0, completedAt: 0 } as const;
     vi.mocked(deps.runOwsWorkspaceWorkflow).mockResolvedValue({
       status: 'failed',
-      steps: [],
+      steps: [
+        { ...failed, taskPath: '/do/0/all/do/0/pay', name: 'pay', iteration: 1, error: 'no money' },
+        { ...failed, taskPath: '/do/0/all', name: 'all', error: 'no money' },
+      ],
       variables: {},
+      error: 'no money',
     });
 
     await expect(
@@ -72,6 +78,7 @@ describe('OWS workflow CLI command', () => {
         deps
       )
     ).resolves.toBe(1);
+    expect(log).toHaveBeenCalledWith('Workflow failed: pay (iteration 2): no money');
   });
 
   it('rejects invalid timeouts before opening a workspace', async () => {

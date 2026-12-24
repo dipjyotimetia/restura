@@ -185,10 +185,44 @@ describe('runOwsWorkspaceWorkflow', () => {
         {
           taskPath: '/do/0/getBilling',
           status: 'failed',
-          error: 'Saved HTTP request get-billing.yaml returned unsuccessful status 500.',
+          error: 'Saved request "get-billing.yaml" returned 500.',
         },
       ],
     });
+  });
+
+  it('gives a parsed body, as the app does, and warns that scripts are not run', async () => {
+    const root = await createWorkspace();
+    const scripted: LoadedRequest = {
+      ...request,
+      request: { ...request.request, testScript: 'pm.environment.set("t", "1")' } as HttpRequest,
+    };
+    const warn = vi.fn();
+    const result = await runOwsWorkspaceWorkflow(
+      root,
+      'billing',
+      { variables: {}, timeoutMs: 1_000, allowLocalhost: false },
+      {
+        loadCollection: vi.fn().mockResolvedValue({ ...loadedCollection, requests: [scripted] }),
+        executeHttp: vi.fn().mockResolvedValue({
+          status: 200,
+          passed: true,
+          durationMs: 1,
+          bodyBytes: 13,
+          responseHeaders: { 'content-type': 'application/json' },
+          responseBody: '{"token":"t"}',
+        }),
+        warn,
+      }
+    );
+    expect(result.variables.getBilling).toMatchObject({
+      body: { token: 't' },
+      responseBody: '{"token":"t"}',
+      headers: { 'content-type': 'application/json' },
+      passed: true,
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain('Skipped on "Get billing"');
   });
 
   it('warns once up front when a bound request has a keyless saved client certificate', async () => {

@@ -15,6 +15,10 @@ From a collection's <kbd>⋯</kbd> menu, choose **“Start mock server”**. Res
 
 The listener binds to **`127.0.0.1`** only (never a public interface). If you don't pin a port, the OS assigns a free one and returns it.
 
+### Calling it from a frontend in the browser
+
+Pages served from `http://localhost` or `http://127.0.0.1`, on any port, can read the responses: the mock server allows their origin and answers their CORS preflight (`OPTIONS`) requests itself. These headers replace any `Access-Control-*` headers in the recorded response. Pages from any other origin get no CORS headers, so a website you visit can't read your mocks.
+
 ### Spec-driven routes
 
 If the collection has an OpenAPI spec attached (collection settings → contract spec), Restura also generates a route for every operation in the spec, including ones you've never called. Recorded history always wins for an operation it covers; spec-derived routes only fill in the gaps, so attaching a spec never changes the behavior of an endpoint you've already recorded. The response body for a spec-derived route comes from the operation's own example (static example, named example, or a value generated from its JSON Schema), picking the lowest declared 2xx status.
