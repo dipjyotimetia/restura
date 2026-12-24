@@ -75,6 +75,10 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   value: Electron main puts it in just before the wire and removes it from
   everything sent back. The Socket.IO page no longer says key/value auth and
   query rows are sent as typed: they resolve `{{variables}}`, as they already did.
+- **Session token for AWS Signature auth**, sent as `X-Amz-Security-Token` for
+  HTTP and gRPC in the app and the CLI, and kept by the Postman, Bruno,
+  Hoppscotch and OpenCollection importers and exporters.
+- **Mock server**: pages on localhost can call it, with CORS preflight.
 
 ### Changed
 
@@ -129,6 +133,10 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   entry either. The entry drops from 849 kB to 728 kB (brotli, as
   `npm run size` measures it), and the `.size-limit.json` budget goes from
   850 KB to 745 KB.
+- **Each MCP tab has its own connection.** Results, log, events and roots
+  belong to the tab, and roots are saved with the request.
+- `{{variable}}` suggestions can be chosen from the keyboard, and the auth type
+  of a collection or folder can be changed.
 
 ### Fixed
 
@@ -174,6 +182,41 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   collection names and request URLs), and keeps only coarse device and app
   details (no CPU model, memory, GPU, screen, locale, time zone, boot or app
   start time). The privacy page now lists what a desktop report contains.
+- **Collections and tabs.** Open tabs follow folder reloads and bucket pulls,
+  and reopened or duplicated tabs keep their collection's variables and auth.
+  Requests imported from Postman that inherit auth follow the collection's
+  later changes. A row still being typed in a table is kept by shortcuts,
+  menus and quit.
+- **Number fields** can be cleared and retyped. One left empty goes back to
+  its value from before the edit, not to the last digit that was deleted.
+- **Pasting another URL** no longer gives a new query parameter the description
+  of an old one that happened to have the same value.
+- **Workflows.** A transport error or a status outside 2xx fails the step, a
+  JSON response is readable by field (`${.login.body.token}`), script variable
+  writes reach later steps, `pm.execution.skipRequest()` skips the step, and
+  the run dialog shows why a run stopped.
+- **Collection runs** show stop and failure reasons, and saved GraphQL
+  subscriptions are skipped with a reason in the app and the CLI.
+- **GraphQL variables** holding a `"` or `\` no longer break the request, and a
+  saved request with a bare `{{token}}` in its variables runs.
+- **gRPC** calls work with Node servers whose protos have imports and, on
+  desktop, with Connect servers that only speak HTTP/1.1.
+- **MCP.** Expired sessions are renewed, server results and error codes are
+  kept as sent, argument forms follow `$ref` and optional fields, and AI Lab
+  agents can use the stdio server of an open MCP tab. `restura run` warns that
+  saved roots are not sent.
+- **Bucket and Git Sync.** Bucket sync can be set up on desktop again, a
+  passphrase that does not fit the collection in the bucket is refused when it
+  is entered, Git Sync saves the collection to its folder first, and **Stage
+  all** takes more than 1,000 files.
+- **Scripts.** `csv-parse` and `Buffer` work, and response visualizer templates
+  run on every target.
+- **HTTP.** Digest auth works, Beautify and the JSON tree keep large numbers,
+  desktop decodes raw `deflate` bodies, and TLS and proxy errors say what to
+  do.
+- **Browser sign-ins** (OAuth device code, MCP OAuth) can be finished and
+  cancelled.
+- **Clear all data and Restore** take effect on desktop.
 
 ## [1.21.0] - 2026-12-09
 
