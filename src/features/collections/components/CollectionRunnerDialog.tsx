@@ -28,6 +28,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { RequestChip } from '@/components/ui/spatial';
+import { useClearableNumber } from '@/hooks/useClearableNumber';
 import { cn } from '@/lib/shared/utils';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
@@ -86,6 +87,8 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
   const [environmentId, setEnvironmentId] = useState<string>(activeEnvironmentId ?? 'none');
   const [iterations, setIterations] = useState(1);
   const [delayMs, setDelayMs] = useState(0);
+  const iterationsInput = useClearableNumber(iterations, setIterations, 1);
+  const delayInput = useClearableNumber(delayMs, setDelayMs);
   const [stopOnFailure, setStopOnFailure] = useState(false);
   const [retention, setRetention] = useState<ResponseRetentionMode>('metadata');
   const [dataRows, setDataRows] = useState<IterationRow[]>([]);
@@ -258,8 +261,7 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
                 id="cr-iterations"
                 type="number"
                 min={1}
-                value={iterations}
-                onChange={(e) => setIterations(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                {...iterationsInput}
                 disabled={running || dataRows.length > 0}
                 className="h-8 text-xs"
               />
@@ -325,8 +327,7 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
                 id="cr-delay"
                 type="number"
                 min={0}
-                value={delayMs}
-                onChange={(e) => setDelayMs(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                {...delayInput}
                 disabled={running}
                 className="h-8 text-xs"
               />

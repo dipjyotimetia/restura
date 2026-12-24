@@ -242,6 +242,7 @@ function pushSummaryToConsole(
     iterations: options.iterations,
     concurrency: options.concurrency,
     completed: final.completed,
+    stopped: final.completed < final.total,
     ok,
     failed,
     elapsedMs: Math.round(final.elapsedMs),

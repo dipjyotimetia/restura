@@ -217,6 +217,9 @@ describe('CollectionRunnerDialog', () => {
     fireEvent.change(iterations!, { target: { value: '-2' } });
     fireEvent.change(delay!, { target: { value: 'abc' } });
     expect(iterations!.value).toBe('1');
+    // Empty while typing, so the next digits don't land after a "0".
+    expect(delay!.value).toBe('');
+    fireEvent.blur(delay!);
     expect(delay!.value).toBe('0');
     fireEvent.change(delay!, { target: { value: '-9' } });
     expect(delay!.value).toBe('0');
