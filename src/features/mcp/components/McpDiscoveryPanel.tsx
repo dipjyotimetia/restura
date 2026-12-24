@@ -188,7 +188,7 @@ function ToolList({
   return (
     <ScrollArea fitWidth className="h-full">
       <div className="p-2 space-y-1">
-        {tools.length > 10 && (
+        {(tools.length > 10 || filter !== '') && (
           <TextField
             size="sm"
             type="search"

@@ -105,6 +105,29 @@ describe('MCP tabs', () => {
     expect(requestOf(second).roots).toBeUndefined();
   });
 
+  it('start with an empty tool filter each', async () => {
+    const tools = Array.from({ length: 12 }, (_, i) => ({ name: `tool-${i}` }));
+    const showWithTools = async (tabId: string) => {
+      show(tabId);
+      const id = useMcpStore.getState().connectionByTabId[tabId] ?? '';
+      await act(async () =>
+        useMcpStore.getState().setCapabilities(id, { tools, resources: [], prompts: [] })
+      );
+    };
+    const second = openTab('https://two.example/mcp');
+    const first = openTab('https://one.example/mcp');
+    render(<McpRequestBuilder />);
+    await showWithTools(second);
+    await showWithTools(first);
+    fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
+    const filter = () => screen.getByRole('searchbox', { name: 'Filter tools' });
+    fireEvent.change(filter(), { target: { value: 'nothing' } });
+    expect(screen.getByText('No tools match.')).toBeInTheDocument();
+    await showWithTools(second);
+    expect(filter()).toHaveValue('');
+    expect(screen.getByText('tool-3')).toBeInTheDocument();
+  });
+
   it('drop their connection when closed', () => {
     const tab = openTab('https://one.example/mcp');
     const id = useMcpStore.getState().ensureConnectionForTab(tab);

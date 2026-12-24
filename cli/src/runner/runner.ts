@@ -65,6 +65,23 @@ export function httpVersionWarning(requests: readonly LoadedRequest[]): string |
   );
 }
 
+/**
+ * A saved MCP request's roots answer a server's `roots/list`, which only the
+ * desktop app does. Returns the one notice to print for a run.
+ */
+export function mcpRootsWarning(requests: readonly LoadedRequest[]): string | undefined {
+  // A stdio request is refused anyway, with its own reason.
+  const [first, ...rest] = requests.filter(
+    (r) => r.type === 'mcp' && r.request.transport !== 'stdio' && r.request.roots?.length
+  );
+  if (!first) return undefined;
+  const more = rest.length > 0 ? ` (and ${rest.length} more)` : '';
+  return (
+    `[restura] WARNING: the roots saved on MCP request "${first.request.name}"${more} are not sent; ` +
+    'the CLI offers servers no roots. Use the desktop app for a server that asks for them.\n'
+  );
+}
+
 export interface RunOptions {
   envVars: Record<string, string>;
   /**
@@ -260,6 +277,8 @@ async function runCollectionWithSessions(
         );
   const versionWarning = httpVersionWarning(filtered);
   if (versionWarning) process.stderr.write(versionWarning);
+  const rootsWarning = mcpRootsWarning(filtered.filter((r) => !r.blocked));
+  if (rootsWarning) process.stderr.write(rootsWarning);
   // Blocked items are never sent, so they never warn.
   const httpSettings = filtered.flatMap((r) =>
     r.type === 'http' && !r.blocked ? [{ name: r.request.name, settings: r.request.settings }] : []

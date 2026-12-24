@@ -72,7 +72,9 @@ export async function resolveDesktopGrounding(
       });
       continue;
     }
-    throw new Error(`unknown grounding source: ${id}`);
+    throw new Error(
+      `unknown grounding source: ${id}. If it was an MCP connection, open that MCP tab and choose it again.`
+    );
   }
 
   return buildContextPackets(sources, selection);

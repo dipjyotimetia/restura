@@ -532,6 +532,7 @@ export default function McpRequestBuilder() {
       <div className="flex-1 flex max-sm:flex-col gap-pane px-pane pb-pane overflow-hidden max-sm:overflow-y-auto min-h-0">
         {showCatalog && (
           <McpDiscoveryPanel
+            key={active.id}
             connected={active.status === 'connected'}
             tools={tools}
             resources={resources}

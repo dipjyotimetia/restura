@@ -59,7 +59,9 @@ describe('resolveDesktopGrounding', () => {
   it('rejects a source the user did not make available on desktop', async () => {
     await expect(
       resolveDesktopGrounding({ sourceIds: ['not-a-source'], maxBytes: 1_000 })
-    ).rejects.toThrow('unknown grounding source');
+    ).rejects.toThrow(
+      'unknown grounding source: not-a-source. If it was an MCP connection, open that MCP tab and choose it again.'
+    );
   });
 
   it('redacts credentials and query values from MCP grounding evidence', async () => {

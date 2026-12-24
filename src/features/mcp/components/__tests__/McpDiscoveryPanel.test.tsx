@@ -5,7 +5,7 @@ import { McpDiscoveryPanel } from '@/features/mcp/components/McpDiscoveryPanel';
 type PanelProps = React.ComponentProps<typeof McpDiscoveryPanel>;
 
 function renderPanel(log: PanelProps['log'] = [], moreTools: PanelProps['tools'] = []) {
-  render(
+  const panel = (more: PanelProps['tools']) => (
     <McpDiscoveryPanel
       tools={[
         {
@@ -16,7 +16,7 @@ function renderPanel(log: PanelProps['log'] = [], moreTools: PanelProps['tools']
         { name: 'peek', annotations: { readOnlyHint: true } },
         { name: 'plain' },
         { name: 'quiet', annotations: { idempotentHint: false } },
-        ...moreTools,
+        ...more,
       ]}
       resources={[]}
       prompts={[]}
@@ -32,6 +32,8 @@ function renderPanel(log: PanelProps['log'] = [], moreTools: PanelProps['tools']
       onTabChange={vi.fn()}
     />
   );
+  const { rerender } = render(panel(moreTools));
+  return { showTools: (more: PanelProps['tools']) => rerender(panel(more)) };
 }
 
 describe('McpDiscoveryPanel (#880, #868)', () => {
@@ -58,6 +60,20 @@ describe('McpDiscoveryPanel (#880, #868)', () => {
     expect(screen.getByText('rm_rf')).toBeInTheDocument();
     fireEvent.change(filter, { target: { value: 'nope' } });
     expect(screen.getByText('No tools match.')).toBeInTheDocument();
+  });
+
+  it('keeps the filter field while it has text, also when the list gets short', () => {
+    const { showTools } = renderPanel(
+      [],
+      Array.from({ length: 10 }, (_, i) => ({ name: `tool-${i}` }))
+    );
+    const filter = () => screen.queryByRole('searchbox', { name: 'Filter tools' });
+    fireEvent.change(filter() as HTMLElement, { target: { value: 'tool-7' } });
+    showTools([]);
+    expect(screen.getByText('No tools match.')).toBeInTheDocument();
+    fireEvent.change(filter() as HTMLElement, { target: { value: '' } });
+    expect(screen.getByText('plain')).toBeInTheDocument();
+    expect(filter()).toBeNull();
   });
 
   it('marks tool errors in the call log distinctly from protocol errors', () => {
