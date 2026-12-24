@@ -255,7 +255,7 @@ describe('runSseRequest', () => {
     expect(s.start).not.toHaveBeenCalled();
   });
 
-  it('connects with an already-aborted signal when cancelled during the pre-request script', async () => {
+  it('never connects when cancelled during the pre-request script', async () => {
     const s = fakeStream();
     const controller = new AbortController();
     const run = runSseRequest(
@@ -265,9 +265,18 @@ describe('runSseRequest', () => {
     );
     controller.abort();
     await expect(run).rejects.toMatchObject({ name: 'AbortError' });
-    // The stream is handed an already-aborted signal and closed straight away.
-    expect(s.start).toHaveBeenCalledOnce();
-    expect(s.signal()?.aborted).toBe(true);
+    expect(s.start).not.toHaveBeenCalled();
+  });
+
+  it('closes a stream that opens after the run was cancelled', async () => {
+    const s = fakeStream();
+    const controller = new AbortController();
+    const start: SseStartStream = (...args) => {
+      controller.abort();
+      return s.start(...args);
+    };
+    const run = runSseRequest(req(), ctx({ signal: controller.signal }), start);
+    await expect(run).rejects.toMatchObject({ name: 'AbortError' });
     expect(s.close).toHaveBeenCalled();
   });
 
