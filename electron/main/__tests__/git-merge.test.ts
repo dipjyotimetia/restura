@@ -13,7 +13,7 @@ import path from 'node:path';
 import { applyStructuredChoices } from '@shared/git-merge';
 import { serializeOpenCollectionMergeFile } from '@shared/opencollection/merge-file';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { setGitDirectoryAllowlist } from '../handlers/git-handler';
+import { gitCommit, setGitDirectoryAllowlist } from '../handlers/git-handler';
 import {
   gitAbortMerge,
   gitCompleteMerge,
@@ -334,6 +334,65 @@ describe.skipIf(!gitAvailable)('git merge operations (temp repo)', () => {
     chmodSync(hook, 0o755);
 
     await expect(gitCompleteMerge(directory, 'Merged')).resolves.toBeDefined();
+  });
+
+  it('does not complete a merge with a file that Restura cannot read', async () => {
+    const settings = path.join(directory, 'users', '_folder.yaml');
+    const good = 'info:\n  name: Users\n';
+    const write = (name: string) => writeFileSync(settings, `info:\n  name: ${name}\n`);
+    write('Base');
+    commitAll('settings');
+    git(['checkout', '-b', 'incoming']);
+    write('Incoming');
+    commitAll('incoming');
+    git(['checkout', 'main']);
+    write('Local');
+    commitAll('local');
+    const head = git(['rev-parse', 'HEAD']);
+    await gitStartMerge(directory, 'incoming', git(['rev-parse', 'incoming']));
+    // Staged with its markers, as `git add -A` in a terminal does.
+    git(['add', '-A']);
+    await expect(gitMergeState(directory)).resolves.toMatchObject({ phase: 'ready-to-commit' });
+    await expect(gitCompleteMerge(directory, 'Merged')).rejects.toMatchObject({
+      code: 'invalid-collection-file',
+      message: expect.stringContaining('users/_folder.yaml is not valid YAML (line 2)'),
+    });
+
+    // Fixed in the folder, but the staged version is what Git would commit.
+    writeFileSync(settings, good);
+    await expect(gitCompleteMerge(directory, 'Merged')).rejects.toMatchObject({
+      code: 'invalid-collection-file',
+      message: expect.stringContaining('conflict markers: users/_folder.yaml. Stage the fixed'),
+    });
+    await expect(gitCommit(directory, 'Merged')).rejects.toThrow('Stage the fixed version first');
+    expect(git(['rev-parse', 'HEAD'])).toBe(head);
+
+    git(['add', '-A']);
+    await expect(gitCompleteMerge(directory, 'Merged')).resolves.toBeDefined();
+    expect(git(['show', 'HEAD:users/_folder.yaml'])).toBe(good.trim());
+  });
+
+  it('completes a merge around a damaged file that it does not change', async () => {
+    const damaged = path.join(directory, 'users', '_folder.yaml');
+    writeFileSync(damaged, 'info: 5\n');
+    commitAll('damaged before');
+    git(['checkout', '-b', 'incoming']);
+    writeFileSync(path.join(directory, 'incoming.txt'), 'incoming\n');
+    commitAll('incoming');
+    git(['checkout', 'main']);
+    writeFileSync(path.join(directory, 'local.txt'), 'local\n');
+    commitAll('local');
+    await gitStartMerge(directory, 'incoming', git(['rev-parse', 'incoming']));
+    await expect(gitCompleteMerge(directory, 'Merged')).resolves.toBeDefined();
+    // Without a root document there is no collection to commit.
+    git(['checkout', '-b', 'other', 'HEAD~1']);
+    writeFileSync(path.join(directory, 'other.txt'), 'other\n');
+    commitAll('other');
+    await gitStartMerge(directory, 'main', git(['rev-parse', 'main']));
+    rmSync(path.join(directory, 'opencollection.yml'));
+    await expect(gitCompleteMerge(directory, 'Merged')).rejects.toMatchObject({
+      code: 'invalid-workspace',
+    });
   });
 
   it('reports another in-progress Git operation instead of starting a merge', async () => {

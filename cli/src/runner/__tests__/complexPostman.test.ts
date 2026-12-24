@@ -140,11 +140,12 @@ describe('complex v2.1 collection through the CLI', () => {
     expect(names.map(([n]) => n)).not.toContain('disabled test must not run');
   });
 
-  it('refuses explicit-noauth and unsupported-auth requests instead of leaking a parent credential', () => {
-    expect(result(r, 'Legacy login')).toMatchObject({ notSent: true, passed: false });
+  it('sends explicit noauth without, and refuses unsupported auth instead of, a parent credential', () => {
+    expect(result(r, 'Legacy login').notSent).toBeUndefined();
+    expect(hit('/login').headers.authorization).toBeUndefined();
     expect(result(r, 'Under hawk')).toMatchObject({ notSent: true, passed: false });
-    expect(hits.some((h) => h.path === '/login' || h.path === '/under-hawk')).toBe(false);
-    expect(r.summary).toMatchObject({ total: 11, notSent: 2 });
+    expect(hits.some((h) => h.path === '/under-hawk')).toBe(false);
+    expect(r.summary).toMatchObject({ total: 11, notSent: 1 });
   });
 });
 
@@ -188,11 +189,13 @@ describe('complex v3 folder through the CLI', () => {
       expect(body).toMatchObject({ variables: { id: 9 }, operationName: 'Viewer' });
       expect(viewer.headers.authorization).toBe('Bearer env-token');
 
-      expect(result(r, 'Public')).toMatchObject({ notSent: true });
+      const open = hits.find((h) => h.path === '/public');
+      expect(open).toBeDefined();
+      expect(open?.headers.authorization).toBeUndefined();
       // Events inherits OAuth2 client credentials two folders up; the token
       // endpoint is not reachable here, so it fails — but never as "not sent".
       expect(result(r, 'Events').notSent).toBeUndefined();
-      expect(r.summary.notSent).toBe(1);
+      expect(r.summary.notSent).toBeUndefined();
     },
     RUN_TIMEOUT
   );

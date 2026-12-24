@@ -208,7 +208,7 @@ function importInsomniaV4(
 
   // Restura's `none` inherits, so an Insomnia "No Auth" / disabled / unsupported
   // auth below a folder with auth would send that folder's credential. Mark
-  // such nodes so the shared send guard refuses them instead.
+  // such nodes: "No Auth" is sent without it, an unsupported type is refused.
   const nearestAuthedAncestor = (parentId: string | undefined): string | undefined => {
     const seen = new Set<string>();
     let current = parentId;
@@ -227,22 +227,13 @@ function importInsomniaV4(
       item,
       insomniaLostAuth(folder.authentication, item.auth),
       'Insomnia',
-      item.name,
-      nearestAuthedAncestor(parentId),
-      warnings
+      nearestAuthedAncestor(parentId)
     );
   });
   requests.forEach((req, index) => {
     const item = requestItems[index];
     if (!item) return;
-    guardLostAuth(
-      item,
-      requestLost[index],
-      'Insomnia',
-      item.name,
-      nearestAuthedAncestor(req.parentId),
-      warnings
-    );
+    guardLostAuth(item, requestLost[index], 'Insomnia', nearestAuthedAncestor(req.parentId));
   });
 
   warnings.push(...foreignScriptWarnings('Insomnia', collection));
@@ -324,7 +315,7 @@ function mapV5Item(
       ...defaults,
     };
     const lost = insomniaLostAuth(node.authentication, folder.auth);
-    return guardLostAuth(folder, lost, 'Insomnia', name, authSource, warnings);
+    return guardLostAuth(folder, lost, 'Insomnia', authSource);
   }
   const raw: RawNode = { ...node };
   const kind = insomniaV5Kind(raw);
@@ -335,7 +326,7 @@ function mapV5Item(
     type: 'request',
     request,
   };
-  return guardLostAuth(item, lost, 'Insomnia', item.name, authSource, warnings);
+  return guardLostAuth(item, lost, 'Insomnia', authSource);
 }
 
 type RawNode = InsomniaRequestLike & Record<string, unknown>;
@@ -343,7 +334,7 @@ type RawNode = InsomniaRequestLike & Record<string, unknown>;
 /**
  * Any Insomnia request node → a Restura request, and why its auth was lost.
  * gRPC and WebSocket map natively (#909); Insomnia gRPC requests send no
- * auth, so one below an authenticated folder is guarded as "No Auth".
+ * auth, so one below an authenticated folder is marked as "No Auth".
  */
 function convertNode(
   node: RawNode,

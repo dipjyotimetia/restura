@@ -50,6 +50,21 @@ Superseding the "Kafka, MQTT … not represented" bullet above ([#984](https://g
 - **Secrets.** Header, query and handshake-auth rows are stored as typed, like the live connection stores (not keychain handles). Export redaction blanks credential-named rows, URL credentials (userinfo and credential-named query values, including URLs inside cached `_oc` bags) and every literal handshake-auth value. Message payloads and subprotocols are not redacted, the same as HTTP bodies.
 - **Accepted limitation.** OpenCollection-imported `<name> (WebSocket)` placeholder folders from before #1209, and file-backed (git-native) collections that hold Postman placeholders, are **not** auto-upgraded. They still round-trip losslessly through their bag; re-import the file to get native items.
 
+## Amendment (2026-12-24): files that cannot be read
+
+One request file with a conflict marker used to keep a whole folder closed on desktop, and a file that was valid YAML but not a valid request vanished without a word. A folder is edited by hand and merged by Git, so damaged files are normal.
+
+- **Desktop opens the rest.** The reader reports each unreadable request or `_folder.yaml` (path, line, reason) instead of throwing. The sidebar lists them until they are fixed. Only the root document must be readable.
+- **An unreadable file belongs to the user.** A save never writes, replaces or deletes it, and does not count its request as deleted. The app keeps a map of item to file, so an open request whose file breaks is held back from the save by its file and not by its name. The map and the list are kept over a restart.
+- **A folder with an unreadable `_folder.yaml` is held as a whole**, because its auth and variables apply to everything in it.
+- **Root extensions of an unreadable request survive.** Path-keyed `x-restura-*` entries, and SSE, MCP and broker items, that no readable item accounts for are carried over.
+- **Never by guess.** A file that was fixed on disk but not loaded yet is not deleted or replaced by a save. When its request was also edited in the app, the user chooses: only **Keep local** writes the app's version. Which held requests were edited is kept over a restart, and one that the app cannot tell about counts as not edited.
+- **A held file stays Restura's.** The managed-files manifest goes on listing it, so it is still reported when it stops looking like a request, and a save can replace it once it is fixed.
+- **No commit of it.** A commit from the app, a merge commit included, is refused while it holds an unreadable file or a staged version with conflict markers.
+- **The CLI fails** and names every file. Skipping a request would let a pipeline pass without it. This is a deliberate difference.
+
+Rejected: refusing every save while a file is unreadable (one broken file would hold all other edits back), and writing the held request under a second name (a duplicate once the file is fixed).
+
 ## Consequences
 
 **Positive**

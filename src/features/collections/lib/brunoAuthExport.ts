@@ -1,5 +1,6 @@
 /** Restura auth as the blocks of a Bruno `.bru` file. */
 
+import { isNoAuth } from '@shared/auth/inheritance';
 import { postmanGuardMarkers } from '@shared/collections/postman/auth-guard';
 import type { SecretValue } from '@shared/secrets/secret-ref';
 import type { AuthConfig, CollectionItem } from '@/types';
@@ -29,7 +30,8 @@ export interface BrunoAuthBlock {
  */
 export function unsetAuthToBruno(item: CollectionItem, inherits: boolean): BrunoAuthBlock | null {
   if (!inherits) return null;
-  return { blocks: {}, discriminator: postmanGuardMarkers(item) ? 'none' : 'inherit' };
+  const sendsNone = isNoAuth(item) || postmanGuardMarkers(item) !== undefined;
+  return { blocks: {}, discriminator: sendsNone ? 'none' : 'inherit' };
 }
 
 export function authToBruno(auth: AuthConfig, strict: boolean): BrunoAuthBlock | null {

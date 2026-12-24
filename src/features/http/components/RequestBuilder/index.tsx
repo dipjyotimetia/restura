@@ -7,9 +7,11 @@ import { Floater } from '@/components/ui/spatial';
 import UrlBar from '@/features/http/components/UrlBar';
 import { useHttpRequestPage } from '@/features/http/hooks/useHttpRequestPage';
 import { consumeAutoSend } from '@/features/http/lib/autoSend';
+import { SEND_AND_DOWNLOAD_EVENT } from '@/features/http/lib/savedDownload';
 import { findUnresolvedVariables } from '@/features/http/lib/unresolvedVariables';
 import { buildDisplayUrl } from '@/features/http/lib/urlQuery';
 import { useVariableStatus } from '@/hooks/useVariableStatus';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { isKeyPress } from '@/lib/shared/ime';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { isEventInsideModal } from '@/lib/shared/modal';
@@ -27,7 +29,7 @@ const LoadTestDialog = lazyComponent(
 
 function RequestBuilder() {
   const { httpRequest, isLoading, globalSettings, handlers, counts } = useHttpRequestPage();
-  const { sendRequest } = handlers;
+  const { sendRequest, downloadRequest } = handlers;
   const [activeTab, setActiveTab] = useState<SubTabKey>('params');
   const getVarStatus = useVariableStatus();
   const unresolvedVariables = useMemo(
@@ -90,6 +92,12 @@ function RequestBuilder() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [sendRequest, cancelRequest, isLoading]);
 
+  // The response panel offers it when a response was over the size limit.
+  useEffect(() => {
+    window.addEventListener(SEND_AND_DOWNLOAD_EVENT, downloadRequest);
+    return () => window.removeEventListener(SEND_AND_DOWNLOAD_EVENT, downloadRequest);
+  }, [downloadRequest]);
+
   if (!httpRequest) return null;
 
   return (
@@ -106,6 +114,7 @@ function RequestBuilder() {
           onUrlChange={handlers.changeUrl}
           onPasteCurl={handlers.importCurl}
           onSend={handlers.sendRequest}
+          {...(hasCapability('http.sendAndDownload') ? { onDownload: downloadRequest } : {})}
           onCancel={handlers.cancelRequest}
           onOpenCodeGen={() => setCodeGenOpen(true)}
           unresolvedVariables={unresolvedVariables}
@@ -141,7 +150,7 @@ function RequestBuilder() {
       <Floater
         radius="panel"
         elevation="float"
-        className="flex-1 flex flex-col min-h-0 overflow-hidden"
+        className="@container flex-1 flex flex-col min-h-0 overflow-hidden"
       >
         <RequestBuilderTabs
           request={httpRequest}

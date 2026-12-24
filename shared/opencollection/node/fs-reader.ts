@@ -1,6 +1,9 @@
+import type { Dirent } from 'node:fs';
 import { lstat, readdir, readFile } from 'node:fs/promises';
 import { basename, join, relative, sep } from 'node:path';
-import { JSON_SCHEMA, load, YAMLException } from 'js-yaml';
+import { JSON_SCHEMA, load, type YAMLException } from 'js-yaml';
+import type { z } from 'zod';
+import { isRecord } from '../../object-keys';
 import type { OpenCollection } from '../schemas';
 import {
   assertBoundedDocument,
@@ -12,9 +15,16 @@ import {
   websocketRequestSchema,
 } from '../schemas';
 import { parseOpenCollectionYAML, serializeOpenCollectionYAML } from '../serializer';
+import {
+  CONFLICT_MARKER,
+  describeUnreadable,
+  FOLDER_META,
+  type UnreadableFile,
+} from '../unreadable-files';
 
-const ROOT_FILES = ['opencollection.yml', 'opencollection.yaml'];
-const FOLDER_META = '_folder.yaml';
+export type { UnreadableFile };
+
+export const ROOT_FILES = ['opencollection.yml', 'opencollection.yaml'];
 
 /**
  * Load a bundled OpenCollection YAML file from disk and validate it.
@@ -40,13 +50,22 @@ export async function loadCollectionFromFile(path: string): Promise<OpenCollecti
  * it becomes readable. See `electron/main/storage/file-operations.ts:isPathSafe`.
  */
 export async function loadCollectionFromDir(dir: string): Promise<OpenCollection> {
-  return (await loadCollectionDirectory(dir)).collection;
+  const { collection, unreadableFiles } = await loadCollectionDirectory(dir, { keepGoing: true });
+  // Strict: a caller that cannot show a notice (the CLI) must not run without them.
+  if (unreadableFiles.length > 0) {
+    throw new Error(unreadableFiles.map(describeUnreadable).join('\n'));
+  }
+  return collection;
 }
 
 export interface LoadedCollectionDirectory {
   collection: OpenCollection;
   /** Relative files positively identified as OpenCollection-owned content. */
   managedFiles: string[];
+  /** Files left out because they could not be read, in path order. */
+  unreadableFiles: UnreadableFile[];
+  /** Each item of `collection`, by identity, to its file (a folder: its `_folder.yaml`). */
+  itemFiles: Map<object, string>;
 }
 
 export interface LoadCollectionDirectoryOptions {
@@ -56,6 +75,29 @@ export interface LoadCollectionDirectoryOptions {
    * of the collection; with no predicate every file loads as before.
    */
   skipFile?: (relativePath: string) => boolean | Promise<boolean>;
+  /** Report a file that is not valid YAML, or cannot be opened, instead of throwing. */
+  keepGoing?: boolean;
+  /** Files known to be requests: reported however little they still look like one. */
+  knownFiles?: Iterable<string>;
+}
+
+/** One file stopped the load; `file` says which and why. */
+export class UnreadableFileError extends Error {
+  readonly file: UnreadableFile;
+
+  constructor(file: UnreadableFile, message = describeUnreadable(file)) {
+    super(message);
+    this.file = file;
+  }
+}
+
+interface Walk {
+  rootDir: string;
+  managedFiles: string[];
+  unreadableFiles: UnreadableFile[];
+  itemFiles: Map<object, string>;
+  knownFiles: ReadonlySet<string>;
+  options: LoadCollectionDirectoryOptions;
 }
 
 export async function loadCollectionDirectory(
@@ -66,28 +108,81 @@ export async function loadCollectionDirectory(
   if (!rootPath) {
     throw new Error(`No opencollection.yml or opencollection.yaml in ${dir}`);
   }
-  const rootRaw = await readFile(rootPath, 'utf8');
-  const root = naming(basename(rootPath), () => parseOpenCollectionYAML(rootRaw));
-  const managedFiles = [relative(dir, rootPath).split(sep).join('/')];
-  const items = await readItems(dir, dir, managedFiles, basename(rootPath), options);
+  const root = await readRoot(rootPath);
+  const walk: Walk = {
+    rootDir: dir,
+    managedFiles: [toRelative(dir, rootPath)],
+    unreadableFiles: [],
+    itemFiles: new Map(),
+    knownFiles: new Set(options.knownFiles),
+    options,
+  };
+  const items = await readItems(dir, walk, basename(rootPath));
   const collection = { ...root, items, bundled: false };
   assertBoundedDocument(collection);
   const validation = openCollectionSchema.safeParse(collection);
   if (!validation.success) throw new Error('Invalid OpenCollection directory layout');
-  return { collection, managedFiles };
+  const { managedFiles, unreadableFiles, itemFiles } = walk;
+  unreadableFiles.sort((a, b) => a.path.localeCompare(b.path));
+  return { collection, managedFiles, unreadableFiles, itemFiles };
 }
 
-/** Say which file could not be read: a collection may hold hundreds. */
-function naming<T>(relativePath: string, parse: () => T): T {
+const toRelative = (rootDir: string, target: string) =>
+  relative(rootDir, target).split(sep).join('/');
+
+const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+/** `EACCES: permission denied, open '/long/path'` without the path, which is said already. */
+const ioReason = (error: unknown) => messageOf(error).replace(/, \w+ '.*'$/s, '');
+
+/** Parse YAML, saying which file, and which line of it, is wrong: a folder may hold hundreds. */
+function parseYaml(path: string, raw: string): unknown {
+  if (raw.trim() === '') {
+    throw new UnreadableFileError({ path, kind: 'yaml', reason: 'the file is empty' });
+  }
+  // Not left to the parser: it complains about another line, or takes the marker for text.
+  const marker = CONFLICT_MARKER.exec(raw);
+  if (marker) {
+    const line = raw.slice(0, marker.index).split('\n').length;
+    const reason = 'it still has Git conflict markers (<<<<<<<)';
+    throw new UnreadableFileError({ path, line, kind: 'yaml', reason });
+  }
   try {
-    return parse();
+    return load(raw, { schema: JSON_SCHEMA });
   } catch (error) {
-    if (!(error instanceof YAMLException)) {
-      const reason = error instanceof Error ? error.message : String(error);
-      throw new Error(`Could not read ${relativePath}: ${reason}`, { cause: error });
-    }
-    const line = error.mark ? ` (line ${error.mark.line + 1})` : '';
-    throw new Error(`${relativePath} is not valid YAML${line}: ${error.reason}`, { cause: error });
+    // `message` would quote the file.
+    const { mark, reason = messageOf(error) } = error as YAMLException;
+    throw new UnreadableFileError({ path, line: mark && mark.line + 1, kind: 'yaml', reason });
+  }
+}
+
+/** Without its root document a folder is no collection: this always throws. */
+async function readRoot(rootPath: string): Promise<OpenCollection> {
+  const path = basename(rootPath);
+  let raw: string;
+  try {
+    raw = await readFile(rootPath, 'utf8');
+  } catch (error) {
+    throw new UnreadableFileError({ path, kind: 'io', reason: ioReason(error) });
+  }
+  try {
+    parseYaml(path, raw);
+  } catch (error) {
+    const { file } = error as UnreadableFileError;
+    const line = file.line ? ` (line ${file.line})` : '';
+    throw new UnreadableFileError(
+      file,
+      `Could not read ${path}: Invalid YAML${line}: ${file.reason}`
+    );
+  }
+  try {
+    return parseOpenCollectionYAML(raw);
+  } catch (error) {
+    const reason = messageOf(error);
+    throw new UnreadableFileError(
+      { path, kind: 'schema', reason },
+      `Could not read ${path}: ${reason}`
+    );
   }
 }
 
@@ -110,14 +205,17 @@ async function findRootFile(dir: string): Promise<string | null> {
  * ordinary request file (older writers slugged a request named "OpenCollection"
  * to `opencollection.yaml`, which then vanished on reload).
  */
-async function readItems(
-  dir: string,
-  rootDir: string,
-  managedFiles: string[],
-  rootFile?: string,
-  options: LoadCollectionDirectoryOptions = {}
-): Promise<unknown[]> {
-  const entries = await readdir(dir, { withFileTypes: true });
+async function readItems(dir: string, walk: Walk, rootFile?: string): Promise<unknown[]> {
+  let entries: Dirent[];
+  try {
+    entries = await readdir(dir, { withFileTypes: true });
+  } catch (error) {
+    const path = toRelative(walk.rootDir, dir);
+    // '' is the collection folder itself.
+    if (!path) throw error;
+    report(walk, new UnreadableFileError({ path, kind: 'io', reason: ioReason(error) }));
+    return [];
+  }
   // Track each item alongside the source filename so we can break sort ties
   // deterministically. `readdir` order varies across filesystems; pinning the
   // tie-break to alphabetical filename keeps CI output stable across OSes.
@@ -127,7 +225,7 @@ async function readItems(
     const fullPath = join(dir, entry.name);
 
     if (entry.isDirectory()) {
-      const folder = await readFolder(fullPath, rootDir, managedFiles, options);
+      const folder = await readFolder(fullPath, walk);
       if (folder) indexed.push({ item: folder, sortName: entry.name });
       continue;
     }
@@ -137,13 +235,13 @@ async function readItems(
     if (entry.name === FOLDER_META) continue;
     if (!entry.name.endsWith('.yaml') && !entry.name.endsWith('.yml')) continue;
 
-    const relativePath = relative(rootDir, fullPath).split(sep).join('/');
-    if (await options.skipFile?.(relativePath)) continue;
-    const raw = await readFile(fullPath, 'utf8');
-    const parsed = naming(relativePath, () => load(raw, { schema: JSON_SCHEMA }));
-    if (!isOpenCollectionRequestItem(parsed)) continue;
-    managedFiles.push(relativePath);
-    indexed.push({ item: parsed, sortName: entry.name });
+    const relativePath = toRelative(walk.rootDir, fullPath);
+    if (await walk.options.skipFile?.(relativePath)) continue;
+    const item = await readRequest(fullPath, relativePath, walk);
+    if (!item) continue;
+    walk.managedFiles.push(relativePath);
+    walk.itemFiles.set(item, relativePath);
+    indexed.push({ item, sortName: entry.name });
   }
 
   // Primary sort: info.seq ascending (missing → MAX_SAFE_INTEGER).
@@ -159,44 +257,104 @@ async function readItems(
   return indexed.map((entry) => entry.item);
 }
 
-async function readFolder(
-  dir: string,
-  rootDir: string,
-  managedFiles: string[],
-  options: LoadCollectionDirectoryOptions = {}
-): Promise<unknown | null> {
-  const metaPath = join(dir, FOLDER_META);
-  let meta: unknown = { info: { name: basename(dir) } };
-  let hasMeta = false;
-  try {
-    const metaStat = await lstat(metaPath);
-    if (!metaStat.isFile()) throw new Error('Folder metadata must be a regular file');
-    const raw = await readFile(metaPath, 'utf8');
-    const parsed = load(raw, { schema: JSON_SCHEMA });
-    assertBoundedDocument(parsed);
-    if (!folderSchema.safeParse(parsed).success) {
-      throw new Error('Invalid OpenCollection folder metadata');
-    }
-    meta = parsed;
-    managedFiles.push(relative(rootDir, metaPath).split(sep).join('/'));
-    hasMeta = true;
-  } catch {
-    // _folder.yaml is missing or unusable; fall back to dir basename
-  }
-  const items = await readItems(dir, rootDir, managedFiles, undefined, options);
-  if (!hasMeta && items.length === 0) return null;
-  return { ...(meta as object), items };
+function report(walk: Walk, error: unknown): void {
+  if (!(error instanceof UnreadableFileError) || !walk.options.keepGoing) throw error;
+  walk.unreadableFiles.push(error.file);
 }
 
-function isOpenCollectionRequestItem(value: unknown): boolean {
+async function readRequest(
+  fullPath: string,
+  path: string,
+  walk: Walk
+): Promise<object | undefined> {
+  try {
+    const raw = await readFile(fullPath, 'utf8').catch((error: unknown) => {
+      throw new UnreadableFileError({ path, kind: 'io', reason: ioReason(error) });
+    });
+    const parsed = parseYaml(path, raw);
+    const problem = requestProblem(parsed);
+    if (problem === undefined) return parsed as object;
+    // Any other YAML in the folder (a workflow, an API spec) is not Restura's.
+    if (looksLikeRequest(parsed) || walk.knownFiles.has(path)) {
+      walk.unreadableFiles.push({ path, kind: 'schema', reason: problem });
+    }
+  } catch (error) {
+    report(walk, error);
+  }
+  return undefined;
+}
+
+async function readFolder(dir: string, walk: Walk): Promise<object | null> {
+  const metaPath = join(dir, FOLDER_META);
+  const path = toRelative(walk.rootDir, metaPath);
+  let meta: object = { info: { name: basename(dir) } };
+  let hasMeta = false;
+  try {
+    meta = await readFolderMeta(metaPath, path);
+    walk.managedFiles.push(path);
+    hasMeta = true;
+  } catch (error) {
+    // Missing is fine: the folder is then named after its directory.
+    if (error instanceof UnreadableFileError) walk.unreadableFiles.push(error.file);
+  }
+  const items = await readItems(dir, walk);
+  if (!hasMeta && items.length === 0) return null;
+  const folder = { ...meta, items };
+  walk.itemFiles.set(folder, path);
+  return folder;
+}
+
+async function readFolderMeta(metaPath: string, path: string): Promise<object> {
+  const stat = await lstat(metaPath);
+  if (!stat.isFile()) {
+    throw new UnreadableFileError({ path, kind: 'io', reason: 'it is not a regular file' });
+  }
+  const raw = await readFile(metaPath, 'utf8').catch((error: unknown) => {
+    throw new UnreadableFileError({ path, kind: 'io', reason: ioReason(error) });
+  });
+  const parsed = parseYaml(path, raw);
+  const reason = problemWith(folderSchema, parsed);
+  if (reason !== undefined) throw new UnreadableFileError({ path, kind: 'schema', reason });
+  return parsed as object;
+}
+
+const REQUEST_SCHEMAS: Record<string, z.ZodType> = {
+  http: httpRequestSchema,
+  grpc: grpcRequestSchema,
+  graphql: graphqlRequestSchema,
+  websocket: websocketRequestSchema,
+};
+
+/** Why `value` does not match `schema` (field and cause, no values), or undefined when it does. */
+function problemWith(schema: z.ZodType, value: unknown): string | undefined {
   try {
     assertBoundedDocument(value);
-  } catch {
-    return false;
+  } catch (error) {
+    return messageOf(error);
   }
-  return [httpRequestSchema, grpcRequestSchema, graphqlRequestSchema, websocketRequestSchema].some(
-    (schema) => schema.safeParse(value).success
-  );
+  const issue = schema.safeParse(value).error?.issues[0];
+  if (!issue) return undefined;
+  return issue.path.length > 0 ? `${issue.path.join('.')}: ${issue.message}` : issue.message;
+}
+
+/** The protocol a document says it is for, by `info.type` or else by its protocol block. */
+function requestKind(value: unknown): string | undefined {
+  if (!isRecord(value)) return undefined;
+  const type = isRecord(value.info) ? value.info.type : undefined;
+  const kinds = Object.keys(REQUEST_SCHEMAS);
+  // Without `info`, a `url` tells a request from another tool's `http:` settings.
+  const hasBlock = (block: unknown) => isRecord(block) && ('url' in block || isRecord(value.info));
+  return kinds.find((kind) => kind === type) ?? kinds.find((kind) => hasBlock(value[kind]));
+}
+
+function looksLikeRequest(value: unknown): boolean {
+  return requestKind(value) !== undefined;
+}
+
+/** Why a document is not one of the request kinds, or undefined for a request. */
+function requestProblem(value: unknown): string | undefined {
+  const schema = REQUEST_SCHEMAS[requestKind(value) ?? ''];
+  return schema ? problemWith(schema, value) : 'info.type: it is not a request';
 }
 
 // Re-export for callers that need to write back later

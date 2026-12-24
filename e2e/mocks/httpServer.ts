@@ -21,6 +21,7 @@ import {
 import { authRoutes, resetAuthState, TEST_AUTH_FIXTURES } from './authRoutes';
 import { getSelfSignedCert } from './cert';
 import { schema as graphqlSchema } from './graphqlSchema';
+import { largeBodyRoutes } from './largeBodyRoutes';
 
 export interface MockHttpServerHandle {
   port: number;
@@ -455,6 +456,7 @@ const routes: Route[] = [
   },
 
   ...authRoutes,
+  ...largeBodyRoutes,
 
   // -- Multipart upload echo -------------------------------------------------
   {

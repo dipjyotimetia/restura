@@ -1,9 +1,9 @@
 import type { SecretValue } from '@shared/secrets/secret-ref';
 import { describe, expect, it } from 'vitest';
-import type { AuthConfig, HttpRequest } from '@/types';
+import type { AuthConfig, CollectionItem, HttpRequest } from '@/types';
 import { requestOf } from '../../../../../tests/helpers/requestOf';
 import { exportBrunoCollection } from '../bruno-exporter';
-import { authToBruno } from '../brunoAuthExport';
+import { authToBruno, unsetAuthToBruno } from '../brunoAuthExport';
 import { importBrunoCollection } from '../importers/bruno';
 
 const external = {
@@ -170,5 +170,22 @@ describe('Restura auth as Bruno blocks', () => {
     expect(() => authToBruno(odd, true)).toThrow("does not support auth type 'hawk'");
     expect(authToBruno(odd, false)).toBeNull();
     expect(authToBruno({ type: 'none' }, true)).toBeNull();
+  });
+});
+
+describe('a request without auth below a collection with one', () => {
+  const inherits = (item: object) => unsetAuthToBruno(item as CollectionItem, true)?.discriminator;
+  const request = (auth: AuthConfig) => ({
+    id: 'i',
+    type: 'request',
+    name: 'r',
+    request: { auth },
+  });
+
+  it('is written as `inherit`, or as `none` when it is set to No Auth', () => {
+    expect(inherits(request({ type: 'none' }))).toBe('inherit');
+    expect(inherits(request({ type: 'none', inherit: false }))).toBe('none');
+    expect(inherits({ ...request({ type: 'none' }), _postman: { noauth: true } })).toBe('none');
+    expect(unsetAuthToBruno(request({ type: 'none' }) as CollectionItem, false)).toBeNull();
   });
 });

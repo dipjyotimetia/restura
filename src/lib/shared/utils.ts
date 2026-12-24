@@ -71,11 +71,14 @@ export function formatDate(timestamp: number): string {
  * Cut a string to `limit` characters, appending a marker with the count of
  * chars dropped. Shared by every store that bounds a persisted blob's size
  * (console entries, workflow execution history, …) so the "over the limit"
- * marker text stays consistent across the app.
+ * marker text stays consistent across the app. `total` is the original length
+ * when `str` is already a cut of it.
  */
-export function truncateForPersist(str: string, limit: number): string {
+export function truncateForPersist(str: string, limit: number, total = str.length): string {
   if (str.length <= limit) return str;
-  return `${str.slice(0, limit)}…[truncated ${str.length - limit} chars]`;
+  // A slice keeps the whole original in memory; the copy lets a 50 MB body go.
+  const kept = structuredClone(str.slice(0, limit));
+  return `${kept}…[truncated ${total - limit} chars]`;
 }
 
 /**

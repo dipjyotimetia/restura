@@ -37,6 +37,7 @@ import {
   collectionSyncOffMessage,
   isCollectionSyncAllowed,
 } from '../sync/collection-sync-gate';
+import { assertCommitReadable } from './git-commit-check';
 import { type FingerprintLimits, fingerprintFiles } from './git-fingerprint';
 import {
   gitAbortMerge,
@@ -317,6 +318,7 @@ export async function gitCommit(
   const dir = ensureDirectoryAllowed(directoryPath);
   if (options.paths) for (const p of options.paths) resolveWithin(dir, p);
   return withLock(dir, async () => {
+    await assertCommitReadable(dir, options);
     if (options.all) await runGit(dir, ['add', '-A', '--', '.']);
     if (!options.paths?.length) await assertNothingStagedOutside(dir);
     const args = ['commit', '-m', message];
@@ -503,7 +505,8 @@ export async function gitCloneWorkspace(
   }
   await runGit(parent, ['clone', '--', sanitiseRemoteUrl(remoteUrl), destination]);
   try {
-    await loadCollectionDirectory(destination);
+    // One broken file does not make the clone useless: the collection opens and lists it.
+    await loadCollectionDirectory(destination, { keepGoing: true });
   } catch {
     throw new GitError(
       'Repository cloned, but it is not a valid OpenCollection workspace. No collection was opened.',

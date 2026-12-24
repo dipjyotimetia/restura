@@ -5,6 +5,8 @@
  * share one byte-level behaviour; socket I/O stays in the twins.
  */
 
+import { ResponseTooLargeError } from '@shared/protocol/proxy-limits';
+
 const ENCODER = new TextEncoder();
 
 /** One response head: status line plus header fields. */
@@ -316,10 +318,6 @@ export interface DecodeOptions {
 
 type DecompressionFormat = ConstructorParameters<typeof DecompressionStream>[0];
 
-function tooLargeDecoded(maxBytes: number): Error {
-  return new Error(`Response too large (max ${maxBytes / 1024 / 1024}MB)`);
-}
-
 function indexOfCrlf(bytes: Uint8Array, from: number): number {
   for (let i = from; i + 1 < bytes.length; i++) {
     if (bytes[i] === 13 && bytes[i + 1] === 10) return i;
@@ -375,7 +373,7 @@ async function runDecompression(
     total += value.byteLength;
     if (total > maxBytes) {
       await reader.cancel().catch(() => {});
-      throw tooLargeDecoded(maxBytes);
+      throw new ResponseTooLargeError(maxBytes);
     }
     chunks.push(value);
   }
@@ -411,14 +409,14 @@ async function decodeCoding(
     try {
       return await runDecompression('deflate', bytes, options.maxBytes);
     } catch (err) {
-      if (err instanceof Error && /too large/i.test(err.message)) throw err;
+      if (err instanceof ResponseTooLargeError) throw err;
       return runDecompression('deflate-raw', bytes, options.maxBytes);
     }
   }
   if (coding === 'br') {
     if (options.brotli) {
       const out = await options.brotli(bytes);
-      if (out.byteLength > options.maxBytes) throw tooLargeDecoded(options.maxBytes);
+      if (out.byteLength > options.maxBytes) throw new ResponseTooLargeError(options.maxBytes);
       return out;
     }
     if (supportsFormat('brotli')) return runDecompression('brotli', bytes, options.maxBytes);

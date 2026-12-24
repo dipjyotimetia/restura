@@ -91,6 +91,7 @@ Sending with an environment is a separate checkbox, **Agents may send with this 
 
 There is no setting that auto-approves deletes or sends.
 
+- **Credentials going somewhere new always ask.** A change that would send credentials to another host, or start sending a folder's or collection's credentials with a request, asks in every mode.
 - **Scripts always ask.** A change that adds or edits a pre-request or test script, including an import that contains scripts, asks in every mode and shows the full script, because scripts run with full access to your variables on every send.
 - **Approval covers exactly what you saw.** If the request, its collection, the environment or the globals change while a dialog is open (for example because the agent made another change), the call is refused and the agent has to ask again.
 - **Send dialogs show the details.** A single send shows the URL with variables filled in, and which scripts will run. A collection run lists every host it will send to, with each request's method and auth type, so a request the agent pointed somewhere new stands out.

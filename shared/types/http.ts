@@ -154,6 +154,25 @@ export interface HttpRequest {
   graphqlSubscriptionProtocol?: GraphQLSubscriptionProtocol;
 }
 
+/** What became of a body sent with "Send and download" (desktop). */
+export type ResponseDownload = {
+  /** Finds the file again for "Show in folder"; the window never sends a path back. */
+  requestId: string;
+  /** Time the save dialog was open, left out of the response time. */
+  pausedMs: number;
+  /** The request has a test script or response variables, which need the body. */
+  scriptsSkipped?: boolean;
+} & (
+  | {
+      state: 'saved';
+      fileName: string;
+      /** Shown to the user. Never stored in history or the console. */
+      path: string;
+    }
+  /** The user closed the save dialog, so nothing was kept. */
+  | { state: 'dismissed' }
+);
+
 export interface Response {
   /**
    * Result of validating this response against the OpenAPI spec attached to
@@ -198,6 +217,8 @@ export interface Response {
    * place of the loading skeleton; the complete response replaces it.
    */
   partial?: boolean;
+  /** Set when the body went to a file or nowhere, not into `body`. */
+  download?: ResponseDownload;
   /**
    * Where the time went, as measured by the proxy core: time to headers and
    * body download everywhere; DNS and connect (incl. TLS) on desktop direct

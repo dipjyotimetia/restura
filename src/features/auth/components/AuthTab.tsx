@@ -5,10 +5,11 @@ import type * as React from 'react';
 import { cn } from '@/lib/shared/utils';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { AuthConfig } from '@/types';
+import type { UnsetAuthChoice } from '../lib/unsetAuthChoice';
 import AuthConfiguration from './AuthConfig';
 import { type AuthTypeGroup, AuthTypePicker } from './AuthTypePicker';
 import type { IssuedTokenWriter } from './editors/types';
-import { InheritedAuthHint } from './InheritedAuthHint';
+import { InheritedAuthHint, useUnsetAuthChoice } from './InheritedAuthHint';
 import { UnsupportedAuthNotice } from './UnsupportedAuthNotice';
 
 export interface AuthTabProps {
@@ -28,6 +29,8 @@ export interface AuthTabProps {
   notices?: React.ReactNode;
   /** Show the folder / collection inherited-auth hint. Default true. */
   showInheritedHint?: boolean;
+  /** "Inherit" / "No Auth", for a folder; a request's is looked up by its id. */
+  unset?: UnsetAuthChoice;
   /**
    * Where an OAuth 2.0 token lands when it arrives. Defaults to the request tab
    * holding `request.id`; an editor whose auth lives elsewhere (a WebSocket
@@ -73,9 +76,11 @@ export function AuthTab({
   ariaLabel = 'Authentication type',
   notices,
   showInheritedHint = true,
+  unset,
   bindTokenTarget,
   className,
 }: AuthTabProps) {
+  const requestUnset = useUnsetAuthChoice(request);
   return (
     <div
       className={cn(
@@ -89,6 +94,7 @@ export function AuthTab({
           groups={groups}
           onChange={onChange}
           ariaLabel={ariaLabel}
+          unset={unset ?? requestUnset}
         />
       </div>
       <div className="p-4 max-sm:p-3 space-y-3 min-w-0 overflow-auto">

@@ -17,14 +17,34 @@ export const LAYOUT_ROOT_FILE = 'opencollection.yml';
  * relative POSIX paths in emission order.
  */
 export function collectionToLayoutFiles(oc: OpenCollection): Record<string, string> {
+  return collectionToLayout(oc).files;
+}
+
+/** Where one item went: a request's file, or a folder's `_folder.yaml` and its children. */
+export interface LayoutNode {
+  path: string;
+  children?: LayoutNode[];
+}
+
+export interface CollectionLayout {
+  files: Record<string, string>;
+  /** One node per item, in item order. */
+  nodes: LayoutNode[];
+}
+
+/** {@link collectionToLayoutFiles}, plus each item's path. No item is given a `reserved` path. */
+export function collectionToLayout(
+  oc: OpenCollection,
+  reserved: Iterable<string> = []
+): CollectionLayout {
   const { items, ...rootRest } = oc;
   // Root file holds metadata + config; items live as nested files
   const root = (compact({ ...rootRest, bundled: false }) ?? {}) as Record<string, unknown>;
   const files: Record<string, string> = {
     [LAYOUT_ROOT_FILE]: serializeOpenCollectionYAML(root as OpenCollection),
   };
-  layoutItems((items ?? []) as unknown[], '', files);
-  return files;
+  const taken = new Set([...reserved].map((path) => path.toLowerCase()));
+  return { files, nodes: layoutItems((items ?? []) as unknown[], '', files, taken) };
 }
 
 /** Bundled single-file YAML (`bundled: true`). */
@@ -33,7 +53,13 @@ export function collectionToBundledYAML(oc: OpenCollection): string {
   return serializeOpenCollectionYAML({ ...compacted, bundled: true } as OpenCollection);
 }
 
-function layoutItems(items: unknown[], prefix: string, files: Record<string, string>): void {
+function layoutItems(
+  items: unknown[],
+  prefix: string,
+  files: Record<string, string>,
+  taken: ReadonlySet<string>
+): LayoutNode[] {
+  const nodes: LayoutNode[] = [];
   // Track names already used in this directory so two items with similar
   // names ("User", "User !") don't both slug to the same filename and
   // silently overwrite each other.
@@ -48,7 +74,8 @@ function layoutItems(items: unknown[], prefix: string, files: Record<string, str
     const { name } = item.info as { name: string };
     const info: unknown = { ...(item.info as object), seq: index + 1 };
     if (isFolder(item)) {
-      const folderPrefix = `${prefix}${uniqueSlug(name, usedSlugs)}/`;
+      const slug = uniqueSlug(name, usedSlugs, (it) => taken.has(`${prefix}${it}/_folder.yaml`));
+      const folderPrefix = `${prefix}${slug}/`;
       // `info` is always present, so every folder gets a `_folder.yaml` and
       // an empty folder still exists in the layout.
       const folderMeta = compact({ info, request: item.request, docs: item.docs });
@@ -57,23 +84,28 @@ function layoutItems(items: unknown[], prefix: string, files: Record<string, str
           folderMeta as OpenCollection
         );
       }
-      layoutItems((item.items as unknown[]) ?? [], folderPrefix, files);
+      const children = layoutItems((item.items as unknown[]) ?? [], folderPrefix, files, taken);
+      nodes.push({ path: `${folderPrefix}_folder.yaml`, children });
     } else {
-      const slug = uniqueSlug(name, usedSlugs, RESERVED_FILE_SLUGS);
-      files[`${prefix}${slug}.yaml`] = serializeOpenCollectionYAML(
-        compact({ ...item, info }) as OpenCollection
+      const slug = uniqueSlug(
+        name,
+        usedSlugs,
+        (it) => it === ROOT_SLUG || taken.has(`${prefix}${it}.yaml`)
       );
+      const path = `${prefix}${slug}.yaml`;
+      files[path] = serializeOpenCollectionYAML(compact({ ...item, info }) as OpenCollection);
+      nodes.push({ path });
     }
   }
+  return nodes;
 }
 
 /**
- * Request-file slugs that would collide with a collection root document
+ * The request-file slug that would collide with a collection root document
  * (`opencollection.yaml`). The reader skips the root document, so a request
  * written there would silently vanish on reload.
  */
-const RESERVED_FILE_SLUGS: ReadonlySet<string> = new Set(['opencollection']);
-const NO_RESERVED_SLUGS: ReadonlySet<string> = new Set();
+const ROOT_SLUG = 'opencollection';
 
 function isFolder(item: Record<string, unknown>): boolean {
   const info = item.info as { type?: string } | undefined;
@@ -113,12 +145,8 @@ function slugify(name: string): string {
  * `reserved`. If the base slug is taken, appends `-2`, `-3`, ... until a free
  * name is found. Mutates `used` to reserve the chosen slug.
  */
-function uniqueSlug(
-  name: string,
-  used: Set<string>,
-  reserved: ReadonlySet<string> = NO_RESERVED_SLUGS
-): string {
-  const taken = (slug: string) => used.has(slug) || reserved.has(slug);
+function uniqueSlug(name: string, used: Set<string>, reserved: (slug: string) => boolean): string {
+  const taken = (slug: string) => used.has(slug) || reserved(slug);
   const base = slugify(name);
   if (!taken(base)) {
     used.add(base);

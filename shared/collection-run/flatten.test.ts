@@ -158,44 +158,50 @@ describe('flattenCollection — inheritance contract', () => {
   });
 
   describe('Postman send guard', () => {
-    const noauthFolder = folder('NF', [req('child')], {
-      _postman: { noauth: true },
+    const hawkFolder = folder('HF', [req('child')], {
+      _postman: { auth: { type: 'hawk' } },
     } as Partial<CollectionItem>);
 
-    it('blocks a request below an explicit noauth folder when an auth would be substituted', () => {
-      const [leaf] = flattenCollection([noauthFolder], { ...opts, rootAuth: bearer('ROOT') });
-      expect(leaf?.blocked).toMatch(/inherited from "NF"/);
-      expect(leaf?.blocked).toMatch(/Restura will not send/);
-    });
-
-    it('names the refusing sender', () => {
-      const [leaf] = flattenCollection([noauthFolder], {
-        ...opts,
-        sender: 'the CLI',
-        rootAuth: bearer('ROOT'),
-      });
+    it('blocks a request below an unsupported-auth folder and names the refusing sender', () => {
+      const [leaf] = flattenCollection([hawkFolder], { ...opts, sender: 'the CLI' });
+      expect(leaf?.blocked).toMatch(/inherited from "HF"/);
       expect(leaf?.blocked).toMatch(/the CLI will not send/);
     });
 
     it('names the owning folder by its name or by its path, per host', () => {
-      const nested = [folder('Outer', [noauthFolder])];
-      const byName = flattenCollection(nested, { ...opts, rootAuth: bearer('ROOT') });
-      const byPath = flattenCollection(nested, {
-        ...opts,
-        guardOwner: 'path',
-        rootAuth: bearer('ROOT'),
-      });
-      expect(byName[0]?.blocked).toMatch(/inherited from "NF"/);
-      expect(byPath[0]?.blocked).toMatch(/inherited from "Outer\/NF"/);
-    });
-
-    it('blocks nothing without a configured auth above', () => {
-      expect(flattenCollection([noauthFolder], opts)[0]?.blocked).toBeUndefined();
+      const nested = [folder('Outer', [hawkFolder])];
+      const byName = flattenCollection(nested, opts);
+      const byPath = flattenCollection(nested, { ...opts, guardOwner: 'path' });
+      expect(byName[0]?.blocked).toMatch(/inherited from "HF"/);
+      expect(byPath[0]?.blocked).toMatch(/inherited from "Outer\/HF"/);
     });
 
     it('still reports the inherited auth of a blocked leaf (hosts decide what to do with it)', () => {
-      const [leaf] = flattenCollection([noauthFolder], { ...opts, rootAuth: bearer('ROOT') });
+      const [leaf] = flattenCollection([hawkFolder], { ...opts, rootAuth: bearer('ROOT') });
       expect(leaf?.inheritedAuth?.bearer?.token).toBe('ROOT');
+    });
+  });
+
+  describe('"No Auth"', () => {
+    const marked = { _postman: { noauth: true } } as Partial<CollectionItem>;
+
+    it.each([
+      ['the request', [{ ...req('child'), ...marked }]],
+      ['the request, by the user', [req('child', { auth: { type: 'none', inherit: false } })]],
+      ['its folder', [folder('NF', [req('child')], marked)]],
+      ['a folder further up', [folder('NF', [folder('Plain', [req('child')])], marked)]],
+    ])('on %s sends the leaf with no credential from above', (_where, items) => {
+      const [leaf] = flattenCollection(items, { ...opts, rootAuth: bearer('ROOT') });
+      expect(leaf?.blocked).toBeUndefined();
+      expect(leaf?.inheritedAuth).toEqual({ type: 'none', inherit: false });
+    });
+
+    it('does not reach a folder below it that has its own auth', () => {
+      const items = [
+        folder('NF', [folder('Authed', [req('child')], { auth: bearer('IN') })], marked),
+      ];
+      const [leaf] = flattenCollection(items, { ...opts, rootAuth: bearer('ROOT') });
+      expect(leaf?.inheritedAuth?.bearer?.token).toBe('IN');
     });
   });
 });

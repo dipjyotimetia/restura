@@ -95,11 +95,16 @@ If a keychain secret can't be resolved at send time (for example a collection op
 
 ## Inheritance
 
-Auth on a collection cascades to every child folder and request unless overridden. Use the **Inherit auth from parent** option (default) on new requests.
+Auth on a collection cascades to every child folder and request unless overridden. New requests inherit.
 
-Imported Postman "No Auth" is the exception: Restura's `none` means inherit, so an imported explicit `noauth` request below a configured ancestor, or any request below an unsupported-auth folder, is not sent and the Auth tab shows a "Not sent" banner. See [Postman import](/guides/postman/#postman-import).
+When a folder or the collection has auth, a request's **Auth** tab offers both choices, and a note says which one applies:
 
-The guard holds while the collection stays in Restura's own store (and in Postman export), but OpenCollection and git-folder saves do not preserve it until #1232 adds an explicit no-auth to the model: they write `none` as omitted, which means inherit, so the request inherits the ancestor credential again after the round trip. Set the auth explicitly on those requests before saving to those formats.
+- **Inherit (Bearer)**, with the type it takes from above: the nearest folder that has auth wins.
+- **No Auth**: the request is sent with no credential, whatever is above it. Use it for a login or health endpoint in an authenticated collection.
+
+**Folder settings → Auth** has the same two choices. "No Auth" on a folder applies to every request inside it that has no auth of its own.
+
+An imported "No Auth" (Postman, Insomnia, Bruno, Hoppscotch) stays "No Auth". An imported type Restura does not support is not sent until you choose another; see [Postman import](/guides/postman/#postman-import). Both are kept in Git-friendly folders, sync and [OpenCollection files](/reference/opencollection/#no-auth-and-unsupported-auth), and apply in the app and in `restura run`.
 
 ## Tips
 

@@ -86,4 +86,31 @@ describe('UrlBar feedback', () => {
     });
     expect(toastMocks.error).toHaveBeenCalled();
   });
+
+  it('offers Send and download from the Send menu, only where it is supported', async () => {
+    const { props, rerender } = renderUrlBar('https://example.com');
+    expect(screen.queryByRole('button', { name: 'More ways to send' })).toBeNull();
+
+    // Sending starts at once, as in the app.
+    const onDownload = vi.fn(() =>
+      rerender(<UrlBar {...props} isLoading onDownload={onDownload} />)
+    );
+    rerender(<UrlBar {...props} onDownload={onDownload} />);
+    const more = screen.getByRole('button', { name: 'More ways to send' });
+    fireEvent.keyDown(more, { key: 'Enter' });
+    fireEvent.click(await screen.findByRole('menuitem', { name: /Send and download/ }));
+    expect(onDownload).toHaveBeenCalledOnce();
+    expect(props.onSend).not.toHaveBeenCalled();
+    rerender(<UrlBar {...props} onDownload={onDownload} />);
+    expect(screen.queryByRole('menuitem')).toBeNull();
+
+    // Kept in place, and focusable, while the request runs or cannot be sent.
+    for (const blocked of [{ isLoading: true }, { url: '' }]) {
+      rerender(<UrlBar {...props} {...blocked} onDownload={onDownload} />);
+      const button = screen.getByRole('button', { name: 'More ways to send' });
+      expect(button).toHaveAttribute('aria-disabled', 'true');
+      fireEvent.keyDown(button, { key: 'Enter' });
+      expect(screen.queryByRole('menuitem')).toBeNull();
+    }
+  });
 });

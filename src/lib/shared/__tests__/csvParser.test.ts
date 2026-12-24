@@ -19,6 +19,13 @@ describe('looksLikeCsv', () => {
   });
 });
 
+describe('looksLikeCsv on a large body', () => {
+  it('judges it by its first lines, ignoring the one the sample cuts', () => {
+    expect(looksLikeCsv(`${'a,b,c\n'.repeat(3)}${'x'.repeat(100_000)}`)).toBe(true);
+    expect(looksLikeCsv(`${'x'.repeat(100_000)}\na,b\nc,d`)).toBe(false);
+  });
+});
+
 describe('isCsvResponse', () => {
   it('accepts explicit text/csv regardless of body shape', () => {
     expect(isCsvResponse('text/csv; charset=utf-8', 'whatever')).toBe(true);

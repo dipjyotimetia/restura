@@ -82,8 +82,8 @@ export interface AuthOutcome {
   sidecarAuth?: Raw;
   /**
    * The Postman auth was an explicit `noauth` (#1232). Callers set
-   * `_postman.noauth` so inheritance is cut and the send guard can tell it
-   * apart from `inherit` (both are `{ type: 'none' }` in the typed model).
+   * `_postman.noauth`, which tells it apart from `inherit` (both are
+   * `{ type: 'none' }` in the typed model) and cuts inheritance.
    */
   noauth?: true;
 }
@@ -115,9 +115,8 @@ export function inheritFrom(
 ): InheritedPostmanAuth {
   const unsupported = hasUnsupportedPostmanAuth(node);
   if (unsupported) return { unsupported };
-  // An explicit `noauth` cuts the chain too: its inheriting descendants get
-  // `none`, never an ancestor's credential (the send guard then refuses them
-  // while a configured auth sits above, see `auth-guard.ts`).
+  // An explicit `noauth` cuts the chain too: its inheriting descendants are
+  // sent with no auth, never with an ancestor's credential.
   if (node._postman.noauth === true) return {};
   if (isConfiguredAuth(node.auth)) return { auth: node.auth };
   return parent;
@@ -161,33 +160,6 @@ export function convertAuthBlock(raw: Raw, ownerName: string, ctx: ParseContext)
       ctx.report.unsupportedAuth(result.authType, ownerName);
       return { auth: result.auth, sidecarAuth: unmappedAuthRemainder(raw) };
   }
-}
-
-/**
- * Mark an explicit Postman `noauth` on `sidecar` and, when a configured
- * ancestor auth would otherwise be substituted at send time, report it.
- */
-export function markExplicitNoauth(
-  authOut: AuthOutcome,
-  sidecar: PostmanSidecar,
-  inherited: InheritedPostmanAuth,
-  ownerName: string,
-  ctx: ParseContext
-): void {
-  if (!authOut.noauth) return;
-  sidecar.noauth = true;
-  reportExplicitNoauth(sidecar, inherited, ownerName, ctx);
-}
-
-/** Report a `_postman.noauth` owner when a configured ancestor auth sits above it. */
-export function reportExplicitNoauth(
-  sidecar: PostmanSidecar,
-  inherited: InheritedPostmanAuth,
-  ownerName: string,
-  ctx: ParseContext
-): void {
-  if (sidecar.noauth === true && inherited.auth)
-    ctx.report.unmodelled('explicit-noauth', ownerName);
 }
 
 /**

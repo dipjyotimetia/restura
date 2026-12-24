@@ -9,7 +9,7 @@
   - `wrangler.jsonc` keeps `ENVIRONMENT: production` and never sets `DEV_BYPASS_AUTH` or `ALLOW_PRIVATE_IPS` in `vars`. Secrets go in `wrangler secret`, not `vars`.
 - **CORS** is closed by default: never echo the Origin when `ALLOWED_ORIGIN` is unset. Wildcard `*` matches exactly one DNS label. `exposeHeaders` lists only `x-restura-*`.
 - **Bodies and errors.** JSON routes parse through `parseJsonBody` (400 on bad input). Small and public routes pass `maxBytes`. Streaming-body routes keep `hono/body-limit`.
-  - Buffered upstream responses stay capped at `MAX_RESPONSE_SIZE` (10 MB). The streaming branch is entered only on an exact media-type match or explicit `streamingMode`.
+  - Buffered upstream responses stay capped at `MAX_RESPONSE_SIZE` (10 MB); only self-host can raise it (`MAX_RESPONSE_MB`, at most 200). The streaming branch is entered only on an exact media-type match or explicit `streamingMode`.
   - Errors never carry stacks, and never more internal detail than today.
   - CONNECT, TRACE and TRACK are denied in any casing (`shared/protocol/http-method.ts`).
   - Desktop-only TLS knobs are rejected on the Worker.

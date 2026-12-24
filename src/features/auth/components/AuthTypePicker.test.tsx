@@ -1,7 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { useCollectionStore } from '@/store/useCollectionStore';
-import type { GrpcRequest } from '@/types';
+import { describe, expect, it, vi } from 'vitest';
 import { AuthTypePicker } from './AuthTypePicker';
 
 const groups = [
@@ -13,10 +11,6 @@ const groups = [
     ],
   },
 ];
-
-const request = { id: 'g-1', auth: { type: 'none' as const } };
-
-afterEach(() => useCollectionStore.setState({ collections: [] }));
 
 describe('AuthTypePicker', () => {
   it('marks the current type pressed and switches type, keeping other auth fields', () => {
@@ -37,39 +31,37 @@ describe('AuthTypePicker', () => {
     expect(onChange).toHaveBeenCalledWith({ type: 'bearer', bearer: { token: 'kept' } });
   });
 
-  it('labels "No Auth" as Inherit (…) when a folder supplies auth', () => {
-    const grpc: GrpcRequest = {
-      id: 'g-1',
-      name: 'g',
-      type: 'grpc',
-      methodType: 'unary',
-      url: '',
-      service: '',
-      method: '',
-      metadata: [],
-      message: '',
-      auth: { type: 'none' },
-    };
-    useCollectionStore.setState({
-      collections: [
-        {
-          id: 'c',
-          name: 'C',
-          items: [
-            {
-              id: 'f',
-              name: 'F',
-              type: 'folder',
-              auth: { type: 'basic', basic: { username: 'u', password: 'p' } },
-              items: [{ id: 'g-1', name: 'g', type: 'request', request: grpc }],
-            },
-          ],
-        },
-      ],
-    } as never);
-    render(
-      <AuthTypePicker request={request} groups={groups} onChange={vi.fn()} ariaLabel="Auth type" />
+  const names = () => screen.getAllByRole('button').map((button) => button.textContent);
+  const pressed = () =>
+    screen.getAllByRole('button', { pressed: true }).map((button) => button.textContent);
+
+  it('offers inheriting and sending none apart, and keeps the typed credentials', () => {
+    const onChange = vi.fn();
+    const auth = { type: 'none' as const, bearer: { token: 'kept' } };
+    const props = { request: { id: 'g', auth }, groups, onChange, ariaLabel: 'Auth type' };
+    const { rerender } = render(
+      <AuthTypePicker
+        {...props}
+        unset={{ selected: 'inherit', inheritLabel: 'Inherit (Basic)', pinInherit: false }}
+      />
     );
-    expect(screen.getByRole('button', { name: 'Inherit (Basic)' })).toBeInTheDocument();
+    expect(names()).toEqual(['Inherit (Basic)', 'No Auth', 'Bearer']);
+    expect(pressed()).toEqual(['Inherit (Basic)']);
+    fireEvent.click(screen.getByRole('button', { name: 'No Auth' }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...auth, inherit: false });
+
+    const noAuth = { ...auth, inherit: false };
+    rerender(
+      <AuthTypePicker
+        {...props}
+        request={{ id: 'g', auth: noAuth }}
+        unset={{ selected: 'no-auth', inheritLabel: 'Inherit (Basic)', pinInherit: true }}
+      />
+    );
+    expect(pressed()).toEqual(['No Auth']);
+    fireEvent.click(screen.getByRole('button', { name: 'Inherit (Basic)' }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...auth, inherit: true });
+    fireEvent.click(screen.getByRole('button', { name: 'Bearer' }));
+    expect(onChange).toHaveBeenLastCalledWith({ type: 'bearer', bearer: { token: 'kept' } });
   });
 });

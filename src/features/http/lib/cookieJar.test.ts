@@ -2,7 +2,10 @@ import { describe, expect, it } from 'vitest';
 import {
   applySetCookies,
   type CookieItem,
+  cookieSite,
   cookiesForUrl,
+  jarMismatch,
+  putCookie,
   responseCookieHops,
   withJarCookies,
 } from './cookieJar';
@@ -158,5 +161,58 @@ describe('cookie jar edge cases', () => {
     expect(withJarCookies(headers, [{ key: 'jar', value: '2' }])).toEqual({
       cookie: 'mine=1; jar=2',
     });
+  });
+});
+
+describe('cookie jar — identity and hosts', () => {
+  const item = (over: Partial<CookieItem>): CookieItem => ({
+    id: over.id ?? 'x',
+    key: 'sid',
+    value: 'v',
+    domain: 'example.com',
+    path: '/',
+    secure: false,
+    httpOnly: false,
+    ...over,
+  });
+
+  it('sends a cookie back to an IPv6 host', () => {
+    const jar = store([], 'http://[::1]:3000/', 'sid=x');
+    expect(jar[0]?.domain).toBe('::1');
+    expect(cookiesForUrl(jar, 'http://[::1]:3000/', NOW)).toHaveLength(1);
+    // A script once stored the bracketed form.
+    expect(cookiesForUrl([item({ domain: '[::1]' })], 'http://[::1]/', NOW)).toHaveLength(1);
+  });
+
+  it('keeps one cookie per name, domain and path, however the domain is written', () => {
+    const jar = [item({ id: 'a', domain: '.Example.com' })];
+    const next = store(jar, 'https://example.com/', 'sid=new; Path=/');
+    expect(next).toHaveLength(1);
+    expect(next[0]).toMatchObject({ id: 'a', value: 'new', hostOnly: true });
+  });
+
+  it('puts a cookie in place of its own id and of a twin', () => {
+    const jar = [item({ id: 'a' }), item({ id: 'b', key: 'other' }), item({ id: 'c', path: '/x' })];
+    // Editing c into a's identity removes a and keeps the earlier position.
+    const next = putCookie(jar, item({ id: 'c', value: 'edited', domain: '.EXAMPLE.com' }));
+    expect(next.map((c) => [c.id, c.value, c.domain])).toEqual([
+      ['c', 'edited', 'example.com'],
+      ['b', 'v', 'example.com'],
+    ]);
+    expect(putCookie(jar, item({ id: 'd', key: 'new' }))).toHaveLength(4);
+  });
+
+  it('names the site a host belongs to', () => {
+    expect(cookieSite('api.shop.example.co.uk')).toBe('example.co.uk');
+    expect(cookieSite('127.0.0.1')).toBe('127.0.0.1');
+    expect(cookieSite('db')).toBe('db');
+  });
+
+  it('says why a cookie stays out of a request', () => {
+    const why = (cookie: CookieItem, url: string) => jarMismatch(cookie, new URL(url), NOW);
+    expect(why(item({ domain: 'com' }), 'https://example.com/')).toBe('domain');
+    expect(why(item({ path: '' }), 'https://example.com/')).toBeUndefined();
+    expect(why(item({ expires: '2020-01-01T00:00:00Z' }), 'https://example.com/')).toBe('expired');
+    expect(why(item({ expires: 'garbage' }), 'https://example.com/')).toBeUndefined();
   });
 });

@@ -15,6 +15,7 @@ export const authConfigSchema = z.object({
     'ntlm',
     'wsse',
   ]),
+  inherit: z.boolean().optional(),
   basic: z
     .object({
       username: z.string(),

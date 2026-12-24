@@ -10,6 +10,12 @@ import type { GrpcRequest, GrpcResponse } from '@/types';
 const electron = vi.hoisted(() => ({ on: false }));
 const proxyCall = vi.fn();
 const electronCall = vi.fn();
+const subRequest = vi.fn();
+
+vi.mock('@/lib/shared/transport', async (importActual) => ({
+  ...(await importActual<typeof import('@/lib/shared/transport')>()),
+  executeProxiedRequest: (...args: unknown[]) => subRequest(...args),
+}));
 
 vi.mock('@/lib/shared/platform', async (importActual) => ({
   ...(await importActual<typeof import('@/lib/shared/platform')>()),
@@ -83,6 +89,27 @@ describe.each([
   const call = () => (isDesktop ? electronCall : proxyCall);
   beforeEach(() => {
     electron.on = isDesktop;
+  });
+
+  it.each([
+    ['preRequestScript', 0],
+    ['testScript', 1],
+  ])('Stop ends a running %s', async (script, sent) => {
+    const stop = new AbortController();
+    subRequest.mockImplementation(() => {
+      stop.abort();
+      return new Promise(() => undefined);
+    });
+    const running = grpcProtocol.runRequest(
+      grpcReq({ [script]: "await pm.sendRequest('http://x')" }),
+      {
+        signal: stop.signal,
+        variables: { tenant: 'acme' },
+        protocolOptions: { descriptors: ['AAA='] },
+      }
+    );
+    await expect(running).rejects.toMatchObject({ name: 'AbortError' });
+    expect(call()).toHaveBeenCalledTimes(sent);
   });
 
   it('keeps the pre-request output on the error of a call that fails to open', async () => {

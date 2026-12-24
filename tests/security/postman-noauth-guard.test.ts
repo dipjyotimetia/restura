@@ -1,3 +1,4 @@
+import axios from 'axios';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   PostmanAuthBlockedError,
@@ -13,6 +14,7 @@ import { executeRequest, executeStreamingRequest } from '@/features/http/lib/req
 import { buildMcpRunConnectAuth } from '@/features/mcp/lib/mcpRunRequest';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { findInheritedAuth } from '../../shared/auth/inheritance';
 import { importPostmanCollection } from '../../shared/collections/postman';
 import { postmanBlockedReasonFor } from '../../shared/collections/postman/auth-guard';
 import type { Collection, CollectionItem, HttpRequest } from '../../shared/types';
@@ -22,7 +24,8 @@ import type { Collection, CollectionItem, HttpRequest } from '../../shared/types
  * (or an unsupported Postman auth such as hawk) must therefore never let an
  * ancestor's credential be substituted at send time: Postman would send no
  * credential (or a hawk signature), never the collection's bearer token
- * (#1228, #1232). Every app send path refuses instead.
+ * (#1228, #1232). "No Auth" is therefore sent with no credential at all, and an
+ * auth Restura cannot sign is refused on every app send path.
  */
 
 const SECRET = 'collection-secret';
@@ -99,12 +102,13 @@ function asTab(c: Collection, name: string): HttpRequest {
   return { ...req(c, name), auth: { type: 'none' } };
 }
 
-const BLOCKED = ['Folder child', 'Noauth request', 'Hawk child'];
+const NO_AUTH = ['Folder child', 'Noauth request'];
+const NEVER_BEARER = [...NO_AUTH, 'Hawk child'];
 
 let fetchSpy: ReturnType<typeof vi.spyOn>;
 beforeEach(() => {
   useCollectionStore.setState({ collections: [], activeCollectionId: null });
-  fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('network must not be used'));
+  fetchSpy = vi.spyOn(globalThis, 'fetch').mockRejectedValue(new Error('no network in tests'));
 });
 afterEach(() => {
   fetchSpy.mockRestore();
@@ -130,68 +134,80 @@ describe.each([
     };
     expect(folder._postman?.noauth).toBe(true);
     expect(own._postman?.noauth).toBe(true);
-    for (const name of BLOCKED) {
+    for (const name of NEVER_BEARER) {
       expect(JSON.stringify(req(collection, name).auth)).not.toContain(SECRET);
     }
     // The control inherits: it stores no copy of the credential and resolves to
     // the collection's bearer at send time.
     expect(req(collection, 'Control').auth).toEqual({ type: 'none' });
     expect(resolveInheritedAuthFor(req(collection, 'Control'))?.auth.type).toBe('bearer');
-    const noauthWarnings = report.warnings
-      .filter((w) => w.kind === 'unmodelled-construct' && w.construct === 'explicit-noauth')
-      .map((w) => ('requestName' in w ? w.requestName : ''));
-    expect(noauthWarnings).toEqual(['Noauth folder', 'Noauth request']);
+    // "No Auth" is imported as it is, so it is not reported as a loss.
+    expect(report.warnings.map((w) => ('requestName' in w ? w.requestName : ''))).toEqual([
+      'Hawk folder',
+      'Hawk child',
+    ]);
   });
 
-  it('single send: the inherited credential is withheld and the shared guard names the reason', () => {
+  it('single send: the inherited credential is withheld from every one of them', () => {
     const { collection } = load();
-    for (const name of BLOCKED) {
-      const tab = asTab(collection, name);
-      expect(resolveInheritedAuthFor(tab)).toBeUndefined();
-      expect(postmanBlockedReasonFor(collection, tab.id, 'Restura')).toMatch(/^not sent: /);
+    for (const name of NEVER_BEARER) {
+      expect(resolveInheritedAuthFor(asTab(collection, name))).toBeUndefined();
     }
+    for (const name of NO_AUTH) {
+      expect(postmanBlockedReasonFor(collection, req(collection, name).id, 'Restura')).toBe(
+        undefined
+      );
+    }
+    const hawk = req(collection, 'Hawk child').id;
+    expect(postmanBlockedReasonFor(collection, hawk, 'Restura')).toMatch(/^not sent: /);
     expect(resolveInheritedAuthFor(asTab(collection, 'Control'))?.auth.type).toBe('bearer');
     expect(postmanBlockedReasonFor(collection, req(collection, 'Control').id, 'Restura')).toBe(
       undefined
     );
   });
 
-  it.each(BLOCKED)('single send (executeRequest) refuses "%s" and sends nothing', async (name) => {
+  const send = (
+    request: HttpRequest,
+    run: typeof executeRequest | typeof executeStreamingRequest
+  ) =>
+    run({
+      request,
+      envVars: {},
+      globalSettings: useSettingsStore.getState().settings,
+      resolveVariables: (text) => text,
+    });
+
+  it.each(NO_AUTH)('single send (executeRequest) sends "%s" with no credential', async (name) => {
     const { collection } = load();
-    await expect(
-      executeRequest({
-        request: asTab(collection, name),
-        envVars: {},
-        globalSettings: useSettingsStore.getState().settings,
-        resolveVariables: (text) => text,
-      })
-    ).rejects.toThrow(/not sent: Postman auth/);
+    const post = vi.spyOn(axios, 'post').mockResolvedValue({ data: { status: 200, headers: {} } });
+    await send(asTab(collection, name), executeRequest);
+    expect(post).toHaveBeenCalledOnce();
+    const spec = JSON.stringify(post.mock.calls[0]?.[1]);
+    post.mockRestore();
+    expect(spec).toContain(req(collection, name).url);
+    expect(spec).not.toContain(SECRET);
+    expect(spec).not.toMatch(/authorization|bearer/i);
+  });
+
+  it('single and streaming sends refuse the unsupported auth and send nothing', async () => {
+    const { collection } = load();
+    for (const run of [executeRequest, executeStreamingRequest]) {
+      await expect(send(asTab(collection, 'Hawk child'), run)).rejects.toThrow(
+        /not sent: Postman auth type "hawk"/
+      );
+    }
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('streaming send (executeStreamingRequest) refuses too', async () => {
-    const { collection } = load();
-    await expect(
-      executeStreamingRequest({
-        request: asTab(collection, 'Noauth request'),
-        envVars: {},
-        globalSettings: useSettingsStore.getState().settings,
-        resolveVariables: (text) => text,
-      })
-    ).rejects.toThrow(/not sent: Postman auth/);
-    expect(fetchSpy).not.toHaveBeenCalled();
-  });
-
-  it('collection runner: blocked items carry the reason and no inherited credential', () => {
+  it('collection runner: none of them carries the inherited credential', () => {
     const { collection } = load();
     const runnables = flattenRunnables(collection.items, undefined, {}, collection.auth);
-    for (const name of BLOCKED) {
-      const r = runnables.find((x) => x.name === name);
-      expect(r?.blocked).toMatch(/^not sent: /);
-      expect(r?.inheritedAuth).toEqual({ type: 'none' });
-    }
-    const control = runnables.find((x) => x.name === 'Control');
-    expect(control?.blocked).toBeUndefined();
+    const runnable = (name: string) => runnables.find((x) => x.name === name);
+    for (const name of NEVER_BEARER) expect(runnable(name)?.inheritedAuth?.type).toBe('none');
+    for (const name of NO_AUTH) expect(runnable(name)?.blocked).toBeUndefined();
+    expect(runnable('Hawk child')?.blocked).toMatch(/^not sent: /);
+    expect(runnable('Control')?.blocked).toBeUndefined();
+    expect(runnable('Control')?.inheritedAuth?.type).toBe('bearer');
   });
 });
 
@@ -300,12 +316,13 @@ describe('a noauth request with no configured auth anywhere is still sendable', 
 describe('guard markers survive duplicates and root edits (#1228 round 5)', () => {
   const { collection: imported } = importPostmanCollection(v2);
 
-  it('a duplicated noauth request under a bearer collection is still blocked', () => {
+  it('a duplicated noauth request under a bearer collection still gets no credential', () => {
     const source = find(imported.items, 'Noauth request')!;
     const copy = duplicateRequestItem(source, []);
     expect((copy as { _postman?: unknown })._postman).toEqual({ noauth: true });
     const withCopy: Collection = { ...imported, items: [...imported.items, copy] };
-    expect(postmanBlockedReasonFor(withCopy, copy.request!.id, 'Restura')).toMatch(/"No Auth"/);
+    expect(findInheritedAuth(withCopy, copy.request!.id)).toBeUndefined();
+    expect(findInheritedAuth(withCopy, req(withCopy, 'Control').id)?.type).toBe('bearer');
   });
 
   it('a duplicated collection keeps the hawk folder cut: its children are blocked', () => {

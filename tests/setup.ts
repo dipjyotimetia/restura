@@ -56,6 +56,13 @@ vi.mock('@/lib/shared/dexie-storage', () => {
   };
 });
 
+// jsdom has no Web Worker. Scripts still go through the worker pool and its
+// messages, with the sandbox end of the channel on the same thread.
+vi.mock('@/features/scripts/lib/worker/workerFactory', async () => {
+  const { createInThreadScriptWorker } = await import('./helpers/inThreadScriptWorker');
+  return { createScriptWorker: createInThreadScriptWorker };
+});
+
 // A proxy in the developer's shell must not decide how tests connect. Tests of
 // the proxy variables set their own (vi.stubEnv).
 for (const name of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY']) {

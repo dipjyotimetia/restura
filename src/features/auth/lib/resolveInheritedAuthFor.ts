@@ -1,11 +1,7 @@
 import { postmanBlockedReasonFor } from '@shared/collections/postman/auth-guard';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import type { AuthConfig, Request } from '@/types';
-import {
-  findInheritedAuthWithSource,
-  type InheritedAuth,
-  isConfiguredAuth,
-} from './authInheritance';
+import { findAuthPlacement, type InheritedAuth, isConfiguredAuth } from './authInheritance';
 import { authScopeRequestId } from './savedItemRequestId';
 
 /**
@@ -16,7 +12,8 @@ import { authScopeRequestId } from './savedItemRequestId';
  * up as the item it came from (`authScopeRequestId`).
  *
  * Returns undefined when the request carries its own configured auth (it
- * always wins), or when no collection contains it (scratch tabs), or when no ancestor has a configured auth.
+ * always wins), when it or a folder above it is set to "No Auth", when no
+ * collection contains it (scratch tabs), or when no ancestor has a configured auth.
  *
  * Callers: the registry runner (gRPC/GraphQL single sends), the HTTP send
  * hook, the Auth-tab "Inherits…" hint, and the OWS saved-request dispatcher.
@@ -29,12 +26,12 @@ export function resolveInheritedAuthFor(
   if (isConfiguredAuth(request.auth)) return undefined;
   const requestId = authScopeRequestId(request.id);
   for (const collection of useCollectionStore.getState().collections) {
-    // Never hand out a credential the Postman send guard refuses (explicit
-    // `noauth` / unsupported Postman auth, #1232): every caller then sends
-    // without it, and `executeRequest` refuses the send outright.
+    // Never hand out a credential for a request the send guard refuses
+    // (unsupported auth, #1232); `executeRequest` refuses the send outright.
     if (postmanBlockedReasonFor(collection, requestId, 'Restura', request.auth)) return undefined;
-    const found = findInheritedAuthWithSource(collection, requestId);
-    if (found) return found;
+    const placement = findAuthPlacement(collection, requestId, request.auth);
+    if (placement?.noAuth) return undefined;
+    if (placement?.above) return placement.above;
   }
   return undefined;
 }

@@ -1,3 +1,4 @@
+import { isConfiguredAuth } from '../auth/inheritance';
 import type {
   AuthConfig,
   Collection,
@@ -11,6 +12,7 @@ import type {
 } from '../types';
 import { AUTH_EXTENSION_KEY, buildAuthExtension, stripAuthExtras } from './auth-extension';
 import { authFromInternal, unwrapAuthForCompare } from './auth-from-internal';
+import { authToInternal } from './auth-to-internal';
 import { KAFKA_EXTENSION_KEY, MQTT_EXTENSION_KEY } from './broker-items';
 import {
   buildScripts,
@@ -35,7 +37,14 @@ import {
   WEBSOCKET_EXTENSION_KEY,
   webSocketToOC,
 } from './stream-items';
-import { authToInternal, ocVariableToKeyValue } from './to-internal';
+import { ocVariableToKeyValue } from './to-internal';
+import {
+  type UnsetOcAuth,
+  unsetAuthToOC,
+  unsetRootAuthToOC,
+  unsupportedOcAuth,
+  withUnsetAuth,
+} from './unset-auth';
 
 /**
  * Bridge from Restura internal `Collection` (and its `_oc` passthrough bags) →
@@ -101,7 +110,7 @@ export function internalToOC(c: WithOC<Collection>): OpenCollection {
   if (
     c._oc &&
     allItemsHaveOcBag(c.items) &&
-    authUnchanged(c._oc, c.auth) &&
+    authUnchanged(c._oc, c, unsetRootAuthToOC(c)) &&
     rootMetadataUnchanged(c) &&
     allFolderAuthsUnchanged(c.items) &&
     rootStructureUnchanged(c) &&
@@ -126,7 +135,7 @@ export function internalToOC(c: WithOC<Collection>): OpenCollection {
     if (!r) continue;
 
     if (pushStreamItem(wit, [], lists)) continue;
-    items.push(wit._oc ?? requestFromInternal(it.name, r));
+    items.push(wit._oc ?? withUnsetAuth(it, requestFromInternal(it.name, r)));
   }
 
   // Restura-managed extensions, rebuilt fresh on every export (undefined =
@@ -167,8 +176,12 @@ export function internalToOC(c: WithOC<Collection>): OpenCollection {
     // Collection-level default auth: keep the cached `request` bag verbatim
     // when the auth is unchanged (byte-stable); otherwise merge the fresh
     // auth over it so an in-app edit reaches the export.
-    if (!authUnchanged(cached, c.auth)) {
-      applyRequestDefaultsAuth(oc as Record<string, unknown>, c.auth);
+    if (!authUnchanged(cached, c, unsetRootAuthToOC(c))) {
+      setRequestDefault(
+        oc as Record<string, unknown>,
+        'auth',
+        authFromInternal(c.auth) ?? unsetRootAuthToOC(c)
+      );
     }
     // Collection-level scripts: same treatment, gated independently so a
     // script-only edit never recomputes auth (preserves un-modellable types).
@@ -190,7 +203,7 @@ export function internalToOC(c: WithOC<Collection>): OpenCollection {
     items,
   };
 
-  const rootAuth = authFromInternal(c.auth);
+  const rootAuth = authFromInternal(c.auth) ?? unsetRootAuthToOC(c);
   const rootScripts = buildScripts(c.preRequestScript, c.testScript);
   if (rootAuth || rootScripts) {
     oc.request = {
@@ -248,14 +261,6 @@ function setRequestDefault(node: Record<string, unknown>, key: string, fresh: un
   else delete node.request;
 }
 
-/** Merge a node's internal auth into its OC `request` (RequestDefaults) bag. */
-function applyRequestDefaultsAuth(
-  node: Record<string, unknown>,
-  auth: AuthConfig | undefined
-): void {
-  setRequestDefault(node, 'auth', authFromInternal(auth));
-}
-
 /**
  * Merge a node's internal pre-request / test scripts into its `request` bag.
  * Only the `before-request` / `tests` entries are rebuilt from the internal
@@ -292,7 +297,7 @@ function folderFromInternal(
   // fall back to their own _oc bags below, so unmodified requests stay
   // verbatim).
   const stale = isOcBagStale(it);
-  const authSame = authUnchanged(it._oc, it.auth);
+  const authSame = authUnchanged(it._oc, it, unsetAuthToOC(it));
   const scriptsSame = scriptsUnchanged(it._oc, it.preRequestScript, it.testScript);
   const variablesSame = folderVariablesUnchanged(it._oc, it.variables);
   if (it._oc && !stale && authSame && scriptsSame && variablesSame) {
@@ -321,14 +326,14 @@ function folderFromInternal(
       continue;
     }
     if (pushStreamItem(wchild, folderPath, lists)) continue;
-    childItems.push(wchild._oc ?? requestFromInternal(child.name, r));
+    childItems.push(wchild._oc ?? withUnsetAuth(child, requestFromInternal(child.name, r)));
   }
   out.items = childItems;
   // Apply each independently and only when it actually changed: rebuilding for
   // a script edit must not recompute auth (would drop auth the internal model
   // can't represent — e.g. OAuth1 RSA keys or unknown types — which survives
   // only via the cached _oc bytes), and vice versa.
-  if (!authSame) applyRequestDefaultsAuth(out, it.auth);
+  if (!authSame) setRequestDefault(out, 'auth', authFromInternal(it.auth) ?? unsetAuthToOC(it));
   if (!scriptsSame) applyRequestDefaultsScripts(out, it.preRequestScript, it.testScript);
   if (!variablesSame) {
     const variables = variablesFromInternal(it.variables);
@@ -475,22 +480,33 @@ function bodyFromInternal(body: RequestBody): unknown {
  * false "unchanged" would require structurally different auth to serialize
  * identically — impossible.
  *
- * Known blind spot: auth types with no internal representation (unknown/
- * future OC types) degrade to 'none' through authToInternal, so cached-vs-
- * current compares none === none and the gate reports "unchanged" no matter
- * what. Untouched documents round-trip byte-stably (desired), but clearing
- * such an auth in-app resurrects the original block on an include-secrets
- * export. OAuth1/NTLM/WSSE are modelled natively since #869 and are no longer
- * affected; a treat-degraded-as-changed heuristic would instead drop the
- * remaining unknown types on every round-trip.
+ * With no configured auth on either side, `unset` (what the node's lack of one
+ * means, see unset-auth.ts) is compared instead. A document imported before
+ * auth types Restura has no model for were marked still counts as unchanged,
+ * so its original block is kept.
  */
-function authUnchanged(cachedNode: unknown, internalAuth: AuthConfig | undefined): boolean {
+function authUnchanged(
+  cachedNode: unknown,
+  node: { auth?: AuthConfig | undefined },
+  unset: UnsetOcAuth | undefined
+): boolean {
   const cachedRequest = (cachedNode as { request?: unknown } | undefined)?.request;
   const cachedAuth = (cachedRequest as { auth?: unknown } | undefined)?.auth;
+  const cached = authToInternal(cachedAuth);
+  if (!isConfiguredAuth(cached) && !isConfiguredAuth(node.auth)) {
+    const unsupported = unsupportedOcAuth(cachedAuth);
+    const cachedUnset = unsupported
+      ? { type: 'none', unsupported }
+      : cached.inherit === false
+        ? { type: 'none' }
+        : undefined;
+    if (JSON.stringify(cachedUnset) === JSON.stringify(unset)) return true;
+    return !unset && !!unsupported && node.auth?.inherit === undefined;
+  }
   // Compare only the schema-visible part: the OC auth block never carries the
   // x-restura-auth knobs, so they are gated by authExtensionUnchanged instead.
-  const cachedInternal = unwrapAuthForCompare(stripAuthExtras(authToInternal(cachedAuth)));
-  const currentInternal = unwrapAuthForCompare(stripAuthExtras(internalAuth ?? { type: 'none' }));
+  const cachedInternal = unwrapAuthForCompare(stripAuthExtras(cached));
+  const currentInternal = unwrapAuthForCompare(stripAuthExtras(node.auth ?? { type: 'none' }));
   return JSON.stringify(cachedInternal) === JSON.stringify(currentInternal);
 }
 
@@ -513,7 +529,7 @@ function allFolderAuthsUnchanged(items: CollectionItem[] | undefined): boolean {
   return items.every((it) => {
     if (it.type !== 'folder') return true;
     const wit = it as WithOC<CollectionItem>;
-    if (wit._oc !== undefined && !authUnchanged(wit._oc, it.auth)) return false;
+    if (wit._oc !== undefined && !authUnchanged(wit._oc, it, unsetAuthToOC(it))) return false;
     return allFolderAuthsUnchanged(it.items);
   });
 }

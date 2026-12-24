@@ -90,6 +90,25 @@ describe('sendRequest', () => {
     });
   });
 
+  const withAuth = (auth: string) => get.replace('{{who}}"', `{{who}}", auth: ${auth}`);
+
+  it('sends "No Auth" on the request or its folder without the auth above it', async () => {
+    const { echo } = await send('users/open.yaml', withAuth('{ type: none }'));
+    expect(echo.authorization).toBeUndefined();
+    write('open/_folder.yaml', 'info: { name: Open }\nrequest: { auth: { type: none } }\n');
+    expect((await send('open/get.yaml', get)).echo.authorization).toBeUndefined();
+    const inherits = await send('users/inherit.yaml', withAuth('inherit'));
+    expect(inherits.echo.authorization).toMatch(/^Basic /);
+  });
+
+  it('refuses an auth type Restura does not support', async () => {
+    write(
+      'signed/_folder.yaml',
+      'info: { name: Signed }\nrequest: { auth: { type: none, unsupported: hawk } }\n'
+    );
+    await expect(send('signed/get.yaml', get)).rejects.toThrow(/auth type "hawk"/);
+  });
+
   it('names a variable without a value and the scripts it does not run', async () => {
     const script = 'runtime: { scripts: [{ type: tests, code: "x" }] }\n';
     const { warnings } = await send('get2.yaml', `${get}${script}`);

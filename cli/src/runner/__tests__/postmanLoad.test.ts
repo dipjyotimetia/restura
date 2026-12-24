@@ -14,6 +14,9 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { importPostmanCollection } from '@shared/collections/postman';
+import { internalToOC } from '@shared/opencollection/from-internal';
+import { saveCollectionToDir } from '@shared/opencollection/node/fs-writer';
 import { zipSync } from 'fflate';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { Reporter, RunResult } from '../../reporters/types';
@@ -201,15 +204,15 @@ describe('loadCollection — Postman', () => {
     const loaded = await loadCollection(KITCHEN);
     const hawk = loaded.requests.find((r) => r.relativePath === 'Auth zoo/Hawk');
     expect(hawk?.blocked).toMatch(/hawk/);
-    // An explicit Postman `noauth` below the folder's basic auth is refused
-    // (#1232): Restura would otherwise substitute the folder credential.
+    // An explicit Postman `noauth` below the folder's basic auth takes none of it.
     const users = loaded.requests.find((r) => r.relativePath === 'Users/List users');
-    expect(users?.blocked).toMatch(/"No Auth".*the CLI will not send/);
+    expect(users?.blocked).toBeUndefined();
+    expect(users?.request.auth?.type).toBe('none');
     const getUser = loaded.requests.find((r) => r.relativePath === 'Users/Get user');
     expect(getUser?.blocked).toBeUndefined();
   });
 
-  it('refuses explicit-noauth requests (own or via a noauth folder) below a configured auth', async () => {
+  it('sends explicit-noauth requests (own or via a noauth folder) without the auth above, also from a folder of files', async () => {
     quietStderr();
     const path = join(tmp(), 'noauth.json');
     writeFileSync(
@@ -240,19 +243,29 @@ describe('loadCollection — Postman', () => {
       })
     );
     const loaded = await loadCollection(path);
-    const blocked = Object.fromEntries(loaded.requests.map((r) => [r.relativePath, r.blocked]));
-    expect(blocked['NF/Child']).toMatch(/"No Auth" \(inherited from "NF"\)/);
-    expect(blocked.Own).toMatch(/"No Auth"/);
-    expect(blocked['HF/Hawk child']).toMatch(/"hawk" \(inherited from "HF"\)/);
-    expect(blocked.Control).toBeUndefined();
-    const result: RunResult = await runCollection(
-      path,
-      { envVars: {}, bail: false, timeoutMs: 5000, allowLocalhost: true },
-      silentReporter
-    );
-    expect(result.summary.notSent).toBe(3);
-    // Only the control request reaches the wire.
-    expect(hits.map((h) => h.url)).toEqual(['/k']);
+    const blocked = loaded.requests.filter((r) => r.blocked);
+    expect(blocked.map((r) => r.blocked)).toEqual([
+      expect.stringMatching(/"hawk" \(inherited from "HF"\)/),
+    ]);
+    // The same collection as the app saves it to a folder.
+    const folder = join(tmp(), 'saved');
+    const { collection } = importPostmanCollection(JSON.parse(readFileSync(path, 'utf8')));
+    await saveCollectionToDir(internalToOC(collection), folder);
+    for (const target of [path, folder]) {
+      hits.length = 0;
+      const result: RunResult = await runCollection(
+        target,
+        { envVars: {}, bail: false, timeoutMs: 5000, allowLocalhost: true },
+        silentReporter
+      );
+      expect(result.summary.notSent).toBe(1);
+      // Only the control request carries the credential.
+      expect(hits.map((h) => [h.url, h.headers.authorization])).toEqual([
+        ['/c', undefined],
+        ['/o', undefined],
+        ['/k', 'Bearer collection-secret'],
+      ]);
+    }
   });
 });
 

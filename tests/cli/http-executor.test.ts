@@ -75,6 +75,38 @@ const headerOf = (req: FetcherRequest | undefined, name: string): string | undef
   return hit === undefined ? undefined : headers[hit];
 };
 
+describe('executeHttp: response size limit', () => {
+  const MB = 1024 * 1024;
+  const large = { body: 'x'.repeat(2 * MB) };
+
+  it('reads up to 50 MB by default and up to --max-response-size when given', async () => {
+    const { fetcher, seen } = fakeFetcher(large);
+    const byDefault = await executeHttp(item(), { ...baseOpts, fetcher });
+    expect(byDefault).toMatchObject({ passed: true, bodyBytes: 2 * MB });
+    expect(seen[0]?.maxResponseBytes).toBe(50 * MB);
+
+    const limited = await executeHttp(item(), { ...baseOpts, fetcher, maxResponseBytes: MB });
+    expect(limited).toMatchObject({
+      passed: false,
+      refused: true,
+      errorMessage:
+        'Response too large (max 1MB; the server announced 2MB). Raise it with --max-response-size <mb>',
+    });
+  });
+
+  it('does not suggest raising a limit that is already the highest', async () => {
+    const fetcher: Fetcher = async () => ({
+      status: 200,
+      statusText: '',
+      headers: {},
+      text: async () => '',
+      contentLengthHeader: String(300 * MB),
+    });
+    const outcome = await executeHttp(item(), { ...baseOpts, fetcher, maxResponseBytes: 200 * MB });
+    expect(outcome.errorMessage).toBe('Response too large (max 200MB; the server announced 300MB)');
+  });
+});
+
 describe('executeHttp: entry checks', () => {
   it('refuses a non-http item without any I/O', async () => {
     const { fetcher } = fakeFetcher();

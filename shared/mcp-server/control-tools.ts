@@ -97,7 +97,15 @@ const KeyValues = z.array(KeyValueInputSchema).max(200);
 
 /** Auth an agent may configure. Every credential is a `{{variable}}` reference. */
 export const AuthInputSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('none') }),
+  z.object({
+    type: z.literal('none'),
+    inherit: z
+      .boolean()
+      .optional()
+      .describe(
+        'false: "No Auth", send no credentials. true: use the auth of the folder or collection above. Omitted: a new request inherits, and update_request keeps "No Auth" where it is set.'
+      ),
+  }),
   z.object({ type: z.literal('bearer'), token: VariableRef }),
   z.object({ type: z.literal('basic'), username: z.string().max(1_000), password: VariableRef }),
   z.object({
@@ -296,7 +304,7 @@ export const CONTROL_TOOLS = [
     name: 'get_request',
     title: 'Get request',
     tier: 'read',
-    description: `Return the full saved definition of one request (URL, headers, params, body, auth type, scripts). Secret values and credential fields are redacted as "(redacted)": keep such rows exactly as returned (Restura keeps the real value) or leave the field out of update_request — never invent a value for them. The saved description is under untrustedContent. ${UNTRUSTED_NOTE}`,
+    description: `Return the full saved definition of one request (URL, headers, params, body, auth type, scripts). Secret values and credential fields are redacted as "(redacted)": keep such rows exactly as returned (Restura keeps the real value) or leave the field out of update_request — never invent a value for them. Auth {type: "none"} means the request uses the auth of its folder or collection, and with inherit: false that it sends none. The saved description is under untrustedContent. ${UNTRUSTED_NOTE}`,
     inputSchema: z.object({ requestId: Id }).strict(),
   }),
   tool({
@@ -368,7 +376,7 @@ export const CONTROL_TOOLS = [
     title: 'Create request',
     tier: 'edit',
     description:
-      'Save a new request in a collection (at the root, or inside `parentFolderId`). `request.type` is http, graphql, grpc, sse or mcp. Use {{variable}} references for hosts and credentials; credential fields only accept a {{variable}} reference. Adding a pre-request or test script always needs the user’s approval. Returns its id.',
+      'Save a new request in a collection (at the root, or inside `parentFolderId`). `request.type` is http, graphql, grpc, sse or mcp. Use {{variable}} references for hosts and credentials; credential fields only accept a {{variable}} reference. Adding a pre-request or test script always needs the user’s approval. Without `auth` a request uses the auth of its folder or collection; pass auth {type: "none", inherit: false} to send none. Returns its id.',
     inputSchema: z
       .object({ collectionId: Id, parentFolderId: Id.optional(), request: NewRequestInputSchema })
       .strict(),

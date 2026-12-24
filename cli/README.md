@@ -116,6 +116,8 @@ The loader auto-detects these layouts:
 
 The legacy format prints a stderr deprecation warning the first time it's loaded.
 
+In an OpenCollection directory every request file and `_folder.yaml` must be readable. If one has Git conflict markers, a YAML mistake or a missing field, the run fails before it sends anything, and the error names each file, the line and the reason. The desktop app opens such a folder and lists the file; the CLI does not, because a pipeline must not pass without its requests. YAML files that are not requests are ignored.
+
 ### Postman collections
 
 Postman input is parsed by the **same shared importer the Restura app uses** (`shared/collections/postman/`, [ADR 0034](../docs/adr/0034-postman-shared-parser-and-sidecar.md)), so a collection runs in CI the way it imports in the app. `pm.*` scripts are migrated to `rs.*` as on import.
@@ -130,8 +132,8 @@ What the CLI does with constructs it cannot run — it never runs them silently:
 
 | Construct                                                                                     | CLI behaviour                                                                                                                                                                                                                  |
 | --------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Unsupported Postman auth (hawk, edgegrid, jwt, akamai, asap, …), on the request or inherited | **Not sent.** The request is reported as errored with `not sent: Postman auth type "…" is not supported…` and counted as "not sent" in the summary; it is never sent unauthenticated or with a credential from further up. |
-| Explicit Postman `noauth` below a configured ancestor auth | **Not sent**, with `not sent: Postman auth is "No Auth", but Restura would substitute the auth of "…"`. Restura's `none` means inherit, so the CLI refuses rather than send a credential Postman would not send. It adds an `explicit-noauth` import-report entry, so `--strict-import` exits 2. A `noauth` request with no configured auth above it is sent normally. |
+| Unsupported Postman auth (hawk, edgegrid, jwt, akamai, asap, …), on the request or inherited | **Not sent.** The request is reported as errored with `not sent: Postman auth type "…" is not supported…` and counted as "not sent" in the summary; it is never sent unauthenticated or with a credential from further up. A collection the app saved to files keeps this (`auth: { type: none, unsupported: hawk }`). |
+| Explicit Postman `noauth` below a configured ancestor auth | Sent with no credential, as Postman does. The same holds for `auth: { type: none }` in an OpenCollection file or folder. It is not an import-report entry. |
 | MCP stdio items | **Never launched.** An imported stdio item becomes an empty placeholder folder named `<name> (MCP stdio, disabled)` with no request inside. The loader skips it with a stderr notice (`imported as an empty placeholder`), and it counts as an `mcp-stdio` import-report entry, so `--strict-import` exits 2. |
 | Requests that are not sent (above)                                                            | Refused in the executor layer too, so `restura run`, OWS workflows and agent tools all refuse them. Their variables never abort a run in the secret-variable pre-check.                                                       |
 | Kafka / MQTT items                                                                            | Skipped with a `[restura] skipping … preset` notice on stderr and a `skippedItems` report entry, as for OpenCollection presets. This is a platform skip (the CLI has no broker transport), not import loss: it is stderr-only and is **not** an import-report entry. |
@@ -401,6 +403,7 @@ The table is for `restura run`. Other commands document their own codes: [`restu
 ## Troubleshooting
 
 - **`No recognised collection layout`** — your target directory needs one of `opencollection.yml`, `opencollection.yaml`, or `_collection.yaml`, or must be a Postman v3 folder (`*.request.yaml` / `.resources/definition.yaml`). Re-export from the Restura app if unsure.
+- **`… is not valid YAML (line N)`** or **`… is not a valid request file`** — the run stops because it would leave out a request. Fix the named file, or move it out of the collection.
 - **`not sent: Postman auth type "…" is not supported`** — the Postman request (or a folder above it) uses an auth type Restura cannot sign. Switch it to a supported auth in the app, or `--exclude` it.
 - **`Invalid URL`** — the URL after `{{var}}` resolution isn't a valid absolute URL. Check that `--env` is loaded and your var names match.
 - **`Localhost URLs are not allowed`** — add `--allow-localhost` for local upstreams. Off by default to prevent SSRF in shared CI.

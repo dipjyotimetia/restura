@@ -1,3 +1,4 @@
+import { RESPONSE_LIMIT_MB } from '@shared/protocol/proxy-limits';
 import type { Response } from '@/types';
 
 export interface RequestErrorInfo {
@@ -6,6 +7,8 @@ export interface RequestErrorInfo {
   hint?: string | undefined;
   /** The original message, always shown so nothing is hidden behind the summary. */
   raw: string;
+  /** Offers what gets past the response size limit (desktop). */
+  tooLarge?: true;
 }
 
 /**
@@ -32,6 +35,10 @@ export function classifyRequestError(
   const raw = response.body;
   const hit = (re: RegExp) => re.test(raw);
 
+  // The message says why; nothing half-written is left behind.
+  if (hit(/^Download not saved:/)) {
+    return { title: 'Download not saved', raw, hint: 'No partial file was kept.' };
+  }
   // Refused before sending (see unresolvedVariables); the message says what to do.
   if (hit(/^Unresolved variable/)) return { title: 'Variable not set', raw };
   if (hit(/Private\/internal IP addresses are not allowed/)) {
@@ -182,11 +189,26 @@ export function classifyRequestError(
     };
   }
   if (hit(/Response too large/)) {
-    const limit = /max (\d+(?:\.\d+)?)\s*MB/i.exec(raw)?.[1];
+    const limit = Number(/max (\d+(?:\.\d+)?)\s*MB/i.exec(raw)?.[1] ?? Number.NaN);
+    const stopped = Number.isNaN(limit)
+      ? 'It is over the size limit.'
+      : `Reading stops at ${limit} MB.`;
+    if (!isDesktop) {
+      return {
+        title: 'Response too large',
+        raw,
+        hint: `${stopped} Request a smaller page or range, use Code (curl) to download the full body, or open the request in the desktop app, which reads larger responses and can save any size to a file.`,
+      };
+    }
+    const raise =
+      limit >= RESPONSE_LIMIT_MB.max
+        ? ''
+        : ` Raise “Response size limit” in Settings → Requests to read up to ${RESPONSE_LIMIT_MB.max} MB.`;
     return {
       title: 'Response too large',
       raw,
-      hint: `${limit ? `Responses are capped at ${limit} MB` : 'The response is over the size limit'}, on the web and in the desktop app. Request a smaller page or range, or use Code (curl) to download the full body.`,
+      tooLarge: true,
+      hint: `${stopped}${raise}`,
     };
   }
   return { title: 'Request failed', raw };

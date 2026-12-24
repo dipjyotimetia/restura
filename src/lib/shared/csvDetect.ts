@@ -9,6 +9,7 @@
  * catches APIs that serve CSV as `text/plain` without false-positiving on prose.
  */
 const SNIFF_LINES = 5;
+const SNIFF_CHARS = 64 * 1024;
 const DELIMITERS = [',', '\t', ';', '|'] as const;
 
 function contentTypeIsCsv(contentType: string | undefined): boolean {
@@ -27,8 +28,11 @@ function contentTypeIsCsv(contentType: string | undefined): boolean {
  * delimiter — which prose almost never satisfies.
  */
 export function looksLikeCsv(body: string): boolean {
-  const lines = body
+  // Only the start of a body can matter, and splitting a 50 MB one takes seconds.
+  const head = body.slice(0, SNIFF_CHARS);
+  const lines = head
     .split(/\r?\n/)
+    .slice(0, head.length < body.length ? -1 : undefined)
     .filter((l) => l.trim().length > 0)
     .slice(0, SNIFF_LINES);
   if (lines.length < 2) return false;

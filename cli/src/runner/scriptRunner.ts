@@ -7,10 +7,11 @@ import {
   findScriptWrittenToken,
   grpcMetadataForScript,
 } from '@shared/scripts/grpc-script-metadata';
+import { NO_SCRIPT_HOST, runScriptInProcess } from '@shared/scripts/run-script';
 import type { ScriptResult } from '@shared/scripts/script-executor';
 import { applyScriptHeaderEdits } from '@shared/scripts/script-executor-request';
 import type { ScriptContext } from '@shared/scripts/script-executor-types';
-import { NO_SCRIPT_HOST, runScriptPhase, type ScriptPhaseHost } from '@shared/scripts/script-phase';
+import { runScriptPhase, type ScriptPhaseHost } from '@shared/scripts/script-phase';
 import type { HttpRequest } from '@shared/types';
 import { substituteVariables } from '@shared/variables/resolver';
 import type { LoadedRequest } from './collectionLoader.js';
@@ -127,6 +128,7 @@ function phaseScopes(
 function globalsHost(globals: Record<string, string> | undefined): ScriptPhaseHost {
   if (!globals) return NO_SCRIPT_HOST;
   return {
+    run: runScriptInProcess,
     globals: () => ({ ...globals }),
     applyGlobalsMutations: (mutations) => applyVarMutations(globals, mutations),
   };

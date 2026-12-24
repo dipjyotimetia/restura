@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Segmented, type SubTab, SubTabBar, SubTabPanel } from '@/components/ui/spatial';
 import { AuthTab } from '@/features/auth/components/AuthTab';
 import { useInheritedAuth } from '@/features/auth/components/InheritedAuthHint';
+import { CookiesButton } from '@/features/http/components/CookieManager/CookiesButton';
 import RequestBodyEditor, { bodyEditorFills } from '@/features/http/components/RequestBodyEditor';
 import {
   PathVariablesTable,
@@ -219,7 +220,12 @@ export function RequestBuilderTabs({
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <SubTabBar<SubTabKey> tabs={tabs} value={activeTab} onChange={onTabChange} />
+      <SubTabBar<SubTabKey>
+        tabs={tabs}
+        value={activeTab}
+        onChange={onTabChange}
+        right={<CookiesButton />}
+      />
 
       <SubTabPanel tabKey={activeTab} className="flex-1 overflow-auto">
         {activeTab === 'params' && (

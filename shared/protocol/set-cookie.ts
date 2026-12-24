@@ -314,7 +314,7 @@ export type CookieResolution = { ok: true; cookie: ResolvedCookie } | { ok: fals
 
 const IPV4_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
 
-function isIpHost(host: string): boolean {
+export function isIpHost(host: string): boolean {
   return IPV4_RE.test(host) || host.includes(':');
 }
 
@@ -414,43 +414,62 @@ export function isCookieExpired(cookie: Pick<ResolvedCookie, 'expiresAt'>, now: 
   return cookie.expiresAt !== undefined && cookie.expiresAt <= now;
 }
 
+/** Why a stored cookie is left out of a request (RFC 6265 §5.4). */
+export type CookieMismatch = 'expired' | 'domain' | 'host-only' | 'path' | 'secure';
+
+/** The first rule that keeps `cookie` off a request to `url`, or undefined when it is sent. */
+export function cookieMismatch(
+  cookie: Pick<ResolvedCookie, 'domain' | 'hostOnly' | 'path' | 'secure' | 'expiresAt'>,
+  url: URL,
+  now: number
+): CookieMismatch | undefined {
+  if (isCookieExpired(cookie, now)) return 'expired';
+  const host = cookieHost(url);
+  if (!cookieDomainMatches(host, cookie.domain)) return 'domain';
+  if (cookie.hostOnly && host !== cookie.domain.toLowerCase()) return 'host-only';
+  if (!cookiePathMatches(url.pathname || '/', cookie.path)) return 'path';
+  return cookie.secure && url.protocol !== 'https:' ? 'secure' : undefined;
+}
+
 /** RFC 6265 §5.4: whether `cookie` goes on a request to `url`. */
 export function cookieMatchesUrl(
   cookie: Pick<ResolvedCookie, 'domain' | 'hostOnly' | 'path' | 'secure' | 'expiresAt'>,
   url: URL,
   now: number
 ): boolean {
-  if (isCookieExpired(cookie, now)) return false;
-  const host = cookieHost(url);
-  const domainOk = cookie.hostOnly
-    ? host === cookie.domain.toLowerCase()
-    : cookieDomainMatches(host, cookie.domain);
-  if (!domainOk) return false;
-  if (!cookiePathMatches(url.pathname || '/', cookie.path)) return false;
-  return !cookie.secure || url.protocol === 'https:';
+  return cookieMismatch(cookie, url, now) === undefined;
 }
 
 const cookiePairName = (pair: string) => (pair.split('=', 1)[0] ?? '').trim();
 
+/** The cookie names a Cookie header already carries. */
+export function cookieHeaderNames(header: string | undefined): Set<string> {
+  const pairs = (header ?? '').split(';').map((s) => s.trim());
+  return new Set(pairs.filter(Boolean).map(cookiePairName));
+}
+
 /**
- * Combine an explicit Cookie header with jar cookies: every name the header
- * already carries wins, the jar adds only the names it does not.
+ * The jar cookies a request adds to its own Cookie header: every name the header
+ * already carries wins, and of two jar cookies with one name the first is sent.
  */
+export function jarCookiesToAdd<T extends { name: string }>(
+  explicit: string | undefined,
+  jar: readonly T[]
+): T[] {
+  const named = cookieHeaderNames(explicit);
+  return jar.filter((c) => !named.has(c.name) && named.add(c.name));
+}
+
+/** Combine an explicit Cookie header with jar cookies; see {@link jarCookiesToAdd}. */
 export function mergeCookieHeader(
   explicit: string | undefined,
   jar: ReadonlyArray<{ name: string; value: string }>
 ): string {
-  const pairs = (explicit ?? '')
+  const own = (explicit ?? '')
     .split(';')
     .map((s) => s.trim())
     .filter(Boolean);
-  const named = new Set(pairs.map(cookiePairName));
-  for (const c of jar) {
-    if (named.has(c.name)) continue;
-    named.add(c.name);
-    pairs.push(`${c.name}=${c.value}`);
-  }
-  return pairs.join('; ');
+  return [...own, ...jarCookiesToAdd(explicit, jar).map((c) => `${c.name}=${c.value}`)].join('; ');
 }
 
 /**

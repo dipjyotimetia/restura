@@ -7,6 +7,8 @@ const ROW_HEIGHT = 28;
 
 interface CsvTableViewerProps {
   body: string;
+  /** `body` is only the start of a larger one. */
+  partial?: boolean;
 }
 
 /**
@@ -14,7 +16,7 @@ interface CsvTableViewerProps {
  * (WindowedList) so a multi-thousand-row export doesn't blow up the DOM. The
  * header row is sticky and shares the same grid template as the body rows.
  */
-export function CsvTableViewer({ body }: CsvTableViewerProps) {
+export function CsvTableViewer({ body, partial = false }: CsvTableViewerProps) {
   const { headers, rows, truncated, totalRows } = useMemo(() => parseCsv(body), [body]);
   const columnCount = Math.max(headers.length, rows[0]?.length ?? 0);
   const gridTemplate = `2.5rem repeat(${Math.max(columnCount, 1)}, minmax(7rem, 1fr))`;
@@ -76,8 +78,9 @@ export function CsvTableViewer({ body }: CsvTableViewerProps) {
       </div>
 
       <div className="shrink-0 px-3 py-1.5 border-t border-sp-line text-sp-10-5 text-sp-dim font-mono">
+        {partial ? 'More than ' : ''}
         {totalRows.toLocaleString()} rows · {columnCount} columns
-        {truncated && ` · showing first ${rows.length.toLocaleString()}`}
+        {(truncated || partial) && ` · showing first ${rows.length.toLocaleString()}`}
       </div>
     </div>
   );

@@ -43,6 +43,8 @@ const postman = (baseUrl: string, name = NAME) =>
 async function importCollection(page: Page, baseUrl: string, name = NAME) {
   await page.getByRole('button', { name: 'Import collection' }).click();
   const dialog = page.getByRole('dialog', { name: 'Import collection' });
+  // The dialog keeps the format the previous spec chose.
+  await dialog.getByRole('button').filter({ hasText: 'Postman' }).first().click();
   await dialog.locator('#file-upload-postman').setInputFiles({
     name: 'workspace.postman_collection.json',
     mimeType: 'application/json',

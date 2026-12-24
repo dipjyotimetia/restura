@@ -147,14 +147,14 @@ export async function resolveResturaAgentTools(sources: ToolSource[]): Promise<A
           sendSecretNames,
           collectionId,
         } = buildSavedRequestVariableResolution(itemId);
-        // Postman send guard (#1232): refuse rather than substitute an
-        // ancestor credential for an explicit `noauth` / unsupported auth.
+        // Send guard (#1232): refuse rather than substitute an ancestor
+        // credential for an unsupported auth.
         const blocked = collection
           ? postmanBlockedReasonFor(collection, request.id, 'Restura', request.auth)
           : undefined;
         if (blocked) throw new Error(`agent request tool ${request.id} ${blocked}`);
         const inherited = collection
-          ? findInheritedAuthWithSource(collection, request.id)
+          ? findInheritedAuthWithSource(collection, request.id, request.auth)
           : undefined;
         const effectiveAuth = resolveEffectiveAuth(request.auth, inherited?.auth);
         const requestForExec =

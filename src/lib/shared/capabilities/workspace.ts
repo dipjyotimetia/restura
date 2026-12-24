@@ -3,7 +3,13 @@
 import type { CapabilityRow } from './types';
 
 export const WORKSPACE_CAPABILITIES = {
-  'collections.file': { label: 'Filesystem-backed collections', web: false, desktop: true },
+  'collections.file': {
+    label: 'Filesystem-backed collections',
+    web: false,
+    desktop: true,
+    notes:
+      'A folder opens without the request files and folder settings that cannot be read (conflict markers, invalid YAML, a missing field, no permission): the sidebar lists each with its line and reason until it is fixed, and no save, commit or sync writes, deletes or commits it. Only the root document must be readable. Web and self-host have no filesystem. Deliberate difference: the CLI fails and names every such file, because skipping a request could let a CI run pass without it',
+  },
   'collections.git': {
     label: 'Git operations on collections',
     web: false,
@@ -58,7 +64,7 @@ export const WORKSPACE_CAPABILITIES = {
     web: true,
     desktop: true,
     notes:
-      'Postman v2.0 / v2.1 JSON and v3 (a folder, a .zip, or a single JSON/YAML file) are auto-detected and parsed by one shared importer. Every dropped or approximated construct appears in an import report, and unmodelled data is kept in a store-scoped _postman sidecar (not in file-backed collections on disk; ADR 0034). Unsupported auth (hawk, jwt, edgegrid, asap, azure, sasl, akamai) imports as none with a warning (the raw auth is kept in the sidecar); WebSocket / Socket.IO items import as native collection items (collections.streamPresets); LLM / data items become placeholder folders; vault secret variables and v2.1 type: "secret" variables import value-less with a warning; archives are capped at 50 MB and path traversal is refused. An explicit Postman noauth is marked (_postman.noauth) and cuts inheritance, with an explicit-noauth import-report entry. Requests that would otherwise pick up an ancestor credential (an explicit noauth below a configured auth, or anything below a hawk / jwt / … folder or collection) are refused at send on web, desktop and the CLI: single sends of every protocol, the collection runner (skipped), workflows and AI Lab tools; before, only the CLI refused them. The CLI (restura run) accepts the same inputs, prints the report on stderr and in the json reporter, and --strict-import exits 2 on any report entry, including explicit-noauth',
+      'Postman v2.0 / v2.1 JSON and v3 (a folder, a .zip, or a single JSON/YAML file) are auto-detected and parsed by one shared importer. Every dropped or approximated construct appears in an import report, and unmodelled data is kept in a store-scoped _postman sidecar (file-backed collections on disk keep only No Auth and the name of an unsupported auth type; ADR 0034). Unsupported auth (hawk, jwt, edgegrid, asap, azure, sasl, akamai) imports as none with a warning (the raw auth is kept in the sidecar); WebSocket / Socket.IO items import as native collection items (collections.streamPresets); LLM / data items become placeholder folders; vault secret variables and v2.1 type: "secret" variables import value-less with a warning; archives are capped at 50 MB and path traversal is refused. An explicit Postman noauth imports as No Auth and is sent with no credential, whatever is above it. Requests with, or below a folder or collection with, an unsupported auth (hawk / jwt / …) are refused at send instead of using an ancestor credential, on web, desktop and the CLI: single sends of every protocol, the collection runner (skipped), workflows and AI Lab tools. The CLI (restura run) accepts the same inputs, prints the report on stderr and in the json reporter, and --strict-import exits 2 on any report entry',
   },
   'collections.postmanV3Export': {
     label: 'Postman export (v3 default, v2.1 single file)',

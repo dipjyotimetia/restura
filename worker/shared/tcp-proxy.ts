@@ -1,6 +1,7 @@
 import { connect } from 'cloudflare:sockets';
 import { encodeBasicCredentials } from '@shared/auth/basic-credentials';
 import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
+import { ResponseTooLargeError } from '@shared/protocol/proxy-limits';
 import {
   absoluteFormTarget,
   assertCompleteAtEof,
@@ -53,7 +54,7 @@ async function closeQuietly(socket: { close(): Promise<void> }): Promise<void> {
 }
 
 function tooLarge(): Error {
-  return new Error(`Response too large (max ${MAX_RESPONSE_SIZE / 1024 / 1024}MB)`);
+  return new ResponseTooLargeError(MAX_RESPONSE_SIZE);
 }
 
 type CfSocket = ReturnType<typeof connect>;

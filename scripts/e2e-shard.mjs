@@ -27,6 +27,7 @@ const IGNORED = /extension-capture\.spec\.ts$/;
 export const SPEC_SECONDS = {
   'collection-runner.spec.ts': 22,
   'command-palette.spec.ts': 2,
+  'cookie-manager.spec.ts': 5,
   'data-management.spec.ts': 15,
   'environment-manager.spec.ts': 33,
   'headers-and-settings.spec.ts': 27,
@@ -64,6 +65,7 @@ export const SPEC_SECONDS = {
   'real-websocket.spec.ts': 5,
   'response-preview-csp.spec.ts': 6,
   'response-variables.spec.ts': 7,
+  'script-worker.spec.ts': 8,
   'variable-status.spec.ts': 12,
 };
 

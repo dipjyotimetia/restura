@@ -17,6 +17,9 @@ export interface AppSettings {
   defaultTimeout: number;
   followRedirects: boolean;
   maxRedirects: number;
+  // Largest HTTP response the desktop app reads, in MB (`RESPONSE_LIMIT_MB`).
+  // The web proxy has its own fixed limit. Absent = the default.
+  maxResponseMb?: number;
   verifySsl: boolean;
   autoSaveHistory: boolean;
   maxHistoryItems: number;

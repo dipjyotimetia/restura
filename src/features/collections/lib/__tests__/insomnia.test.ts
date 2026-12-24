@@ -979,7 +979,6 @@ describe('importInsomniaCollection — folder auth and scripts', () => {
             {
               "_postman": {
                 "noauth": true,
-                "noauthOrigin": "insomnia",
               },
               "items": [],
               "name": "Disabled",
@@ -1000,7 +999,7 @@ describe('importInsomniaCollection — no auth below an authenticated folder', (
     items.flatMap((item) =>
       item.request ? [item.request as HttpRequest] : requests(item.items ?? [])
     );
-  /** What a send of each request would do: inherit a credential, or be refused. */
+  /** What a send of each request would do: inherit a credential, send none, or be refused. */
   const sendOutcomes = (collection: Collection) => {
     useCollectionStore.setState({ collections: [collection] });
     return Object.fromEntries(
@@ -1047,11 +1046,11 @@ describe('importInsomniaCollection — no auth below an authenticated folder', (
       {
         "disabled": {
           "inherits": null,
-          "refused": true,
+          "refused": false,
         },
         "explicit-none": {
           "inherits": null,
-          "refused": true,
+          "refused": false,
         },
         "inherit": {
           "inherits": "bearer",
@@ -1070,8 +1069,6 @@ describe('importInsomniaCollection — no auth below an authenticated folder', (
     expect(result.warnings.map((w) => w.kind)).toMatchInlineSnapshot(`
       [
         "unsupported-auth",
-        "unmodelled-construct",
-        "unmodelled-construct",
       ]
     `);
   });
@@ -1103,11 +1100,11 @@ describe('importInsomniaCollection — no auth below an authenticated folder', (
       {
         "disabled": {
           "inherits": null,
-          "refused": true,
+          "refused": false,
         },
         "explicit-none": {
           "inherits": null,
-          "refused": true,
+          "refused": false,
         },
         "inherit": {
           "inherits": "bearer",
@@ -1115,7 +1112,7 @@ describe('importInsomniaCollection — no auth below an authenticated folder', (
         },
         "inner": {
           "inherits": null,
-          "refused": true,
+          "refused": false,
         },
       }
     `);

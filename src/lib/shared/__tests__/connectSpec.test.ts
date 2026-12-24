@@ -195,9 +195,17 @@ describe('connectSpec', () => {
 
     it('refuses when the Postman send guard blocks the request', () => {
       const request = sse();
-      seed(request, {}, { auth: bearer }, { _postman: { noauth: true } });
+      seed(request, {}, { auth: bearer }, { _postman: { auth: { type: 'hawk' } } });
       const spec = resolveSseConnect(request);
       expect(spec.ok).toBe(false);
+    });
+
+    it('connects a Postman "No Auth" item without the credential above it', () => {
+      const request = sse();
+      seed(request, {}, { auth: bearer }, { _postman: { noauth: true } });
+      const spec = resolveSseConnect(request);
+      expect(spec.ok).toBe(true);
+      expect(JSON.stringify(spec)).not.toContain('folder-token');
     });
 
     it.each([
@@ -255,9 +263,16 @@ describe('connectSpec', () => {
     });
 
     it('refuses when the Postman send guard blocks the saved item, as SSE does (#1232)', () => {
-      seed(sse(), {}, { auth: bearer }, { _postman: { noauth: true } });
+      seed(sse(), {}, { auth: bearer }, { _postman: { auth: { type: 'hawk' } } });
       const spec = resolveWebSocketConnect(ws());
       expect(spec.ok).toBe(false);
+    });
+
+    it('connects a Postman "No Auth" item without the credential above it', () => {
+      seed(sse(), {}, { auth: bearer }, { _postman: { noauth: true } });
+      const spec = resolveWebSocketConnect(ws());
+      expect(spec.ok).toBe(true);
+      expect(JSON.stringify(spec)).not.toContain('folder-token');
     });
 
     it('marks inherited and main-side auth as credentialed for the cleartext guard (#898)', () => {
@@ -419,7 +434,7 @@ describe('connectSpec', () => {
 
     it('MCP and gRPC reflection refuse when the Postman send guard blocks the request', () => {
       const blocked = { ok: false, error: expect.stringMatching(/Postman/i) };
-      const extra = { _postman: { noauth: true } };
+      const extra = { _postman: { auth: { type: 'hawk' } } };
       const folder = { auth: { type: 'bearer', bearer: { token: 'folder-token' } } as AuthConfig };
       seed(mcp(), {}, folder, extra);
       expect(resolveMcpConnect(mcp(), createConnectScope(), false)).toEqual(blocked);

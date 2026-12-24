@@ -344,7 +344,10 @@ describe('Restura request agent tools', () => {
     ).rejects.toThrow('HTTP request tool not found: missing');
   });
 
-  it('refuses a Postman noauth request below a configured auth without executing it (#1232)', async () => {
+  it.each<[Record<string, unknown>, string]>([
+    [{ noauth: true }, 'sends a "No Auth" request without the collection credential'],
+    [{ auth: { type: 'hawk' } }, 'refuses an unsupported auth without executing it'],
+  ])('with %o it %s (#1232)', async (_postman, _what) => {
     useCollectionStore.setState({
       collections: [
         {
@@ -357,7 +360,7 @@ describe('Restura request agent tools', () => {
               name: 'Get order',
               type: 'request',
               request: request(),
-              _postman: { noauth: true },
+              _postman,
             } as CollectionItem,
           ],
         },
@@ -367,10 +370,21 @@ describe('Restura request agent tools', () => {
     const [tool] = await resolveResturaAgentTools([
       { kind: 'restura-request', requestId: 'request-1' },
     ]);
-    await expect(tool!.execute({}, { signal: new AbortController().signal })).rejects.toThrow(
-      /not sent: Postman auth is "No Auth"/
-    );
-    expect(executeRequestMock).not.toHaveBeenCalled();
+    executeRequestMock.mockResolvedValue({
+      response: response(),
+      sentHeaders: {},
+      transportOk: true,
+    });
+    const run = tool!.execute({}, { signal: new AbortController().signal });
+    if ('auth' in _postman) {
+      await expect(run).rejects.toThrow(/not sent: Postman auth type "hawk"/);
+      expect(executeRequestMock).not.toHaveBeenCalled();
+      return;
+    }
+    await run;
+    const sent = executeRequestMock.mock.calls[0]?.[0].request;
+    expect(sent.auth.type).toBe('none');
+    expect(JSON.stringify(sent)).not.toContain('collection-secret');
   });
 
   it('uses globals, active environment, and only the owning collection scope', async () => {

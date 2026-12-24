@@ -71,6 +71,8 @@ export interface ElectronHttpRequestConfig {
   stripReferer?: boolean;
   stripOnOriginChange?: string[];
   encodeUrlAutomatically?: boolean;
+  /** Response size limit in MB. Absent = 10 MB (requests the app makes for itself). */
+  maxResponseMb?: number;
   // TLS (desktop-only enforcement; mirrors HttpRequestConfigSchema)
   serverCipherOrder?: boolean;
   minTlsVersion?: 'TLSv1' | 'TLSv1.1' | 'TLSv1.2' | 'TLSv1.3';
@@ -104,10 +106,33 @@ export interface ElectronHttpResponse {
   bodyNotice?: string;
   /** Timing breakdown of the final hop (shared/protocol ResponseTimings). */
   timings?: import('../../../../shared/protocol/types').ResponseTimings;
+  /** Set by `download` when it took the body: where it went. */
+  download?: import('../../../../shared/types/http').ResponseDownload;
+}
+
+export interface ElectronHttpDownloadProgress {
+  requestId: string;
+  /** `choosing` while the save dialog is open. */
+  phase: 'choosing' | 'saving';
+  /** Bytes written so far. */
+  received: number;
+  /** Total bytes, when the server announced them. */
+  total?: number;
 }
 
 export interface ElectronHttpAPI {
   request: (config: ElectronHttpRequestConfig) => Promise<ElectronHttpResponse>;
+  /**
+   * Send, and stream a successful body into a file the user picks. A body that
+   * is not saved that way (an error status, no content) comes back as usual.
+   */
+  download: (config: ElectronHttpRequestConfig) => Promise<ElectronHttpResponse>;
+  /** Show a finished download in the file manager. */
+  revealDownload: (args: {
+    requestId: string;
+  }) => Promise<{ ok: true } | { ok: false; error: string }>;
+  /** Returns the function that stops listening. */
+  onDownloadProgress: (callback: (progress: ElectronHttpDownloadProgress) => void) => () => void;
   cancel: (args: {
     requestId: string;
   }) => Promise<{ ok: true; alreadyDone?: true } | { ok: false; error: string }>;

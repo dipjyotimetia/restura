@@ -978,14 +978,6 @@ params:path {
         requestName: 'Admin',
       })
     );
-    // An explicit `auth: none` under an authenticated collection would inherit.
-    expect(warnings).toContainEqual(
-      expect.objectContaining({
-        kind: 'unmodelled-construct',
-        construct: 'explicit-no-auth',
-        requestName: 'Unresolved',
-      })
-    );
   });
 
   it('substitutes params:path values into :name URL segments (I8)', async () => {
@@ -1065,18 +1057,17 @@ get {
     return item?.request?.id ?? '';
   }
 
-  it('refuses to send the parent credential to an explicit no-auth request or folder', async () => {
+  it('sends an explicit no-auth request, or one in such a folder, without the parent credential', async () => {
     const { collection } = await importBrunoCollection(entries(true));
     for (const name of ['Explicit none', 'Under none folder']) {
       const id = idOf(collection.items, name);
       expect(id).not.toBe('');
-      const reason = postmanBlockedReasonFor(collection, id, 'test');
-      expect(reason).toMatch(/^not sent: Bruno auth is "No Auth"/);
-      expect(reason).not.toContain('Postman');
+      expect(postmanBlockedReasonFor(collection, id, 'test')).toBeUndefined();
+      expect(findInheritedAuth(collection, id)).toBeUndefined();
     }
-    expect(
-      postmanBlockedReasonFor(collection, idOf(collection.items, 'Inheriting'), 'test')
-    ).toBeUndefined();
+    expect(findInheritedAuth(collection, idOf(collection.items, 'Inheriting'))?.type).toBe(
+      'bearer'
+    );
   });
 
   it('does not mark explicit no-auth when nothing above it is configured', async () => {

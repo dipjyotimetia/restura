@@ -1,11 +1,14 @@
+import { RESPONSE_LIMIT_MB } from '@shared/protocol/proxy-limits';
 import { isManualProxyType } from '@shared/types/security';
 import { Network, Plus, Send, X } from 'lucide-react';
 import { useState } from 'react';
 import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
 import { PROXY_SIGN_IN_HINTS, ProxySignInMethod } from '@/components/shared/ProxySignInMethod';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Floater, Segmented, Stepper, TextField, ToggleField } from '@/components/ui/spatial';
 import SecretInput from '@/features/auth/components/SecretInput';
+import { openCookieManager } from '@/features/http/lib/openCookieManager';
 import { isKeyPress } from '@/lib/shared/ime';
 import { cn } from '@/lib/shared/utils';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -42,6 +45,28 @@ export function RequestsSection() {
               step={5}
               unit="s"
               ariaLabel="Default timeout in seconds"
+            />
+          }
+        />
+      </FieldGroup>
+      <FieldGroup label="Responses">
+        <FieldRow
+          label={
+            <span className="inline-flex items-center">
+              Response size limit
+              <DesktopOnlyBadge title="The web proxy has its own limit: 10 MB, or what the person running a self-hosted server set. This setting takes effect in the desktop app." />
+            </span>
+          }
+          hint={`Stop reading a larger response, counted after decompression. Up to ${RESPONSE_LIMIT_MB.max} MB; high values need a lot of memory. Send and download has no limit.`}
+          control={
+            <Stepper
+              value={settings.maxResponseMb ?? RESPONSE_LIMIT_MB.default}
+              onChange={(value) => updateSettings({ maxResponseMb: Math.round(value) })}
+              min={RESPONSE_LIMIT_MB.min}
+              max={RESPONSE_LIMIT_MB.max}
+              step={10}
+              unit="MB"
+              ariaLabel="Response size limit in megabytes"
             />
           }
         />
@@ -146,6 +171,15 @@ export function RequestsSection() {
               onChange={(value) => updateSettings({ disableCookieJar: value })}
               ariaLabel="Disable cookie jar"
             />
+          }
+        />
+        <FieldRow
+          label="Stored cookies"
+          hint="See, add, edit and delete the cookies kept from responses."
+          control={
+            <Button variant="outline" size="sm" onClick={openCookieManager}>
+              Manage cookies
+            </Button>
           }
         />
       </FieldGroup>

@@ -56,6 +56,7 @@ import { CollectionWorkspaceActions } from './CollectionWorkspaceActions';
 import { EXPORT_MENU_ITEMS, type ExportFormat } from './exportMenuItems';
 import { FileStatusBadge } from './FileStatusBadge';
 import { SidebarEmptyState } from './SidebarEmptyState';
+import { UnreadableFilesNotice } from './UnreadableFilesNotice';
 
 export type { ExportFormat } from './exportMenuItems';
 
@@ -363,6 +364,7 @@ export function SidebarCollectionsPanel({
                       onToggleMock={onToggleMock}
                     />
                   </div>
+                  <UnreadableFilesNotice collectionId={collection.id} />
                   {!isCollectionCollapsed && (
                     <div
                       role="group"

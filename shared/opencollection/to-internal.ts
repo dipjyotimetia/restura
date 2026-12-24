@@ -1,7 +1,7 @@
 import { v4 as uuid } from 'uuid';
+import { isConfiguredAuth } from '../auth/inheritance';
 import { checkHttpMethod } from '../protocol/http-method';
 import type {
-  AuthConfig,
   BodyType,
   Collection,
   CollectionItem,
@@ -16,6 +16,7 @@ import type {
   SseRequest,
 } from '../types';
 import { AUTH_EXTENSION_KEY, applyAuthExtension } from './auth-extension';
+import { authToInternal } from './auth-to-internal';
 import {
   KAFKA_EXTENSION_KEY,
   kafkaEntryToInternal,
@@ -33,7 +34,7 @@ import { MULTIPART_MIXED_BODY_KEY, multipartMixedFromOC } from './multipart-mixe
 import { responseVariablesFromOC } from './response-variables';
 import type { OpenCollection } from './schemas';
 import { groupScripts } from './script-groups';
-import { selectedOcVariant, specBodyToInternal, withTextScalars } from './spec-body';
+import { selectedOcVariant, specBodyToInternal } from './spec-body';
 import {
   applyWebSocketExtension,
   SOCKETIO_EXTENSION_KEY,
@@ -41,6 +42,9 @@ import {
   WEBSOCKET_EXTENSION_KEY,
   webSocketFromOC,
 } from './stream-items';
+import { authHolder, markUnsupportedOcAuth } from './unset-auth';
+
+export { authToInternal };
 
 /**
  * Bridge from OpenCollection (v1.0.0) → Restura's internal `Collection` shape.
@@ -129,8 +133,7 @@ export function ocToInternal(oc: OpenCollection): WithOC<Collection> {
   // Collection-level default auth — OC models it as `request.auth` on the
   // document root (RequestDefaults). Only configured auth lands on the
   // internal model, mirroring isConfiguredAuth semantics.
-  const rootAuth = authToInternal(requestDefaultsAuth(oc.request));
-  if (rootAuth.type !== 'none') collection.auth = rootAuth;
+  setDefaultAuth(collection, requestDefaultsAuth(oc.request));
   // Collection-level scripts — OC models them as `request.scripts`
   // (RequestDefaults). They run against every descendant request on a run.
   const rootScripts = requestDefaultsScripts(oc.request, oc.info.name);
@@ -153,6 +156,13 @@ function requestDefaultsAuth(request: unknown): unknown {
   return (request as Record<string, unknown>).auth;
 }
 
+/** Default auth of the collection or a folder; one that says nothing (inherit) is left out. */
+function setDefaultAuth(node: Collection | CollectionItem, raw: unknown): void {
+  const auth = authToInternal(raw);
+  if (isConfiguredAuth(auth) || auth.inherit === false) node.auth = auth;
+  markUnsupportedOcAuth(node, raw);
+}
+
 function itemToInternal(item: unknown): WithOC<CollectionItem>[] {
   const it = item as Record<string, unknown> | null;
   if (!it || typeof it !== 'object') return [];
@@ -167,8 +177,7 @@ function itemToInternal(item: unknown): WithOC<CollectionItem>[] {
     };
     // Folder-level default auth (OC folder `request.auth`) — descendants with
     // no auth of their own inherit it (nearest folder wins).
-    const folderAuth = authToInternal(requestDefaultsAuth(it.request));
-    if (folderAuth.type !== 'none') out.auth = folderAuth;
+    setDefaultAuth(out, requestDefaultsAuth(it.request));
     // Folder-level scripts (OC folder `request.scripts`) — run against every
     // descendant request, after the collection script and before the request's.
     const folderScripts = requestDefaultsScripts(it.request, out.name);
@@ -195,7 +204,7 @@ function itemToInternal(item: unknown): WithOC<CollectionItem>[] {
     const req = webSocketFromOC(it, authToInternal);
     const out: WithOC<CollectionItem> = { id: uuid(), type: 'request', name, request: req };
     out._oc = it;
-    return [out];
+    return [markUnsupportedOcAuth(out, authHolder(it)?.auth)];
   }
 
   if (t === 'graphql') {
@@ -207,7 +216,7 @@ function itemToInternal(item: unknown): WithOC<CollectionItem>[] {
       request: req,
     };
     out._oc = it;
-    return [out];
+    return [markUnsupportedOcAuth(out, authHolder(it)?.auth)];
   }
 
   if (t === 'http') {
@@ -218,7 +227,7 @@ function itemToInternal(item: unknown): WithOC<CollectionItem>[] {
       request: httpToInternal(it),
     };
     out._oc = it;
-    return [out];
+    return [markUnsupportedOcAuth(out, authHolder(it)?.auth)];
   }
 
   if (t === 'grpc') {
@@ -229,7 +238,7 @@ function itemToInternal(item: unknown): WithOC<CollectionItem>[] {
       request: grpcToInternal(it),
     };
     out._oc = it;
-    return [out];
+    return [markUnsupportedOcAuth(out, authHolder(it)?.auth)];
   }
 
   // Unknown item type — preserve via _oc as a folder placeholder so we don't lose it
@@ -477,111 +486,8 @@ function bodyToInternal(source: unknown, context: string): RequestBody {
 // Exported for from-internal.ts: export-time staleness detection converts the
 // cached OC auth through the same function before comparing against the
 // (possibly edited) internal auth.
-export function authToInternal(auth: unknown): AuthConfig {
-  if (typeof auth !== 'object' || !auth) return { type: 'none' };
-  const a = withTextScalars(auth);
-  const type = a.type as string | undefined;
-  if (!type || type === 'none') return { type: 'none' };
-
-  switch (type) {
-    case 'basic':
-      return {
-        type: 'basic',
-        basic: {
-          username: (a.username as string) ?? '',
-          password: (a.password as string) ?? '',
-        },
-      };
-    case 'bearer':
-      return { type: 'bearer', bearer: { token: (a.token as string) ?? '' } };
-    case 'apikey':
-      return {
-        type: 'api-key',
-        apiKey: {
-          key: (a.key as string) ?? '',
-          value: (a.value as string) ?? '',
-          in: (a.placement as 'header' | 'query') ?? 'header',
-        },
-      };
-    case 'awsv4':
-      return {
-        type: 'aws-signature',
-        awsSignature: {
-          accessKey: (a.accessKeyId as string) ?? '',
-          secretKey: (a.secretAccessKey as string) ?? '',
-          region: (a.region as string) ?? '',
-          service: (a.service as string) ?? '',
-          ...(a.sessionToken ? { sessionToken: a.sessionToken as string } : {}),
-        },
-      };
-    case 'digest':
-      return {
-        type: 'digest',
-        digest: {
-          username: (a.username as string) ?? '',
-          password: (a.password as string) ?? '',
-        },
-      };
-    case 'oauth2':
-      return {
-        type: 'oauth2',
-        oauth2: {
-          accessToken: (a.accessToken as string) ?? '',
-          ...(typeof a.tokenType === 'string' ? { tokenType: a.tokenType } : {}),
-          ...(typeof a.clientId === 'string' ? { clientId: a.clientId } : {}),
-          ...(typeof a.clientSecret === 'string' ? { clientSecret: a.clientSecret } : {}),
-          ...(typeof a.tokenUrl === 'string' ? { tokenUrl: a.tokenUrl } : {}),
-          ...(typeof a.authorizationUrl === 'string'
-            ? { authorizationUrl: a.authorizationUrl }
-            : {}),
-          ...(typeof a.scope === 'string' ? { scope: a.scope } : {}),
-        },
-      };
-    // OAuth1 / NTLM / WSSE: only schema fields are read here. The Restura-only
-    // knobs (`addParamsToBody`, `workstation`, `passwordType`) arrive via the
-    // `x-restura-auth` extension, applied by ocToInternal (auth-extension.ts).
-    case 'oauth1': {
-      const oauth1: NonNullable<AuthConfig['oauth1']> = {
-        consumerKey: str(a.consumerKey),
-        consumerSecret: str(a.consumerSecret),
-      };
-      if (typeof a.accessToken === 'string') oauth1.accessToken = a.accessToken;
-      if (typeof a.accessTokenSecret === 'string') oauth1.accessTokenSecret = a.accessTokenSecret;
-      // Only the signature methods Restura can sign with; RSA-*/HMAC-SHA512
-      // fall back to the signer default and survive verbatim via `_oc`.
-      if (isOAuth1SignatureMethod(a.signatureMethod)) oauth1.signatureMethod = a.signatureMethod;
-      if (typeof a.realm === 'string') oauth1.realm = a.realm;
-      if (typeof a.nonce === 'string') oauth1.nonce = a.nonce;
-      if (typeof a.timestamp === 'string') oauth1.timestamp = a.timestamp;
-      return { type: 'oauth1', oauth1 };
-    }
-    case 'ntlm': {
-      const ntlm: NonNullable<AuthConfig['ntlm']> = {
-        username: str(a.username),
-        password: str(a.password),
-      };
-      if (typeof a.domain === 'string') ntlm.domain = a.domain;
-      return { type: 'ntlm', ntlm };
-    }
-    case 'wsse':
-      return { type: 'wsse', wsse: { username: str(a.username), password: str(a.password) } };
-    default:
-      // Unknown / future auth types. Return 'none'; the _oc bag preserves the
-      // original auth for byte-stable roundtrip.
-      return { type: 'none' };
-  }
-}
-
 function str(v: unknown): string {
   return typeof v === 'string' ? v : '';
-}
-
-const OAUTH1_SIGNATURE_METHODS = new Set(['HMAC-SHA1', 'HMAC-SHA256', 'PLAINTEXT']);
-
-function isOAuth1SignatureMethod(
-  v: unknown
-): v is NonNullable<NonNullable<AuthConfig['oauth1']>['signatureMethod']> {
-  return typeof v === 'string' && OAUTH1_SIGNATURE_METHODS.has(v);
 }
 
 function methodTypeToInternal(t?: string): GrpcMethodType {
@@ -698,7 +604,7 @@ function extensionRequestItem(
   // bag: the typed item is lossless, and a raw entry could smuggle unmodelled
   // keys (sasl.password, …) past the typed shapes into persistence / re-export.
   if (!TYPED_ONLY_TYPES.has(req.type)) item._oc = entry;
-  return item;
+  return markUnsupportedOcAuth(item, authHolder(entry)?.auth);
 }
 
 const TYPED_ONLY_TYPES = new Set(['kafka', 'mqtt', 'socketio']);

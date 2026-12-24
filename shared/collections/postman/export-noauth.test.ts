@@ -86,6 +86,17 @@ describe('explicit Postman noauth export (Q28)', () => {
     expect(edited?.auth).toMatchObject({ type: 'basic' });
   });
 
+  it('"No Auth" chosen in Restura is written the same way', () => {
+    const noAuth: AuthConfig = { type: 'none', inherit: false };
+    const open = { ...folder('F', [req('Child', { type: 'none' })], {}), auth: noAuth };
+    const c = { ...collection(), items: [req('R', noAuth), open] };
+    const v21 = (exportPostmanV21(c).collection as unknown as { item: V21Node[] }).item;
+    const v3 = (exportPostmanV3Tree(c).tree as unknown as { items: V3Node[] }).items;
+    expect([v21[0]?.request?.auth, v21[1]?.auth]).toEqual([{ type: 'noauth' }, { type: 'noauth' }]);
+    expect([v3[0]?.auth, v3[1]?.auth]).toEqual([{ type: 'noauth' }, { type: 'noauth' }]);
+    expect(v21[1]?.item?.[0]?.request).not.toHaveProperty('auth');
+  });
+
   it('a root marked noauth writes noauth (v2.1 and v3)', () => {
     const c: Collection = { id: 'c', name: 'C', items: [req('R', { type: 'none' })] };
     Object.assign(c, { _postman: { noauth: true } });

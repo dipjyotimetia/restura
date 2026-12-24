@@ -6,7 +6,7 @@ import {
   constants as zlibConstants,
 } from 'node:zlib';
 import { createDeflateDecoder } from '@shared/protocol/deflate-decoder';
-import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
+import { MAX_RESPONSE_SIZE, ResponseTooLargeError } from '@shared/protocol/proxy-limits';
 
 /**
  * Content-Encoding decoding for the CLI's undici fetcher — the CLI counterpart
@@ -39,13 +39,13 @@ export function parseContentEncoding(encoding: string | readonly string[] | unde
     .filter((token) => token !== '' && token !== 'identity');
 }
 
-function sizeCap(): Transform {
+function sizeCap(maxBytes: number): Transform {
   let total = 0;
   return new Transform({
     transform(chunk: Buffer, _enc, callback) {
       total += chunk.length;
-      if (total > MAX_RESPONSE_SIZE) {
-        callback(new Error(`Response too large (max ${MAX_RESPONSE_SIZE / 1024 / 1024}MB)`));
+      if (total > maxBytes) {
+        callback(new ResponseTooLargeError(maxBytes));
         return;
       }
       callback(null, chunk);
@@ -64,7 +64,8 @@ export function decodeResponseBody(
   encoding: string | readonly string[] | undefined,
   method: string,
   status: number,
-  contentLength?: string
+  contentLength?: string,
+  maxBytes = MAX_RESPONSE_SIZE
 ): { body: Readable; decoded: boolean } {
   if (method === 'HEAD' || status === 204 || status === 304)
     return { body: source, decoded: false };
@@ -79,7 +80,9 @@ export function decodeResponseBody(
   if (contentLength?.trim() === '0') return { body: source, decoded: true };
   const stages: Transform[] = [];
   // The last-listed coding was applied last, so it is decoded first.
-  for (const coding of [...codings].reverse()) stages.push(DECOMPRESSORS[coding]!(), sizeCap());
+  for (const coding of [...codings].reverse()) {
+    stages.push(DECOMPRESSORS[coding]!(), sizeCap(maxBytes));
+  }
   const output = new PassThrough();
   pipeline([source, ...stages, output], () => {
     // Errors surface from `output`.

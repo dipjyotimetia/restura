@@ -59,6 +59,7 @@ vi.mock('node:tls', () => {
   return { connect, default: { connect } };
 });
 
+import { ResponseTooLargeError } from '@shared/protocol/proxy-limits';
 import { createHttpsViaConnectProxy, createHttpViaProxy } from '../tcp-proxy-node';
 
 beforeEach(() => {
@@ -462,5 +463,75 @@ describe('chunked and compressed replies are decoded like fetch() does (Node twi
     );
     expect(await res.text()).toBe('plain text');
     expect(res.headers.get('content-encoding')).toBeNull();
+  });
+});
+
+describe('response size limit through an upstream proxy (Node twin)', () => {
+  const MB = 1024 * 1024;
+  const PROXY = { host: 'proxy.example', port: 8080 };
+  const replyWith = (body: Buffer, encoding = '') => {
+    const sock = new FakeSocket();
+    sock.onWrite = (s) => {
+      s.emit(
+        'data',
+        Buffer.concat([
+          Buffer.from(`HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\n${encoding}\r\n`),
+          body,
+        ])
+      );
+    };
+    return sock;
+  };
+  const send = (limit?: number) =>
+    createHttpViaProxy({ allowPrivateIPs: false })(
+      new URL('http://example.com/'),
+      PROXY,
+      { method: 'GET' },
+      new AbortController().signal,
+      limit
+    );
+
+  it('reads up to the limit it is given, 10 MB without one', async () => {
+    const body = Buffer.alloc(12 * MB, 'a');
+    state.nextNetSocket = replyWith(body);
+    expect((await (await send(13 * MB)).arrayBuffer()).byteLength).toBe(body.length);
+
+    state.nextNetSocket = replyWith(body);
+    const refused = await send().catch((err: unknown) => err);
+    expect(refused).toBeInstanceOf(ResponseTooLargeError);
+    expect((refused as Error).message).toBe('Response too large (max 10MB)');
+  });
+
+  it.each(['br', 'gzip'])('counts the decompressed bytes of a %s body', async (coding) => {
+    const { brotliCompressSync, gzipSync } = await import('node:zlib');
+    const pack = coding === 'br' ? brotliCompressSync : gzipSync;
+    const packed = pack(Buffer.alloc(12 * MB, 'a'));
+    state.nextNetSocket = replyWith(packed, `Content-Encoding: ${coding}\r\n`);
+    expect((await (await send(13 * MB)).arrayBuffer()).byteLength).toBe(12 * MB);
+
+    state.nextNetSocket = replyWith(packed, `Content-Encoding: ${coding}\r\n`);
+    await expect(send(11 * MB)).rejects.toThrow('Response too large (max 11MB)');
+  });
+
+  it('reports a damaged br body as damaged, not as too large', async () => {
+    state.nextNetSocket = replyWith(Buffer.from('not brotli'), 'Content-Encoding: br\r\n');
+    const err = await send().catch((cause: unknown) => cause);
+    expect(err).toBeInstanceOf(Error);
+    expect(err).not.toBeInstanceOf(ResponseTooLargeError);
+  });
+
+  it('applies to a CONNECT tunnel too', async () => {
+    const proxySock = new FakeSocket();
+    proxySock.onWrite = (s) => s.emit('data', Buffer.from('HTTP/1.1 200 OK\r\n\r\n'));
+    state.nextNetSocket = proxySock;
+    state.nextTlsSocket = replyWith(Buffer.alloc(12 * MB));
+    const res = await createHttpsViaConnectProxy({ allowPrivateIPs: false })(
+      new URL('https://example.com/'),
+      PROXY,
+      { method: 'GET' },
+      new AbortController().signal,
+      13 * MB
+    );
+    expect((await res.arrayBuffer()).byteLength).toBe(12 * MB);
   });
 });

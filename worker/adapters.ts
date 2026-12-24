@@ -12,18 +12,24 @@ import type { UpstreamProxy } from './shared/tcp-proxy';
 /** Hono env both the Cloudflare Worker and the Node entry bind. */
 export type WorkerHonoEnv = { Bindings: Env };
 
+/**
+ * `maxResponseBytes` is the size limit the twin reads and decodes up to. The
+ * Cloudflare twin always stops at `MAX_RESPONSE_SIZE`, the only limit it runs with.
+ */
 export interface TcpProxyAdapter {
   httpsViaConnectProxy: (
     targetUrl: URL,
     proxy: UpstreamProxy,
     requestInit: RequestInit,
-    signal: AbortSignal
+    signal: AbortSignal,
+    maxResponseBytes?: number
   ) => Promise<Response>;
   httpViaProxy: (
     targetUrl: URL,
     proxy: UpstreamProxy,
     requestInit: RequestInit,
-    signal: AbortSignal
+    signal: AbortSignal,
+    maxResponseBytes?: number
   ) => Promise<Response>;
 }
 
@@ -97,6 +103,13 @@ export interface AppDeps {
    * parsing holds several copies of the body, and an isolate has 128 MB.
    */
   maxProxyBodyBytes?: number;
+  /**
+   * Largest upstream response `/api/proxy` buffers, and the limit it states on a
+   * streamed one (`PROXY_MAX_RESPONSE_HEADER`). Unset = `MAX_RESPONSE_SIZE`,
+   * which the Cloudflare entry keeps (an isolate has 128 MB). Self-host sets it
+   * from `MAX_RESPONSE_MB`.
+   */
+  maxResponseBytes?: number;
 }
 
 /** Upstream fetch for a handler: the pinned Node fetch when injected, else the runtime's. */
