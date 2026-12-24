@@ -45,6 +45,7 @@ describe('unreadable files in a collection folder', () => {
 
   it('reports what is wrong with each file, and loads the others', async () => {
     await write('a-conflict.yaml', `${GET}<<<<<<< HEAD\n  a: 1\n=======\n`);
+    await write('a-marker-only.yaml', '<<<<<<< HEAD\n');
     await write('b-syntax.yaml', 'info:\n  name: "Get\n');
     await write('c-empty.yaml', '\n');
     await write('d-field.yaml', GET.replace('  url: https://a.test\n', ''));
@@ -65,12 +66,15 @@ ${bomb.join('')}`
     await write('m/_folder.yaml', '{}\n');
     await write('n/_folder.yaml/x.txt', '');
     await write('o-locked/_folder.yaml', 'info: { name: O }\n');
+    await write('p-no-info.yaml', 'http: { url: https://a.test }\n');
+    await write('proxy.yaml', 'http: { routers: {} }\n');
     await write('unrelated.yaml', 'info: { title: An API }\npaths: {}\n');
     const loaded = await loadCollectionDirectory(dir, { keepGoing: true });
     expect(loaded.collection.items).toMatchObject([{ info: { name: 'Get' } }]);
     expect(loaded.managedFiles).toEqual(['opencollection.yml', 'get.yaml']);
     expect(await report()).toEqual([
       'a-conflict.yaml is not valid YAML (line 7): it still has Git conflict markers (<<<<<<<)',
+      'a-marker-only.yaml is not valid YAML (line 1): it still has Git conflict markers (<<<<<<<)',
       'b-syntax.yaml is not valid YAML (line 3): deficient indentation',
       'c-empty.yaml is not valid YAML: the file is empty',
       'd-field.yaml is not a valid request file: http.url: Invalid input',
@@ -82,6 +86,7 @@ ${bomb.join('')}`
       'Could not read n/_folder.yaml: it is not a regular file',
       'Could not read o-locked: EACCES: permission denied',
       'Could not read o-locked/_folder.yaml: EACCES: permission denied',
+      'p-no-info.yaml is not a valid request file: info: Invalid input: expected object, received undefined',
     ]);
   });
 

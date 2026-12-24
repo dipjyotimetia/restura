@@ -137,15 +137,16 @@ function parseYaml(path: string, raw: string): unknown {
   if (raw.trim() === '') {
     throw new UnreadableFileError({ path, kind: 'yaml', reason: 'the file is empty' });
   }
+  // Not left to the parser: it complains about another line, or takes the marker for text.
+  const marker = CONFLICT_MARKER.exec(raw);
+  if (marker) {
+    const line = raw.slice(0, marker.index).split('\n').length;
+    const reason = 'it still has Git conflict markers (<<<<<<<)';
+    throw new UnreadableFileError({ path, line, kind: 'yaml', reason });
+  }
   try {
     return load(raw, { schema: JSON_SCHEMA });
   } catch (error) {
-    const marker = CONFLICT_MARKER.exec(raw);
-    if (marker) {
-      const line = raw.slice(0, marker.index).split('\n').length;
-      const reason = 'it still has Git conflict markers (<<<<<<<)';
-      throw new UnreadableFileError({ path, line, kind: 'yaml', reason });
-    }
     // `message` would quote the file.
     const { mark, reason = messageOf(error) } = error as YAMLException;
     throw new UnreadableFileError({ path, line: mark && mark.line + 1, kind: 'yaml', reason });
@@ -335,10 +336,12 @@ function problemWith(schema: z.ZodType, value: unknown): string | undefined {
 
 /** The protocol a document says it is for, by `info.type` or else by its protocol block. */
 function requestKind(value: unknown): string | undefined {
-  if (!isRecord(value) || !isRecord(value.info)) return undefined;
-  const { type } = value.info;
+  if (!isRecord(value)) return undefined;
+  const type = isRecord(value.info) ? value.info.type : undefined;
   const kinds = Object.keys(REQUEST_SCHEMAS);
-  return kinds.find((kind) => kind === type) ?? kinds.find((kind) => isRecord(value[kind]));
+  // Without `info`, a `url` tells a request from another tool's `http:` settings.
+  const hasBlock = (block: unknown) => isRecord(block) && ('url' in block || isRecord(value.info));
+  return kinds.find((kind) => kind === type) ?? kinds.find((kind) => hasBlock(value[kind]));
 }
 
 function looksLikeRequest(value: unknown): boolean {
