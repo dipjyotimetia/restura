@@ -149,6 +149,56 @@ test.describe('folder collection with unreadable files', () => {
     await expect(notice(page)).toHaveCount(0);
   });
 
+  test('a file fixed by hand is replaced only by the edited request, after Keep local', async ({
+    app: page,
+    _electronApp,
+  }) => {
+    await openFolder(_electronApp.electronApp, page, directory);
+    await collectionMenu(page, 'Sync to disk');
+    const users = `team-${name.team.split(' ')[1]}/users-${name.users.split(' ')[1]}.yaml`;
+    await expect.poll(() => existsSync(file(users))).toBe(true);
+    const good = readFileSync(file(users), 'utf8');
+    const merged = good.replace('/users', '/merged');
+    const breakIt = async () => {
+      writeFileSync(file(users), conflict(good));
+      await expect(notice(page)).toContainText(users, { timeout: 10_000 });
+    };
+    const keepLocal = async () => {
+      const dialog = page.getByRole('dialog', { name: 'File changed on disk' });
+      await dialog.getByRole('button', { name: 'Keep local' }).click({ timeout: 10_000 });
+      await expect(dialog).toHaveCount(0);
+    };
+
+    // Only another request was edited, and the file is fixed while the app is closed.
+    await breakIt();
+    await rename(page, name.orders, `Renamed ${name.orders}`);
+    const address = page.url();
+    await page.goto('about:blank');
+    writeFileSync(file(users), merged);
+    await page.goto(address);
+    await keepLocal();
+    await expect
+      .poll(() => existsSync(file(`renamed-${name.orders.toLowerCase().replace(' ', '-')}.yaml`)))
+      .toBe(true);
+    await expect(notice(page)).toHaveCount(0);
+    expect(readFileSync(file(users), 'utf8')).toBe(merged);
+    await row(page, name.users).click();
+    await expect(url(page)).toHaveValue('http://127.0.0.1:9/merged');
+
+    // Edited itself, and saved once while the file was broken.
+    await breakIt();
+    await url(page).click();
+    await page.keyboard.press('End');
+    await page.keyboard.type('/mine');
+    await page.keyboard.press('ControlOrMeta+s');
+    await collectionMenu(page, 'Sync to disk');
+    await expect(page.getByText(`Not saved: "${name.users}"`)).toBeVisible();
+    writeFileSync(file(users), good);
+    await keepLocal();
+    await expect.poll(() => readFileSync(file(users), 'utf8')).toContain('/merged/mine');
+    await expect(notice(page)).toHaveCount(0);
+  });
+
   test('git does not commit the file', async ({ app: page, _electronApp }) => {
     const git = (...args: string[]) =>
       execFileSync('git', args, { cwd: directory, encoding: 'utf8', stdio: 'pipe' });

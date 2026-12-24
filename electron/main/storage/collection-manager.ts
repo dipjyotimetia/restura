@@ -225,17 +225,15 @@ async function loadCollectionFromDirectory(directoryPath: string): Promise<
   if (await hasRootDocument(directoryPath)) {
     try {
       const known = await managedFilesFromManifest(directoryPath);
-      const { collection, managedFiles, itemFiles, unreadableFiles } = await loadReadableFiles(
-        directoryPath,
-        {
+      const { collection, managedFiles, ownedFiles, itemFiles, unreadableFiles } =
+        await loadReadableFiles(directoryPath, {
           ...folderSyncLoadOptions(directoryPath),
           knownFiles: [
             ...known.map(toPosix),
             ...(loadedManagedFiles.get(watcherKey(directoryPath)) ?? []),
           ],
-        }
-      );
-      loadedManagedFiles.set(watcherKey(directoryPath), managedFiles);
+        });
+      loadedManagedFiles.set(watcherKey(directoryPath), ownedFiles);
       await onCollectionLoaded(directoryPath, managedFiles);
       return { success: true, collection, itemFiles, unreadableFiles };
     } catch (error) {
@@ -317,6 +315,7 @@ async function saveCollectionToDirectory(
     const saveResult = await saveCollectionToDir(plan.oc, directoryPath, {
       layoutFiles: plan.layoutFiles,
       previousManagedFiles: plan.managedFiles,
+      keptFiles: plan.keptFiles,
       expectedPreviousFingerprints,
       expectedManifestFingerprint,
       trustedRoot,

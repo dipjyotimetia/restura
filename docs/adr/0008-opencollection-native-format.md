@@ -58,7 +58,9 @@ One request file with a conflict marker used to keep a whole folder closed on de
 - **An unreadable file belongs to the user.** A save never writes, replaces or deletes it, and does not count its request as deleted. The app keeps a map of item to file, so an open request whose file breaks is held back from the save by its file and not by its name. The map and the list are kept over a restart.
 - **A folder with an unreadable `_folder.yaml` is held as a whole**, because its auth and variables apply to everything in it.
 - **Root extensions of an unreadable request survive.** Path-keyed `x-restura-*` entries, and SSE, MCP and broker items, that no readable item accounts for are carried over.
-- **Never by guess.** A file that was fixed on disk but not loaded yet is not deleted or replaced by a window that never showed it.
+- **Never by guess.** A file that was fixed on disk but not loaded yet is not deleted or replaced by a save. When its request was also edited in the app, the user chooses: only **Keep local** writes the app's version. Which held requests were edited is kept over a restart, and one that the app cannot tell about counts as not edited.
+- **A held file stays Restura's.** The managed-files manifest goes on listing it, so it is still reported when it stops looking like a request, and a save can replace it once it is fixed.
+- **No commit of it.** A commit from the app, a merge commit included, is refused while it holds an unreadable file or a staged version with conflict markers.
 - **The CLI fails** and names every file. Skipping a request would let a pipeline pass without it. This is a deliberate difference.
 
 Rejected: refusing every save while a file is unreadable (one broken file would hold all other edits back), and writing the held request under a second name (a duplicate once the file is fixed).

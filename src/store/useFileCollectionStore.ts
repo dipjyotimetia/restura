@@ -18,6 +18,8 @@ import { whenCollectionSyncGateReady } from './lib/collectionSyncGate';
 import { fileCollectionPersistOptions, keepUnsavedAtLaunch } from './lib/fileCollectionPersistence';
 import {
   type FolderStatus,
+  findFixedUnderEdit,
+  findHeldEdits,
   folderView,
   forgetItems,
   noteLoadedItems,
@@ -31,6 +33,7 @@ import { hasLocalOnlySecrets } from './lib/localOnlySecrets';
 import {
   loadOwsWorkspaceForCollection,
   saveOwsWorkspaceForCollection,
+  workflowArtifactsChanged,
   workflowReloadCollections,
 } from './lib/owsWorkspaceFiles';
 import { runInTurn } from './lib/runInTurn';
@@ -219,6 +222,8 @@ export const useFileCollectionStore = create<FileCollectionState>()(
           const existing = state.fileCollections[collectionId];
           if (!existing) return state;
           const next = { ...existing, ...status };
+          const collection = useCollectionStore.getState().getCollectionById(collectionId);
+          if (collection) next.heldEdits = findHeldEdits(collection, next);
           return { fileCollections: { ...state.fileCollections, [collectionId]: next } };
         }),
 
@@ -410,7 +415,8 @@ type SaveToDirectoryResult = Awaited<ReturnType<ElectronAPI['collections']['save
 
 export async function saveCollectionToDirectory(
   collection: Collection,
-  directoryPath: string
+  directoryPath: string,
+  keepLocal = false
 ): Promise<SaveToDirectoryResult> {
   const electron = getElectronCollections();
   if (!electron) {
@@ -422,13 +428,14 @@ export async function saveCollectionToDirectory(
 
   let result: SaveToDirectoryResult;
   try {
-    const view = folderView(collection, fileStore.getFileInfo(collection.id));
+    const view = folderView(collection, fileStore.getFileInfo(collection.id), keepLocal);
     result = await electron.saveToDirectory(collection, directoryPath, view);
   } catch (error) {
     // A rejected call must not leave the collection saving forever.
     result = { success: false, error: error instanceof Error ? error.message : String(error) };
   }
   const { itemFiles, unreadableFiles, heldItems = [] } = result;
+  const notSaved = result.success ? noteSavedItems(collection, heldItems) : [];
   if (unreadableFiles) {
     const before = fileStore.getFileInfo(collection.id)?.unreadableFiles;
     notifyNewlyUnreadable(collection, before, unreadableFiles);
@@ -442,11 +449,12 @@ export async function saveCollectionToDirectory(
   if (result.success) {
     fileStore.markAsSynced(collection.id);
     notifySaveRedactions(collection.id, result.redactions);
-    const notSaved = noteSavedItems(collection, heldItems);
     const saved = fileStore.getFileInfo(collection.id);
     if (saved && notSaved.length > 0) {
       markLocalEdit(saved);
       notifyHeldEdits(collection.id, notSaved);
+      const fixed = findFixedUnderEdit(saved);
+      if (fixed) raiseDirtyConflict(saved, false, `${directoryPath}/${fixed}`);
     }
   } else saveFailed(collection.id, result.error ?? 'Save failed');
 
@@ -468,7 +476,7 @@ export async function keepLocalVersion(
     store.updateSyncState(conflict.collectionId, 'modified');
     return { success: true };
   }
-  const result = await syncFileCollection(conflict.collectionId);
+  const result = await syncFileCollection(conflict.collectionId, true);
   if (result.success) store.removeConflict(conflict.collectionId, conflict.itemId);
   return result.success ? { success: true } : { success: false, error: result.error };
 }
@@ -488,11 +496,11 @@ type SyncResult = { success: boolean; error?: string };
  * Save a file collection's current state to disk. Saves of one collection take turns: a
  * second one starting mid-save would clear the marker of an edit neither has written.
  */
-export function syncFileCollection(collectionId: string): Promise<SyncResult> {
-  return runInTurn(collectionId, () => saveCurrentState(collectionId));
+export function syncFileCollection(collectionId: string, keepLocal = false): Promise<SyncResult> {
+  return runInTurn(collectionId, () => saveCurrentState(collectionId, keepLocal));
 }
 
-async function saveCurrentState(collectionId: string): Promise<SyncResult> {
+async function saveCurrentState(collectionId: string, keepLocal: boolean): Promise<SyncResult> {
   const fileInfo = useFileCollectionStore.getState().getFileInfo(collectionId);
   if (!fileInfo) {
     return { success: false, error: 'Not a file collection' };
@@ -503,7 +511,7 @@ async function saveCurrentState(collectionId: string): Promise<SyncResult> {
     return { success: false, error: 'Collection not found' };
   }
 
-  const result = await saveCollectionToDirectory(collection, fileInfo.directoryPath);
+  const result = await saveCollectionToDirectory(collection, fileInfo.directoryPath, keepLocal);
   if (!result.success) return result;
   try {
     await saveOwsWorkspaceForCollection(fileInfo.directoryPath, collectionId);
@@ -643,29 +651,6 @@ let unsubscribeSyncConflicts: (() => void) | null = null;
 const externalReloads = new Map<string, Promise<unknown>>();
 const pendingExternalReloads = new Set<string>();
 
-function workflowArtifactsChanged(
-  current: ReturnType<typeof useWorkflowStore.getState>['workflows'],
-  previous: ReturnType<typeof useWorkflowStore.getState>['workflows'],
-  collectionId: string
-): boolean {
-  const currentForCollection = current.filter((workflow) => workflow.collectionId === collectionId);
-  const previousForCollection = previous.filter(
-    (workflow) => workflow.collectionId === collectionId
-  );
-  return (
-    currentForCollection.length !== previousForCollection.length ||
-    currentForCollection.some((workflow, index) => {
-      const before = previousForCollection[index];
-      return (
-        !before ||
-        before.id !== workflow.id ||
-        before.workspaceId !== workflow.workspaceId ||
-        before.updatedAt !== workflow.updatedAt
-      );
-    })
-  );
-}
-
 /** A local edit: `synced` → `modified`; in `error` or mid-save the state stays but the edit is recorded. */
 function markLocalEdit(info: FileCollectionInfo): void {
   const fileStore = useFileCollectionStore.getState();
@@ -686,7 +671,9 @@ export function initFileCollectionWatcher(): void {
     for (const info of Object.values(fileStore.fileCollections)) {
       const current = state.collections.find((collection) => collection.id === info.collectionId);
       const before = previous.collections.find((collection) => collection.id === info.collectionId);
-      if (current !== before && before) markLocalEdit(info);
+      if (current === before || !before) continue;
+      if (info.unreadableFiles?.length) fileStore.setFolderStatus(info.collectionId, {});
+      markLocalEdit(info);
     }
   });
   unsubscribeWorkflowChanges = useWorkflowStore.subscribe((state, previous) => {

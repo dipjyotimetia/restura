@@ -48,6 +48,8 @@ export interface SavePlan {
   layoutFiles: Record<string, string>;
   /** `managedFiles` without the files this save must not touch. */
   managedFiles: string[];
+  /** Those files: still Restura's, so the manifest goes on listing them. */
+  keptFiles: string[];
   itemFiles: ItemFiles;
   unreadableFiles: UnreadableFile[];
   /** Items not written because their file cannot be read. */
@@ -57,6 +59,8 @@ export interface SavePlan {
 export interface DirectoryLoad {
   collection: Collection & { _filePath?: string };
   managedFiles: string[];
+  /** `managedFiles`, and the known files that cannot be read now. */
+  ownedFiles: string[];
   itemFiles: ItemFiles;
   unreadableFiles: UnreadableFile[];
 }
@@ -65,7 +69,13 @@ export async function loadReadableFiles(
   directoryPath: string,
   options: LoadCollectionDirectoryOptions
 ): Promise<DirectoryLoad> {
-  const loaded = await loadCollectionDirectory(directoryPath, { ...options, keepGoing: true });
+  const knownFiles = [...(options.knownFiles ?? [])];
+  const loaded = await loadCollectionDirectory(directoryPath, {
+    ...options,
+    knownFiles,
+    keepGoing: true,
+  });
+  const isUnreadable = heldPaths(loaded.unreadableFiles.map((file) => file.path));
   const oc =
     loaded.unreadableFiles.length > 0
       ? withoutStrandedStreams(loaded.collection)
@@ -75,6 +85,7 @@ export async function loadReadableFiles(
   return {
     collection,
     managedFiles: loaded.managedFiles,
+    ownedFiles: [...new Set([...loaded.managedFiles, ...knownFiles.filter(isUnreadable)])],
     itemFiles: loadedItemFiles(collection.items, loaded.itemFiles),
     unreadableFiles: loaded.unreadableFiles,
   };
@@ -138,23 +149,15 @@ export async function planCollectionSave(
   const layout = collectionToLayout(oc, untouchable.map(reservedPath));
   const held = holdBack(collection, layout, view.itemFiles, untouchable);
   const isHeld = heldPaths([...untouchable, ...held.files]);
-  const holdsHeldFile = (path: string) => isFolderOf(path, untouchable);
+  const staysAlone = (file: string) =>
+    isHeld(file) || (!Object.hasOwn(layout.files, file) && isFolderOf(file, untouchable));
   return {
     oc,
     layoutFiles: layout.files,
-    managedFiles: [
-      ...managedFiles.filter(
-        (file) =>
-          !isHeld(toPosix(file)) &&
-          (Object.hasOwn(layout.files, toPosix(file)) || !holdsHeldFile(toPosix(file)))
-      ),
-      // Left behind by an earlier save (see isFolderOf), and in use again.
-      ...onDisk.managedFiles.filter(
-        (file) =>
-          !managedFiles.some((managed) => toPosix(managed) === file) &&
-          Object.hasOwn(layout.files, file) &&
-          holdsHeldFile(file)
-      ),
+    managedFiles: managedFiles.filter((file) => !staysAlone(toPosix(file))),
+    keptFiles: [
+      ...managedFiles.map(toPosix).filter(staysAlone),
+      ...inWindow.filter(heldPaths(untouchable)),
     ],
     itemFiles: held.itemFiles,
     unreadableFiles: [

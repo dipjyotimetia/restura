@@ -55,6 +55,8 @@ export interface SaveCollectionDirectoryOptions {
   expectedManifestFingerprint?: string | null;
   /** The layout to write, when it is not simply all of `oc` (see collection-unreadable.ts). */
   layoutFiles?: Record<string, string>;
+  /** Restura's own files (POSIX paths) that this save leaves alone: they stay in the manifest. */
+  keptFiles?: string[];
   /** @internal Deterministic coordination hook used by transaction tests. */
   beforeMutation?: (relativePath: string) => Promise<void>;
 }
@@ -96,6 +98,7 @@ async function saveCollectionToDirNow(
       options.previousManagedFiles !== undefined,
       options.expectedPreviousFingerprints ?? {},
       options.expectedManifestFingerprint,
+      options.keptFiles ?? [],
       options.beforeMutation
     );
   } finally {
@@ -118,6 +121,7 @@ async function reconcileManagedFiles(
   callerOwnershipIsAuthoritative: boolean,
   expectedPreviousFingerprints: Record<string, string | null>,
   expectedManifestFingerprint: string | null | undefined,
+  keptFiles: string[],
   beforeMutation: ((relativePath: string) => Promise<void>) | undefined
 ): Promise<SaveCollectionDirectoryResult> {
   const nextFiles = (await listFiles(staging)).filter(isManagedCollectionFile);
@@ -132,10 +136,13 @@ async function reconcileManagedFiles(
     )
   );
   const nextSet = new Set(nextFiles);
+  // Never written or removed here, and never forgotten: a later save may own them again.
+  const kept = new Set(keptFiles.map((file) => file.split('/').join(sep)));
+  const listed = [...new Set([...nextFiles, ...kept])].filter(isManagedCollectionFile).sort();
   const manifestFiles = callerOwnershipIsAuthoritative ? null : await readManifest(destination);
   const previousFiles = (
     callerOwnershipIsAuthoritative ? callerManagedFiles : (manifestFiles ?? [])
-  ).filter(isManagedCollectionFile);
+  ).filter((file) => isManagedCollectionFile(file) && !kept.has(file));
   const previousSet = new Set(previousFiles);
 
   // Remove only paths Restura recorded as managed on the previous successful
@@ -225,10 +232,7 @@ async function reconcileManagedFiles(
       if (expectedManifestFingerprint !== undefined) {
         await assertFingerprintUnchanged(destination, MANIFEST_FILE, expectedManifestFingerprint);
       }
-      await writeFile(
-        manifestTemp,
-        `${JSON.stringify({ version: 1, files: nextFiles }, null, 2)}\n`
-      );
+      await writeFile(manifestTemp, `${JSON.stringify({ version: 1, files: listed }, null, 2)}\n`);
       await rename(manifestTemp, join(destination, MANIFEST_FILE));
     } catch (error) {
       // Roll back only paths Restura actually mutated, and only while their

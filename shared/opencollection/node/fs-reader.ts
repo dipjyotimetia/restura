@@ -15,7 +15,12 @@ import {
   websocketRequestSchema,
 } from '../schemas';
 import { parseOpenCollectionYAML, serializeOpenCollectionYAML } from '../serializer';
-import { describeUnreadable, FOLDER_META, type UnreadableFile } from '../unreadable-files';
+import {
+  CONFLICT_MARKER,
+  describeUnreadable,
+  FOLDER_META,
+  type UnreadableFile,
+} from '../unreadable-files';
 
 export type { UnreadableFile };
 
@@ -129,8 +134,6 @@ const messageOf = (error: unknown) => (error instanceof Error ? error.message : 
 
 /** `EACCES: permission denied, open '/long/path'` without the path, which is said already. */
 const ioReason = (error: unknown) => messageOf(error).replace(/, \w+ '.*'$/s, '');
-
-const CONFLICT_MARKER = /^<{7}(?: |$)/m;
 
 /** Parse YAML, saying which file, and which line of it, is wrong: a folder may hold hundreds. */
 function parseYaml(path: string, raw: string): unknown {

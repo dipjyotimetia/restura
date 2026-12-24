@@ -45,6 +45,7 @@ function setup(info: Partial<FileCollectionInfo> = {}, conflicts: ConflictState[
     updateSyncState: vi.fn(),
     markUnsavedChanges: vi.fn(),
     setFolderSyncError: vi.fn(),
+    setFolderStatus: vi.fn(),
   };
   const electron: Record<string, ReturnType<typeof vi.fn>> = {
     resolveSyncConflict: vi.fn(async () => ({ success: true, remaining: 0 })),
