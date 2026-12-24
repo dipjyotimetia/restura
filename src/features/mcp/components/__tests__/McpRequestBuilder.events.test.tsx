@@ -110,7 +110,7 @@ beforeEach(() => {
   bridge.mcp.request.mockImplementation(async (config: { method: string }) =>
     serverRequest(config)
   );
-  useMcpStore.setState({ connections: {}, activeConnectionId: null });
+  useMcpStore.setState({ connections: {}, activeConnectionId: null, connectionByTabId: {} });
   useMcpNotificationStore.setState({ entries: {}, subscriptions: {} });
   useMcpClientRequestStore.setState({ requests: [] });
   useRequestStore.setState({ tabs: [], activeTabId: null, isLoading: false });
@@ -299,10 +299,10 @@ describe('McpRequestBuilder server events (desktop)', () => {
     expect(useMcpNotificationStore.getState().subscriptions[id]).toEqual([]);
   });
 
-  it('removes listeners when the active connection switches away', async () => {
+  it('removes listeners when another MCP tab opens', async () => {
     await connect();
     act(() => {
-      useMcpStore.getState().setActiveConnection(null);
+      useRequestStore.getState().createNewRequest('mcp');
     });
     expect(bridge.listenerCount()).toBe(0);
   });

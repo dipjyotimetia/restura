@@ -19,6 +19,7 @@ import {
   parseFieldArgument,
   toPersistedArguments,
 } from '@/features/mcp/components/mcpFormArguments';
+import { type McpRunningCall, useMcpRunningCall } from '@/features/mcp/hooks/useMcpRunningCall';
 import {
   isArgumentRecord,
   type McpResolvedCallMeta,
@@ -33,6 +34,8 @@ import {
   withUndeclaredArguments,
 } from '@/features/mcp/lib/mcpArgumentVariables';
 import { generateMcpTemplate } from '@/features/mcp/lib/mcpClient';
+import { roundedNumberNote } from '@/features/mcp/lib/mcpNumberPrecision';
+import { resolveMcpSchema } from '@/features/mcp/lib/mcpSchemaRefs';
 import type { McpJsonSchema, McpPromptDescriptor, McpToolDescriptor } from '@/types';
 
 export type McpInvokeTab = 'tools' | 'resources' | 'templates' | 'prompts' | 'log' | 'events';
@@ -73,6 +76,8 @@ interface McpInvokeFormProps {
     argument: { name: string; value: string },
     context: Record<string, string>
   ) => Promise<string[]>;
+  /** The call in flight, owned by the caller so it outlives this form. */
+  runningCall?: McpRunningCall;
 }
 
 /** The invocation surface deliberately delegates transport work to the builder-owned client. */
@@ -88,11 +93,15 @@ export function McpInvokeForm({
   onPromptArgumentsChange,
   onCompletePrompt,
   getResolver,
+  runningCall,
 }: McpInvokeFormProps) {
+  const ownCall = useMcpRunningCall();
+  const live = runningCall ?? ownCall;
   if (tab === 'tools')
     return (
       <InvokeToolForm
         tool={tool}
+        live={live}
         onCall={onCall}
         getResolver={getResolver}
         initialArguments={toolArguments}
@@ -103,6 +112,7 @@ export function McpInvokeForm({
     return (
       <InvokePromptForm
         prompt={prompt}
+        live={live}
         onGet={onGet}
         getResolver={getResolver}
         initialArguments={promptArguments}
@@ -110,7 +120,16 @@ export function McpInvokeForm({
         onComplete={onCompletePrompt}
       />
     );
-  return <EmptyMcpInvokeForm tab={tab} />;
+  if (live.name === null) return <EmptyMcpInvokeForm tab={tab} />;
+  return (
+    <div className="flex flex-col h-full min-h-0">
+      <div className="flex items-center justify-between gap-2 px-3 h-10 border-b border-sp-line shrink-0">
+        <InvokeTitle name={live.name} />
+        <InvokeActions live={live} />
+      </div>
+      <EmptyMcpInvokeForm tab={tab} />
+    </div>
+  );
 }
 
 export function flattenMcpArgumentFields(
@@ -118,7 +137,8 @@ export function flattenMcpArgumentFields(
 ): McpArgumentFieldType[] {
   if (!schema?.properties) return [];
   const required = new Set(schema.required ?? []);
-  return Object.entries(schema.properties).map(([name, sub]) => {
+  return Object.entries(schema.properties).map(([name, declared]) => {
+    const sub = resolveMcpSchema(declared, schema);
     const type = describeMcpSchemaType(sub);
     const field: McpArgumentFieldType = {
       name,
@@ -157,8 +177,8 @@ function needsRawArguments(schema: McpJsonSchema | undefined): boolean {
 /**
  * Effective single type of a property: `"null"` is dropped from union types,
  * a missing `type` is inferred from enum/properties/items, and anything that
- * can't be reduced to one scalar/object/array type (anyOf/oneOf, multi-type
- * unions) is `json` — entered as raw JSON so values keep their type.
+ * can't be reduced to one scalar/object/array type (anyOf/oneOf of several
+ * types, multi-type unions) is `json` — entered as raw JSON so values keep their type.
  */
 function describeMcpSchemaType(schema: McpJsonSchema | undefined): string {
   if (!schema) return 'any';
@@ -188,12 +208,14 @@ function valueToString(value: unknown): string {
 
 function InvokeToolForm({
   tool,
+  live,
   onCall,
   getResolver,
   initialArguments,
   onArgumentsChange,
 }: {
   tool: McpToolDescriptor | null;
+  live: McpRunningCall;
   onCall: McpInvokeFormProps['onCall'];
   getResolver?: McpInvokeFormProps['getResolver'] | undefined;
   initialArguments?: Record<string, unknown> | undefined;
@@ -207,10 +229,9 @@ function InvokeToolForm({
   const [rawText, setRawText] = useState('{}');
   const [rawError, setRawError] = useState<string | null>(null);
   const useRaw = rawMode || forceRaw;
+  const roundedNote = useRaw ? roundedNumberNote(rawText) : null;
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
-  const [running, setRunning] = useState(false);
   const [pendingArgs, setPendingArgs] = useState<McpToolCall | null>(null);
-  const abortRef = useRef<AbortController | null>(null);
   // Read through a ref so persisting an edit (which feeds back in as
   // `initialArguments`) never re-runs the seeding effect below.
   const initialArgumentsRef = useRef(initialArguments);
@@ -338,18 +359,12 @@ function InvokeToolForm({
     await runCall(target, call);
   };
 
-  const runCall = async (target: McpToolDescriptor, call: McpToolCall) => {
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setRunning(true);
-    try {
-      // Meta only exists when a resolver ran; without one the args are as typed.
-      const meta = getResolver ? [mcpCallMeta(call)] : [];
-      await onCall(target, call.args, controller.signal, ...meta);
-    } finally {
-      if (abortRef.current === controller) abortRef.current = null;
-      setRunning(false);
-    }
+  const runCall = (target: McpToolDescriptor, call: McpToolCall) => {
+    // Meta only exists when a resolver ran; without one the args are as typed.
+    const meta = getResolver ? [mcpCallMeta(call)] : [];
+    return live.run(mcpToolDisplayName(target), (signal) =>
+      onCall(target, call.args, signal, ...meta)
+    );
   };
 
   if (!tool) return <EmptyMcpInvokeForm tab="tools" />;
@@ -358,11 +373,7 @@ function InvokeToolForm({
     <div className="flex flex-col h-full min-h-0">
       <div className="flex items-center justify-between gap-2 px-3 h-10 border-b border-sp-line shrink-0">
         <InvokeTitle name={mcpToolDisplayName(tool)} />
-        <InvokeActions
-          running={running}
-          onInvoke={handleCall}
-          onCancel={() => abortRef.current?.abort()}
-        />
+        <InvokeActions live={live} onInvoke={handleCall} />
       </div>
       <ScrollArea fitWidth className="flex-1 min-h-0">
         <div className="p-3 space-y-3">
@@ -392,6 +403,11 @@ function InvokeToolForm({
                   className="w-full h-full min-h-[100px] bg-transparent focus-visible:outline-none! resize-y font-mono text-sp-12 text-sp-text"
                 />
               </CodeEditorFrame>
+              {roundedNote && (
+                <p className="text-sp-11-5 text-warning" role="note">
+                  {roundedNote}
+                </p>
+              )}
               {rawError && (
                 <p className="text-sp-11-5 text-danger" role="alert">
                   {rawError}
@@ -443,6 +459,7 @@ function InvokeToolForm({
 
 function InvokePromptForm({
   prompt,
+  live,
   onGet,
   getResolver,
   initialArguments,
@@ -450,6 +467,7 @@ function InvokePromptForm({
   onComplete,
 }: {
   prompt: McpPromptDescriptor | null;
+  live: McpRunningCall;
   onGet: McpInvokeFormProps['onGet'];
   getResolver?: McpInvokeFormProps['getResolver'] | undefined;
   initialArguments?: Record<string, string> | undefined;
@@ -457,8 +475,6 @@ function InvokePromptForm({
   onComplete?: McpInvokeFormProps['onCompletePrompt'] | undefined;
 }) {
   const [args, setArgs] = useState<Record<string, string>>({});
-  const [running, setRunning] = useState(false);
-  const abortRef = useRef<AbortController | null>(null);
   const initialArgumentsRef = useRef(initialArguments);
   initialArgumentsRef.current = initialArguments;
 
@@ -470,29 +486,19 @@ function InvokePromptForm({
   if (!prompt) return <EmptyMcpInvokeForm tab="prompts" />;
   const fields = prompt.arguments ?? [];
 
-  const handleGet = async () => {
-    const controller = new AbortController();
-    abortRef.current = controller;
-    setRunning(true);
-    try {
-      const resolved = getResolver ? resolveMcpPromptArguments(args, getResolver()) : null;
-      const meta = resolved ? [mcpCallMeta(resolved)] : [];
-      await onGet(prompt, resolved?.args ?? args, controller.signal, ...meta);
-    } finally {
-      if (abortRef.current === controller) abortRef.current = null;
-      setRunning(false);
-    }
+  const handleGet = () => {
+    const resolved = getResolver ? resolveMcpPromptArguments(args, getResolver()) : null;
+    const meta = resolved ? [mcpCallMeta(resolved)] : [];
+    return live.run(prompt.name, (signal) =>
+      onGet(prompt, resolved?.args ?? args, signal, ...meta)
+    );
   };
 
   return (
     <div className="flex flex-col h-full min-h-0">
       <div className="flex items-center justify-between gap-2 px-3 h-10 border-b border-sp-line shrink-0">
         <InvokeTitle name={prompt.name} />
-        <InvokeActions
-          running={running}
-          onInvoke={handleGet}
-          onCancel={() => abortRef.current?.abort()}
-        />
+        <InvokeActions live={live} onInvoke={handleGet} />
       </div>
       <ScrollArea fitWidth className="flex-1 min-h-0">
         <div className="p-3 space-y-3">
@@ -548,38 +554,34 @@ function InvokePromptForm({
   );
 }
 
-function InvokeActions({
-  running,
-  onInvoke,
-  onCancel,
-}: {
-  running: boolean;
-  onInvoke: () => void;
-  onCancel: () => void;
-}) {
+/** Cancel for the call in flight, plus Invoke where there is a form to send. */
+function InvokeActions({ live, onInvoke }: { live: McpRunningCall; onInvoke?: () => void }) {
+  const running = live.name !== null;
   return (
     <div className="flex items-center gap-1.5 shrink-0">
       {running && (
         <Button
           variant="outline"
           size="sm"
-          onClick={onCancel}
+          onClick={live.cancel}
           className="h-7 px-3 text-sp-12 rounded-sp-btn"
         >
           <X className="h-3.5 w-3.5" />
           Cancel
         </Button>
       )}
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={onInvoke}
-        loading={running}
-        className="h-7 px-3 text-sp-12 rounded-sp-btn"
-      >
-        <Play className="h-3.5 w-3.5" />
-        Invoke
-      </Button>
+      {onInvoke && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onInvoke}
+          loading={running}
+          className="h-7 px-3 text-sp-12 rounded-sp-btn"
+        >
+          <Play className="h-3.5 w-3.5" />
+          Invoke
+        </Button>
+      )}
     </div>
   );
 }

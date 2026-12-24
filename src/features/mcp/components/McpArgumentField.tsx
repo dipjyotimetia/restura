@@ -2,6 +2,7 @@ import { CodeEditorFrame, TextField } from '@/components/ui/spatial';
 import { Switch } from '@/components/ui/switch';
 import { useMcpCompletionField } from '@/features/mcp/components/McpCompletionSuggestions';
 import type { McpCompleteFn } from '@/features/mcp/hooks/useMcpCompletion';
+import { roundedNumberNote } from '@/features/mcp/lib/mcpNumberPrecision';
 
 export interface McpArgumentField {
   name: string;
@@ -13,6 +14,8 @@ export interface McpArgumentField {
   sensitive?: boolean;
   /** Allowed values (JSON Schema `enum`), rendered as a select. */
   enumValues?: string[];
+  /** Names to show for `enumValues`, parallel to it. */
+  enumLabels?: string[];
   /** The original typed enum values, parallel to `enumValues`. */
   enumValueTypes?: Array<string | number | boolean>;
   /** Number bounds (JSON Schema `minimum` / `maximum`). */
@@ -54,6 +57,9 @@ export function McpArgumentField({
   complete,
 }: McpArgumentFieldProps) {
   const completion = useMcpCompletionField(complete, value, onChange);
+  // Text goes out as typed; every other type is parsed.
+  const parsesNumbers = field.isComplex || field.type === 'number' || field.type === 'integer';
+  const roundedNote = parsesNumbers ? roundedNumberNote(value) : null;
   return (
     <div className="space-y-1.5">
       <div className="flex items-center gap-2 flex-wrap">
@@ -84,9 +90,9 @@ export function McpArgumentField({
           {(!field.required || !field.enumValues.includes(value)) && (
             <option value="">{field.required ? 'Choose…' : '(not set)'}</option>
           )}
-          {field.enumValues.map((option) => (
+          {field.enumValues.map((option, index) => (
             <option key={option} value={option}>
-              {option}
+              {field.enumLabels?.[index] ?? option}
             </option>
           ))}
         </select>
@@ -141,6 +147,11 @@ export function McpArgumentField({
       {field.sensitive && (
         <p className="text-sp-11-5 text-warning" role="note">
           This looks like a secret. Restura never needs you to type passwords or keys here.
+        </p>
+      )}
+      {roundedNote && (
+        <p className="text-sp-11-5 text-warning" role="note">
+          {roundedNote}
         </p>
       )}
       {(field.minimum !== undefined || field.maximum !== undefined) && (

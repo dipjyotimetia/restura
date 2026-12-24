@@ -238,6 +238,8 @@ export const mcpStdioConfigSchema = z.object({
   env: z.array(mcpStdioEnvVarSchema).optional(),
 });
 
+const mcpRootSchema = z.object({ uri: z.string(), name: z.string().optional() });
+
 // MCP Request Schema
 export const mcpRequestSchema = z.object({
   id: z.string(),
@@ -248,6 +250,7 @@ export const mcpRequestSchema = z.object({
   stdio: mcpStdioConfigSchema.optional(),
   headers: z.array(keyValueSchema),
   auth: authConfigSchema,
+  roots: z.array(mcpRootSchema).optional(),
   defaultMethod: z.string().optional(),
   defaultParams: z.string().optional(),
   preRequestScript: z.string().optional(),

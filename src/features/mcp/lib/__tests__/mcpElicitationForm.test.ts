@@ -32,7 +32,7 @@ describe('buildElicitationForm', () => {
         type: 'string',
         required: false,
         isComplex: false,
-        description: 'One of: free, pro',
+        enumValues: ['free', 'pro'],
       },
       { name: 'count', type: 'integer', required: false, isComplex: false },
       {
@@ -44,6 +44,19 @@ describe('buildElicitationForm', () => {
       },
     ]);
     expect(form?.initialValues).toEqual({ tier: 'free', count: '3' });
+  });
+
+  it('offers single choices by name, from enumNames or titled oneOf', () => {
+    const form = buildElicitationForm({
+      properties: {
+        size: { type: 'string', enum: ['s', 'l'], enumNames: ['Small', 'Large'] },
+        plan: { type: 'string', oneOf: [{ const: 'a', title: 'Plan A' }, { const: 'b' }] },
+      },
+    });
+    expect(form?.fields).toMatchObject([
+      { enumValues: ['s', 'l'], enumLabels: ['Small', 'Large'] },
+      { enumValues: ['a', 'b'], enumLabels: ['Plan A', 'b'] },
+    ]);
   });
 
   it('returns null for an unusable schema', () => {

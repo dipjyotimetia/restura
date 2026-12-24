@@ -6,7 +6,9 @@ import { JsonBodyView } from '@/components/shared/JsonBodyView';
 import { useShowResponsePane } from '@/components/shared/PaneSwitch';
 import { ResponseEmptyState } from '@/components/shared/ResponseEmptyState';
 import { Floater, Stat } from '@/components/ui/spatial';
-import { type McpInvocationLog, useMcpStore } from '@/features/mcp/store/useMcpStore';
+import { useMcpConnectionForTab } from '@/features/mcp/hooks/useMcpTabConnection';
+import type { McpInvocationLog } from '@/features/mcp/store/useMcpStore';
+import { useActiveTabId } from '@/store/selectors';
 
 const BADGE_LABEL: Record<McpOutcomeKind, string> = {
   ok: 'isError: false',
@@ -145,10 +147,10 @@ function McpResult({ entry }: { entry: McpInvocationLog }) {
  * Result panel for the MCP workspace — the resizable sibling of
  * McpRequestBuilder (route-level ResizableLayout), mirroring how ResponseViewer
  * pairs with the HTTP builder. Self-sufficient: reads the latest invocation
- * from the active MCP connection's log.
+ * from the log of the active tab's MCP connection.
  */
 export default function McpResultPanel() {
-  const active = useMcpStore((s) => s.getActive());
+  const active = useMcpConnectionForTab(useActiveTabId());
   const entry = active && active.log.length > 0 ? (active.log[0] ?? null) : null;
 
   // A new result comes forward on a phone; showing another connection's doesn't.

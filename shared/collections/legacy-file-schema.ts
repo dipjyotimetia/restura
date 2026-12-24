@@ -155,6 +155,7 @@ export const fileMcpRequestSchema = z.object({
     .optional(),
   headers: z.array(fileKeyValueSchema).optional(),
   auth: fileAuthConfigSchema.optional(),
+  roots: z.array(z.object({ uri: z.string(), name: z.string().optional() })).optional(),
   defaultMethod: z.string().optional(),
   defaultParams: z.string().optional(),
   preRequestScript: z.string().optional(),

@@ -1,4 +1,5 @@
 import type { McpJsonSchema } from '@/types';
+import { resolveMcpSchema } from './mcpSchemaRefs';
 
 /**
  * Generate a JSON template from a JSON Schema. Used to pre-fill the parameter
@@ -15,17 +16,18 @@ export function generateMcpTemplate(
 ): unknown {
   const { includeOptional = false, maxDepth = 5 } = options;
   if (!schema) return {};
-  return generateValue(schema, includeOptional, 0, maxDepth, new Set());
+  return generateValue(schema, includeOptional, 0, maxDepth, schema);
 }
 
 function generateValue(
-  schema: McpJsonSchema,
+  declared: McpJsonSchema,
   includeOptional: boolean,
   depth: number,
   maxDepth: number,
-  visiting: Set<string>
+  root: McpJsonSchema
 ): unknown {
   if (depth > maxDepth) return null;
+  const schema = resolveMcpSchema(declared, root);
 
   // Honor an explicit default
   if (schema.default !== undefined) return schema.default;
@@ -35,13 +37,13 @@ function generateValue(
 
   // Resolve oneOf/anyOf to the first option for templating
   if (schema.oneOf && schema.oneOf.length > 0) {
-    return generateValue(schema.oneOf[0]!, includeOptional, depth, maxDepth, visiting);
+    return generateValue(schema.oneOf[0]!, includeOptional, depth, maxDepth, root);
   }
   if (schema.anyOf && schema.anyOf.length > 0) {
-    return generateValue(schema.anyOf[0]!, includeOptional, depth, maxDepth, visiting);
+    return generateValue(schema.anyOf[0]!, includeOptional, depth, maxDepth, root);
   }
 
-  // $ref isn't followed (we don't have a registry); emit null and let the user fill in
+  // A $ref that can't be followed locally: emit null and let the user fill in
   if (schema.$ref) return null;
 
   const type = Array.isArray(schema.type) ? schema.type[0] : schema.type;
@@ -64,7 +66,7 @@ function generateValue(
       // Emit a single example element so the user sees the structure
       if (Array.isArray(schema.items)) return [];
       if (schema.items) {
-        return [generateValue(schema.items, includeOptional, depth + 1, maxDepth, visiting)];
+        return [generateValue(schema.items, includeOptional, depth + 1, maxDepth, root)];
       }
       return [];
     }
@@ -75,7 +77,7 @@ function generateValue(
       const required = new Set(schema.required ?? []);
       for (const [name, propSchema] of Object.entries(props)) {
         if (!includeOptional && !required.has(name)) continue;
-        out[name] = generateValue(propSchema, includeOptional, depth + 1, maxDepth, visiting);
+        out[name] = generateValue(propSchema, includeOptional, depth + 1, maxDepth, root);
       }
       return out;
     }

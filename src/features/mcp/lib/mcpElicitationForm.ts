@@ -1,4 +1,5 @@
 import {
+  type ElicitationPropertySchema,
   type ElicitationValue,
   elicitationEnumValues,
   parseElicitationSchema,
@@ -36,6 +37,29 @@ function describeChoices(values: unknown[]): string {
   return `One of: ${values.map(String).join(', ')}`;
 }
 
+/** A single-choice field's options, with the names from `enumNames` or titled `oneOf`. */
+function enumOptions(
+  prop: ElicitationPropertySchema
+): Pick<McpArgumentField, 'enumValues' | 'enumLabels'> {
+  const names: unknown[] = Array.isArray(prop.enum)
+    ? Array.isArray(prop.enumNames)
+      ? prop.enumNames
+      : []
+    : (prop.oneOf ?? []).map((option) => option?.title);
+  const options = (elicitationEnumValues(prop) ?? []).flatMap((value, index) => {
+    if (typeof value !== 'string') return [];
+    const name = names[index];
+    return [{ value, label: typeof name === 'string' && name !== '' ? name : value }];
+  });
+  if (options.length === 0) return {};
+  return {
+    enumValues: options.map((option) => option.value),
+    ...(options.some((option) => option.label !== option.value)
+      ? { enumLabels: options.map((option) => option.label) }
+      : {}),
+  };
+}
+
 export function buildElicitationForm(requestedSchema: unknown): ElicitationFormModel | null {
   const schema = parseElicitationSchema(requestedSchema);
   if (!schema) return null;
@@ -47,7 +71,7 @@ export function buildElicitationForm(requestedSchema: unknown): ElicitationFormM
     const choices =
       type === 'array'
         ? (prop.items?.enum ?? prop.items?.anyOf?.map((option) => option?.const))
-        : elicitationEnumValues(prop);
+        : undefined;
     const description = [prop.title, prop.description, choices ? describeChoices(choices) : null]
       .filter((part): part is string => typeof part === 'string' && part.length > 0)
       .join(' — ');
@@ -56,6 +80,7 @@ export function buildElicitationForm(requestedSchema: unknown): ElicitationFormM
       type,
       required: required.has(name),
       isComplex: type === 'array',
+      ...(type === 'string' ? enumOptions(prop) : {}),
       ...(isSensitiveElicitationField(name, prop) ? { sensitive: true } : {}),
       ...(description ? { description } : {}),
     });

@@ -389,7 +389,7 @@ describe('gRPC, MCP, MQTT, Kafka details', () => {
         }),
         { settings: { requestTimeout: 5, strictSSL: true } }
       ),
-      item('nostdio', mcp('nostdio', { transport: 'stdio' })),
+      item('nostdio', mcp('nostdio', { transport: 'stdio', roots: [{ uri: 'file:///a' }] })),
     ]);
     expect(items[0]).toMatchObject({
       message: '{"jsonrpc":"2.0","id":1,"method":"m"}',
@@ -400,7 +400,7 @@ describe('gRPC, MCP, MQTT, Kafka details', () => {
       env: [{ key: 'K', value: '' }],
     });
     expect(items[2]?.command).toBeUndefined();
-    expect(constructs).toEqual(['mcp-params', 'mcp-stdio-extras', 'secret-handle']);
+    expect(constructs).toEqual(['mcp-params', 'mcp-stdio-extras', 'secret-handle', 'mcp-roots']);
   });
 
   it('joinCommandLine is the inverse of splitCommandLine where possible', () => {
