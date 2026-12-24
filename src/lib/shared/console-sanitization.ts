@@ -100,7 +100,8 @@ const MAX_FIELD_NAME = 200;
  * JSON, whole objects and arrays included, as `redactJson` does. A scanner, not
  * a pattern: a body can be tens of MB, which overflows the regex stack.
  * Every quote is tried as the start of a name, so a stray one can't put the scan
- * out of step with the names after it. A value `keep` accepts stays as it is.
+ * out of step with the names after it. A value `keep` accepts stays as it is; when
+ * that is an object or array, everything in it is checked as a secret of its own.
  */
 export function redactJsonLikeFields(
   text: string,
@@ -108,17 +109,25 @@ export function redactJsonLikeFields(
 ): string {
   let out = '';
   let copied = 0;
+  let secretUntil = 0;
   let i = text.indexOf('"');
   while (i !== -1) {
     const nameEnd = stringEnd(text, i, Math.min(text.length, i + MAX_FIELD_NAME));
     const colon = skipSpace(text, nameEnd);
-    if (text[colon] === ':' && isSecretFieldName(text.slice(i + 1, nameEnd - 1))) {
-      const start = skipSpace(text, colon + 1);
+    const isName = text[colon] === ':';
+    const inSecret = i < secretUntil;
+    if (inSecret || (isName && isSecretFieldName(text.slice(i + 1, nameEnd - 1)))) {
+      const start = isName ? skipSpace(text, colon + 1) : i;
       const end = valueEnd(text, start);
-      const masked = end > start && !keep(text.slice(start, end));
-      if (masked) out += `${text.slice(copied, start)}"${CONSOLE_REDACTED}"`;
-      copied = masked ? end : copied;
-      i = text.indexOf('"', end);
+      const value = text.slice(start, end);
+      const kept = end <= start || keep(value);
+      if (!kept) {
+        out += `${text.slice(copied, start)}"${CONSOLE_REDACTED}"`;
+        copied = end;
+      }
+      const nested = kept && /^(?:\[|\{(?!\{))/.test(value);
+      if (nested) secretUntil = Math.max(secretUntil, end);
+      i = text.indexOf('"', nested ? start + 1 : end);
     } else {
       i = text.indexOf('"', i + 1);
     }

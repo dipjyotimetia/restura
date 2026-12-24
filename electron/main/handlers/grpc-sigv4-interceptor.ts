@@ -4,14 +4,22 @@ import type { GrpcRequestConfig } from '../ipc/ipc-validators';
 import { requiredSecretResolver } from '../security/required-secret';
 
 /**
- * The host the wire carries for this request. Node's HTTP/2 client (native
- * gRPC, Connect) sends `:authority` as `host:port` even for a default port,
- * which `URL.host` drops; its HTTP/1.1 client (gRPC-Web here) sends `Host`
- * without a default port, as `URL.host` does. The signed `host` must match.
+ * Sets `Host` on an HTTP/1.1 attempt before it is signed. Left to itself, Node
+ * drops a default port when it dials directly and keeps it through a proxy.
  */
-function wireAuthority(url: string, contentType: string | null): string {
+export const explicitHost: Interceptor = (next) => (req) => {
+  req.header.set('host', new URL(req.url).host);
+  return next(req);
+};
+
+/**
+ * The host the wire carries for this request; the signed `host` must match it.
+ * An HTTP/1.1 attempt states its own (`explicitHost`). Node's HTTP/2 client
+ * sends `:authority` as `host:port` even for a default port, which `URL.host` drops.
+ */
+function wireAuthority(url: string, host: string | null): string {
+  if (host) return host;
   const u = new URL(url);
-  if (contentType?.startsWith('application/grpc-web')) return u.host;
   return `${u.hostname}:${u.port || (u.protocol === 'https:' ? '443' : '80')}`;
 }
 
@@ -40,7 +48,7 @@ export function grpcSigV4Interceptors(auth: GrpcRequestConfig['auth']): Intercep
           ? { sessionToken: requiredSecretResolver(aws.sessionToken) }
           : {}),
       };
-      const authority = wireAuthority(req.url, req.header.get('content-type'));
+      const authority = wireAuthority(req.url, req.header.get('host'));
       for (const [key, value] of Object.entries(
         await grpcSigV4Metadata(req.url, cred, authority)
       )) {

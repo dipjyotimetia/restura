@@ -36,7 +36,7 @@ Both open the same dialog: request and response headers side by side with differ
 
 A script can add your own HTML view of the response. In a test (or pre-request) script, call `rs.visualizer.set(template, data)` (`pm.visualizer.set` also works); the response panel then offers a **Visualize** tab. The tab goes away on the next send that doesn't call `visualizer.set`.
 
-The template runs in a sandboxed iframe with scripts allowed, but with no same-origin access and a Content-Security-Policy that blocks every network request, so a template can't read Restura's state or call out. Only inline styles and scripts and `data:` images work, and the rendered document is capped at 1 MB. The template is plain HTML. Unlike Postman, Restura does **not** run it through Handlebars, so `{{…}}` placeholders stay literal. Read the data from an inline script instead: `pm.getData()` returns the value you passed. See [Scripts](/guides/scripts/).
+The template runs in a sandboxed iframe with scripts allowed, but with no same-origin access and a Content-Security-Policy that blocks every network request, so a template can't read Restura's state. WebRTC is the one thing such a policy can't fully block, so escape response values before you put them into HTML. Only inline styles and scripts and `data:` images work, and the rendered document is capped at 1 MB. The template is plain HTML. Unlike Postman, Restura does **not** run it through Handlebars, so `{{…}}` placeholders stay literal. Read the data from an inline script instead: `pm.getData()` returns the value you passed. See [Scripts](/guides/scripts/).
 
 ## Deep links
 

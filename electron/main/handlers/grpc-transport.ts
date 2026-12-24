@@ -22,6 +22,7 @@ import {
   resetHttpVersionsForTests,
 } from './grpc-http-version';
 import { type LeadingHeadersSink, ReportingSessionManager } from './grpc-leading-headers';
+import { explicitHost } from './grpc-sigv4-interceptor';
 import { pinnedTransportPlan, type WireProtocolArgs } from './grpc-wire-protocol';
 
 export { grpcSigV4Interceptors } from './grpc-sigv4-interceptor';
@@ -96,7 +97,8 @@ export function buildNodeTransportBase(
   dial: PinnedDial,
   tls?: GrpcTlsConfig,
   interceptors?: Interceptor[],
-  onLeadingHeaders?: LeadingHeadersSink
+  onLeadingHeaders?: LeadingHeadersSink,
+  httpVersion: GrpcHttpVersion = '2'
 ) {
   const host = new URL(url).hostname;
   const useTls = url.startsWith('https://') || url.startsWith('grpcs://');
@@ -136,7 +138,9 @@ export function buildNodeTransportBase(
     // default keeps an idle session open for 15 minutes. The timer only runs while
     // no stream is open, so in-flight streaming calls are unaffected.
     idleConnectionTimeoutMs: IDLE_CONNECTION_TIMEOUT_MS,
-    ...(interceptors?.length ? { interceptors } : {}),
+    ...(interceptors?.length
+      ? { interceptors: httpVersion === '1.1' ? [explicitHost, ...interceptors] : interceptors }
+      : {}),
     ...(onLeadingHeaders
       ? {
           sessionManager: new ReportingSessionManager(
@@ -180,7 +184,7 @@ export function buildConnectFallbackTransport(
   httpVersion: GrpcHttpVersion = '2'
 ): Transport {
   return createConnectTransport({
-    ...buildNodeTransportBase(url, dial, tls, interceptors, onLeadingHeaders),
+    ...buildNodeTransportBase(url, dial, tls, interceptors, onLeadingHeaders, httpVersion),
     httpVersion,
     ...(useCompression ? { sendCompression: compressionGzip } : {}),
   });
@@ -278,8 +282,8 @@ export function transportPlan(t: TransportArgs): TransportAttempt[] {
       ? ['1.1', '2']
       : ['2', '1.1'];
   if (t.wireProtocol) {
-    const base = (url: string, dial: PinnedDial, tls?: GrpcTlsConfig) =>
-      buildNodeTransportBase(url, dial, tls, t.interceptors, t.onLeadingHeaders);
+    const base = (url: string, dial: PinnedDial, tls?: GrpcTlsConfig, version?: GrpcHttpVersion) =>
+      buildNodeTransportBase(url, dial, tls, t.interceptors, t.onLeadingHeaders, version);
     return pinnedTransportPlan(t, base, versions) ?? [];
   }
   const connect = versions.map(

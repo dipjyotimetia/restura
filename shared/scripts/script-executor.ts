@@ -66,6 +66,8 @@ export type {
 // Security constants — shared with the other QuickJS sandboxes.
 const MAX_EXECUTION_TIME_MS = QUICKJS_MAX_EXECUTION_TIME_MS;
 const MAX_EXECUTION_TIME_MS_ASYNC = QUICKJS_MAX_EXECUTION_TIME_MS_ASYNC;
+/** Total for one run's libraries: all of them take about 0.35 s, or a few on a slow device. */
+const MAX_LIBRARY_LOAD_MS = 5_000;
 const MAX_MEMORY_BYTES = QUICKJS_MAX_MEMORY_BYTES;
 const MAX_STACK_BYTES = QUICKJS_MAX_STACK_BYTES;
 
@@ -168,6 +170,9 @@ class ScriptExecutor {
    */
   private evalStartTime = 0;
   private evalInterrupted = false;
+  /** Time left in this eval for loading libraries, and when the load under way runs out of it. */
+  private libraryMsLeft = MAX_LIBRARY_LOAD_MS;
+  private libraryLoadEndsAt: number | undefined;
   /** CPU vs wall-clock ceilings of the running eval (see eval-budget.ts). */
   private readonly budget = new EvalBudget();
 
@@ -288,7 +293,13 @@ class ScriptExecutor {
       // resets `evalStartTime` to 0 on exit. `initialize()` (pm.* setup,
       // PM_EXPECT bootstrap) and library loads run our own code untimed: a
       // library can take seconds to parse on slower devices.
+      if (this.libraryLoadEndsAt !== undefined) {
+        if (Date.now() < this.libraryLoadEndsAt) return false;
+        this.evalInterrupted = this.budget.stop(MAX_LIBRARY_LOAD_MS);
+        return true;
+      }
       if (this.evalStartTime === 0) return false;
+      if (this.evalInterrupted) return true;
       const cpuCeilingMs = this.syncCeilingMs();
       if (!this.budget.exceeded(this.evalStartTime, cpuCeilingMs, this.executionCeilingMs())) {
         return false;
@@ -313,7 +324,7 @@ class ScriptExecutor {
         this.libraries ? bundle : { ...bundle, sources: {} },
         (message) => this.addLog('error', message)
       );
-      this.libraryLoader.install((load) => this.runUntimed(load));
+      this.libraryLoader.install((load) => this.loadLibrary(load));
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       this.addLog('error', `Failed to load sandbox library bundle: ${msg}`);
@@ -325,15 +336,24 @@ class ScriptExecutor {
     if (trackerError) this.addLog('error', `Failed to setup rejection tracking: ${trackerError}`);
   }
 
-  /** Run our own code from inside an eval without spending the script's time budget. */
-  private runUntimed(work: () => void): void {
-    const evalStartTime = this.evalStartTime;
+  /**
+   * Load a library without spending the script's time budget. It has a budget of
+   * its own, because a script can replace a builtin that the library calls.
+   */
+  private loadLibrary(work: () => void): void {
+    if (this.libraryLoadEndsAt !== undefined) {
+      work(); // one library requires another
+      return;
+    }
     const startedAt = Date.now();
-    this.evalStartTime = 0;
+    this.libraryLoadEndsAt = startedAt + this.libraryMsLeft;
     try {
       this.budget.exclude(work);
     } finally {
-      this.evalStartTime = evalStartTime && evalStartTime + (Date.now() - startedAt);
+      const spentMs = Date.now() - startedAt;
+      this.libraryLoadEndsAt = undefined;
+      this.libraryMsLeft = Math.max(0, this.libraryMsLeft - spentMs);
+      if (this.evalStartTime !== 0) this.evalStartTime += spentMs;
     }
   }
 
@@ -648,7 +668,8 @@ class ScriptExecutor {
       collection: { ...this.collectionVars },
       globals: { ...this.globalVars },
     };
-    this.libraryLoader?.preload(script);
+    this.libraryMsLeft = MAX_LIBRARY_LOAD_MS;
+    this.loadLibrary(() => this.libraryLoader?.preload(script));
     // The rest of eval() is timed: the sentinel reset and bindings below can run
     // getters/setters an earlier user script installed. Reset on every exit.
     this.evalStartTime = Date.now();

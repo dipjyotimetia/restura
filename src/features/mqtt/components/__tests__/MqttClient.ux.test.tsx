@@ -7,7 +7,7 @@ import MqttClient from '../MqttClient';
 const hoisted = vi.hoisted(() => ({
   connect: vi.fn(async (_c: { id: string }) => undefined as unknown),
   disconnect: vi.fn(async (_id: string) => undefined),
-  publishWithVariables: vi.fn(async () => undefined),
+  publishWithVariables: vi.fn(async () => ({ ok: true })),
 }));
 
 vi.mock('@/components/ui/select', async () => {

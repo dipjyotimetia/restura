@@ -11,6 +11,15 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() !== '' ? value.trim() : undefined;
 }
 
+/** A quoted string from text that is not valid JSON, so its escapes may not be either. */
+function unquote(quoted: string): string {
+  try {
+    return String(JSON.parse(quoted));
+  } catch {
+    return quoted.slice(1, -1);
+  }
+}
+
 /**
  * The sentence a provider wrote for people, out of its JSON error body:
  * `{error:{message}}` (OpenAI, Anthropic, Gemini, also in an array), `{error}`
@@ -18,14 +27,14 @@ function text(value: unknown): string | undefined {
  * error" keeps the real reason in `error.metadata.raw`, so that follows it. A
  * body that is not one of these comes back unchanged.
  */
-export function readableProviderError(body: string, depth = 0): string {
+export function readableProviderError(body: string, nested = false): string {
   let parsed: unknown;
   try {
     parsed = JSON.parse(body);
   } catch {
     // The preview is cut at a few KB, so a long body can end mid-JSON.
     const cut = /^\s*[[{][\s\S]*?"message"\s*:\s*("(?:[^"\\]|\\.)*")/.exec(body)?.[1];
-    return cut ? readableProviderError(`{"message":${cut}}`, depth + 1) : body;
+    return cut ? (text(unquote(cut)) ?? body) : body;
   }
   const root: unknown = Array.isArray(parsed) ? parsed[0] : parsed;
   const error = field(root, 'error');
@@ -36,7 +45,7 @@ export function readableProviderError(body: string, depth = 0): string {
     text(field(root, 'Message'));
   if (!message) return body;
   const raw = text(field(field(error, 'metadata'), 'raw'));
-  return raw && depth === 0 ? `${message}: ${readableProviderError(raw, 1)}` : message;
+  return raw && !nested ? `${message}: ${readableProviderError(raw, true)}` : message;
 }
 
 /** Why a reply stopped halfway. A bare "terminated" says nothing to a reader. */

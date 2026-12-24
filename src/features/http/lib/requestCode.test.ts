@@ -78,6 +78,22 @@ describe('generateRequestCode', () => {
       expect(out).toContain('12345678901234567890');
     });
 
+    it('are masked next to a variable in the same object, and the JSON stays JSON', () => {
+      const raw = `{"auth":{"user":"{{user}}","password":"longpassword1","pin":1234},"keep":{"a":"b"}}`;
+      const withVars = { ...typed, headers: [], params: [], body: { type: 'json' as const, raw } };
+      const out = generateRequestCode(
+        { ...withVars, url: 'https://ada:hunter2@{{where}}/x?token=typed-param&page=2' },
+        'curl',
+        { variables, maskSecrets: true }
+      );
+      expect(out).toContain(
+        '{"auth":{"user":"{{user}}","password":"[REDACTED]","pin":"[REDACTED]"},"keep":{"a":"b"}}'
+      );
+      expect(out).not.toMatch(/hunter2|typed-param/);
+      expect(out).toContain('{{where}}/x');
+      expect(out).toContain('page=2');
+    });
+
     it('are masked in form bodies too', () => {
       const body = { type: 'x-www-form-urlencoded' as const, raw: 'user=ada&password=typed-pw' };
       const form = { ...typed, headers: [], params: [], body };

@@ -395,7 +395,7 @@ export function createMainWindow(isDev: boolean): BrowserWindow {
   attachQuitGuard(mainWindow);
 
   // Nothing here uses WebRTC, and no CSP governs it: keep a visualizer
-  // template from reaching a STUN server with it.
+  // template from sending UDP with it (TURN over TCP stays possible).
   mainWindow.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
 
   // Attach before loadFile/loadURL so a fast load cannot finish first.

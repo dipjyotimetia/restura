@@ -50,5 +50,12 @@ export function maskFormText(text: string): string {
 }
 
 export function maskUrl(url: string): string {
-  return hasReference(url) ? url : sanitizeConsoleUrl(url);
+  if (!hasReference(url)) return sanitizeConsoleUrl(url);
+  const [, start = '', query = '', hash = ''] = /^([^?#]*)(\?[^#]*)?([\s\S]*)$/.exec(url) ?? [];
+  const base = start.replace(
+    /^([\w+.-]+:\/\/)([^/@]*)@/,
+    (all, scheme: string, userinfo: string) =>
+      hasReference(userinfo) ? all : `${scheme}${CONSOLE_REDACTED}@`
+  );
+  return `${base}${query && `?${maskFormText(query.slice(1))}`}${hash}`;
 }

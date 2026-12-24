@@ -10,7 +10,7 @@ const IMPLIED_BY: Record<string, RegExp> = { chai: /expect/ };
  * of a second, and most scripts use none.
  *
  * `preload()` evaluates the ones a script names before that script runs, while
- * the globals are untouched and no time budget is ticking. A name computed at
+ * the globals are untouched and its own time budget is not ticking. A name computed at
  * run time (`require('lo' + 'dash')`) falls back to loading inside `require()`.
  */
 export class SandboxLibraryLoader {

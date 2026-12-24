@@ -18,6 +18,8 @@ describe('readableProviderError', () => {
       'Provider returned error: Too long',
     ],
     ['JSON cut off by the preview', '{"error":{"message":"Bad key","details":["a', 'Bad key'],
+    ['a raw line break inside the text', '{"error":{"message":"one\ntwo"}}', 'one\ntwo'],
+    ['an escape JSON does not have', '{"error":{"message":"bad \\x here"}}', 'bad \\x here'],
     ['plain text', 'upstream is down', 'upstream is down'],
     ['JSON without a message', '{"code":7}', '{"code":7}'],
     ['nothing', '', ''],

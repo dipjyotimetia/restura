@@ -210,6 +210,7 @@ export async function executeConnectUnary(args: ConnectUnaryArgs): Promise<Conne
       const next = nextAttempt(args, attempts, i, err, rejection);
       if (next) {
         ({ index: i, rejection } = next);
+        leading = {}; // they belong to the refused attempt
         continue; // retry with fresh headers/trailers
       }
       // Connect's Code enum is numerically identical to the gRPC status codes.

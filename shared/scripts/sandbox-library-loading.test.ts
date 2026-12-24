@@ -41,6 +41,15 @@ describe('sandbox libraries load on demand', () => {
     expect(result.errors.join()).toMatch(/timed out/);
   });
 
+  it('stops a script that makes a library load run forever', async () => {
+    const result = await run(
+      `Object.defineProperty = function () { for (;;) {} };
+       try { require('lo' + 'dash'); } catch {}
+       pm.environment.set('after', 'ran'); for (;;) {}`
+    );
+    expect(result.errors.join()).toMatch(/timed out after 5000ms/);
+  }, 15_000);
+
   it('offers pm.expect as chai, also under a computed name, and lets a script replace it', async () => {
     const result = await run(`
       pm.test('chai', () => pm['exp' + 'ect'](1).to.equal(1));

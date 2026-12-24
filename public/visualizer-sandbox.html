@@ -15,7 +15,8 @@
     <meta name="robots" content="noindex" />
     <title>Visualization</title>
     <script>
-      // The policy has no say over WebRTC, which could still reach a server.
+      // The policy has no say over WebRTC, which could still reach a server. Best
+      // effort: a frame nested in the template gets a constructor of its own.
       delete window.RTCPeerConnection;
       delete window.webkitRTCPeerConnection;
       addEventListener('message', (event) => {

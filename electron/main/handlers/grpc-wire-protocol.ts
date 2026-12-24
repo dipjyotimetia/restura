@@ -41,22 +41,27 @@ export interface PinnedTransportBase {
   interceptors?: Interceptor[];
 }
 
-type BuildBase<D> = (url: string, dial: D, tls?: GrpcTlsConfig) => PinnedTransportBase;
+type BuildBase<D> = (
+  url: string,
+  dial: D,
+  tls?: GrpcTlsConfig,
+  httpVersion?: GrpcHttpVersion
+) => PinnedTransportBase;
 
-/** Build a pinned transport for `t.wireProtocol`; `connectVersion` applies to Connect only. */
+/** Build a pinned transport for `t.wireProtocol` over `httpVersion`. */
 export function createPinnedTransport<D>(
   t: PinnableArgs<D> & { wireProtocol: GrpcWireProtocolChoice },
   buildBase: BuildBase<D>,
-  connectVersion: GrpcHttpVersion
+  httpVersion: GrpcHttpVersion
 ): Transport {
   // baseUrl + pinned-dial nodeOptions + readMaxBytes/writeMaxBytes caps.
-  const base = buildBase(t.url, t.dial, t.tls);
+  const base = buildBase(t.url, t.dial, t.tls, httpVersion);
   const compression = t.useCompression ? { sendCompression: compressionGzip } : {};
   switch (t.wireProtocol) {
     case 'grpc':
       return createGrpcTransport({ ...base, ...compression });
     case 'connect':
-      return createConnectTransport({ ...base, httpVersion: connectVersion, ...compression });
+      return createConnectTransport({ ...base, httpVersion, ...compression });
     case 'grpc-web':
       // gRPC-Web endpoints (e.g. Envoy's grpc_web filter) are HTTP/1.1.
       return createGrpcWebTransport({ ...base, httpVersion: '1.1', ...compression });

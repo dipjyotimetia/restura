@@ -142,7 +142,7 @@ The CLI runs the same sandbox, but `pm.sendRequest`, `pm.cookies`, and `pm.vault
 The QuickJS WASM sandbox has hard limits that protect the renderer:
 
 - **Memory**: 64 MB per script runtime
-- **Execution time**: 5 seconds for synchronous scripts; 30 seconds when a host bridge (`pm.sendRequest`, `pm.vault`, cookies) is in use
+- **Execution time**: 5 seconds for synchronous scripts; 30 seconds when a host bridge (`pm.sendRequest`, `pm.vault`, cookies) is in use. Loading libraries has its own 5-second limit per run
 - **No DOM**, no raw `fetch`, no filesystem. `require` loads only the bundled libraries (lodash and the rest of the sandbox set). The prelude installs `globalThis.process` (`env`, `nextTick`, `platform: 'browser'`), not Node's `process`
 - **No `eval` escape**: `Function`, `eval`, `__proto__` walk, `constructor[]` lookups all stay inside the sandbox boundary
 

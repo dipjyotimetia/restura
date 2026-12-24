@@ -150,6 +150,12 @@ describe('addGrpcMetadata', () => {
     expect(metadata).toEqual({ 'trace-bin': `${btoa('hello world')},AAEC` });
     expect(normalizeBinaryMetadata(metadata)).toBe(metadata);
   });
+
+  it('encodes one typed -bin value that has a comma as text', () => {
+    const metadata: Record<string, string> = {};
+    addGrpcMetadata(metadata, 'tag-bin', 'John,Mary');
+    expect(metadata).toEqual({ 'tag-bin': btoa('John,Mary') });
+  });
 });
 
 describe('sanitizeGrpcCallMetadata (desktop parity with the relays)', () => {

@@ -1,9 +1,11 @@
 // @vitest-environment node
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { createServer as createHttpsServer } from 'node:https';
-import type { AddressInfo } from 'node:net';
+import { type AddressInfo, connect } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import type { Duplex } from 'node:stream';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   FAIL_TRIGGERS,
@@ -205,6 +207,42 @@ describe('Connect over https follows what the server offers (ALPN)', () => {
     expect(r.status).toBe(0);
     expect(received).toEqual(['1.1']);
   });
+});
+
+/** An `http://` target through a proxy gets a tunnel, not a plain socket, as its connection. */
+describe('an HTTP/1.1-only server behind a proxy', () => {
+  const open: Duplex[] = [];
+  const proxy = createServer().on('connect', (req, client, head) => {
+    const [host, port] = String(req.url).split(':');
+    const upstream = connect(Number(port), host, () => {
+      client.write('HTTP/1.1 200 OK\r\n\r\n');
+      upstream.write(head);
+      upstream.pipe(client).pipe(upstream);
+    });
+    for (const socket of [client, upstream]) {
+      open.push(socket);
+      socket.on('error', () => socket.destroy());
+    }
+  });
+  beforeAll(() => new Promise<void>((done) => proxy.listen(0, '127.0.0.1', () => done())));
+  afterAll(() => {
+    for (const socket of open) socket.destroy();
+    return new Promise((done) => proxy.close(done));
+  });
+
+  it.each(['connect', 'grpc-web', undefined] as const)(
+    'answers a %s call',
+    async (wireProtocol) => {
+      const { port } = proxy.address() as AddressInfo;
+      const r = await executeConnectUnary({
+        ...args(),
+        dial: { port: server.port, proxy: { type: 'http', host: '127.0.0.1', port } },
+        wireProtocol,
+      });
+      expect(r.error).toBeUndefined();
+      expect(r.message).toEqual({ message: 'echo: hi', index: 0 });
+    }
+  );
 });
 
 it('bidirectional streaming says that it needs HTTP/2', async () => {
