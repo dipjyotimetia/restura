@@ -11,6 +11,7 @@ import {
 } from '@shared/ai-lab/evalCore';
 import type { ReasoningEffort, Usage } from '@shared/protocol/ai/types';
 import { runScriptScorer } from '@shared/scripts/eval-script-scorer';
+import { runScriptInWorker } from '@/features/scripts/lib/worker/scriptWorkers';
 import type {
   AiLabProviderConfig,
   AiToolDef,
@@ -111,7 +112,7 @@ export function runEval(
       scorers: input.scorers,
       concurrency: input.concurrency,
       port: desktopEvalPort(input.providers, input.sendUnredactedToCloud === true),
-      runScript: runScriptScorer,
+      runScript: (args) => runScriptScorer(args, runScriptInWorker, signal),
       ...(input.tools ? { tools: input.tools } : {}),
       ...(input.target ? { target: input.target } : {}),
       ...(input.runRequest ? { runRequest: input.runRequest } : {}),

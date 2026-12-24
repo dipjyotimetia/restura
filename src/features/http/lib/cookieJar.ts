@@ -55,6 +55,12 @@ function sameIdentity(a: Pick<CookieItem, 'key' | 'domain' | 'path'>, b: typeof 
   return a.key === b.key && a.domain === b.domain && a.path === b.path;
 }
 
+/** Add `cookie`, or replace the one with the same name, domain and path (its id is kept). */
+export function upsertCookie(jar: readonly CookieItem[], cookie: CookieItem): CookieItem[] {
+  if (!jar.some((c) => sameIdentity(c, cookie))) return [...jar, cookie];
+  return jar.map((c) => (sameIdentity(c, cookie) ? { ...cookie, id: c.id } : c));
+}
+
 /**
  * Store every hop's Set-Cookie fields against the URL that sent them, in order,
  * and return the updated jar. A field is skipped when RFC 6265 §5.3 says to

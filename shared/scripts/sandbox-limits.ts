@@ -9,6 +9,8 @@ export const QUICKJS_MAX_EXECUTION_TIME_MS = 5000;
  * `pm.vault.*`): a sub-request itself takes seconds.
  */
 export const QUICKJS_MAX_EXECUTION_TIME_MS_ASYNC = 30000;
+/** Total for one run's libraries: all of them take about 0.35 s, or a few on a slow device. */
+export const MAX_LIBRARY_LOAD_MS = 5_000;
 /**
  * 64MB — the library bundle (~600KB raw) plus a cheerio DOM tree for a
  * moderate HTML page comfortably exceeds the legacy 10MB ceiling. Per-runtime

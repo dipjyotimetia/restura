@@ -8,6 +8,7 @@
  * the owning collection's script permissions (see `scriptPermissions.ts`).
  */
 import type { ScriptPhaseHost } from '@shared/scripts/script-phase';
+import { useCookieStore } from '@/features/http/store/useCookieStore';
 import { injectString } from '@/features/workflows/lib/variableHelpers';
 import { makeRendererJudge } from '@/lib/shared/judgeBridge';
 import { withoutSecretNames } from '@/lib/shared/resolveRequestScope';
@@ -16,8 +17,15 @@ import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { makeCookieAdapter } from './pmCookieAdapter.renderer';
 import { makeRendererSendRequest } from './pmSendRequestHost';
-import { blockedVaultAdapter, scopeCookieAdapter } from './scriptPermissions';
+import {
+  blockedVaultAdapter,
+  cookiesForHosts,
+  hostOf,
+  scopeCookieAdapter,
+} from './scriptPermissions';
 import { effectiveCollectionScriptPermissions } from './scriptPermissionsStore';
+import type { ScriptCookieView } from './worker/protocol';
+import { scriptWorkerRunner } from './worker/scriptWorkers';
 
 export interface RendererScriptHostOptions {
   /** The variable map `{{var}}` in a sub-request resolves against. */
@@ -56,7 +64,19 @@ export function makeRendererScriptHost(options: RendererScriptHostOptions): Scri
   const secretFree = withoutSecretNames(options.variables, options.secretNames ?? []);
   const resolveUrl = (url: string | undefined) =>
     url === undefined ? undefined : injectString(url, secretFree);
+  // What the worker may read of the jar: never more than the script may.
+  const cookieView = (currentUrl: string | undefined): ScriptCookieView => {
+    const { cookies } = useCookieStore.getState();
+    if (permissions.fullCookieJar) return { cookies };
+    const resolved = resolveUrl(currentUrl);
+    return {
+      cookies: cookiesForHosts(cookies, [hostOf(currentUrl), hostOf(resolved)]),
+      limit: { currentUrl: resolved, inCollection },
+    };
+  };
   return {
+    run: scriptWorkerRunner(cookieView),
+    signal: options.signal,
     bridges: {
       sendRequest: makeRendererSendRequest({
         variables: options.variables,
