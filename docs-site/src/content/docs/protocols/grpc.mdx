@@ -63,11 +63,11 @@ The same policy applies to collection runs and to every message of a stream. Pre
 
 The request's **Settings → Wire Protocol** selector is saved with the request (and in OpenCollection exports):
 
-- **Auto** (default): desktop dials native gRPC and falls back to Connect only when the server *refuses* native gRPC (HTTP 4xx other than 408 and 429, or 501 and 505, such as a 415 from an edge that refuses the gRPC content type). A transient 502/503/504 or a 429 is reported as-is and the call is never re-sent over another protocol. A server that needed the fallback is remembered (desktop session), but native gRPC is still tried if the Connect path is later refused, so the memo heals itself. Web sends Connect JSON through the Worker (unary, no schema needed). The CLI's Auto is Connect only; a native-gRPC-only server fails with an explicit message saying so.
+- **Auto** (default): desktop dials native gRPC and falls back to Connect only when the server *refuses* native gRPC (HTTP 4xx other than 408 and 429, or 501 and 505, such as a 415 from an edge that refuses the gRPC content type) or does not speak HTTP/2. A transient 502/503/504 or a 429 is reported as-is and the call is never re-sent over another protocol. A server that needed the fallback is remembered (desktop session), but native gRPC is still tried if the Connect path is later refused, so the memo heals itself. Web sends Connect JSON through the Worker (unary, no schema needed). The CLI's Auto is Connect only; a native-gRPC-only server fails with an explicit message saying so.
 - **gRPC** <Badge text="desktop" variant="caution" />: native gRPC over HTTP/2 only, with no fallback.
 - **gRPC-Web**: binary `application/grpc-web+proto`, for servers behind an Envoy `grpc_web` filter, grpcwebproxy, or any Connect/gRPC-Web server. Unary and server streaming work on web (relayed by the Worker's `/api/grpc-web`, messages streamed as they arrive) and desktop. It needs the schema, so reflect or upload a `.proto` first.
 - **gRPC-Web text** <Badge text="web" variant="note" />: the base64 `application/grpc-web-text` variant.
-- **Connect**: Connect protocol only.
+- **Connect**: Connect protocol only. On desktop, a server that only speaks HTTP/1.1 is called over HTTP/1.1; otherwise the call uses HTTP/2. Auto's fallback works the same way. Native gRPC and bidirectional streaming always need HTTP/2.
 
 gRPC-Web has no request streaming, so client and bidirectional streaming need native gRPC on desktop.
 

@@ -1,7 +1,7 @@
 // Per-request gRPC wire-protocol pinning for the Electron connect-node data
 // plane (#914). Absent = auto: native gRPC with the Connect fallback planned in
 // grpc-connect.ts. A pinned protocol yields exactly one transport — no fallback
-// — over the SAME SSRF-pinned dial + TLS options (supplied by the caller's
+// (for Connect, one per HTTP version) — over the SAME SSRF-pinned dial + TLS options (supplied by the caller's
 // `buildBase`, which keeps this module free of a cycle back to grpc-connect).
 import type { Interceptor, Transport } from '@connectrpc/connect';
 import {
@@ -11,6 +11,7 @@ import {
   createGrpcWebTransport,
 } from '@connectrpc/connect-node';
 import type { GrpcTlsConfig } from './grpc-credentials';
+import type { GrpcHttpVersion } from './grpc-http-version';
 
 /** grpc-web-text is web-only: connect-node implements binary gRPC-Web only. */
 export type GrpcWireProtocolChoice = 'grpc' | 'connect' | 'grpc-web';
@@ -42,10 +43,11 @@ export interface PinnedTransportBase {
 
 type BuildBase<D> = (url: string, dial: D, tls?: GrpcTlsConfig) => PinnedTransportBase;
 
-/** Build the single pinned transport for `t.wireProtocol`. */
+/** Build a pinned transport for `t.wireProtocol`; `connectVersion` applies to Connect only. */
 export function createPinnedTransport<D>(
   t: PinnableArgs<D> & { wireProtocol: GrpcWireProtocolChoice },
-  buildBase: BuildBase<D>
+  buildBase: BuildBase<D>,
+  connectVersion: GrpcHttpVersion
 ): Transport {
   // baseUrl + pinned-dial nodeOptions + readMaxBytes/writeMaxBytes caps.
   const base = buildBase(t.url, t.dial, t.tls);
@@ -54,7 +56,7 @@ export function createPinnedTransport<D>(
     case 'grpc':
       return createGrpcTransport({ ...base, ...compression });
     case 'connect':
-      return createConnectTransport({ ...base, httpVersion: '2', ...compression });
+      return createConnectTransport({ ...base, httpVersion: connectVersion, ...compression });
     case 'grpc-web':
       // gRPC-Web endpoints (e.g. Envoy's grpc_web filter) are HTTP/1.1.
       return createGrpcWebTransport({ ...base, httpVersion: '1.1', ...compression });
@@ -64,11 +66,20 @@ export function createPinnedTransport<D>(
 /** The transport plan for a pinned call, or null when the call is on auto. */
 export function pinnedTransportPlan<D>(
   t: PinnableArgs<D>,
-  buildBase: BuildBase<D>
-): Array<{ protocol: GrpcWireProtocolChoice; transport: Transport }> | null {
+  buildBase: BuildBase<D>,
+  connectVersions: readonly GrpcHttpVersion[]
+): Array<{
+  protocol: GrpcWireProtocolChoice;
+  httpVersion: GrpcHttpVersion;
+  transport: Transport;
+}> | null {
   if (!t.wireProtocol) return null;
   const wireProtocol = t.wireProtocol;
-  return [
-    { protocol: wireProtocol, transport: createPinnedTransport({ ...t, wireProtocol }, buildBase) },
-  ];
+  const versions: readonly GrpcHttpVersion[] =
+    wireProtocol === 'connect' ? connectVersions : [wireProtocol === 'grpc' ? '2' : '1.1'];
+  return versions.map((httpVersion) => ({
+    protocol: wireProtocol,
+    httpVersion,
+    transport: createPinnedTransport({ ...t, wireProtocol }, buildBase, httpVersion),
+  }));
 }

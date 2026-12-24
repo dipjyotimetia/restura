@@ -13,6 +13,14 @@ import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
 import { policyConnectOptions } from '../security/policy-transport';
 import { lazyProxyStream, type ProxyEndpoint, tlsIdentity } from '../security/proxy-tunnel';
 import type { GrpcTlsConfig } from './grpc-credentials';
+import {
+  describeCallError,
+  type GrpcHttpVersion,
+  isWrongHttpVersion,
+  noteHttpVersion,
+  prefersHttp1,
+  resetHttpVersionsForTests,
+} from './grpc-http-version';
 import { type LeadingHeadersSink, ReportingSessionManager } from './grpc-leading-headers';
 import { pinnedTransportPlan, type WireProtocolArgs } from './grpc-wire-protocol';
 
@@ -33,6 +41,8 @@ export interface TransportArgs extends WireProtocolArgs, TransportHooks {
   transport?: Transport;
   /** Inject the Connect-fallback transport for tests (second attempt). */
   fallbackTransport?: Transport;
+  /** Bidirectional streaming: both sides talk at once, which HTTP/1.1 cannot do. */
+  needsHttp2?: boolean;
 }
 
 /**
@@ -166,11 +176,12 @@ export function buildConnectFallbackTransport(
   dial: PinnedDial,
   tls?: GrpcTlsConfig,
   useCompression?: boolean,
-  { interceptors, onLeadingHeaders }: TransportHooks = {}
+  { interceptors, onLeadingHeaders }: TransportHooks = {},
+  httpVersion: GrpcHttpVersion = '2'
 ): Transport {
   return createConnectTransport({
     ...buildNodeTransportBase(url, dial, tls, interceptors, onLeadingHeaders),
-    httpVersion: '2',
+    httpVersion,
     ...(useCompression ? { sendCompression: compressionGzip } : {}),
   });
 }
@@ -233,6 +244,7 @@ function noteConnectPreferred(baseUrl: string): void {
 
 export function resetProtocolFallbackStateForTests(): void {
   connectPreferred.clear();
+  resetHttpVersionsForTests();
 }
 
 /** Whether an origin is currently memoised as Connect-only (exported for tests). */
@@ -242,40 +254,106 @@ export function isConnectPreferredForTests(url: string, dial: PinnedDial): boole
 
 export interface TransportAttempt {
   protocol: 'grpc' | 'connect' | 'grpc-web';
+  httpVersion: GrpcHttpVersion;
   transport: Transport;
 }
 
-// Ordered transports for one call: a pinned wireProtocol (#914) is the sole attempt;
+// Ordered transports for one call: a pinned wireProtocol (#914) is the only protocol tried;
 // injected (test) transports skip the implicit fallback; known-rejecting origins skip native.
+// Connect is listed once per HTTP version it may use (see grpc-http-version.ts).
 export function transportPlan(t: TransportArgs): TransportAttempt[] {
+  if (t.transport && !t.wireProtocol) {
+    const attempts: TransportAttempt[] = [
+      { protocol: 'grpc', httpVersion: '2', transport: t.transport },
+    ];
+    if (t.fallbackTransport) {
+      attempts.push({ protocol: 'connect', httpVersion: '2', transport: t.fallbackTransport });
+    }
+    return attempts;
+  }
+  const origin = transportBaseUrl(t.url, t.dial);
+  const versions: GrpcHttpVersion[] = t.needsHttp2
+    ? ['2']
+    : prefersHttp1(origin)
+      ? ['1.1', '2']
+      : ['2', '1.1'];
   if (t.wireProtocol) {
     const base = (url: string, dial: PinnedDial, tls?: GrpcTlsConfig) =>
       buildNodeTransportBase(url, dial, tls, t.interceptors, t.onLeadingHeaders);
-    return pinnedTransportPlan(t, base) ?? [];
+    return pinnedTransportPlan(t, base, versions) ?? [];
   }
-  if (t.transport) {
-    const attempts: TransportAttempt[] = [{ protocol: 'grpc', transport: t.transport }];
-    if (t.fallbackTransport) attempts.push({ protocol: 'connect', transport: t.fallbackTransport });
-    return attempts;
-  }
-  const connect: TransportAttempt = {
-    protocol: 'connect',
-    transport: buildConnectFallbackTransport(t.url, t.dial, t.tls, t.useCompression, t),
-  };
+  const connect = versions.map(
+    (httpVersion): TransportAttempt => ({
+      protocol: 'connect',
+      httpVersion,
+      transport: buildConnectFallbackTransport(
+        t.url,
+        t.dial,
+        t.tls,
+        t.useCompression,
+        t,
+        httpVersion
+      ),
+    })
+  );
   const native: TransportAttempt = {
     protocol: 'grpc',
+    httpVersion: '2',
     transport: buildConnectTransport(t.url, t.dial, t.tls, t.useCompression, t),
   };
-  // A memoised Connect origin still keeps native gRPC as the second attempt,
+  // A memoised Connect origin still keeps native gRPC as a later attempt,
   // so a server that changed (or was memoised wrongly) heals itself.
-  if (prefersConnect(transportBaseUrl(t.url, t.dial))) return [connect, native];
-  return [native, connect];
+  const [first, ...rest] = connect;
+  if (first && prefersConnect(origin)) return [first, native, ...rest];
+  return [native, ...connect];
+}
+
+/** Why an earlier protocol was given up, for the message of a call that then fails too. */
+export type Rejection = { protocol: TransportAttempt['protocol']; error: ConnectError } | null;
+
+/**
+ * The attempt to make after `err`, or null when `err` is the call's answer. A
+ * refused protocol moves on to the other one; a peer that does not speak the
+ * attempt's HTTP version moves on to an attempt over the other version.
+ */
+export function nextAttempt(
+  t: TransportArgs,
+  attempts: readonly TransportAttempt[],
+  index: number,
+  err: unknown,
+  rejection: Rejection
+): { index: number; rejection: Rejection } | null {
+  const current = attempts[index];
+  if (!current) return null;
+  noteRejection(t, current, err);
+  const wrongVersion = isWrongHttpVersion(err);
+  if (!wrongVersion && !isProtocolRejectionError(err)) return null;
+  const next = attempts.findIndex(
+    (candidate, i) =>
+      i > index &&
+      (wrongVersion
+        ? candidate.httpVersion !== current.httpVersion
+        : candidate.protocol !== current.protocol)
+  );
+  if (next === -1) return null;
+  return {
+    index: next,
+    rejection:
+      attempts[next]?.protocol === current.protocol
+        ? rejection
+        : { protocol: current.protocol, error: ConnectError.from(err) },
+  };
+}
+
+/** Whether a later attempt could still replace this one once the peer has answered it. */
+export function hasOtherProtocolLeft(attempts: readonly TransportAttempt[], index: number) {
+  return attempts.slice(index + 1).some((a) => a.protocol !== attempts[index]?.protocol);
 }
 
 // Memo bookkeeping for live (non-injected, non-pinned) calls.
 // A refused attempt: a refused Connect attempt means the memo (if any) is wrong.
-export function noteRejection(t: TransportArgs, attempt: TransportAttempt): void {
-  if (t.transport || t.wireProtocol) return;
+function noteRejection(t: TransportArgs, attempt: TransportAttempt, err: unknown): void {
+  if (t.transport || t.wireProtocol || !isProtocolRejectionError(err)) return;
   if (attempt.protocol === 'connect') connectPreferred.delete(transportBaseUrl(t.url, t.dial));
 }
 
@@ -288,19 +366,24 @@ export function noteSettled(
   attempt: TransportAttempt,
   nativeRefused: boolean
 ): void {
-  if (t.transport || t.wireProtocol) return;
+  if (t.transport) return;
   const key = transportBaseUrl(t.url, t.dial);
+  // gRPC-Web is always sent over HTTP/1.1, so it says nothing about the origin.
+  if (attempt.protocol !== 'grpc-web') noteHttpVersion(key, attempt.httpVersion);
+  if (t.wireProtocol) return;
   if (attempt.protocol === 'grpc') connectPreferred.delete(key);
   else if (attempt.protocol === 'connect' && nativeRefused) noteConnectPreferred(key);
 }
 
-export function combinedErrorMessage(
-  rejection: { protocol: TransportAttempt['protocol']; error: ConnectError } | null,
-  final: ConnectError
-): string {
-  if (!rejection) return final.rawMessage;
+export function combinedErrorMessage(rejection: Rejection, final: ConnectError): string {
+  // A server without HTTP/2 that then answers the call over Connect: its answer is
+  // the whole story.
+  const answered = !isProtocolRejectionError(final) && !isWrongHttpVersion(final);
+  if (!rejection || (answered && isWrongHttpVersion(rejection.error))) {
+    return describeCallError(final);
+  }
   const label = (p: TransportAttempt['protocol']) =>
     p === 'grpc' ? 'native gRPC' : p === 'connect' ? 'the Connect protocol' : 'gRPC-Web';
   const next = rejection.protocol === 'grpc' ? 'Connect protocol fallback' : 'native gRPC retry';
-  return `Server rejected ${label(rejection.protocol)} (${rejection.error.rawMessage}); ${next} also failed: ${final.rawMessage}`;
+  return `Server rejected ${label(rejection.protocol)} (${describeCallError(rejection.error)}); ${next} also failed: ${describeCallError(final)}`;
 }
