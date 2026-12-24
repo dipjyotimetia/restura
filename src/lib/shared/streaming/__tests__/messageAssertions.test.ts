@@ -168,6 +168,46 @@ describe('MessageAssertionRunner (adapter contract)', () => {
     runner.disposeAll();
   });
 
+  it('stops a running evaluation at once when the assertion is switched off', async () => {
+    let fail: (error: Error) => void = () => undefined;
+    const order: string[] = [];
+    const results: string[] = [];
+    const runner = new MessageAssertionRunner<Conn, Msg>(
+      {
+        noun: 'record',
+        requestName: 'r',
+        config: (c) => c.config,
+        messages: (c) => c.log,
+        isReceived: () => true,
+        toResponse: (msg) => ({ body: msg.body }),
+        setResult: (_c, id) => results.push(id),
+      },
+      () => ({
+        initialize: async () => {},
+        eval: () =>
+          new Promise<ScriptResult>((_, reject) => {
+            fail = reject;
+          }),
+        stop: () => {
+          order.push('stop');
+          fail(new Error('stopped'));
+        },
+        dispose: () => order.push('dispose'),
+      })
+    );
+    const conn: Conn = { config: enabled, log: [] };
+    runner.sync({ c: conn });
+    conn.log = [{ id: '1', dir: 'in', body: 'x' }];
+    runner.sync({ c: conn });
+    const idle = runner.idle('c');
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    runner.sync({ c: { ...conn, config: { ...enabled, enabled: false } } });
+    await idle;
+    await Promise.resolve();
+    expect(order).toEqual(['stop', 'dispose']);
+    expect(results).toEqual([]);
+  });
+
   it('drops the result of an evaluation that finishes or throws after dispose', async () => {
     for (const outcome of ['resolve', 'reject'] as const) {
       const ctl: { finish?: () => void } = {};

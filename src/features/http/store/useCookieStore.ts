@@ -2,7 +2,12 @@ import type { CookieHop } from '@shared/protocol/set-cookie';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { applySetCookies, type CookieItem, cookiesForUrl } from '@/features/http/lib/cookieJar';
+import {
+  applySetCookies,
+  type CookieItem,
+  cookiesForUrl,
+  upsertCookie,
+} from '@/features/http/lib/cookieJar';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 
@@ -61,25 +66,7 @@ export const useCookieStore = create<CookieStore>()(
   persist(
     (set, get) => ({
       cookies: [],
-      addCookie: (cookie) =>
-        set((state) => {
-          // Check if cookie already exists (by domain, path, key)
-          const existsIndex = state.cookies.findIndex(
-            (c) => c.domain === cookie.domain && c.path === cookie.path && c.key === cookie.key
-          );
-
-          if (existsIndex >= 0) {
-            // Update existing
-            const newCookies = [...state.cookies];
-            const existingCookie = state.cookies[existsIndex];
-            if (existingCookie) {
-              newCookies[existsIndex] = { ...cookie, id: existingCookie.id };
-            }
-            return { cookies: newCookies };
-          }
-
-          return { cookies: [...state.cookies, cookie] };
-        }),
+      addCookie: (cookie) => set((state) => ({ cookies: upsertCookie(state.cookies, cookie) })),
       storeResponseCookies: (hops) => {
         if (hops.length === 0) return;
         set((state) => ({ cookies: applySetCookies(state.cookies, hops, Date.now(), uuidv4) }));

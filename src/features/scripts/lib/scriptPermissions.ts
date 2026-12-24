@@ -94,6 +94,16 @@ function domainMatches(host: string, domain: string): boolean {
   return d !== '' && (host === d || host.endsWith(`.${d}`));
 }
 
+/** The part of the jar a script limited to its request's host can ever read. */
+export function cookiesForHosts<T extends { domain: string }>(
+  cookies: readonly T[],
+  hosts: ReadonlyArray<string | undefined>
+): T[] {
+  return cookies.filter((cookie) =>
+    hosts.some((host) => host !== undefined && domainMatches(host, cookie.domain))
+  );
+}
+
 export function cookieJarBlockedMessage(
   target: string,
   currentHost: string | undefined,

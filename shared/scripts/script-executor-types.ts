@@ -42,8 +42,8 @@ export interface PmExecutionLocation {
 
 /** Host-side capabilities injected by the harness. */
 export interface ScriptHostBridges {
-  /** Must use the same SSRF-guarded path as a top-level request. */
-  sendRequest?: (input: PmSendRequestInput) => Promise<PmSubResponse>;
+  /** Must use the same SSRF-guarded path as a top-level request. `signal`: the script was stopped. */
+  sendRequest?: (input: PmSendRequestInput, signal?: AbortSignal) => Promise<PmSubResponse>;
   /** Produces a URL-scoped cookie adapter for the active request. */
   cookies?: (currentUrl: string | undefined) => PmCookieAdapter;
   /** Vault key-value store for `pm.vault`. */

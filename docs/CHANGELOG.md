@@ -160,6 +160,14 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   every protocol that inherits auth, and `restura run` and the VS Code
   extension's Send follow the same choice. A hand-written `auth: { type: none }`
   in an OpenCollection file means "No Auth" now; it used to inherit.
+- **A script can no longer freeze the window.** Pre-request and test scripts,
+  response variables, message assertions and AI Lab script scorers run on a
+  thread of their own. An endless loop used to lock the whole app for its 5 s
+  limit; now the window stays usable, and Cancel, or Stop on a collection run,
+  load test or workflow, ends the script at once. Load tests of a request with
+  scripts are also smoother, and usually faster.
+- **Message assertions**: closing the editor with Escape saves the script. It
+  used to show the edit but keep running the old one.
 - **Per-request certificates are saved.** The client certificate and CA
   certificate switches in a request's Settings tab were dropped on every edit,
   so they never reached the request, and choosing the PEM format turned the

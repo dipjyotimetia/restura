@@ -16,8 +16,8 @@
  * script sees, and how to store the result. The sandbox limits below are the
  * same for every protocol:
  *
- * - one long-lived executor per connection (the sandbox bundle is initialised
- *   once), evaluations serialised per connection;
+ * - one long-lived executor per connection, in a worker of its own (the sandbox
+ *   bundle is initialised once), evaluations serialised per connection;
  * - at most {@link MAX_PENDING_MESSAGE_ASSERTIONS} queued evaluations per
  *   connection — later messages are marked skipped rather than piling up;
  * - messages larger than {@link MAX_MESSAGE_ASSERTION_BYTES} are skipped;
@@ -30,7 +30,8 @@
  */
 
 import type { ScriptResult } from '@shared/scripts/script-executor';
-import ScriptExecutor from '@shared/scripts/script-executor';
+import type { EvalContext } from '@/features/scripts/lib/worker/protocol';
+import { ScriptWorkerSession } from '@/features/scripts/lib/worker/scriptWorkers';
 import type { MessageAssertionConfig, MessageAssertionResult } from './messageAssertionState';
 
 /** Messages waiting for evaluation per connection before new ones are skipped. */
@@ -81,13 +82,15 @@ export function toMessageAssertionResult(result: ScriptResult): MessageAssertion
 
 interface ExecutorLike {
   initialize(): Promise<void>;
-  eval(script: string, context: Parameters<ScriptExecutor['eval']>[1]): Promise<ScriptResult>;
+  eval(script: string, context: EvalContext): Promise<ScriptResult>;
+  /** End a running evaluation at once, where the sandbox has a thread of its own. */
+  stop?(): void;
   dispose(): void;
 }
 
 export type ExecutorFactory = (envVars: Record<string, string>) => ExecutorLike;
 
-const defaultFactory: ExecutorFactory = (envVars) => new ScriptExecutor({ envVars });
+const defaultFactory: ExecutorFactory = (envVars) => new ScriptWorkerSession({ envVars });
 
 interface Session {
   script: string;
@@ -144,6 +147,7 @@ export class MessageAssertionRunner<C, M extends { id: string }> {
     if (!session) return;
     session.disposed = true;
     this.sessions.delete(connectionId);
+    session.executor.stop?.();
     // Let in-flight work settle before freeing the QuickJS runtime.
     void session.tail.finally(() => session.executor.dispose());
   }

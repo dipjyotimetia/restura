@@ -63,6 +63,20 @@ describe('MessageAssertionDetails', () => {
 });
 
 describe('MessageAssertionButton', () => {
+  it('saves an edit when Escape closes the editor, and nothing when there is none', () => {
+    const onChange = vi.fn();
+    render(<MessageAssertionButton config={undefined} onChange={onChange} />);
+    const trigger = screen.getByRole('button', { name: 'Message assertions' });
+    const editor = () => screen.getByRole('textbox', { name: 'Message assertion script' });
+    fireEvent.click(trigger);
+    fireEvent.keyDown(editor(), { key: 'Escape' });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(trigger);
+    fireEvent.change(editor(), { target: { value: 'pm.test()' } });
+    fireEvent.keyDown(editor(), { key: 'Escape' });
+    expect(onChange).toHaveBeenCalledExactlyOnceWith({ enabled: false, script: 'pm.test()' });
+  });
+
   it('edits the script on blur and toggles enablement', () => {
     const onChange = vi.fn();
     render(<MessageAssertionButton noun="frame" config={undefined} onChange={onChange} />);

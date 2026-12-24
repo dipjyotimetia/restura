@@ -554,7 +554,7 @@ Auth that requires byte-for-byte signature fidelity (AWS SigV4, OAuth 1.0a, and 
 
 ### Sandbox
 
-User pre-request/test scripts run in a QuickJS WASM sandbox (`shared/scripts/script-executor.ts`) with a 64 MB memory limit and a 5 s execution-time limit for sync-only scripts (30 s when a host bridge — `pm.sendRequest`/`pm.vault`/`pm.cookies`/`rs.judge` — is in use, since a sub-request or keychain unwrap legitimately takes longer). No capability is ambient; each is an explicit, audited host bridge (no filesystem, no raw network). The renderer path is a compatibility re-export. The previous source-level regex blocklist (`dangerousPatterns`) was deleted when scripts moved to the sandbox-only model — it provided no security (the sandbox is the boundary) but broke legitimate user code.
+User pre-request/test scripts run in a QuickJS WASM sandbox (`shared/scripts/script-executor.ts`) with a 64 MB memory limit and a 5 s execution-time limit for sync-only scripts (30 s when a host bridge — `pm.sendRequest`/`pm.vault`/`pm.cookies`/`rs.judge` — is in use, since a sub-request or keychain unwrap legitimately takes longer). No capability is ambient; each is an explicit, audited host bridge (no filesystem, no raw network). In the app it runs in a pool of Web Workers (`src/features/scripts/lib/worker/`), so a busy script cannot freeze the window and Cancel can terminate it; the CLI runs it in process ([ADR 0015](adr/0015-quickjs-script-sandbox.md)). The previous source-level regex blocklist (`dangerousPatterns`) was deleted when scripts moved to the sandbox-only model — it provided no security (the sandbox is the boundary) but broke legitimate user code.
 
 ### Network — SSRF prevention
 

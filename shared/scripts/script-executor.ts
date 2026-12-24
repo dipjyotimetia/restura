@@ -11,6 +11,7 @@ import { RejectionTracker } from './rejection-tracker';
 import { loadSandboxLibraries } from './sandbox-libraries';
 import { SandboxLibraryLoader } from './sandbox-libraries/library-loader';
 import {
+  MAX_LIBRARY_LOAD_MS,
   QUICKJS_MAX_EXECUTION_TIME_MS,
   QUICKJS_MAX_EXECUTION_TIME_MS_ASYNC,
   QUICKJS_MAX_MEMORY_BYTES,
@@ -66,8 +67,6 @@ export type {
 // Security constants — shared with the other QuickJS sandboxes.
 const MAX_EXECUTION_TIME_MS = QUICKJS_MAX_EXECUTION_TIME_MS;
 const MAX_EXECUTION_TIME_MS_ASYNC = QUICKJS_MAX_EXECUTION_TIME_MS_ASYNC;
-/** Total for one run's libraries: all of them take about 0.35 s, or a few on a slow device. */
-const MAX_LIBRARY_LOAD_MS = 5_000;
 const MAX_MEMORY_BYTES = QUICKJS_MAX_MEMORY_BYTES;
 const MAX_STACK_BYTES = QUICKJS_MAX_STACK_BYTES;
 

@@ -146,6 +146,9 @@ The QuickJS WASM sandbox has hard limits that protect the renderer:
 - **No DOM**, no raw `fetch`, no filesystem. `require` loads only the bundled libraries (lodash and the rest of the sandbox set). The prelude installs `globalThis.process` (`env`, `nextTick`, `platform: 'browser'`), not Node's `process`
 - **No `eval` escape**: `Function`, `eval`, `__proto__` walk, `constructor[]` lookups all stay inside the sandbox boundary
 
+In the app the sandbox runs in a Web Worker, so a busy script never freezes the
+window and Cancel / Stop end it at once ([ADR 0015](adr/0015-quickjs-script-sandbox.md)).
+
 If a script hits a limit, the offending pre-request/test pass reports an
 error in the script result panel; the request itself still executes (a
 failed pre-request doesn't cancel the call).
