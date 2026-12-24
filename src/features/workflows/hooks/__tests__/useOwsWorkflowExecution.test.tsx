@@ -794,6 +794,28 @@ describe('useOwsWorkflowExecution', () => {
       expect(runRequest).not.toHaveBeenCalled();
     });
 
+    it('refuses a bindings file it does not know, and says so', async () => {
+      const wf = { ...workflow, bindings: { ...workflow.bindings, version: 2 } };
+      const state = await runExpectingStepError(wf as never);
+      expect(state).toMatchObject({ result: null, isRunning: false });
+      expect(state.error).toBeTruthy();
+      expect(runRequest).not.toHaveBeenCalled();
+    });
+
+    it('names a saved GraphQL request whose query cannot be read before it runs', async () => {
+      withRequest({ method: 'POST', body: { type: 'graphql', raw: 'query {' } });
+      const target = { kind: 'saved-request', call: 'http', protocol: 'graphql' } as const;
+      const state = await runExpectingStepError({
+        ...workflow,
+        bindings: {
+          version: 1,
+          tasks: { '/do/0/request': { ...target, resourceId: 'Saved%20request' } },
+        },
+      });
+      expect(state.error).toMatch(/Saved%20request is invalid/);
+      expect(runRequest).not.toHaveBeenCalled();
+    });
+
     it('fails the step when the saved request is not HTTP', async () => {
       withRequest({ type: 'sse' });
       const state = await runExpectingStepError(workflow);

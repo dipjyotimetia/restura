@@ -29,6 +29,7 @@ describe('proxy fields', () => {
     ['10.0.0.0/8', '10.0.0.0/8'],
     ['https://api.example.com/v1', 'api.example.com'],
     ['10.0.0.0/99', null],
+    ['*.my host', null],
     ['not a host', null],
   ])('reads %j as a bypass entry', (text, expected) => {
     expect(parseBypassEntry(text)).toBe(expected);
@@ -62,6 +63,16 @@ describe('proxy settings', () => {
     fireEvent.change(host, { target: { value: 'not a host' } });
     fireEvent.blur(host);
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a host name or an IP address');
+  });
+
+  it('ignores Enter on an empty bypass field, and shows HTTP for a type not chosen yet', () => {
+    const { settings, updateSettings } = useSettingsStore.getState();
+    updateSettings({ proxy: { ...settings.proxy, type: 'none', bypassList: undefined } });
+    render(<SettingsDrawer open onOpenChange={vi.fn()} initialSection="proxy" />);
+    expect(screen.getByRole('radio', { name: 'HTTP' })).toBeChecked();
+    fireEvent.keyDown(screen.getByLabelText('Host to bypass'), { key: 'Enter' });
+    expect(proxy().bypassList ?? []).toEqual([]);
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('does not add a bypass entry that could never match', () => {

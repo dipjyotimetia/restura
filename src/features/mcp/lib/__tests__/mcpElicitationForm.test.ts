@@ -46,6 +46,17 @@ describe('buildElicitationForm', () => {
     expect(form?.initialValues).toEqual({ tier: 'free', count: '3' });
   });
 
+  it('leaves out a choice that is not text', () => {
+    const form = buildElicitationForm({
+      properties: {
+        mixed: { type: 'string', enum: ['a', 5], enumNames: ['A', 'Five'] },
+        none: { type: 'string', enum: [5] },
+      },
+    });
+    expect(form?.fields[0]).toMatchObject({ enumValues: ['a'], enumLabels: ['A'] });
+    expect(form?.fields[1]).not.toHaveProperty('enumValues');
+  });
+
   it('offers single choices by name, from enumNames or titled oneOf', () => {
     const form = buildElicitationForm({
       properties: {

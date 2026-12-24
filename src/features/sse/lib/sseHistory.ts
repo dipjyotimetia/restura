@@ -28,7 +28,7 @@ interface Tracked {
   lastSeenId?: string;
   log?: readonly SseLogEntry[];
   /** Rows the log had taken in by then, evicted ones included. */
-  appended?: number;
+  appended: number;
 }
 
 const tracked = new Map<string, Tracked>();
@@ -50,7 +50,7 @@ function absorb(entry: Tracked, recorder: SessionRecorder, connection: SseConnec
   if (log === entry.log) return;
   const appended = log.length + (connection.droppedCount ?? 0);
   const start = indexAfter(log, entry.lastSeenId);
-  recorder.countMissed(missedRows(entry.appended ?? 0, appended, log.length - start));
+  recorder.countMissed(missedRows(entry.appended, appended, log.length - start));
   entry.log = log;
   entry.appended = appended;
   for (let i = start; i < log.length; i++) {
@@ -72,10 +72,6 @@ function end(connectionId: string, entry: Tracked, recorder: SessionRecorder): v
 }
 
 function flush(): void {
-  if (tracked.size === 0) {
-    release();
-    return;
-  }
   const { connections } = useSseStore.getState();
   for (const [connectionId, entry] of tracked) {
     const connection = connections[connectionId];
@@ -105,7 +101,7 @@ export function queueSseHistory(connectionId: string, request: SseRequest, url: 
   // A reconnect from the UI ends the previous session first.
   const previous = tracked.get(connectionId);
   if (previous?.recorder) end(connectionId, previous, previous.recorder);
-  tracked.set(connectionId, { request, url });
+  tracked.set(connectionId, { request, url, appended: 0 });
   unsubscribe ??= useSseStore.subscribe(flush);
   flush();
 }

@@ -78,6 +78,18 @@ describe('applyUrlInput', () => {
     ]);
   });
 
+  it('matches rows by key when more than one pair changed, and appends a value without a key', () => {
+    const params = [row('a', '1'), row('b', '2')];
+    const out = applyUrlInput('https://x.dev/p?b=3&a=1&=x&=', params, makeId, 'https://x.dev/p');
+    expect(out.params.map((p) => [p.id.replace(/^new-.*/, 'new'), p.key, p.value])).toEqual([
+      ['id-a', 'a', '1'],
+      ['id-b', 'b', '3'],
+      ['new', '', 'x'],
+    ]);
+    const swapped = applyUrlInput('https://x.dev/p?b=2&a=1', params, makeId, 'https://x.dev/p');
+    expect(swapped.params).toEqual(params);
+  });
+
   it('keeps ids, descriptions and positions of matched rows and preserves disabled rows', () => {
     const params = [
       row('a', '1', { description: 'first' }),

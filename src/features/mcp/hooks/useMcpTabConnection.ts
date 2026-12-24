@@ -40,9 +40,8 @@ export function useMcpTabConnection(): McpTabConnection {
   const connectionId = active?.id;
   const { url, transport, headers } = request ?? {};
   useEffect(() => {
-    if (!connectionId || !activeTabId || url === undefined) return;
-    const connection = useMcpStore.getState().connections[connectionId];
-    if (!connection) return;
+    const connection = connectionId && useMcpStore.getState().connections[connectionId];
+    if (!connection || !activeTabId || url === undefined) return;
     // Roots an older version kept on the shared record move to the request, but
     // only to the server they were set for: they name local folders.
     const legacyRoots = takeLegacyRoots(connectionId);

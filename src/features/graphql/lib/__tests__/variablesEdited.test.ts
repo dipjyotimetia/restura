@@ -35,6 +35,17 @@ describe('nextAutoVariables', () => {
     expect(nextAutoVariables('auto-3', '', 'T2')).toBeNull();
   });
 
+  it('fills in a template without a tab, but cannot call it its own afterwards', () => {
+    expect(nextAutoVariables(undefined, '', 'T1')).toBe('T1');
+    expect(nextAutoVariables(undefined, 'T1', 'T1')).toBeNull();
+    expect(nextAutoVariables(undefined, 'T1', 'T2')).toBeNull();
+  });
+
+  it('takes over text that already reads like the template', () => {
+    expect(nextAutoVariables('auto-5', 'T1', 'T1')).toBeNull();
+    expect(nextAutoVariables('auto-5', 'T1', 'T2')).toBe('T2');
+  });
+
   it('writes nothing for a query without variables', () => {
     expect(nextAutoVariables('auto-4', '', '{}')).toBeNull();
     expect(nextAutoVariables('auto-4', '{}', '{}')).toBeNull();

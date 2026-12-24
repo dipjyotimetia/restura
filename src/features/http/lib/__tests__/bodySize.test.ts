@@ -20,6 +20,12 @@ describe('bodySize', () => {
     );
   });
 
+  it('is 0 for a body whose content was never filled in', () => {
+    for (const type of ['x-www-form-urlencoded', 'binary', 'json'] as const) {
+      expect(size({ type })).toBe(0);
+    }
+  });
+
   it('counts the bytes behind the base64 of a binary body', () => {
     expect(size({ type: 'binary', raw: btoa('hello') })).toBe(5);
   });

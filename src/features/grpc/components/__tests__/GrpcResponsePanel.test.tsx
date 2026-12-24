@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useRequestStore } from '@/store/useRequestStore';
@@ -76,6 +76,42 @@ describe('GrpcResponsePanel', () => {
     await userEvent.click(screen.getByRole('tab', { name: /Trailers/ }));
     expect(screen.getByText('order o9 not found')).toBeInTheDocument();
     for (let i = 0; i < 9; i++) expect(screen.getByText(`value-${i}`)).toBeInTheDocument();
+  });
+
+  it.each<[Partial<GrpcResponse>, string, string, string]>([
+    [{ grpcStatusText: 'done' }, 'OK', '0 (OK)', 'done'],
+    [{ grpcStatusText: '' }, 'OK', '0 (OK)', '—'],
+    [{ grpcStatus: 42 as never, body: '' }, 'ERR', '42 (?)', 'Unknown error'],
+    [{ grpcStatus: undefined, grpcStatusText: 'no answer', body: '' }, '—', '—', 'no answer'],
+  ])('reads the status %j as %s', async (extra, pill, status, message) => {
+    show({ ...extra, trailers: undefined });
+    expect(screen.getAllByText(pill).length).toBeGreaterThan(0);
+    await userEvent.click(screen.getByRole('tab', { name: /Trailers/ }));
+    const value = (name: string) => screen.getByText(name).nextElementSibling;
+    expect(value('grpc-status')).toHaveTextContent(status);
+    expect(value('grpc-message')).toHaveTextContent(message);
+    expect(value('content-type')).toHaveTextContent('application/grpc');
+  });
+
+  it('says that a body is empty and that a call is still out', () => {
+    show({ body: '' });
+    expect(screen.getByText('(empty body)')).toBeInTheDocument();
+    expect(screen.getByText('Frames').parentElement).toHaveTextContent('0');
+    act(() => {
+      const [tab] = useRequestStore.getState().tabs;
+      useRequestStore.setState({ tabs: [{ ...tab, response: null }] as never });
+    });
+    expect(screen.getByText('Invoke a method to see the response')).toBeInTheDocument();
+    act(() => useRequestStore.setState({ isLoading: true }));
+    expect(screen.getByText('Waiting for response…')).toBeInTheDocument();
+    act(() => useRequestStore.setState({ isLoading: false }));
+  });
+
+  it('lists streamed frames in order, an empty one as null, with the encoding used', async () => {
+    show({ body: '', messages: ['{"n":1}', ''], trailers: { 'grpc-encoding': 'gzip' } });
+    const text = (await screen.findByTestId('editor')).textContent ?? '';
+    expect(JSON.parse(text)).toEqual([{ n: 1 }, null]);
+    expect(screen.getByText('Compr').parentElement).toHaveTextContent('gzip');
   });
 
   it('says so when the response has no headers', async () => {

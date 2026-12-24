@@ -160,7 +160,14 @@ function ConflictEditor({
   }
 
   if (detail.strategy === 'structured' && detail.structured) {
-    return <StructuredConflictEditor detail={detail} busy={busy} onSubmit={onSubmit} />;
+    return (
+      <StructuredConflictEditor
+        detail={detail}
+        structured={detail.structured}
+        busy={busy}
+        onSubmit={onSubmit}
+      />
+    );
   }
 
   return <TextConflictEditor detail={detail} busy={busy} onSubmit={onSubmit} />;
@@ -168,17 +175,17 @@ function ConflictEditor({
 
 function StructuredConflictEditor({
   detail,
+  structured,
   busy,
   onSubmit,
 }: {
   detail: GitMergeConflictDetail;
+  structured: NonNullable<GitMergeConflictDetail['structured']>;
   busy: boolean;
   onSubmit: (resolution: GitConflictResolution) => Promise<void>;
 }) {
-  const structured = detail.structured;
   const [choices, setChoices] = useState<Record<string, StructuredChoice>>({});
   const [content, setContent] = useState(detail.proposedContent ?? '');
-  if (!structured) return null;
   const complete = structured.conflicts.every((conflict) => choices[conflict.path]);
 
   const choose = (path: string, choice: StructuredChoice) => {

@@ -31,6 +31,7 @@ describe('resolveMcpSchema', () => {
     expect(resolve({ $ref: '#/$defs/Room' }).enum).toEqual(['single', 'double']);
     expect(resolve({ $ref: '#/$defs/a~1b~0c' }).type).toBe('integer');
     expect(resolve({ $ref: '#/definitions/Old' }).type).toBe('boolean');
+    expect(resolve({ $ref: '#' }).$defs).toBe(root.$defs);
   });
 
   it('unwraps Optional[X] and single allOf, keeping the outer description and default', () => {
@@ -41,6 +42,9 @@ describe('resolveMcpSchema', () => {
     expect(
       resolve({ anyOf: [{ $ref: '#/$defs/Guest' }, { type: 'null' }], description: 'Who' })
     ).toMatchObject({ type: 'object', description: 'Who' });
+    expect(
+      resolve({ anyOf: [{ type: ['null'] }, { enum: [null] }, { type: ['string', 'null'] }] })
+    ).toEqual({ type: ['string', 'null'] });
     expect(resolve({ allOf: [{ $ref: '#/$defs/Room' }] }).type).toBe('string');
   });
 
@@ -49,7 +53,9 @@ describe('resolveMcpSchema', () => {
     expect(resolve(union)).toEqual(union);
     expect(resolve({ $ref: '#/$defs/Loop' })).toHaveProperty('$ref');
     expect(resolve({ $ref: 'https://x.example/s.json' })).toHaveProperty('$ref');
-    expect(resolve({ $ref: '#/$defs/Missing' })).toHaveProperty('$ref');
+    for (const ref of ['Missing', '%zz', 'Room/type', 'Room/enum', 'Room/enum/0/x']) {
+      expect(resolve({ $ref: `#/$defs/${ref}` })).toHaveProperty('$ref');
+    }
   });
 
   it('gives a template for referenced and recursive models', () => {

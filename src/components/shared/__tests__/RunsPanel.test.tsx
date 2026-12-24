@@ -238,6 +238,21 @@ describe('RunsPanel', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
+  it('marks a run that was stopped before it finished', () => {
+    const summary = { total: 1, passed: 1, failed: 0, skipped: 0 };
+    useCollectionRunStore.setState({
+      runs: [
+        collectionRun({ id: 'a', scopeName: 'Halted', outcome: 'aborted', summary }),
+        collectionRun({ id: 'b', scopeName: 'Whole', summary }),
+      ],
+    });
+    render(<RunsPanel />);
+    const dot = (name: string) => screen.getByTitle(name).previousElementSibling?.className;
+    expect(screen.getAllByText('Stopped')).toHaveLength(1);
+    expect(screen.getByTitle('Halted').closest('button')).toHaveTextContent('Stopped');
+    expect(dot('Halted')).not.toBe(dot('Whole'));
+  });
+
   it('compares the opened run with another run of the same collection only', () => {
     useCollectionRunStore.setState({
       runs: [

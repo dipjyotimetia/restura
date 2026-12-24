@@ -306,6 +306,30 @@ describe('validateRequestAgainstSchema', () => {
     ).toEqual([]);
   });
 
+  it.each([
+    ['Timestamp', '2026-01-01T00:00:00Z', 1, 'expected string'],
+    ['Duration', '3s', 3, 'expected string'],
+    ['FieldMask', 'a,b', ['a'], 'expected string'],
+    ['StringValue', 'x', { value: 'x' }, 'expected string'],
+    ['BytesValue', 'AQI=', 1, 'expected string'],
+    ['BoolValue', false, 'false', 'expected boolean'],
+    ['DoubleValue', 1.5, true, 'expected number'],
+    ['FloatValue', '1.5', {}, 'expected number'],
+    ['Int32Value', 1, [], 'expected number'],
+    ['UInt32Value', 1, [1], 'expected number'],
+    ['Int64Value', '9007199254740993', { value: 1 }, 'expected number'],
+    ['UInt64Value', 1, false, 'expected number'],
+    ['ListValue', [1], { values: [] }, 'expected array'],
+    ['Struct', { a: 1 }, 'a', 'expected object'],
+  ])('takes a google.protobuf.%s as %j, not as %j', (type, good, bad, problem) => {
+    const schema = msg('t.W', [
+      field({ name: 'f', type: 'TYPE_MESSAGE', typeName: `.google.protobuf.${type}` }),
+    ]);
+    const check = (value: unknown) => validateRequestAgainstSchema({ f: value }, schema);
+    expect(check(good)).toMatchObject({ valid: true });
+    expect(JSON.stringify(check(bad))).toContain(problem);
+  });
+
   it('checks well-known types by their JSON form', () => {
     const wkt = (type: string) =>
       msg('t.W', [

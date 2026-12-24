@@ -26,4 +26,13 @@ describe('curlImportToast', () => {
     expect(options.action.label).toBe('Undo');
     expect(toast.success).not.toHaveBeenCalled();
   });
+
+  it('names the first three problems and counts the rest', () => {
+    const files = ['a', 'b', 'c', 'd', 'e'].map((name) => `-F ${name}=@${name}.bin`);
+    paste(`curl 'https://a.test' ${files.join(' ')}`);
+    const { description } = toast.warning.mock.calls[0]?.[1] ?? {};
+    expect(description).toContain('"c.bin"');
+    expect(description).not.toContain('"d.bin"');
+    expect(description).toMatch(/And 2 more\.$/);
+  });
 });

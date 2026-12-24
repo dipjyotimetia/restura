@@ -103,6 +103,77 @@ describe('WorkflowExecutor', () => {
     expect(row('/do/2/after').getByText('not run')).toBeInTheDocument();
   });
 
+  it('counts the runs of a loop that went well, and tells its owner when it is closed', async () => {
+    runRequest.mockResolvedValue({ status: 200, headers: {}, body: '' });
+    const onOpenChange = vi.fn();
+    render(<WorkflowExecutor workflow={workflow} open onOpenChange={onOpenChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Run workflow' }));
+    expect(await row(PATH).findByText('success (3 runs)')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('says that a request its script skipped did not run', async () => {
+    runRequest.mockImplementation(async (_request, ctx) => {
+      ctx.onScriptResult({
+        preRequest: { success: true, logs: [], errors: [], execution: { skipRequested: true } },
+      });
+      return { status: 0, headers: {}, body: '' };
+    });
+    render(<WorkflowExecutor workflow={workflow} open onOpenChange={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Run workflow' }));
+    expect(await row(PATH).findByText('skipped (3 runs)')).toHaveClass('text-warning');
+  });
+
+  it('asks before running a GraphQL mutation, again each time it is opened', async () => {
+    const { collections } = useCollectionStore.getState();
+    const saved = structuredClone(collections[0]?.items[0]) as { request: object };
+    saved.request = {
+      ...saved.request,
+      method: 'POST',
+      body: { type: 'graphql', raw: 'mutation Drop { dropAll }' },
+    };
+    useCollectionStore.setState({ collections: [{ ...collections[0], items: [saved] }] } as never);
+    runRequest.mockResolvedValue({ status: 200, headers: {}, body: '{"data":{}}' });
+    const call = {
+      call: 'http',
+      with: { method: 'POST', endpoint: { uri: 'restura://saved-request' } },
+    };
+    const mutating = {
+      ...workflow,
+      document: { ...workflow.document, do: [{ drop: call }] },
+      bindings: {
+        version: 1,
+        tasks: {
+          '/do/0/drop': {
+            kind: 'saved-request',
+            call: 'http',
+            protocol: 'graphql',
+            resourceId: 'Get',
+          },
+        },
+      },
+    } as unknown as OwsStoredWorkflow;
+    render(<WorkflowExecutor workflow={mutating} open onOpenChange={vi.fn()} />);
+    const press = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+    const warning = () => screen.queryByText('This workflow will run GraphQL mutations.');
+
+    press('Run workflow');
+    expect(warning()?.parentElement).toHaveTextContent('Drop');
+    press('Cancel');
+    expect(warning()).toBeNull();
+    press('Run workflow');
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(warning()).toBeNull();
+    expect(runRequest).not.toHaveBeenCalled();
+
+    press('Run workflow');
+    press('Confirm & run');
+    await vi.waitFor(() => expect(runRequest).toHaveBeenCalledTimes(1));
+    expect(await row('/do/0/drop').findByText('success')).toBeInTheDocument();
+  });
+
   it('shows progress while a request is still out', async () => {
     let answer: ((response: unknown) => void) | undefined;
     runRequest.mockImplementation(() => new Promise((resolve) => (answer = resolve)));

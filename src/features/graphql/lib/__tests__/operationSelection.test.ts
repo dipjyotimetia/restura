@@ -127,6 +127,15 @@ describe('applyQueryEdit', () => {
     expect(type('B', [doc('B'), `query Z { z } ${doc('B')}`]).graphqlOperationName).toBe('B');
   });
 
+  it('has nothing to rename in a body without a document', () => {
+    const anchor = { tabId: 't', index: 0 };
+    const body: RequestBody = { type: 'graphql', graphqlOperationName: 'A' };
+    expect(applyQueryEdit(body, doc('B'), anchor)).toEqual({
+      body: { ...body, raw: doc('B') },
+      anchor,
+    });
+  });
+
   it('stores nothing while the default (first) operation is selected', () => {
     expect('graphqlOperationName' in type(undefined, [doc('B'), doc('C')])).toBe(false);
   });
