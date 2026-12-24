@@ -17,8 +17,8 @@ export function CollectionWorkspaceActions({
             onClick={onOpen}
             aria-label="Open from folder"
             variant="ghost"
-            size="sm"
-            className="h-7 px-2 text-muted-foreground hover:text-foreground"
+            size="icon"
+            className="h-7 w-7 text-muted-foreground hover:text-foreground"
           >
             <FolderOpen className="h-3.5 w-3.5" aria-hidden />
           </Button>
@@ -33,8 +33,8 @@ export function CollectionWorkspaceActions({
             onClick={onClone}
             aria-label="Clone workspace"
             variant="ghost"
-            size="sm"
-            className="h-7 px-2 text-muted-foreground hover:text-foreground"
+            size="icon"
+            className="h-7 w-7 text-muted-foreground hover:text-foreground"
           >
             <GitBranch className="h-3.5 w-3.5" aria-hidden />
           </Button>
