@@ -145,21 +145,32 @@ export function installPmTest(vm: QuickJSContext): void {
     // depth 0 escaped a test (async continuation) and may explain a done() test
     // that never completes.
     var depth = 0;
-    try {
-      var Assertion = require('chai').Assertion;
+    function watchAssertions(chai) {
+      var Assertion = chai && chai.Assertion;
       var assert = Assertion && Assertion.prototype && Assertion.prototype.assert;
-      if (typeof assert === 'function') {
-        Assertion.prototype.assert = function () {
-          try {
-            return assert.apply(this, arguments);
-          } catch (e) {
-            if (depth === 0) noteEscaped(message(e));
-            throw e;
-          }
-        };
-      }
-    } catch (_e) {
-      // No chai bundle: done() tests still fail, with a generic message.
+      if (typeof assert !== 'function') return;
+      Assertion.prototype.assert = function () {
+        try {
+          return assert.apply(this, arguments);
+        } catch (e) {
+          if (depth === 0) noteEscaped(message(e));
+          throw e;
+        }
+      };
+    }
+    // chai loads on first use, so its assertions are hooked up then. Without the
+    // bundle, done() tests still fail, with a generic message.
+    if (typeof require === 'function') {
+      var requireLibrary = require;
+      var watching = false;
+      globalThis.require = function (name) {
+        var library = requireLibrary(name);
+        if (name === 'chai' && !watching) {
+          watching = true;
+          watchAssertions(library);
+        }
+        return library;
+      };
     }
     pm.test = function (name, fn) {
       // Postman: a test without a callback is skipped, not failed.
