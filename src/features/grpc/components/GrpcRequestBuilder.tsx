@@ -18,6 +18,7 @@ import { describeGrpcAuthMetadata } from '@/features/grpc/lib/grpcAuth';
 import { createErrorResponse, GrpcClientError } from '@/features/grpc/lib/grpcClient';
 import { mirrorGrpcCallToConsole } from '@/features/grpc/lib/grpcConsoleMirror';
 import { grpcDeadlineMs } from '@/features/grpc/lib/grpcDeadline';
+import { grpcFailureMessage } from '@/features/grpc/lib/grpcFailureMessage';
 import {
   generateProtoFromReflection,
   generateRequestTemplate,
@@ -48,6 +49,7 @@ import { useRequestRunner } from '@/features/registry/useRequestRunner';
 import ScriptsEditor from '@/features/scripts/components/ScriptsEditor';
 import { useSendShortcut } from '@/hooks/useSendShortcut';
 import { useTabState } from '@/hooks/useTabState';
+import { quoteBareTokens } from '@/lib/shared/jsonVariableTokens';
 import { cn } from '@/lib/shared/utils';
 import { useActiveRequest, useActiveTab } from '@/store/selectors';
 import { useHistoryStore } from '@/store/useHistoryStore';
@@ -186,11 +188,12 @@ function GrpcRequestBuilder() {
       const options = autoWriteOptions(activeTabId, auto, picked);
       updateRequestForTab(activeTabId, picked, options);
       validateMethod(method.name);
-      if (method.inputMessageSchema && method.inputMessageSchema.fields.length > 0) {
+      if (method.inputMessageSchema) {
         // Auto-discovery re-selects the current method after every remount
         // (tab switches included). Only regenerate the template when the
         // method actually changed or the message is still empty/default —
-        // otherwise we'd clobber a user-edited message.
+        // otherwise we'd clobber a user-edited message. A method without input
+        // fields (Empty) templates as `{}`.
         if (prevMethod === method.name && prevMessage && prevMessage !== '{}') {
           validateMessage(prevMessage);
         } else {
@@ -342,7 +345,7 @@ function GrpcRequestBuilder() {
     // Schema validation against reflection schema (if available)
     if (picker.selectedMethod?.inputMessageSchema && grpcRequest.message) {
       try {
-        const parsed = JSON.parse(grpcRequest.message);
+        const parsed = JSON.parse(quoteBareTokens(grpcRequest.message));
         const schemaValidation = validateRequestAgainstSchema(
           parsed,
           picker.selectedMethod.inputMessageSchema
@@ -475,10 +478,10 @@ function GrpcRequestBuilder() {
         }
       } else {
         announcer?.announceError(
-          `gRPC call failed: ${grpcResponse.grpcStatus} ${grpcResponse.grpcStatusText || 'Unknown error'}`
+          `gRPC call failed: ${grpcResponse.grpcStatus} ${grpcFailureMessage(grpcResponse)}`
         );
         toast.error(`gRPC Error: ${grpcResponse.grpcStatus}`, {
-          description: grpcResponse.grpcStatusText || 'Unknown error',
+          description: grpcFailureMessage(grpcResponse),
         });
       }
     } catch (error: unknown) {
@@ -667,6 +670,7 @@ function GrpcRequestBuilder() {
                   gRPC metadata (headers). Common: authorization, content-type, grpc-timeout
                 </p>
                 <KeyValueTable
+                  key={activeTabId}
                   items={grpcRequest.metadata}
                   onChange={(metadata) => updateRequest({ metadata })}
                   itemLabel="metadata"

@@ -49,6 +49,41 @@ describe('GrpcResponsePanel', () => {
     expect(screen.getByText('abc')).toBeInTheDocument();
   });
 
+  const show = (extra: Partial<GrpcResponse>) => {
+    useRequestStore.setState({
+      tabs: [
+        {
+          id: 'tab',
+          request: { id: 'req', name: 'Echo', type: 'grpc' } as GrpcRequest,
+          response: { ...response, ...extra },
+        },
+      ] as never,
+      activeTabId: 'tab',
+    });
+    render(<GrpcResponsePanel />);
+  };
+
+  it('lists every trailer and the server message of a failed call', async () => {
+    const trailers = Object.fromEntries(
+      Array.from({ length: 9 }, (_, i) => [`x-trail-${i}`, `value-${i}`])
+    );
+    show({
+      grpcStatus: 5,
+      grpcStatusText: 'NOT_FOUND',
+      body: '{"error":"order o9 not found"}',
+      trailers,
+    });
+    await userEvent.click(screen.getByRole('tab', { name: /Trailers/ }));
+    expect(screen.getByText('order o9 not found')).toBeInTheDocument();
+    for (let i = 0; i < 9; i++) expect(screen.getByText(`value-${i}`)).toBeInTheDocument();
+  });
+
+  it('says so when the response has no headers', async () => {
+    show({ headers: {} });
+    await userEvent.click(screen.getByRole('tab', { name: /Headers/ }));
+    expect(screen.getByText('The response has no headers.')).toBeInTheDocument();
+  });
+
   it('has no Error details tab when the response carries none', () => {
     render(<GrpcResponsePanel />);
     expect(screen.queryByRole('tab', { name: /Error details/ })).not.toBeInTheDocument();

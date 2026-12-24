@@ -96,8 +96,12 @@ export function grpcMetadataSizeError(metadata: Record<string, string>): string 
 // Standard or URL-safe base64, padded or not (gRPC receivers MUST accept both).
 const BASE64_VALUE_RE = /^(?:[A-Za-z0-9+/]+|[A-Za-z0-9_-]+)={0,2}$/;
 
-/** True when `value` is already a base64 encoding a gRPC receiver can decode. */
+/**
+ * True when `value` is already base64 a gRPC receiver can decode: one value, or
+ * several of the same key joined with commas (see `addGrpcMetadata`).
+ */
 export function isBase64MetadataValue(value: string): boolean {
+  if (value.includes(',')) return value.split(',').every(isBase64MetadataValue);
   if (value === '') return true;
   const unpadded = value.replace(/=+$/, '');
   // A single trailing base64 char can never complete a byte.
@@ -121,6 +125,21 @@ export function normalizeBinaryMetadata(metadata: Record<string, string>): Recor
     out[key] = btoa(bin);
   }
   return out ?? metadata;
+}
+
+/**
+ * Add one metadata entry. A key that is already there keeps both values, joined
+ * with a comma: the gRPC HTTP/2 spec makes that equivalent to repeating the
+ * header, so it holds on every wire. `-bin` values are encoded one by one first.
+ */
+export function addGrpcMetadata(
+  metadata: Record<string, string>,
+  key: string,
+  value: string
+): void {
+  const name = key.toLowerCase();
+  const encoded = normalizeBinaryMetadata({ [name]: value })[name] as string;
+  metadata[name] = Object.hasOwn(metadata, name) ? `${metadata[name]},${encoded}` : encoded;
 }
 
 /**

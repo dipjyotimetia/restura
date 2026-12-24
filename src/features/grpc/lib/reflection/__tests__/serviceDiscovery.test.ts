@@ -258,7 +258,7 @@ describe('validateRequestAgainstSchema', () => {
 
   it('reports a type error per field kind', () => {
     const { errors } = validateRequestAgainstSchema(
-      { req: 1, num: true, flag: 'y', en: {}, sub: null, bytes: 3, list: 'a', map: [] },
+      { req: 1, num: true, flag: 'y', en: {}, sub: 'x', bytes: 3, list: 'a', map: [] },
       schema
     );
     expect(errors).toEqual([
@@ -282,10 +282,60 @@ describe('validateRequestAgainstSchema', () => {
     expect(errors).toContain('Field map: key "bad": expected number');
   });
 
-  it('rejects a null map value container', () => {
-    expect(validateRequestAgainstSchema({ req: 'a', map: null }, schema).errors).toEqual([
-      'Field map: expected object',
+  it('takes null as "unset", except in a list or a required field', () => {
+    const unset = { num: null, en: null, sub: null, list: null, map: null };
+    expect(validateRequestAgainstSchema({ req: 'a', ...unset }, schema).errors).toEqual([]);
+    expect(validateRequestAgainstSchema({ req: null, list: [null] }, schema).errors).toEqual([
+      'Missing required field: req',
+      'Field list: item 0: expected string',
     ]);
+  });
+
+  it('accepts the original proto field name and still checks its value', () => {
+    const delay = msg('t.D', [
+      field({ name: 'delay_ms', jsonName: 'delayMs', type: 'TYPE_INT32' }),
+    ]);
+    expect(validateRequestAgainstSchema({ delay_ms: 5 }, delay).valid).toBe(true);
+    expect(validateRequestAgainstSchema({ delayMs: 5 }, delay).valid).toBe(true);
+    expect(validateRequestAgainstSchema({ delay_ms: true }, delay).errors).toHaveLength(1);
+  });
+
+  it('does not type-check a value that is still a {{variable}}', () => {
+    expect(
+      validateRequestAgainstSchema({ req: 'a', flag: '{{on}}', sub: '{{sub}}' }, schema).errors
+    ).toEqual([]);
+  });
+
+  it('checks well-known types by their JSON form', () => {
+    const wkt = (type: string) =>
+      msg('t.W', [
+        field({ name: 'f', type: 'TYPE_MESSAGE', typeName: `.google.protobuf.${type}` }),
+      ]);
+    const valid = (type: string, f: unknown) =>
+      validateRequestAgainstSchema({ f }, wkt(type)).valid;
+    const good: Array<[string, unknown]> = [
+      ['StringValue', 'x'],
+      ['BoolValue', false],
+      ['Int32Value', 3],
+      ['Int64Value', '3'],
+      ['Value', 'text'],
+      ['Value', [1, null]],
+      ['ListValue', [1]],
+      ['Struct', { a: 1 }],
+      ['Timestamp', '2026-01-01T00:00:00Z'],
+      ['Duration', '1s'],
+      ['Empty', {}],
+    ];
+    for (const [type, value] of good) expect([type, valid(type, value)]).toEqual([type, true]);
+    const bad: Array<[string, unknown]> = [
+      ['StringValue', { value: 'x' }],
+      ['BoolValue', 'yes'],
+      ['Int32Value', {}],
+      ['ListValue', {}],
+      ['Struct', 'x'],
+      ['Timestamp', 5],
+    ];
+    for (const [type, value] of bad) expect([type, valid(type, value)]).toEqual([type, false]);
   });
 });
 

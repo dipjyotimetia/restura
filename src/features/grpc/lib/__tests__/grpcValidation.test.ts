@@ -8,6 +8,13 @@ import {
   validateServiceField,
 } from '../grpcValidation';
 
+describe('validateGrpcMessage with variables', () => {
+  it('accepts a bare {{variable}} but still reports broken JSON around it', () => {
+    expect(validateGrpcMessage('{"count": {{n}}, "s": "{{s}}"}')).toEqual({ valid: true });
+    expect(validateGrpcMessage('{"count": {{n}}').valid).toBe(false);
+  });
+});
+
 describe('calculateJsonDepth', () => {
   it('returns 0 for primitives', () => {
     expect(calculateJsonDepth(null)).toBe(0);

@@ -9,6 +9,7 @@ import {
   resolveMethod,
 } from '@shared/protocol/grpc-registry';
 import {
+  addGrpcMetadata,
   grpcMetadataSizeError,
   normalizeBinaryMetadata,
 } from '@shared/protocol/grpc-request-policy';
@@ -269,11 +270,10 @@ export function prepareGrpcRequest(
   // Build metadata from request metadata + auth
   const metadata: Record<string, string> = {};
 
-  // Add user-defined metadata
   request.metadata
     .filter((m) => m.enabled && m.key)
     .forEach((m) => {
-      metadata[m.key.toLowerCase()] = resolveVariables(m.value);
+      addGrpcMetadata(metadata, m.key, resolveVariables(m.value));
     });
 
   if (!metadata['traceparent']) {
@@ -298,7 +298,7 @@ export function prepareGrpcRequest(
 
   // Parse and validate message
   let parsedMessage: unknown = {};
-  if (request.message) {
+  if (request.message?.trim()) {
     try {
       parsedMessage = parseGrpcMessageJson(
         substituteJsonMessage(request.message, resolveVariables),

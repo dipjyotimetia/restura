@@ -136,6 +136,23 @@ describe('web unary: the relay’s own rejections', () => {
   });
 });
 
+describe('repeated metadata keys', () => {
+  it('sends both enabled rows', () => {
+    const { metadata } = prepareGrpcRequest(
+      {
+        ...base,
+        metadata: [
+          { id: '1', key: 'x-tag', value: 'a', enabled: true },
+          { id: '2', key: 'X-Tag', value: 'b', enabled: true },
+          { id: '3', key: 'x-tag', value: 'off', enabled: false },
+        ],
+      },
+      (s) => s
+    );
+    expect(metadata['x-tag']).toBe('a,b');
+  });
+});
+
 describe('binary (-bin) metadata', () => {
   it('base64-encodes text values and keeps base64 values as typed', () => {
     const prepared = prepareGrpcRequest(

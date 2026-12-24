@@ -13,6 +13,7 @@ import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
 import { policyConnectOptions } from '../security/policy-transport';
 import { lazyProxyStream, type ProxyEndpoint, tlsIdentity } from '../security/proxy-tunnel';
 import type { GrpcTlsConfig } from './grpc-credentials';
+import { type LeadingHeadersSink, ReportingSessionManager } from './grpc-leading-headers';
 import { pinnedTransportPlan, type WireProtocolArgs } from './grpc-wire-protocol';
 
 export { grpcSigV4Interceptors } from './grpc-sigv4-interceptor';
@@ -40,6 +41,8 @@ export interface TransportArgs extends WireProtocolArgs, TransportHooks {
  */
 export interface TransportHooks {
   interceptors?: Interceptor[];
+  /** The leading headers of every HTTP/2 response, failed calls included. */
+  onLeadingHeaders?: LeadingHeadersSink;
 }
 
 // Custom DNS lookup that pins every resolution to the pre-validated IP, closing
@@ -82,7 +85,8 @@ export function buildNodeTransportBase(
   url: string,
   dial: PinnedDial,
   tls?: GrpcTlsConfig,
-  interceptors?: Interceptor[]
+  interceptors?: Interceptor[],
+  onLeadingHeaders?: LeadingHeadersSink
 ) {
   const host = new URL(url).hostname;
   const useTls = url.startsWith('https://') || url.startsWith('grpcs://');
@@ -123,6 +127,16 @@ export function buildNodeTransportBase(
     // no stream is open, so in-flight streaming calls are unaffected.
     idleConnectionTimeoutMs: IDLE_CONNECTION_TIMEOUT_MS,
     ...(interceptors?.length ? { interceptors } : {}),
+    ...(onLeadingHeaders
+      ? {
+          sessionManager: new ReportingSessionManager(
+            onLeadingHeaders,
+            baseUrl,
+            { idleConnectionTimeoutMs: IDLE_CONNECTION_TIMEOUT_MS },
+            nodeOptions
+          ),
+        }
+      : {}),
   };
 }
 
@@ -133,10 +147,10 @@ export function buildConnectTransport(
   dial: PinnedDial,
   tls?: GrpcTlsConfig,
   useCompression?: boolean,
-  interceptors?: Interceptor[]
+  { interceptors, onLeadingHeaders }: TransportHooks = {}
 ): Transport {
   return createGrpcTransport({
-    ...buildNodeTransportBase(url, dial, tls, interceptors),
+    ...buildNodeTransportBase(url, dial, tls, interceptors, onLeadingHeaders),
     // Parity with the old grpc.default_compression_algorithm=gzip channel arg.
     ...(useCompression ? { sendCompression: compressionGzip } : {}),
   });
@@ -152,10 +166,10 @@ export function buildConnectFallbackTransport(
   dial: PinnedDial,
   tls?: GrpcTlsConfig,
   useCompression?: boolean,
-  interceptors?: Interceptor[]
+  { interceptors, onLeadingHeaders }: TransportHooks = {}
 ): Transport {
   return createConnectTransport({
-    ...buildNodeTransportBase(url, dial, tls, interceptors),
+    ...buildNodeTransportBase(url, dial, tls, interceptors, onLeadingHeaders),
     httpVersion: '2',
     ...(useCompression ? { sendCompression: compressionGzip } : {}),
   });
@@ -236,7 +250,7 @@ export interface TransportAttempt {
 export function transportPlan(t: TransportArgs): TransportAttempt[] {
   if (t.wireProtocol) {
     const base = (url: string, dial: PinnedDial, tls?: GrpcTlsConfig) =>
-      buildNodeTransportBase(url, dial, tls, t.interceptors);
+      buildNodeTransportBase(url, dial, tls, t.interceptors, t.onLeadingHeaders);
     return pinnedTransportPlan(t, base) ?? [];
   }
   if (t.transport) {
@@ -246,17 +260,11 @@ export function transportPlan(t: TransportArgs): TransportAttempt[] {
   }
   const connect: TransportAttempt = {
     protocol: 'connect',
-    transport: buildConnectFallbackTransport(
-      t.url,
-      t.dial,
-      t.tls,
-      t.useCompression,
-      t.interceptors
-    ),
+    transport: buildConnectFallbackTransport(t.url, t.dial, t.tls, t.useCompression, t),
   };
   const native: TransportAttempt = {
     protocol: 'grpc',
-    transport: buildConnectTransport(t.url, t.dial, t.tls, t.useCompression, t.interceptors),
+    transport: buildConnectTransport(t.url, t.dial, t.tls, t.useCompression, t),
   };
   // A memoised Connect origin still keeps native gRPC as the second attempt,
   // so a server that changed (or was memoised wrongly) heals itself.

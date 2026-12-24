@@ -123,6 +123,19 @@ describe('CLI gRPC over Connect (live)', () => {
     expect(out.errorMessage).toBe('gRPC FAILED_PRECONDITION: order 42 is locked');
   });
 
+  it('sends both values of a repeated metadata key', async () => {
+    await executeGrpc(
+      item({
+        metadata: [
+          { id: '1', key: 'x-tag', value: 'a', enabled: true },
+          { id: '2', key: 'x-tag', value: 'b', enabled: true },
+        ],
+      }),
+      opts
+    );
+    expect(lastHeaders['x-tag']).toBe('a,b');
+  });
+
   it('sends the deadline and base64-encodes text -bin metadata', async () => {
     await executeGrpc(
       item({

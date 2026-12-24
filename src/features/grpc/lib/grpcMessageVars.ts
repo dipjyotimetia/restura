@@ -1,9 +1,11 @@
+import { quoteBareTokens } from '@/lib/shared/jsonVariableTokens';
+
 /**
  * `{{var}}` substitution into a gRPC JSON message (G-14).
  *
  * A plain-text replace lets a value containing `"`, `\` or a newline break the
  * surrounding string literal (or inject extra fields). When the message is
- * valid JSON, tokens that sit inside a string literal are replaced with the
+ * valid JSON apart from bare tokens, tokens that sit inside a string literal are replaced with the
  * JSON-escaped value; tokens outside a literal (e.g. a bare `{{count}}`) are
  * replaced verbatim. Messages that aren't valid JSON fall back to plain text
  * substitution, so the downstream "Invalid JSON message" error still names the
@@ -36,7 +38,7 @@ export function substituteJsonMessage(
   resolveText: (text: string) => string
 ): string {
   if (!message) return message;
-  if (!isValidJson(message)) return resolveText(message);
+  if (!isValidJson(quoteBareTokens(message))) return resolveText(message);
 
   let out = '';
   let last = 0;

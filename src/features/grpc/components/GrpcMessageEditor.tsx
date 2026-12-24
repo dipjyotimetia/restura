@@ -185,7 +185,7 @@ export function GrpcMessageEditor({
         }}
       >
         <CodeEditor
-          value={value || '{}'}
+          value={value}
           onChange={onChange}
           language="json"
           height="100%"

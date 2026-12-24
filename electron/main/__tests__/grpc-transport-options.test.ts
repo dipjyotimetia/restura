@@ -10,6 +10,7 @@ vi.mock('@connectrpc/connect-node', () => ({
   createConnectTransport: (opts: unknown) => createConnectTransportMock(opts),
   createGrpcWebTransport: (opts: unknown) => createGrpcWebTransportMock(opts),
   compressionGzip: { name: 'gzip' },
+  Http2SessionManager: class {},
 }));
 
 vi.mock('../security/secret-handle-store', () => ({

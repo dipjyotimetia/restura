@@ -35,6 +35,7 @@ import {
 } from '../security/policy-transport';
 import type { GrpcTlsConfig } from './grpc-credentials';
 import { InputQueue } from './grpc-input-queue';
+import { splitErrorMetadata } from './grpc-leading-headers';
 import { attemptMetadata, type ConnectMetadata } from './grpc-metadata';
 import {
   combinedErrorMessage,
@@ -165,7 +166,8 @@ const cancelledResult = (
  */
 export async function executeConnectUnary(args: ConnectUnaryArgs): Promise<ConnectCallResult> {
   const registry = buildRegistry(args.descriptors, args.protoContent);
-  const attempts = transportPlan(args);
+  let leading: Record<string, string> = {};
+  const attempts = transportPlan({ ...args, onLeadingHeaders: (h) => (leading = h) });
   let rejection: { protocol: TransportAttempt['protocol']; error: ConnectError } | null = null;
 
   for (let i = 0; i < attempts.length; i++) {
@@ -212,9 +214,9 @@ export async function executeConnectUnary(args: ConnectUnaryArgs): Promise<Conne
       }
       // Connect's Code enum is numerically identical to the gRPC status codes.
       const ce = ConnectError.from(err);
-      ce.metadata.forEach((value, key) => {
-        if (!(key in trailers)) trailers[key] = value;
-      });
+      const failed = splitErrorMetadata(ce.metadata, leading);
+      Object.assign(headers, failed.headers);
+      Object.assign(trailers, { ...failed.trailers, ...trailers });
       const status = ce.code as number;
       return {
         status,
@@ -308,6 +310,7 @@ export function runConnectStream(
   let rejection: { protocol: TransportAttempt['protocol']; error: ConnectError } | null = null;
   let currentQueue: InputQueue<unknown> | null = null;
   let currentMethod: DescMethod | null = null;
+  let leading: Record<string, string> = {};
 
   const finishErr = (err: unknown, flushHeld: () => void): void => {
     if (controller.signal.aborted) {
@@ -326,7 +329,7 @@ export function runConnectStream(
     }
     flushHeld();
     const ce = ConnectError.from(err);
-    handlers.onTrailers(flattenHeaders(ce.metadata));
+    handlers.onTrailers(splitErrorMetadata(ce.metadata, leading).trailers);
     const msg = combinedErrorMessage(rejection, ce);
     handlers.onClose(ce.code as number, msg, connectErrorDetails(ce, registry));
   };
@@ -365,8 +368,9 @@ export function runConnectStream(
       signal: controller.signal,
       ...(args.timeoutMs ? { timeoutMs: args.timeoutMs } : {}),
       onHeader: (h: Headers) => {
-        if (isFinal) handlers.onHeaders(flattenHeaders(h));
-        else heldHeaders = flattenHeaders(h);
+        leading = flattenHeaders(h);
+        if (isFinal) handlers.onHeaders(leading);
+        else heldHeaders = leading;
       },
       onTrailer: (t: Headers) => {
         if (isFinal) handlers.onTrailers(flattenHeaders(t));
