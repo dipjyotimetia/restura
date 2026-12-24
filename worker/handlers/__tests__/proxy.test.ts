@@ -317,6 +317,20 @@ describe('proxy handler', () => {
 
     const res = await makeRequest({ method: 'GET', url: 'https://example.com/api' });
     expect(res.status).toBe(413);
+
+    // Self-host raises the limit with MAX_RESPONSE_MB.
+    const raised = new Hono();
+    raised.post('/proxy', createProxyHandler(tcpProxyStub, undefined, undefined, 12 * 1024 * 1024));
+    const allowed = await raised.request(
+      '/proxy',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ method: 'GET', url: 'https://example.com/api' }),
+      },
+      {}
+    );
+    expect(allowed.status).toBe(200);
   });
 
   it('fetch AbortError returns 504', async () => {

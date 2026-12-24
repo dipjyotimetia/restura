@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   buildReporters,
+  numericFlag,
   type RunOpts,
   registerRunCollectionCleanup,
   schemaDriftMode,
@@ -14,10 +15,23 @@ import {
 const base: RunOpts = {
   bail: false,
   timeout: '30000',
+  maxResponseSize: '50',
   allowLocalhost: false,
   retry: '0',
   retryOn: '',
 };
+
+describe('numericFlag', () => {
+  it('reads --max-response-size as a whole number inside its range', () => {
+    const range = { min: 1, max: 200, integer: true };
+    expect(numericFlag('--max-response-size', '120', range)).toBe(120);
+    expect(() => numericFlag('--max-response-size', '201', range)).toThrow(
+      '--max-response-size must be <= 200, got: 201'
+    );
+    expect(() => numericFlag('--max-response-size', '0', range)).toThrow(/must be >= 1/);
+    expect(() => numericFlag('--max-response-size', '1.5', range)).toThrow(/whole number/);
+  });
+});
 
 describe('buildReporters', () => {
   it('refuses two file reporters that resolve to the same --output path', () => {

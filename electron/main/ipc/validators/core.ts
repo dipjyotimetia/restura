@@ -1,4 +1,5 @@
 import { GrpcReflectionMetadataSchema } from '@shared/protocol/grpc-schema';
+import { RESPONSE_LIMIT_MB } from '@shared/protocol/proxy-limits';
 import { FormFieldSchema, ProxyRequestBodySchema } from '@shared/protocol/proxy-schema';
 import { protocolSecretValueSchema } from '@shared/protocol/secret-value-schema';
 import { httpVersionPreferenceSchema } from '@shared/schemas/app';
@@ -241,6 +242,8 @@ export const HttpRequestConfigSchema = z.object({
   stripReferer: z.boolean().optional(),
   stripOnOriginChange: z.array(z.string().max(1024)).max(256).optional(),
   encodeUrlAutomatically: z.boolean().optional(),
+  // The user's response size limit; the maximum holds here, whatever the window sends.
+  maxResponseMb: z.number().int().min(RESPONSE_LIMIT_MB.min).max(RESPONSE_LIMIT_MB.max).optional(),
   // TLS knobs (desktop-only; honoured by buildConnectOptions / createTunnelDispatcher)
   serverCipherOrder: z.boolean().optional(),
   minTlsVersion: z.enum(['TLSv1', 'TLSv1.1', 'TLSv1.2', 'TLSv1.3']).optional(),

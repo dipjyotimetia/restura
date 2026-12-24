@@ -3,6 +3,7 @@
 import { AgentSuiteSchema } from '@shared/agent-lab/schema';
 import { AgentTelemetryConfigSchema } from '@shared/agent-lab/telemetry-config';
 import { McpServerSettingsCatchSchema } from '@shared/mcp-server/settings';
+import { RESPONSE_LIMIT_MB } from '@shared/protocol/proxy-limits';
 import { PROXY_AUTH_SCHEMES } from '@shared/types/security';
 import { z } from 'zod';
 import {
@@ -554,6 +555,13 @@ export const appSettingsSchema = z
     defaultTimeout: z.number().int().min(1).max(600_000).optional().catch(undefined),
     followRedirects: z.boolean().optional().catch(undefined),
     maxRedirects: z.number().int().min(0).max(50).optional().catch(undefined),
+    maxResponseMb: z
+      .number()
+      .int()
+      .min(RESPONSE_LIMIT_MB.min)
+      .max(RESPONSE_LIMIT_MB.max)
+      .optional()
+      .catch(undefined),
     verifySsl: z.boolean().optional().catch(undefined),
     autoSaveHistory: z.boolean().optional().catch(undefined),
     maxHistoryItems: z.number().int().min(1).max(100_000).optional().catch(undefined),

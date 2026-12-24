@@ -59,6 +59,8 @@ describe('capability registry shape', () => {
         "http.streamingResponse",
         "http.getBody",
         "http.largeRequestBody",
+        "http.responseLimit",
+        "http.sendAndDownload",
         "http.auth.ntlm",
         "http.auth.oauth2AuthCodePopup",
         "http.saveAsRegression",

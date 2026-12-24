@@ -58,12 +58,20 @@ import {
   downloadMime,
 } from '@/lib/shared/responseFiles';
 import { timingSegments } from '@/lib/shared/responseTimingSegments';
-import { cn, formatBytes } from '@/lib/shared/utils';
+import { cn } from '@/lib/shared/utils';
 import { useActiveResponse, useActiveStreamingEvents, useActiveTabField } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useActiveCancel } from './lib/cancelledSends';
+import { bodyPreview, canShowWhole, WHOLE_BODY_CHARS } from './lib/largeBody';
 import { useResponsePreviewDocument } from './lib/responsePreview';
-import { CancelledNotice, LargeBodyNotice, RequestErrorCard } from './ResponseNotices';
+import { parseServerTiming } from './lib/serverTiming';
+import {
+  BinaryBody,
+  CancelledNotice,
+  DownloadedBody,
+  LargeBodyNotice,
+  RequestErrorCard,
+} from './ResponseNotices';
 import { ResponseStats } from './ResponseStats';
 
 // Bodies above this size skip pretty-print to avoid freezing the main thread; raw text still renders fine through Monaco.
@@ -156,6 +164,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
   const [showJsonPath, setShowJsonPath] = useState(false);
   // Opt-in to pretty-printing a body above PRETTY_PRINT_MAX_BYTES (per response).
   const [forceFormat, setForceFormat] = useState(false);
+  const [showWholeBody, setShowWholeBody] = useState(false);
   // "Jump to" target in the tree (GraphQL error paths); nonce re-triggers.
   const [treeFocus, setTreeFocus] = useState<{ path: (string | number)[]; nonce: number }>();
   const [copiedBody, setCopiedBody] = useState(false);
@@ -208,6 +217,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
     setBodyFormat(isCsv ? 'table' : 'pretty');
     setShowJsonPath(false);
     setForceFormat(false);
+    setShowWholeBody(false);
     setTreeFocus(undefined);
   }
 
@@ -262,6 +272,14 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
     }));
   };
 
+  // A very large text body: views get only its start until the user asks for all of it.
+  const fullBody = currentResponse?.body ?? '';
+  const cutBody = !isBase64 && !showWholeBody && fullBody.length > WHOLE_BODY_CHARS;
+  const shownBody = useMemo(
+    () => (cutBody ? bodyPreview(fullBody) : fullBody),
+    [cutBody, fullBody]
+  );
+
   // Pretty-printing a large JSON body can stall the main thread, so only
   // compute it when the body/preview tab is actually visible.
   const formattedBody = useMemo(() => {
@@ -270,11 +288,10 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
     if (!showsBody) return '';
     // Binary (base64) and table views render their own components, not Monaco.
     if (isBase64 || bodyFormat === 'table' || bodyFormat === 'tree') return '';
-    if (bodyFormat === 'raw') return currentResponse.body;
-    if (language === 'json') return formatJson(currentResponse.body, forceFormat);
-    return currentResponse.body;
-  }, [currentResponse, language, bodyFormat, activeTab, isBase64, forceFormat]);
-  const previewDoc = useResponsePreviewDocument(currentResponse?.body, activeTab === 'preview');
+    if (bodyFormat !== 'raw' && language === 'json') return formatJson(shownBody, forceFormat);
+    return shownBody;
+  }, [currentResponse, shownBody, language, bodyFormat, activeTab, isBase64, forceFormat]);
+  const previewDoc = useResponsePreviewDocument(shownBody, activeTab === 'preview');
   // The tree view (and JSONPath) parses the body, so it's offered under the same
   // size cap as pretty-printing, and parsed only while it's selected.
   const canShowTree =
@@ -310,6 +327,20 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
   const largeTextBody =
     !isBase64 && !formattingSkipped && (currentResponse?.body.length ?? 0) > PRETTY_PRINT_MAX_BYTES;
   const editorLanguage = largeTextBody ? 'plaintext' : language;
+  const largeView = cutBody
+    ? 'cut'
+    : formattingSkipped
+      ? 'unformatted'
+      : largeTextBody
+        ? 'plain'
+        : undefined;
+  // Formatting parses the whole body at once, so it is not offered above the preview size.
+  const offerWhole = useMemo(() => cutBody && canShowWhole(fullBody), [cutBody, fullBody]);
+  const onShowMore = offerWhole
+    ? () => setShowWholeBody(true)
+    : formattingSkipped && fullBody.length <= WHOLE_BODY_CHARS
+      ? () => setForceFormat(true)
+      : undefined;
 
   const headerEntries = useMemo(
     () => (currentResponse ? responseHeaderEntries(currentResponse) : []),
@@ -321,39 +352,15 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
     [currentResponse]
   );
 
-  const serverTiming = useMemo(() => {
-    if (!currentResponse || activeTab !== 'timeline') return [];
-    const raw =
-      currentResponse.headers['server-timing'] ?? currentResponse.headers['Server-Timing'];
-    if (!raw) return [];
-    const list = Array.isArray(raw) ? raw : [raw];
-    const out: Array<{ name: string; dur?: number; desc?: string }> = [];
-    for (const entry of list) {
-      for (const part of entry.split(',')) {
-        const segs = part.split(';').map((s) => s.trim());
-        const first = segs[0];
-        if (!first) continue;
-        const parsed: { name: string; dur?: number; desc?: string } = { name: first };
-        for (const seg of segs.slice(1)) {
-          const eq = seg.indexOf('=');
-          if (eq < 0) continue;
-          const k = seg.slice(0, eq).trim().toLowerCase();
-          const v = seg
-            .slice(eq + 1)
-            .trim()
-            .replace(/^"|"$/g, '');
-          if (k === 'dur') parsed.dur = Number(v);
-          else if (k === 'desc') parsed.desc = v;
-        }
-        out.push(parsed);
-      }
-    }
-    return out;
-  }, [currentResponse, activeTab]);
+  const serverTiming = useMemo(
+    () =>
+      activeTab === 'timeline' && currentResponse ? parseServerTiming(currentResponse.headers) : [],
+    [currentResponse, activeTab]
+  );
 
   const handleCopyBody = async () => {
-    // Tree / Table views have no formatted text: copy the raw body there.
-    const text = formattedBody || currentResponse?.body || '';
+    // Tree / Table views have no formatted text, and a cut body is not all of it.
+    const text = (!cutBody && formattedBody) || fullBody;
     if (!text) return void toast.info('The response body is empty');
     try {
       await navigator.clipboard.writeText(text);
@@ -490,7 +497,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
               />
 
               <div className="ml-auto flex shrink-0 items-center gap-0.5">
-                {activeTab === 'body' && (
+                {activeTab === 'body' && !currentResponse.download && (
                   <>
                     {canShowTree && (
                       <IconButton
@@ -552,7 +559,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
               value={activeTab}
               onChange={setActiveTab}
               right={
-                activeTab === 'body' && !isBase64 ? (
+                activeTab === 'body' && !isBase64 && !currentResponse.download ? (
                   <Segmented
                     size="sm"
                     value={bodyFormat}
@@ -584,29 +591,25 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
                 {activeTab === 'body' && (
                   <div className="relative h-full" style={{ background: 'var(--sp-code)' }}>
                     {errorInfo ? (
-                      <RequestErrorCard info={errorInfo} url={requestUrl} />
+                      <RequestErrorCard
+                        info={errorInfo}
+                        url={requestUrl}
+                        canDownload={!protocol && requestMethod !== undefined}
+                      />
                     ) : isImage ? (
                       <ImagePreview
                         base64={currentResponse.body}
                         contentType={contentType}
                         size={currentResponse.size}
                       />
+                    ) : currentResponse.download ? (
+                      <DownloadedBody response={currentResponse} />
                     ) : isBase64 ? (
-                      <div className="flex flex-col items-center justify-center h-full gap-3 text-sp-dim">
-                        <FileDown className="h-6 w-6" />
-                        <p className="text-sp-12 font-mono text-center">
-                          Binary response · {contentType || 'unknown type'}
-                          <br />
-                          {formatBytes(currentResponse.size)}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={handleDownloadBody}
-                          className="inline-flex h-7 items-center rounded-sp-btn border border-sp-line-strong bg-sp-surface px-3 text-sp-12 text-sp-text hover:bg-sp-surface-hi transition-colors"
-                        >
-                          Download file
-                        </button>
-                      </div>
+                      <BinaryBody
+                        contentType={contentType}
+                        size={currentResponse.size}
+                        onDownload={handleDownloadBody}
+                      />
                     ) : showJsonPath && canShowTree ? (
                       <JsonPathQuery
                         body={currentResponse.body}
@@ -624,24 +627,18 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
                           This body isn’t valid JSON, so it can’t be shown as a tree.
                         </p>
                       )
-                    ) : bodyFormat === 'table' && currentResponse.body ? (
-                      <CsvTableViewer body={currentResponse.body} />
+                    ) : bodyFormat === 'table' && fullBody ? (
+                      <CsvTableViewer body={shownBody} partial={cutBody} />
                     ) : formattedBody ? (
                       <div className="flex h-full flex-col">
-                        {formattingSkipped && (
+                        {largeView && (
                           <LargeBodyNotice
                             size={currentResponse.size}
-                            onFormat={() => setForceFormat(true)}
+                            shown={shownBody.length}
+                            view={largeView}
+                            onShowMore={onShowMore}
+                            onDownload={handleDownloadBody}
                           />
-                        )}
-                        {largeTextBody && (
-                          <div
-                            role="status"
-                            className="border-b border-sp-line px-3 py-1.5 text-sp-11 text-sp-dim"
-                          >
-                            Large body ({formatBytes(currentResponse.size)}) — syntax highlighting
-                            is off to keep the app responsive.
-                          </div>
                         )}
                         <div className="relative min-h-0 flex-1">
                           <CodeEditor

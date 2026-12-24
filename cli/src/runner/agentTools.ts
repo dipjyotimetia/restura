@@ -10,6 +10,7 @@ import {
   type ToolSource,
 } from '@shared/agent-lab';
 import { readBoundedText } from '@shared/protocol/ai/bounded-read';
+import { MAX_RESPONSE_SIZE } from '@shared/protocol/proxy-limits';
 import { hasResponseVariables } from '@shared/scripts/response-variable-rows';
 import type { AgentRuntimeManifest } from '../commands/agentRuntime.js';
 import { connectCliMcpClient } from './agentMcpClient.js';
@@ -174,6 +175,7 @@ export async function resolveCliAgentTools(
               item.folderVariables
             ),
             timeoutMs: options.timeoutMs,
+            maxResponseBytes: MAX_RESPONSE_SIZE,
             allowLocalhost: options.allowLocalhost,
             signal: context.signal,
             fetcher: pinnedHttpSession?.fetcher,

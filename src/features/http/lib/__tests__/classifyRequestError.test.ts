@@ -160,10 +160,26 @@ describe('classifyRequestError', () => {
     expect(
       classifyRequestError(fail('Cloud metadata endpoint is blocked: 169.254.169.254'), false)?.hint
     ).toMatch(/blocked on every platform/);
-    expect(
-      classifyRequestError(fail('Response too large (max 10MB)'), false)?.hint
-    ).toMatchInlineSnapshot(
-      `"Responses are capped at 10 MB, on the web and in the desktop app. Request a smaller page or range, or use Code (curl) to download the full body."`
+  });
+
+  it('says how to get past the size limit, per platform', () => {
+    const at = (max: string, desktop: boolean) =>
+      classifyRequestError(fail(`Response too large${max}`), desktop);
+    expect(at(' (max 10MB)', false)).toMatchObject({
+      hint: expect.stringMatching(/^Reading stops at 10 MB\. Request a smaller page.*desktop app/),
+    });
+    expect(at(' (max 10MB)', false)).not.toHaveProperty('tooLarge');
+    expect(at(' (max 50MB; the server announced 62.3MB)', true)).toMatchObject({
+      tooLarge: true,
+      hint: 'Reading stops at 50 MB. Raise “Response size limit” in Settings → Requests to read up to 200 MB.',
+    });
+    expect(at(' (max 200MB)', true)?.hint).toBe('Reading stops at 200 MB.');
+    expect(at('', true)?.hint).toMatch(/^It is over the size limit\. Raise/);
+  });
+
+  it('names a download that was not saved', () => {
+    expect(classifyRequestError(fail('Download not saved: the disk is full.'), true)).toMatchObject(
+      { title: 'Download not saved', hint: 'No partial file was kept.' }
     );
   });
 

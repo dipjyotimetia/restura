@@ -246,6 +246,12 @@ export interface FetcherRequest {
   body: BodyInit | undefined;
   signal: AbortSignal;
   /**
+   * Decompressed-size cap for a fetcher that decodes the body itself. Absent =
+   * `MAX_RESPONSE_SIZE`. The core enforces the limit on the final body anyway;
+   * this stops an inflating layer in between.
+   */
+  maxResponseBytes?: number;
+  /**
    * Hook for backend-specific extensions. Electron passes its proxy / mTLS / interceptor
    * config through here without the shared core caring. Worker fetcher ignores it.
    */

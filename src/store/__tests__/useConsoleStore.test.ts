@@ -398,6 +398,31 @@ describe('useConsoleStore', () => {
       expect(entry.response.body).toContain('[truncated');
     });
 
+    it('masks a secret that crosses the cut, and counts what was left out', () => {
+      const limit = 5 * 1024 * 1024;
+      const token = `ghp_${'a'.repeat(36)}`;
+      const body = `${' '.repeat(limit - 10)}${token} ${'x'.repeat(limit)}`;
+      useConsoleStore.getState().addEntry({
+        timestamp: Date.now(),
+        request: { method: 'GET', url: 'https://x.test', headers: {} },
+        response: {
+          id: 'r',
+          requestId: 'q',
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          body,
+          size: body.length,
+          time: 1,
+          timestamp: Date.now(),
+        },
+      });
+      const entry = useConsoleStore.getState().entries[0]!;
+      expect(entry.bodyTruncated).toBe(true);
+      expect(entry.response.body).not.toContain('ghp_');
+      expect(entry.response.body).toContain(`[truncated ${body.length - limit} chars]`);
+    });
+
     it('leaves normal-sized bodies untouched', () => {
       useConsoleStore.getState().addEntry({
         timestamp: Date.now(),

@@ -1,3 +1,4 @@
+import { RESPONSE_LIMIT_MB } from '@shared/protocol/proxy-limits';
 import { isManualProxyType } from '@shared/types/security';
 import { Network, Plus, Send, X } from 'lucide-react';
 import { useState } from 'react';
@@ -44,6 +45,28 @@ export function RequestsSection() {
               step={5}
               unit="s"
               ariaLabel="Default timeout in seconds"
+            />
+          }
+        />
+      </FieldGroup>
+      <FieldGroup label="Responses">
+        <FieldRow
+          label={
+            <span className="inline-flex items-center">
+              Response size limit
+              <DesktopOnlyBadge title="The web proxy has its own limit: 10 MB, or what the person running a self-hosted server set. This setting takes effect in the desktop app." />
+            </span>
+          }
+          hint={`Stop reading a larger response, counted after decompression. Up to ${RESPONSE_LIMIT_MB.max} MB; high values need a lot of memory. Send and download has no limit.`}
+          control={
+            <Stepper
+              value={settings.maxResponseMb ?? RESPONSE_LIMIT_MB.default}
+              onChange={(value) => updateSettings({ maxResponseMb: Math.round(value) })}
+              min={RESPONSE_LIMIT_MB.min}
+              max={RESPONSE_LIMIT_MB.max}
+              step={10}
+              unit="MB"
+              ariaLabel="Response size limit in megabytes"
             />
           }
         />

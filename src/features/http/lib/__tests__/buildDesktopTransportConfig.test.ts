@@ -42,6 +42,13 @@ describe('buildDesktopTransportConfig', () => {
     expect(buildDesktopTransportConfig(settings(), app(), URL_)).toEqual({ verifySsl: true });
   });
 
+  it('passes on the response size limit from Settings', () => {
+    expect(buildDesktopTransportConfig(settings(), app({ maxResponseMb: 80 }), URL_)).toEqual({
+      verifySsl: true,
+      maxResponseMb: 80,
+    });
+  });
+
   it('emits an enabled proxy and drops a disabled one', () => {
     expect(
       buildDesktopTransportConfig(settings(), app({ proxy: proxy() }), URL_)?.proxy

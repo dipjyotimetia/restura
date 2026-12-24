@@ -342,7 +342,8 @@ export function createUndiciFetcher(dispatcher?: Dispatcher): Fetcher {
       response.statusCode,
       typeof responseHeaders['content-length'] === 'string'
         ? responseHeaders['content-length']
-        : undefined
+        : undefined,
+      req.maxResponseBytes
     );
     if (decoded) {
       delete responseHeaders['content-encoding'];

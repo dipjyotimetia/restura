@@ -120,6 +120,8 @@ export interface ExecuteOptions {
    * `allowLocalhost`; cloud-metadata addresses are always refused.
    */
   allowPrivateIps?: boolean;
+  /** `--max-response-size`: decompressed HTTP body cap in bytes. Absent = 50 MB, as in the app. */
+  maxResponseBytes?: number;
   /** Propagates agent cancellation to the shared HTTP fetch controller. */
   signal?: AbortSignal;
   /** SSE: max time to keep the stream open (ms). Default 5000. */

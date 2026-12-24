@@ -168,6 +168,22 @@
       "notes": "The hosted web proxy (Cloudflare Worker) accepts a request envelope of at most 20 MB and refuses a larger one with 413, because parsing holds several copies of the body and a Worker isolate has 128 MB of memory. Self-host Node accepts envelopes up to 64 MB and desktop IPC bodies up to 50 MB; the CLI sends directly, with no proxy envelope"
     },
     {
+      "name": "http.responseLimit",
+      "area": "http",
+      "label": "Responses over 10 MB in the response panel",
+      "web": false,
+      "desktop": true,
+      "notes": "Desktop: Settings → Requests → Response size limit, 50 MB by default and up to 200 MB; `restura run` has --max-response-size with the same default and range. The hosted web proxy buffers at most 10 MB because a Worker has 128 MB of memory; self-host reads 10 MB unless MAX_RESPONSE_MB raises it. The limit counts decompressed bytes and is enforced while reading. Requests sent from scripts (pm.sendRequest), contract specs and OAuth tokens keep 10 MB, and scripts can read bodies up to 48 MB"
+    },
+    {
+      "name": "http.sendAndDownload",
+      "area": "http",
+      "label": "Send and download (stream a response to a file)",
+      "web": false,
+      "desktop": true,
+      "notes": "Desktop only, from the menu on the Send button: no size limit and nothing buffered. The body is written under a temporary name and renamed when complete; an error status is shown, not saved. Test scripts and response variables do not run for it. A browser cannot stream a proxied body to a file the user picks, so web and self-host hide it"
+    },
+    {
       "name": "http.auth.ntlm",
       "area": "http",
       "label": "NTLM authentication",

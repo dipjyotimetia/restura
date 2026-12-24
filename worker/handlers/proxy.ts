@@ -5,6 +5,7 @@ import { executeHttpProxy, executeHttpProxyStreaming } from '@shared/protocol/ht
 import {
   encodeHeaderSideChannel,
   isBrowserActionableStatus,
+  MAX_RESPONSE_SIZE,
   PROXY_STREAM_MARKER_HEADER,
   PROXY_STREAM_SIDE_CHANNEL_PREFIX,
   PROXY_UPSTREAM_HEADERS_HEADER,
@@ -191,7 +192,8 @@ function buildFetcher(
 export function createProxyHandler(
   tcpProxy: TcpProxyAdapter,
   nodeFetch?: NodeGuardedFetch,
-  maxBodyBytes = DEFAULT_MAX_JSON_BODY_BYTES
+  maxBodyBytes = DEFAULT_MAX_JSON_BODY_BYTES,
+  maxResponseBytes = MAX_RESPONSE_SIZE
 ) {
   return async function proxyHandler(c: Context<{ Bindings: Env }>) {
     // Use the same gate as auth (worker/app.ts). ENVIRONMENT='development'
@@ -394,7 +396,7 @@ export function createProxyHandler(
         ...(body.encodeUrl !== undefined && { encodeUrl: body.encodeUrl }),
       },
       fetcher,
-      { allowLocalhost: isDev, allowPrivateIPs, signal: c.req.raw.signal }
+      { allowLocalhost: isDev, allowPrivateIPs, signal: c.req.raw.signal, maxResponseBytes }
     );
 
     if (!result.ok) {

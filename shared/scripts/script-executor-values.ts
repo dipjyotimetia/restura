@@ -108,3 +108,54 @@ export function sandboxResponse<
     cookies: parseResponseSetCookies({ headers: {}, setCookies }),
   };
 }
+
+/**
+ * Largest response body a script can read, counted as the sandbox stores it
+ * (one byte a character, two once any character is outside Latin-1). Above it
+ * the 64 MB sandbox runs out of memory and hands the script an empty value.
+ */
+export const SCRIPT_BODY_MAX_BYTES = 48 * 1024 * 1024;
+
+/** Bodies up to this are copied in right away: too small to be worth a getter. */
+const EAGER_BODY_CHARS = 1024 * 1024;
+
+const megabytes = (bytes: number): string => (bytes / 1024 / 1024).toFixed(1);
+
+function sandboxBody(vm: QuickJSContext, body: string): QuickJSHandle {
+  const bytes = /[^\u0000-\u00ff]/.test(body) ? body.length * 2 : body.length;
+  if (bytes > SCRIPT_BODY_MAX_BYTES) {
+    throw new Error(
+      `The response body is too large for scripts: it needs ${megabytes(bytes)} MB and they can ` +
+        `read ${megabytes(SCRIPT_BODY_MAX_BYTES)} MB. Status, headers, time and size are still available.`
+    );
+  }
+  return vm.newString(body);
+}
+
+/**
+ * The sandbox `response` object. A large body is copied in only when the script
+ * reads it, so a script that checks the status never pays for it.
+ */
+export function makeResponseValue(
+  vm: QuickJSContext,
+  response: Parameters<typeof sandboxResponse>[0] & { body?: unknown }
+): QuickJSHandle {
+  const { body, ...rest } = sandboxResponse(response);
+  const object = makeJSValue(vm, rest);
+  if (typeof body !== 'string' || body.length <= EAGER_BODY_CHARS) {
+    const handle = makeJSValue(vm, body);
+    vm.setProp(object, 'body', handle);
+    handle.dispose();
+    return object;
+  }
+  vm.defineProp(object, 'body', {
+    enumerable: true,
+    configurable: true,
+    get() {
+      const value = sandboxBody(vm, body);
+      vm.defineProp(this, 'body', { enumerable: true, configurable: true, value });
+      return value;
+    },
+  });
+  return object;
+}

@@ -63,7 +63,11 @@ export const PM_EXPECT_BOOTSTRAP = `
     if (!r) return { ok: false };
     if (r.body !== null && typeof r.body === 'object') return { ok: true, value: r.body };
     if (typeof r.body === 'string') {
-      try { return { ok: true, value: JSON.parse(r.body) }; } catch (_e) { return { ok: false }; }
+      try { return { ok: true, value: JSON.parse(r.body) }; } catch (e) {
+        // Out of memory is not "not JSON".
+        if (e.name === 'InternalError') throw new Error('The response body is too large for scripts to parse as JSON');
+        return { ok: false };
+      }
     }
     return { ok: false };
   }

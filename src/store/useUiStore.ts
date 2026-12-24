@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import type { DownloadProgress } from '@/lib/shared/transport';
 
 /** Numbers a load test is set up with. */
 export interface LoadTestSetup {
@@ -28,6 +29,8 @@ interface UiState {
    */
   inFlightByTab: Readonly<Record<string, InFlightRequest>>;
   setInFlight: (inFlight: InFlightRequest) => void;
+  /** Progress of the tab's download; ignored once the send is over. */
+  setDownloadProgress: (tabId: string, download: DownloadProgress) => void;
   /** Drop the tab's entry (no-op when it has none). */
   clearInFlight: (tabId: string) => void;
 }
@@ -36,6 +39,8 @@ export interface InFlightRequest {
   tabId: string;
   startedAt: number;
   cancel: () => void;
+  /** Set while "Send and download" has an answer and is saving it. */
+  download?: DownloadProgress;
 }
 
 export const useUiStore = create<UiState>((set) => ({
@@ -47,6 +52,12 @@ export const useUiStore = create<UiState>((set) => ({
   inFlightByTab: {},
   setInFlight: (inFlight) =>
     set((state) => ({ inFlightByTab: { ...state.inFlightByTab, [inFlight.tabId]: inFlight } })),
+  setDownloadProgress: (tabId, download) =>
+    set((state) => {
+      const current = state.inFlightByTab[tabId];
+      if (!current) return state;
+      return { inFlightByTab: { ...state.inFlightByTab, [tabId]: { ...current, download } } };
+    }),
   clearInFlight: (tabId) =>
     set((state) => {
       if (!(tabId in state.inFlightByTab)) return state;

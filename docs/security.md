@@ -129,12 +129,25 @@ hostile upstream can cause:
   notice above the body (`bodyNotice`) instead of an error.
 - **zstd** frames needing a window larger than **8 MB** (windowLog 23, RFC 9659)
   are rejected, instead of zstd's 128 MB default.
-- The **10 MB** response cap is enforced after **every** decode stage, not just
-  on the final output, so an intermediate layer cannot inflate past it.
+- The response cap (10 MB, or the user's **Response size limit**, which the IPC
+  schema bounds to 200 MB in main) is enforced after **every** decode stage, not
+  just on the final output, so an intermediate layer cannot inflate past it.
+  "Send and download" has no cap: it streams to disk and buffers nothing.
 - HEAD, 204 and 304 responses, and empty bodies, never reach a decoder.
 
 The Worker and self-host server use the runtime `fetch`, which decodes
 responses itself.
+
+### Downloads to a file (desktop)
+
+"Send and download" (`electron/main/handlers/http-download.ts`, ADR 0054) writes
+only to a path that main's own save dialog returned; no path crosses IPC from the
+renderer. The path must pass the renderer file policy, or, for a folder outside
+home such as an external drive, the denylists of a dialog-granted collection
+root: system roots, credential and startup-file locations, `.git`, and Restura's
+own state files are refused. The suggested name comes from the server and is
+reduced to one safe path segment. Bytes go to a new file (`wx`) under a random
+name and are renamed at the end, which replaces a symlink instead of following it.
 
 ### gRPC response limits (desktop)
 
