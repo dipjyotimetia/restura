@@ -42,6 +42,7 @@ import {
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { REPLAY_ONBOARDING_EVENT } from '@/components/shared/onboardingState';
 import { CLOSE_ACTIVE_TAB_EVENT } from '@/components/shared/TabBar';
+import { ReturnFocusDialogContent } from '@/components/ui/returnFocus';
 import { Kbd } from '@/components/ui/spatial';
 import { openCollectionItem } from '@/features/collections/lib/openCollectionItem';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
@@ -629,7 +630,7 @@ export default function CommandPalette({
               'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
             )}
           />
-          <DialogPrimitive.Content
+          <ReturnFocusDialogContent
             aria-label="Command palette"
             onKeyDown={onKeyDown}
             className={cn(
@@ -744,7 +745,7 @@ export default function CommandPalette({
                 {filtered.length} {filtered.length === 1 ? 'result' : 'results'}
               </div>
             </div>
-          </DialogPrimitive.Content>
+          </ReturnFocusDialogContent>
         </DialogPrimitive.Portal>
       </DialogPrimitive.Root>
     </>

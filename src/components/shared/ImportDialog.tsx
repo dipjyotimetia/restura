@@ -12,6 +12,7 @@ import {
 } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Checkbox } from '@/components/ui/checkbox';
+import { ReturnFocusDialogContent } from '@/components/ui/returnFocus';
 import { Floater } from '@/components/ui/spatial';
 import {
   ImportPendingReview,
@@ -520,7 +521,7 @@ export default function ImportDialog({
             'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
           )}
         />
-        <DialogPrimitive.Content
+        <ReturnFocusDialogContent
           aria-label="Import collection"
           className={cn(
             'fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2',
@@ -749,7 +750,7 @@ export default function ImportDialog({
               Close
             </DialogPrimitive.Close>
           </div>
-        </DialogPrimitive.Content>
+        </ReturnFocusDialogContent>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   );

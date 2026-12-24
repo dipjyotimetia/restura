@@ -7,6 +7,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import KeyValueEditor from '@/components/shared/KeyValueEditor';
+import { ReturnFocusDialogContent } from '@/components/ui/returnFocus';
 import {
   EnvDetailHeader,
   EnvDot,
@@ -339,7 +340,7 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
             'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
           )}
         />
-        <DialogPrimitive.Content
+        <ReturnFocusDialogContent
           aria-label="Environments"
           className={cn(
             'fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2',
@@ -560,7 +561,7 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
               )}
             </div>
           )}
-        </DialogPrimitive.Content>
+        </ReturnFocusDialogContent>
       </DialogPrimitive.Portal>
 
       {variableExport.dialog}
