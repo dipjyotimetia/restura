@@ -51,7 +51,7 @@ test('Git Sync commits and pushes an edit saved only in the app', async ({
   await page.getByRole('dialog').getByRole('button', { name: 'Browse' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Open', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
-  await page.getByRole('treeitem', { name: 'Get users' }).click();
+  await page.getByRole('treeitem', { name: 'GET Get users', exact: true }).click();
   await expect(url(page)).toHaveValue('https://local.example/users');
 
   await editAndSave(page, '/mine');

@@ -60,9 +60,9 @@ export function McpOAuthEditor({
     }
   }, [resolvedUrl, clientId]);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a status change is the cue to ask again
+  // Again whenever a connect ends: it may have signed in, or lost the session.
   useEffect(() => {
-    void refresh();
+    if (connectionStatus !== 'connecting') void refresh();
   }, [refresh, connectionStatus]);
 
   const signOut = async () => {

@@ -1,5 +1,5 @@
 <!doctype html>
-<html>
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <!--
@@ -24,7 +24,7 @@
         if (window.parent === window || event.source !== window.parent) return;
         if (self.origin !== 'null') return;
         var data = event.data;
-        if (!data || data.type !== 'restura:visualize' || typeof data.html !== 'string') return;
+        if (data?.type !== 'restura:visualize' || typeof data.html !== 'string') return;
         // Writing into this document keeps the policy above in force.
         document.open();
         document.write(data.html);

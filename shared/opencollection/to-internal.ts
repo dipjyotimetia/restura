@@ -511,9 +511,7 @@ export function authToInternal(auth: unknown): AuthConfig {
           secretKey: (a.secretAccessKey as string) ?? '',
           region: (a.region as string) ?? '',
           service: (a.service as string) ?? '',
-          ...(typeof a.sessionToken === 'string' && a.sessionToken
-            ? { sessionToken: a.sessionToken }
-            : {}),
+          ...(a.sessionToken ? { sessionToken: a.sessionToken as string } : {}),
         },
       };
     case 'digest':

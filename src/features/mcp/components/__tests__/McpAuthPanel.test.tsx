@@ -167,7 +167,6 @@ describe('McpAuthPanel OAuth 2.1 (#856)', () => {
     const oauthStatus = vi
       .fn()
       .mockResolvedValueOnce(signedOut)
-      .mockResolvedValueOnce(signedOut)
       .mockResolvedValue({ ...signedOut, signedIn: true });
     (window as { electron?: unknown }).electron = { isElectron: true, mcp: { oauthStatus } };
     const panel = (connectionStatus: string) => (
