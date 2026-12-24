@@ -1030,9 +1030,9 @@ describe('review fixes (#1212)', () => {
       type: 'bearer',
       credentials: [{ key: 'token', value: 'plain' }],
     });
-    // `none` under a configured ancestor is Postman's explicit `noauth` (an
-    // inheriting request would carry the baked ancestor auth instead).
-    expect(items[2]?.auth).toEqual({ type: 'noauth' });
+    // `none` is sent with the ancestor's auth, so Postman must inherit it as well;
+    // its own "No Auth" carries the `_postman.noauth` marker.
+    expect(items[2]?.auth).toBeUndefined();
     expect(items[3]?.auth).toEqual({
       type: 'basic',
       credentials: [

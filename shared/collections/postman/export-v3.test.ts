@@ -2,6 +2,7 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import Ajv from 'ajv';
 import { describe, expect, it } from 'vitest';
+import { findInheritedAuth, resolveEffectiveAuth } from '../../auth/inheritance';
 import {
   countCollectionInlineSecrets,
   redactCollectionSecrets,
@@ -194,7 +195,7 @@ function nativeCollection(): Collection {
         variables: [kv('folderVar', '1')],
         items: authItems,
       },
-      httpReq('Inherits', { type: 'bearer', bearer: { token: '{{token}}' } }),
+      httpReq('Inherits', { type: 'none' }),
       httpReq('WSSE', { type: 'wsse', wsse: { username: 'w', password: 'wsse-pass' } }),
       httpReq('JSON body', AUTHS.none, {
         method: 'POST',
@@ -373,9 +374,11 @@ describe('Postman v3 export — Restura-native collection', () => {
     // SSE is dropped from the files; everything else comes back.
     expect(find(again.items, 'Events')).toBeUndefined();
     for (const name of Object.keys(AUTHS)) {
-      const before = find(source.items, `Auth ${name}`)?.request as { auth: AuthConfig };
-      const after = find(again.items, `Auth ${name}`)?.request as { auth: AuthConfig };
-      expect(after.auth, name).toEqual(before.auth);
+      const sent = (c: Collection) => {
+        const request = find(c.items, `Auth ${name}`)?.request as { id: string; auth: AuthConfig };
+        return resolveEffectiveAuth(request.auth, findInheritedAuth(c, request.id));
+      };
+      expect(sent(again), name).toEqual(sent(source));
     }
     const strip = (c: Collection) => {
       const n = normalise(c) as Record<string, unknown>;

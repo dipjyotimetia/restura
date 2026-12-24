@@ -1,5 +1,6 @@
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
+import { findInheritedAuth } from '../../auth/inheritance';
 import type {
   CollectionItem,
   GrpcRequest,
@@ -125,7 +126,10 @@ describe('v3 HTTP edges', () => {
     expect(r.collection.name).toBe('Imported Collection');
     const req = first(r).request as HttpRequest;
     expect(req).toMatchObject({ name: 'Unnamed Request', description: 'doc' });
-    expect(req.auth).toEqual({ type: 'bearer', bearer: { token: 't' } });
+    expect(findInheritedAuth(r.collection, req.id)).toEqual({
+      type: 'bearer',
+      bearer: { token: 't' },
+    });
     expect(r.collection.items[1]?.name).toBe('Unnamed Folder');
   });
 

@@ -124,20 +124,19 @@ export function inheritFrom(
 }
 
 /**
- * Auth for a request that inherits (`auth` / `inherit` absent on it): the
- * nearest ancestor's, or an explicit `none` plus a report entry naming the
- * request when an unsupported ancestor auth cut the chain.
+ * Auth for a request that inherits (`auth` / `inherit` absent on it): `none`,
+ * which every send path resolves to the nearest ancestor's auth, so editing the
+ * collection's or folder's auth changes what the request sends. A copy of that
+ * auth would go stale. An unsupported ancestor auth is reported by request name
+ * (the send guard refuses such a request).
  */
 export function inheritAuth(
   inherited: InheritedPostmanAuth,
   requestName: string,
   ctx: ParseContext
-): AuthConfig | undefined {
-  if (inherited.unsupported) {
-    ctx.report.unsupportedAuth(inherited.unsupported, requestName);
-    return { type: 'none' };
-  }
-  return inherited.auth;
+): AuthConfig {
+  if (inherited.unsupported) ctx.report.unsupportedAuth(inherited.unsupported, requestName);
+  return { type: 'none' };
 }
 
 /**
@@ -356,4 +355,26 @@ export function mapPostmanSettings(
     settings: Object.keys(s).length > 0 ? s : undefined,
     rest: Object.keys(rest).length > 0 ? rest : undefined,
   };
+}
+
+/**
+ * Postman's body languages without a Restura body type. They import as text, so
+ * the Content-Type Postman derives from the language is kept as a header.
+ */
+const LANGUAGE_CONTENT_TYPE: Record<string, string> = {
+  html: 'text/html',
+  javascript: 'application/javascript',
+};
+
+/** `headers` with the Content-Type of a raw body's `language`, unless one is set. */
+export function withLanguageContentType(headers: KeyValue[], language: unknown): KeyValue[] {
+  const contentType =
+    typeof language === 'string' && Object.hasOwn(LANGUAGE_CONTENT_TYPE, language)
+      ? LANGUAGE_CONTENT_TYPE[language]
+      : undefined;
+  if (!contentType) return headers;
+  if (headers.some((h) => h.enabled && h.key.trim().toLowerCase() === 'content-type')) {
+    return headers;
+  }
+  return [...headers, { id: uuid(), key: 'Content-Type', value: contentType, enabled: true }];
 }

@@ -3,6 +3,7 @@ import { join, relative, resolve } from 'node:path';
 import Ajv from 'ajv';
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
+import { findInheritedAuth } from '../../auth/inheritance';
 import type {
   CollectionItem,
   GrpcRequest,
@@ -230,7 +231,9 @@ describe('Postman v3 → Restura (golden migrated folder)', () => {
   });
 
   it('inherit auth resolves to the nearest folder auth', () => {
-    expect(http(collection.items, 'Create user').auth).toEqual({
+    const createUser = http(collection.items, 'Create user');
+    expect(createUser.auth).toEqual({ type: 'none' });
+    expect(findInheritedAuth(collection, createUser.id)).toEqual({
       type: 'basic',
       basic: { username: 'u', password: 'p' },
     });
