@@ -26,7 +26,8 @@ export function DraftNumberInput({
       type="number"
       value={draft ?? value}
       onChange={(event) => {
-        const text = event.target.value;
+        // Typing after the "0" of an unset field means a new number, not "0250".
+        const text = event.target.value.replace(/^0+(?=\d)/, '');
         setDraft(text);
         const saved = text === '' ? undefined : toSaved(Number(text));
         if (saved !== undefined) onValueChange(saved);
