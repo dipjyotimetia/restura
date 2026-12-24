@@ -267,6 +267,21 @@ describe('MqttClient connect', () => {
     expect(hoisted.putBrokerSecret).not.toHaveBeenCalled();
   });
 
+  it('names a storage failure that is not an Error', async () => {
+    const id = seed({ status: 'disconnected', brokerUrl: 'mqtt://h' });
+    hoisted.putBrokerSecret.mockRejectedValueOnce('keychain locked');
+    render(<MqttClient />);
+    openTab(/Connection/);
+    change(await screen.findByPlaceholderText('Password (optional)'), 'pw');
+    fireEvent.click(screen.getByRole('button', { name: /^Connect$/ }));
+    await waitFor(() =>
+      expect(useMqttStore.getState().connections[id]?.messages.at(-1)?.error).toBe(
+        'Could not store credentials securely: keychain locked'
+      )
+    );
+    expect(hoisted.connect).not.toHaveBeenCalled();
+  });
+
   it('logs a system error and aborts when secure storage fails', async () => {
     const id = seed({ status: 'disconnected' });
     hoisted.putBrokerSecret.mockRejectedValueOnce(new Error('keychain locked'));
@@ -382,6 +397,22 @@ describe('MqttClient publish', () => {
     );
     await act(async () => release());
     expect(await screen.findByRole('button', { name: /Request/ })).toBeTruthy();
+  });
+
+  it('does not publish without a topic, by shortcut or from a saved publish', async () => {
+    const templates = [
+      { id: 't', name: 'No topic', topic: '', payload: 'x', qos: 1, retain: true } as const,
+    ];
+    seed({ status: 'connected', templates: [...templates] });
+    render(<MqttClient />);
+    openTab(/Publish/);
+    await screen.findByRole('button', { name: /^Publish$/ });
+    const payload = document.getElementById('mqtt-pub-payload') as HTMLElement;
+    fireEvent.keyDown(payload, { key: 'Enter', ctrlKey: true });
+    fireEvent.keyDown(payload, { key: 'a' });
+    expect(screen.getByText(/QoS 1 · retain/)).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText(/^Send /));
+    expect(hoisted.publishWithVariables).not.toHaveBeenCalled();
   });
 
   it('saves, loads and sends publish templates', async () => {

@@ -56,6 +56,15 @@ function setup(over: Partial<MqttConnection> = {}, extra: { noAuth?: boolean } =
   return { handlers, ...view };
 }
 
+it('waits for a connect timeout that is more than 0', () => {
+  const { handlers } = setup();
+  const field = screen.getByLabelText('Connect timeout (ms)');
+  fireEvent.change(field, { target: { value: '0' } });
+  expect(handlers.onUpdateConnection).not.toHaveBeenCalled();
+  fireEvent.change(field, { target: { value: '5000' } });
+  expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({ connectTimeout: 5000 });
+});
+
 it('shows each connection its own user properties, and keeps half-typed lines', () => {
   const form = (id: string, userProperties: Record<string, string>) => (
     <Tabs defaultValue="connection">

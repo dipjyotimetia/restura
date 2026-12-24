@@ -94,6 +94,17 @@ describe('useKafkaConnection branches', () => {
       expect(result.current.connection?.registry).toBeUndefined();
     });
 
+    it('adds a broker once, however often it is typed', () => {
+      const { result } = renderHook(() => useKafkaConnection());
+      for (const typed of ['b1:9092', ' b1:9092 ']) {
+        act(() => result.current.setBrokerDraft(typed));
+        act(() => void result.current.addBroker());
+        expect(result.current.brokerDraft).toBe('');
+      }
+      const brokers = result.current.connection?.bootstrapBrokers ?? [];
+      expect(brokers.filter((broker) => broker === 'b1:9092')).toHaveLength(1);
+    });
+
     it('keeps the pre-existing SASL block when switching security protocol, and defaults to PLAIN', () => {
       const { result } = renderHook(() => useKafkaConnection());
       act(() => {

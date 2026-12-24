@@ -31,7 +31,7 @@ describe('resolveMcpSchema', () => {
     expect(resolve({ $ref: '#/$defs/Room' }).enum).toEqual(['single', 'double']);
     expect(resolve({ $ref: '#/$defs/a~1b~0c' }).type).toBe('integer');
     expect(resolve({ $ref: '#/definitions/Old' }).type).toBe('boolean');
-    expect(resolve({ $ref: '#' }).$defs).toBe(root.$defs);
+    expect(resolve({ $ref: '#' })).toEqual(root);
   });
 
   it('unwraps Optional[X] and single allOf, keeping the outer description and default', () => {

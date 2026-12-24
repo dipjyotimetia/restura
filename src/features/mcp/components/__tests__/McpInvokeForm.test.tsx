@@ -655,6 +655,51 @@ describe('McpInvokeForm {{var}} resolution (#890)', () => {
     );
   });
 
+  it('sends prompt arguments as typed without a resolver, starting from the saved ones', async () => {
+    const onGet = vi.fn().mockResolvedValue(undefined);
+    const form = (name: string, extra = {}) => (
+      <McpInvokeForm
+        tab="prompts"
+        tool={null}
+        prompt={{ name, ...extra }}
+        promptArguments={{ who: 'Ada' }}
+        onCall={vi.fn()}
+        onGet={onGet}
+      />
+    );
+    const greet = {
+      description: 'Says hello',
+      arguments: [{ name: 'who', description: 'The guest', required: true }],
+    };
+    const { rerender } = render(form('greet', greet));
+    for (const text of ['Says hello', 'The guest', 'REQUIRED']) {
+      expect(screen.getByText(text)).toBeInTheDocument();
+    }
+    expect(screen.getByLabelText('who')).toHaveValue('Ada');
+    fireEvent.change(screen.getByLabelText('who'), { target: { value: '{{raw}}' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    await waitFor(() => expect(onGet).toHaveBeenCalledTimes(1));
+    expect(onGet.mock.calls[0]).toEqual([
+      expect.objectContaining({ name: 'greet' }),
+      { who: '{{raw}}' },
+      expect.any(AbortSignal),
+    ]);
+
+    rerender(form('ping'));
+    expect(screen.getByText('This prompt takes no arguments.')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['resources', 'Select a resource from the list and press Read'],
+    ['templates', 'Select a resource template to fill in its parameters'],
+    ['log', 'The latest call appears in the Result panel'],
+    ['tools', 'Choose a tool or prompt from the catalog'],
+    ['prompts', 'Choose a tool or prompt from the catalog'],
+  ] as const)('says what to do on the empty %s tab', (tab, hint) => {
+    render(<McpInvokeForm tab={tab} tool={null} prompt={null} onCall={vi.fn()} onGet={vi.fn()} />);
+    expect(screen.getByText(hint)).toBeInTheDocument();
+  });
+
   it('resolves prompt arguments and passes the masked copy', async () => {
     const onGet = vi.fn();
     render(

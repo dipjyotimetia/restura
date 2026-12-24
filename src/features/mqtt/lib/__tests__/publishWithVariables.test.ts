@@ -308,6 +308,10 @@ describe('publishWithVariables — options and error paths', () => {
     expect(
       await publishWithVariables(id, input, scope, { request: { requestId: 'r', timeoutMs: 1 } })
     ).toEqual({ ok: false, error: 'Request failed' });
+    request.mockResolvedValueOnce({ success: false, error: 'Cancelled', cancelled: true });
+    expect(
+      await publishWithVariables(id, input, scope, { request: { requestId: 'r', timeoutMs: 1 } })
+    ).toEqual({ ok: false, error: 'Cancelled', cancelled: true });
   });
 
   it('falls back to the active variable scope when none is passed', async () => {

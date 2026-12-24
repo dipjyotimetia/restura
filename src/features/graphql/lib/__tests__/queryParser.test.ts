@@ -345,3 +345,24 @@ describe('scopeVariablesToOperation numbers', () => {
     expect(next).not.toContain('old');
   });
 });
+
+describe('parseVariables while the document does not parse yet', () => {
+  it.each([
+    [
+      'query Q($id: ID!, $tags: [String!]! = ["a", "b"], $n: Int = 5) { user(',
+      ['id ID! required', 'tags [String!]! = ["a", "b"] required', 'n Int = 5'],
+    ],
+    ['query A($a: Int) { a mutation B($b: Int!) { b', ['a Int', 'b Int! required']],
+    ['query Q($id: ID!, , $half, $n:) {', ['id ID! required']],
+    ['query Q(,) {', []],
+    ['query Q {', []],
+  ])('reads %s', (query, expected) => {
+    expect(
+      parseVariables(query).map((v) =>
+        [v.name, v.type, v.defaultValue && `= ${v.defaultValue}`, v.isRequired && 'required']
+          .filter(Boolean)
+          .join(' ')
+      )
+    ).toEqual(expected);
+  });
+});
