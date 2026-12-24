@@ -382,8 +382,7 @@ function flattenInternal(
       // GraphQL is http with a graphql body here and the presets were handled
       // above, so anything else is genuinely unrunnable.
       const isSubscription = isGraphQLSubscriptionRequest(item.request);
-      if (!isSubscription && (t === 'http' || t === 'grpc' || t === 'sse' || t === 'mcp'))
-        return 'run';
+      if (!isSubscription && ['http', 'grpc', 'sse', 'mcp'].includes(String(t))) return 'run';
       const reason = isSubscription
         ? SUBSCRIPTION_SKIP_REASON
         : `unsupported item type "${String(t)}"; the CLI cannot run it.`;
@@ -733,7 +732,6 @@ function parseLegacyRequest(
           ...(parsed.stdio.cwd !== undefined ? { cwd: parsed.stdio.cwd } : {}),
         };
       }
-      // Carried for fidelity only; the CLI offers servers no roots.
       if (parsed.roots) out.roots = parsed.roots as McpRequest['roots'] & object;
       if (parsed.defaultMethod) out.defaultMethod = parsed.defaultMethod;
       if (parsed.defaultParams) out.defaultParams = parsed.defaultParams;
