@@ -172,15 +172,16 @@ async function readFolder(
     const metaStat = await lstat(metaPath);
     if (!metaStat.isFile()) throw new Error('Folder metadata must be a regular file');
     const raw = await readFile(metaPath, 'utf8');
-    meta = load(raw, { schema: JSON_SCHEMA });
-    assertBoundedDocument(meta);
-    if (!folderSchema.safeParse(meta).success) {
+    const parsed = load(raw, { schema: JSON_SCHEMA });
+    assertBoundedDocument(parsed);
+    if (!folderSchema.safeParse(parsed).success) {
       throw new Error('Invalid OpenCollection folder metadata');
     }
+    meta = parsed;
     managedFiles.push(relative(rootDir, metaPath).split(sep).join('/'));
     hasMeta = true;
   } catch {
-    // _folder.yaml is optional; fall back to dir basename
+    // _folder.yaml is missing or unusable; fall back to dir basename
   }
   const items = await readItems(dir, rootDir, managedFiles, undefined, options);
   if (!hasMeta && items.length === 0) return null;
