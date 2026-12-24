@@ -669,14 +669,10 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                     // Unbound: hand off to the save dialog and leave the tab open.
                     if (pendingTab.savedRequestId) {
                       e.preventDefault();
-                      if (
-                        saveTabBackToCollection(
-                          pendingTab.request,
-                          pendingTab.savedRequestId,
-                          pendingTab
-                        )
-                      ) {
-                        closeTab(pendingTab.id);
+                      const { id, request, savedRequestId } = pendingTab;
+                      const close = () => closeTab(id);
+                      if (saveTabBackToCollection(request, savedRequestId, pendingTab, close)) {
+                        close();
                       }
                     } else {
                       openSaveDialog(pendingTab.id);

@@ -48,6 +48,7 @@ import {
   isCollectionSyncAllowed,
   subscribeCollectionSyncAllowed,
 } from '@/store/lib/collectionSyncAllowed';
+import { refreshSavedTabs } from '@/store/lib/refreshSavedTabs';
 import {
   isCollectionSaved,
   readPersistedCollectionIds,
@@ -408,6 +409,7 @@ async function applyPulledCollection(
   if (reconciled.conflicts.length > 0) return reconciled.conflicts;
   const { id: _id, ...updates } = reconciled.collection;
   store.updateCollection(sent.id, updates);
+  refreshSavedTabs(current, reconciled.collection);
   if (reconciled.blanked.length > 0) {
     useSyncStore.getState().addBlankedSecrets(sent.id, reconciled.blanked);
     // Persisted (web and desktop renderer) so the notice outlives a reload.

@@ -1,9 +1,11 @@
 import { toast } from 'sonner';
 import { useCollectionStore } from '@/store/useCollectionStore';
+import { useRequestStore } from '@/store/useRequestStore';
 import type { CollectionItem, Request, RequestTab } from '@/types';
 import { isBrokerRequest, isConnectionPresetMode, isStreamPresetRequest } from '@/types';
 import { snapshotBrokerTab, USERINFO_STRIPPED_WARNING } from './brokerPresets';
 import { isNameTaken, siblingNamesOfItem } from './names';
+import { askToReplaceNewer } from './replaceNewerPrompt';
 import { snapshotStreamTab } from './streamPresets';
 
 /**
@@ -30,14 +32,30 @@ export function isConnectionPresetTab(
  * tab of another kind) a connection item is never overwritten with the tab's
  * HTTP placeholder.
  *
+ * A tab whose saved item changed underneath it (`savedItemChanged`) asks first:
+ * this returns false, and `onReplaced` runs once the user confirms and it saved.
+ *
  * Returns true when saved; callers clear the tab's dirty flag on success.
  */
 export function saveTabBackToCollection(
   request: Request,
   savedRequestId: string,
-  tab?: Pick<RequestTab, 'id' | 'modeOverride'>
+  tab?: Pick<RequestTab, 'id' | 'modeOverride' | 'savedItemChanged'>,
+  onReplaced?: () => void
 ): boolean {
   const store = useCollectionStore.getState();
+  if (tab?.savedItemChanged && store.getCollectionByItemId(savedRequestId)) {
+    askToReplaceNewer({
+      name: request.name,
+      onReplace: () => {
+        const { savedItemChanged: _confirmed, ...confirmed } = tab;
+        if (!saveTabBackToCollection(request, savedRequestId, confirmed)) return;
+        useRequestStore.getState().clearTabDirty(tab.id);
+        onReplaced?.();
+      },
+    });
+    return false;
+  }
   const collection = store.getCollectionByItemId(savedRequestId);
   if (!collection) {
     toast.error('The saved collection request no longer exists');

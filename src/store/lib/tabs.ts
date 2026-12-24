@@ -19,6 +19,12 @@ export function createTabFromRequest(
   return tab;
 }
 
+/** The tab now matches its saved request. */
+export function markSaved(tab: RequestTab): RequestTab {
+  const { savedItemChanged: _savedItemChanged, ...rest } = tab;
+  return { ...rest, isDirty: false };
+}
+
 export function findTabIndex(tabs: RequestTab[], id: string | null): number {
   if (id === null) return -1;
   return tabs.findIndex((t) => t.id === id);
