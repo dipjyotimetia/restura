@@ -739,6 +739,19 @@ describe('web bucket sync service', () => {
     await expect(sync()).resolves.toMatchObject({ status: 'synced' });
   });
 
+  it('refuses a passphrase for a plain collection in the bucket', async () => {
+    vi.stubGlobal('fetch', workerBucket().fetchImpl);
+    useCollectionStore.getState().addCollection(sampleCollection());
+    const sync = () => syncNow(useCollectionStore.getState().collections[0] as Collection);
+    await bindCollectionToBucket(plain);
+    await sync();
+    await expect(
+      bindCollectionToBucket({ ...plain, encrypt: true, passphrase: 'correct horse' })
+    ).rejects.toThrow(/The bucket collection is not encrypted/);
+    expect(useSyncStore.getState().bindings['col-pull']?.encrypt).toBe(false);
+    await expect(sync()).resolves.toMatchObject({ status: 'synced' });
+  });
+
   it('refuses a folder/git-backed collection', async () => {
     useFileCollectionStore.setState({
       fileCollections: { 'col-file': { directoryPath: '/x' } as never },

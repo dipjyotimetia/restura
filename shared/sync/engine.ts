@@ -130,6 +130,10 @@ export class SyncLimitError extends Error {
   }
 }
 
+/** A passphrase, but a plain collection in the bucket (checked when binding too). */
+export const PLAIN_REMOTE_MESSAGE =
+  'The bucket collection is not encrypted, but this binding expects encryption. Disconnect and bind it again with encryption off, or use another prefix.';
+
 export class SyncEncryptionError extends Error {
   constructor(message: string) {
     super(message);
@@ -445,9 +449,7 @@ async function readIndex(
     entries = raw.objects;
   } else {
     if (input.encryption) {
-      throw new SyncEncryptionError(
-        'The bucket collection is not encrypted, but this binding expects encryption. Disconnect and bind it again with encryption off, or use another prefix.'
-      );
+      throw new SyncEncryptionError(PLAIN_REMOTE_MESSAGE);
     }
     entries = manifest.objects.map((o) => ({ ...o, blob: o.sha256 }));
   }

@@ -316,6 +316,28 @@ describe('useGit', () => {
     expect(mocks.git.worktreeFingerprint).toHaveBeenCalledTimes(6);
   });
 
+  it('stages and unstages more files than one call takes, stopping at a failure', async () => {
+    const { result } = renderHook(() => useGit(DIRECTORY));
+    await waitFor(() => expect(result.current.status).toEqual(STATUS));
+    const paths = Array.from({ length: 2001 }, (_, i) => `${i}.yaml`);
+    const groups = [paths.slice(0, 1000), paths.slice(1000, 2000), paths.slice(2000)];
+    const sent = (call: typeof mocks.git.add) => call.mock.calls.map(([, files]) => files);
+
+    await act(async () => {
+      await expect(result.current.stage(paths)).resolves.toBeNull();
+      await expect(result.current.unstage(paths)).resolves.toBeNull();
+    });
+    expect(sent(mocks.git.add)).toEqual(groups);
+    expect(sent(mocks.git.unstage)).toEqual(groups);
+
+    mocks.git.add.mockClear().mockResolvedValueOnce({ ok: true, staged: true });
+    mocks.git.add.mockResolvedValue({ ok: false, error: 'operation rejected' });
+    await act(async () => {
+      await expect(result.current.stage(paths)).resolves.toBe('operation rejected');
+    });
+    expect(sent(mocks.git.add)).toEqual(groups.slice(0, 2));
+  });
+
   it('returns action errors and does not reload collections for failed syncs', async () => {
     const { result } = renderHook(() => useGit(DIRECTORY));
     await waitFor(() => expect(result.current.status).toEqual(STATUS));

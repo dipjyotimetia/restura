@@ -19,6 +19,21 @@ export type { GitBranch, GitCommit, GitStatus, GitStatusFile, GitSyncResult };
 export type GitSyncOutcome =
   { ok: true; result: GitSyncResult } | { ok: false; error: string; code?: string };
 
+/** The most paths the desktop app accepts in one call (`GitAddFilesInputSchema`). */
+const MAX_PATHS_PER_CALL = 1000;
+
+/** Send a long path list in several calls; stops at the first that fails. */
+async function inGroups<Result extends { ok: boolean }>(
+  filePaths: string[],
+  send: (group: string[]) => Promise<Result>
+): Promise<Result> {
+  let result = await send(filePaths.slice(0, MAX_PATHS_PER_CALL));
+  for (let at = MAX_PATHS_PER_CALL; result.ok && at < filePaths.length; at += MAX_PATHS_PER_CALL) {
+    result = await send(filePaths.slice(at, at + MAX_PATHS_PER_CALL));
+  }
+  return result;
+}
+
 interface GitState {
   status: GitStatus | null;
   branches: GitBranch[];
@@ -178,7 +193,7 @@ export function useGit(directoryPath: string | null) {
     async (filePaths: string[]): Promise<string | null> => {
       const api = getElectronAPI();
       if (!api?.git || !directoryPath) return 'Git unavailable';
-      const res = await api.git.add(directoryPath, filePaths);
+      const res = await inGroups(filePaths, (group) => api.git.add(directoryPath, group));
       await refresh();
       return res.ok ? null : res.error;
     },
@@ -189,7 +204,7 @@ export function useGit(directoryPath: string | null) {
     async (filePaths: string[]): Promise<string | null> => {
       const api = getElectronAPI();
       if (!api?.git || !directoryPath) return 'Git unavailable';
-      const res = await api.git.unstage(directoryPath, filePaths);
+      const res = await inGroups(filePaths, (group) => api.git.unstage(directoryPath, group));
       await refresh();
       return res.ok ? null : res.error;
     },

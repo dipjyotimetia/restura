@@ -229,6 +229,20 @@ describe('desktop bucket sync IPC', () => {
     expect(await sync()).toMatchObject({ ok: true });
   });
 
+  it('refuses a passphrase for a plain collection in the bucket', async () => {
+    const sync = () =>
+      ipc(IPC.s3Sync.sync, { collectionId: 'col-1', collection: collection('Pets') });
+    expect((await ipc(IPC.s3Sync.bind, bindInput)).ok).toBe(true);
+    expect(await sync()).toMatchObject({ ok: true });
+    expect(
+      await ipc(IPC.s3Sync.bind, { ...bindInput, encrypt: true, passphrase: 'correct horse' })
+    ).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/The bucket collection is not encrypted/),
+    });
+    expect(await sync()).toMatchObject({ ok: true });
+  });
+
   it('rejects invalid input and unknown bindings without leaking', async () => {
     expect(await ipc(IPC.s3Sync.bind, { ...bindInput, bucket: 'Bad Bucket' })).toEqual({
       ok: false,
