@@ -1,5 +1,6 @@
 import { batchBlocker } from '@shared/ai-lab/evalCore';
 import { buildEvalFile } from '@shared/ai-lab/evalFile';
+import { blankScorerField } from '@shared/ai-lab/scorers';
 import type { ReasoningEffort } from '@shared/protocol/ai/types';
 import { memo, useCallback, useMemo } from 'react';
 import { toast } from 'sonner';
@@ -108,6 +109,10 @@ export function EvalBuilder() {
       (scorer.kind === 'judge' || scorer.kind === 'pairwise') &&
       (!scorer.judgeModel.providerConfigId || !scorer.judgeModel.model)
   );
+  const blankScorer = scorers.find((scorer) => blankScorerField(scorer));
+  const blankScorerReason = blankScorer
+    ? `Enter ${blankScorerField(blankScorer)} for the ${SCORER_LABEL[blankScorer.kind]} scorer.`
+    : null;
   // A judge must not be a model under test: it would grade its own output. Refuse
   // here with one message rather than failing every cell.
   const selectedModelRefs = useMemo<ModelRef[]>(
@@ -174,6 +179,10 @@ export function EvalBuilder() {
       toast.error(
         `Pick a judge model for the ${SCORER_LABEL[unconfiguredJudgeScorer.kind]} scorer.`
       );
+      return;
+    }
+    if (blankScorerReason) {
+      toast.error(blankScorerReason);
       return;
     }
     if (selfJudging) {
@@ -253,6 +262,7 @@ export function EvalBuilder() {
     !!draft.datasetId &&
     selectedSet.size > 0 &&
     !unconfiguredJudgeScorer &&
+    !blankScorerReason &&
     !selfJudging &&
     !running;
   const runDisabledReason = !draft.datasetId
@@ -261,9 +271,7 @@ export function EvalBuilder() {
       ? 'Select at least one model.'
       : unconfiguredJudgeScorer
         ? `Pick a judge model for the ${SCORER_LABEL[unconfiguredJudgeScorer.kind]} scorer.`
-        : selfJudging
-          ? selfJudgingReason(selfJudging)
-          : null;
+        : (blankScorerReason ?? (selfJudging ? selfJudgingReason(selfJudging) : null));
 
   useCmdEnterRun(() => {
     if (canRun) run();

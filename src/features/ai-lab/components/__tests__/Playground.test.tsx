@@ -228,6 +228,18 @@ describe('Playground run results', () => {
     }
   );
 
+  it('keeps what had arrived when the stream breaks off', async () => {
+    render(<Playground />);
+    await runAndStart();
+    act(() => {
+      starts[0]!.handlers.onChunk({ type: 'delta', text: 'Half an ans' });
+      starts[0]!.handlers.onChunk({ type: 'error', message: 'connection lost' });
+      starts[0]!.handlers.onEnd('error');
+    });
+    expect(screen.getByText('Half an ans')).toBeInTheDocument();
+    expect(screen.getByText('connection lost')).toBeInTheDocument();
+  });
+
   it('keeps a stream error as the cell result even when the stream then ends normally', async () => {
     render(<Playground />);
     await runAndStart();

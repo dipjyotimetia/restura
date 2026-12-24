@@ -23,6 +23,7 @@
 import { CREDENTIAL_HEADER_NAMES } from '../credential-header-names';
 import { bodyTokenPatterns, headerDenylistRegex } from '../secret-patterns';
 import { isLoopbackAddress, isRfc1918Address } from '../url-validation';
+import { readableProviderError } from './provider-error';
 import { isLocalProvider, type Provider } from './types';
 
 export type RedactionMode = 'default' | 'raw';
@@ -96,11 +97,13 @@ export function detectUnredactedSecrets(text: string): boolean {
  * Make an upstream error body safe to surface: remove the literal resolved key
  * (a 401 that echoes the auth header would otherwise carry it into error
  * events, eval results and persisted arena matches; ADR-0007), then pattern
- * redact, and only then clip. Order matters: clipping first could cut a key in
- * half so neither step matches it.
+ * redact, then pick the readable sentence out of a JSON body, and only then
+ * clip. Order matters: clipping first could cut a key in half so neither step
+ * matches it, and reading JSON undoes escapes that hid a key from the first pass.
  */
 export function scrubProviderError(body: string, apiKey: string | undefined, max: number): string {
-  return scrubSecretText(body, apiKey).slice(0, max);
+  const readable = readableProviderError(scrubSecretText(body, apiKey));
+  return scrubSecretText(readable, apiKey).slice(0, max);
 }
 
 /** Shorter literals are structural noise ("a", "8080"); removing them would mangle text. */

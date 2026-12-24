@@ -37,7 +37,6 @@ export function ContextPill() {
 
   return (
     <div className="mx-3 mt-2 shrink-0 truncate rounded-sp-chip bg-sp-surface-lo px-2 py-1 text-sp-11 text-sp-muted">
-      <span aria-hidden>· </span>
       {label}
     </div>
   );

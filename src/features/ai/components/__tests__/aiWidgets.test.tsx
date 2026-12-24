@@ -146,8 +146,8 @@ describe('ContextPill', () => {
   beforeEach(() => useRequestStore.setState({ tabs: [], activeTabId: null }));
 
   it('says when no tab is active', () => {
-    render(<ContextPill />);
-    expect(screen.getByText('No active tab')).toBeInTheDocument();
+    const { container } = render(<ContextPill />);
+    expect(container.textContent).toBe('No active tab');
   });
 
   it('says no tab when the active id is stale', () => {

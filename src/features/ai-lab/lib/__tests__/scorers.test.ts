@@ -416,3 +416,14 @@ describe('scorer edge cases', () => {
     ).resolves.toMatchObject({ detail: 'output is not valid JSON' });
   });
 });
+
+describe('a scorer left blank', () => {
+  it.each([
+    { id: 's', kind: 'contains', needle: '', caseInsensitive: true },
+    { id: 's', kind: 'regex', pattern: '' },
+  ] as ScorerConfig[])('$kind fails instead of passing everything', async (scorer) => {
+    const result = await runScorer(scorer, ctx());
+    expect(result.passed).toBe(false);
+    expect(result.detail).toMatch(/has no value/);
+  });
+});
