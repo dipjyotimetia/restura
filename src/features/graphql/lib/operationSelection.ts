@@ -67,6 +67,41 @@ export function applyOperationSelection(
   };
 }
 
+/** Where the selected operation sits, kept while its name is missing from the document. */
+export interface OperationAnchor {
+  tabId: string | undefined;
+  index: number;
+}
+
+/**
+ * `body` with `query` as its document. The selection is stored by name, so
+ * renaming the selected operation would drop it; while the number of operations
+ * is the same, the one at the selected position takes the selection along.
+ * A half-typed name that is empty or taken by another operation is not stored:
+ * `anchor` remembers the position until the name is usable.
+ */
+export function applyQueryEdit(
+  body: RequestBody,
+  query: string,
+  anchor: OperationAnchor
+): { body: RequestBody; anchor: OperationAnchor } {
+  const next = { ...body, raw: query };
+  const stored = body.graphqlOperationName;
+  if (!stored) return { body: next, anchor };
+  const before = listGraphQLOperations(body.raw ?? '').operations;
+  const found = before.findIndex((o) => o.name === stored);
+  const at = found === -1 ? anchor : { ...anchor, index: found };
+  const after = listGraphQLOperations(query).operations;
+  if (after.some((o) => o.name === stored) || after.length !== before.length) {
+    return { body: next, anchor: at };
+  }
+  const renamed = after[at.index]?.name;
+  if (!renamed || after.filter((o) => o.name === renamed).length > 1) {
+    return { body: next, anchor: at };
+  }
+  return { body: { ...next, graphqlOperationName: renamed }, anchor: at };
+}
+
 /** Cmd+Enter target: the operation under the cursor, else the selected one. */
 export function operationForRun(
   state: GraphQLOperationState,

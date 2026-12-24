@@ -89,8 +89,25 @@ describe('generateVariablesTemplate', () => {
     );
     const template = generateVariablesTemplate(vars);
     const parsed = JSON.parse(template);
-    expect(parsed).toHaveProperty('id', '');
-    expect(parsed).toHaveProperty('name', '');
+    // `$name` is optional and has no default: a made-up value would be sent.
+    expect(parsed).toEqual({ id: '' });
+  });
+
+  it('writes object, list and enum defaults as JSON, not as GraphQL literals', () => {
+    const vars = parseVariables(
+      'query Q($f: Filter = {tags: [RED, BLUE], limit: 5, name: "x"}, $c: [Color!] = [RED], $o: Order = ASC, $n: Int = null) { a }'
+    );
+    expect(JSON.parse(generateVariablesTemplate(vars))).toEqual({
+      f: { tags: ['RED', 'BLUE'], limit: 5, name: 'x' },
+      c: ['RED'],
+      o: 'ASC',
+      n: null,
+    });
+  });
+
+  it('leaves optional custom types out instead of sending {}', () => {
+    const vars = parseVariables('query Q($c: Color, $f: FilterInput!) { a }');
+    expect(JSON.parse(generateVariablesTemplate(vars))).toEqual({ f: {} });
   });
 
   it('uses default value when provided', () => {
@@ -166,14 +183,13 @@ describe('scopeVariablesToOperation', () => {
 
   it('keeps values for shared names, adds defaults, drops the rest', () => {
     const out = scopeVariablesToOperation('{"id":"u-1","stale":true}', vars);
-    expect(JSON.parse(out ?? '')).toEqual({ id: 'u-1', limit: 5, tags: [] });
+    expect(JSON.parse(out ?? '')).toEqual({ id: 'u-1', limit: 5 });
   });
 
   it('treats empty input as an empty object', () => {
     expect(JSON.parse(scopeVariablesToOperation('', vars) ?? '')).toEqual({
       id: '',
       limit: 5,
-      tags: [],
     });
   });
 

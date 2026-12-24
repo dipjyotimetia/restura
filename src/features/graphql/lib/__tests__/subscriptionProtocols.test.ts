@@ -385,6 +385,55 @@ describe('graphql-transport-ws (explicit)', () => {
   });
 });
 
+describe('graphql-transport-ws: a rejected or dropped socket is final', () => {
+  it.each(['auto', 'graphql-transport-ws'] as const)(
+    'shows why the server refused the connection, without retrying (%s)',
+    async (protocol) => {
+      const { log } = installFakeElectron();
+      const msgs = await run(`${modern.url}/graphql-forbidden`, { protocol });
+      expect(msgs.at(-1)).toMatchObject({
+        type: 'error',
+        error: 'Connection closed (4403: Forbidden)',
+      });
+      expect(log.wsConnects).toHaveLength(1);
+    }
+  );
+
+  // 1000 is the one graphql-ws reconnects on even with `retryAttempts: 0`.
+  it.each([1000, 1012])('reports a socket the server closes mid-stream (%i)', async (code) => {
+    const { log } = installFakeElectron();
+    modern.reset();
+    const msgs = await run(`${modern.url}/graphql-drop?code=${code}&reason=bye`, {
+      protocol: 'graphql-transport-ws',
+    });
+    expect(msgs.at(-1)).toMatchObject({ type: 'error', error: `Connection closed (${code}: bye)` });
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(log.wsConnects).toHaveLength(1);
+    expect(modern.graphqlSubscribePayloads()).toHaveLength(1);
+  });
+
+  it('leaves no unhandled rejection when disconnected while connecting', async () => {
+    const unhandled = vi.fn();
+    process.on('unhandledRejection', unhandled);
+    try {
+      installFakeElectron();
+      const client = new GraphQLSubscriptionClient(modern.url, {});
+      client.connect({
+        url: 'ws://127.0.0.1:1/graphql',
+        query: 'subscription { tick { n } }',
+        protocol: 'graphql-transport-ws',
+        onMessage: () => {},
+      });
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      client.disconnect();
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(unhandled).not.toHaveBeenCalled();
+    } finally {
+      process.off('unhandledRejection', unhandled);
+    }
+  });
+});
+
 describe('graphql-sse client (distinct connections)', () => {
   it('POSTs the operation through the desktop SSE IPC handler', async () => {
     const { log } = installFakeElectron();

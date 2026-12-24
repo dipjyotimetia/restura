@@ -1,17 +1,14 @@
 import { ProtocolCodeDialog } from '@/components/shared/ProtocolCodeDialog';
 import { graphqlCodeGenerators } from '@/lib/shared/codeGenerators/graphql';
 import type { HttpRequest } from '@/types';
+import { readVariablesText } from '../lib/variablesText';
 
-/** Variables as an object for code generation; invalid JSON → `{}`. */
+/** Variables as an object for code generation (bare `{{tokens}}` as strings); invalid JSON → `{}`. */
 function parseVariablesOrEmpty(text: string): Record<string, unknown> {
-  try {
-    const parsed: unknown = JSON.parse(text || '{}');
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
-      ? (parsed as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
+  const parsed = readVariablesText(text);
+  return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+    ? (parsed as Record<string, unknown>)
+    : {};
 }
 
 /** "Code" for a GraphQL operation: cURL / fetch / requests via graphqlCodeGenerators. */

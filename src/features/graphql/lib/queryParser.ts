@@ -5,7 +5,7 @@ import {
   listGraphQLOperations,
   selectGraphQLOperation,
 } from '@shared/graphql/operations';
-import { parse } from 'graphql';
+import { parse, parseValue, valueFromASTUntyped } from 'graphql';
 import type { GraphQLVariable } from '../types';
 
 export type { GraphQLOperationType };
@@ -146,22 +146,30 @@ export function generateDefaultValue(type: string): unknown {
   }
 }
 
-// Generate variables JSON template from parsed variables
+/** A default value's GraphQL literal as JSON: `{tags: [RED]}` → `{ tags: ['RED'] }`. */
+function defaultLiteralToJson(literal: string): unknown {
+  try {
+    return valueFromASTUntyped(parseValue(literal));
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * JSON template for an operation's variables: declared defaults and a blank for
+ * every required variable. An optional variable without a default is left out,
+ * because a made-up value for it (`0`, or `{}` for an enum) would be sent.
+ */
 export function generateVariablesTemplate(variables: GraphQLVariable[]): string {
   const template: Record<string, unknown> = {};
-
   for (const variable of variables) {
     if (variable.defaultValue) {
-      try {
-        template[variable.name] = JSON.parse(variable.defaultValue);
-      } catch {
-        template[variable.name] = variable.defaultValue;
-      }
-    } else {
+      // A literal that doesn't parse yet is skipped (undefined is not serialised).
+      template[variable.name] = defaultLiteralToJson(variable.defaultValue);
+    } else if (variable.isRequired) {
       template[variable.name] = generateDefaultValue(variable.type);
     }
   }
-
   return JSON.stringify(template, null, 2);
 }
 
@@ -215,8 +223,8 @@ export function extractOperationType(
 
 /**
  * Re-scope a variables JSON object to `variables` (the selected operation's
- * definitions): values for shared names are kept, missing ones get a template
- * default and the rest are dropped. Returns null — leave the editor alone —
+ * definitions): values for shared names are kept, missing ones get their
+ * template value, if any, and the rest are dropped. Returns null — leave the editor alone —
  * when the current text isn't a JSON object or nothing would change.
  */
 export function scopeVariablesToOperation(
@@ -235,11 +243,13 @@ export function scopeVariablesToOperation(
   const defaults = JSON.parse(generateVariablesTemplate(variables)) as Record<string, unknown>;
   const next: Record<string, unknown> = {};
   for (const v of variables) {
-    next[v.name] = Object.hasOwn(existing, v.name) ? existing[v.name] : defaults[v.name];
+    if (Object.hasOwn(existing, v.name)) next[v.name] = existing[v.name];
+    else if (Object.hasOwn(defaults, v.name)) next[v.name] = defaults[v.name];
   }
+  const names = Object.keys(next);
   const unchanged =
-    Object.keys(existing).length === variables.length &&
-    variables.every((v) => Object.hasOwn(existing, v.name));
+    names.length === Object.keys(existing).length &&
+    names.every((name) => Object.hasOwn(existing, name));
   return unchanged ? null : JSON.stringify(next, null, 2);
 }
 

@@ -1,18 +1,25 @@
 import { act, render } from '@testing-library/react';
+import { useEffect } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   editorProps: null as {
     beforeMount: (monaco: unknown) => void;
     onMount: (editor: unknown, monaco: unknown) => void;
+    onChange: (value: string | undefined) => void;
   } | null,
+  /** What the library does in a passive effect when `path` changes: swap the model. */
+  onPath: null as ((path: string) => void) | null,
   registerGraphQLLanguage: vi.fn(),
   findVariableTokens: vi.fn(() => []),
 }));
 
 vi.mock('@monaco-editor/react', () => ({
-  default: (props: typeof mocks.editorProps) => {
+  default: (props: NonNullable<typeof mocks.editorProps> & { path?: string }) => {
     mocks.editorProps = props;
+    useEffect(() => {
+      if (props.path) mocks.onPath?.(props.path);
+    }, [props.path]);
     return <div data-testid="monaco-editor" />;
   },
 }));
@@ -29,17 +36,20 @@ vi.mock('@/features/graphql/lib/monacoGraphql', () => ({
 
 import CodeEditor from '../CodeEditor';
 
+const QUERY = 'query { ping }';
+
 describe('CodeEditor Monaco lifecycle', () => {
   beforeEach(() => {
     mocks.editorProps = null;
+    mocks.onPath = null;
     mocks.registerGraphQLLanguage.mockReset();
     mocks.findVariableTokens.mockReset();
     mocks.findVariableTokens.mockReturnValue([]);
   });
 
   it('registers GraphQL before mount and reports each active path model', () => {
-    const firstModel = { uri: { toString: () => 'inmemory://first' }, getValue: () => '' };
-    const secondModel = { uri: { toString: () => 'inmemory://second' }, getValue: () => '' };
+    const firstModel = { uri: { toString: () => 'inmemory://first' }, getValue: () => QUERY };
+    const secondModel = { uri: { toString: () => 'inmemory://second' }, getValue: () => QUERY };
     let model = firstModel;
     let onDidChangeModel: (() => void) | undefined;
     const editor = {
@@ -56,7 +66,7 @@ describe('CodeEditor Monaco lifecycle', () => {
     const onModelChange = vi.fn();
     const monaco = { Range: class {} };
 
-    render(<CodeEditor value="query { ping }" language="graphql" onModelChange={onModelChange} />);
+    render(<CodeEditor value={QUERY} language="graphql" onModelChange={onModelChange} />);
 
     act(() => {
       mocks.editorProps?.beforeMount(monaco);
@@ -179,7 +189,7 @@ describe('CodeEditor Monaco lifecycle', () => {
   it('Cmd/Ctrl+Enter inside the editor fires the app-wide send shortcut', () => {
     const actions: Array<{ id: string; keybindings?: number[]; run: () => void }> = [];
     const editor = {
-      getModel: () => ({ uri: { toString: () => 'inmemory://x' }, getValue: () => '' }),
+      getModel: () => ({ uri: { toString: () => 'inmemory://x' }, getValue: () => '{}' }),
       updateOptions: vi.fn(),
       layout: vi.fn(),
       onDidChangeModelContent: () => ({ dispose: vi.fn() }),
@@ -205,5 +215,106 @@ describe('CodeEditor Monaco lifecycle', () => {
     expect(seen[0]?.key).toBe('Enter');
     expect(seen[0]?.metaKey || seen[0]?.ctrlKey).toBe(true);
     expect(seen[0]?.defaultPrevented).toBe(false);
+  });
+});
+
+/** A text model that applies edits, and an editor showing whichever model is set. */
+function fakeEditor(initial: Record<string, string>, active: string) {
+  const undo: string[] = [];
+  const contentListeners: Array<() => void> = [];
+  const models = Object.fromEntries(
+    Object.keys(initial).map((path) => [
+      path,
+      {
+        text: initial[path] as string,
+        getValue() {
+          return this.text;
+        },
+        getFullModelRange: () => 'full',
+        pushStackElement: vi.fn(),
+        pushEditOperations(_selections: unknown, edits: Array<{ text: string }>) {
+          undo.push(this.text);
+          this.text = edits[0]?.text ?? '';
+          for (const listener of contentListeners) listener();
+        },
+        setValue: vi.fn(),
+        dispose: vi.fn(),
+      },
+    ])
+  );
+  let current = active;
+  let modelListener: (() => void) | undefined;
+  const editor = {
+    getModel: () => models[current],
+    getValue: () => models[current]?.text,
+    updateOptions: vi.fn(),
+    layout: vi.fn(),
+    saveViewState: vi.fn(() => 'view'),
+    restoreViewState: vi.fn(),
+    onDidChangeModelContent: (listener: () => void) => {
+      contentListeners.push(listener);
+      return { dispose: vi.fn() };
+    },
+    onDidChangeModel: (listener: () => void) => {
+      modelListener = listener;
+      return { dispose: vi.fn() };
+    },
+    getAction: () => undefined,
+  };
+  const show = (path: string) => {
+    current = path;
+    modelListener?.();
+  };
+  return { editor, models, undo, show, contentListeners };
+}
+
+describe('CodeEditor with a retained model', () => {
+  const monaco = { Range: class {} };
+
+  it('shows the current value when it remounts on a model that holds older text', () => {
+    const { editor, models, undo } = fakeEditor({ a: '{"old":1}' }, 'a');
+    const onChange = vi.fn();
+    render(<CodeEditor value='{"new":2}' path="a" modelOwner="tab-1" onChange={onChange} />);
+    act(() => mocks.editorProps?.onMount(editor, monaco));
+
+    expect(models.a?.text).toBe('{"new":2}');
+    // An edit, not a reset: the older text is one undo away.
+    expect(undo).toEqual(['{"old":1}']);
+    expect(models.a?.setValue).not.toHaveBeenCalled();
+    expect(editor.restoreViewState).toHaveBeenCalledWith('view');
+  });
+
+  it('leaves a model that already holds the value alone', () => {
+    const { editor, undo } = fakeEditor({ a: 'x\r\ny' }, 'a');
+    render(<CodeEditor value={'x\ny'} path="a" modelOwner="tab-1" />);
+    act(() => mocks.editorProps?.onMount(editor, monaco));
+    expect(undo).toEqual([]);
+  });
+
+  it('brings the model of a new path up to date without reporting an edit', () => {
+    const { editor, models, show, contentListeners } = fakeEditor({ a: 'A', b: 'old B' }, 'a');
+    const onChange = vi.fn();
+    const props = { modelOwner: 'tab-1', language: 'plaintext', onChange };
+    const { rerender } = render(<CodeEditor value="A" path="a" {...props} />);
+    act(() => mocks.editorProps?.onMount(editor, monaco));
+    // As @monaco-editor/react does: report every content change to onChange.
+    contentListeners.push(() => mocks.editorProps?.onChange(editor.getValue()));
+
+    mocks.onPath = show;
+    rerender(<CodeEditor value="B" path="b" {...props} />);
+
+    expect(models.b?.text).toBe('B');
+    expect(models.a?.text).toBe('A');
+    // The model of the path we left stays retained for when we come back.
+    expect(models.a?.dispose).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('does not touch the model when the value changes while mounted (typing)', () => {
+    const { editor, undo } = fakeEditor({ a: 'A' }, 'a');
+    const { rerender } = render(<CodeEditor value="A" path="a" modelOwner="tab-1" />);
+    act(() => mocks.editorProps?.onMount(editor, monaco));
+    rerender(<CodeEditor value="AB" path="a" modelOwner="tab-1" />);
+    expect(undo).toEqual([]);
   });
 });

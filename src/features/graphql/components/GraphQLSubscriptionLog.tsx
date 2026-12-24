@@ -2,13 +2,14 @@ import { memo, useMemo, useState } from 'react';
 import { LogEmpty } from '@/components/shared/messageLog/LogParts';
 import { type LogRowProps, LogRows } from '@/components/shared/messageLog/LogRows';
 import {
+  DroppedNotice,
   MessageLogToolbar,
   useFrozenView,
 } from '@/components/shared/messageLog/MessageLogControls';
 import { formatClockTime } from '@/lib/shared/console-format';
 import { filteredEmptyText, filterLog, type LogDirection } from '@/lib/shared/messageLog';
 import { cn } from '@/lib/shared/utils';
-import type { SubscriptionLogMessage } from '../lib/subscriptionLog';
+import { MAX_SUBSCRIPTION_MESSAGES, type SubscriptionLogMessage } from '../lib/subscriptionLog';
 
 const DIRECTIONS: ReadonlyArray<LogDirection> = ['in', 'error', 'system'];
 
@@ -74,12 +75,15 @@ const SubscriptionRow = memo(function SubscriptionRow({
  */
 export function GraphQLSubscriptionLog({
   messages,
+  dropped,
   isSubscribed,
   exportName,
   exportMeta,
   onClear,
 }: {
   messages: SubscriptionLogMessage[];
+  /** Older messages the log cap has evicted. */
+  dropped?: number;
   isSubscribed: boolean;
   exportName: string;
   exportMeta?: Record<string, unknown>;
@@ -113,6 +117,7 @@ export function GraphQLSubscriptionLog({
           onClear={onClear}
           hasEntries={messages.length > 0}
         />
+        <DroppedNotice dropped={dropped} max={MAX_SUBSCRIPTION_MESSAGES} />
       </div>
       {messages.length > 0 && visible.length === 0 ? (
         <LogEmpty>{filteredEmptyText('message', newCount)}</LogEmpty>

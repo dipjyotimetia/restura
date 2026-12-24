@@ -97,6 +97,7 @@ describe('subscriptionSocket helpers', () => {
     [{ message: 'm' }, 'm'],
     [{ reason: 'r' }, 'r'],
     [{ code: 4400 }, 'Connection closed (4400)'],
+    [{ code: 4403, reason: 'Forbidden' }, 'Connection closed (4403: Forbidden)'],
     ['text', 'text'],
     [null, 'fallback'],
     [{}, 'fallback'],

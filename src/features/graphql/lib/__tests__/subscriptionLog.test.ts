@@ -42,13 +42,16 @@ describe('subscriptionLog', () => {
     expect(withoutPayload[0]).not.toHaveProperty('payloadText');
   });
 
-  it('keeps the data count correct when the bounded log evicts a message', () => {
+  it('keeps counting received events, and the dropped ones, past the cap', () => {
     let log = emptySubscriptionLog;
     for (let i = 0; i < MAX_SUBSCRIPTION_MESSAGES; i++) {
       log = appendSubscriptionLog(log, message(i));
     }
     log = appendSubscriptionLog(log, message(MAX_SUBSCRIPTION_MESSAGES, 'connected'));
 
-    expect(log.dataCount).toBe(MAX_SUBSCRIPTION_MESSAGES - 1);
+    log = appendSubscriptionLog(log, message(MAX_SUBSCRIPTION_MESSAGES + 1));
+
+    expect(log.dataCount).toBe(MAX_SUBSCRIPTION_MESSAGES + 1);
+    expect(log.dropped).toBe(2);
   });
 });
