@@ -20,6 +20,7 @@ import { useAiChatStore } from '@/features/ai/store';
 import { ReplaceNewerDialog } from '@/features/collections/components/ReplaceNewerDialog';
 import { saveToCollectionBlockedReason } from '@/features/collections/lib/collectable';
 import { canSaveTab, saveTabBackToCollection } from '@/features/collections/lib/saveBack';
+import { CookieManagerHost } from '@/features/http/components/CookieManager/CookieManagerHost';
 import { queueAutoSend } from '@/features/http/lib/autoSend';
 import { setActiveHttpUrl } from '@/features/http/lib/setActiveHttpUrl';
 import { useShareLinkImport } from '@/features/share/hooks/useShareLinkImport';
@@ -628,6 +629,7 @@ export default function Home() {
           onOpenGitHubDraft={handleOpenGitHubDraft}
         />
       )}
+      <CookieManagerHost />
       <ReplaceNewerDialog />
       {saveDialogTabId && (
         <SaveToCollectionDialog

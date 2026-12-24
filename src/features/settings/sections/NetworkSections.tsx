@@ -4,8 +4,10 @@ import { useState } from 'react';
 import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
 import { PROXY_SIGN_IN_HINTS, ProxySignInMethod } from '@/components/shared/ProxySignInMethod';
 import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
 import { Floater, Segmented, Stepper, TextField, ToggleField } from '@/components/ui/spatial';
 import SecretInput from '@/features/auth/components/SecretInput';
+import { openCookieManager } from '@/features/http/lib/openCookieManager';
 import { isKeyPress } from '@/lib/shared/ime';
 import { cn } from '@/lib/shared/utils';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -146,6 +148,15 @@ export function RequestsSection() {
               onChange={(value) => updateSettings({ disableCookieJar: value })}
               ariaLabel="Disable cookie jar"
             />
+          }
+        />
+        <FieldRow
+          label="Stored cookies"
+          hint="See, add, edit and delete the cookies kept from responses."
+          control={
+            <Button variant="outline" size="sm" onClick={openCookieManager}>
+              Manage cookies
+            </Button>
           }
         />
       </FieldGroup>
