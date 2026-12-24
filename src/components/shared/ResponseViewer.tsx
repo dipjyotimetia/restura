@@ -16,7 +16,7 @@ import {
 import { ResponseHeadersPanel } from '@/components/shared/ResponseHeadersPanel';
 import { ResponseSkeleton } from '@/components/shared/ResponseSkeleton';
 import { ResponseStatus } from '@/components/shared/ResponseStatus';
-import { ResponseTestsPanel } from '@/components/shared/ResponseTestsPanel';
+import { ResponseTestsPanel, testsBadge } from '@/components/shared/ResponseTestsPanel';
 import { IconButton, LayoutToggleButton } from '@/components/shared/ResponseToolbarButtons';
 import {
   formatCancelElapsed,
@@ -141,7 +141,6 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
   // pm.visualizer.set output, from either phase; the test phase wins if both fired.
   const visualization =
     scriptResult?.test?.visualization ?? scriptResult?.preRequest?.visualization;
-  const testResults = scriptResult?.test?.tests ?? [];
   const contract = currentResponse?.contract;
   const isLoading = useRequestStore((state) => state.isLoading);
   // A cancelled send leaves the previous response (if any) on screen: say so.
@@ -382,6 +381,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
 
   if (streamingEvents) return <StreamingResponsePanel events={streamingEvents} />;
 
+  const scriptBadge = testsBadge(scriptResult);
   const tabs: ReadonlyArray<SubTab<ResponseTab>> = [
     ...(language === 'html' ? [{ value: 'preview' as const, label: 'Preview' }] : []),
     {
@@ -398,9 +398,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
     {
       value: 'tests' as const,
       label: 'Tests',
-      ...(testResults.length > 0 && {
-        badge: `${testResults.filter((t) => t.passed).length}/${testResults.length}`,
-      }),
+      ...(scriptBadge && { badge: scriptBadge }),
     },
     // Contract tab — only when the request's collection has an OpenAPI spec.
     ...(contract
@@ -730,7 +728,12 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
                   </div>
                 )}
 
-                {activeTab === 'tests' && <ResponseTestsPanel result={scriptResult?.test} />}
+                {activeTab === 'tests' && (
+                  <ResponseTestsPanel
+                    result={scriptResult?.test}
+                    preRequest={scriptResult?.preRequest}
+                  />
+                )}
 
                 {activeTab === 'contract' && contract && <ResponseContractPanel check={contract} />}
 

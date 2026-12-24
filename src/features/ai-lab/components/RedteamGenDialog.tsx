@@ -1,6 +1,7 @@
 import { ShieldAlert } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { DraftNumberInput } from '@/components/shared/DraftNumberInput';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -11,7 +12,6 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
   Select,
@@ -21,6 +21,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { wholeNumber } from '@/hooks/useNumberDraft';
 import { completeLlm, specFor } from '../lib/llmClient';
 import type { RedteamCategory } from '../lib/redteamGen';
 import { buildRedteamMessages, DATASET_TOOL, parseGeneratedCases } from '../lib/redteamGen';
@@ -178,13 +179,13 @@ export function RedteamGenDialog({ onCreated }: { onCreated?: (datasetId: string
               <Label htmlFor="redteam-count" className="sp-label">
                 # cases
               </Label>
-              <Input
+              <DraftNumberInput
                 id="redteam-count"
-                type="number"
                 min={1}
                 max={50}
                 value={count}
-                onChange={(e) => setCount(Number(e.target.value) || 1)}
+                toSaved={wholeNumber(1, 50)}
+                onValueChange={setCount}
               />
             </div>
           </div>

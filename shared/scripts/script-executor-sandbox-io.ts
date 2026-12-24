@@ -138,10 +138,16 @@ export function completionErrorMessage(
   return undefined;
 }
 
-/** The same text a synchronous script error has always been reported with. */
+/** A thrown value as people read errors: `ReferenceError: x is not defined (line 3)`. */
 export function describeQuickJsError(vm: QuickJSContext, handle: QuickJSHandle): string {
-  const errorValue = vm.dump(handle);
-  return typeof errorValue === 'string' ? errorValue : JSON.stringify(errorValue);
+  const errorValue: unknown = vm.dump(handle);
+  if (typeof errorValue === 'string') return errorValue;
+  const { name, message, stack } = (errorValue ?? {}) as Record<string, unknown>;
+  if (typeof message !== 'string') return JSON.stringify(errorValue);
+  const text = typeof name === 'string' && name ? `${name}: ${message}` : message;
+  // The first frame in the user's own script; library frames have other names.
+  const line = typeof stack === 'string' ? /user-script\.js:(\d+)/.exec(stack)?.[1] : undefined;
+  return line ? `${text} (line ${line})` : text;
 }
 
 /** Read `__pm_execution_state__` back into the typed sentinel shape. */

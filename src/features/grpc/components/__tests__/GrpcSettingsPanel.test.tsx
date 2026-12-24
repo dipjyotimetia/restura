@@ -89,12 +89,14 @@ describe('GrpcSettingsPanel retry and compression', () => {
     const h = renderSettings({ retryMaxAttempts: 1 });
     const attempts = screen.getByLabelText('Max retry attempts');
     fireEvent.change(attempts, { target: { value: '42' } });
+    fireEvent.change(attempts, { target: { value: '0' } });
+    // An emptied field is still being typed in: nothing is saved for it.
     fireEvent.change(attempts, { target: { value: '' } });
     expect(h.onRetryMaxAttemptsChange.mock.calls).toEqual([[10], [1]]);
     const delay = screen.getByLabelText('Retry delay in milliseconds');
     fireEvent.change(delay, { target: { value: '-5' } });
     fireEvent.change(delay, { target: { value: '' } });
-    expect(h.onRetryDelayMsChange.mock.calls).toEqual([[0], [0]]);
+    expect(h.onRetryDelayMsChange.mock.calls).toEqual([[0]]);
     expect(screen.queryByRole('radiogroup')).toBeNull();
   });
 

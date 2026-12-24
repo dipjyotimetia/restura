@@ -1,4 +1,5 @@
 import { Plus, X } from 'lucide-react';
+import { DraftNumberInput } from '@/components/shared/DraftNumberInput';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -24,18 +25,16 @@ export function JudgeAnchorsEditor({ anchors, onChange }: JudgeAnchorsEditorProp
       {list.map((anchor, index) => (
         <div key={index} className="space-y-1.5 border-l border-sp-line pl-3">
           <div className="flex items-center gap-2">
-            <Input
+            <DraftNumberInput
               className="w-20"
-              type="number"
               step={0.1}
               min={0}
               max={1}
               aria-label={`Anchor ${index + 1} score`}
               title="Score this example deserves (0-1)"
               value={anchor.score}
-              onChange={(event) =>
-                update(index, { score: clamp01(Number(event.target.value) || 0) })
-              }
+              toSaved={clamp01}
+              onValueChange={(score) => update(index, { score })}
             />
             <Input
               className="flex-1"

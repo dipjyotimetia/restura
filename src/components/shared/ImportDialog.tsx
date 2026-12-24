@@ -1,7 +1,7 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import type { DeepLinkImportFormat } from '@shared/deep-link';
 import { parseShareUrl, type ShareImportRequest } from '@shared/share';
-import { Check, Download, Lock, Upload, X } from 'lucide-react';
+import { Check, Download, Lock, X } from 'lucide-react';
 import {
   type ChangeEvent,
   type DragEvent,
@@ -28,8 +28,10 @@ import {
   importHoppscotchEnvironmentDetailed,
   importHttpFile,
   importPostmanEnvironmentDetailed,
+  importPostmanGlobals,
   isHoppscotchEnvironment,
   isPostmanEnvironment,
+  isPostmanGlobals,
   parseHarImport,
 } from '@/features/collections/lib/importers';
 import { importPostmanV3Files } from '@/features/collections/lib/importers/postman';
@@ -46,11 +48,13 @@ import { assertValidEnvironments } from '@/lib/shared/store-validators';
 import { cn } from '@/lib/shared/utils';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
+import { useGlobalsStore } from '@/store/useGlobalsStore';
 import type { Collection } from '@/types';
 import { HarImportReview } from './HarImportReview';
 import { ImportFolderPicker } from './ImportFolderPicker';
 import { ImportDropZone, ImportFormatCard } from './ImportFormatPicker';
 import { ImportLinkReview, ImportRemoteUrlPanel } from './ImportLinkReview';
+import { ImportPasteArea } from './ImportPasteArea';
 import { ImportFormatMismatch, ImportStatusBanner } from './ImportStatusBanner';
 import {
   assertImportable,
@@ -101,8 +105,6 @@ export default function ImportDialog({
   const [activeFormat, setActiveFormat] = useState<ImportType>('postman');
   const [environmentOnlyName, setEnvironmentOnlyName] = useState<string | null>(null);
   const [storeSecretsAsHandles, setStoreSecretsAsHandles] = useState(false);
-  const [pasteOpen, setPasteOpen] = useState(false);
-  const [pasteText, setPasteText] = useState('');
   const [pendingOutcome, setPendingOutcome] = useState<PendingOutcome | null>(null);
   const [reviewFormat, setReviewFormat] = useState<ParsedImportType | null>(null);
   const [harPreview, setHarPreview] = useState<HarImportPreview | null>(null);
@@ -139,6 +141,9 @@ export default function ImportDialog({
     const envOptions = { keepSecretValues: isElectron() };
     if (type === 'postman' && isPostmanEnvironment(data)) {
       return { kind: 'environment-only', ...importPostmanEnvironmentDetailed(data, envOptions) };
+    }
+    if (type === 'postman' && isPostmanGlobals(data)) {
+      return { kind: 'environment-only', ...importPostmanGlobals(data, envOptions) };
     }
     if (type === 'hoppscotch' && isHoppscotchEnvironment(data)) {
       return { kind: 'environment-only', ...importHoppscotchEnvironmentDetailed(data, envOptions) };
@@ -177,14 +182,24 @@ export default function ImportDialog({
     return processImportData(parseImportFileContent(text, file.name), type);
   };
 
+  // Drops whatever is up for review. A source that fails, a new one and closing
+  // all do this, so Confirm can only ever import what was chosen last.
+  const clearReview = () => {
+    setPendingOutcome(null);
+    setReviewFormat(null);
+    setHarPreview(null);
+    setSelectedHarEntries(new Set());
+    setSelectedHarEnvironments(new Set());
+    setWarnings([]);
+  };
+
   const stageImport = (
     outcome: ProcessOutcome,
     sourceFormat: ParsedImportType | 'har' | null = null
   ) => {
+    clearReview();
     if ('kind' in outcome && outcome.kind === 'har-preview') {
       setImportedCollectionName(null);
-      setPendingOutcome(null);
-      setReviewFormat(null);
       setHarPreview(outcome.preview);
       setSelectedHarEntries(
         new Set(
@@ -193,18 +208,12 @@ export default function ImportDialog({
           )
         )
       );
-      setSelectedHarEnvironments(new Set());
       setWarnings(outcome.preview.warnings);
       setImportStatus('idle');
       return;
     }
-    if ('kind' in outcome) {
-      setWarnings(outcome.warnings);
-    } else {
-      assertImportable(outcome.collection);
-      setWarnings(outcome.warnings);
-    }
-    setHarPreview(null);
+    if (!('kind' in outcome)) assertImportable(outcome.collection);
+    setWarnings(outcome.warnings);
     setClashChoice('keep-both');
     setImportedCollectionName(null);
     setPendingOutcome(outcome);
@@ -220,7 +229,7 @@ export default function ImportDialog({
     try {
       await commitPendingImport(pendingOutcome);
     } catch (error) {
-      handleImportError(error);
+      showImportError(error); // The review stays: it is what failed, and can be retried.
     } finally {
       confirmingRef.current = false;
       setConfirming(false);
@@ -234,10 +243,15 @@ export default function ImportDialog({
   const commitPendingImport = async (outcome: PendingOutcome) => {
     assertValidEnvironments('kind' in outcome ? [outcome.environment] : outcome.environments);
     if ('kind' in outcome) {
-      addEnvironment(outcome.environment);
+      const { environment } = outcome;
+      if (outcome.scope === 'globals') {
+        const added = environment.variables.map(({ key, value }) => [key, value] as const);
+        useGlobalsStore.getState().applyMutations(Object.fromEntries(added));
+      } else addEnvironment(environment);
       setImportStatus('success');
       setWarnings(outcome.warnings);
-      setEnvironmentOnlyName(outcome.environment.name);
+      setEnvironmentOnlyName(outcome.scope === 'globals' ? null : environment.name);
+      setImportedCollectionName(outcome.scope === 'globals' ? environment.name : null);
       setPendingOutcome(null);
       setReviewFormat(null);
       // Like collection imports, stay open while there are warnings to read.
@@ -319,7 +333,7 @@ export default function ImportDialog({
       setHarPreview(null);
       setImportStatus('success');
     } catch (error) {
-      handleImportError(error);
+      showImportError(error);
     } finally {
       confirmingRef.current = false;
     }
@@ -343,9 +357,13 @@ export default function ImportDialog({
     });
   };
 
-  const handleImportError = (error: unknown) => {
+  const showImportError = (error: unknown) => {
     setImportStatus('error');
     setErrorMessage(error instanceof Error ? error.message : 'Failed to import collection');
+  };
+  const handleImportError = (error: unknown) => {
+    clearReview();
+    showImportError(error);
   };
 
   const importFile = async (file: File, type: Exclude<ImportType, 'url'>) => {
@@ -365,10 +383,14 @@ export default function ImportDialog({
     open,
     activeFormat,
     importFile,
-    onBeforeSniff: () => setImportStatus('idle'),
+    onBeforeSniff: () => {
+      setImportStatus('idle');
+      clearReview();
+    },
     onClose: () => {
-      setImportStatus((status) => (status === 'error' ? 'idle' : status));
+      setImportStatus('idle');
       setErrorMessage('');
+      clearReview();
     },
   });
 
@@ -425,17 +447,15 @@ export default function ImportDialog({
     else await importPickedFile(file);
   };
 
-  const handlePasteImport = async () => {
-    if (!pasteText.trim()) return;
+  const handlePasteImport = async (text: string): Promise<boolean> => {
+    if (activeFormat === 'url') return false;
     try {
-      if (activeFormat === 'url') return;
-      const data = parseImportPastedContent(pasteText, activeFormat);
-      const outcome = await processImportData(data, activeFormat);
-      stageImport(outcome, activeFormat);
-      setPasteText('');
-      setPasteOpen(false);
+      const data = parseImportPastedContent(text, activeFormat);
+      stageImport(await processImportData(data, activeFormat), activeFormat);
+      return true;
     } catch (error: unknown) {
       handleImportError(error);
+      return false;
     }
   };
 
@@ -592,10 +612,7 @@ export default function ImportDialog({
                 onClashChoiceChange={setClashChoice}
                 confirming={confirming}
                 onConfirm={() => void confirmImport()}
-                onCancel={() => {
-                  setPendingOutcome(null);
-                  setReviewFormat(null);
-                }}
+                onCancel={clearReview}
               />
             )}
 
@@ -614,11 +631,7 @@ export default function ImportDialog({
                 onSelectNone={() => setSelectedHarEntries(new Set())}
                 onToggleEntry={toggleHarEntry}
                 onToggleEnvironment={toggleHarEnvironment}
-                onChooseAnotherFile={() => {
-                  setHarPreview(null);
-                  setSelectedHarEntries(new Set());
-                  setSelectedHarEnvironments(new Set());
-                }}
+                onChooseAnotherFile={clearReview}
                 onConfirm={() => void handleConfirmHarImport()}
               />
             )}
@@ -675,56 +688,7 @@ export default function ImportDialog({
                   {activeFormat === 'postman' && (
                     <ImportFolderPicker onFolderPicked={(e) => void handleFolderUpload(e)} />
                   )}
-                  <div className="mt-2">
-                    <button
-                      type="button"
-                      onClick={() => setPasteOpen((v) => !v)}
-                      className="text-sp-12 text-sp-muted hover:text-sp-text transition-colors underline underline-offset-2"
-                    >
-                      {pasteOpen ? 'Hide paste area' : 'Or paste the file contents instead'}
-                    </button>
-                    {pasteOpen && (
-                      <div className="mt-2 space-y-2">
-                        <textarea
-                          value={pasteText}
-                          onChange={(e) => setPasteText(e.target.value)}
-                          placeholder={
-                            activeFormat === 'bruno'
-                              ? 'Paste .bru file contents…'
-                              : activeFormat === 'http'
-                                ? 'Paste .http file contents…'
-                                : activeFormat === 'curl'
-                                  ? 'Paste one POSIX-shell cURL command…'
-                                  : activeFormat === 'har'
-                                    ? 'Paste HAR JSON text…'
-                                    : `Paste ${format.name} JSON or YAML…`
-                          }
-                          aria-label="Paste import content"
-                          spellCheck={false}
-                          className={cn(
-                            'w-full h-36 p-3 rounded-sp-btn resize-y',
-                            'bg-sp-surface-lo border border-sp-line text-sp-text text-sp-12 font-mono',
-                            'placeholder:text-sp-muted/70',
-                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
-                          )}
-                        />
-                        <button
-                          type="button"
-                          onClick={handlePasteImport}
-                          disabled={!pasteText.trim()}
-                          className={cn(
-                            'inline-flex items-center gap-1.5 h-8 px-4 rounded-sp-btn',
-                            'bg-sp-surface border border-sp-line-strong text-sp-text text-sp-12 font-medium',
-                            'hover:bg-sp-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
-                            'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
-                          )}
-                        >
-                          <Upload size={12} aria-hidden="true" />
-                          Preview pasted {format.name}
-                        </button>
-                      </div>
-                    )}
-                  </div>
+                  <ImportPasteArea format={format} onPreview={handlePasteImport} />
                 </>
               )}
             </section>

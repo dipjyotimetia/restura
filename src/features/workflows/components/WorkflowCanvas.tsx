@@ -25,10 +25,12 @@ import {
   Variable,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { DraftNumberInput } from '@/components/shared/DraftNumberInput';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { wholeNumber } from '@/hooks/useNumberDraft';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { isTextEditingTarget, type UndoableUpdate } from '../hooks/useUndoable';
 import { flattenRequests } from '../lib/collectionHelpers';
@@ -562,18 +564,15 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
                 <Label htmlFor="workflow-wait-ms" className="text-xs">
                   Wait (milliseconds)
                 </Label>
-                <Input
+                <DraftNumberInput
                   id="workflow-wait-ms"
-                  type="number"
-                  min="0"
+                  min={0}
                   className="mt-1"
                   value={selected.wait?.milliseconds ?? 0}
-                  onChange={(event) =>
+                  toSaved={wholeNumber(0)}
+                  onValueChange={(milliseconds) =>
                     onFieldChange(
-                      updateBlock(model, selected.id, (block) => ({
-                        ...block,
-                        wait: { milliseconds: Math.max(0, Number(event.target.value) || 0) },
-                      }))
+                      updateBlock(model, selected.id, (b) => ({ ...b, wait: { milliseconds } }))
                     )
                   }
                 />

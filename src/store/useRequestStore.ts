@@ -497,7 +497,9 @@ export const useRequestStore = create<RequestState>()(
           } catch (error) {
             const msg = error instanceof Error ? error.message : 'Invalid request update';
             console.warn('Request update rejected:', msg, Object.keys(updates));
-            toast.error('Invalid input', { description: msg });
+            toast.error('Change not saved', {
+              description: 'This request can’t hold that value, so it was left as it was.',
+            });
             return false;
           }
           set((s) => ({

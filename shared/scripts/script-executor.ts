@@ -667,7 +667,8 @@ class ScriptExecutor {
       if (sentinelReset.error) sentinelReset.error.dispose();
       else sentinelReset.value.dispose();
 
-      const trimmedScript = typeof script === 'string' ? script.trim() : '';
+      // Only the end: leading blank lines count in the line numbers of an error.
+      const trimmedScript = typeof script === 'string' ? script.trimEnd() : '';
       if (!trimmedScript && !this.evalInterrupted) {
         return {
           success: true,

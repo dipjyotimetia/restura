@@ -107,7 +107,7 @@ describe('ImportPendingReview', () => {
 
   it('shows environment-only imports without dropped-secret notice when none dropped', () => {
     renderReview({
-      outcome: { kind: 'environment-only', environment: { name: 'Prod' }, droppedSecretKeys: [] },
+      outcome: { kind: 'environment-only', environment: { id: 'e', name: 'Prod', variables: [] }, droppedSecretKeys: [] },
     });
     expect(screen.getByText('Prod')).toBeInTheDocument();
     expect(screen.queryByText(/Secret values are not imported/)).not.toBeInTheDocument();

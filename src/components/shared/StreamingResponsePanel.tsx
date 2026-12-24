@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ResponseTestsPanel } from '@/components/shared/ResponseTestsPanel';
+import { ResponseTestsPanel, testsBadge } from '@/components/shared/ResponseTestsPanel';
 import { LayoutToggleButton } from '@/components/shared/ResponseToolbarButtons';
 import { StreamingResponseViewer } from '@/components/shared/StreamingResponseViewer';
 import { Button } from '@/components/ui/button';
@@ -19,22 +19,20 @@ type StreamTab = 'stream' | 'tests';
 export function StreamingResponsePanel({ events }: { events: AsyncIterable<HttpStreamEvent> }) {
   const [tab, setTab] = useState<StreamTab>('stream');
   // Atomic selectors so request edits don't re-render the live stream panel.
-  const testResult = useActiveTabField((tab) => tab?.scriptResult?.test);
+  const scriptResult = useActiveTabField((tab) => tab?.scriptResult);
   const tabId = useActiveTabField((tab) => tab?.id);
   const running = useActiveStreamStore((s) => (tabId ? Boolean(s.cancels[tabId]) : false));
   const stop = useActiveStreamStore((s) => s.stop);
   // Which stream the user stopped, so the viewer says "Stopped" rather than
   // "Ended" (a new stream is a new iterable and starts unstopped).
   const [stoppedEvents, setStoppedEvents] = useState<AsyncIterable<HttpStreamEvent> | null>(null);
-  const tests = testResult?.tests ?? [];
+  const scriptBadge = testsBadge(scriptResult);
   const tabs: ReadonlyArray<SubTab<StreamTab>> = [
     { value: 'stream', label: 'Stream' },
     {
       value: 'tests',
       label: 'Tests',
-      ...(tests.length > 0 && {
-        badge: `${tests.filter((t) => t.passed).length}/${tests.length}`,
-      }),
+      ...(scriptBadge && { badge: scriptBadge }),
     },
   ];
   return (
@@ -70,7 +68,7 @@ export function StreamingResponsePanel({ events }: { events: AsyncIterable<HttpS
         </div>
         {tab === 'tests' && (
           <div className="flex-1 min-h-0">
-            <ResponseTestsPanel result={testResult} />
+            <ResponseTestsPanel result={scriptResult?.test} preRequest={scriptResult?.preRequest} />
           </div>
         )}
       </Floater>

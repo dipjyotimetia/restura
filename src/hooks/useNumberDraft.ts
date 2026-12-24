@@ -1,0 +1,31 @@
+import { useState } from 'react';
+
+/** A `toSaved` for whole numbers kept between `min` and `max`. */
+export function wholeNumber(min: number, max = Number.MAX_SAFE_INTEGER) {
+  return (typed: number) => Math.min(max, Math.max(min, Math.trunc(typed)));
+}
+
+/**
+ * Props for a number input that keeps what is being typed. Replacing an unusable
+ * value at once (an empty field or the "0" of "0.5" became 1) made some numbers
+ * impossible to type; here the saved value shows again on blur instead.
+ */
+export function useNumberDraft(
+  value: number,
+  onValue: (value: number) => void,
+  /** The number to save for a typed one, or undefined to keep waiting. */
+  toSaved: (typed: number) => number | undefined
+) {
+  const [draft, setDraft] = useState<string | null>(null);
+  return {
+    value: draft ?? value,
+    onChange: (event: { target: { value: string } }) => {
+      // Typing after the "0" of an unset field means a new number, not "0250".
+      const text = event.target.value.replace(/^0+(?=\d)/, '');
+      setDraft(text);
+      const saved = text === '' ? undefined : toSaved(Number(text));
+      if (saved !== undefined) onValue(saved);
+    },
+    onBlur: () => setDraft(null),
+  };
+}

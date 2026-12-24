@@ -220,23 +220,23 @@ function ScorerRow({
         />
       )}
       {scorer.kind === 'latency' && (
-        <Input
+        <DraftNumberInput
           aria-label="Maximum latency (ms)"
           className="w-32"
-          type="number"
           value={scorer.maxMs}
-          onChange={(event) => onChange({ maxMs: Number(event.target.value) || 0 })}
+          toSaved={(ms) => ms}
+          onValueChange={(maxMs) => onChange({ maxMs })}
         />
       )}
       {scorer.kind === 'cost' && (
-        <Input
+        <DraftNumberInput
           aria-label="Maximum cost (USD)"
           className="w-32"
-          type="number"
           step={0.001}
           min={0}
           value={scorer.maxUSD}
-          onChange={(event) => onChange({ maxUSD: Number(event.target.value) || 0 })}
+          toSaved={(usd) => usd}
+          onValueChange={(maxUSD) => onChange({ maxUSD })}
         />
       )}
       {scorer.kind === 'script' && (
@@ -447,15 +447,15 @@ function JudgeScorerEditor({
           title="Per-criterion score bar (0–1)"
         >
           pass ≥
-          <Input
+          <DraftNumberInput
             id={`eval-judge-pass-threshold-${scorer.id}`}
             className="w-16"
-            type="number"
             step={0.05}
             min={0}
             max={1}
             value={scorer.passThreshold}
-            onChange={(event) => onChange({ passThreshold: Number(event.target.value) || 0 })}
+            toSaved={(threshold) => Math.max(0, Math.min(1, threshold))}
+            onValueChange={(passThreshold) => onChange({ passThreshold })}
           />
         </label>
         <label

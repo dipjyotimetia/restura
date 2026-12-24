@@ -1,5 +1,5 @@
 import { Segmented, type SegmentedOption, TextField, ToggleField } from '@/components/ui/spatial';
-import { useClearableNumber } from '@/hooks/useClearableNumber';
+import { useNumberDraft, wholeNumber } from '@/hooks/useNumberDraft';
 import { isElectron } from '@/lib/shared/platform';
 import type { GrpcWireProtocol } from '@/types';
 
@@ -69,12 +69,12 @@ export function GrpcSettingsPanel({
   onWireProtocolChange,
 }: GrpcSettingsPanelProps) {
   const desktop = isElectron();
-  const attemptsInput = useClearableNumber(
+  const attemptsInput = useNumberDraft(
     retryMaxAttempts,
-    (attempts) => onRetryMaxAttemptsChange(Math.min(10, attempts)),
-    1
+    onRetryMaxAttemptsChange,
+    wholeNumber(1, 10)
   );
-  const delayInput = useClearableNumber(retryDelayMs, onRetryDelayMsChange);
+  const delayInput = useNumberDraft(retryDelayMs, onRetryDelayMsChange, wholeNumber(0));
   const wire: WireChoice = wireProtocol ?? 'auto';
   return (
     <div className="space-y-6 max-w-sm">

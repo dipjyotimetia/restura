@@ -28,6 +28,9 @@ describe('LoadTestDialog limits', () => {
 
     fireEvent.change(total, { target: { value: '250000' } });
     fireEvent.change(concurrency, { target: { value: '9999' } });
+    // What is typed stays until the field is left, then shows the number used.
+    fireEvent.blur(total);
+    fireEvent.blur(concurrency);
 
     expect((total as HTMLInputElement).value).toBe('100000');
     expect((concurrency as HTMLInputElement).value).toBe('500');

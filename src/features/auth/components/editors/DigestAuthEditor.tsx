@@ -3,6 +3,9 @@ import SecretInput from '../SecretInput';
 import type { AuthEditorProps } from './types';
 
 export function DigestAuthEditor({ auth, onChange }: AuthEditorProps) {
+  // Seed both fields so a partial entry remains schema-valid while it is edited.
+  const digest = auth.digest ?? { username: '', password: '' };
+
   return (
     <div className="space-y-4">
       <div>
@@ -13,7 +16,7 @@ export function DigestAuthEditor({ auth, onChange }: AuthEditorProps) {
           id="auth-digest-username"
           value={auth.digest?.username || ''}
           onChange={(event) =>
-            onChange({ ...auth, digest: { ...auth.digest!, username: event.target.value } })
+            onChange({ ...auth, digest: { ...digest, username: event.target.value } })
           }
           placeholder="Enter username"
         />
@@ -25,7 +28,7 @@ export function DigestAuthEditor({ auth, onChange }: AuthEditorProps) {
         <SecretInput
           id="auth-digest-password"
           value={auth.digest?.password}
-          onChange={(password) => onChange({ ...auth, digest: { ...auth.digest!, password } })}
+          onChange={(password) => onChange({ ...auth, digest: { ...digest, password } })}
           placeholder="Enter password"
           storageLabel="digest.password"
         />

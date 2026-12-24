@@ -1,3 +1,4 @@
+import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Response as ApiResponse, GrpcRequest, HttpRequest } from '@/types';
 import { useRequestStore } from '../useRequestStore';
@@ -135,6 +136,19 @@ describe('useRequestStore — tabs', () => {
       const tab = useRequestStore.getState().getActiveTab()!;
       expect((tab.request as HttpRequest).url).toBe('https://b.com');
       expect(tab.isDirty).toBe(true);
+    });
+
+    it('refuses a value the request cannot hold, in plain words', () => {
+      useRequestStore.getState().openTab(makeHttp({ url: 'https://a.com' }));
+      vi.spyOn(console, 'error').mockImplementationOnce(() => {});
+      vi.spyOn(console, 'warn').mockImplementationOnce(() => {});
+      const digest = { username: 'ada' } as unknown as NonNullable<HttpRequest['auth']['digest']>;
+      const kept = useRequestStore.getState().updateRequest({ auth: { type: 'digest', digest } });
+      expect(kept).toBe(false);
+      const [title, options] = vi.mocked(toast.error).mock.lastCall ?? [];
+      expect(title).toBe('Change not saved');
+      expect(options?.description).toMatch(/left as it was\.$/);
+      expect(JSON.stringify(options)).not.toMatch(/schema|invalid_type|\{\\"/);
     });
 
     it('does not mutate other tabs', () => {

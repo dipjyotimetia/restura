@@ -11,6 +11,7 @@ import {
 import { ConnectionBadge, type ConnectionTone } from '@/components/ui/spatial';
 import type { HttpStreamEvent } from '@/features/http/lib/streamingResponseReader';
 import { formatBytes, formatClockTime } from '@/lib/shared/console-format';
+import { formatJsonLossless } from '@/lib/shared/losslessJson';
 import {
   filteredEmptyText,
   filterLog,
@@ -367,13 +368,7 @@ function HttpStreamEventRow({
 
 /** The whole selected event: pretty-printed JSON when it parses, else the text as sent. */
 function StreamEventDetail({ row, onClose }: { row: StreamRow; onClose: () => void }) {
-  const pretty = useMemo(() => {
-    try {
-      return JSON.stringify(JSON.parse(row.body), null, 2);
-    } catch {
-      return row.body;
-    }
-  }, [row.body]);
+  const pretty = useMemo(() => formatJsonLossless(row.body), [row.body]);
   return (
     <section
       aria-label="Event detail"

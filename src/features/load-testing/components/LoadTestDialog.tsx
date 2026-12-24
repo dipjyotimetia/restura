@@ -10,7 +10,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { TextField } from '@/components/ui/spatial';
-import { useClearableNumber } from '@/hooks/useClearableNumber';
+import { useNumberDraft, wholeNumber } from '@/hooks/useNumberDraft';
 import { computeLoadStats } from '@/lib/shared/loadStats';
 import { isElectron } from '@/lib/shared/platform';
 import { useLoadTestStore } from '@/store/useLoadTestStore';
@@ -54,21 +54,21 @@ export function LoadTestDialog({ request, open, onClose, setup }: LoadTestDialog
   const [iterationsCapped, setIterationsCapped] = useState(false);
   const [concurrencyCapped, setConcurrencyCapped] = useState(false);
 
-  const iterationsInput = useClearableNumber(
+  const iterationsInput = useNumberDraft(
     iterations,
     (typed) => {
       setIterations(Math.min(typed, MAX_LOAD_ITERATIONS));
       setIterationsCapped(typed > MAX_LOAD_ITERATIONS);
     },
-    1
+    wholeNumber(1)
   );
-  const concurrencyInput = useClearableNumber(
+  const concurrencyInput = useNumberDraft(
     concurrency,
     (typed) => {
       setConcurrency(Math.min(typed, MAX_LOAD_CONCURRENCY));
       setConcurrencyCapped(typed > MAX_LOAD_CONCURRENCY);
     },
-    1
+    wholeNumber(1)
   );
 
   const stats = useMemo(() => {
