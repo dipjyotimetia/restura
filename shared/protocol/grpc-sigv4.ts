@@ -9,15 +9,15 @@
  * with `x-amz-content-sha256: UNSIGNED-PAYLOAD`, the mode AWS services that
  * front gRPC (VPC Lattice) require anyway. What is signed: `POST`, the method
  * path (`/pkg.Service/Method`, behind any path prefix), the `host` (the
- * HTTP/2 `:authority`, exactly as the transport sends it), `x-amz-date` and
- * `x-amz-content-sha256`. Other metadata is not signed: the transport adds and reorders its own headers, which would break
+ * HTTP/2 `:authority`, exactly as the transport sends it), `x-amz-date`,
+ * `x-amz-content-sha256` and, for temporary credentials, `x-amz-security-token`. Other metadata is not signed: the transport adds and reorders its own headers, which would break
  * a signature over them.
  */
 import { type SigV4Credentials, signSigV4 } from './auth-signer';
 
 export type GrpcSigV4Credential = Pick<
   SigV4Credentials,
-  'accessKey' | 'secretKey' | 'region' | 'service'
+  'accessKey' | 'secretKey' | 'region' | 'service' | 'sessionToken'
 >;
 
 /**

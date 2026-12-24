@@ -456,6 +456,9 @@ export function toProtocolAuth(auth: AuthConfig | undefined): ProtocolAuthConfig
       secretKey: secretString(auth.awsSignature.secretKey) ?? '',
       region: auth.awsSignature.region,
       service: auth.awsSignature.service,
+      ...(auth.awsSignature.sessionToken !== undefined
+        ? { sessionToken: secretString(auth.awsSignature.sessionToken) ?? '' }
+        : {}),
     };
   }
   if (auth.oauth1) {

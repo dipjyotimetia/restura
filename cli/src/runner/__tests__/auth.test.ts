@@ -113,7 +113,7 @@ describe('CLI auth signing — wire-level shapes', () => {
 
   it('AWS Signature v4 sets an Authorization header with AWS4-HMAC-SHA256', async () => {
     const dir = authCollection(
-      `name: AwsSig\nmethod: GET\nurl: '{{BASE}}/x'\nauth:\n  type: aws-signature\n  awsSignature:\n    accessKey: AKIAIOSFODNN7EXAMPLE\n    secretKey: wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\n    region: us-east-1\n    service: s3\n`
+      `name: AwsSig\nmethod: GET\nurl: '{{BASE}}/x'\nauth:\n  type: aws-signature\n  awsSignature:\n    accessKey: AKIAIOSFODNN7EXAMPLE\n    secretKey: wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY\n    sessionToken: SESSION\n    region: us-east-1\n    service: s3\n`
     );
     await runCollection(
       dir,
@@ -125,6 +125,7 @@ describe('CLI auth signing — wire-level shapes', () => {
       /^AWS4-HMAC-SHA256 Credential=AKIAIOSFODNN7EXAMPLE\/\d{8}\/us-east-1\/s3\/aws4_request/
     );
     expect(String(authz)).toContain('Signature=');
+    expect(lastCapture().headers['x-amz-security-token']).toBe('SESSION');
     // Date header is mandatory for SigV4
     expect(lastCapture().headers['x-amz-date']).toMatch(/^\d{8}T\d{6}Z$/);
   });

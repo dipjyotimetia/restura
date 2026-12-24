@@ -179,6 +179,7 @@ const AuthConfigSchema = z.object({
     .object({
       accessKey: z.string(),
       secretKey: protocolSecretValueSchema,
+      sessionToken: protocolSecretValueSchema.optional(),
       region: z.string(),
       service: z.string(),
     })

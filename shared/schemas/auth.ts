@@ -68,6 +68,7 @@ export const authConfigSchema = z.object({
     .object({
       accessKey: z.string(),
       secretKey: secretValueSchema,
+      sessionToken: secretValueSchema.optional(),
       region: z.string(),
       service: z.string(),
     })

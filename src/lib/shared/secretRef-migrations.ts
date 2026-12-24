@@ -143,7 +143,7 @@ const SENSITIVE_AUTH_PATHS: ReadonlyArray<[keyof AuthConfig, readonly string[]]>
   ['apiKey', ['value']],
   ['oauth2', ['accessToken', 'refreshToken', 'clientSecret', 'password']],
   ['oauth1', ['consumerSecret', 'accessToken', 'accessTokenSecret']],
-  ['awsSignature', ['secretKey']],
+  ['awsSignature', ['secretKey', 'sessionToken']],
   ['digest', ['password']],
   ['ntlm', ['password']],
   ['wsse', ['password']],

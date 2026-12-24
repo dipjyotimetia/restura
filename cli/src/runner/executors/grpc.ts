@@ -120,6 +120,9 @@ async function sigV4Metadata(
     secretKey: secretString(aws.secretKey) ?? '',
     region: aws.region,
     service: aws.service,
+    ...(aws.sessionToken !== undefined
+      ? { sessionToken: secretString(aws.sessionToken) ?? '' }
+      : {}),
   });
 }
 

@@ -185,6 +185,7 @@ function applyAuth(
           awsSignature: {
             accessKey: v(auth.accessKeyId),
             secretKey: v(auth.secretAccessKey),
+            ...(auth.sessionToken ? { sessionToken: v(auth.sessionToken) } : {}),
             region: v(auth.region),
             service: v(auth.service),
           },

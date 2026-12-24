@@ -40,6 +40,20 @@ export function AwsSignatureAuthEditor({ auth, onChange }: AuthEditorProps) {
         />
       </div>
       <div>
+        <label htmlFor="auth-aws-session-token" className="text-sm font-medium mb-2 block">
+          Session Token (optional)
+        </label>
+        <SecretInput
+          id="auth-aws-session-token"
+          value={auth.awsSignature?.sessionToken}
+          onChange={(sessionToken) =>
+            onChange({ ...auth, awsSignature: { ...awsSignature, sessionToken } })
+          }
+          placeholder="Only for temporary credentials"
+          storageLabel="awsSignature.sessionToken"
+        />
+      </div>
+      <div>
         <label htmlFor="auth-aws-region" className="text-sm font-medium mb-2 block">
           Region
         </label>

@@ -143,6 +143,25 @@ describe('desktop gRPC AWS SigV4 (#1098)', () => {
     expect(call.headers.authorization).toBe(await expectedAuthorization(call));
   });
 
+  it('sends the session token of temporary credentials, resolved in main', async () => {
+    const withToken = (sessionToken: unknown) =>
+      grpcSigV4Interceptors({
+        type: 'aws-signature',
+        awsSignature: { ...AWS, sessionToken },
+      } as never);
+    const r = await executeConnectUnary({ ...args('grpc'), interceptors: withToken('SESSION') });
+    expect(r.status).toBe(0);
+    expect(seen[0]?.headers['x-amz-security-token']).toBe('SESSION');
+    expect(seen[0]?.headers.authorization).toContain('x-amz-security-token');
+
+    const gone = await executeConnectUnary({
+      ...args('grpc'),
+      interceptors: withToken({ kind: 'handle', id: 'gone' }),
+    });
+    expect(gone.error).toMatch(/unavailable on this device/);
+    expect(seen).toHaveLength(1);
+  });
+
   it('signs a client stream before its body is known', async () => {
     const result = await new Promise<{ code: number; message?: unknown }>((resolve) => {
       let message: unknown;
