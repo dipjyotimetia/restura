@@ -52,8 +52,16 @@ describe('Stepper', () => {
 
   it('steps from the committed number and stays in range', async () => {
     render(<Harness initial={599} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Increase' }));
-    await userEvent.click(screen.getByRole('button', { name: 'Increase' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Increase Timeout' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Increase Timeout' }));
     expect(latest).toBe(600);
+  });
+});
+
+describe('Stepper buttons', () => {
+  it('say which field they change', () => {
+    render(<Stepper value={1} onChange={() => undefined} ariaLabel="Max redirects" />);
+    expect(screen.getByRole('button', { name: 'Increase Max redirects' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Decrease Max redirects' })).toBeInTheDocument();
   });
 });

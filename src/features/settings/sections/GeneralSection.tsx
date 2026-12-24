@@ -40,6 +40,7 @@ export function GeneralSection() {
                 { value: 'horizontal', label: 'Horizontal' },
                 { value: 'vertical', label: 'Vertical' },
               ]}
+              ariaLabel="Layout orientation"
             />
           }
         />

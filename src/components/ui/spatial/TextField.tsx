@@ -31,7 +31,7 @@ export function TextField({
       <input
         ref={ref}
         className={cn(
-          'flex-1 bg-transparent outline-none text-sp-text placeholder:text-sp-dim',
+          'min-w-0 flex-1 bg-transparent outline-transparent! text-sp-text placeholder:text-sp-dim',
           mono ? 'font-mono text-sp-12' : 'text-sp-13'
         )}
         {...props}

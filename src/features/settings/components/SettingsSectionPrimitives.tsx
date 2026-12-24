@@ -23,7 +23,11 @@ export function SectionHeader({ title, description }: SectionHeaderProps) {
 }
 
 export function SectionLabel({ children }: { children: ReactNode }) {
-  return <div className="sp-label mt-6 mb-2">{children}</div>;
+  return (
+    <div data-setting-title className="sp-label mt-6 mb-2">
+      {children}
+    </div>
+  );
 }
 
 interface FieldGroupProps {
@@ -63,7 +67,9 @@ export function FieldRow({ label, hint, control, stacked }: FieldRowProps) {
       )}
     >
       <div className={cn('min-w-0', !stacked && 'flex-1 max-sm:basis-[200px]')}>
-        <div className="text-sp-13 font-medium text-sp-text">{label}</div>
+        <div data-setting-title className="text-sp-13 font-medium text-sp-text">
+          {label}
+        </div>
         {hint && <div className="text-sp-11-5 text-sp-muted mt-0.5">{hint}</div>}
       </div>
       <div className={stacked ? 'max-w-full overflow-x-auto' : 'ml-auto'}>{control}</div>

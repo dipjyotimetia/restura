@@ -90,6 +90,7 @@ export function UpdatesSection() {
                 { value: 'stable', label: 'Stable' },
                 { value: 'beta', label: 'Beta' },
               ]}
+              ariaLabel="Release channel"
             />
           }
         />
