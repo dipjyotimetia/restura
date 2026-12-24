@@ -50,10 +50,13 @@ test.describe('No Auth in a folder collection', () => {
   let stamp: number;
 
   test.beforeEach(() => {
-    directory = mkdtempSync('/tmp/restura-no-auth-');
+    const created = mkdtempSync('/tmp/restura-no-auth-');
+    directory = created;
     stamp = Date.now();
+    // Not after the test: the collection stays open in the shared window, which
+    // would report the deleted files over the next test.
+    process.once('exit', () => rmSync(created, { recursive: true, force: true }));
   });
-  test.afterEach(() => rmSync(directory, { recursive: true, force: true }));
 
   test('survives saving as files and opening the folder again', async ({
     app: page,

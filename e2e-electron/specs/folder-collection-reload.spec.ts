@@ -36,6 +36,9 @@ test.describe('folder collection changed on disk', () => {
 
   test.beforeEach(async ({ app: page, _electronApp }) => {
     const root = mkdtempSync('/tmp/restura-reload-');
+    // Not after the test: the collection stays open in the shared window, which
+    // would report the deleted files over the next test.
+    process.once('exit', () => rmSync(root, { recursive: true, force: true }));
     const stamp = Date.now();
     directory = path.join(root, `Reload ${stamp}`);
     users = `Users ${stamp}`;
@@ -50,8 +53,6 @@ test.describe('folder collection changed on disk', () => {
     await page.getByRole('treeitem', { name: users }).click();
     await expect(url(page)).toHaveValue('http://127.0.0.1:9/v1');
   });
-
-  test.afterEach(() => rmSync(path.dirname(directory), { recursive: true, force: true }));
 
   test('an unedited open tab follows the file', async ({ app: page }) => {
     writeFileSync(file(users), requestYaml(users, 'http://127.0.0.1:9/v2'));
