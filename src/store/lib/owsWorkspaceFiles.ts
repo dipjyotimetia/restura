@@ -86,3 +86,27 @@ export async function saveOwsWorkspaceForCollection(
     if (!result.ok) throw new Error(result.error);
   }
 }
+
+/** Whether two states of the workflow store differ for this collection. */
+export function workflowArtifactsChanged(
+  current: ReturnType<typeof useWorkflowStore.getState>['workflows'],
+  previous: ReturnType<typeof useWorkflowStore.getState>['workflows'],
+  collectionId: string
+): boolean {
+  const currentForCollection = current.filter((workflow) => workflow.collectionId === collectionId);
+  const previousForCollection = previous.filter(
+    (workflow) => workflow.collectionId === collectionId
+  );
+  return (
+    currentForCollection.length !== previousForCollection.length ||
+    currentForCollection.some((workflow, index) => {
+      const before = previousForCollection[index];
+      return (
+        !before ||
+        before.id !== workflow.id ||
+        before.workspaceId !== workflow.workspaceId ||
+        before.updatedAt !== workflow.updatedAt
+      );
+    })
+  );
+}

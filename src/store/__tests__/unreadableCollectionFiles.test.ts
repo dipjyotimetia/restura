@@ -11,7 +11,10 @@ vi.mock('@/features/sync/persistedBindings', () => ({ hasBucketBinding: async ()
 import { useCollectionStore } from '../useCollectionStore';
 import {
   exportCollectionToFiles,
+  initFileCollectionWatcher,
+  keepLocalVersion,
   loadCollectionFromDirectory,
+  restoreFileCollectionWatchers,
   revealCollectionFile,
   syncFileCollection,
   useFileCollectionStore,
@@ -51,6 +54,7 @@ const electron = {
   saveToDirectory: vi.fn<Collections['saveToDirectory']>(),
   watchDirectory: vi.fn(async () => ({ success: true })),
   openInExplorer: vi.fn(async (_path: string) => ({ success: true })),
+  onFileChanged: vi.fn(() => () => {}),
 };
 
 /** What the folder holds: item name to file. Every load gives the items new ids. */
@@ -80,6 +84,22 @@ async function save(result: Partial<Saved> = {}) {
 }
 const edit = (name: string, to: string) =>
   useCollectionStore.getState().updateAnyCollectionItem(byName(name).id, { name: to });
+const conflict = () => useFileCollectionStore.getState().conflicts[0]!;
+async function keepLocal(result: Partial<Saved> = {}) {
+  electron.saveToDirectory.mockResolvedValue({ success: true, ...result });
+  return keepLocalVersion(conflict());
+}
+/** Quit and start again: only what is persisted comes back. */
+async function restart() {
+  const { partialize, merge } = useFileCollectionStore.persist.getOptions();
+  const current = useFileCollectionStore.getState();
+  const row = JSON.parse(JSON.stringify(partialize?.(current)));
+  const { collections } = useCollectionStore.getState();
+  useFileCollectionStore.getState().unregisterFileCollection(openCollection().id);
+  useCollectionStore.setState({ collections: JSON.parse(JSON.stringify(collections)) });
+  useFileCollectionStore.setState(merge?.(row, current) as typeof current);
+  await restoreFileCollectionWatchers();
+}
 
 describe('files of a folder collection that cannot be read', () => {
   beforeEach(() => {
@@ -147,8 +167,99 @@ describe('files of a folder collection that cannot be read', () => {
     // Still not saved the next time.
     await save(held);
     expect(info().syncState).toBe('modified');
-    // Main may write it once the file can be read: the user's version, by choice.
-    expect(lastView()).toEqual({ itemFiles: { [users]: 'users.yaml' }, unreadable: [] });
+    expect(lastView()).toEqual({
+      itemFiles: { [users]: 'users.yaml' },
+      unreadable: ['users.yaml'],
+    });
+    expect(useFileCollectionStore.getState().conflicts).toEqual([]);
+
+    // Fixed on disk: not replaced before the user chooses a version.
+    await save({ ...held, unreadableFiles: [broken('users.yaml', 'not-loaded')] });
+    expect(lastView()?.unreadable).toEqual(['users.yaml']);
+    expect(info().syncState).toBe('conflict');
+    expect(conflict()).toMatchObject({ itemName: 'users.yaml', filePath: `${DIR}/users.yaml` });
+    await keepLocal({ unreadableFiles: [] });
+    expect(lastView()?.unreadable).toEqual([]);
+    expect(info()).toMatchObject({ syncState: 'synced', heldEdits: undefined });
+    expect(useFileCollectionStore.getState().conflicts).toEqual([]);
+  });
+
+  describe('fixed on disk while the app was closed', () => {
+    const fixed = { unreadableFiles: [broken('users.yaml', 'not-loaded')] };
+    beforeEach(async () => {
+      initFileCollectionWatcher();
+      await open(disk({ Orders: 'orders.yaml', Users: 'users.yaml' }));
+    });
+    const loads = () => electron.loadFromDirectory.mock.calls.length;
+
+    it('is not replaced by Keep local when only another request was edited', async () => {
+      await open(disk({ Orders: 'orders.yaml' }, [broken('users.yaml')]));
+      edit('Orders', 'Orders 2');
+      await restart();
+      const before = loads();
+      const users = byName('Users').id;
+      electron.loadFromDirectory.mockResolvedValue(
+        disk({ 'Orders 2': 'orders-2.yaml', Fixed: 'users.yaml' })
+      );
+      expect(await keepLocal({ ...fixed, heldItems: [users] })).toEqual({ success: true });
+      expect(lastView()?.unreadable).toEqual(['users.yaml']);
+      // The rest is saved, so the fixed file is loaded.
+      expect(loads()).toBe(before + 1);
+      expect(info().syncState).toBe('synced');
+      expect(openCollection().items.map(({ name }) => name)).toEqual(['Orders 2', 'Fixed']);
+    });
+
+    it('is replaced by Keep local when it was edited itself', async () => {
+      await open(disk({ Orders: 'orders.yaml' }, [broken('users.yaml')]));
+      edit('Users', 'Users 2');
+      await restart();
+      // Another start in between forgets nothing.
+      await restart();
+      await keepLocal({ unreadableFiles: [] });
+      expect(lastView()?.unreadable).toEqual([]);
+    });
+
+    it('is replaced only after an edit when the app cannot tell', async () => {
+      edit('Orders', 'Orders 2');
+      // It broke after the last load: the app never knew.
+      await restart();
+      const users = byName('Users').id;
+      const held = { heldItems: [users], unreadableFiles: [broken('users.yaml')] };
+      await keepLocal(held);
+      expect(warning).toHaveBeenLastCalledWith('Not saved: "Users"', expect.anything());
+      expect(info()).toMatchObject({ syncState: 'modified', heldEdits: {} });
+
+      await restart();
+      await keepLocal({ ...held, ...fixed });
+      expect(lastView()?.unreadable).toEqual(['users.yaml']);
+      expect(info().syncState).toBe('modified');
+      expect(useFileCollectionStore.getState().conflicts).toEqual([]);
+
+      edit('Users', 'Users 2');
+      expect(info().heldEdits).toEqual({ [users]: true });
+      await syncFileCollection(openCollection().id, true);
+      expect(lastView()?.unreadable).toEqual([]);
+    });
+  });
+
+  it('does not forget an edit in a held folder when only the request stays held', async () => {
+    const loaded = disk({ Users: 'team/users.yaml' });
+    const collection = loaded.collection as Collection;
+    const child = collection.items[0] as CollectionItem;
+    const team: CollectionItem = { id: 'team', name: 'Team', type: 'folder', items: [child] };
+    await open({
+      ...loaded,
+      collection: { ...collection, items: [team] },
+      itemFiles: { ...loaded.itemFiles, team: 'team/_folder.yaml' },
+    });
+    useCollectionStore.getState().updateAnyCollectionItem(child.id, { name: 'Users 2' });
+    const files = [broken('team/_folder.yaml'), broken('team/users.yaml')];
+    await save({ heldItems: ['team'], unreadableFiles: files });
+    expect(info().heldEdits).toEqual({ team: true, [child.id]: true });
+    // The folder settings are fixed; the request still holds the edit.
+    await save({ heldItems: [child.id], unreadableFiles: [broken('team/users.yaml')] });
+    expect(warning).toHaveBeenLastCalledWith('Not saved: "Users 2"', expect.anything());
+    expect(info().syncState).toBe('modified');
   });
 
   it('counts a held request as unsaved when it cannot tell', async () => {
@@ -159,6 +270,15 @@ describe('files of a folder collection that cannot be read', () => {
     expect(info().syncState).toBe('modified');
     await save({ heldItems: ['u'], unreadableFiles: [broken('users.yaml')] });
     expect(info().syncState).toBe('modified');
+    // Known files, but no version to compare with: Keep local must not guess either.
+    useFileCollectionStore.getState().unregisterFileCollection('old');
+    useFileCollectionStore.getState().registerFileCollection('old', DIR);
+    useFileCollectionStore.getState().setFolderStatus('old', {
+      itemFiles: { u: 'users.yaml' },
+      unreadableFiles: [broken('users.yaml')],
+    });
+    await syncFileCollection('old', true);
+    expect(lastView()?.unreadable).toEqual(['users.yaml']);
   });
 
   it('spares a fixed file it never showed, then loads it once the edits are saved', async () => {
@@ -203,7 +323,11 @@ describe('files of a folder collection that cannot be read', () => {
   it('remembers the files over a restart, and drops a damaged record', () => {
     const { partialize, merge } = useFileCollectionStore.persist.getOptions();
     const current = useFileCollectionStore.getState();
-    const status = { itemFiles: { a: 'a.yaml' }, unreadableFiles: [broken('users.yaml')] };
+    const status = {
+      itemFiles: { a: 'a.yaml' },
+      unreadableFiles: [broken('users.yaml')],
+      heldEdits: { a: false },
+    };
     const row = (extra: object) => ({
       collectionId: 'c',
       directoryPath: DIR,

@@ -2,7 +2,7 @@ import { createPersistedStore } from '@/lib/shared/persistence/createPersistedSt
 import { isCleanFileCollection } from '../fileReloadGuard';
 import { useCollectionStore } from '../useCollectionStore';
 import type { ConflictState, FileCollectionInfo, FileSyncUiState } from '../useFileCollectionStore';
-import { readFolderStatus } from './folderStatus';
+import { type FolderStatus, noteRestoredItems, readFolderStatus } from './folderStatus';
 
 /**
  * The durable part of a file collection's info: its identity, last sync time,
@@ -10,7 +10,7 @@ import { readFolderStatus } from './folderStatus';
  */
 type PersistedFileCollectionInfo = Pick<
   FileCollectionInfo,
-  'collectionId' | 'directoryPath' | 'lastSynced' | 'itemFiles' | 'unreadableFiles'
+  'collectionId' | 'directoryPath' | 'lastSynced' | keyof FolderStatus
 > & {
   /** Edits not yet on disk (modified, saving, conflict or failed save). */
   unsaved?: true;
@@ -71,8 +71,9 @@ interface ConflictSink {
  * nothing, for a clean row or one whose collection is gone (that one reloads).
  */
 export function keepUnsavedAtLaunch(store: ConflictSink, info: FileCollectionInfo): boolean {
-  if (isCleanFileCollection(info)) return false;
-  if (!useCollectionStore.getState().getCollectionById(info.collectionId)) return false;
+  const collection = useCollectionStore.getState().getCollectionById(info.collectionId);
+  if (collection) noteRestoredItems(collection, info);
+  if (!collection || isCleanFileCollection(info)) return false;
   store.addConflict({
     collectionId: info.collectionId,
     itemName: info.directoryPath.split(/[\\/]/).pop() || 'Unknown',

@@ -1,6 +1,10 @@
 /** What this window knows about a collection's folder: item files, unreadable files, held edits. */
 import type { ItemFiles } from '@shared/opencollection/item-files';
-import { describeUnreadable, type UnreadableFile } from '@shared/opencollection/unreadable-files';
+import {
+  describeUnreadable,
+  heldPaths,
+  type UnreadableFile,
+} from '@shared/opencollection/unreadable-files';
 import { toast } from 'sonner';
 import { z } from 'zod';
 import type { Collection, CollectionItem } from '@/types';
@@ -8,6 +12,11 @@ import type { Collection, CollectionItem } from '@/types';
 export interface FolderStatus {
   itemFiles?: ItemFiles | undefined;
   unreadableFiles?: UnreadableFile[] | undefined;
+  /**
+   * Of the items in unreadable files: whether each was edited here since it was
+   * last on disk. Kept over a restart. An id that is not in it is not known.
+   */
+  heldEdits?: Record<string, boolean> | undefined;
 }
 
 const FolderStatusSchema = z.object({
@@ -22,16 +31,17 @@ const FolderStatusSchema = z.object({
       })
     )
     .optional(),
+  heldEdits: z.record(z.string(), z.boolean()).optional(),
 });
 
 /** The status in a stored row: kept so that a save after a restart spares the same files. */
 export function readFolderStatus(row: unknown): FolderStatus {
   const parsed = FolderStatusSchema.safeParse(row);
   if (!parsed.success) return {};
-  const { itemFiles, unreadableFiles } = parsed.data;
+  const { itemFiles, unreadableFiles, heldEdits } = parsed.data;
   return {
     ...(itemFiles && { itemFiles }),
-    ...(unreadableFiles?.length && { unreadableFiles }),
+    ...(unreadableFiles?.length && { unreadableFiles, heldEdits }),
   };
 }
 
@@ -44,79 +54,140 @@ export function withUnreadable(
   return [...before.filter(({ path }) => !paths.has(path)), ...found];
 }
 
-/** Items as they are in their files, per collection. The store never mutates an item in place. */
-const onDisk = new Map<string, Map<string, CollectionItem>>();
+interface Baseline {
+  /** The store never mutates an item in place. */
+  item: CollectionItem;
+  /** False: a version from before a restart, which may hold edits that no file has. */
+  onDisk: boolean;
+}
+
+/** Per collection, what an edit is measured against. An item that is not in it was edited. */
+const baselines = new Map<string, Map<string, Baseline>>();
 
 /** Some store updates copy untouched items, so another object can still be the same item. */
-function isSameItem(a: CollectionItem | undefined, b: CollectionItem | undefined): boolean {
+function isSameItem(a: CollectionItem, b: CollectionItem): boolean {
   return a === b || JSON.stringify(a) === JSON.stringify(b);
 }
 
-function itemsById(collection: Collection): Map<string, CollectionItem> {
+function itemsById({ items }: Pick<Collection, 'items'>): Map<string, CollectionItem> {
   const byId = new Map<string, CollectionItem>();
-  const add = (items: readonly CollectionItem[]): void => {
-    for (const item of items) {
+  const add = (level: readonly CollectionItem[]): void => {
+    for (const item of level) {
       byId.set(item.id, item);
       if (item.items) add(item.items);
     }
   };
-  add(collection.items);
+  add(items);
   return byId;
 }
 
+function allOnDisk(collection: Collection): Map<string, Baseline> {
+  return new Map(
+    [...itemsById(collection)].map(([id, item]) => [id, { item, onDisk: true }] as const)
+  );
+}
+
 export function noteLoadedItems(collection: Collection | undefined): void {
-  if (collection) onDisk.set(collection.id, itemsById(collection));
+  if (collection) baselines.set(collection.id, allOnDisk(collection));
 }
 
-/**
- * After a save that held `heldItems` back: the names of those edited since they
- * were last on disk. Everything else counts as saved from now on.
- */
-export function noteSavedItems(saved: Collection, heldItems: readonly string[]): string[] {
-  const items = itemsById(saved);
-  const before = onDisk.get(saved.id);
-  const edited: string[] = [];
-  for (const id of heldItems) {
-    const item = items.get(id);
-    const previous = before?.get(id);
-    if (item && !isSameItem(item, previous)) edited.push(item.name);
-    if (previous) items.set(id, previous);
-    else items.delete(id);
+/** After a restart: the app's own copy, and what the last session knew about its held items. */
+export function noteRestoredItems(collection: Collection, { heldEdits = {} }: FolderStatus): void {
+  const restored = new Map<string, Baseline>();
+  for (const [id, item] of itemsById(collection)) {
+    if (heldEdits[id] !== true) restored.set(id, { item, onDisk: heldEdits[id] === false });
   }
-  onDisk.set(saved.id, items);
-  return edited;
+  baselines.set(collection.id, restored);
 }
 
 /**
- * What a save tells main, so that it spares the files this window never showed,
- * and those fixed on disk whose request nobody touched here. A request that was
- * edited here is written like any other once its file can be read.
+ * After a save that held `heldItems` back: those with edits that are not on
+ * disk, or that may have some. Everything else counts as saved from now on.
+ */
+export function noteSavedItems(saved: Collection, heldItems: readonly string[]): CollectionItem[] {
+  const items = itemsById(saved);
+  const before = baselines.get(saved.id);
+  const after = allOnDisk(saved);
+  const notSaved: CollectionItem[] = [];
+  for (const heldId of heldItems) {
+    const held = items.get(heldId);
+    if (!held) continue;
+    const previous = before?.get(heldId);
+    if (!previous?.onDisk || !isSameItem(held, previous.item)) notSaved.push(held);
+    // A folder is held with all that is in it.
+    for (const [id, item] of itemsById({ items: [held] })) {
+      const baseline = before ? before.get(id) : { item, onDisk: false };
+      if (baseline) after.set(id, baseline);
+      else after.delete(id);
+    }
+  }
+  baselines.set(saved.id, after);
+  return notSaved;
+}
+
+/** `heldEdits` for the collection as it is now. */
+export function findHeldEdits(
+  collection: Collection,
+  { itemFiles = {}, unreadableFiles = [], heldEdits }: FolderStatus
+): Record<string, boolean> | undefined {
+  if (unreadableFiles.length === 0) return undefined;
+  const before = baselines.get(collection.id);
+  if (!before) return heldEdits;
+  const isHeld = heldPaths(unreadableFiles.map(({ path }) => path));
+  const found: Record<string, boolean> = {};
+  for (const [id, item] of itemsById(collection)) {
+    if (!isHeld(itemFiles[id] ?? '')) continue;
+    const baseline = before.get(id);
+    if (!baseline || !isSameItem(item, baseline.item)) found[id] = true;
+    else if (baseline.onDisk) found[id] = false;
+  }
+  return found;
+}
+
+/**
+ * What a save tells main, so that it spares the files this window could not
+ * show, also when they were fixed on disk since. Only when the user chose to
+ * keep the local version is a request that was edited here written over its file.
  */
 export function folderView(
   collection: Collection,
-  { itemFiles = {}, unreadableFiles = [] }: FolderStatus = {}
+  status: FolderStatus = {},
+  keepLocal = false
 ): { itemFiles: ItemFiles; unreadable: string[] } {
-  const before = onDisk.get(collection.id);
+  const { itemFiles = {}, unreadableFiles = [] } = status;
   const unreadable = new Set(unreadableFiles.map(({ path }) => path));
-  for (const [id, item] of itemsById(collection)) {
-    const path = itemFiles[id];
-    if (path && unreadable.has(path) && !isSameItem(item, before?.get(id))) unreadable.delete(path);
+  if (keepLocal) {
+    for (const [id, edited] of Object.entries(findHeldEdits(collection, status) ?? {})) {
+      const path = itemFiles[id];
+      if (edited && path) unreadable.delete(path);
+    }
   }
   return { itemFiles, unreadable: [...unreadable] };
 }
 
-export function forgetItems(collectionId: string): void {
-  onDisk.delete(collectionId);
+/** The file of an edited item that was fixed on disk: the user has to choose a version. */
+export function findFixedUnderEdit({
+  itemFiles = {},
+  unreadableFiles = [],
+  heldEdits = {},
+}: FolderStatus): string | undefined {
+  return unreadableFiles.find(
+    ({ path, kind }) =>
+      kind === 'not-loaded' &&
+      Object.entries(heldEdits).some(([id, edited]) => edited && itemFiles[id] === path)
+  )?.path;
 }
 
-const quoted = (names: readonly string[]) => names.map((name) => `"${name}"`).join(', ');
+export function forgetItems(collectionId: string): void {
+  baselines.delete(collectionId);
+}
 
-export function notifyHeldEdits(collectionId: string, names: readonly string[]): void {
-  toast.warning(`Not saved: ${quoted(names)}`, {
+export function notifyHeldEdits(collectionId: string, items: readonly CollectionItem[]): void {
+  toast.warning(`Not saved: ${items.map(({ name }) => `"${name}"`).join(', ')}`, {
     id: `held-edits:${collectionId}`,
     description:
-      'The file on disk cannot be read, so Restura left it alone. Your changes stay in the app. ' +
-      'Everything else was saved.',
+      'Restura could not read the file on disk, or has not loaded it since it was fixed, so it ' +
+      'left the file alone. Your changes stay in the app. Everything else was saved.',
   });
 }
 

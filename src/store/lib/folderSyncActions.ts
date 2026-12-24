@@ -8,6 +8,7 @@ import type { ConflictState, FileCollectionInfo, FileSyncUiState } from '../useF
 import { adoptReloadedCollection } from './adoptReloadedCollection';
 import { isCollectionSyncAllowed } from './collectionSyncAllowed';
 import { whenCollectionSyncGateReady } from './collectionSyncGate';
+import type { FolderStatus } from './folderStatus';
 import { isGitOpActive } from './gitOpMarker';
 import { hasLocalOnlySecrets } from './localOnlySecrets';
 
@@ -72,6 +73,7 @@ interface FileStoreView {
   updateSyncState: (collectionId: string, state: FileSyncUiState, error?: string) => void;
   markUnsavedChanges: (collectionId: string) => void;
   setFolderSyncError: (collectionId: string, error: string | undefined) => void;
+  setFolderStatus: (collectionId: string, status: FolderStatus) => void;
 }
 
 interface FolderSyncDeps {
@@ -403,6 +405,8 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     }
     merged.id = info.collectionId;
     adoptReloadedCollection(collection, merged);
+    // Main merges only a folder that it can read as a whole.
+    deps.getFileStore().setFolderStatus(info.collectionId, { unreadableFiles: [] });
     deps.getFileStore().updateSyncState(info.collectionId, 'modified');
     // Adopted: the disk versions merged are now this window's own.
     if (result.mergeId) {
