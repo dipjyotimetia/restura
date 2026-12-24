@@ -30,7 +30,7 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   site's others are not. Open it from the request's tabs, the response Cookies
   tab, the command palette or **Settings → Requests**. On the web and self-host
   the jar stays in memory only.
-- **Larger responses and Send and download** (ADR 0054): the desktop app reads
+- **Larger responses and Send and download** (ADR 0050): the desktop app reads
   HTTP responses up to 50 MB instead of 10 MB, or up to 200 MB with **Settings →
   Requests → Response size limit**. `restura run --max-response-size` and
   self-host's `MAX_RESPONSE_MB` do the same; the hosted web proxy keeps 10 MB.

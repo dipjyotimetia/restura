@@ -1,13 +1,6 @@
----
-title: "ADR 0054 — Response size limit and downloads"
-description: "The HTTP response limit is a setting on desktop and a flag in the CLI, and Send and download streams a response of any size to a file."
-sidebar:
-  order: 54
----
+# ADR 0050: Response Size Limit and Send and Download
 
-import { Badge } from '@astrojs/starlight/components';
-
-<Badge text="Accepted · 2026-12-24" variant="success" />
+**Status:** Accepted, 2026-12-24
 
 ## Context
 
@@ -30,8 +23,3 @@ Every HTTP response was read into memory and refused above 10 MB, on every platf
 - A server may give up while the save dialog is open. The download then fails and says that the response broke off.
 - Without a size limit, a compressed response can fill the disk. The user chose to save it, sees it grow and can cancel; a full disk removes the partial file.
 - gRPC, SSE error bodies, AI providers, contract specs, OAuth tokens and `pm.sendRequest` keep their 10 MB.
-
-## Related
-
-- Source: [`docs/adr/0054-response-size-limit-and-send-and-download.md`](https://github.com/dipjyotimetia/restura/blob/main/docs/adr/0054-response-size-limit-and-send-and-download.md)
-- Guide: [HTTP / REST](/protocols/http/#large-responses).

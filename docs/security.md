@@ -140,7 +140,7 @@ responses itself.
 
 ### Downloads to a file (desktop)
 
-"Send and download" (`electron/main/handlers/http-download.ts`, ADR 0054) writes
+"Send and download" (`electron/main/handlers/http-download.ts`, ADR 0050) writes
 only to a path that main's own save dialog returned; no path crosses IPC from the
 renderer. `downloadTarget` resolves the folder's symlinks. The result must pass
 the renderer file policy, or, for a place outside home such as an external drive,
