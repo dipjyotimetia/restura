@@ -6,6 +6,7 @@ import {
   buildActiveRequestVariableResolution,
   collectionScopedResolver,
 } from '@/lib/shared/activeRequestScopes';
+import { useLoadTestStore } from '@/store/useLoadTestStore';
 import type { AuthConfig, Collection, HttpRequest } from '@/types';
 import {
   clampLoadTestOptions,
@@ -103,6 +104,7 @@ function ok(status = 200, time = 5) {
 }
 
 beforeEach(() => {
+  useLoadTestStore.setState({ runs: [] });
   updateRequestForTab.mockReset();
   persistRefreshedInheritedAuth.mockReset();
   mockExec.mockReset();
@@ -201,6 +203,79 @@ describe('runLoadTest', () => {
       { timeMs: 0, status: 0, ok: false },
       { timeMs: 0, status: 0, ok: false },
       { timeMs: 0, status: 0, ok: false },
+    ]);
+  });
+
+  it.each([
+    ['desktop', { status: 0, body: 'Rate limit exceeded' }],
+    ['web', { status: 429, body: 'Rate limit exceeded. Maximum 100 requests per minute.' }],
+  ])("sends again what Restura's own limit refused, and counts no error (%s)", async (_, refusal) => {
+    vi.useFakeTimers();
+    try {
+      mockExec
+        .mockResolvedValueOnce(ok())
+        .mockResolvedValueOnce({ transportOk: false, response: refusal } as Awaited<
+          ReturnType<typeof executeRequest>
+        >);
+      const onProgress = vi.fn();
+      const running = runLoadTest(
+        req(),
+        { iterations: 3, concurrency: 1 },
+        onProgress,
+        new AbortController().signal
+      );
+      await vi.advanceTimersByTimeAsync(500);
+      expect(mockExec).toHaveBeenCalledTimes(2);
+      expect(onProgress.mock.lastCall?.[0]).toMatchObject({ completed: 1, throttled: true });
+      await vi.advanceTimersByTimeAsync(600);
+      const final = await running;
+      expect(mockExec).toHaveBeenCalledTimes(4);
+      expect(mockExec).toHaveBeenCalledWith(expect.objectContaining({ bulk: true }));
+      expect(final.samples.map((s) => s.ok)).toEqual([true, true, true]);
+      expect(final.throttled).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('Stop ends the wait for its own limit at once', async () => {
+    mockExec.mockResolvedValue({
+      transportOk: false,
+      response: { status: 0, body: 'Rate limit exceeded' },
+    } as Awaited<ReturnType<typeof executeRequest>>);
+    const controller = new AbortController();
+    const running = runLoadTest(
+      req(),
+      { iterations: 3, concurrency: 1 },
+      (p) => p.throttled && controller.abort(),
+      controller.signal
+    );
+    expect((await running).completed).toBe(0);
+    expect(useLoadTestStore.getState().runs).toHaveLength(0);
+  });
+
+  it('records a finished run and a stopped one for the Runs panel', async () => {
+    await runLoadTest(
+      { ...req(), name: '' },
+      { iterations: 2, concurrency: 9_999 },
+      vi.fn(),
+      new AbortController().signal
+    );
+    const controller = new AbortController();
+    await runLoadTest(
+      req(),
+      { iterations: 5, concurrency: 1 },
+      (p) => p.completed === 2 && controller.abort(),
+      controller.signal
+    );
+    expect(useLoadTestStore.getState().runs).toEqual([
+      expect.objectContaining({ requestName: 'Load me', iterations: 5, stopped: true }),
+      expect.objectContaining({
+        requestName: 'https://x.test/api',
+        stopped: false,
+        concurrency: MAX_LOAD_CONCURRENCY,
+        stats: expect.objectContaining({ count: 2, errors: 0 }),
+      }),
     ]);
   });
 

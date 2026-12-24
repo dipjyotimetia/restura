@@ -320,11 +320,14 @@ export function RunsPanel() {
         />
         {runs.length === 0 ? (
           <p className="text-sp-11 text-sp-muted leading-relaxed">
-            No runs yet. Run one from an HTTP request ({modLabel('K')} &rarr; &ldquo;Run load
+            No runs since Restura started. Run one from an HTTP request ({modLabel('K')} &rarr; &ldquo;Run load
             test&rdquo;).
           </p>
         ) : (
           <div className="space-y-2">
+            <p className="text-sp-11 text-sp-muted">
+              Kept until you close Restura. Export them to keep them longer.
+            </p>
             {runs.map((run) => (
               <div
                 key={run.id}

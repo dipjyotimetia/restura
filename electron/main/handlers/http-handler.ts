@@ -113,11 +113,12 @@ const log = createLogger('http');
 //                                              via response.negotiatedAlpn for HTTP/2
 //                                              indication in the response viewer.
 
-// 6000/min (~100 rps) rather than a per-click budget: the collection runner and
-// the load tester drive this channel in bursts, and a lower cap turns their
-// results into self-inflicted "Rate limit exceeded" errors (the renderer is a
-// trusted surface — the limiter only backstops runaway loops).
+// 6000/min (~100 rps) rather than a per-click budget (the renderer is a trusted
+// surface — the limiter only backstops runaway loops).
 export const httpRateLimiter = createKeyedRateLimiter(6000, 60_000);
+// Runs the user starts (load test, collection, workflow) bound themselves, and are
+// counted apart: a fast one is neither cut short nor locks out the next Send.
+export const httpBulkRateLimiter = createKeyedRateLimiter(10_000, 1000);
 
 export interface ElectronProxyConfig {
   enabled: boolean;
@@ -687,22 +688,16 @@ async function makeHttpRequest(
 }
 
 export function registerHttpHandlerIPC(onComplete?: (entry: LogEntry) => void): void {
-  ipcMain.handle(
+  const handleRequest = createValidatedEventHandler(
     IPC.http.request,
-    rateLimited(
-      httpRateLimiter,
-      createValidatedEventHandler(
-        IPC.http.request,
-        HttpRequestConfigSchema,
-        (config: ValidatedHttpRequestConfig, event) =>
-          runRendererRequest(
-            config,
-            event.sender,
-            (request) => makeHttpRequest(request),
-            onComplete
-          )
-      )
-    )
+    HttpRequestConfigSchema,
+    (config: ValidatedHttpRequestConfig, event) =>
+      runRendererRequest(config, event.sender, (request) => makeHttpRequest(request), onComplete)
+  );
+  const single = rateLimited(httpRateLimiter, handleRequest);
+  const bulk = rateLimited(httpBulkRateLimiter, handleRequest);
+  ipcMain.handle(IPC.http.request, (event, config: { bulk?: unknown } | undefined) =>
+    config?.bulk === true ? bulk(event, config) : single(event, config)
   );
   ipcMain.handle(
     IPC.http.download,

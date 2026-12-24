@@ -343,6 +343,7 @@ async function runCollectionWithPool(
       const outcome: Pick<RequestCompleteInfo, 'sent' | 'failure'> = {};
       const ctx = {
         signal,
+        bulk: true,
         variables: requestVars,
         secretNames: [
           ...(options.secretNames ?? []),

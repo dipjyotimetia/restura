@@ -96,7 +96,7 @@ function desktopMessageTransport(stored: ArazzoStoredDocument): ArazzoDesktopTra
 const runViaRegistry: RunHttp = async (request, signal) => {
   const protocol = protocolRegistry.get('http');
   if (!protocol) throw new Error('HTTP protocol adapter is unavailable.');
-  return protocol.runRequest(request, { signal, variables: {} });
+  return protocol.runRequest(request, { signal, bulk: true, variables: {} });
 };
 
 export interface ArazzoRunRequest {

@@ -5,7 +5,7 @@
  * evaluator deliberately accepts only context paths, literals, comparisons,
  * boolean operators, and parentheses; it never evaluates user-provided code.
  */
-import { isRecord } from '../object-keys';
+import { isRecord, readKey } from '../object-keys';
 
 type Token =
   | { kind: 'path'; value: string }
@@ -14,34 +14,61 @@ type Token =
   | { kind: 'paren'; value: '(' | ')' };
 type Operator = Extract<Token, { kind: 'operator' }>['value'];
 
+/** `.name`, `.0`, `[0]` or `["any key"]`, after a leading name. */
+const STEP = String.raw`\.[\w$]+|\[\d+\]|\["[^"\\]+"\]|\['[^'\\]+'\]`;
+const PATH = String.raw`[A-Za-z_$][\w$]*(?:${STEP})*`;
+const REFERENCE = String.raw`\$\{\s*\.?${PATH}\s*\}`;
+const SEGMENTS = new RegExp(String.raw`^[A-Za-z_$][\w$]*|${STEP}`, 'g');
+const WHOLE_PATH = new RegExp(`^${PATH}$`);
+const WHOLE_REFERENCE = new RegExp(`^${REFERENCE}$`);
+const LEADING_REFERENCE = new RegExp(`^${REFERENCE}`);
+/** A path reference, or text that starts like one and is not a path Restura reads. */
+const ANY_REFERENCE = new RegExp(String.raw`(${REFERENCE})|\$\{\s*\.?[A-Za-z_$][^}]*\}`, 'g');
+
+/** The key a path segment names: `.a`, `[0]` and `["a b"]` without their punctuation. */
+function segmentKey(segment: string): string {
+  if (segment.startsWith('.')) return segment.slice(1);
+  if (!segment.startsWith('[')) return segment;
+  return /["']/.test(segment[1] ?? '') ? segment.slice(2, -2) : segment.slice(1, -1);
+}
+
 export function readOwsPath(context: Record<string, unknown>, expression: string): unknown {
   const normalized = expression
     .trim()
     .replace(/^\$\{\s*\.?/, '')
     .replace(/\s*\}$/, '');
-  if (!/^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/.test(normalized)) return undefined;
+  if (!WHOLE_PATH.test(normalized)) return undefined;
   let current: unknown = context;
-  for (const segment of normalized.split('.')) {
-    if (!isRecord(current) || !Object.hasOwn(current, segment)) {
-      return undefined;
-    }
-    current = current[segment];
+  for (const [segment] of normalized.matchAll(SEGMENTS)) {
+    const key = segmentKey(segment);
+    const readable = Array.isArray(current) ? /^\d+$/.test(key) : isRecord(current);
+    if (!readable || !Object.hasOwn(current as object, key)) return undefined;
+    current = readKey(current as object, key);
   }
   return current;
 }
 
+/** The first `${…}` in `text` that looks like a path but is not one. */
+export function findUnreadableOwsPath(text: string): string | undefined {
+  for (const [token, readable] of text.matchAll(ANY_REFERENCE)) {
+    if (readable === undefined) return token;
+  }
+  return undefined;
+}
+
+export function unreadableOwsPathMessage(token: string): string {
+  return `${token} is not a path a workflow can read. Use names and indexes, for example \${.list.body.items[0].id}.`;
+}
+
 export function isOwsPathExpression(expression: unknown): expression is string {
-  return (
-    typeof expression === 'string' &&
-    /^\$\{\s*\.?[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\s*\}$/.test(expression)
-  );
+  return typeof expression === 'string' && WHOLE_REFERENCE.test(expression);
 }
 
 export function resolveOwsValue(value: unknown, context: Record<string, unknown>): unknown {
   if (typeof value === 'string') {
-    const exact = /^\$\{\s*\.?[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\s*\}$/.exec(value);
-    if (exact) return readOwsPath(context, value);
-    return value.replace(/\$\{\s*\.?[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\s*\}/g, (token) => {
+    if (WHOLE_REFERENCE.test(value)) return readOwsPath(context, value);
+    return value.replace(ANY_REFERENCE, (token, readable?: string) => {
+      if (readable === undefined) throw new Error(unreadableOwsPathMessage(token));
       const resolved = readOwsPath(context, token);
       if (resolved === undefined || resolved === null) return '';
       return typeof resolved === 'object' ? JSON.stringify(resolved) : String(resolved);
@@ -70,7 +97,7 @@ function tokenize(source: string, context: Record<string, unknown>): Token[] {
       index += whitespace[0].length;
       continue;
     }
-    const path = /^\$\{\s*\.?[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\s*\}/.exec(remaining);
+    const path = LEADING_REFERENCE.exec(remaining);
     if (path) {
       tokens.push({ kind: 'path', value: path[0] });
       index += path[0].length;

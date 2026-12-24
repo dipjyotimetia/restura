@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { useLoadTestStore } from '@/store/useLoadTestStore';
 import type { HttpRequest } from '@/types';
 import type { LoadProgress } from '../../lib/loadTestRunner';
 import { LoadTestDialog } from '../LoadTestDialog';
@@ -33,14 +32,13 @@ const request: HttpRequest = {
 
 const sample = (timeMs: number, ok = true) => ({ timeMs, status: ok ? 200 : 500, ok });
 
-describe('LoadTestDialog progress and recording', () => {
+describe('LoadTestDialog progress', () => {
   beforeEach(() => {
     hook.running = false;
     hook.progress = null;
     hook.start.mockReset();
     hook.stop.mockReset();
     platform.electron = false;
-    useLoadTestStore.setState({ runs: [] });
   });
 
   it('shows "No request" and disables Run without a request', () => {
@@ -101,7 +99,7 @@ describe('LoadTestDialog progress and recording', () => {
     expect(screen.getByText('0.0')).toBeTruthy();
   });
 
-  it('renders stats, percentile bars and errors, and records a finished run once', () => {
+  it('renders stats, percentile bars and errors', () => {
     hook.progress = {
       samples: [sample(10), sample(20), sample(30), sample(40), sample(5, false)],
       completed: 5,
@@ -109,28 +107,15 @@ describe('LoadTestDialog progress and recording', () => {
       elapsedMs: 2000,
       done: true,
     };
-    const { rerender } = render(<LoadTestDialog request={request} open onClose={vi.fn()} />);
+    render(<LoadTestDialog request={request} open onClose={vi.fn()} />);
     expect(screen.getByText('5 / 5 · 100% · done')).toBeTruthy();
     expect(screen.getByText('2.5')).toBeTruthy();
     expect(screen.getByText('Req/s')).toBeTruthy();
     for (const label of ['p50', 'p90', 'p95', 'p99']) expect(screen.getByText(label)).toBeTruthy();
     expect(screen.getByText('1 error (non-2xx/3xx or failed)')).toBeTruthy();
-
-    const runs = useLoadTestStore.getState().runs;
-    expect(runs).toHaveLength(1);
-    expect(runs[0]).toMatchObject({
-      method: 'POST',
-      url: 'https://example.com/ping',
-      requestName: 'Ping',
-      rps: 2.5,
-    });
-    expect(runs[0]?.stats.errors).toBe(1);
-
-    rerender(<LoadTestDialog request={request} open onClose={vi.fn()} />);
-    expect(useLoadTestStore.getState().runs).toHaveLength(1);
   });
 
-  it('pluralises errors and names unnamed requests by URL', () => {
+  it('pluralises errors', () => {
     hook.progress = {
       samples: [sample(1, false), sample(2, false)],
       completed: 2,
@@ -141,10 +126,9 @@ describe('LoadTestDialog progress and recording', () => {
     render(<LoadTestDialog request={{ ...request, name: '' }} open onClose={vi.fn()} />);
     expect(screen.getByText('2 errors (non-2xx/3xx or failed)')).toBeTruthy();
     expect(screen.getByText('2 / 4 · 50% · stopped')).toBeTruthy();
-    expect(useLoadTestStore.getState().runs[0]?.requestName).toBe('https://example.com/ping');
   });
 
-  it('marks a stopped run, and measures no latency when nothing succeeded', () => {
+  it('measures no latency when nothing succeeded', () => {
     hook.progress = {
       samples: [sample(0, false)],
       completed: 1,
@@ -152,19 +136,7 @@ describe('LoadTestDialog progress and recording', () => {
       elapsedMs: 1000,
       done: true,
     };
-    render(
-      <LoadTestDialog
-        request={request}
-        open
-        onClose={vi.fn()}
-        setup={{ iterations: 4, concurrency: 2 }}
-      />
-    );
-    expect(useLoadTestStore.getState().runs[0]).toMatchObject({
-      stopped: true,
-      iterations: 4,
-      concurrency: 2,
-    });
+    render(<LoadTestDialog request={request} open onClose={vi.fn()} />);
     expect(screen.getAllByText('–')).toHaveLength(3);
     expect(screen.queryByText('p50')).toBeNull();
   });
@@ -193,17 +165,37 @@ describe('LoadTestDialog progress and recording', () => {
     expect(hook.start).toHaveBeenCalledWith(request, { iterations: 25, concurrency: 3 });
   });
 
-  it('does not record an unfinished run', () => {
+  it('says when its own limit holds the run back, not the server', () => {
+    hook.running = true;
     hook.progress = {
       samples: [sample(10)],
       completed: 1,
       total: 3,
       elapsedMs: 100,
       done: false,
+      throttled: true,
     };
     render(<LoadTestDialog request={request} open onClose={vi.fn()} />);
-    expect(screen.queryByText(/error/)).toBeNull();
-    expect(useLoadTestStore.getState().runs).toHaveLength(0);
+    expect(screen.getByRole('status').textContent).toMatch(/own request limit is reached/);
+    expect(screen.queryByText(/non-2xx/)).toBeNull();
+  });
+
+  it('asks before a close stops the run', () => {
+    hook.running = true;
+    const onClose = vi.fn();
+    const { rerender } = render(<LoadTestDialog request={request} open onClose={onClose} />);
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(onClose).not.toHaveBeenCalled();
+    expect(hook.stop).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Stop & close' }));
+    expect(hook.stop).toHaveBeenCalledOnce();
+    expect(onClose).toHaveBeenCalledOnce();
+
+    // Once the run is over the question goes away.
+    hook.running = false;
+    rerender(<LoadTestDialog request={request} open onClose={onClose} />);
+    expect(screen.queryByRole('button', { name: 'Stop & close' })).toBeNull();
   });
 
   it('closes via the dialog', () => {

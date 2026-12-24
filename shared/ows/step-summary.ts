@@ -34,6 +34,8 @@ export interface OwsTaskSummary {
   /** The worst outcome over every run of the task: a loop runs one many times. */
   status: OwsExecutionStatus;
   runs: number;
+  /** Runs left out by an `if` or by `pm.execution.skipRequest()`. */
+  skips: number;
   /** Runs that did not finish. */
   failures: number;
   /** The first failure's reason, left out where a step inside the block already gives it. */
@@ -54,9 +56,11 @@ export function summarizeOwsSteps(steps: readonly OwsExecutionStep[]): Map<strin
     const summary = summaries.get(step.taskPath) ?? {
       status: 'skipped' as OwsExecutionStatus,
       runs: 0,
+      skips: 0,
       failures: 0,
     };
     summary.runs += 1;
+    if (step.status === 'skipped') summary.skips += 1;
     if (SEVERITY[step.status] > SEVERITY[summary.status]) summary.status = step.status;
     if (didNotFinish(step)) {
       summary.failures += 1;

@@ -4,8 +4,8 @@ import type { HttpRequest } from '@/types';
 
 /**
  * Recent load-test runs, so results are observable in the Runs panel after the
- * dialog closes (they used to vanish with the modal). In-memory only — runs are
- * transient and don't need to survive an app restart. Capped to MAX_RUNS.
+ * dialog closes (they used to vanish with the modal). In-memory only: a run holds
+ * its request, credentials included. The panel says so. Capped to MAX_RUNS.
  */
 export interface LoadTestRun {
   id: string;

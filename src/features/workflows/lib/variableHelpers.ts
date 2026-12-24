@@ -7,9 +7,11 @@
  * valueExpression).
  *
  * Tokens are read with the shared `{{name}}` grammar, so `{{ host }}` resolves
- * here as it does in the HTTP executor and the CLI.
+ * here as it does in the HTTP executor and the CLI. `{{$guid}}` and the other
+ * generated values come last, over the substituted text, as everywhere else.
  */
 
+import { applyDynamicVariables } from '@shared/variables/dynamic';
 import { expandVariablesInOrder } from '@shared/variables/resolver';
 import { resolveMapText } from '@/lib/shared/resolveRequestScope';
 
@@ -23,5 +25,5 @@ export function injectString(
   if (secretNames?.length) {
     return resolveMapText(text, variables, secretNames, (rest, map) => injectString(rest, map));
   }
-  return expandVariablesInOrder(text, Object.entries(variables));
+  return applyDynamicVariables(expandVariablesInOrder(text, Object.entries(variables)));
 }

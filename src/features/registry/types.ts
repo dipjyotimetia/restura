@@ -19,6 +19,8 @@ export interface ProtocolScriptResult {
 
 export interface RunContext {
   signal: AbortSignal;
+  /** One of many requests of a run: see `ProxyTransportOptions.bulk`. */
+  bulk?: boolean;
   variables: Record<string, string>;
   /**
    * Opaque Secret references for variables whose plaintext must not reach the

@@ -2,6 +2,7 @@
  * What a bound call leaves in the workflow under its task name, the same in the
  * app and the CLI: one document reads one shape wherever it runs.
  */
+import type { ScriptFold } from '../collection-run/verdict';
 import { isRecord } from '../object-keys';
 
 export interface OwsCallResponse {
@@ -64,6 +65,25 @@ export function owsCallFailure(call: {
   if (call.status >= 200 && call.status < 300) return undefined;
   const status = [call.status, call.statusText].filter(Boolean).join(' ');
   return `Saved request "${readableResourceId(call.resourceId)}" returned ${status}.`;
+}
+
+/**
+ * Why a call's scripts fail its step: a script that crashed, or a `pm.test` that
+ * failed. Undefined when they ran clean or there were none.
+ */
+export function owsScriptFailure(
+  resourceId: string,
+  { assertions, errorText }: Pick<ScriptFold, 'assertions' | 'errorText'>
+): string | undefined {
+  const failed = assertions.filter((test) => !test.passed && !test.skipped);
+  const reasons: string[] = [];
+  if (errorText !== undefined) reasons.push(`its script failed: ${errorText}`);
+  if (failed.length > 0) {
+    const names = failed.map(({ name, error }) => (error ? `${name} (${error})` : name));
+    reasons.push(`${failed.length} test${failed.length === 1 ? '' : 's'} failed: ${names.join('; ')}`);
+  }
+  if (reasons.length === 0) return undefined;
+  return `Saved request "${readableResourceId(resourceId)}": ${reasons.join('. ')}`;
 }
 
 function readableResourceId(resourceId: string): string {

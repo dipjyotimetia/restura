@@ -13,16 +13,17 @@ import { withEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { persistRefreshedSendAuth } from '@/features/auth/lib/persistInheritedAuth';
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { shouldRefreshOAuth2 } from '@/features/auth/lib/tokenRefresh';
-import { executeRequest } from '@/features/http/lib/requestExecutor';
+import { executeRequest, type RequestExecutionResult } from '@/features/http/lib/requestExecutor';
 import {
   buildActiveRequestVariableResolution,
   collectionScopedResolver,
 } from '@/lib/shared/activeRequestScopes';
-import { computeLoadStats } from '@/lib/shared/loadStats';
+import { computeLoadStats, type LoadStats } from '@/lib/shared/loadStats';
 import { buildValueMap } from '@/lib/shared/variableScopes';
 import { tabScopeItemId } from '@/store/lib/tabs';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { createProtocolConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
+import { useLoadTestStore } from '@/store/useLoadTestStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { AuthConfig, HttpRequest } from '@/types';
@@ -59,6 +60,28 @@ export interface LoadProgress {
   total: number;
   elapsedMs: number;
   done: boolean;
+  /** Restura's own request limit is holding the run back: nothing the server did. */
+  throttled?: boolean;
+}
+
+const THROTTLE_RETRY_MS = 1000;
+
+/** Refused by Restura (desktop IPC budget, proxy budget on web); the server never saw it. */
+function refusedByOwnLimit({ transportOk, response }: RequestExecutionResult): boolean {
+  return !transportOk && (response.status === 429 || /^Rate limit exceeded/.test(response.body));
+}
+
+/** Resolves after `ms`, or as soon as the run is stopped. */
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    signal.addEventListener('abort', finish, { once: true });
+  });
 }
 
 /**
@@ -103,6 +126,7 @@ function buildExecutorOptions(request: HttpRequest, signal: AbortSignal) {
     collectionVars: { ...collectionVars },
     // Stop must cancel requests already on the wire, not just stop launching.
     signal,
+    bulk: true,
   });
   /** Save a refreshed token where an interactive send would (useHttpRequestPage). */
   const persistRefreshedAuth = (refreshed: AuthConfig) =>
@@ -169,6 +193,7 @@ export async function runLoadTest(
   const { iterations: total, concurrency } = clampLoadTestOptions(options);
   const start = performance.now();
   let launched = 0;
+  let throttledUntil = 0;
 
   const emit = (done: boolean) =>
     onProgress({
@@ -177,6 +202,7 @@ export async function runLoadTest(
       total,
       elapsedMs: performance.now() - start,
       done,
+      ...(!done && performance.now() < throttledUntil ? { throttled: true } : {}),
     });
 
   const worker = async () => {
@@ -186,15 +212,19 @@ export async function runLoadTest(
       launched++;
       const { request: sendRequest, settle } = await auth.acquire();
       let refreshed: AuthConfig | undefined;
+      let throttled = false;
       try {
         const result = await executeRequest(build(sendRequest));
         refreshed = result.refreshedAuth;
+        throttled = refusedByOwnLimit(result);
         const { response } = result;
-        samples.push({
-          timeMs: response.time,
-          status: response.status,
-          ok: response.status >= 200 && response.status < 400,
-        });
+        if (!throttled) {
+          samples.push({
+            timeMs: response.time,
+            status: response.status,
+            ok: response.status >= 200 && response.status < 400,
+          });
+        }
       } catch {
         // A request cancelled by Stop is not a failure sample.
         if (signal.aborted) break;
@@ -202,7 +232,15 @@ export async function runLoadTest(
       } finally {
         settle?.(refreshed);
       }
+      if (!throttled) {
+        emit(false);
+        continue;
+      }
+      // Not an answer of the server: give the slot back and try again later.
+      launched--;
+      throttledUntil = performance.now() + THROTTLE_RETRY_MS;
       emit(false);
+      await pause(THROTTLE_RETRY_MS, signal);
     }
   };
 
@@ -215,7 +253,29 @@ export async function runLoadTest(
     done: true,
   };
   onProgress(final);
-  pushSummaryToConsole(request, options, final);
+  // Same samples and percentile math as the dialog's stats.
+  const ok = samples.filter((s) => s.ok);
+  const stats = computeLoadStats(
+    ok.map((s) => s.timeMs),
+    final.elapsedMs,
+    samples.length - ok.length
+  );
+  pushSummaryToConsole(request, options, final, stats);
+  // Recorded here, not by the dialog: a run it stopped on its way out counts too.
+  if (samples.length > 0) {
+    useLoadTestStore.getState().addRun({
+      id: uuidv4(),
+      method: request.method,
+      url: request.url,
+      requestName: request.name || request.url,
+      request,
+      stats,
+      ...clampLoadTestOptions(options),
+      stopped: final.completed < total,
+      rps: final.elapsedMs > 0 ? final.completed / (final.elapsedMs / 1000) : 0,
+      completedAt: Date.now(),
+    });
+  }
   return final;
 }
 
@@ -228,16 +288,10 @@ export async function runLoadTest(
 function pushSummaryToConsole(
   request: HttpRequest,
   options: LoadTestOptions,
-  final: LoadProgress
+  final: LoadProgress,
+  stats: LoadStats
 ): void {
-  const ok = final.samples.filter((s) => s.ok).length;
-  const failed = final.samples.length - ok;
-  // Same samples and percentile math as the dialog's stats.
-  const stats = computeLoadStats(
-    final.samples.filter((s) => s.ok).map((s) => s.timeMs),
-    final.elapsedMs,
-    failed
-  );
+  const { count: ok, errors: failed } = stats;
   const summary = {
     url: request.url,
     method: request.method,

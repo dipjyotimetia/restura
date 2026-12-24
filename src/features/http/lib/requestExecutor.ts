@@ -104,6 +104,8 @@ export interface RequestExecutorOptions {
   secretNames?: readonly string[];
   globalSettings: AppSettings;
   resolveVariables: (text: string, vars?: Record<string, string>) => string;
+  /** One of many requests of a run: see `ProxyTransportOptions.bulk`. */
+  bulk?: boolean;
   /** Cancels scripts and transport work owned by the caller. */
   signal?: AbortSignal;
   /** Collection-scoped variables, backing `pm.collectionVariables`. */
@@ -492,7 +494,10 @@ export async function executeRequest(
     const onProgress =
       options.onResponseProgress ??
       (!isElectron() && proxyStreamsAccept(spec.headers ?? {}) ? ignoreProgress : undefined);
-    const sendOptions = signal ? { signal } : {};
+    const sendOptions = {
+      ...(signal ? { signal } : {}),
+      ...(options.bulk ? { bulk: true } : {}),
+    };
     const proxyResponse = options.download
       ? await executeProxiedDownload(
           spec,
