@@ -2,6 +2,7 @@
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { RotateCcw, X } from 'lucide-react';
+import { useTheme } from 'next-themes';
 import type * as React from 'react';
 import { useEffect, useRef, useState } from 'react';
 import { CaptureBridgeCard } from '@/components/shared/CaptureBridgeCard';
@@ -53,6 +54,7 @@ export default function SettingsDrawer({
   const [activeSection, setActiveSection] = useState<SectionId>(initialSection);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const resetSettings = useSettingsStore((s) => s.resetSettings);
+  const { setTheme } = useTheme();
   const filterRef = useRef<HTMLInputElement>(null);
   const pickerRef = useRef<HTMLSelectElement>(null);
 
@@ -170,7 +172,9 @@ export default function SettingsDrawer({
               {activeSection === 'data' && (
                 <>
                   <DataSection />
-                  <CaptureBridgeCard />
+                  <div className="mt-5">
+                    <CaptureBridgeCard />
+                  </div>
                 </>
               )}
               {activeSection === 'updates' && <UpdatesSection />}
@@ -185,7 +189,11 @@ export default function SettingsDrawer({
             description="Every preference returns to its default. Collections, environments, history and secrets are not affected."
             confirmText="Reset"
             variant="destructive"
-            onConfirm={resetSettings}
+            onConfirm={() => {
+              resetSettings();
+              // next-themes keeps the theme on its own; the setting alone changes nothing.
+              setTheme(useSettingsStore.getState().settings.theme);
+            }}
           />
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>

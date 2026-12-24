@@ -16,6 +16,7 @@ import {
   SectionHeader,
   SectionLabel,
 } from '../components/SettingsSectionPrimitives';
+import { parseBypassEntry, parseProxyHost } from '../lib/proxyFields';
 
 export function RequestsSection() {
   const settings = useSettingsStore((s) => s.settings);
@@ -270,11 +271,25 @@ export function ProxySection() {
   const needsPassword = scheme !== 'negotiate' || proxy.type.startsWith('socks');
   const bypassList = proxy.bypassList ?? [];
   const [newBypass, setNewBypass] = useState('');
+  const [bypassError, setBypassError] = useState<string | null>(null);
+  const [hostError, setHostError] = useState<string | null>(null);
   const commitBypass = () => {
-    const host = newBypass.trim();
-    if (!host) return;
+    if (!newBypass.trim()) return;
+    const host = parseBypassEntry(newBypass);
+    if (!host) {
+      setBypassError(
+        `"${newBypass.trim()}" is not a host. Use a name, an IP address, a wildcard such as *.example.com, or a range such as 10.0.0.0/8.`
+      );
+      return;
+    }
     addBypassHost(host);
     setNewBypass('');
+  };
+  // Read once the field is left: a pasted address loses its scheme and fills in the port.
+  const settleHost = () => {
+    const parsed = parseProxyHost(proxy.host);
+    setHostError(parsed ? null : 'Enter a host name or an IP address, such as proxy.example.com.');
+    if (parsed && (parsed.host !== proxy.host || parsed.port !== undefined)) updateProxy(parsed);
   };
 
   return (
@@ -346,12 +361,16 @@ export function ProxySection() {
           <>
             <FieldRow
               label="Host"
+              hint={hostError && <FieldError>{hostError}</FieldError>}
               control={
                 <TextField
                   mono
+                  aria-label="Proxy host"
+                  aria-invalid={hostError !== null}
                   placeholder="proxy.example.com"
                   value={settings.proxy.host}
                   onChange={(event) => updateProxy({ host: event.target.value })}
+                  onBlur={settleHost}
                   disabled={!settings.proxy.enabled}
                   className="w-[260px]"
                 />
@@ -404,16 +423,16 @@ export function ProxySection() {
             <FieldRow
               label="Password"
               hint="Stored as a keychain handle on desktop; the renderer never sees the plaintext."
+              // Full width: the keychain and external-secret buttons sit next to the field.
+              stacked
               control={
-                <div className="w-[260px]">
-                  <SecretInput
-                    value={proxy.auth?.password}
-                    onChange={(password) => updateProxyAuth({ password })}
-                    placeholder="Proxy password"
-                    storageLabel="Proxy password"
-                    disabled={!proxy.enabled}
-                  />
-                </div>
+                <SecretInput
+                  value={proxy.auth?.password}
+                  onChange={(password) => updateProxyAuth({ password })}
+                  placeholder="Proxy password"
+                  storageLabel="Proxy password"
+                  disabled={!proxy.enabled}
+                />
               }
             />
           </>
@@ -456,8 +475,12 @@ export function ProxySection() {
             <TextField
               mono
               placeholder="internal.example.com"
+              aria-label="Host to bypass"
               value={newBypass}
-              onChange={(event) => setNewBypass(event.target.value)}
+              onChange={(event) => {
+                setNewBypass(event.target.value);
+                setBypassError(null);
+              }}
               onKeyDown={(event) => {
                 if (isKeyPress(event, 'Enter')) {
                   event.preventDefault();
@@ -470,9 +493,18 @@ export function ProxySection() {
               Add
             </ProxyActionButton>
           </div>
+          {bypassError && <FieldError>{bypassError}</FieldError>}
         </Floater>
       </section>
     </>
+  );
+}
+
+function FieldError({ children }: { children: string }) {
+  return (
+    <span role="alert" className="block text-sp-11 text-danger">
+      {children}
+    </span>
   );
 }
 

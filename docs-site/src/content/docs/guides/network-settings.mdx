@@ -14,13 +14,13 @@ Proxy and TLS controls work in the **desktop app**. A browser and the Cloudflare
 - **Enable proxy**, with the **Type**:
   - **System** follows the computer's own proxy setting.
   - **PAC** runs a proxy script from the `http://` or `https://` address you give. It is read again every 10 minutes.
-  - **HTTP**, **HTTPS**, **SOCKS4** and **SOCKS5** use the **Host** and **Port** you enter. HTTP(S) proxies tunnel with CONNECT; SOCKS opens a raw TCP tunnel.
+  - **HTTP**, **HTTPS**, **SOCKS4** and **SOCKS5** use the **Host** and **Port** you enter. A pasted address such as `http://proxy.example.com:3128` is split into the two. HTTP(S) proxies tunnel with CONNECT; SOCKS opens a raw TCP tunnel.
 - **Sign-in method** for an HTTP(S) proxy:
   - **Basic** sends the user name and password.
   - **NTLM** proves the password without sending it. Write the user name as `DOMAIN\user`.
   - **Kerberos** (Negotiate) uses the ticket of the account you are signed in to the computer with, so it asks for no password. The proxy host must be the name your directory knows, not an IP address.
 - **Username** and **Password** for Basic, NTLM and SOCKS5.
-- A **Bypass list** of hosts that connect directly. Wildcards such as `*.example.com` and `192.168.*` work, and so do IPv4 ranges such as `10.0.0.0/8` for hosts given as an address.
+- A **Bypass list** of hosts that connect directly. Wildcards such as `*.example.com` and `192.168.*` work, and so do IPv4 ranges such as `10.0.0.0/8` for hosts given as an address. An entry that could never match a host is refused.
 
 A single request can override this: in the request's **Settings**, turn on the settings override and then **Enable proxy** with its own host and port. System and PAC exist in Settings only.
 

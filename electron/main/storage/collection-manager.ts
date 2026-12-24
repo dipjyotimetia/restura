@@ -324,7 +324,7 @@ async function loadCollectionFromDirectory(directoryPath: string): Promise<{
       (collection as Collection & { _filePath?: string })._filePath = directoryPath;
       return { success: true, collection };
     } catch (error) {
-      return { success: false, error: String(error) };
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
     }
   }
 

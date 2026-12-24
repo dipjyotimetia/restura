@@ -75,4 +75,20 @@ describe('fs-reader', () => {
     expect(loaded.collection.items).toEqual([]);
     expect(loaded.managedFiles).toEqual(['opencollection.yml']);
   });
+
+  it('names the file, and the line, that is not valid YAML', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'oc-reader-'));
+    const root = 'opencollection: 1.0.0\ninfo:\n  name: Demo\n';
+    await writeFile(join(dir, 'opencollection.yml'), root);
+    await mkdir(join(dir, 'users'));
+    await writeFile(join(dir, 'users', 'get.yml'), 'info:\n  name: "Get\n');
+    await expect(loadCollectionDirectory(dir)).rejects.toThrow(
+      /^users\/get\.yml is not valid YAML \(line \d+\): /
+    );
+
+    await writeFile(join(dir, 'opencollection.yml'), `${root}bad: [`);
+    await expect(loadCollectionDirectory(dir)).rejects.toThrow(
+      /^Could not read opencollection\.yml: Invalid YAML/
+    );
+  });
 });

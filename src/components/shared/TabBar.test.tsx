@@ -221,7 +221,9 @@ describe('TabBar', () => {
       expect(saveBack.saveTabBackToCollection).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'Bound' }),
         'saved-1',
-        expect.objectContaining({ savedRequestId: 'saved-1' })
+        expect.objectContaining({ savedRequestId: 'saved-1' }),
+        // Runs if a newer version was replaced only after asking.
+        expect.any(Function)
       );
       expect(useRequestStore.getState().tabs).toHaveLength(0);
     });
