@@ -4,7 +4,7 @@
  */
 import { cookieHost, defaultCookiePath } from '@shared/protocol/set-cookie';
 import { v4 as uuidv4 } from 'uuid';
-import type { CookieItem } from '@/features/http/lib/cookieJar';
+import { type CookieItem, sameIdentity } from '@/features/http/lib/cookieJar';
 import type { PmCookieAdapter, PmCookieRecord } from './pmCookieAdapter';
 
 /** The part of `useCookieStore` that scripts need. */
@@ -36,6 +36,20 @@ function inferDomainPath(url: string): { domain: string; path: string; secure: b
 }
 
 /**
+ * Up to 1.30 a script's cookie without a path went to the URL's full path, with
+ * the id `domain|path|name`. Such a cookie is sent first, so it would hide the
+ * one stored now.
+ */
+function dropFullPathCookie(jar: ScriptCookieJar, url: string, name: string, domain: string) {
+  for (const c of jar.getCookiesForUrl(url)) {
+    const path = new URL(url).pathname;
+    if (sameIdentity(c, { key: name, domain, path }) && c.id.endsWith(`|${path}|${name}`)) {
+      jar.deleteCookie(c.id);
+    }
+  }
+}
+
+/**
  * Build a cookie adapter scoped to the supplied request URL. The
  * `forCurrentUrl()` method is what `pm.cookies.get(name)` / `pm.cookies.has(name)`
  * read; jar operations take an explicit URL.
@@ -54,11 +68,13 @@ export function cookieAdapterFor(
     },
     add(url, cookie) {
       const inferred = inferDomainPath(url);
+      const domain = cookie.domain ?? inferred.domain;
+      if (cookie.path === undefined) dropFullPathCookie(jar, url, cookie.name, domain);
       jar.addCookie({
         id: uuidv4(),
         key: cookie.name,
         value: cookie.value,
-        domain: cookie.domain ?? inferred.domain,
+        domain,
         path: cookie.path ?? inferred.path,
         secure: cookie.secure ?? inferred.secure,
         httpOnly: cookie.httpOnly ?? false,

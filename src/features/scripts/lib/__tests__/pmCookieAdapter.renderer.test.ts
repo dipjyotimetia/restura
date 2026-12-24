@@ -40,6 +40,35 @@ describe('pm.cookies adapter over the cookie store', () => {
     expect(jar()).toEqual([]);
   });
 
+  it('replaces the cookie an older version stored at the full path', () => {
+    const url = 'http://a.test/api/login';
+    const old = {
+      key: 'sid',
+      value: 'old',
+      domain: 'a.test',
+      secure: false,
+      httpOnly: false,
+    };
+    const kept = [
+      { ...old, id: 'uuid-1', path: '/api/login' }, // from a response with that Path
+      { ...old, id: 'a.test|/api/login|other', key: 'other', path: '/api/login' },
+      { ...old, id: 'sub.a.test|/api/login|sid', domain: 'sub.a.test', path: '/api/login' },
+      { ...old, id: 'a.test|/api/login|sid', path: '/' }, // moved in the Cookies dialog
+    ];
+    const cookies = makeCookieAdapter(undefined);
+    useCookieStore.setState({
+      cookies: [{ ...old, id: 'a.test|/api/login|sid', path: '/api/login' }],
+    });
+    cookies.add(url, { name: 'sid', value: 'new', path: '/x' });
+    expect(cookies.getForUrl(url).map((c) => c.value)).toEqual(['old']);
+    cookies.add(url, { name: 'sid', value: 'new' });
+    expect(cookies.getForUrl(url).map((c) => c.value)).toEqual(['new']);
+
+    useCookieStore.setState({ cookies: kept });
+    cookies.add(url, { name: 'sid', value: 'new' });
+    expect(jar()).toHaveLength(kept.length + 1);
+  });
+
   it('ignores an address it cannot read', () => {
     const cookies = makeCookieAdapter('nope');
     expect(cookies.forCurrentUrl()).toEqual([]);

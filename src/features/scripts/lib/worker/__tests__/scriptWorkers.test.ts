@@ -130,6 +130,21 @@ describe('scripts in a worker', () => {
     expect(jar()).toEqual(['a.test first=1', 'a.test session=s']);
   });
 
+  it('a script on an IPv6 host reads its own cookies without any permission', async () => {
+    useCookieStore.setState({ cookies: [cookie('::1', 'sid', 'mine')] });
+    const host = makeRendererScriptHost({ variables: {}, collectionId: 'c1' });
+    const result = await host.run({
+      options: { host: host.bridges },
+      script: `const jar = pm.cookies.jar(); const url = 'http://[::1]:3000/';
+        pm.environment.set('seen', [pm.cookies.get('sid'), jar.getAll(url).length].join());
+        jar.set(url, 'sid', 'new');`,
+      context: { request: { url: 'http://[::1]:3000/', method: 'GET', headers: {} } },
+    });
+    expect(result.errors).toEqual([]);
+    expect(result.variables?.seen).toBe('mine,1');
+    expect(jar()).toEqual(['::1 sid=new']);
+  });
+
   it("another host's cookies stay out of reach, for reads and writes", async () => {
     useCookieStore.setState({ cookies: [cookie('bank.test', 'sid', 'secret')] });
     const messages = vi.spyOn(globalThis, 'structuredClone');
