@@ -30,7 +30,7 @@ Four grants. **PKCE (S256) is always sent on the authorization-code grant** and 
 - **Authorization code**: on the web, **Get token** opens the authorization URL in a popup and reads the redirect. The desktop app denies renderer popups, so the button is disabled with a notice there: use client credentials, password or device code, or paste a token. Desktop loopback support is a planned follow-up; the system-browser flow in the desktop app is MCP OAuth ([ADR 0031](/architecture/adrs/0031-mcp-oauth-in-electron-main/)).
 - **Client credentials**: service-to-service.
 - **Resource owner password**: when you must.
-- **Device code**: for CLIs and headless clients.
+- **Device code**: for CLIs and headless clients. **Get token** shows the address to open and the code to enter there, then waits until you approve or choose **Cancel**. A client secret is sent when you enter one.
 
 **Get token** saves the issued access token, plus `refresh_token` and the expiry from `expires_in` when the server returns them, in the request's auth settings. When the token is expired or about to expire and a refresh token is present, an HTTP send refreshes it and saves the newly issued token back to the request.
 

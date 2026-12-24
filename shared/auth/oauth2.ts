@@ -319,7 +319,10 @@ export async function fetchDeviceCode(
   }
 
   const params: Record<string, string> = { client_id: config.clientId };
+  // RFC 8628 §3.1: a confidential client authenticates here as at the token endpoint.
+  if (config.clientSecret) params.client_secret = config.clientSecret;
   if (config.scope) params.scope = config.scope;
+  assertNoMaskedSecret(params);
 
   const body = new URLSearchParams(params).toString();
   const response = await (options.fetch ?? globalThis.fetch)(config.deviceAuthorizationUrl, {
@@ -352,6 +355,7 @@ export async function pollForDeviceToken(
       client_id: config.clientId,
       device_code: deviceCode,
     };
+    if (config.clientSecret) params.client_secret = config.clientSecret;
 
     try {
       return await postToken(config.tokenUrl, params, options);
