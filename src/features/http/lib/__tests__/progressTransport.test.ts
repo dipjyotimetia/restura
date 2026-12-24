@@ -203,6 +203,29 @@ describe('executeProxiedRequestWithProgress — web', () => {
     });
   });
 
+  it('reads up to the limit the server states (self-host MAX_RESPONSE_MB)', async () => {
+    const big = 'x'.repeat(6 * 1024 * 1024);
+    const stated = (bytes: string) =>
+      upstream([big, big], {
+        'content-type': 'text/plain',
+        'x-restura-max-response-bytes': bytes,
+      });
+    streamingMock.mockResolvedValueOnce(stated(String(12 * 1024 * 1024)));
+    const out = await executeProxiedRequestWithProgress(SPEC, () => undefined);
+    expect(out.size).toBe(12 * 1024 * 1024);
+    expect(out.headers).not.toHaveProperty('x-restura-max-response-bytes');
+
+    streamingMock.mockResolvedValueOnce(stated(String(11 * 1024 * 1024)));
+    await expect(executeProxiedRequestWithProgress(SPEC, () => undefined)).rejects.toMatchObject({
+      status: 413,
+      message: 'Response too large (max 11MB)',
+    });
+    streamingMock.mockResolvedValueOnce(stated('garbled'));
+    await expect(executeProxiedRequestWithProgress(SPEC, () => undefined)).rejects.toMatchObject({
+      message: 'Response too large (max 10MB)',
+    });
+  });
+
   it('cancels the upstream body when the read loop throws', async () => {
     const cancel = vi.fn();
     const body = new ReadableStream<Uint8Array>({

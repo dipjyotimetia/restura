@@ -97,7 +97,7 @@ Buffered success response (`200`):
 }
 ```
 
-`bodyEncoding: "base64"` appears only for binary content types (`data` is then base64); `timings` only when measured. The body is `data`, not `body` — the renderer's `src/features/http/lib/requestExecutor.ts` reads `proxyResponse.data`. The buffered response is capped at 10 MB (`413`); self-host can raise it with `MAX_RESPONSE_MB`. Streaming requests return the upstream bytes as a stream instead.
+`bodyEncoding: "base64"` appears only for binary content types (`data` is then base64); `timings` only when measured. The body is `data`, not `body` — the renderer's `src/features/http/lib/requestExecutor.ts` reads `proxyResponse.data`. The buffered response is capped at 10 MB (`413`); self-host can raise it with `MAX_RESPONSE_MB`. Streaming requests return the upstream bytes as a stream instead, with no cap of their own: `x-restura-max-response-bytes` states the server's limit, and the app applies it when it collects such a body into one response.
 
 The response may also carry `bodyNotice` (string): a human-readable note that the body was left undecoded — for example an unsupported or over-stacked `Content-Encoding` — and is shown above the body. Only the desktop (Electron) fetcher decodes bodies itself and sets it; the runtime `fetch` behind this API decodes on its own, so in practice this endpoint omits it.
 

@@ -126,7 +126,7 @@ A text body over 10 MB opens with its first part only, so the app stays quick. *
 - When the answer starts, a save dialog suggests the server's file name (`Content-Disposition`), else the last part of the URL. The panel shows the bytes written and, when the server announced it, the total. **Cancel** stops the download.
 - Compressed responses are saved decompressed.
 - Only a successful (2xx) response is saved. For any other status, the response is shown with a notice that nothing was saved.
-- The file appears under its name once it is complete. After a cancel, a broken connection or a full disk, nothing is left behind.
+- The file appears under its name once it is complete. After a cancel, a broken connection, a full disk or quitting the app, nothing is left behind.
 - The panel then shows the status, headers, time and size, with **Show in folder**. Test scripts and response variables don't run, because they need the body.
 
 ## History & timing

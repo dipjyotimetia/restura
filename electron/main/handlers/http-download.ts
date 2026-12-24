@@ -9,14 +9,21 @@ import { getHeaderCI } from '@shared/protocol/binary';
 import { suggestedFileName } from '@shared/protocol/download-name';
 import type { BodySink, SinkHead } from '@shared/protocol/response-body';
 import type { ResponseDownload } from '@shared/types/http';
-import { app, BrowserWindow, dialog, shell, type WebContents } from 'electron';
+import {
+  app,
+  BrowserWindow,
+  dialog,
+  type SaveDialogOptions,
+  shell,
+  type WebContents,
+} from 'electron';
 import { EVENT } from '../../shared/channels';
 import type { ElectronHttpDownloadProgress } from '../../types/api/protocols/http';
 import {
-  hasCodeExecutionSegment,
   hasGitMetadataSegment,
   isCanonicalInputPath,
   isGrantableRoot,
+  isRealTargetDenylisted,
   resolveCheckedPath,
 } from '../storage/file-operations';
 import { isMainOwnedUserDataFile } from '../storage/userdata-guard';
@@ -27,6 +34,15 @@ const PROGRESS_INTERVAL_MS = 100;
 
 /** Finished downloads by request, for "Show in folder": the window never sends a path. */
 const savedPaths = new Map<string, string>();
+
+/** Files being written, each settling once its partial file is renamed or removed. */
+const writing = new Map<AbortController, Promise<unknown>>();
+
+/** Quit: stop every download and wait until its partial file is gone. */
+export async function stopDownloads(): Promise<void> {
+  for (const stop of writing.keys()) stop.abort();
+  await Promise.allSettled(writing.values());
+}
 
 export async function revealDownload(
   requestId: string
@@ -43,23 +59,22 @@ export async function revealDownload(
 }
 
 /**
- * The real path to write for a file picked in the native dialog, or null when
- * the file policy refuses it. The user may pick any folder, an external drive
- * included, but not a system, credential, git or startup-code location.
+ * The real path to write for a file the user picked in a native dialog, or null
+ * when it is a system, credential, git, startup-code or main-owned location.
+ * The folder may be any other, the top of an external drive included: every
+ * denylist matches by prefix, so checking the file covers its folder. Only the
+ * folder's symlinks are resolved, because a rename replaces the file's own.
  */
 export async function downloadTarget(picked: string): Promise<string | null> {
   if (!isCanonicalInputPath(picked)) return null;
-  const checked = await resolveCheckedPath(picked);
-  if (checked) return checked;
   try {
-    const folder = await fsp.realpath(path.dirname(picked));
-    const target = path.join(folder, path.basename(picked));
+    const target = path.join(await fsp.realpath(path.dirname(picked)), path.basename(picked));
+    if (await resolveCheckedPath(target)) return target;
     const refused =
-      !isGrantableRoot(folder) ||
       !isGrantableRoot(target) ||
       hasGitMetadataSegment(target) ||
-      hasCodeExecutionSegment(target) ||
-      isMainOwnedUserDataFile(target, app.getPath('userData'));
+      isMainOwnedUserDataFile(target, app.getPath('userData')) ||
+      (await isRealTargetDenylisted(target));
     return refused ? null : target;
   } catch {
     return null;
@@ -139,24 +154,18 @@ export function createDownload(
     const total = head.total === undefined ? {} : { total: head.total };
     report({ phase: 'choosing', received: 0, ...total });
     const askedAt = performance.now();
-    const picked = await pickFile(sender, head);
+    const target = await pickFile(sender, head, signal);
     const pausedMs = Math.round(performance.now() - askedAt);
-    if (!picked || signal.aborted) {
+    if (!target) {
       await body.cancel().catch(() => undefined);
       signal.throwIfAborted();
       outcome = { state: 'dismissed', requestId, pausedMs };
       return { size: 0, pausedMs };
     }
-    const target = await downloadTarget(picked);
-    if (!target) {
-      await body.cancel().catch(() => undefined);
-      throw new Error(
-        'Download not saved: Restura does not write to that folder. Choose another one.'
-      );
-    }
     report({ phase: 'saving', received: 0, ...total });
     let reportedAt = performance.now();
-    const size = await writeDownload(
+    const stop = new AbortController();
+    const file = writeDownload(
       body,
       target,
       (received) => {
@@ -164,8 +173,10 @@ export function createDownload(
         reportedAt = performance.now();
         report({ phase: 'saving', received, ...total });
       },
-      signal
+      AbortSignal.any([signal, stop.signal])
     );
+    writing.set(stop, file);
+    const size = await file.finally(() => writing.delete(stop));
     savedPaths.set(requestId, target);
     outcome = {
       state: 'saved',
@@ -179,21 +190,37 @@ export function createDownload(
   return { sink, outcome: () => outcome };
 }
 
-async function pickFile(sender: WebContents, head: SinkHead): Promise<string | undefined> {
+/**
+ * Ask where to save. The request has been sent by now, so a location that the
+ * file policy refuses must not cost its response: the dialog opens again.
+ */
+async function pickFile(
+  sender: WebContents,
+  head: SinkHead,
+  signal: AbortSignal
+): Promise<string | undefined> {
   const name = suggestedFileName(head.url, {
     disposition: getHeaderCI(head.headers, 'content-disposition'),
     contentType: getHeaderCI(head.headers, 'content-type'),
   });
-  const options = {
+  let options: SaveDialogOptions = {
     title: 'Save response',
     defaultPath: path.join(app.getPath('downloads'), name),
     filters: [{ name: 'All Files', extensions: ['*'] }],
   };
-  const window = BrowserWindow.fromWebContents(sender);
-  const result = window
-    ? await dialog.showSaveDialog(window, options)
-    : await dialog.showSaveDialog(options);
-  return result.canceled ? undefined : result.filePath;
+  while (!signal.aborted) {
+    const window = BrowserWindow.fromWebContents(sender);
+    const { canceled, filePath } = window
+      ? await dialog.showSaveDialog(window, options)
+      : await dialog.showSaveDialog(options);
+    if (canceled || signal.aborted) return undefined;
+    const target = await downloadTarget(filePath);
+    if (target) return target;
+    // macOS shows `message` and no title; the other systems the reverse.
+    const message = 'Restura does not write to that folder. Choose another one.';
+    options = { ...options, title: message, message };
+  }
+  return undefined;
 }
 
 /** Why a download shows its response instead of saving it. */

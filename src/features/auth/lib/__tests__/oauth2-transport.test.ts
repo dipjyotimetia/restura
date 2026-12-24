@@ -63,6 +63,14 @@ describe('proxiedTokenFetch', () => {
     });
   });
 
+  it('keeps the 10 MB limit of a token response, whatever the user set for responses', async () => {
+    executeProxiedRequestMock.mockResolvedValue({ status: 200, statusText: 'OK', headers: {} });
+    await createProxiedTokenFetch(() => ({ verifySsl: false, maxResponseMb: 200 }))(
+      'https://idp.internal/token'
+    );
+    expect(executeProxiedRequestMock.mock.calls[0]?.[2]).toEqual({ verifySsl: false });
+  });
+
   it('rebuilds the upstream response: status, joined headers, string and base64 bodies', async () => {
     executeProxiedRequestMock.mockResolvedValueOnce({
       status: 401,
