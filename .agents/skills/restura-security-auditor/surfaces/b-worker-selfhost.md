@@ -23,7 +23,7 @@
   - Self-host can't rely on Cloudflare: headers like `CF-Connecting-IP` and `Cf-Access-Authenticated-User-Email` can be forged by any client there. A diff that trusts them for auth or limits on Node is a finding.
   - The Dockerfile runs as `USER node` with `npm ci --omit=dev --ignore-scripts`, digest-pinned bases and only port 3000. `docker-compose.local.yml` (dev bypass, every interface) must never become the production compose file.
 - **Pages headers** (`public/_headers`) keep:
-  - `X-Frame-Options: DENY`, `frame-src 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`;
+  - `X-Frame-Options: DENY`, `frame-src 'self'` (only for the visualizer's sandbox page, which has its own policy block), `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`;
   - `script-src 'self' 'wasm-unsafe-eval'` with no `unsafe-inline` or `unsafe-eval`;
   - nosniff and HSTS, with `index.html` served `no-store`.
 - **Rate limiting (ADR-0018).** It applies to every `/api/*` path. The bucket key stays `ip|tokenFingerprint`, and unknown clients are never collapsed into one bucket. `X-Real-IP` is trusted only in dev.

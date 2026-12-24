@@ -19,7 +19,11 @@ import { createApp } from './app';
 import type { Env } from './env';
 import { capRelayClientFrames, createNodeWebsocketHandler } from './handlers/websocket-node';
 import { socketClientIpMiddleware } from './middleware/rateLimiter';
-import { parseHeadersFile, securityHeadersMiddleware } from './middleware/securityHeaders';
+import {
+  parseHeadersFile,
+  parseVisualizerSandboxHeaders,
+  securityHeadersMiddleware,
+} from './middleware/securityHeaders';
 import { REVALIDATE, serveSpaFiles } from './middleware/staticCache';
 import { MIN_PROXY_TOKEN_LENGTH, nodeDnsGuardOptions } from './shared/env';
 import { createNodeGuardedFetch, envProxyDispatcher } from './shared/guarded-fetch-node';
@@ -100,14 +104,20 @@ app.use(
 // SPA security headers, parsed from the `_headers` file shipped with the SPA
 // (public/_headers) so the policy lives in one place. Skips /api/*.
 let spaHeaders: Record<string, string> = {};
+let sandboxHeaders: Record<string, string> = {};
 try {
-  spaHeaders = parseHeadersFile(readFileSync(path.join(STATIC_ROOT, '_headers'), 'utf-8'));
+  const headersFile = readFileSync(path.join(STATIC_ROOT, '_headers'), 'utf-8');
+  spaHeaders = parseHeadersFile(headersFile);
+  sandboxHeaders = parseVisualizerSandboxHeaders(headersFile);
 } catch {
   console.warn(
     `[restura] ${path.join(STATIC_ROOT, '_headers')} not found — SPA served without security headers`
   );
 }
-app.use('*', securityHeadersMiddleware(spaHeaders, process.env.TRUST_PROXY === 'true'));
+app.use(
+  '*',
+  securityHeadersMiddleware(spaHeaders, process.env.TRUST_PROXY === 'true', sandboxHeaders)
+);
 
 const { injectWebSocket, upgradeWebSocket, wss } = createNodeWebSocket({ app });
 // 1 MiB client frames, as the Cloudflare relay and the desktop handler cap them.

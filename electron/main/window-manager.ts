@@ -385,6 +385,10 @@ export function createMainWindow(isDev: boolean): BrowserWindow {
   // collections) before the window goes away. No-op until main installs it.
   attachQuitGuard(mainWindow);
 
+  // Nothing here uses WebRTC, and no CSP governs it: keep a visualizer
+  // template from reaching a STUN server with it.
+  mainWindow.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
+
   // Attach before loadFile/loadURL so a fast load cannot finish first.
   watchSmokeWindow(mainWindow);
 
