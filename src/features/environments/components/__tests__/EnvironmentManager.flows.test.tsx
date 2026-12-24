@@ -314,8 +314,12 @@ describe('EnvironmentManager detail pane', () => {
     renderManager();
     await user.click(screen.getByRole('button', { name: 'Environment actions' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
-    expect(await screen.findByRole('textbox', { name: 'Environment name' })).toBeInTheDocument();
-    await user.keyboard('{Escape}');
+    const box = await screen.findByRole('textbox', { name: 'Environment name' });
+    expect(box).toHaveFocus();
+    await user.keyboard('Beta{Enter}');
+    expect(names()).toEqual(['Beta']);
+    await user.click(screen.getByTitle('Click to rename'));
+    await user.keyboard('Alpha{Enter}');
 
     await user.click(screen.getByRole('button', { name: 'Environment actions' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Duplicate' }));

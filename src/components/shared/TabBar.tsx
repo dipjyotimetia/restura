@@ -35,6 +35,7 @@ import {
 } from '@/features/collections/lib/saveBack';
 import { liveTabIds, useLiveTabIds } from '@/features/registry/liveConnections';
 import { MODE_DESCRIPTORS } from '@/features/registry/modes';
+import { focusAndSelect, useAfterMenuClose } from '@/hooks/useAfterMenuClose';
 import { handleRenameKeys } from '@/lib/shared/renameKeys';
 import { shortcutHint } from '@/lib/shared/shortcuts';
 import { useOverflowFade } from '@/lib/shared/useOverflowFade';
@@ -130,7 +131,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
   // Close others / Close All awaiting confirmation because a tab being closed
   // has unsaved edits. `keepId` is the tab kept by Close others (null = all).
   const [pendingBulkClose, setPendingBulkClose] = useState<BulkClose | null>(null);
-  const renameInputRef = useRef<HTMLInputElement>(null);
+  const menu = useAfterMenuClose();
   const activeTabRef = useRef<HTMLButtonElement>(null);
   const activeRef = useCallback((node: HTMLButtonElement | null) => {
     activeTabRef.current = node;
@@ -143,10 +144,6 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
   const liveIds = useLiveTabIds(tabs.map((t) => t.id));
 
   const openSaveDialog = onSaveToCollection ?? setLocalSaveDialogTabId;
-
-  useEffect(() => {
-    if (renamingTabId) renameInputRef.current?.select();
-  }, [renamingTabId]);
 
   useEffect(() => {
     // Arrow-key navigation moves focus with the selection (roving tabindex).
@@ -310,7 +307,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                     >
                       {isRenaming ? (
                         <input
-                          ref={renameInputRef}
+                          ref={focusAndSelect}
                           value={renameValue}
                           onChange={(e) => setRenameValue(e.target.value)}
                           onBlur={commitRename}
@@ -468,11 +465,11 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                       )}
                     </div>
                   </ContextMenuTrigger>
-                  <ContextMenuContent>
+                  <ContextMenuContent onCloseAutoFocus={menu.onCloseAutoFocus}>
                     <ContextMenuItem
                       onClick={() => {
                         switchTab(tab.id);
-                        startRename(tab.id, tab.request.name);
+                        menu.afterClose(() => startRename(tab.id, tab.request.name));
                       }}
                     >
                       Rename

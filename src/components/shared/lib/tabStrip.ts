@@ -1,3 +1,4 @@
+import { withDefaultScheme } from '@shared/protocol/default-scheme';
 import { requestChipProps } from '@/components/ui/spatial/RequestChip';
 import { MODE_DESCRIPTORS } from '@/features/registry/modes';
 import { splitCloseAll, splitCloseOthers, splitCloseToRight } from '@/store/lib/tabPinning';
@@ -59,7 +60,8 @@ export function tabDisplayName(tab: Pick<RequestTab, 'request' | 'modeOverride'>
   const defaultUrl = DEFAULT_REQUEST_URLS.get(name) ?? '';
   if (url && url !== defaultUrl) {
     try {
-      const u = new URL(url);
+      // `localhost:3000/x` is a host and port, not a "localhost:" scheme.
+      const u = new URL(url.startsWith('{{') ? url : withDefaultScheme(url));
       return `${u.host}${u.pathname === '/' ? '' : u.pathname}`;
     } catch {
       // Not parseable yet (partial input or {{var}} prefix) — show it raw.

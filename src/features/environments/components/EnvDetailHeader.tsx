@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DropdownItem } from '@/features/environments/components/EnvDropdownItem';
 import { envColorFor } from '@/features/environments/lib/envColor';
 import { envHostHint as hostHint } from '@/features/environments/lib/envHint';
+import { useAfterMenuClose } from '@/hooks/useAfterMenuClose';
 import { isKeyPress } from '@/lib/shared/ime';
 import { cn } from '@/lib/shared/utils';
 import type { Environment } from '@/types';
@@ -61,6 +62,7 @@ export function EnvDetailHeader({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(env.name);
   const inputRef = useRef<HTMLInputElement>(null);
+  const menu = useAfterMenuClose();
 
   useEffect(() => {
     setDraft(env.name);
@@ -165,6 +167,7 @@ export function EnvDetailHeader({
           <DropdownPrimitive.Content
             align="end"
             sideOffset={6}
+            onCloseAutoFocus={menu.onCloseAutoFocus}
             className={cn(
               'z-[60] min-w-[180px] rounded-sp-card border border-sp-line-strong p-1 shadow-elevation-3',
               'sp-menu outline-none',
@@ -172,7 +175,10 @@ export function EnvDetailHeader({
               'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
             )}
           >
-            <DropdownItem onSelect={() => setEditing(true)} icon={PencilLine}>
+            <DropdownItem
+              onSelect={() => menu.afterClose(() => setEditing(true))}
+              icon={PencilLine}
+            >
               Rename
             </DropdownItem>
             <DropdownItem onSelect={onDuplicate} icon={Copy}>

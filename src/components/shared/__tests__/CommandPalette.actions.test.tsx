@@ -148,6 +148,26 @@ describe('CommandPalette recent + requests groups', () => {
     expect(tabs.find((t) => t.id === activeTabId)?.request.url).toBe('https://api.example.com/a');
   });
 
+  it('names unnamed recent requests by URL and finds recents by URL', async () => {
+    const user = setupUser();
+    seedHistory([
+      httpReq('a', { name: 'New Request', url: 'https://api.example.com/orders' }),
+      httpReq('b', { name: 'Get invoices', url: 'https://api.example.com/inv' }),
+    ]);
+    renderControlled();
+    const rows = () =>
+      within(screen.getByRole('group', { name: 'Recent' }))
+        .getAllByRole('option')
+        .map((row) => row.textContent);
+    expect(rows()).toEqual([
+      expect.stringContaining('https://api.example.com/orders'),
+      expect.stringMatching(/Get invoices.*example\.com\/inv/),
+    ]);
+    expect(rows().join()).not.toContain('New Request');
+    await user.type(screen.getByRole('combobox'), 'example.com/inv');
+    expect(rows()).toEqual([expect.stringContaining('Get invoices')]);
+  });
+
   it('flattens collection folders into paths, marks recents, and opens the saved request', async () => {
     const user = setupUser();
     const collection = {
@@ -373,6 +393,17 @@ describe('CommandPalette new + environments + settings', () => {
     expect(useEnvironmentStore.getState().activeEnvironmentId).toBe('prod');
     await user.click(option('No environment'));
     expect(useEnvironmentStore.getState().activeEnvironmentId).toBeNull();
+  });
+
+  it('lists the environments for "switch env", as the docs suggest', async () => {
+    const user = setupUser();
+    useEnvironmentStore.setState({
+      environments: [{ id: 'dev', name: 'Dev', variables: [] }],
+      activeEnvironmentId: null,
+    });
+    renderControlled();
+    await user.type(screen.getByRole('combobox'), 'switch env');
+    expect(option('Dev')).toBeInTheDocument();
   });
 
   it('omits the environments group when there are none', () => {

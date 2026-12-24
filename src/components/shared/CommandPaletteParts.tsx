@@ -15,12 +15,15 @@ import {
   Wifi,
 } from 'lucide-react';
 import { Kbd, MethodChip, ProtoChip } from '@/components/ui/spatial';
+import { openHistoryEntry } from '@/features/collections/lib/openHistoryEntry';
+import { historyTarget } from '@/features/collections/lib/sidebarSearch';
 import { collapseAllTree, expandAllTree } from '@/features/collections/lib/treeEvents';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { isElectron, openExternalUrl } from '@/lib/shared/platform';
 import { shortcutHint } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
-import type { CollectionRequest, RequestTab, UiDensity } from '@/types';
+import { DEFAULT_REQUEST_NAMES } from '@/store/useRequestStore';
+import type { CollectionRequest, HistoryItem, RequestTab, UiDensity } from '@/types';
 import { sourceUrlOf } from './lib/openAs';
 import { tabDisplayName } from './TabBar';
 import { DESKTOP_RELEASES_URL } from './WebNativeDownloadBanner';
@@ -34,6 +37,8 @@ export interface PaletteItem {
   kind: ItemKind;
   name: string;
   path?: string;
+  /** Searched but not shown ("switch environment" on an environment's name). */
+  keywords?: string;
   /** When kind === 'request' and the request is HTTP */
   method?: string;
   /** When kind === 'new', or kind === 'request' for non-HTTP protocols */
@@ -250,6 +255,38 @@ export function chipForRequest(req: {
     return { method: req.method };
   }
   return { proto: req.type };
+}
+
+const RECENT_LIMIT = 5;
+
+/**
+ * Quick reopen of the last few executed requests. Distinct from the RECENT badge
+ * in Requests: these come straight from history and open the exact request that
+ * ran (even if not saved to a collection). A request that was never named shows
+ * its URL instead of "New Request".
+ */
+export function recentItems(history: readonly HistoryItem[]): PaletteItem[] {
+  const seen = new Set<string>();
+  const items: PaletteItem[] = [];
+  for (const entry of history) {
+    const { request } = entry;
+    if (seen.has(request.id)) continue;
+    seen.add(request.id);
+    const chip = chipForRequest(request);
+    const target = historyTarget(entry);
+    const named = request.name && !DEFAULT_REQUEST_NAMES.has(request.name);
+    items.push({
+      id: `recent-${entry.id}`,
+      kind: 'request',
+      group: 'Recent',
+      name: (named ? request.name : target) || chip.method || request.type.toUpperCase(),
+      ...(named && target ? { path: target } : {}),
+      ...chip,
+      onSelect: () => void openHistoryEntry(entry),
+    });
+    if (items.length >= RECENT_LIMIT) break;
+  }
+  return items;
 }
 
 /** Every open tab except the active one, so unsaved scratch tabs are reachable from ⌘K. */
