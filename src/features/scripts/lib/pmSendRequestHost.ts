@@ -219,7 +219,7 @@ function resolveAll(
  */
 export function makeRendererSendRequest(
   options: MakeRendererSendRequestOptions = {}
-): (input: PmSendRequestInput) => Promise<PmSubResponse> {
+): (input: PmSendRequestInput, stopped?: AbortSignal) => Promise<PmSubResponse> {
   const variables = options.variables ?? {};
   const inherited = options.inheritedHeaders ?? {};
   const secretNames = options.secretNames ?? [];
@@ -236,7 +236,7 @@ export function makeRendererSendRequest(
     return injectString(text, variables, secretNames);
   };
 
-  return async (input) => {
+  return async (input, stopped) => {
     // Same policy as the shared core (#857): any RFC 9110 token, verbatim;
     // denied methods and non-tokens refused before any dispatch, with the
     // policy's own reason (non-token vs. not allowed).
@@ -294,10 +294,9 @@ export function makeRendererSendRequest(
       }),
     };
     const started = Date.now();
-    const proxy = await executeProxiedRequest(
-      spec,
-      options.signal ? { signal: options.signal } : {}
-    );
+    // `stopped` fires when the script is over for any reason, a cancelled send included.
+    const signal = stopped ?? options.signal;
+    const proxy = await executeProxiedRequest(spec, signal ? { signal } : {});
     const bodyString = typeof proxy.data === 'string' ? proxy.data : JSON.stringify(proxy.data);
     return {
       code: proxy.status,

@@ -14,6 +14,7 @@ import { hasStaticPricing, isLocalProvider, type Usage } from '@shared/protocol/
 import type { Fetcher } from '@shared/protocol/types';
 import { validateURL } from '@shared/protocol/url-validation';
 import { runScriptScorer } from '@shared/scripts/eval-script-scorer';
+import { runScriptInProcess } from '@shared/scripts/run-script';
 import type { Command } from 'commander';
 import { escapeXml } from '../reporters/junit.js';
 import { writeReportFile } from '../reporters/writeReportFile.js';
@@ -398,7 +399,7 @@ export async function evaluateEvalFile(
         scorers: file.scorers,
         concurrency: Math.max(1, Math.min(32, Math.floor(concurrency ?? file.concurrency))),
         port: cliEvalPort(file, endpoints, dependencies.fetcher, spend, dependencies.batchPollMs),
-        runScript: runScriptScorer,
+        runScript: (args) => runScriptScorer(args, runScriptInProcess),
         ...(file.tools ? { tools: file.tools } : {}),
         ...(file.effort ? { effort: file.effort } : {}),
         ...(batch ? { batch: true } : {}),

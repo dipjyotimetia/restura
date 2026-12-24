@@ -6,13 +6,7 @@ import {
   type SecretResolver,
   type SigV4Signer,
 } from './auth-signer';
-import {
-  bytesToBase64,
-  getHeaderCI,
-  isBinaryContentType,
-  readBoundedText,
-  readStreamToBytes,
-} from './binary';
+import { getHeaderCI } from './binary';
 import { type BuildRequestBodyArgs, buildRequestBody } from './body-builder';
 import { type DigestRetryOptions, followRedirectsWithDigest } from './digest-auth';
 import {
@@ -22,9 +16,10 @@ import {
   sanitizeResponseHeaders,
 } from './header-policy';
 import { checkHttpMethod, type HttpMethodCheck } from './http-method';
-import { MAX_RESPONSE_SIZE } from './proxy-limits';
+import { MAX_RESPONSE_SIZE, ResponseTooLargeError, responseTooLargeMessage } from './proxy-limits';
 import { discardBody, RedirectPolicyError } from './redirect-follower';
 import { appendQueryPairs, mergeAuthHeaders } from './request-spec';
+import { type BodySink, bufferBody } from './response-body';
 import { type CookieHop, RedirectCookieChain } from './set-cookie';
 import { transportFailure } from './transport-failure';
 import type {
@@ -129,6 +124,10 @@ export interface ExecuteHttpProxyOptions {
   resolveSecret?: SecretResolver;
   /** Overrides AWS SigV4 signing. Electron passes an `@smithy/signature-v4`-backed signer; the Worker omits it (built-in Web-Crypto signer). */
   sigV4Signer?: SigV4Signer;
+  /** Decompressed response size limit in bytes (default `MAX_RESPONSE_SIZE`). */
+  maxResponseBytes?: number;
+  /** Offered the body before it is buffered; what it takes has no size limit. */
+  bodySink?: BodySink;
 }
 
 /**
@@ -303,6 +302,7 @@ export async function executeHttpProxy(
   const { headers, body } = prepareRequest(spec, method);
   const { wireUrl, basicFromUrl } = moveUrlUserinfo(buildTargetUrl(spec), spec, headers);
 
+  const maxBytes = options.maxResponseBytes ?? MAX_RESPONSE_SIZE;
   const timeout = spec.timeout ?? DEFAULT_TIMEOUT_MS;
   const controller = new AbortController();
   const abortFromCaller = () => controller.abort();
@@ -350,6 +350,7 @@ export async function executeHttpProxy(
         headers,
         body: finalBody,
         signal: controller.signal,
+        maxResponseBytes: options.bodySink ? Number.POSITIVE_INFINITY : maxBytes,
       },
       fetcher,
       {
@@ -382,65 +383,40 @@ export async function executeHttpProxy(
     // HEAD / 204 / 304 carry no body: their Content-Length describes the
     // resource, so a large file must not be refused as "too large".
     const bodyless = method === 'HEAD' || response.status === 204 || response.status === 304;
-    if (
-      !bodyless &&
-      response.contentLengthHeader &&
-      Number(response.contentLengthHeader) > MAX_RESPONSE_SIZE
-    ) {
-      await discardBody(response);
-      return {
-        ok: false,
-        status: 413,
-        payload: { error: `Response too large (max ${MAX_RESPONSE_SIZE / 1024 / 1024}MB)` },
-      };
-    }
-
+    const announced =
+      !bodyless && response.contentLengthHeader ? Number(response.contentLengthHeader) : undefined;
     const responseHeaders = sanitizeResponseHeaders(response.headers);
     if (!response.bodyNotice) dropDecodedBodyHeaders(responseHeaders, method, response.status);
     const setCookies = extractSetCookies(response.headers);
 
-    // Binary content types are base64-encoded so the raw bytes survive the
-    // JSON transport to the renderer (text() would UTF-8-decode and corrupt
-    // them). Both branches read the body stream under the byte cap when the
-    // fetcher surfaces one — a body without Content-Length (chunked, or a
-    // decompressed upstream) must 413 at the cap, not buffer whole first —
-    // and fall back to the buffered arrayBuffer()/text() only when it doesn't.
-    // Stream and buffered reads share the body, so only one read happens.
-    const responseContentType = getHeaderCI(responseHeaders, 'content-type');
-    const binary = isBinaryContentType(responseContentType);
-    const tooLarge = {
-      ok: false as const,
-      status: 413 as const,
-      payload: { error: `Response too large (max ${MAX_RESPONSE_SIZE / 1024 / 1024}MB)` },
-    };
-
-    let responseBody: string;
-    let responseSize: number;
-    let bodyEncoding: 'base64' | undefined;
-
-    let binaryBytes: Uint8Array | null = null;
-    if (binary) {
-      if (response.body) {
-        const bytes = await readStreamToBytes(response.body, MAX_RESPONSE_SIZE);
-        if (bytes === null) return tooLarge;
-        binaryBytes = bytes;
-      } else if (response.arrayBuffer) {
-        const buf = await response.arrayBuffer();
-        if (buf.byteLength > MAX_RESPONSE_SIZE) return tooLarge;
-        binaryBytes = new Uint8Array(buf);
-      }
+    let sunk: Awaited<ReturnType<BodySink>>;
+    if (options.bodySink && !bodyless && response.body) {
+      // The timeout is for an answer; a large file takes as long as it takes.
+      if (timer !== null && response.status < 300) clearTimeout(timer);
+      sunk = await options.bodySink(
+        {
+          method,
+          url: redirectCookieFields(cookieChain).finalUrl ?? wireUrl,
+          status: response.status,
+          headers: responseHeaders,
+          ...(announced !== undefined ? { total: announced } : {}),
+        },
+        response.body
+      );
     }
-
-    if (binaryBytes) {
-      responseBody = bytesToBase64(binaryBytes);
-      responseSize = binaryBytes.length;
-      bodyEncoding = 'base64';
-    } else {
-      // Text content type, or a binary type the fetcher couldn't read as bytes.
-      const bounded = await readBoundedText(response, MAX_RESPONSE_SIZE, responseContentType);
-      if (bounded === null) return tooLarge;
-      responseBody = bounded.text;
-      responseSize = bounded.bytes;
+    let buffered: Awaited<ReturnType<typeof bufferBody>> = { body: '', size: sunk?.size ?? 0 };
+    if (!sunk) {
+      const tooLarge = (size?: number) => ({
+        ok: false as const,
+        status: 413 as const,
+        payload: { error: responseTooLargeMessage(maxBytes, size) },
+      });
+      if (announced !== undefined && announced > maxBytes) {
+        await discardBody(response);
+        return tooLarge(announced);
+      }
+      buffered = await bufferBody(response, getHeaderCI(responseHeaders, 'content-type'), maxBytes);
+      if (buffered === null) return tooLarge();
     }
 
     const normalized: ExecuteResult = {
@@ -451,9 +427,7 @@ export async function executeHttpProxy(
         headers: responseHeaders,
         ...(setCookies.length > 0 ? { setCookies } : {}),
         ...redirectCookieFields(cookieChain),
-        body: responseBody,
-        size: responseSize,
-        ...(bodyEncoding ? { bodyEncoding } : {}),
+        ...buffered,
       },
     };
     if (normalized.ok && response.negotiatedAlpn) {
@@ -466,7 +440,7 @@ export async function executeHttpProxy(
       normalized.response.timings = buildTimings(
         startedAt,
         headersAt,
-        performance.now(),
+        performance.now() - (sunk?.pausedMs ?? 0),
         response.connectionTimings
       );
     }
@@ -486,6 +460,9 @@ export async function executeHttpProxy(
         status: 504,
         payload: { error: `Request timeout after ${timeout}ms` },
       };
+    }
+    if (err instanceof ResponseTooLargeError) {
+      return { ok: false, status: 413, payload: { error: err.message } };
     }
     const bodyRefused = bodyRefusedError(err, method, body !== undefined);
     if (bodyRefused) return { ok: false, status: 400, payload: { error: bodyRefused } };

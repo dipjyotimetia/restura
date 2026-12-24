@@ -179,6 +179,37 @@ describe.skipIf(!gitAvailable)('git dialog for a collection in a repository subf
       kind: 'ready-to-commit',
     });
   });
+
+  it('does not commit a file that Restura cannot read', async () => {
+    const broken = '<<<<<<< HEAD\n  url: a\n=======\n';
+    write('services/api/users.yaml', requestYaml('https://a.example'));
+    write('services/api/orders.yaml', requestYaml('https://b.example'));
+    commitAll('collection');
+    write('services/api/orders.yaml', requestYaml('https://c.example'));
+    write('services/api/users.yaml', broken);
+    const head = git(['rev-parse', 'HEAD']);
+    const refused = {
+      code: 'invalid-collection-file',
+      message: expect.stringMatching(/^Nothing was committed\. users\.yaml is not valid YAML/),
+    };
+    await expect(gitCommit(dir, 'all', { all: true })).rejects.toMatchObject(refused);
+    await expect(gitCommit(dir, 'one', { paths: ['users.yaml'] })).rejects.toMatchObject(refused);
+    // Not even staged: that would mark a conflict as resolved.
+    expect(git(['diff', '--cached', '--name-only'])).toBe('');
+    await gitAddFiles(dir, ['users.yaml']);
+    await expect(gitCommit(dir, 'staged')).rejects.toMatchObject(refused);
+    expect(git(['rev-parse', 'HEAD'])).toBe(head);
+
+    // Other files can still be committed.
+    await gitUnstageFiles(dir, ['users.yaml']);
+    await gitCommit(dir, 'orders', { paths: ['orders.yaml'] });
+    write('services/api/opencollection.yml', 'info: 5\n');
+    write('services/api/orders.yaml', 'a: [');
+    await expect(gitCommit(dir, 'all', { all: true })).rejects.toThrow('opencollection.yml');
+    write('services/api/opencollection.yml', 'opencollection: "1.0.0"\ninfo: { name: X }\n');
+    await expect(gitCommit(dir, 'all', { all: true })).rejects.toThrow('Fix these files first');
+    expect(read('services/api/users.yaml')).toBe(broken);
+  });
 });
 
 describe.skipIf(!gitAvailable)('discarding a staged rename', () => {

@@ -16,8 +16,12 @@ import {
   parseOpenCollectionMergeFile,
   serializeOpenCollectionMergeFile,
 } from '@shared/opencollection/merge-file';
-import { loadCollectionDirectory } from '@shared/opencollection/node/fs-reader';
+import {
+  loadCollectionDirectory,
+  type UnreadableFile,
+} from '@shared/opencollection/node/fs-reader';
 import { errorMessage } from '../ipc/ipc-utils';
+import { assertStagedReadable } from './git-commit-check';
 import {
   ensureDirectoryAllowed,
   GitError,
@@ -259,14 +263,17 @@ export async function completeMergeInLock(
     if (state.phase !== 'ready-to-commit') {
       throw new GitError('Resolve every conflict before committing the merge.', 'merge-not-ready');
     }
+    let unreadable: UnreadableFile[];
     try {
-      await loadCollectionDirectory(directory);
+      const loaded = await loadCollectionDirectory(directory, { keepGoing: true });
+      unreadable = loaded.unreadableFiles;
     } catch (error) {
       throw new GitError(
         `The resolved OpenCollection workspace is invalid: ${errorMessage(error)}`,
         'invalid-workspace'
       );
     }
+    await assertStagedReadable(directory, unreadable);
     await runGit(directory, ['commit', '-m', message.trim()]);
     const sha = (await runGit(directory, ['rev-parse', 'HEAD'])).trim();
     return { sha, abbreviatedSha: sha.slice(0, 7) };

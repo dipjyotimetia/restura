@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Collection } from '@/types';
+import type { Collection, Response } from '@/types';
 import { checkResponseContract, clearContractCache } from '../contractCheck';
 import { loadContractSpec } from '../specLoader';
 
 vi.mock('../specLoader', () => ({ loadContractSpec: vi.fn() }));
 const load = vi.mocked(loadContractSpec);
 
-const check = () =>
+const check = (response: Partial<Response> = {}) =>
   checkResponseContract({
     collection: {
       id: 'c',
@@ -17,8 +17,28 @@ const check = () =>
     itemId: undefined,
     request: { method: 'GET', url: 'https://a.test/x' },
     sentUrl: 'https://a.test/x',
-    response: { status: 200, headers: {}, body: '{}' },
+    response: { status: 200, headers: {}, body: '{}', ...response },
   });
+
+describe('a body that cannot be checked', () => {
+  it('is reported as skipped, with the reason', async () => {
+    clearContractCache();
+    load.mockReset().mockResolvedValue({
+      ok: true,
+      spec: { openapi: '3.0.0', info: { title: 'T', version: '1' }, paths: {} },
+      schemaDialect: 'draft-04',
+    } as unknown as Awaited<ReturnType<typeof loadContractSpec>>);
+    const download = { state: 'dismissed', requestId: 'q', pausedMs: 0 } as const;
+    expect(await check({ body: '', download })).toMatchObject({
+      status: 'skipped',
+      reason: expect.stringContaining('saved to a file'),
+    });
+    expect(await check({ body: 'x'.repeat(11 * 1024 * 1024) })).toMatchObject({
+      status: 'skipped',
+      reason: expect.stringContaining('over 10 MB'),
+    });
+  });
+});
 
 describe('contract spec cache', () => {
   beforeEach(() => {

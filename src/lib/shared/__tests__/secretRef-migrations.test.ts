@@ -3,6 +3,16 @@ import type { AuthConfig } from '@/types';
 import { migrateAuthConfigToSecretRef } from '../secretRef-migrations';
 
 describe('migrateAuthConfigToSecretRef', () => {
+  it('keeps what an unset auth means: losing it would start inheriting', () => {
+    for (const inherit of [true, false]) {
+      expect(migrateAuthConfigToSecretRef({ type: 'none', inherit })).toEqual({
+        type: 'none',
+        inherit,
+      });
+    }
+    expect(migrateAuthConfigToSecretRef({ type: 'none', inherit: 'no' })).toEqual({ type: 'none' });
+  });
+
   it('returns undefined for non-object input', () => {
     expect(migrateAuthConfigToSecretRef(undefined)).toBeUndefined();
     expect(migrateAuthConfigToSecretRef(null)).toBeUndefined();

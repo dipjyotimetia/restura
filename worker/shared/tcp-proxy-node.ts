@@ -31,16 +31,17 @@ import tls from 'node:tls';
 import zlib from 'node:zlib';
 import { encodeBasicCredentials } from '@shared/auth/basic-credentials';
 import type { EnvProxy } from '@shared/protocol/env-proxy';
-import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
 import {
   type KerberosModule,
   openHttpProxyTunnel,
   type TunnelDialers,
 } from '@shared/protocol/proxy-connect';
+import { MAX_RESPONSE_SIZE, ResponseTooLargeError } from '@shared/protocol/proxy-limits';
 import { assertNodeHostnameSafe, type NodeDnsGuardOptions } from './dns-guard-node';
 import {
   absoluteFormTarget,
   assertCompleteAtEof,
+  type DecodeOptions,
   encodeRequest,
   type FinalHead,
   findFinalHead,
@@ -58,11 +59,17 @@ import type { UpstreamProxy } from './tcp-proxy';
 const ENCODER = new TextEncoder();
 
 // Node's zlib decodes br wherever DecompressionStream cannot (fetch() parity).
-const DECODE_OPTIONS = {
-  maxBytes: MAX_RESPONSE_SIZE,
-  brotli: (bytes: Uint8Array) =>
-    new Uint8Array(zlib.brotliDecompressSync(bytes, { maxOutputLength: MAX_RESPONSE_SIZE })),
-};
+const decodeOptions = (maxBytes: number): DecodeOptions => ({
+  maxBytes,
+  brotli: (bytes) => {
+    try {
+      return new Uint8Array(zlib.brotliDecompressSync(bytes, { maxOutputLength: maxBytes }));
+    } catch (err) {
+      const tooLarge = (err as NodeJS.ErrnoException).code === 'ERR_BUFFER_TOO_LARGE';
+      throw tooLarge ? new ResponseTooLargeError(maxBytes) : err;
+    }
+  },
+});
 
 // UTF-8 Basic (RFC 7617), as the Cloudflare twin, Electron and the CLI send.
 function proxyAuthValue(auth: { username: string; password: string }): string {
@@ -131,9 +138,7 @@ function readConnectResponse(
     const onEnd = () => fail(new Error('Upstream proxy closed before CONNECT response headers'));
     const onData = (chunk: Buffer) => {
       total += chunk.byteLength;
-      if (total > MAX_RESPONSE_SIZE) {
-        return fail(new Error(`Response too large (max ${MAX_RESPONSE_SIZE / 1024 / 1024}MB)`));
-      }
+      if (total > MAX_RESPONSE_SIZE) return fail(new ResponseTooLargeError(MAX_RESPONSE_SIZE));
       chunks.push(chunk);
       const buf = Buffer.concat(chunks);
       const split = buf.indexOf(Buffer.from('\r\n\r\n'));
@@ -166,7 +171,8 @@ function readConnectResponse(
 function readHttpResponseBody(
   socket: net.Socket | tls.TLSSocket,
   signal: AbortSignal,
-  requestMethod: string
+  requestMethod: string,
+  maxBytes: number
 ): Promise<ParsedHttpResponse> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
@@ -204,9 +210,7 @@ function readHttpResponseBody(
 
     const onData = (chunk: Buffer) => {
       total += chunk.byteLength;
-      if (total > MAX_RESPONSE_SIZE) {
-        return fail(new Error(`Response too large (max ${MAX_RESPONSE_SIZE / 1024 / 1024}MB)`));
-      }
+      if (total > maxBytes) return fail(new ResponseTooLargeError(maxBytes));
       chunks.push(chunk);
       try {
         // Until the head is found, keep one contiguous buffer to search.
@@ -328,7 +332,8 @@ export function createHttpsViaConnectProxy(dnsGuard?: NodeDnsGuardOptions) {
     targetUrl: URL,
     proxy: UpstreamProxy,
     requestInit: RequestInit,
-    signal: AbortSignal
+    signal: AbortSignal,
+    maxResponseBytes = MAX_RESPONSE_SIZE
   ): Promise<Response> {
     // Pre-connect DNS guard: refuse to dial private/loopback/metadata
     // addresses for the upstream proxy host AND the eventual CONNECT target.
@@ -368,13 +373,13 @@ export function createHttpsViaConnectProxy(dnsGuard?: NodeDnsGuardOptions) {
       tlsSocket.write(await buildTunneledRequest(targetUrl, requestInit));
 
       const method = requestInit.method ?? 'GET';
-      const response = await readHttpResponseBody(tlsSocket, signal, method);
+      const response = await readHttpResponseBody(tlsSocket, signal, method, maxResponseBytes);
       return toDecodedResponse(
         response.statusLine,
         response.headerList,
         response.body,
         method,
-        DECODE_OPTIONS
+        decodeOptions(maxResponseBytes)
       );
     } finally {
       tlsSocket.destroy();
@@ -426,7 +431,8 @@ export function createHttpViaProxy(dnsGuard?: NodeDnsGuardOptions) {
     targetUrl: URL,
     proxy: UpstreamProxy,
     requestInit: RequestInit,
-    signal: AbortSignal
+    signal: AbortSignal,
+    maxResponseBytes = MAX_RESPONSE_SIZE
   ): Promise<Response> {
     // Dial the proxy at its validated address (see httpsViaConnectProxy).
     const proxyAddress = await resolveDialAddress(proxy.host, dnsGuard);
@@ -454,13 +460,13 @@ export function createHttpViaProxy(dnsGuard?: NodeDnsGuardOptions) {
       );
       socket.write(asBuffer(wire));
 
-      const response = await readHttpResponseBody(socket, signal, method);
+      const response = await readHttpResponseBody(socket, signal, method, maxResponseBytes);
       return toDecodedResponse(
         response.statusLine,
         response.headerList,
         response.body,
         method,
-        DECODE_OPTIONS
+        decodeOptions(maxResponseBytes)
       );
     } finally {
       socket.destroy();

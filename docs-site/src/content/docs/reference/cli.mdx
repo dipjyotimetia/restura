@@ -83,6 +83,8 @@ The loader auto-detects these layouts and sources:
 
 The legacy format prints a stderr deprecation warning the first time it's loaded.
 
+In an OpenCollection directory every request file and `_folder.yaml` must be readable. If one has Git conflict markers, a YAML mistake or a missing field, the run fails before it sends anything, and the error names each file, the line and the reason. The desktop app opens such a folder and lists the file; the CLI does not, because a pipeline must not pass without its requests. YAML files that are not requests are ignored.
+
 ## Supported protocols
 
 | Protocol | Notes |
@@ -135,6 +137,7 @@ restura run [collection] [options]
 | `--reporter-output <kv...>` | | Per-reporter output: `--reporter-output junit=results.xml html=report.html`. A name that is not in `--reporter` is an error (exit `2`). |
 | `--bail` | `false` | Stop on first failure. |
 | `--timeout <ms>` | `30000` | Per-request timeout. |
+| `--max-response-size <mb>` | `50` | Largest HTTP response to read, counted after decompression, from 1 to 200 MB. A larger one fails the request. |
 | `--allow-localhost` | `false` | Permit requests to `localhost` / `127.0.0.1`. Off by default (SSRF guard). The guard also checks every address a host name resolves to when the CLI dials it directly (no proxy): a name resolving to cloud metadata (`169.254.169.254`, e.g. `169.254.169.254.nip.io`) or a private range is refused, and one resolving to loopback only with this flag. Through `--proxy` / `HTTP(S)_PROXY` the proxy resolves the target. |
 | `--allow-private-ips` | `false` | Permit private-network targets (RFC 1918, CGNAT, link-local), such as docker-compose service hosts. Loopback still needs `--allow-localhost`; cloud metadata stays blocked. Also applies to share-link downloads and `--s3-endpoint`. |
 | `--folder <path>` | | Only run requests under this folder path (slash-joined). |
@@ -444,6 +447,7 @@ jobs:
 | Symptom | Likely cause / fix |
 |---|---|
 | `No recognised collection layout` | Target needs `opencollection.yml` / `.yaml` or legacy `_collection.yaml`. Re-export from the Restura app. |
+| `… is not valid YAML (line N)` / `… is not a valid request file` | The run stops because it would leave out a request. Fix the named file, or move it out of the collection. |
 | `Invalid URL` | URL after `{{var}}` resolution isn't a valid absolute URL. Check `--env` is loaded and names match. |
 | `Localhost URLs are not allowed` | Add `--allow-localhost` for local upstreams. Off by default to prevent SSRF in shared CI. |
 | gRPC fails with "sends \"auto\" requests over the Connect protocol only" (`UNIMPLEMENTED`, `UNKNOWN` or `UNAVAILABLE`) | Upstream doesn't speak the Connect protocol (404 / 415, or an HTTP/2-only native gRPC server). The CLI sends auto / Connect requests as Connect-over-HTTP and has no HTTP/2 gRPC transport; switch the request to gRPC-Web if the server supports it. |

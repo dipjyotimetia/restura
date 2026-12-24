@@ -11,6 +11,7 @@ import { RejectionTracker } from './rejection-tracker';
 import { loadSandboxLibraries } from './sandbox-libraries';
 import { SandboxLibraryLoader } from './sandbox-libraries/library-loader';
 import {
+  MAX_LIBRARY_LOAD_MS,
   QUICKJS_MAX_EXECUTION_TIME_MS,
   QUICKJS_MAX_EXECUTION_TIME_MS_ASYNC,
   QUICKJS_MAX_MEMORY_BYTES,
@@ -47,7 +48,11 @@ import type {
   ScriptHostBridges,
   ScriptResult,
 } from './script-executor-types';
-import { makeJSValue, normalizeSendRequestInput, sandboxResponse } from './script-executor-values';
+import {
+  makeJSValue,
+  makeResponseValue,
+  normalizeSendRequestInput,
+} from './script-executor-values';
 
 export type {
   PmCookieAdapter,
@@ -66,8 +71,6 @@ export type {
 // Security constants — shared with the other QuickJS sandboxes.
 const MAX_EXECUTION_TIME_MS = QUICKJS_MAX_EXECUTION_TIME_MS;
 const MAX_EXECUTION_TIME_MS_ASYNC = QUICKJS_MAX_EXECUTION_TIME_MS_ASYNC;
-/** Total for one run's libraries: all of them take about 0.35 s, or a few on a slow device. */
-const MAX_LIBRARY_LOAD_MS = 5_000;
 const MAX_MEMORY_BYTES = QUICKJS_MAX_MEMORY_BYTES;
 const MAX_STACK_BYTES = QUICKJS_MAX_STACK_BYTES;
 
@@ -421,7 +424,7 @@ class ScriptExecutor {
     this.callCookieAdapter = this.host.cookies?.(context.request?.url);
     if (context.request) bindRequestGlobal(vm, context.request);
     if (context.response) {
-      const handle = makeJSValue(vm, sandboxResponse(context.response));
+      const handle = makeResponseValue(vm, context.response);
       vm.setProp(vm.global, 'response', handle);
       handle.dispose();
     }
@@ -485,7 +488,7 @@ class ScriptExecutor {
                   'pm.sendRequest is not available in this host: it has no sub-request path (the CLI sends none)'
                 )
               ),
-        (response) => makeJSValue(vm, sandboxResponse(response))
+        (response) => makeResponseValue(vm, response)
       );
     });
     vm.setProp(pmObj, '__sendRequestNative', fn);

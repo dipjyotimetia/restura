@@ -4,7 +4,8 @@
  * folders above it.
  *
  *  - scripts: collection -> folder(s) -> request, parent first (`combineScripts`);
- *  - auth: nearest ancestor with a configured auth wins (Postman semantics);
+ *  - auth: nearest ancestor with a configured auth wins (Postman semantics),
+ *    unless "No Auth" on the leaf or a folder in between keeps it away;
  *  - folder variables: one list per folder, outermost first;
  *  - the Postman send guard: a request the guard refuses carries `blocked`.
  *
@@ -12,7 +13,7 @@
  * `collectionLoader`). They differ only in what they do with a leaf, which are
  * the explicit options below.
  */
-import { isConfiguredAuth } from '../auth/inheritance';
+import { isConfiguredAuth, isNoAuth, NO_AUTH } from '../auth/inheritance';
 import {
   nextPostmanAuthGuard,
   type PostmanAuthGuard,
@@ -34,7 +35,9 @@ export interface FlattenedLeaf {
   testScript: string | undefined;
   /**
    * Nearest ancestor auth that is configured (else the root auth), even for a
-   * blocked leaf; hosts decide what a blocked leaf does with it.
+   * blocked leaf; hosts decide what a blocked leaf does with it. `NO_AUTH`,
+   * never `undefined`, when the leaf or a folder is set to "No Auth": a host
+   * may fall back to the collection's auth on `undefined`.
    */
   inheritedAuth: AuthConfig | undefined;
   /** Set when the Postman send guard refuses this leaf: it must not be sent. */
@@ -116,12 +119,13 @@ interface Inherited {
   guard: PostmanAuthGuard;
 }
 
-/** Nearest-ancestor-wins: a configured folder auth replaces the inherited one. */
+/** Nearest-ancestor-wins: a folder's auth, or its "No Auth", replaces the inherited one. */
 function effectiveFolderAuth(
   item: CollectionItem,
   current: AuthConfig | undefined
 ): AuthConfig | undefined {
-  return isConfiguredAuth(item.auth) ? item.auth : current;
+  if (isConfiguredAuth(item.auth)) return item.auth;
+  return isNoAuth(item) ? NO_AUTH : current;
 }
 
 /**
@@ -133,11 +137,7 @@ export function flattenCollection(
   options: FlattenOptions
 ): FlattenedLeaf[] {
   const { rootScripts, rootAuth, root, folderId, sender, guardOwner } = options;
-  const rootGuard: PostmanAuthGuard = root
-    ? nextPostmanAuthGuard({}, root)
-    : isConfiguredAuth(rootAuth)
-      ? { configured: { owner: 'collection' } }
-      : {};
+  const rootGuard: PostmanAuthGuard = root ? nextPostmanAuthGuard({}, root) : {};
   const ownerOf = (names: string[], folder: CollectionItem) =>
     guardOwner === 'path' ? names.join('/') : folder.name;
 
@@ -178,7 +178,7 @@ export function flattenCollection(
         folderVariables: inherited.variables,
         preRequestScript: combineScripts([...inherited.pre, req.preRequestScript]),
         testScript: combineScripts([...inherited.test, req.testScript]),
-        inheritedAuth: inherited.auth,
+        inheritedAuth: isNoAuth(item) ? NO_AUTH : inherited.auth,
         ...(blocked ? { blocked } : {}),
       });
     }

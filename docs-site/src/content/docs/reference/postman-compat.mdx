@@ -57,7 +57,7 @@ A `:name` path segment (`/users/:id`) takes its value from the request's **Path 
 The sandbox is intentionally narrow:
 
 - **Collections get shared widely.** A script in a collection you downloaded shouldn't be able to send your data somewhere else or reach outside its request, so there's no raw network access and no arbitrary modules.
-- **Predictable runtime.** Memory and execution-time caps mean a malformed loop can't take down the app.
+- **Predictable runtime.** Memory and execution-time caps end a malformed loop, and scripts run on a thread of their own, so the window stays usable meanwhile and Cancel stops them.
 
 <Aside title="Native namespace">
 Restura's primary namespace is `rs.*`; `pm.*` is the compatibility alias. Imported Postman scripts are normalized to `rs.*` and rewritten back to `pm.*` on export. See [Scripts](/guides/scripts/).

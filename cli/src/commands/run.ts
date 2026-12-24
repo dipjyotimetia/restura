@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
+import { megabytes, RESPONSE_LIMIT_MB } from '@shared/protocol/proxy-limits';
 import type { Command } from 'commander';
 import { CompositeReporter } from '../reporters/composite.js';
 import { HtmlReporter } from '../reporters/html.js';
@@ -40,6 +41,7 @@ export interface RunOpts {
   reporterOutput?: string[];
   bail: boolean;
   timeout: string;
+  maxResponseSize: string;
   allowLocalhost: boolean;
   allowPrivateIps?: boolean;
   folder?: string;
@@ -129,6 +131,11 @@ export function registerRunCommand(program: Command): void {
     )
     .option('--bail', 'Stop on first failure', false)
     .option('--timeout <ms>', 'Per-request timeout', '30000')
+    .option(
+      '--max-response-size <mb>',
+      `Largest HTTP response to read, in MB after decompression (up to ${RESPONSE_LIMIT_MB.max})`,
+      String(RESPONSE_LIMIT_MB.default)
+    )
     .option('--allow-localhost', 'Permit localhost / 127.0.0.1 targets (off by default)', false)
     .option(
       '--allow-private-ips',
@@ -326,6 +333,12 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
         ...(Object.keys(overrideVars).length > 0 ? { overrideVars } : {}),
         bail: Boolean(opts.bail),
         timeoutMs: numericFlag('--timeout', opts.timeout, { min: 1 }),
+        maxResponseBytes: megabytes(
+          numericFlag('--max-response-size', opts.maxResponseSize, {
+            ...RESPONSE_LIMIT_MB,
+            integer: true,
+          })
+        ),
         allowLocalhost: Boolean(opts.allowLocalhost),
         ...(opts.allowPrivateIps ? { allowPrivateIps: true } : {}),
         filter: {
@@ -496,10 +509,10 @@ export function buildReporters(
  * or out-of-range value instead of silently coercing to NaN. NaN would
  * otherwise disable a cap (`NaN >= 0` is false) or a timeout with no warning.
  */
-function numericFlag(
+export function numericFlag(
   name: string,
   value: string,
-  opts: { min: number; integer?: boolean }
+  opts: { min: number; max?: number; integer?: boolean }
 ): number {
   // `Number('')` is 0: a blank value must not quietly become "no delay" or "no retries".
   const n = value.trim() === '' ? Number.NaN : Number(value);
@@ -511,6 +524,9 @@ function numericFlag(
   }
   if (n < opts.min) {
     throw new Error(`${name} must be >= ${opts.min}, got: ${value}`);
+  }
+  if (opts.max !== undefined && n > opts.max) {
+    throw new Error(`${name} must be <= ${opts.max}, got: ${value}`);
   }
   return n;
 }

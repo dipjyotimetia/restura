@@ -357,37 +357,6 @@ export function mergeInheritedHeaders(inherited: KeyValue[], own: KeyValue[]): K
 }
 
 /**
- * An explicit "no auth" request or folder below an authenticated ancestor has
- * no Restura model: `{ type: 'none' }` means *inherit* (shared/auth/
- * inheritance.ts), so the ancestor's credential would be sent to an endpoint
- * the user deliberately left unauthenticated. Mark the node with the shared
- * explicit-noauth marker so the send guard (`postmanBlockedReasonFor`, used by
- * every send path) refuses it, and say so. Callers invoke this only when a
- * configured auth sits above the node — with nothing above, nothing can leak.
- */
-function markExplicitNoAuth<T extends object>(
-  node: T,
-  format: string,
-  name: string,
-  authSource: string,
-  warnings: ImportWarning[]
-): T {
-  warnings.push({
-    kind: 'unmodelled-construct',
-    construct: 'explicit-no-auth',
-    requestName: name,
-    detail: `${format} "No Auth" cannot override the auth of "${authSource}" in Restura; it will not be sent until its auth is configured`,
-  });
-  const origin = format.toLowerCase();
-  return attachPostmanSidecar(node, {
-    noauth: true,
-    ...(origin === 'hoppscotch' || origin === 'bruno' || origin === 'insomnia'
-      ? { noauthOrigin: origin }
-      : {}),
-  });
-}
-
-/**
  * An unsupported auth type (imported as `none`, already reported as
  * `unsupported-auth`) below an authenticated ancestor would inherit that
  * ancestor's credential instead. Record the source TYPE NAME only — never a
@@ -406,22 +375,20 @@ function markUnsupportedAuth<T extends object>(node: T, format: string, authType
 export type LostAuth = { kind: 'explicit-none' } | { kind: 'unsupported'; type: string };
 
 /**
- * Guard a node whose source auth was lost on import: only when a configured
- * auth sits above it (`authSource`) can Restura's inherit-on-`none`
- * substitute a credential the source tool would not send. With nothing above,
- * the node stays sendable (Postman semantics).
+ * Mark a node whose source auth has no typed model: "No Auth" is sent without a
+ * credential, an unsupported type is refused. Only when a configured auth sits
+ * above it can Restura's inherit-on-`none` substitute a credential the source
+ * tool would not send. With nothing above, the node stays a plain `none`.
  */
 export function guardLostAuth<T extends object>(
   node: T,
   lost: LostAuth | undefined,
   format: string,
-  name: string,
-  authSource: string | undefined,
-  warnings: ImportWarning[]
+  authSource: string | undefined
 ): T {
   if (!lost || !authSource) return node;
   return lost.kind === 'explicit-none'
-    ? markExplicitNoAuth(node, format, name, authSource, warnings)
+    ? attachPostmanSidecar(node, { noauth: true })
     : markUnsupportedAuth(node, format, lost.type);
 }
 
@@ -469,7 +436,7 @@ function folderToItem(
     items: childItems(folder, childScope(folder, auth, parent), warnings),
   };
   const lost = hoppLostAuth(folder.auth, auth);
-  return guardLostAuth(item, lost, 'Hoppscotch', folder.name, parent.authSource, warnings);
+  return guardLostAuth(item, lost, 'Hoppscotch', parent.authSource);
 }
 
 function requestToItem(
@@ -480,7 +447,7 @@ function requestToItem(
   const request = requestToInternal(rq, scope, warnings);
   const item: CollectionItem = { id: uuid(), name: rq.name, type: 'request', request };
   const lost = hoppLostAuth(rq.auth, request.auth);
-  return guardLostAuth(item, lost, 'Hoppscotch', rq.name, scope.authSource, warnings);
+  return guardLostAuth(item, lost, 'Hoppscotch', scope.authSource);
 }
 
 function requestToInternal(

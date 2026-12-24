@@ -327,7 +327,6 @@ describe('Insomnia v4 gRPC / WebSocket import', () => {
         },
       ],
     });
-    expect(details(guarded.warnings)).toContainEqual(expect.stringContaining('"Authed"'));
     expect(JSON.stringify(guarded.collection)).toContain('noauth');
   });
 });

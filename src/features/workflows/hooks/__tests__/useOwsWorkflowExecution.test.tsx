@@ -409,15 +409,15 @@ describe('useOwsWorkflowExecution', () => {
 
   it.each([
     [
-      'an explicit Postman noauth request',
+      'a request with an unsupported auth of its own',
       {
         id: 'item-1',
         name: 'Saved request',
         type: 'request',
-        _postman: { noauth: true },
+        _postman: { auth: { type: 'jwt' } },
         request: 'REQ',
       },
-      /"No Auth"/,
+      /"jwt"/,
     ],
     [
       'a hawk-folder child',

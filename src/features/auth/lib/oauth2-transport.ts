@@ -50,11 +50,11 @@ async function sendTokenRequest(
     redirectPolicy: { maxRedirects: 0 },
   };
   const options = init.signal ? { signal: init.signal } : {};
-  const desktop = desktopFor?.(url);
-  const reply = desktop
-    ? await executeProxiedRequest(spec, options, desktop)
-    : await executeProxiedRequest(spec, options);
-  return toResponse(reply);
+  const settings = desktopFor?.(url);
+  if (!settings) return toResponse(await executeProxiedRequest(spec, options));
+  // The user's limit is for the responses they look at; a token keeps the 10 MB default.
+  const { maxResponseMb: _, ...desktop } = settings;
+  return toResponse(await executeProxiedRequest(spec, options, desktop));
 }
 
 function bodyText(reply: ProxyJsonResponse): string {

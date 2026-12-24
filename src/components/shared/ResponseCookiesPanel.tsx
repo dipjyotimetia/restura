@@ -1,5 +1,7 @@
 import { Check, Copy } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { Button } from '@/components/ui/button';
+import { openCookieManager } from '@/features/http/lib/openCookieManager';
 
 export interface ParsedCookie {
   name: string;
@@ -52,8 +54,9 @@ export function ResponseCookiesPanel({ setCookies }: { setCookies: readonly stri
 
   if (cookies.length === 0) {
     return (
-      <div className="flex items-center justify-center h-full">
+      <div className="flex flex-col items-center justify-center gap-3 h-full">
         <p className="text-sp-12 text-sp-dim font-mono">No cookies set by this response</p>
+        <ManageCookiesButton />
       </div>
     );
   }
@@ -99,7 +102,19 @@ export function ResponseCookiesPanel({ setCookies }: { setCookies: readonly stri
           </button>
         </div>
       ))}
+      <div className="px-3 py-2">
+        <ManageCookiesButton />
+      </div>
     </div>
+  );
+}
+
+/** The panel lists what this response set; the jar holds what later requests send. */
+function ManageCookiesButton() {
+  return (
+    <Button variant="outline" size="sm" onClick={openCookieManager}>
+      Manage stored cookies
+    </Button>
   );
 }
 

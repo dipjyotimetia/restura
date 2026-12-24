@@ -174,7 +174,7 @@ function isUnderHomeBlocked(resolved: string, homePath: string): boolean {
  * `PowerShell` folder directly under a `Documents` folder (the roaming Windows
  * profile location, possibly OneDrive-redirected or outside $HOME).
  */
-export function hasCodeExecutionSegment(resolved: string): boolean {
+function hasCodeExecutionSegment(resolved: string): boolean {
   const parts = resolved
     .split(/[\\/]/)
     .map((raw) => foldSegment(raw).replace(/[. ]+$/, ''))
@@ -297,7 +297,7 @@ function persistGrantedRoots(roots: Set<string>): void {
   }
 }
 
-function isGrantableRoot(resolved: string): boolean {
+export function isGrantableRoot(resolved: string): boolean {
   if (isBlockedRoot(resolved)) return false;
   if (path.parse(resolved).root === resolved) return false; // filesystem root
   try {
@@ -414,30 +414,30 @@ export async function isPathRealSafe(filePath: string): Promise<boolean> {
     // A dialog-granted root is trusted for where it pointed when granted; if it
     // is a symlink later retargeted at a system path, refuse it now.
     if (getGrantedRoots().has(allowedRoot) && !isGrantableRoot(realRoot)) return false;
-    // A symlink may land inside $HOME's denylist (shell init, autostart, creds)
-    // even though its lexical path looked fine — re-apply the denylist to the
-    // real target against the real home.
-    const homePath = path.resolve(app.getPath('home'));
-    const realHome = await fsp.realpath(homePath).catch(() => homePath);
-    const userDataPath = path.resolve(app.getPath('userData'));
-    const realUserData = await fsp.realpath(userDataPath).catch(() => userDataPath);
-    if (!isWithin(realTarget, realUserData) && isUnderHomeBlocked(realTarget, realHome)) {
-      return false;
-    }
-    // Same for startup-code locations: a symlink may land in site-packages, a
-    // *.pth file or a PowerShell profile folder (against the real Documents).
-    const documentsPath = path.resolve(app.getPath('documents'));
-    const realDocuments = await fsp.realpath(documentsPath).catch(() => documentsPath);
-    if (
-      isCodeExecutionPath(realTarget, realDocuments) ||
-      isCodeExecutionPath(realTarget, documentsPath)
-    ) {
-      return false;
-    }
-    return true;
+    return !(await isRealTargetDenylisted(realTarget));
   } catch {
     return false;
   }
+}
+
+/** The $HOME denylist and the startup-code locations, for a symlink-resolved path. */
+export async function isRealTargetDenylisted(realTarget: string): Promise<boolean> {
+  // A symlink may land there (shell init, autostart, creds) even though its
+  // lexical path looked fine, so compare the real target with the real home.
+  const homePath = path.resolve(app.getPath('home'));
+  const realHome = await fsp.realpath(homePath).catch(() => homePath);
+  const userDataPath = path.resolve(app.getPath('userData'));
+  const realUserData = await fsp.realpath(userDataPath).catch(() => userDataPath);
+  if (!isWithin(realTarget, realUserData) && isUnderHomeBlocked(realTarget, realHome)) {
+    return true;
+  }
+  // Same for startup-code locations: a symlink may land in site-packages, a
+  // *.pth file or a PowerShell profile folder (against the real Documents).
+  const documentsPath = path.resolve(app.getPath('documents'));
+  const realDocuments = await fsp.realpath(documentsPath).catch(() => documentsPath);
+  return (
+    isCodeExecutionPath(realTarget, realDocuments) || isCodeExecutionPath(realTarget, documentsPath)
+  );
 }
 
 /**

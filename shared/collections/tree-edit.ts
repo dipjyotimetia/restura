@@ -28,7 +28,7 @@ import {
   MAX_COLLECTION_TREE_DEPTH,
 } from './passthrough-bags';
 import { postmanGuardMarkers } from './postman/auth-guard';
-import { attachPostmanSidecar, clearPostmanSidecar } from './postman/sidecar';
+import { attachPostmanSidecar, clearPostmanSidecar, POSTMAN_SIDECAR_KEY } from './postman/sidecar';
 
 /** Structural equality for plain JSON-shaped values (auth, variables, scripts). */
 function sameValue(a: unknown, b: unknown): boolean {
@@ -306,6 +306,8 @@ export function updateRoot(col: Collection, updates: Partial<Collection>): Colle
   for (const key of Object.keys(updates) as (keyof Collection)[]) {
     if (updates[key] === undefined) delete merged[key];
   }
+  // A reload brings the sidecar that belongs to its auth.
+  if (POSTMAN_SIDECAR_KEY in updates) return merged;
   if (!ROOT_SIDECAR_STALE_KEYS.some((k) => k in updates && !sameValue(updates[k], col[k]))) {
     return merged;
   }

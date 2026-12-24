@@ -145,6 +145,7 @@ async function runGrpcPreRequestScript(
   variables: Record<string, string>,
   opts: GrpcProtocolOptions,
   secretNames: readonly string[] | undefined,
+  signal: AbortSignal,
   onResult: (result: ScriptResult) => void
 ): Promise<{
   request: GrpcRequest;
@@ -174,6 +175,7 @@ async function runGrpcPreRequestScript(
       variables: scriptEnvVars,
       inheritedHeaders: {},
       secretNames,
+      signal,
       collectionId: opts.collectionId,
     }),
     absorb: { into: scriptEnvVars, variables: 'always' },
@@ -225,7 +227,8 @@ async function runGrpcTestScript(
   scriptEnvVars: Record<string, string>,
   scriptInfo: ScriptInfo,
   opts: GrpcProtocolOptions,
-  secretNames: readonly string[] | undefined
+  secretNames: readonly string[] | undefined,
+  signal: AbortSignal
 ): Promise<ScriptResult | undefined> {
   if (!request.testScript?.trim()) return undefined;
   const { result: testResult } = await runScriptPhase({
@@ -243,6 +246,7 @@ async function runGrpcTestScript(
       variables: scriptEnvVars,
       inheritedHeaders: {},
       secretNames,
+      signal,
       judge: true,
       collectionId: opts.collectionId,
     }),
@@ -292,6 +296,7 @@ async function runGrpcRequest(
     variables,
     opts,
     ctx.secretNames,
+    ctx.signal,
     onPreRequest
   );
   const { scriptEnvVars, scriptInfo, preRequestResult } = pre;
@@ -407,7 +412,8 @@ async function runGrpcRequest(
     scriptEnvVars,
     scriptInfo,
     opts,
-    ctx.secretNames
+    ctx.secretNames,
+    ctx.signal
   );
 
   if (ctx.onScriptResult && (preRequestResult || testResult)) {

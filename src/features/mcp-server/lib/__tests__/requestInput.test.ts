@@ -1,6 +1,6 @@
 import { NewRequestInputSchema, RequestPatchSchema } from '@shared/mcp-server/control-tools';
 import { describe, expect, it } from 'vitest';
-import type { GrpcRequest, HttpRequest } from '@/types';
+import type { GrpcRequest, HttpRequest, Request } from '@/types';
 import { applyRequestPatch, buildRequestFromInput, toAuthConfig } from '../requestInput';
 
 const build = (raw: unknown) => buildRequestFromInput(NewRequestInputSchema.parse(raw));
@@ -98,6 +98,24 @@ describe('applyRequestPatch', () => {
       ok: false,
       error: 'Field(s) body do not apply to a grpc request.',
     });
+  });
+
+  it('keeps No Auth unless the patch says to inherit', () => {
+    const noAuth = { ...http, auth: { type: 'none' as const, inherit: false } };
+    const authAfter = (auth: unknown, request = noAuth as Request) => {
+      const out = applyRequestPatch(request, patch({ auth }));
+      return out.ok ? out.request.auth : out.error;
+    };
+    expect(authAfter({ type: 'none' })).toEqual({ type: 'none', inherit: false });
+    expect(authAfter({ type: 'none', inherit: false }, http)).toEqual(noAuth.auth);
+    expect(authAfter({ type: 'none', inherit: true })).toEqual({ type: 'none', inherit: true });
+    expect(authAfter({ type: 'none' }, http)).toEqual({ type: 'none' });
+    expect(authAfter({ type: 'bearer', token: '{{t}}' })).toEqual({
+      type: 'bearer',
+      bearer: { token: '{{t}}' },
+    });
+    const bearer = { ...http, auth: { type: 'bearer' as const, bearer: { token: '{{t}}' } } };
+    expect(authAfter({ type: 'none' }, bearer)).toEqual({ type: 'none' });
   });
 
   it('refuses to overwrite auth the user configured with a flow', () => {

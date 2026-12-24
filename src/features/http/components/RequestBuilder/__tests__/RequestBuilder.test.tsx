@@ -26,6 +26,8 @@ const page = vi.hoisted(() => ({
 vi.mock('@/features/http/hooks/useHttpRequestPage', () => ({
   useHttpRequestPage: () => page.current,
 }));
+const capability = vi.hoisted(() => ({ supported: false }));
+vi.mock('@/lib/shared/capabilityHere', () => ({ hasCapability: () => capability.supported }));
 vi.mock('@/hooks/useVariableStatus', () => ({
   useVariableStatus: () => (name: string) => (name === 'base' ? 'resolved' : 'unresolved'),
 }));
@@ -92,6 +94,7 @@ const request: HttpRequest = {
 function setPage(over: Partial<NonNullable<typeof page.current>> = {}) {
   const handlers = {
     sendRequest: vi.fn(),
+    downloadRequest: vi.fn(),
     cancelRequest: vi.fn(),
     changeMethod: vi.fn(),
     changeUrl: vi.fn(),
@@ -141,6 +144,22 @@ describe('RequestBuilder', () => {
     expect(tabs.request).toBe(request);
     expect(tabs.counts).toEqual({ activeParams: 1, activeHeaders: 0 });
     expect(screen.getByTestId('active-sub-tab')).toHaveTextContent('params');
+  });
+
+  it('downloads when the response panel asks, and offers it only where it is supported', () => {
+    const handlers = setPage();
+    const { unmount } = render(<RequestBuilder />);
+    expect(last(captured.urlBar)).not.toHaveProperty('onDownload');
+    window.dispatchEvent(new Event('restura:send-and-download'));
+    expect(handlers.downloadRequest).toHaveBeenCalledOnce();
+    unmount();
+    window.dispatchEvent(new Event('restura:send-and-download'));
+    expect(handlers.downloadRequest).toHaveBeenCalledOnce();
+
+    capability.supported = true;
+    render(<RequestBuilder />);
+    expect(last(captured.urlBar).onDownload).toBe(handlers.downloadRequest);
+    capability.supported = false;
   });
 
   it('shows the request description when present', () => {

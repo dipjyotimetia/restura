@@ -7,7 +7,7 @@ sidebar:
 
 import { Badge } from '@astrojs/starlight/components';
 
-<Badge text="Accepted · 2026-10-26 · amended 2026-10-27, 2026-10-28" variant="success" />
+<Badge text="Accepted · 2026-10-26 · amended 2026-10-27, 2026-10-28, 2026-12-24" variant="success" />
 
 ## Context
 
@@ -71,3 +71,11 @@ Postman v2.x import lived in the renderer (`src/features/collections/lib/importe
 ## Amendments (2026-11-06)
 
 - **(n) URL path variables are kept, not substituted on import.** Decision 1's "substituted as the old SDK did, because Restura has no `:param` runtime" no longer holds: HTTP requests now carry `pathVariables` rows, and `shared/protocol/path-variables.ts` substitutes whole `:name` path segments at send time in every harness (renderer `requestExecutor`, collection runner, CLI, code generation). Postman v2.0 / v2.1 / v3 import keeps `:id` in the URL and fills the rows from `url.variable`; v2.1 / v3 export writes them back (a `secret` row is written empty and reported), and OpenCollection carries them as `type: 'path'` params. Only `url.variable` entries without a name still go to the sidecar with a report entry.
+
+## Amendments (2026-12-24)
+
+- **(o) "No Auth" is modelled, sent without a credential, and written to files ([#1232](https://github.com/dipjyotimetia/restura/issues/1232)).** Replaces the interim refusal and the residual limitation in (i) for explicit `noauth`, and the "file-backed collections lose it" limit in decision 3 for the two facts below.
+  - *Model.* `AuthConfig` gains `inherit`, used only with type `none`: `false` is "No Auth", `true` is "inherit, whatever the import said", absent follows the import marker, else inherits. `_postman.noauth` stays as what an importer writes; the collection store copies it into the auth, so tabs, copies and saves carry it with the request. `shared/auth/inheritance.ts` (`isNoAuth`, `findAuthPlacement`) is the one place that decides, for single sends, the runner and the CLI. A tab that says nothing follows the saved item, so one opened before the upgrade cannot start to inherit.
+  - *Send.* A "No Auth" request goes out with no credential, as in Postman. Refusing it protected the credential but made the request useless. Unsupported auth types are still refused, own or inherited; "No Auth" or "Inherit" chosen by the user lifts that. The `explicit-noauth` report entry and `noauthOrigin` are gone, since nothing is lost or refused.
+  - *Files.* The OpenCollection item's own `auth` block says it: `{ type: none }`, or `{ type: none, unsupported: <type> }` with the type's name only. Folders and the collection use `request.auth`. The other choice was a root extension keyed by path, like `x-restura-auth`. A rename in git, a file moved by hand or a merge would orphan its entries, and a lost entry means the credential is sent. The cost is that the v1.0.0 schema has no `none`, so strict validators flag it. Restura already accepted the block, and Bruno reads it as No Auth.
+  - *Old files* have no block, or `inherit`, and still inherit. An unknown auth type on an OpenCollection folder or collection is now treated as unsupported instead of falling through to the auth above it.

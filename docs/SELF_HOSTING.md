@@ -115,6 +115,7 @@ reports.
 | `ENVIRONMENT`        | No              | `production`                | Anything other than `development` enforces full auth + SSRF. `development` alone does not allow loopback upstreams; that needs `DEV_BYPASS_AUTH=true` as well. |
 | `ALLOWED_ORIGIN`     | No              | _(no cross-origin access)_  | Comma-separated CORS allow-list. Supports `*` inside hostnames. Unset = same-origin only.           |
 | `ALLOW_PRIVATE_IPS`  | No              | `false`                     | Permit RFC 1918 / link-local / CGNAT upstreams, including the bucket endpoint of S3 bucket sync (`/api/sync/s3`). See _Internal-network access_ below. |
+| `MAX_RESPONSE_MB`    | No              | `10`                        | Largest upstream response `/api/proxy` reads, in MB (1 to 200). Each request can hold a few copies of its response in memory. A value outside the range stops the server at start. |
 | `RATE_LIMITER`       | No              | `map`                       | Always `map` in self-hosted (per-process limiter).                                                  |
 | `TRUST_PROXY`        | No              | `false`                     | `true` = honour client-IP forwarding headers (`CF-Connecting-IP`, `True-Client-IP`, then the last `X-Forwarded-For` entry) for rate limiting. Set only behind a reverse proxy. See _Rate limiting_ below. |
 | `SHARE_ENABLED`      | No              | `false`                     | `true` = serve `/api/share` (encrypted share links) from a filesystem store. Off = 501.             |

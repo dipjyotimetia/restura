@@ -38,7 +38,7 @@ export function toAuthConfig(auth: AuthInput | undefined): AuthConfig {
   if (!auth) return { type: 'none' };
   switch (auth.type) {
     case 'none':
-      return { type: 'none' };
+      return { type: 'none', ...(auth.inherit !== undefined ? { inherit: auth.inherit } : {}) };
     case 'bearer':
       return { type: 'bearer', bearer: { token: auth.token } };
     case 'basic':
@@ -222,7 +222,12 @@ export function applyRequestPatch(request: Request, patch: RequestPatch): PatchO
   const next = structuredClone(request) as Request & Record<string, unknown>;
   if (patch.name !== undefined) next.name = patch.name;
   if (patch.url !== undefined) next.url = patch.url;
-  if (patch.auth !== undefined) next.auth = toAuthConfig(patch.auth);
+  if (patch.auth !== undefined) {
+    const auth = toAuthConfig(patch.auth);
+    // Without `inherit`, a request set to "No Auth" stays that way.
+    const staysNoAuth = auth.type === 'none' && request.auth.inherit === false;
+    next.auth = staysNoAuth ? { inherit: false, ...auth } : auth;
+  }
   if (patch.preRequestScript !== undefined) next.preRequestScript = patch.preRequestScript;
   if (patch.testScript !== undefined) next.testScript = patch.testScript;
 

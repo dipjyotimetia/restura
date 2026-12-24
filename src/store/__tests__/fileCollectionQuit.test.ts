@@ -65,7 +65,8 @@ describe('quit handshake helpers for folder-backed collections', () => {
     expect(saveToDirectory).toHaveBeenCalledTimes(1);
     expect(saveToDirectory).toHaveBeenCalledWith(
       expect.objectContaining({ id: 'edited' }),
-      '/repo/edited'
+      '/repo/edited',
+      { itemFiles: {}, unreadable: [] }
     );
     expect(failures).toEqual([
       expect.objectContaining({ collectionId: 'conflicted', name: 'conflicted' }),

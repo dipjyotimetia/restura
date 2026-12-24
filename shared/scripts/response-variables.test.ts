@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { APP_SCOPE_POLICY, CLI_SCOPE_POLICY, RunScope } from '../collection-run/scope';
 import type { ResponseVariable, ResponseVariableScope } from '../types/scripts';
 import { evaluateResponseVariables } from './response-variables';
+import { runScriptInProcess } from './run-script';
 import { runScriptPhase } from './script-phase';
 
 const row = (
@@ -31,7 +32,11 @@ const BODY = {
 };
 
 async function evaluate(expression: string, body: unknown = BODY) {
-  const writes = await evaluateResponseVariables([row('v', expression)], response(body));
+  const writes = await evaluateResponseVariables(
+    [row('v', expression)],
+    response(body),
+    runScriptInProcess
+  );
   return writes?.all.v ?? `error: ${writes?.outcomes[0]?.error}`;
 }
 
@@ -80,7 +85,8 @@ describe('response variable expressions', () => {
   it('a broken row does not stop the others, and no value is logged', async () => {
     const writes = await evaluateResponseVariables(
       [row('bad', 'res.body.('), row('token', 'res.body.token'), row('off', '1', 'runtime', false)],
-      response(BODY)
+      response(BODY),
+      runScriptInProcess
     );
     expect(writes?.runtime).toEqual({ token: 't-1' });
     expect(writes?.outcomes.map((o) => [o.name, o.set])).toEqual([
@@ -92,9 +98,13 @@ describe('response variable expressions', () => {
   });
 
   it('does nothing when there was no answer', async () => {
-    expect(await evaluateResponseVariables([row('v', 'res.body')], response('boom', 0))).toBe(
-      undefined
-    );
+    expect(
+      await evaluateResponseVariables(
+        [row('v', 'res.body')],
+        response('boom', 0),
+        runScriptInProcess
+      )
+    ).toBe(undefined);
   });
 });
 
@@ -108,7 +118,7 @@ describe('runScriptPhase — response variables', () => {
       envVars,
       environmentVars: {},
       collectionVars: {},
-      host: { applyGlobalsMutations: vi.fn() },
+      host: { run: runScriptInProcess, applyGlobalsMutations: vi.fn() },
     });
 
   it('writes each scope where a script would, with no script at all', async () => {

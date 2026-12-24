@@ -54,6 +54,7 @@ Every `POST /api/*` must carry `Content-Type: application/json`; other content t
 | `CF_ACCESS_AUD` | Access application audience (AUD) tag. Required with `REQUIRE_CF_ACCESS` | |
 | `ENVIRONMENT` | Anything other than `development` enforces the full SSRF guard. `development` alone does **not** allow localhost upstreams on Node: loopback targets (requests, upstream proxy, WebSocket) also need `DEV_BYPASS_AUTH=true` | unset (treated as production) |
 | `ALLOW_PRIVATE_IPS` | Allow RFC 1918 / link-local upstreams (still blocks cloud-metadata / credential endpoints and loopback). Also governs the bucket endpoint of [S3 bucket sync](/guides/s3-bucket-sync/) (`/api/sync/s3`), so a MinIO on your network needs it | `false` |
+| `MAX_RESPONSE_MB` | Largest upstream response the proxy reads, in MB (1 to 200). Each request can hold a few copies of its response in memory, so give the container room for it. A value outside the range stops the server at start | `10` |
 | `SHARE_ENABLED` | `true` = serve `/api/share` (encrypted share links) from a filesystem store. Off = `501` | `false` |
 | `SHARE_DIR` | Directory for share ciphertext + metadata. Expired shares are swept hourly | `./shares` (relative to the working directory) |
 | `SHARE_MAX_CREATES_PER_DAY` | Global cap on share creates per UTC day (per process). The 10/hour per-client limit always applies | unset = no global cap |

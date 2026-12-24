@@ -18,7 +18,7 @@ import type { AuthConfig, AuthType } from '../types';
  * so callers can cheaply detect a no-op.
  */
 
-type AuthBlockKey = Exclude<keyof AuthConfig, 'type'>;
+type AuthBlockKey = Exclude<keyof AuthConfig, 'type' | 'inherit'>;
 
 const BLOCK_BY_TYPE: Partial<Record<AuthType, AuthBlockKey>> = {
   basic: 'basic',

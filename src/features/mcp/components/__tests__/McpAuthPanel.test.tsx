@@ -74,6 +74,28 @@ describe('McpAuthPanel (#896)', () => {
     expect(screen.getByTestId('mcp-auth-imported')).toHaveTextContent(/basic/);
   });
 
+  it.each([
+    ['inherits', {}, 'Inherit (Bearer)'],
+    ['was imported with No Auth', { _postman: { noauth: true } }, 'None'],
+    ['was imported with an unsupported auth', { _postman: { auth: { type: 'hawk' } } }, undefined],
+  ])('offers Inherit next to None when the request %s', (_label, marks, checked) => {
+    const request = { id: 'req-1', type: 'mcp', auth: { type: 'none' } };
+    const item = { id: 'i', name: 'MCP', type: 'request', request, ...marks };
+    const auth = { type: 'bearer', bearer: { token: 't' } };
+    const collection = { id: 'c', name: 'Coll', auth, items: [item] };
+    useCollectionStore.setState({ collections: [collection as unknown as Collection] });
+    const onChange = renderPanel({ type: 'none' });
+    const radios = screen.getAllByRole('radio');
+    expect(radios.slice(0, 2).map((r) => r.textContent)).toEqual(['Inherit (Bearer)', 'None']);
+    expect(radios.find((r) => r.ariaChecked === 'true')?.textContent).toBe(checked);
+    fireEvent.click(screen.getByRole('radio', { name: 'None' }));
+    expect(onChange).toHaveBeenLastCalledWith({ type: 'none', inherit: false });
+    fireEvent.click(screen.getByRole('radio', { name: 'Inherit (Bearer)' }));
+    expect(onChange).toHaveBeenLastCalledWith(
+      checked === 'Inherit (Bearer)' ? { type: 'none' } : { type: 'none', inherit: true }
+    );
+  });
+
   it('shows the inherited-auth hint and flags an inherited scheme MCP cannot carry', () => {
     const collection = {
       id: 'c',

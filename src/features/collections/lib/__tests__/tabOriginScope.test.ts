@@ -80,15 +80,21 @@ describe('a tab that came from a saved request keeps its variables and inherited
     expectScope();
   });
 
-  it('never sends a copy of a "No Auth" request with the auth its original refuses', () => {
-    const guarded = structuredClone(collection);
-    Object.assign(guarded.items[0]!.items![0]!, { _postman: { noauth: true } });
-    useCollectionStore.setState({ collections: [guarded] });
-    openCollectionItem(item);
-    useRequestStore.getState().duplicateTab(activeTab().id);
-    expect(resolveInheritedAuthFor(activeTab().request)).toBeUndefined();
-    expect(postmanSendBlockedReason(activeTab().request)).toMatch(/No Auth/);
-  });
+  it.each([
+    [{ noauth: true }, false],
+    [{ auth: { type: 'hawk' } }, true],
+  ])(
+    'never sends a copy of a request marked %o with the auth of its folder',
+    (_postman, refused) => {
+      const guarded = structuredClone(collection);
+      Object.assign(guarded.items[0]!.items![0]!, { _postman });
+      useCollectionStore.setState({ collections: [guarded] });
+      openCollectionItem(item);
+      useRequestStore.getState().duplicateTab(activeTab().id);
+      expect(resolveInheritedAuthFor(activeTab().request)).toBeUndefined();
+      expect(postmanSendBlockedReason(activeTab().request) !== undefined).toBe(refused);
+    }
+  );
 
   it('falls back to no collection scope once the original is deleted', () => {
     openCollectionItem(item);

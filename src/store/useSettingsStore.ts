@@ -1,3 +1,4 @@
+import { RESPONSE_LIMIT_MB } from '@shared/protocol/proxy-limits';
 import { isSecretHandle, unwrapSecret } from '@shared/secrets/secret-ref';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
@@ -64,6 +65,7 @@ const defaultSettings: AppSettings = {
   defaultTimeout: 30000, // 30 seconds
   followRedirects: true,
   maxRedirects: 10,
+  maxResponseMb: RESPONSE_LIMIT_MB.default,
   verifySsl: true,
   autoSaveHistory: true,
   maxHistoryItems: 100,

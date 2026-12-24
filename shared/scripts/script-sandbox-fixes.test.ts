@@ -1,7 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
+import { NO_SCRIPT_HOST } from './run-script';
 import ScriptExecutor from './script-executor';
 import type { PmSubResponse, ScriptHostBridges } from './script-executor-types';
-import { NO_SCRIPT_HOST, runScriptPhase } from './script-phase';
+import { runScriptPhase } from './script-phase';
 
 const run = (script: string, options: ConstructorParameters<typeof ScriptExecutor>[0] = {}) =>
   new ScriptExecutor(options).executeScript(script, {});

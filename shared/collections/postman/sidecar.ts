@@ -51,19 +51,13 @@ export interface PostmanSidecar {
    */
   authBagOnly?: true;
   /**
-   * The Postman auth on this collection / folder / request was an explicit
-   * `noauth` (#1232). Restura's `{ type: 'none' }` means *inherit*, so this
-   * marker is what keeps "deliberately unauthenticated" distinct: it cuts
-   * auth inheritance on import, blocks sending (no ancestor credential may be
-   * substituted), and makes Postman export write `noauth` explicitly.
+   * The imported auth of this collection / folder / request was an explicit
+   * "No Auth" (#1232; also set by the Hoppscotch, Bruno and Insomnia importers).
+   * Restura's plain `{ type: 'none' }` means *inherit*: this marker makes the
+   * request go out with no credential, and Postman export write `noauth`.
+   * A choice made in Restura is `AuthConfig.inherit` instead and wins over it.
    */
   noauth?: true;
-  /**
-   * The tool the explicit `noauth` came from when it was not Postman (the
-   * Hoppscotch, Bruno and Insomnia importers reuse this marker). Only changes the
-   * wording of the send guard's refusal; absent means Postman.
-   */
-  noauthOrigin?: 'hoppscotch' | 'bruno' | 'insomnia';
   /** v3 broker options with no preset equivalent (extra topics / messages, stopAfter). */
   leftovers?: unknown;
   /** Folder / gRPC / MCP description (those Restura models have none). */

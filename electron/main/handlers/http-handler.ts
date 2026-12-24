@@ -11,6 +11,8 @@ import {
 import type { FormField, ProxyBodyType } from '@shared/protocol/body-builder';
 import { flattenHeaders } from '@shared/protocol/header-utils';
 import { executeHttpProxy, UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/http-proxy';
+import { MAX_RESPONSE_SIZE, megabytes } from '@shared/protocol/proxy-limits';
+import type { BodySink } from '@shared/protocol/response-body';
 import { withoutProxyWording } from '@shared/protocol/transport-failure';
 import type {
   ConnectionTimings,
@@ -33,7 +35,6 @@ import {
   request as undiciRequest,
 } from 'undici';
 import { IPC } from '../../shared/channels';
-import { bindRendererCleanup, disposeByOwner } from '../ipc/connection-cleanup';
 import { createKeyedRateLimiter, rateLimited } from '../ipc/ipc-rate-limiter';
 import {
   createValidatedEventHandler,
@@ -60,14 +61,15 @@ import { materializeSecretVariables } from '../security/secret-variable-material
 import { createSecureLookup } from '../security/socks-tunnel';
 import { tlsGroupOptions } from '../security/tls-groups';
 import { buildTlsClientMaterial } from '../security/tls-material';
-import { rememberRegressionStatus } from '../storage/regression-observations';
 import {
   withTimedLookup,
   wrapConnectorForAlpn,
   wrapConnectorForTiming,
   wrapConnectorRequireH2,
 } from './http-connector-wrappers';
+import { downloadHttpResponse, revealDownload } from './http-download';
 import { subscribeProxyAlpnCapture } from './http-proxy-alpn';
+import { cancelRendererRequest, runRendererRequest } from './http-renderer-requests';
 import { decodeResponseBody, wireCodings } from './http-response-stream';
 import { createTunnelDispatcher } from './http-socks-dispatcher';
 import {
@@ -176,6 +178,8 @@ export interface HttpRequestConfig {
   stripReferer?: boolean;
   stripOnOriginChange?: string[];
   encodeUrlAutomatically?: boolean;
+  /** The user's response size limit in MB; absent = `MAX_RESPONSE_SIZE`. */
+  maxResponseMb?: number;
   // TLS knobs (desktop-only enforcement).
   serverCipherOrder?: boolean;
   minTlsVersion?: 'TLSv1' | 'TLSv1.1' | 'TLSv1.2' | 'TLSv1.3';
@@ -186,13 +190,6 @@ export interface HttpRequestConfig {
   /** Main-process-only cancellation signal; never crosses IPC. */
   signal?: AbortSignal;
 }
-
-interface ActiveHttpRequest {
-  webContentsId: number;
-  abort: AbortController;
-}
-
-const activeRequests = new Map<string, ActiveHttpRequest>();
 
 // Connection timeout (10 seconds) — operates below the shared core's request timeout.
 const CONNECTION_TIMEOUT = 10000;
@@ -527,7 +524,11 @@ export function buildElectronFetcher(
       body: cappedBody,
       decoded,
       notice: bodyNotice,
-    } = decodeResponseBody(response.body, wireCodings(req.method, response.statusCode, headersOut));
+    } = decodeResponseBody(
+      response.body,
+      wireCodings(req.method, response.statusCode, headersOut),
+      req.maxResponseBytes
+    );
     if (decoded) {
       delete headersOut['content-encoding'];
       delete headersOut['content-length'];
@@ -579,7 +580,10 @@ export function buildElectronFetcher(
 // SSRF re-validation + cross-origin credential stripping). Any 3xx it hands
 // back — 300/304/305/306, or a hop past maxRedirects=0 — is returned as-is,
 // never re-sent with the original credentials.
-async function makeHttpRequest(config: HttpRequestConfig): Promise<HttpResponse> {
+async function makeHttpRequest(
+  config: HttpRequestConfig,
+  bodySink?: BodySink
+): Promise<HttpResponse> {
   config = await materializeSecretVariables(config, config.signal);
   let policyConfig: HttpRequestConfig;
   try {
@@ -649,6 +653,10 @@ async function makeHttpRequest(config: HttpRequestConfig): Promise<HttpResponse>
       // Desktop signs AWS SigV4 with the official @smithy/signature-v4; the
       // Worker keeps the built-in Web-Crypto signer.
       sigV4Signer: smithySigV4Signer,
+      maxResponseBytes: interceptedConfig.maxResponseMb
+        ? megabytes(interceptedConfig.maxResponseMb)
+        : MAX_RESPONSE_SIZE,
+      ...(bodySink ? { bodySink } : {}),
     }
   );
 
@@ -678,7 +686,6 @@ async function makeHttpRequest(config: HttpRequestConfig): Promise<HttpResponse>
   return interceptorRegistry.runResponse(rawResult, interceptedConfig);
 }
 
-/** Materialize opaque SecretRef variables only in Electron main, before the wire request. */
 export function registerHttpHandlerIPC(onComplete?: (entry: LogEntry) => void): void {
   ipcMain.handle(
     IPC.http.request,
@@ -687,70 +694,43 @@ export function registerHttpHandlerIPC(onComplete?: (entry: LogEntry) => void): 
       createValidatedEventHandler(
         IPC.http.request,
         HttpRequestConfigSchema,
-        async (config: ValidatedHttpRequestConfig, event) => {
-          const activeRequest: ActiveHttpRequest = {
-            webContentsId: event.sender.id,
-            abort: new AbortController(),
-          };
-          if (activeRequests.has(config.requestId)) {
-            throw new Error('A request with this request ID is already active.');
-          }
-          activeRequests.set(config.requestId, activeRequest);
-          bindRendererCleanup(activeRequests, event.sender, (deadId) => {
-            disposeByOwner(activeRequests, deadId, (entry) => entry.abort.abort());
-          });
-          const startTime = Date.now();
-          let result: HttpResponse | undefined;
-          let thrownError: string | undefined;
-          try {
-            result = await makeHttpRequest({ ...config, signal: activeRequest.abort.signal });
-          } catch (err) {
-            thrownError = err instanceof Error ? err.message : String(err);
-          } finally {
-            // Identity check prevents an older completion from deleting a newer
-            // request that legitimately reused the ID after owner cleanup.
-            if (activeRequests.get(config.requestId) === activeRequest) {
-              activeRequests.delete(config.requestId);
-            }
-          }
-          if (onComplete) {
-            onComplete({
-              ts: startTime,
-              method: config.method,
-              url: config.url,
-              status: result?.status ?? 0,
-              durationMs: Date.now() - startTime,
-              protocol: 'http',
-              error: thrownError,
-            });
-          }
-          if (thrownError !== undefined) throw new Error(thrownError);
-          if (
-            result &&
-            result.status >= 100 &&
-            result.status <= 599 &&
-            !result.bodyNotice &&
-            !activeRequest.abort.signal.aborted
+        (config: ValidatedHttpRequestConfig, event) =>
+          runRendererRequest(
+            config,
+            event.sender,
+            (request) => makeHttpRequest(request),
+            onComplete
           )
-            result.regressionToken = rememberRegressionStatus(event.sender.id, result.status);
-          return result as HttpResponse;
-        }
       )
     )
   );
   ipcMain.handle(
+    IPC.http.download,
+    rateLimited(
+      httpRateLimiter,
+      createValidatedEventHandler(
+        IPC.http.download,
+        HttpRequestConfigSchema,
+        (config: ValidatedHttpRequestConfig, event) =>
+          runRendererRequest(
+            config,
+            event.sender,
+            (request) => downloadHttpResponse(request, event.sender, makeHttpRequest),
+            onComplete
+          )
+      )
+    )
+  );
+  ipcMain.handle(
+    IPC.http.revealDownload,
+    createValidatedEventHandler(IPC.http.revealDownload, HttpCancelSchema, ({ requestId }) =>
+      revealDownload(requestId)
+    )
+  );
+  ipcMain.handle(
     IPC.http.cancel,
-    createValidatedEventHandler(IPC.http.cancel, HttpCancelSchema, async ({ requestId }, event) => {
-      const active = activeRequests.get(requestId);
-      if (!active) return { ok: true as const, alreadyDone: true as const };
-      if (active.webContentsId !== event.sender.id) {
-        return { ok: false as const, error: 'Request does not belong to this renderer.' };
-      }
-      // Keep the entry registered until the request handler's finally block.
-      // This makes repeated cancel idempotent and prevents same-ID reuse while
-      // the cancelled transport is still unwinding.
-      active.abort.abort();
-      return { ok: true as const };
-    })
+    createValidatedEventHandler(IPC.http.cancel, HttpCancelSchema, async ({ requestId }, event) =>
+      cancelRendererRequest(requestId, event.sender.id)
+    )
   );
 }

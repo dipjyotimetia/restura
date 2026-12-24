@@ -114,7 +114,13 @@ describe('GraphQLRequestBuilder — subscription auth', () => {
           id: 'col',
           name: 'C',
           items: [
-            { id: 'sub-req', name: 'Sub', type: 'request', request, _postman: { noauth: true } },
+            {
+              id: 'sub-req',
+              name: 'Sub',
+              type: 'request',
+              request,
+              _postman: { auth: { type: 'hawk' } },
+            },
           ],
           auth: { type: 'bearer', bearer: { token: 'inherited-token' } },
         } as unknown as Collection,
@@ -127,10 +133,29 @@ describe('GraphQLRequestBuilder — subscription auth', () => {
     fireEvent.click(screen.getByRole('button', { name: /Subscribe/ }));
 
     expect(toastMocks.error).toHaveBeenCalledWith(
-      expect.stringMatching(/^not sent: Postman auth is "No Auth"/)
+      expect.stringMatching(/^not sent: Postman auth type "hawk"/)
     );
     expect(subMocks.ctor).not.toHaveBeenCalled();
     expect(subMocks.connect).not.toHaveBeenCalled();
+  });
+
+  it('a "No Auth" subscription connects without the collection credential', () => {
+    const request = subscriptionRequest({ type: 'none', inherit: false });
+    useCollectionStore.setState({
+      collections: [
+        {
+          id: 'col',
+          name: 'C',
+          items: [{ id: 'sub-req', name: 'Sub', type: 'request', request }],
+          auth: { type: 'bearer', bearer: { token: 'inherited-token' } },
+        } as unknown as Collection,
+      ],
+    });
+    openTab(request);
+    render(<GraphQLRequestBuilder />);
+    fireEvent.click(screen.getByRole('button', { name: /Subscribe/ }));
+    expect(subMocks.connect).toHaveBeenCalled();
+    expect(JSON.stringify(subMocks.ctor.mock.calls[0])).not.toContain('inherited-token');
   });
 
   it('warns (web) when keychain auth cannot be applied, and shows the notice', () => {

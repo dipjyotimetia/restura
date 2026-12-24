@@ -5,6 +5,7 @@
  * covering them.
  */
 
+import { isNoAuth, NO_AUTH } from '@shared/auth/inheritance';
 import {
   canEdit,
   canEditEnvironment,
@@ -94,7 +95,9 @@ export function describeSavedRequest(item: CollectionItem, path: string[]) {
     name: item.name,
     path,
     type: req.type,
-    ...('auth' in req && req.auth ? { auth: redactSecretsDeep(req.auth) } : {}),
+    ...('auth' in req && req.auth
+      ? { auth: isNoAuth(item) ? NO_AUTH : redactSecretsDeep(req.auth) }
+      : {}),
     ...('preRequestScript' in req && req.preRequestScript
       ? { preRequestScript: req.preRequestScript }
       : {}),

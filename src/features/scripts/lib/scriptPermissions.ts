@@ -22,6 +22,8 @@
  * Pure helpers (no store access) so the gating is unit-testable; the renderer
  * host reads the settings store and applies them.
  */
+import { cookieDomainMatches, cookieHost } from '@shared/protocol/set-cookie';
+import { normalizeCookieDomain } from '@/features/http/lib/cookieJar';
 import type { CollectionScriptPermissions } from '@/types';
 import type { PmCookieAdapter, PmCookieRecord, PmVaultAdapter } from './scriptExecutor';
 
@@ -77,21 +79,30 @@ export function blockedVaultAdapter(inCollection: boolean): PmVaultAdapter {
   };
 }
 
-/** Lower-cased hostname of `url`, or undefined when it does not parse. */
+/** Host of `url` as the cookie jar compares it, or undefined when it does not parse. */
 export function hostOf(url: string | undefined): string | undefined {
   if (!url) return undefined;
   try {
-    const host = new URL(url).hostname.toLowerCase();
-    return host === '' ? undefined : host;
+    return cookieHost(new URL(url)) || undefined;
   } catch {
     return undefined;
   }
 }
 
-/** RFC 6265 domain-match: `host` is `domain` or a subdomain of it. */
+/** RFC 6265 domain-match, for a domain as a cookie or a script writes it. */
 function domainMatches(host: string, domain: string): boolean {
-  const d = domain.toLowerCase().replace(/^\./, '');
-  return d !== '' && (host === d || host.endsWith(`.${d}`));
+  const normalized = normalizeCookieDomain(domain);
+  return normalized !== '' && cookieDomainMatches(host, normalized);
+}
+
+/** The part of the jar a script limited to its request's host can ever read. */
+export function cookiesForHosts<T extends { domain: string }>(
+  cookies: readonly T[],
+  hosts: ReadonlyArray<string | undefined>
+): T[] {
+  return cookies.filter((cookie) =>
+    hosts.some((host) => host !== undefined && domainMatches(host, cookie.domain))
+  );
 }
 
 export function cookieJarBlockedMessage(

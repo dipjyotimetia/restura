@@ -2,7 +2,8 @@ import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import type { HttpRequest } from '@/types';
-import { authTypeLabel, InheritedAuthHint } from './InheritedAuthHint';
+import { authTypeLabel } from '../lib/authTypeLabel';
+import { InheritedAuthHint } from './InheritedAuthHint';
 
 const request: HttpRequest = {
   id: 'req-1',

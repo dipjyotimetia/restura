@@ -15,6 +15,29 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Added
 
+- **A folder collection opens even when some of its files cannot be read**
+  (desktop). A conflict marker or a slip in a hand edit no longer keeps the whole
+  folder closed. The sidebar lists each damaged file with its line and reason
+  until it is fixed, then the request appears by itself. Restura never writes,
+  deletes or commits such a file, and the open tab of its request keeps working.
+  `restura run` still fails, and now also names request files that are valid YAML
+  but not valid requests, and unreadable `_folder.yaml` files, instead of
+  leaving them out (ADR 0008 amendment, 2026-12-24).
+- **Cookie manager**: a **Cookies** dialog shows the cookies Restura keeps from
+  responses, grouped by domain, with search and masked values. Add (or paste a
+  `Set-Cookie` line), edit, delete, clear a domain, the expired ones or all, with
+  undo. For the open request it lists which stored cookies are sent and why the
+  site's others are not. Open it from the request's tabs, the response Cookies
+  tab, the command palette or **Settings → Requests**. On the web and self-host
+  the jar stays in memory only.
+- **Larger responses and Send and download** (ADR 0050): the desktop app reads
+  HTTP responses up to 50 MB instead of 10 MB, or up to 200 MB with **Settings →
+  Requests → Response size limit**. `restura run --max-response-size` and
+  self-host's `MAX_RESPONSE_MB` do the same; the hosted web proxy keeps 10 MB.
+  The arrow next to **Send** on desktop adds **Send and download**, which
+  streams a response of any size to a file with progress and Cancel, and never
+  leaves half a file or saves an error page. A very large body opens with its
+  first part, so the window stays responsive.
 - **Response variables**: set a variable from an HTTP or GraphQL response with
   an expression such as `res.body.token`, no script needed (**Scripts →
   Response variables**). Keep the value for the session, or save it to the
@@ -140,6 +163,40 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Fixed
 
+- **"No Auth" stays "No Auth" in files.** A request imported from Postman with
+  an explicit "No Auth" lost that when its collection was saved to a folder,
+  exported as OpenCollection or synced, and after a reload it sent the
+  collection's credential. It is now written into the request's own file, for
+  folders too, and an auth type Restura cannot sign (hawk, jwt, …) stays
+  refused after a reload instead of falling back to the credential above it.
+- **"No Auth" requests are sent**, with no credential, as in Postman. They used
+  to be refused below a collection or folder with auth. The **Auth** tab and
+  the folder settings now offer **Inherit** and **No Auth** side by side, for
+  every protocol that inherits auth, and `restura run` and the VS Code
+  extension's Send follow the same choice. A hand-written `auth: { type: none }`
+  in an OpenCollection file means "No Auth" now; it used to inherit. Agents
+  connected to Restura's MCP server can read and set the choice too.
+- **MCP server: swapping a request's credentials asks first.** With
+  **Auto-approve edits** on, an agent could replace the credentials a request
+  sends without an approval card, as long as the host stayed the same.
+- **A script can no longer freeze the window.** Pre-request and test scripts,
+  response variables, message assertions and AI Lab script scorers run on a
+  thread of their own. An endless loop used to lock the whole app for its 5 s
+  limit; now the window stays usable, and Cancel, or Stop on a collection run,
+  load test or workflow, ends the script at once. Load tests of a request with
+  scripts are also smoother, and usually faster.
+- **Message assertions**: closing the editor with Escape saves the script. It
+  used to show the edit but keep running the old one.
+- **Cookies on IPv6 hosts** (`http://[::1]:3000`) were stored but never sent
+  back. A cookie a script sets with `rs.cookies.jar().set(url, …)` now goes to
+  the URL's directory, as in Postman and RFC 6265: set at `/login`, it used to
+  be sent to `/login` only, and setting it again replaces that older cookie.
+  Writing a domain with a leading dot or in capitals no longer makes a second
+  copy of a cookie, and one damaged stored cookie no longer affects the others.
+- A large response no longer holds the window up while the console masks secrets
+  in it, and history and the console no longer keep the whole of it in memory.
+- A script that reads a response body too large for the sandbox is told so. It
+  used to get an empty value and fail with "not valid JSON".
 - **Per-request certificates are saved.** The client certificate and CA
   certificate switches in a request's Settings tab were dropped on every edit,
   so they never reached the request, and choosing the PEM format turned the

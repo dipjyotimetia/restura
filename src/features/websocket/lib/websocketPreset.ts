@@ -53,7 +53,9 @@ export function webSocketPresetFromConnection(
           },
         }
       : {}),
-    ...(conn.auth && conn.auth.type !== 'none' ? { auth: structuredClone(conn.auth) } : {}),
+    ...(conn.auth && (conn.auth.type !== 'none' || conn.auth.inherit !== undefined)
+      ? { auth: structuredClone(conn.auth) }
+      : {}),
   };
 }
 

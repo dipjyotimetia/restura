@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { findAuthPlacement } from '@/features/auth/lib/authInheritance';
 import { resolveInheritedAuthFor } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { deleteCollectionItems } from '@/features/collections/lib/deleteItems';
 import { openHistoryEntry } from '@/features/collections/lib/openHistoryEntry';
@@ -213,5 +214,33 @@ describe('SaveToCollectionDialog', () => {
     deleteCollectionItems(mine?.id ?? '', [copy?.id ?? '']);
     expect(tab()?.savedRequestId).toBeUndefined();
     expect(inherited()).toBeUndefined();
+  });
+
+  it.each([
+    ['"No Auth"', { noauth: true }],
+    ['an unsupported auth', { auth: { type: 'hawk' } }],
+  ])('a copy of a request imported with %s does not start to inherit', async (_label, _postman) => {
+    const user = userEvent.setup();
+    const request = structuredClone(defaultRequestForType('http')) as HttpRequest;
+    const auth = { type: 'bearer' as const, bearer: { token: 'work-token' } };
+    const item = { id: 'original', name: 'Me', type: 'request' as const, request, _postman };
+    // As an older version stored it: the mark is on the item only.
+    useCollectionStore.setState({
+      collections: [{ id: 'work', name: 'Work', auth, items: [item] }],
+    });
+    useRequestStore.getState().openTab(request, { savedRequestId: 'original' });
+    const source = useRequestStore.getState().activeTabId ?? '';
+    useRequestStore.getState().duplicateTab(source);
+    const tabId = useRequestStore.getState().activeTabId ?? '';
+    render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
+    await user.clear(screen.getByLabelText('Request name'));
+    await user.type(screen.getByLabelText('Request name'), 'Copy');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    const [work] = useCollectionStore.getState().collections;
+    const copy = work?.items.find((entry) => entry.name === 'Copy');
+    if (!work || !copy?.request) throw new Error('not saved');
+    expect(findAuthPlacement(work, copy.request.id)?.above?.auth.type).toBe('bearer');
+    expect(resolveInheritedAuthFor(copy.request as HttpRequest)).toBeUndefined();
   });
 });

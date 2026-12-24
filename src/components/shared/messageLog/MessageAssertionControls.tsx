@@ -45,9 +45,13 @@ export function MessageAssertionButton({
   const [draft, setDraft] = useState(config?.script ?? '');
   useEffect(() => setDraft(config?.script ?? ''), [config?.script]);
   const title = `${capitalize(noun)} assertions`;
+  const saveDraft = () => {
+    if (draft !== (config?.script ?? '')) onChange({ enabled, script: draft });
+  };
 
   return (
-    <Popover>
+    // Escape closes without a blur, so the edit is saved here too.
+    <Popover onOpenChange={(open) => !open && saveDraft()}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -84,9 +88,7 @@ export function MessageAssertionButton({
         <textarea
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
-          onBlur={() => {
-            if (draft !== (config?.script ?? '')) onChange({ enabled, script: draft });
-          }}
+          onBlur={saveDraft}
           placeholder={example}
           aria-label={`${capitalize(noun)} assertion script`}
           spellCheck={false}

@@ -22,7 +22,6 @@ import {
   keyValue,
   MAX_POSTMAN_NESTING_DEPTH,
   mapPostmanSettings,
-  markExplicitNoauth,
   type ParseContext,
   parseQueryString,
   type Raw,
@@ -421,7 +420,7 @@ function convertFolder(
   const name = str(raw.name) || 'Unnamed Folder';
   const authOut = convertAuth(raw.auth, name, ctx);
   if (authOut.sidecarAuth) sidecar.auth = authOut.sidecarAuth;
-  markExplicitNoauth(authOut, sidecar, inherited, name, ctx);
+  if (authOut.noauth) sidecar.noauth = true;
   // Folder auth overrides the collection auth for everything inside
   // (nearest ancestor wins).
   const folderAuth = isConfiguredAuth(authOut.auth) ? authOut.auth : undefined;
@@ -470,7 +469,7 @@ function convertRequestItem(
 
   const authOut = convertAuth(request.auth, name, ctx);
   if (authOut.sidecarAuth) sidecar.auth = authOut.sidecarAuth;
-  markExplicitNoauth(authOut, sidecar, inherited, name, ctx);
+  if (authOut.noauth) sidecar.noauth = true;
   const scripts = extractScripts(raw.event, ctx);
   const { url, params, pathVariables } = convertUrl(request.url, name, sidecar, ctx);
   const method = coerceMethod(request.method, name, sidecar, ctx);
@@ -524,7 +523,7 @@ export function parsePostmanV2(input: Raw, ctx: ParseContext): Collection {
 
   const authOut = convertAuth(data.auth, name, ctx);
   if (authOut.sidecarAuth) sidecar.auth = authOut.sidecarAuth;
-  markExplicitNoauth(authOut, sidecar, {}, name, ctx);
+  if (authOut.noauth) sidecar.noauth = true;
   const scripts = extractScripts(data.event, ctx);
   if (scripts.shadowed.length > 0) {
     sidecar.event = scripts.shadowed;

@@ -317,6 +317,57 @@ describe('proxy handler', () => {
 
     const res = await makeRequest({ method: 'GET', url: 'https://example.com/api' });
     expect(res.status).toBe(413);
+
+    // Self-host raises the limit with MAX_RESPONSE_MB.
+    const raised = new Hono();
+    raised.post('/proxy', createProxyHandler(tcpProxyStub, undefined, undefined, 12 * 1024 * 1024));
+    const allowed = await raised.request(
+      '/proxy',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ method: 'GET', url: 'https://example.com/api' }),
+      },
+      {}
+    );
+    expect(allowed.status).toBe(200);
+  });
+
+  it('hands the raised limit to a streamed reply and to an upstream proxy', async () => {
+    const limit = 12 * 1024 * 1024;
+    const viaProxy = vi.fn(async (..._args: unknown[]) => new Response('ok'));
+    const raised = new Hono();
+    raised.post(
+      '/proxy',
+      createProxyHandler(
+        { httpsViaConnectProxy: viaProxy, httpViaProxy: viaProxy },
+        undefined,
+        undefined,
+        limit
+      )
+    );
+    const send = (extra: Record<string, unknown>) =>
+      raised.request(
+        '/proxy',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ method: 'GET', url: 'https://example.com/api', ...extra }),
+        },
+        {}
+      );
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('ok', { headers: { 'x-restura-max-response-bytes': '1' } }))
+    );
+    const streamed = await send({ streamingMode: true });
+    expect(streamed.headers.get('x-restura-max-response-bytes')).toBe(String(limit));
+
+    const upstreamProxy = { host: 'proxy.example.com', port: 8080 };
+    expect((await send({ upstreamProxy })).status).toBe(200);
+    expect((await send({ upstreamProxy, url: 'http://example.com/api' })).status).toBe(200);
+    expect(viaProxy.mock.calls.map((call) => call[4])).toEqual([limit, limit]);
   });
 
   it('fetch AbortError returns 504', async () => {

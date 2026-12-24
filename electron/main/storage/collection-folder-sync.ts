@@ -21,10 +21,7 @@ import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import type { GitConflictResolution, GitMergeConflictDetail } from '@shared/git-types';
 import { serializeOpenCollectionMergeFile } from '@shared/opencollection/merge-file';
-import {
-  type LoadCollectionDirectoryOptions,
-  loadCollectionDirectory,
-} from '@shared/opencollection/node/fs-reader';
+import type { LoadCollectionDirectoryOptions } from '@shared/opencollection/node/fs-reader';
 import { createLogger } from '@shared/runtime/logger';
 import { classifySyncPath, type SyncProvider } from '@shared/sync/conflict-copies';
 import type { Collection } from '@shared/types';
@@ -33,6 +30,7 @@ import { z } from 'zod';
 import { EVENT, IPC } from '../../shared/channels';
 import { createValidatedEventHandler, FilePathSchema } from '../ipc/ipc-validators';
 import { collectionSyncRefusal, onCollectionSyncGateClosed } from '../sync/collection-sync-gate';
+import { loadEveryFile } from './collection-unreadable';
 import { getAllowedRootForPath } from './file-operations';
 import {
   mergeSyncedFile,
@@ -292,7 +290,7 @@ export function folderSyncLoadOptions(directoryPath: string): LoadCollectionDire
 
 /** What a gated load would read, plus the files already known. */
 async function syncedFiles(dirKey: string, directoryPath: string): Promise<string[]> {
-  const walked = await loadCollectionDirectory(directoryPath, folderSyncLoadOptions(directoryPath));
+  const walked = await loadEveryFile(directoryPath, folderSyncLoadOptions(directoryPath));
   const known = await managedSet(dirKey, directoryPath);
   return withRootFile(directoryPath, [...new Set([...known, ...walked.managedFiles])]);
 }

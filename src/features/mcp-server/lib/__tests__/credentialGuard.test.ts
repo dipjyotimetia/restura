@@ -12,6 +12,7 @@ import {
 } from '../credentialGuard';
 
 const BEARER = { type: 'bearer', bearer: { token: '{{t}}' } } as never;
+const NO_AUTH = { type: 'none', inherit: false };
 const request = (id: string, auth: unknown = { type: 'none' }) =>
   ({ id, name: id, type: 'request', request: { id: `r-${id}`, auth } }) as never;
 
@@ -56,9 +57,28 @@ describe('authAt and subtree checks', () => {
 
   it("prefers a request's own configured auth over what it inherits", () => {
     const inherited = { type: 'basic', basic: { username: 'u', password: 'p' } } as never;
-    expect(effectiveAuth(BEARER, inherited)).toBe(BEARER);
-    expect(effectiveAuth({ type: 'none' } as never, inherited)).toBe(inherited);
-    expect(effectiveAuth(undefined, undefined)).toBeUndefined();
+    expect(effectiveAuth(request('x', BEARER), inherited)).toBe(BEARER);
+    expect(effectiveAuth(request('x'), inherited)).toBe(inherited);
+    expect(effectiveAuth({ request: undefined }, undefined)).toBeUndefined();
+  });
+
+  it('gives a No Auth request or folder nothing, however it was marked', () => {
+    const imported = { ...(request('i') as object), _postman: { noauth: true } };
+    expect(effectiveAuth(request('x', NO_AUTH), BEARER)).toBeUndefined();
+    expect(effectiveAuth(imported, BEARER)).toBeUndefined();
+    const folder = { id: 'n', name: 'N', type: 'folder', auth: NO_AUTH, items: [] };
+    const deeper = { id: 'd', name: 'D', type: 'folder', items: [] };
+    const tree = {
+      id: 'c',
+      name: 'C',
+      auth: BEARER,
+      items: [{ ...folder, items: [deeper] }],
+    } as unknown as Collection;
+    expect(authAt(tree, 'n')).toBeUndefined();
+    expect(authAt(tree, 'd')).toBeUndefined();
+    expect(authAt(tree, undefined)).toBe(BEARER);
+    expect(subtreeInheritsAuth(request('x', NO_AUTH))).toBe(false);
+    expect(subtreeInheritsAuth({ ...folder, items: [request('x')] } as never)).toBe(false);
   });
 
   it('treats a folder with no items and no auth as inheriting nothing', () => {
@@ -284,6 +304,24 @@ describe('credentialedRequests', () => {
     expect(credentialedRequests([collection])).toEqual([
       expect.objectContaining({ name: 'inner', carries: 'bearer credentials' }),
     ]);
+  });
+});
+
+describe('credentialedRequests with No Auth', () => {
+  it('leaves out requests that are No Auth or below a No Auth folder', () => {
+    const saved = (id: string, auth: unknown) =>
+      ({ id, name: id, type: 'request', request: { id, url: 'https://api.test', auth } }) as never;
+    const collection = {
+      id: 'c',
+      name: 'C',
+      auth: BEARER,
+      items: [
+        saved('own', NO_AUTH),
+        saved('inherits', { type: 'none' }),
+        { id: 'f', name: 'F', type: 'folder', auth: NO_AUTH, items: [saved('below', undefined)] },
+      ],
+    } as unknown as Collection;
+    expect(credentialedRequests([collection]).map((r) => r.name)).toEqual(['inherits']);
   });
 });
 

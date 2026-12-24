@@ -17,7 +17,7 @@ import type { PhaseOutcome } from '../collection-run/verdict';
 import { applyVarMutations } from '../collections/variable-mutations';
 import type { ResponseVariable } from '../types/scripts';
 import { evaluateResponseVariables, type ResponseVariableWrites } from './response-variables';
-import ScriptExecutor from './script-executor';
+import type { RunScript } from './run-script';
 import type {
   PmExecutionLocation,
   PmRequestInfo,
@@ -28,8 +28,12 @@ import type {
 
 export type ScriptPhaseName = 'prerequest' | 'test';
 
-/** What a host gives a script: bridges to the outside world, and its globals scope. */
+/** What a host gives a script: where it runs, bridges to the outside world, and its globals scope. */
 export interface ScriptPhaseHost {
+  /** Runs the sandbox: in this thread, or in a worker (see `run-script.ts`). */
+  run: RunScript;
+  /** Aborting it stops the running script: the phase rejects and none of its writes apply. */
+  signal?: AbortSignal | undefined;
   /** `rs.sendRequest`, `rs.cookies`, `rs.vault`, `rs.judge`. Absent: scripts that call them fail with a clear error. */
   bridges?: ScriptHostBridges | undefined;
   /** The `pm.globals` map to start from. Absent: the host has no globals. */
@@ -37,9 +41,6 @@ export interface ScriptPhaseHost {
   /** Apply `pm.globals` writes. Absent: they are dropped. */
   applyGlobalsMutations?: ((mutations: Record<string, string | null>) => void) | undefined;
 }
-
-/** The CLI's host: no bridges (no cookie jar, keychain or sub-request path) and no globals. */
-export const NO_SCRIPT_HOST: ScriptPhaseHost = {};
 
 export interface ScriptPhaseInput {
   phase: ScriptPhaseName;
@@ -202,12 +203,18 @@ function mergeResponseVariables(
 }
 
 export async function runScriptPhase(phaseInput: ScriptPhaseInput): Promise<ScriptPhaseResult> {
-  const writes = await evaluateResponseVariables(phaseInput.responseVariables, phaseInput.response);
+  const { run, signal } = phaseInput.host;
+  const writes = await evaluateResponseVariables(
+    phaseInput.responseVariables,
+    phaseInput.response,
+    run,
+    signal
+  );
   const input = writes ? withResponseVariables(phaseInput, writes) : phaseInput;
   const { host } = input;
   const globalVars = host.globals?.();
   const startVars = { ...input.envVars };
-  const executor = new ScriptExecutor({
+  const options = {
     envVars: input.envVars,
     ...(input.environmentVars ? { environmentVars: input.environmentVars } : {}),
     ...(globalVars ? { globalVars } : {}),
@@ -216,11 +223,16 @@ export async function runScriptPhase(phaseInput: ScriptPhaseInput): Promise<Scri
     info: { ...input.info, eventName: input.phase },
     ...(input.location ? { location: input.location } : {}),
     ...(host.bridges ? { host: host.bridges } : {}),
-  });
+  };
   const ran: ScriptResult = input.script.trim()
-    ? await executor.executeScript(input.script, {
-        ...(input.request ? { request: input.request } : {}),
-        ...(input.response ? { response: input.response } : {}),
+    ? await run({
+        options,
+        script: input.script,
+        context: {
+          ...(input.request ? { request: input.request } : {}),
+          ...(input.response ? { response: input.response } : {}),
+        },
+        signal,
       })
     : { success: true, logs: [], errors: [], variables: startVars };
   const result = writes ? mergeResponseVariables(ran, writes, phaseInput.envVars) : ran;

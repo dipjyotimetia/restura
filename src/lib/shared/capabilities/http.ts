@@ -59,6 +59,13 @@ export const HTTP_CAPABILITIES = {
     notes:
       'Session cookies (no Expires / Max-Age) are never stored on any platform, as in a browser. Desktop stores persistent cookies in its encrypted store. Web and self-host keep the jar in memory only, because browser storage there is not encrypted at rest',
   },
+  'http.cookieJar.manage': {
+    label: 'Cookie manager (see, add, edit and delete stored cookies)',
+    web: true,
+    desktop: true,
+    notes:
+      'The same dialog everywhere; on web and self-host it edits a jar that lasts until the page closes. The CLI has no cookie jar',
+  },
   'http.privateNetwork': {
     label: 'Private-network targets (RFC 1918 / CGNAT / link-local)',
     web: false,
@@ -126,6 +133,20 @@ export const HTTP_CAPABILITIES = {
     desktop: true,
     notes:
       'The hosted web proxy (Cloudflare Worker) accepts a request envelope of at most 20 MB and refuses a larger one with 413, because parsing holds several copies of the body and a Worker isolate has 128 MB of memory. Self-host Node accepts envelopes up to 64 MB and desktop IPC bodies up to 50 MB; the CLI sends directly, with no proxy envelope',
+  },
+  'http.responseLimit': {
+    label: 'Responses over 10 MB in the response panel',
+    web: false,
+    desktop: true,
+    notes:
+      'Desktop: Settings → Requests → Response size limit, 50 MB by default and up to 200 MB; `restura run` has --max-response-size with the same default and range. The hosted web proxy buffers at most 10 MB because a Worker has 128 MB of memory; self-host reads 10 MB unless MAX_RESPONSE_MB raises it. The limit counts decompressed bytes and is enforced while reading. Requests sent from scripts (pm.sendRequest), contract specs and OAuth tokens keep 10 MB, and scripts can read bodies up to 48 MB',
+  },
+  'http.sendAndDownload': {
+    label: 'Send and download (stream a response to a file)',
+    web: false,
+    desktop: true,
+    notes:
+      'Desktop only, from the menu on the Send button: no size limit and nothing buffered. The body is written under a temporary name and renamed when complete; an error status is shown, not saved. Test scripts and response variables do not run for it. A browser cannot stream a proxied body to a file the user picks, so web and self-host hide it',
   },
   'http.auth.ntlm': {
     label: 'NTLM authentication',

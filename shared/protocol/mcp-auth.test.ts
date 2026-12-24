@@ -76,6 +76,8 @@ describe('resolveMcpEffectiveAuth', () => {
 
   it('inherits supported folder/collection auth when the request has none', () => {
     expect(resolveMcpEffectiveAuth(none, bearer)).toEqual({ auth: bearer });
+    const noAuth = { type: 'none', inherit: false };
+    expect(resolveMcpEffectiveAuth(noAuth, bearer)).toEqual({ auth: noAuth });
     expect(resolveMcpEffectiveAuth(undefined, bearer)).toEqual({ auth: bearer });
   });
 

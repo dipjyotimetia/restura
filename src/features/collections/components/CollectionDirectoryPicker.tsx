@@ -53,7 +53,7 @@ interface CollectionDirectoryPickerProps {
   onSuccess?: (collectionId: string) => void;
 }
 
-/** One file that can't be read keeps the whole folder closed: say what to do about it. */
+/** Only the root document keeps a folder closed when it can't be read: say what to do about it. */
 function openErrorText(error: string | undefined): string {
   if (!error) return 'Failed to load collection';
   return /is not valid YAML|^Could not read /.test(error)

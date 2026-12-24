@@ -58,6 +58,7 @@ vi.mock('@/features/auth/components/AuthConfig', () => ({
 vi.mock('@/features/auth/components/InheritedAuthHint', () => ({
   InheritedAuthHint: () => <div data-testid="inherited-hint" />,
   useInheritedAuth: () => inherited.current,
+  useUnsetAuthChoice: () => undefined,
 }));
 vi.mock('@/features/scripts/components/ScriptsEditor', () => ({
   default: (props: Props) => {

@@ -8,6 +8,7 @@
  */
 import {
   PROXY_CAPABILITY_HEADER,
+  PROXY_MAX_RESPONSE_HEADER,
   PROXY_STREAM_MARKER_HEADER,
   PROXY_UPSTREAM_HEADERS_HEADER,
   PROXY_UPSTREAM_STATUS_HEADER,
@@ -404,6 +405,7 @@ export function createApp(
         COOKIE_HOPS_SIDE_CHANNEL_HEADER,
         PROXY_CAPABILITY_HEADER,
         PROXY_STREAM_MARKER_HEADER,
+        PROXY_MAX_RESPONSE_HEADER,
         PROXY_UPSTREAM_STATUS_HEADER,
         PROXY_UPSTREAM_STATUS_TEXT_HEADER,
         PROXY_UPSTREAM_HEADERS_HEADER,
@@ -421,7 +423,10 @@ export function createApp(
   app.use('/api/*', proxyAuthMiddleware);
   app.use('/api/*', rateLimitMiddleware);
 
-  app.post('/api/proxy', createProxyHandler(deps.tcpProxy, deps.nodeFetch, deps.maxProxyBodyBytes));
+  app.post(
+    '/api/proxy',
+    createProxyHandler(deps.tcpProxy, deps.nodeFetch, deps.maxProxyBodyBytes, deps.maxResponseBytes)
+  );
   app.post('/api/import/fetch', createRemoteImportHandler(deps.nodeFetch));
   app.post('/api/sync/s3', createSyncS3Handler(deps.nodeFetch));
   app.post('/api/grpc', grpcBodyLimit, createGrpcHandler(deps.nodeFetch));

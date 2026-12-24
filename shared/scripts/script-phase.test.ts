@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { NO_SCRIPT_HOST, runScriptPhase, type ScriptPhaseHost } from './script-phase';
+import { NO_SCRIPT_HOST, runScriptInProcess } from './run-script';
+import { runScriptPhase, type ScriptPhaseHost } from './script-phase';
 
 const run = (script: string, extra: Partial<Parameters<typeof runScriptPhase>[0]> = {}) =>
   runScriptPhase({
@@ -40,7 +41,7 @@ describe('runScriptPhase — host', () => {
       responseTime: 1,
       responseSize: 2,
     });
-    const host: ScriptPhaseHost = { bridges: { sendRequest } };
+    const host: ScriptPhaseHost = { run: runScriptInProcess, bridges: { sendRequest } };
     const { result } = await run(
       "rs.sendRequest('https://x.test/a', (err, res) => rs.variables.set('code', String(res.code)));",
       { host }
@@ -53,7 +54,7 @@ describe('runScriptPhase — host', () => {
     const applyGlobalsMutations = vi.fn();
     const { result } = await run(
       "rs.variables.set('seen', String(pm.globals.get('g'))); pm.globals.set('g', 'two');",
-      { host: { globals: () => ({ g: 'one' }), applyGlobalsMutations } }
+      { host: { run: runScriptInProcess, globals: () => ({ g: 'one' }), applyGlobalsMutations } }
     );
     expect(result.variables.seen).toBe('one');
     expect(applyGlobalsMutations).toHaveBeenCalledWith({ g: 'two' });
@@ -142,7 +143,7 @@ describe('runScriptPhase — absorb', () => {
       run("rs.variables.set('x', '1'); pm.globals.set('g', '1');", {
         envVars: into,
         absorb: { into, variables: 'always' },
-        host: { applyGlobalsMutations },
+        host: { run: runScriptInProcess, applyGlobalsMutations },
         afterRun: () => {
           throw new Error('aborted');
         },
@@ -170,7 +171,7 @@ describe('runScriptPhase — environment scope and globals precedence', () => {
         envVars: { g: 'global', c: 'collection', e: 'env' },
         environmentVars: { e: 'env' },
         collectionVars: { c: 'collection' },
-        host: { globals: () => ({ g: 'global' }) },
+        host: { run: runScriptInProcess, globals: () => ({ g: 'global' }) },
       }
     );
     const v = result.variables;
@@ -230,6 +231,7 @@ describe('runScriptPhase — environment scope and globals precedence', () => {
         envVars: into,
         environmentVars: { shadowed: 'env' },
         host: {
+          run: runScriptInProcess,
           globals: () => ({ g: 'old', shadowed: 'g0', gone: 'x', mine: 'g0' }),
           applyGlobalsMutations: () => {},
         },

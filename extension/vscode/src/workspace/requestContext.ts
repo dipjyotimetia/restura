@@ -13,9 +13,12 @@ export interface RequestContext {
 
 const FOLDER_META = '_folder.yaml';
 
-/** An auth block that is actually set: `none`, `inherit` and no block all inherit. */
-export function isConfiguredOcAuth(auth: unknown): boolean {
-  return isRecord(auth) && typeof auth.type === 'string' && auth.type !== 'none';
+/**
+ * An auth block that says something: a type, or `none` for no auth at all.
+ * Only `inherit`, a blank and no block take the auth above.
+ */
+export function isOwnOcAuth(auth: unknown): boolean {
+  return isRecord(auth) && typeof auth.type === 'string' && auth.type !== '';
 }
 
 /** Enabled variables with a value on disk; secret ones have none. */
@@ -59,7 +62,7 @@ export function loadRequestContext(
     const defaults = isRecord(doc) && isRecord(doc.request) ? doc.request : undefined;
     if (!defaults) continue;
     if (doc !== rootDoc) vars = { ...vars, ...variableValues(defaults.variables) };
-    if (isConfiguredOcAuth(defaults.auth)) inheritedAuth = defaults.auth;
+    if (isOwnOcAuth(defaults.auth)) inheritedAuth = defaults.auth;
   }
   return { vars, ...(inheritedAuth !== undefined ? { inheritedAuth } : {}) };
 }

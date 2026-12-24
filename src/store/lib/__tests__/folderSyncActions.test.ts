@@ -47,6 +47,7 @@ function setup(info: Partial<FileCollectionInfo>) {
     updateSyncState: vi.fn(),
     markUnsavedChanges: vi.fn(),
     setFolderSyncError: vi.fn(),
+    setFolderStatus: vi.fn(),
   };
   const electron = {
     resolveSyncConflict: vi.fn(async () => ({ success: true, remaining: 0 })),
@@ -96,6 +97,8 @@ describe('folder sync renderer actions', () => {
         ],
       }
     `);
+    // The merge read the whole folder, so no file is held back from the next save.
+    expect(store.setFolderStatus).toHaveBeenCalledWith('c1', { unreadableFiles: [] });
   });
 
   it('resolving on a clean collection reloads from disk', async () => {

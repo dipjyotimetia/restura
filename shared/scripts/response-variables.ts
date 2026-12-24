@@ -10,7 +10,7 @@
  */
 import type { ResponseVariable, ResponseVariableOutcome } from '../types/scripts';
 import { activeResponseVariables } from './response-variable-rows';
-import ScriptExecutor from './script-executor';
+import type { RunScript } from './run-script';
 import type { ScriptContext, ScriptResult } from './script-executor-types';
 
 /**
@@ -98,7 +98,9 @@ export interface ResponseVariableWrites {
  */
 export async function evaluateResponseVariables(
   rows: readonly ResponseVariable[] | undefined,
-  response: ScriptContext['response']
+  response: ScriptContext['response'],
+  runScript: RunScript,
+  signal?: AbortSignal
 ): Promise<ResponseVariableWrites | undefined> {
   const active = activeResponseVariables(rows);
   // Status 0: no answer (its body is the error text). gRPC never comes here.
@@ -115,10 +117,12 @@ export async function evaluateResponseVariables(
   };
   for (const row of active) {
     const name = row.name.trim();
-    const run = await new ScriptExecutor({ envVars: {}, libraries: false }).executeScript(
-      sandboxSource(row.expression),
-      { response }
-    );
+    const run = await runScript({
+      options: { envVars: {}, libraries: false },
+      script: sandboxSource(row.expression),
+      context: { response },
+      signal,
+    });
     const value = run.collectionMutations?.value;
     if (typeof value === 'string') {
       writes.all[name] = value;

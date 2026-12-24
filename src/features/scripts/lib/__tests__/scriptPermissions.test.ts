@@ -3,6 +3,7 @@ import type { PmCookieAdapter, PmCookieRecord } from '../scriptExecutor';
 import ScriptExecutor from '../scriptExecutor';
 import {
   blockedVaultAdapter,
+  cookiesForHosts,
   FULL_COOKIE_JAR_SETTING_LABEL,
   hostOf,
   scopeCookieAdapter,
@@ -48,6 +49,26 @@ describe('hostOf', () => {
   });
 });
 
+describe('cookiesForHosts', () => {
+  const visible = (url: string, ...domains: string[]) =>
+    cookiesForHosts(
+      domains.map((domain) => ({ domain })),
+      [undefined, hostOf(url)]
+    ).map((c) => c.domain);
+
+  it('finds the cookies of an IPv6 host and of a host written with a trailing dot', () => {
+    expect(visible('http://[::1]:3000/', '::1', '[::1]', '::2')).toEqual(['::1', '[::1]']);
+    expect(visible('https://api.a.test./', 'api.a.test', '.a.test', 'b.test')).toEqual([
+      'api.a.test',
+      '.a.test',
+    ]);
+  });
+
+  it('never matches an empty domain, or part of an IP address', () => {
+    expect(visible('http://10.0.0.1/', '', '0.0.1', '10.0.0.1')).toEqual(['10.0.0.1']);
+  });
+});
+
 describe('blockedVaultAdapter', () => {
   it('rejects every call with a message naming the setting', async () => {
     const vault = blockedVaultAdapter(true);
@@ -89,6 +110,16 @@ describe('scopeCookieAdapter', () => {
     jar.add('https://api.example.com/', { name: 'b', value: '2', domain: '.example.com' });
     jar.unset('https://api.example.com/', 'a');
     jar.clear('https://api.example.com/');
+  });
+
+  it('treats every spelling of the current host as the same one', () => {
+    const inner = fakeJar({ 'a.test': [session] });
+    const jar = scopeCookieAdapter(inner, 'https://a.test./', true);
+    expect(jar.getForUrl('https://a.test/')).toEqual([session]);
+    const v6 = scopeCookieAdapter(inner, 'http://[::1]:3000/', true);
+    v6.add('http://[::1]:3000/', { name: 'a', value: '1', domain: '::1' });
+    v6.add('http://[::1]:3000/', { name: 'a', value: '1', domain: '[::1]' });
+    expect(inner.add).toHaveBeenCalledTimes(2);
   });
 
   it('blocks reads and writes for another host with a message naming the setting', () => {

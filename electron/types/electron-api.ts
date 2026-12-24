@@ -3,12 +3,12 @@
 // compile-time error in both the renderer and Electron main projects.
 
 import type { ElectronS3SyncAPI } from '@shared/sync/s3/ipc-types';
+import type { ElectronCollectionsAPI } from './api/collections';
 import type {
   ElectronAiAPI,
   ElectronAiLabAPI,
   ElectronBugReportAPI,
   ElectronCaptureAPI,
-  ElectronCollectionsAPI,
   ElectronDeepLinkAPI,
   ElectronExternalSecretsAPI,
   ElectronGitAPI,

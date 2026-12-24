@@ -1,4 +1,4 @@
-import { authTypeGroups } from '@shared/protocol/auth-capabilities';
+import { hasUnsupportedPostmanAuth } from '@shared/collections/postman/auth-guard';
 import { SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -27,6 +27,8 @@ import { Segmented } from '@/components/ui/spatial';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { AuthTab } from '@/features/auth/components/AuthTab';
+import { isNoAuth } from '@/features/auth/lib/authInheritance';
+import type { UnsetAuthChoice } from '@/features/auth/lib/unsetAuthChoice';
 import { loadContractSpec } from '@/features/contracts/lib/specLoader';
 import ScriptPermissionsFields from '@/features/scripts/components/ScriptPermissionsFields';
 import ScriptsEditor from '@/features/scripts/components/ScriptsEditor';
@@ -69,16 +71,6 @@ interface Props {
   onClose: () => void;
 }
 
-const COLLECTION_AUTH_GROUPS = authTypeGroups('http');
-
-/** A folder without auth of its own passes on what is above it, so "none" reads "Inherit". */
-const FOLDER_AUTH_GROUPS = COLLECTION_AUTH_GROUPS.map((group) => ({
-  ...group,
-  options: group.options.map((option) =>
-    option.value === 'none' ? { ...option, label: 'Inherit from parent' } : option
-  ),
-}));
-
 type ContractSource = 'none' | ContractSpecSource['source'];
 
 /** Both switches as booleans, so the dirty check ignores absent vs `false`. */
@@ -105,7 +97,7 @@ interface SettingsDrafts {
 function draftsFrom(target: SettingsTarget): SettingsDrafts {
   const source = target.scope === 'collection' ? target.collection : target.item;
   return {
-    auth: source.auth ?? { type: 'none' },
+    auth: isNoAuth(source) ? { type: 'none', inherit: false } : (source.auth ?? { type: 'none' }),
     variables: source.variables ?? [],
     preRequestScript: source.preRequestScript ?? '',
     testScript: source.testScript ?? '',
@@ -207,10 +199,9 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
       }
     }
 
-    // `auth: {type:'none'}` is stored as undefined so it never masks an
-    // ancestor's auth in inheritance walks (see isConfiguredAuth).
+    // A plain `none` says nothing, so it is stored as no auth at all.
     const common = {
-      auth: auth.type !== 'none' ? auth : undefined,
+      auth: auth.type !== 'none' || auth.inherit !== undefined ? auth : undefined,
       preRequestScript: preRequestScript.trim() ? preRequestScript : undefined,
       testScript: testScript.trim() ? testScript : undefined,
       // Saved trimmed, as checked above: `{{name}}` never matches a padded name.
@@ -235,6 +226,19 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
   };
 
   const isCollection = target.scope === 'collection';
+  const source = target.scope === 'collection' ? target.collection : target.item;
+  const unsupportedAuth = hasUnsupportedPostmanAuth(source);
+  const undecided = unsupportedAuth !== undefined && auth.inherit === undefined;
+  const inheritsAuth = !isCollection && auth.inherit !== false;
+  // Nothing is above a collection, so its "No Auth" needs no second meaning.
+  const unset: UnsetAuthChoice | undefined =
+    isCollection && !unsupportedAuth
+      ? undefined
+      : {
+          selected: undecided ? undefined : inheritsAuth ? 'inherit' : 'no-auth',
+          ...(isCollection ? {} : { inheritLabel: 'Inherit from parent' }),
+          pinInherit: unsupportedAuth !== undefined || isNoAuth(source, { type: 'none' }),
+        };
   const legacyFolderContract = target.scope === 'folder' ? target.item.contractSpec : undefined;
 
   const promoteFolderContract = () => {
@@ -292,7 +296,16 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
                   auth,
                 }}
                 onChange={setAuth}
-                groups={isCollection ? COLLECTION_AUTH_GROUPS : FOLDER_AUTH_GROUPS}
+                {...(unset && { unset })}
+                notices={
+                  undecided &&
+                  auth.type === 'none' && (
+                    <p role="alert" className="text-xs text-warning">
+                      Restura does not support the imported auth type “{unsupportedAuth}”, so
+                      requests that inherit it are not sent. Choose what they should send instead.
+                    </p>
+                  )
+                }
                 showInheritedHint={false}
               />
             </TabsContent>

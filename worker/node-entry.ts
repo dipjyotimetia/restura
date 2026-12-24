@@ -27,6 +27,7 @@ import {
 import { REVALIDATE, serveSpaFiles } from './middleware/staticCache';
 import { MIN_PROXY_TOKEN_LENGTH, nodeDnsGuardOptions } from './shared/env';
 import { createNodeGuardedFetch, envProxyDispatcher } from './shared/guarded-fetch-node';
+import { maxResponseBytesFromEnv } from './shared/max-response';
 import { FsShareStore } from './shared/share-store-fs';
 import { createHttpsViaConnectProxy, createHttpViaProxy } from './shared/tcp-proxy-node';
 
@@ -186,6 +187,7 @@ createApp(
       dnsGuardOpts
     ),
     nodeFetch,
+    maxResponseBytes: maxResponseBytesFromEnv(process.env.MAX_RESPONSE_MB),
     ...(shareStore ? { shareStore } : {}),
   },
   app

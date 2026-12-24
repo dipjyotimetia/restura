@@ -16,6 +16,12 @@ export type AuthType = ProtocolAuthType;
 // `ProtocolAuthConfig`. This interface adds the shapes the renderer applies
 // before the request reaches the proxy.
 export interface AuthConfig extends ProtocolAuthConfig {
+  /**
+   * Only with type `none`. `false`: send no auth, whatever the folders above
+   * have. `true`: the user chose to inherit, over an imported "No Auth" or
+   * unsupported auth. Absent: inherit, unless the import marked the item.
+   */
+  inherit?: boolean;
   basic?: {
     username: string;
     password: SecretValue;

@@ -18,10 +18,10 @@ interface ConfirmDialogProps {
   onOpenChange: (open: boolean) => void;
   title: string;
   description: string;
-  confirmText?: string;
-  cancelText?: string;
+  confirmText?: string | undefined;
+  cancelText?: string | undefined;
   onConfirm: () => void;
-  variant?: 'default' | 'destructive';
+  variant?: 'default' | 'destructive' | undefined;
 }
 
 export function ConfirmDialog({

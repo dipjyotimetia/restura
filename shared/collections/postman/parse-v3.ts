@@ -23,7 +23,6 @@ import {
   mapPostmanSettings,
   type ParseContext,
   type Raw,
-  reportExplicitNoauth,
   splitUrlQuery,
   str,
   withLanguageContentType,
@@ -310,7 +309,6 @@ function convertItem(
   if (kind === 'collection') {
     const name = str(raw.name) || 'Unnamed Folder';
     const authOut = convertAuth(raw.auth, name, sidecar, ctx);
-    reportExplicitNoauth(sidecar, inherited, name, ctx);
     const folderAuth = isConfiguredAuth(authOut.auth) ? authOut.auth : undefined;
     const scripts = extractScripts(raw.scripts, name, sidecar, ctx);
     const variables = convertVariables(raw.variables, name, sidecar, ctx);
@@ -362,7 +360,6 @@ function convertItem(
     );
   }
   const { req, inherits } = converted;
-  reportExplicitNoauth(sidecar, inherited, name, ctx);
   // `inherit` / no auth stays `none`, resolved at send time, as in the v2 parser.
   if (inherits && 'auth' in req) req.auth = inheritAuth(inherited, name, ctx);
   return attachPostmanSidecar<CollectionItem>(

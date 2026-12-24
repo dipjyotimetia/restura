@@ -105,6 +105,8 @@ export interface RunOptions {
   allowLocalhost: boolean;
   /** `--allow-private-ips`: permit RFC1918 / CGNAT / link-local targets (see ExecuteOptions). */
   allowPrivateIps?: boolean;
+  /** `--max-response-size` in bytes (see ExecuteOptions). */
+  maxResponseBytes?: number;
   /** Subset filters applied before execution. */
   filter?: FilterOptions;
   /** Data-driven iterations. Empty array (or undefined) = single iteration with no row vars. */
@@ -478,6 +480,9 @@ async function runCollectionWithSessions(
             timeoutMs: options.timeoutMs,
             allowLocalhost: options.allowLocalhost,
             ...(options.allowPrivateIps ? { allowPrivateIps: true } : {}),
+            ...(options.maxResponseBytes !== undefined
+              ? { maxResponseBytes: options.maxResponseBytes }
+              : {}),
             ...(options.sseDurationMs !== undefined
               ? { sseDurationMs: options.sseDurationMs }
               : {}),

@@ -6,12 +6,13 @@ import {
   isKnownHttpMethod,
   KNOWN_HTTP_METHODS,
 } from '@shared/protocol/http-method';
-import { Code2, Link2, Send } from 'lucide-react';
+import { ChevronDown, Code2, Download, Link2, Send } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { TargetBarIconButton } from '@/components/shared/TargetBarIconButton';
 import { UnresolvedVariablesChip } from '@/components/shared/UnresolvedVariablesChip';
 import { VariableUrlInput } from '@/components/shared/VariableUrlInput';
+import { Button } from '@/components/ui/button';
 import { leaveSendShortcut } from '@/components/ui/leaveSendShortcut';
 import { Floater, MethodChip } from '@/components/ui/spatial';
 import { PrimaryAction } from '@/components/ui/spatial/PrimaryAction';
@@ -49,6 +50,8 @@ interface UrlBarProps {
   /** Handle a pasted cURL command; return false to let the plain paste through. */
   onPasteCurl?: (command: string) => boolean;
   onSend: () => void;
+  /** Send and save the body to a file. Absent where the platform cannot. */
+  onDownload?: () => void;
   onCancel: () => void;
   onOpenCodeGen: () => void;
   /**
@@ -71,6 +74,7 @@ export function UrlBar({
   onUrlChange,
   onPasteCurl,
   onSend,
+  onDownload,
   onCancel,
   onOpenCodeGen,
   unresolvedVariables = [],
@@ -219,7 +223,11 @@ export function UrlBar({
           disabled={!url || !!urlError}
           disabledReason={urlError || 'Enter a URL to send'}
           ariaLabel={{ idle: 'Send request', busy: 'Cancel request' }}
+          {...(onDownload ? { className: 'rounded-r-none pr-2.5' } : {})}
         />
+        {onDownload && (
+          <SendMenu disabled={isLoading || !url || !!urlError} onDownload={onDownload} />
+        )}
       </Floater>
       {urlError && (
         <p id="url-error" role="alert" className="mt-1 px-3 text-sp-11 text-danger font-medium">
@@ -227,6 +235,53 @@ export function UrlBar({
         </p>
       )}
     </div>
+  );
+}
+
+/** The other ways to send, on a chevron joined to the Send button. */
+function SendMenu({ disabled, onDownload }: { disabled: boolean; onDownload: () => void }) {
+  const [open, setOpen] = useState(false);
+  // aria-disabled, not disabled: focus stays here while the request it sent runs.
+  return (
+    <DropdownMenu.Root open={open && !disabled} onOpenChange={setOpen}>
+      <DropdownMenu.Trigger asChild>
+        <Button
+          type="button"
+          variant="cta"
+          size="cta"
+          aria-disabled={disabled || undefined}
+          aria-label="More ways to send"
+          onKeyDown={leaveSendShortcut}
+          className="-ml-[7px] w-7 shrink-0 rounded-l-none border-l border-white/25 px-0 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
+        >
+          <ChevronDown aria-hidden="true" />
+        </Button>
+      </DropdownMenu.Trigger>
+      <DropdownMenu.Portal>
+        <DropdownMenu.Content
+          align="end"
+          sideOffset={8}
+          className="z-50 w-64 rounded-sp-card sp-overlay overflow-hidden p-1 data-[state=open]:animate-sp-fade-in"
+        >
+          <DropdownMenu.Item
+            onSelect={() => {
+              // Radix skips its own close once the send has disabled the menu.
+              setOpen(false);
+              onDownload();
+            }}
+            className="flex w-full cursor-default items-start gap-2 rounded-sp-chip px-2 py-1.5 outline-none transition-colors data-[highlighted]:bg-sp-hover"
+          >
+            <Download className="mt-0.5 h-3.5 w-3.5 shrink-0 text-sp-muted" aria-hidden="true" />
+            <span className="min-w-0">
+              <span className="block text-sp-12 text-sp-text">Send and download</span>
+              <span className="block text-sp-11 text-sp-dim">
+                Save the response to a file, whatever its size
+              </span>
+            </span>
+          </DropdownMenu.Item>
+        </DropdownMenu.Content>
+      </DropdownMenu.Portal>
+    </DropdownMenu.Root>
   );
 }
 
