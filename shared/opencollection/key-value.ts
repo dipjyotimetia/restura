@@ -1,4 +1,5 @@
 import { v4 as uuid } from 'uuid';
+import { dropRepeatedQuery } from '../collections/query-rows';
 import type { HttpRequest, KeyValue } from '../types';
 import { isOcRowEnabled, ocText } from './spec-body';
 
@@ -46,13 +47,22 @@ export function kvListToInternal(rows: unknown): KeyValue[] {
   return Array.isArray(rows) ? rows.map(kvToInternal) : [];
 }
 
-/** OC `http.params` → query rows and (spec `type: path`) path-variable rows. */
-export function splitParams(raw: unknown): Pick<HttpRequest, 'params' | 'pathVariables'> {
+/**
+ * OC `url` and `params` → the URL, its query rows and (spec `type: path`) path-variable
+ * rows. Bruno repeats the query rows in the URL; each is kept once, as a row.
+ */
+export function splitParams(
+  rawUrl: unknown,
+  raw: unknown
+): Pick<HttpRequest, 'url' | 'params' | 'pathVariables'> {
   const rows = Array.isArray(raw) ? raw : [];
   const isPath = (row: unknown) => (row as { type?: unknown } | null)?.type === 'path';
   const pathVariables = rows.filter(isPath).map(kvToInternal);
   return {
-    params: rows.filter((row) => !isPath(row)).map(kvToInternal),
+    ...dropRepeatedQuery(
+      typeof rawUrl === 'string' ? rawUrl : '',
+      rows.filter((row) => !isPath(row)).map(kvToInternal)
+    ),
     ...(pathVariables.length > 0 ? { pathVariables } : {}),
   };
 }
