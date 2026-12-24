@@ -31,6 +31,7 @@ import {
   summarizeOpenApi,
 } from '../lib/openapiTestGen';
 import { useAiLabStore } from '../store/useAiLabStore';
+import type { AiLabProviderConfig } from '../types';
 
 /** Generate an eval dataset from an OpenAPI spec via a model (structured output). */
 export function OpenApiGenDialog({ onCreated }: { onCreated?: (datasetId: string) => void }) {
@@ -44,19 +45,22 @@ export function OpenApiGenDialog({ onCreated }: { onCreated?: (datasetId: string
   const [modelKey, setModelKey] = useState('');
   const [busy, setBusy] = useState(false);
   // completeLlm (the non-streaming IPC call) has no cancellation — closing the
-  // dialog can't stop the in-flight request. This ref suppresses the resulting
-  // toast/dataset-creation/onCreated side effects if the user has already
-  // closed the dialog by the time it resolves, so a "cancelled" generation
-  // doesn't silently reappear afterward.
-  const closedRef = useRef(false);
+  // dialog can't stop the in-flight request. Each close (Cancel, Esc, X) moves
+  // this on, so a result from before it is dropped, also once the dialog is
+  // open again.
+  const openingRef = useRef(0);
+  const changeOpen = (next: boolean) => {
+    if (!next) openingRef.current += 1;
+    setOpen(next);
+  };
 
   const modelOptions = useMemo(() => {
-    const out: Array<{ key: string; cfgId: string; model: string; label: string }> = [];
+    const out: Array<{ key: string; cfg: AiLabProviderConfig; model: string; label: string }> = [];
     for (const cfg of Object.values(providers))
       for (const model of cfg.models)
         out.push({
           key: `${cfg.id}:${model}`,
-          cfgId: cfg.id,
+          cfg,
           model,
           label: `${cfg.label} · ${model}`,
         });
@@ -76,9 +80,7 @@ export function OpenApiGenDialog({ onCreated }: { onCreated?: (datasetId: string
       toast.error('Pick a model to generate with.');
       return;
     }
-    const cfg = providers[chosen.cfgId];
-    if (!cfg) return;
-
+    const opening = openingRef.current;
     setBusy(true);
     try {
       const summary = summarizeOpenApi(spec);
@@ -88,9 +90,12 @@ export function OpenApiGenDialog({ onCreated }: { onCreated?: (datasetId: string
         ...(instructions.trim() ? { instructions: instructions.trim() } : {}),
       });
       const completion = await completeLlm(
-        specFor(cfg, chosen.model, messages, { tools: [DATASET_TOOL], maxOutputTokens: 4096 })
+        specFor(chosen.cfg, chosen.model, messages, {
+          tools: [DATASET_TOOL],
+          maxOutputTokens: 4096,
+        })
       );
-      if (closedRef.current) return;
+      if (openingRef.current !== opening) return;
       if (!completion.ok) {
         toast.error(`Generation failed: ${completion.error?.message ?? 'unknown error'}`);
         return;
@@ -105,7 +110,7 @@ export function OpenApiGenDialog({ onCreated }: { onCreated?: (datasetId: string
       }
       const id = upsertDataset({ name: `${summary.title} (generated)`, cases });
       toast.success(`Generated ${cases.length} cases`);
-      setOpen(false);
+      changeOpen(false);
       onCreated?.(id);
     } finally {
       setBusy(false);
@@ -113,13 +118,7 @@ export function OpenApiGenDialog({ onCreated }: { onCreated?: (datasetId: string
   };
 
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        closedRef.current = !next;
-        setOpen(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
         <Button size="sm" variant="outline" className="w-full">
           <Sparkles className="h-3.5 w-3.5" /> From OpenAPI
@@ -191,7 +190,7 @@ export function OpenApiGenDialog({ onCreated }: { onCreated?: (datasetId: string
               A started generation can&apos;t be cancelled — closing discards its result.
             </span>
           )}
-          <Button size="sm" variant="outline" onClick={() => setOpen(false)}>
+          <Button size="sm" variant="outline" onClick={() => changeOpen(false)}>
             Cancel
           </Button>
           <Button size="sm" onClick={() => void generate()} disabled={busy || !specText.trim()}>
