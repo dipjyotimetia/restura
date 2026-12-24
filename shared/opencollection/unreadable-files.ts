@@ -14,6 +14,9 @@ export interface UnreadableFile {
 
 export const FOLDER_META = '_folder.yaml';
 
+/** The first line of a conflict that Git left in a file. */
+export const CONFLICT_MARKER = /^<{7}(?: |$)/m;
+
 /** One line: file name, line and reason. Never file content. */
 export function describeUnreadable({ path, line, reason, kind }: UnreadableFile): string {
   if (kind === 'yaml') {
