@@ -10,6 +10,8 @@
  * supplies its own file-backed jar.
  */
 
+import { cookieHost, defaultCookiePath } from '@shared/protocol/set-cookie';
+import { v4 as uuidv4 } from 'uuid';
 import { useCookieStore } from '@/features/http/store/useCookieStore';
 import type { PmCookieAdapter, PmCookieRecord } from './pmCookieAdapter';
 
@@ -30,7 +32,7 @@ function toPmRecord(
 function inferDomainPath(url: string): { domain: string; path: string; secure: boolean } {
   try {
     const u = new URL(url);
-    return { domain: u.hostname, path: u.pathname || '/', secure: u.protocol === 'https:' };
+    return { domain: cookieHost(u), path: defaultCookiePath(u), secure: u.protocol === 'https:' };
   } catch {
     return { domain: '', path: '/', secure: false };
   }
@@ -54,7 +56,7 @@ export function makeCookieAdapter(currentUrl: string | undefined): PmCookieAdapt
     add(url, cookie) {
       const inferred = inferDomainPath(url);
       const record = {
-        id: `${cookie.domain ?? inferred.domain}|${cookie.path ?? inferred.path}|${cookie.name}`,
+        id: uuidv4(),
         key: cookie.name,
         value: cookie.value,
         domain: cookie.domain ?? inferred.domain,

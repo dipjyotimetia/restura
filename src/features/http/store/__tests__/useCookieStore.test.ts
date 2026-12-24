@@ -156,3 +156,40 @@ describe('useCookieStore persistence (session cookies, web)', () => {
     unsubscribe();
   });
 });
+
+describe('useCookieStore editing', () => {
+  beforeEach(() => seed([]));
+  const keys = () => useCookieStore.getState().cookies.map((c) => `${c.key}=${c.value}`);
+
+  it('saves an edit in place and replaces the cookie it now names', () => {
+    const a = makeCookie({ domain: 'a.test', key: 'a' });
+    const b = makeCookie({ domain: 'a.test', key: 'b' });
+    seed([a, b]);
+    useCookieStore.getState().addCookie({ ...a, value: 'new' });
+    expect(keys()).toEqual(['a=new', 'b=abc']);
+    useCookieStore.getState().addCookie({ ...b, key: 'a', value: 'moved' });
+    expect(keys()).toEqual(['a=moved']);
+  });
+
+  it('puts deleted cookies back, except one the jar has set again', () => {
+    const [a, b] = [makeCookie({ domain: 'a.test', key: 'a' }), makeCookie({ domain: 'b.test' })];
+    seed([a, b]);
+    useCookieStore.getState().deleteCookies([a.id, b.id]);
+    expect(keys()).toEqual([]);
+    useCookieStore.getState().addCookie({ ...a, id: 'fresh', value: 'fresh' });
+    useCookieStore.getState().restoreCookies([a, b]);
+    expect(keys()).toEqual(['a=fresh', 'sid=abc']);
+    useCookieStore.getState().deleteCookie('fresh');
+    expect(keys()).toEqual(['sid=abc']);
+  });
+
+  it('drops damaged stored rows and keeps the readable ones', () => {
+    const merge = useCookieStore.persist.getOptions().merge;
+    const good = makeCookie({ domain: 'a.test' });
+    const current = useCookieStore.getState();
+    const merged = (row: unknown) => merge?.(row, current).cookies;
+    expect(merged({ cookies: [good, { id: 'x' }, null, { ...good, value: 7 }] })).toEqual([good]);
+    expect(merged({ cookies: 'nope' })).toEqual([]);
+    expect(merged(undefined)).toBe(current.cookies);
+  });
+});
