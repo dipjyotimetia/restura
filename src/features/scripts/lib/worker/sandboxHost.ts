@@ -3,7 +3,7 @@
  * into messages. Kept apart from the worker entry so tests can drive it.
  */
 import ScriptExecutor, { type ScriptHostBridges } from '@shared/scripts/script-executor';
-import { type CookieItem, cookiesForUrl, upsertCookie } from '@/features/http/lib/cookieJar';
+import { type CookieItem, cookiesForUrl, putCookie } from '@/features/http/lib/cookieJar';
 import { cookieAdapterFor } from '../cookieJarAdapter';
 import type { PmCookieAdapter } from '../pmCookieAdapter';
 import { scopeCookieAdapter } from '../scriptPermissions';
@@ -43,7 +43,7 @@ class CookieCopy {
       {
         getCookiesForUrl: (url) => cookiesForUrl(this.cookies, url, Date.now()),
         addCookie: (cookie) => {
-          this.cookies = upsertCookie(this.cookies, cookie);
+          this.cookies = putCookie(this.cookies, cookie);
         },
         deleteCookie: (id) => {
           this.cookies = this.cookies.filter((c) => c.id !== id);

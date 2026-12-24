@@ -23,6 +23,13 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   `restura run` still fails, and now also names request files that are valid YAML
   but not valid requests, and unreadable `_folder.yaml` files, instead of
   leaving them out (ADR 0008 amendment, 2026-12-24).
+- **Cookie manager**: a **Cookies** dialog shows the cookies Restura keeps from
+  responses, grouped by domain, with search and masked values. Add (or paste a
+  `Set-Cookie` line), edit, delete, clear a domain, the expired ones or all, with
+  undo. For the open request it lists which stored cookies are sent and why the
+  site's others are not. Open it from the request's tabs, the response Cookies
+  tab, the command palette or **Settings → Requests**. On the web and self-host
+  the jar stays in memory only.
 - **Response variables**: set a variable from an HTTP or GraphQL response with
   an expression such as `res.body.token`, no script needed (**Scripts →
   Response variables**). Keep the value for the session, or save it to the
@@ -168,6 +175,12 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   scripts are also smoother, and usually faster.
 - **Message assertions**: closing the editor with Escape saves the script. It
   used to show the edit but keep running the old one.
+- **Cookies on IPv6 hosts** (`http://[::1]:3000`) were stored but never sent
+  back. A cookie a script sets with `rs.cookies.jar().set(url, …)` now goes to
+  the URL's directory, as in Postman and RFC 6265: set at `/login`, it used to
+  be sent to `/login` only. Writing a domain with a leading dot or in capitals
+  no longer makes a second copy of a cookie, and one damaged stored cookie no
+  longer affects the others.
 - **Per-request certificates are saved.** The client certificate and CA
   certificate switches in a request's Settings tab were dropped on every edit,
   so they never reached the request, and choosing the PEM format turned the

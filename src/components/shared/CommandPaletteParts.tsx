@@ -4,6 +4,7 @@ import {
   ChevronsDownUp,
   ChevronsUpDown,
   Code2,
+  Cookie,
   Download,
   FlaskConical,
   Keyboard,
@@ -18,6 +19,7 @@ import { Kbd, MethodChip, ProtoChip } from '@/components/ui/spatial';
 import { openHistoryEntry } from '@/features/collections/lib/openHistoryEntry';
 import { historyTarget } from '@/features/collections/lib/sidebarSearch';
 import { collapseAllTree, expandAllTree } from '@/features/collections/lib/treeEvents';
+import { openCookieManager } from '@/features/http/lib/openCookieManager';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { isElectron, openExternalUrl } from '@/lib/shared/platform';
 import { shortcutHint } from '@/lib/shared/shortcuts';
@@ -92,6 +94,15 @@ export function shellActionItems({
   const desktopOnly = (capability: 'ai.basic' | 'aiLab.basic') =>
     hasCapability(capability) ? {} : { disabledReason: 'Desktop only' };
   const items: PaletteItem[] = [
+    {
+      id: 'manage-cookies',
+      kind: 'action',
+      group: 'Actions',
+      name: 'Manage cookies',
+      keywords: 'cookie jar session',
+      icon: Cookie,
+      onSelect: openCookieManager,
+    },
     {
       id: 'toggle-ai',
       kind: 'action',

@@ -141,7 +141,7 @@ function RequestBuilder() {
       <Floater
         radius="panel"
         elevation="float"
-        className="flex-1 flex flex-col min-h-0 overflow-hidden"
+        className="@container flex-1 flex flex-col min-h-0 overflow-hidden"
       >
         <RequestBuilderTabs
           request={httpRequest}

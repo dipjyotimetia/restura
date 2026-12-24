@@ -59,6 +59,13 @@ export const HTTP_CAPABILITIES = {
     notes:
       'Session cookies (no Expires / Max-Age) are never stored on any platform, as in a browser. Desktop stores persistent cookies in its encrypted store. Web and self-host keep the jar in memory only, because browser storage there is not encrypted at rest',
   },
+  'http.cookieJar.manage': {
+    label: 'Cookie manager (see, add, edit and delete stored cookies)',
+    web: true,
+    desktop: true,
+    notes:
+      'The same dialog everywhere; on web and self-host it edits a jar that lasts until the page closes. The CLI has no cookie jar',
+  },
   'http.privateNetwork': {
     label: 'Private-network targets (RFC 1918 / CGNAT / link-local)',
     web: false,

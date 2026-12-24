@@ -1,12 +1,15 @@
 import type { CookieHop } from '@shared/protocol/set-cookie';
 import { v4 as uuidv4 } from 'uuid';
+import { z } from 'zod';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import {
   applySetCookies,
   type CookieItem,
   cookiesForUrl,
-  upsertCookie,
+  expiryMs,
+  putCookie,
+  sameIdentity,
 } from '@/features/http/lib/cookieJar';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
@@ -15,11 +18,14 @@ export type { CookieItem };
 
 interface CookieStore {
   cookies: CookieItem[];
+  /** Add a cookie, or save an edited one: it replaces its own id and any cookie it names. */
   addCookie: (cookie: CookieItem) => void;
   /** Store a response's Set-Cookie fields, each hop against its own URL (RFC 6265 §5.3). */
   storeResponseCookies: (hops: readonly CookieHop[]) => void;
-  updateCookie: (id: string, updates: Partial<CookieItem>) => void;
   deleteCookie: (id: string) => void;
+  deleteCookies: (ids: readonly string[]) => void;
+  /** Undo a delete: put cookies back, except those the jar has set again since. */
+  restoreCookies: (cookies: readonly CookieItem[]) => void;
   getCookiesForUrl: (url: string) => CookieItem[];
   clearCookies: () => void;
   purgeExpired: () => void;
@@ -30,10 +36,28 @@ const PURGE_INTERVAL_MS = 60 * 60 * 1000;
 
 let purgeTimer: ReturnType<typeof setInterval> | undefined;
 
-function isExpired(cookie: CookieItem, now: number): boolean {
-  if (!cookie.expires) return false;
-  const expiry = new Date(cookie.expires).getTime();
-  return !Number.isNaN(expiry) && expiry <= now;
+export function isExpired(cookie: Pick<CookieItem, 'expires'>, now: number): boolean {
+  const expiry = expiryMs(cookie);
+  return expiry !== undefined && expiry <= now;
+}
+
+const cookieRowSchema = z.object({
+  id: z.string(),
+  key: z.string().min(1),
+  value: z.string(),
+  domain: z.string().min(1),
+  path: z.string(),
+  expires: z.string().optional(),
+  secure: z.boolean(),
+  httpOnly: z.boolean(),
+  hostOnly: z.boolean().optional(),
+});
+
+/** The readable cookies of a stored row; a damaged one is dropped, not the whole jar. */
+function readableCookies(persisted: unknown): CookieItem[] {
+  const rows = (persisted as { cookies?: unknown }).cookies;
+  if (!Array.isArray(rows)) return [];
+  return rows.filter((row): row is CookieItem => cookieRowSchema.safeParse(row).success);
 }
 
 /**
@@ -66,18 +90,20 @@ export const useCookieStore = create<CookieStore>()(
   persist(
     (set, get) => ({
       cookies: [],
-      addCookie: (cookie) => set((state) => ({ cookies: upsertCookie(state.cookies, cookie) })),
+      addCookie: (cookie) => set((state) => ({ cookies: putCookie(state.cookies, cookie) })),
       storeResponseCookies: (hops) => {
         if (hops.length === 0) return;
         set((state) => ({ cookies: applySetCookies(state.cookies, hops, Date.now(), uuidv4) }));
       },
-      updateCookie: (id, updates) =>
+      deleteCookie: (id) => get().deleteCookies([id]),
+      deleteCookies: (ids) =>
+        set((state) => ({ cookies: state.cookies.filter((c) => !ids.includes(c.id)) })),
+      restoreCookies: (cookies) =>
         set((state) => ({
-          cookies: state.cookies.map((c) => (c.id === id ? { ...c, ...updates } : c)),
-        })),
-      deleteCookie: (id) =>
-        set((state) => ({
-          cookies: state.cookies.filter((c) => c.id !== id),
+          cookies: [
+            ...state.cookies,
+            ...cookies.filter((c) => !state.cookies.some((kept) => sameIdentity(kept, c))),
+          ],
         })),
       getCookiesForUrl: (url) => cookiesForUrl(get().cookies, url, Date.now()),
       clearCookies: () => set({ cookies: [] }),
@@ -109,6 +135,8 @@ export const useCookieStore = create<CookieStore>()(
         },
       ],
       partialize: (state) => ({ cookies: persistableCookies(state.cookies) }),
+      merge: (persisted, current) =>
+        persisted === undefined ? current : { ...current, cookies: readableCookies(persisted) },
       onRehydrate: (state) => {
         if (state) {
           state.purgeExpired();

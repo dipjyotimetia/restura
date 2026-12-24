@@ -2,6 +2,8 @@
  * `pm.cookies` over a cookie jar. No store import, so the script worker can use
  * the same code over its copy of the jar.
  */
+import { cookieHost, defaultCookiePath } from '@shared/protocol/set-cookie';
+import { v4 as uuidv4 } from 'uuid';
 import type { CookieItem } from '@/features/http/lib/cookieJar';
 import type { PmCookieAdapter, PmCookieRecord } from './pmCookieAdapter';
 
@@ -27,7 +29,7 @@ function toPmRecord(c: CookieItem): PmCookieRecord {
 function inferDomainPath(url: string): { domain: string; path: string; secure: boolean } {
   try {
     const u = new URL(url);
-    return { domain: u.hostname, path: u.pathname || '/', secure: u.protocol === 'https:' };
+    return { domain: cookieHost(u), path: defaultCookiePath(u), secure: u.protocol === 'https:' };
   } catch {
     return { domain: '', path: '/', secure: false };
   }
@@ -53,7 +55,7 @@ export function cookieAdapterFor(
     add(url, cookie) {
       const inferred = inferDomainPath(url);
       jar.addCookie({
-        id: `${cookie.domain ?? inferred.domain}|${cookie.path ?? inferred.path}|${cookie.name}`,
+        id: uuidv4(),
         key: cookie.name,
         value: cookie.value,
         domain: cookie.domain ?? inferred.domain,

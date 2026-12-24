@@ -11,7 +11,9 @@
  */
 import {
   type CookieHop,
-  cookieMatchesUrl,
+  type CookieMismatch,
+  cookieHost,
+  cookieMismatch,
   mergeCookieHeader,
   resolveSetCookie,
 } from '@shared/protocol/set-cookie';
@@ -41,24 +43,51 @@ export interface CookieItem {
 // ignoreError makes special-use/IP hosts return undefined instead of throwing.
 const PUBLIC_SUFFIX_OPTIONS = { allowSpecialUseDomain: true, ignoreError: true } as const;
 
-function isPublicSuffix(domain: string): boolean {
+/** True for `com`, `co.uk` — and for hosts no suffix list knows: IPs, single labels. */
+export function isPublicSuffix(domain: string): boolean {
   return !getPublicSuffix(domain, PUBLIC_SUFFIX_OPTIONS);
 }
 
-function expiryMs(cookie: Pick<CookieItem, 'expires'>): number | undefined {
+/** The site a host belongs to (`api.example.com` → `example.com`); the host itself without one. */
+export function cookieSite(host: string): string {
+  return getPublicSuffix(host, PUBLIC_SUFFIX_OPTIONS) ?? host;
+}
+
+/** A cookie domain as the jar compares it: lowercase, no leading dot or IPv6 brackets. */
+export function normalizeCookieDomain(domain: string): string {
+  return domain
+    .trim()
+    .toLowerCase()
+    .replace(/^\./, '')
+    .replace(/^\[|\]$/g, '')
+    .replace(/\.$/, '');
+}
+
+/** When a cookie expires (epoch ms); undefined for a session cookie. */
+export function expiryMs(cookie: Pick<CookieItem, 'expires'>): number | undefined {
   if (!cookie.expires) return undefined;
   const at = new Date(cookie.expires).getTime();
   return Number.isNaN(at) ? undefined : at;
 }
 
-function sameIdentity(a: Pick<CookieItem, 'key' | 'domain' | 'path'>, b: typeof a): boolean {
-  return a.key === b.key && a.domain === b.domain && a.path === b.path;
+/** What names one stored cookie (RFC 6265 §5.3 step 11): host-only or not is no part of it. */
+export type CookieIdentity = Pick<CookieItem, 'key' | 'domain' | 'path'>;
+
+export function sameIdentity(a: CookieIdentity, b: CookieIdentity): boolean {
+  return (
+    a.key === b.key &&
+    a.path === b.path &&
+    normalizeCookieDomain(a.domain) === normalizeCookieDomain(b.domain)
+  );
 }
 
-/** Add `cookie`, or replace the one with the same name, domain and path (its id is kept). */
-export function upsertCookie(jar: readonly CookieItem[], cookie: CookieItem): CookieItem[] {
-  if (!jar.some((c) => sameIdentity(c, cookie))) return [...jar, cookie];
-  return jar.map((c) => (sameIdentity(c, cookie) ? { ...cookie, id: c.id } : c));
+/** The jar with `cookie` in it, in place of the one with its id (an edit) and of any twin. */
+export function putCookie(jar: readonly CookieItem[], cookie: CookieItem): CookieItem[] {
+  const next = { ...cookie, domain: normalizeCookieDomain(cookie.domain) };
+  const at = jar.findIndex((c) => c.id === cookie.id || sameIdentity(c, next));
+  if (at < 0) return [...jar, next];
+  const later = jar.slice(at + 1).filter((c) => c.id !== cookie.id && !sameIdentity(c, next));
+  return [...jar.slice(0, at), next, ...later];
 }
 
 /**
@@ -118,6 +147,27 @@ export function responseCookieHops(
   return [{ url: response.finalUrl ?? requestedUrl, setCookies }];
 }
 
+/** Why the jar keeps a stored cookie off a request to `url`; undefined when it is sent. */
+export function jarMismatch(cookie: CookieItem, url: URL, now: number): CookieMismatch | undefined {
+  const domain = normalizeCookieDomain(cookie.domain);
+  // Public-suffix guard (RFC 6265 §5.3): a cookie scoped to a bare public
+  // suffix (`com`, `co.uk`) never leaks to every site under it; it is only
+  // ever sent back to that exact host.
+  if (isPublicSuffix(domain) && cookieHost(url) !== domain) return 'domain';
+  const at = expiryMs(cookie);
+  return cookieMismatch(
+    {
+      domain,
+      hostOnly: cookie.hostOnly === true,
+      path: cookie.path || '/',
+      secure: cookie.secure,
+      ...(at !== undefined ? { expiresAt: at } : {}),
+    },
+    url,
+    now
+  );
+}
+
 /** Stored cookies a request to `url` carries, longest path first (RFC 6265 §5.4). */
 export function cookiesForUrl(jar: readonly CookieItem[], url: string, now: number): CookieItem[] {
   let parsed: URL;
@@ -126,27 +176,8 @@ export function cookiesForUrl(jar: readonly CookieItem[], url: string, now: numb
   } catch {
     return [];
   }
-  const host = parsed.hostname.toLowerCase();
   return jar
-    .filter((cookie) => {
-      const domain = cookie.domain.replace(/^\./, '').toLowerCase();
-      // Public-suffix guard (RFC 6265 §5.3): a cookie scoped to a bare public
-      // suffix (`com`, `co.uk`) never leaks to every site under it; it is only
-      // ever sent back to that exact host.
-      if (isPublicSuffix(domain) && host !== domain) return false;
-      const at = expiryMs(cookie);
-      return cookieMatchesUrl(
-        {
-          domain,
-          hostOnly: cookie.hostOnly === true,
-          path: cookie.path || '/',
-          secure: cookie.secure,
-          ...(at !== undefined ? { expiresAt: at } : {}),
-        },
-        parsed,
-        now
-      );
-    })
+    .filter((cookie) => jarMismatch(cookie, parsed, now) === undefined)
     .sort((a, b) => (b.path || '/').length - (a.path || '/').length);
 }
 

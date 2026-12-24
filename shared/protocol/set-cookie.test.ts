@@ -5,10 +5,13 @@ import {
   buildSetCookieSideChannel,
   combineSetCookieHeader,
   cookieMatchesUrl,
+  cookieMismatch,
   decodeCookieHopsSideChannel,
   decodeSetCookieSideChannel,
   defaultCookiePath,
   encodeSetCookieSideChannel,
+  jarCookiesToAdd,
+  mergeCookieHeader,
   parseResponseSetCookies,
   parseSetCookie,
   RedirectCookieChain,
@@ -416,5 +419,33 @@ describe('RedirectCookieChain', () => {
     chain.record('https://a.test/', ['s=2'], now);
     expect(chain.deletedNames('https://a.test/')).toEqual(new Set());
     expect(chain.matching('not a url', now)).toEqual([]);
+  });
+});
+
+describe('which stored cookies a request carries', () => {
+  const cookie = { domain: 'a.test', hostOnly: false, path: '/app', secure: false };
+  const why = (over: Partial<typeof cookie & { expiresAt: number }>, url: string) =>
+    cookieMismatch({ ...cookie, ...over }, new URL(url), 1000);
+
+  it('names the rule that keeps a cookie out', () => {
+    expect(why({}, 'http://www.a.test/app/x')).toBeUndefined();
+    expect(why({ expiresAt: 1000 }, 'http://a.test/app')).toBe('expired');
+    expect(why({}, 'http://b.test/app')).toBe('domain');
+    expect(why({ hostOnly: true }, 'http://www.a.test/app')).toBe('host-only');
+    expect(why({}, 'http://a.test/application')).toBe('path');
+    expect(why({ secure: true }, 'http://a.test/app')).toBe('secure');
+    expect(why({ secure: true }, 'https://a.test/app')).toBeUndefined();
+  });
+
+  it('lets the request’s own names win, then the first jar cookie of a name', () => {
+    const jar = [
+      { name: 'a', value: '1' },
+      { name: 'b', value: 'long path' },
+      { name: 'b', value: 'root' },
+    ];
+    expect(jarCookiesToAdd('a=own; ;', jar)).toEqual([jar[1]]);
+    expect(jarCookiesToAdd(undefined, jar)).toEqual([jar[0], jar[1]]);
+    expect(mergeCookieHeader(' a=own;c=3 ', jar)).toBe('a=own; c=3; b=long path');
+    expect(mergeCookieHeader(undefined, [])).toBe('');
   });
 });

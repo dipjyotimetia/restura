@@ -1,6 +1,4 @@
 import { OAuth2TokenError } from '@shared/auth/oauth2';
-import { withDefaultScheme } from '@shared/protocol/default-scheme';
-import { applyPathVariables } from '@shared/protocol/path-variables';
 import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
 import {
   appendQueryPairs,
@@ -36,8 +34,8 @@ import {
   type ResponseProgressHandler,
   readStreamSideChannels,
 } from '@/features/http/lib/progressTransport';
+import { resolveSendUrl } from '@/features/http/lib/sendUrl';
 import { readStreamingResponse } from '@/features/http/lib/streamingResponseReader';
-import { assertResolvedUrlHost } from '@/features/http/lib/unresolvedHost';
 import { validateURL } from '@/features/http/lib/urlValidator';
 import { useCookieStore } from '@/features/http/store/useCookieStore';
 import { isElectron } from '@/lib/shared/platform';
@@ -202,18 +200,7 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
   const graphql = shapeGraphQLBody(options.request, resolveBody, options.graphqlShaped);
   const request = graphql?.request ?? options.request;
 
-  // `:name` path segments take their resolved values (the CLI's and codegen's rule); a
-  // desktop secret token stays verbatim for Electron main. A scheme-less URL gets the
-  // URL bar's scheme: http:// for loopback, https:// otherwise.
-  const resolvedUrl = withDefaultScheme(
-    applyPathVariables(resolveLocal(request.url, 'URL'), request.pathVariables, {
-      resolve: (row) => resolveLocal(row.value, `path variable "${row.key}"`),
-      encode: request.settings?.encodeUrlAutomatically !== false,
-      keepToken: (name) => secretVariables !== undefined && Object.hasOwn(secretVariables, name),
-    })
-  );
-
-  assertResolvedUrlHost(resolvedUrl, secretVariables);
+  const resolvedUrl = resolveSendUrl(request, resolveLocal, secretVariables);
   const urlValidation = validateURL(resolvedUrl, {
     allowPrivateIPs: globalSettings.allowPrivateIPs === true,
     allowLocalhost: globalSettings.allowLocalhost ?? true,
