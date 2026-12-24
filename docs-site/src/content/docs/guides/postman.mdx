@@ -23,7 +23,7 @@ Pick a Postman v2.0 / v2.1 JSON file, a v3 **folder** (**Import folder**), a `.z
 - **Security downgrades** such as `strictSSL: false` are called out as warnings.
 - **Descriptions and scripts.** Request and folder descriptions are kept (folder descriptions in the sidecar, for export). A disabled v2.x event is never run; it is kept for reference and exported again as disabled.
 - **Other kinds, details.** gRPC and MCP descriptions are kept for export (those Restura items have no description field). MQTT 5 message properties `contentType`, `responseTopic` and `userProperties` are imported and exported; other message properties are kept and reported. Form-data part content types are kept in v2.x and v3.
-- **AWS Signature.** A `sessionToken` (temporary STS credentials) is not applied by the Restura signer: the import report gets an `awsv4-options` entry, and both exports restore the token from the sidecar.
+- **AWS Signature.** A `sessionToken` (temporary STS credentials) is imported onto the request's auth and signed with it. Restura signs in headers only: Postman's option to add the auth data to the query string (`addAuthDataToQuery`) is not applied, the import report gets an `awsv4-options` entry, and both exports restore the option from the sidecar.
 - **Limits.** Archives up to 50 MB, with per-file, total, file-count and folder-depth limits; path traversal in archives is refused.
 
 <Aside type="caution" title="Imported No Auth and unsupported auth are not sent">
