@@ -1,4 +1,4 @@
-import { isConfiguredAuth } from '../../auth/inheritance';
+import { isNoAuth } from '../../auth/inheritance';
 import type { AuthConfig } from '../../types';
 import type { PostmanSidecar } from './sidecar';
 
@@ -18,16 +18,15 @@ function str(v: unknown): string {
 }
 
 /**
- * Q28: the node's Postman auth was an explicit `noauth` (`_postman.noauth`,
- * set at import) and the user has not configured an auth since. It must be
- * exported as an explicit `noauth` — omitted means inherit, and Postman /
- * Newman would sign it with an ancestor's credential.
+ * The node is set to "No Auth", at import (`_postman.noauth`) or by the user
+ * (`AuthConfig.inherit`). It must be exported as an explicit `noauth` — omitted
+ * means inherit, and Postman / Newman would sign it with an ancestor's credential.
  */
 export function isExplicitNoauth(
   auth: AuthConfig | undefined,
   sidecar: PostmanSidecar | undefined
 ): boolean {
-  return sidecar?.noauth === true && !isConfiguredAuth(auth);
+  return isNoAuth({ auth, _postman: sidecar });
 }
 
 /**

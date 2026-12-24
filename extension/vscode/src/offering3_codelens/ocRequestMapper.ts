@@ -12,7 +12,7 @@ import { applyPathVariables } from '../../../../shared/protocol/path-variables';
 import { appendQueryPairs, type QueryPair } from '../../../../shared/protocol/request-spec';
 import type { ProtocolAuthConfig, RequestSpec } from '../../../../shared/protocol/types';
 import { isRecord } from '../util/oc';
-import { isConfiguredOcAuth, type RequestContext } from '../workspace/requestContext';
+import { isOwnOcAuth, type RequestContext } from '../workspace/requestContext';
 
 export interface MappedRequest {
   spec: RequestSpec;
@@ -345,7 +345,12 @@ export function mapRequestToSpec(doc: unknown, context: RequestContext): MappedR
   const missing = new Set<string>();
   const source = isRecord(doc.graphql) ? graphqlAsHttp(doc.graphql, { vars, missing }) : doc.http;
   if (!isRecord(source)) throw new Error('Send supports HTTP and GraphQL requests');
-  const auth = isConfiguredOcAuth(source.auth) ? source.auth : inheritedAuth;
+  const auth = isOwnOcAuth(source.auth) ? source.auth : inheritedAuth;
+  if (isRecord(auth) && auth.type === 'none' && typeof auth.unsupported === 'string') {
+    throw new Error(
+      `Not sent: auth type "${auth.unsupported}" is not supported by Restura. Set a supported auth on the request or its folder.`
+    );
+  }
   const mapped = mapHttpElementToSpec({ http: { ...source, auth } }, vars, missing);
   if (missing.size > 0) {
     mapped.warnings.push(

@@ -9,7 +9,12 @@ import { Segmented } from '@/components/ui/spatial';
 import { ApiKeyAuthEditor } from '@/features/auth/components/editors/ApiKeyAuthEditor';
 import { BearerAuthEditor } from '@/features/auth/components/editors/BearerAuthEditor';
 import { UnappliedAuthNotice } from '@/features/auth/components/editors/UnappliedAuthNotice';
-import { InheritedAuthHint, useInheritedAuth } from '@/features/auth/components/InheritedAuthHint';
+import {
+  InheritedAuthHint,
+  useInheritedAuth,
+  useUnsetAuthChoice,
+} from '@/features/auth/components/InheritedAuthHint';
+import { withUnsetAuth } from '@/features/auth/lib/unsetAuthChoice';
 import { McpOAuthEditor } from '@/features/mcp/components/McpOAuthEditor';
 import { isElectron } from '@/lib/shared/platform';
 import type { AuthConfig, AuthType } from '@/types';
@@ -37,7 +42,7 @@ function isEditorAuth(auth: AuthConfig): auth is AuthConfig & { type: McpEditorA
 }
 
 /** Switching type keeps only that type's block so stale credentials don't linger. */
-function authForType(type: McpEditorAuthType, current: AuthConfig): AuthConfig {
+function authForType(type: Exclude<McpEditorAuthType, 'none'>, current: AuthConfig): AuthConfig {
   switch (type) {
     case 'bearer':
       return { type, bearer: current.bearer ?? { token: '' } };
@@ -49,8 +54,6 @@ function authForType(type: McpEditorAuthType, current: AuthConfig): AuthConfig {
     case 'oauth2':
       // The sign-in flow config: no token of its own (Electron main acquires it).
       return { type, oauth2: { accessToken: '', grantType: 'authorization_code' } };
-    default:
-      return { type: 'none' };
   }
 }
 
@@ -87,18 +90,37 @@ export function McpAuthPanel({
   const inheritedReason = inherited ? mcpAuthUnsupportedReason(inherited.auth) : undefined;
   const editorAuth = isEditorAuth(auth) ? auth : null;
   const oauthFlow = isMcpOAuthFlow(auth);
+  const unset = useUnsetAuthChoice({ id: requestId, auth });
+  const shownType =
+    editorAuth && (desktop || !MCP_DESKTOP_ONLY_AUTH_TYPES.has(editorAuth.type))
+      ? editorAuth.type
+      : 'none';
+  // Nothing is checked while an imported, unsupported auth waits for a choice.
+  const shownUnset =
+    shownType !== 'none' || !unset || unset.selected === 'no-auth'
+      ? shownType
+      : (unset.selected ?? '');
 
   return (
     <div className="space-y-3" data-testid="mcp-auth-panel">
       <InheritedAuthHint request={{ id: requestId, auth }} />
-      <Segmented<McpEditorAuthType>
-        options={typeOptionsFor(desktop)}
-        value={
-          editorAuth && (desktop || !MCP_DESKTOP_ONLY_AUTH_TYPES.has(editorAuth.type))
-            ? editorAuth.type
-            : 'none'
-        }
-        onChange={(type) => onChange(authForType(type, auth))}
+      <Segmented<McpEditorAuthType | 'inherit' | ''>
+        options={[
+          ...(unset?.inheritLabel
+            ? [{ value: 'inherit' as const, label: unset.inheritLabel }]
+            : []),
+          ...typeOptionsFor(desktop),
+        ]}
+        value={shownUnset}
+        onChange={(type) => {
+          if (type !== '' && type !== 'inherit' && type !== 'none')
+            onChange(authForType(type, auth));
+          else if (!unset) onChange({ type: 'none' });
+          else {
+            const meaning = type === 'inherit' ? 'inherit' : 'no-auth';
+            onChange(withUnsetAuth({ type: 'none' }, meaning, unset.pinInherit));
+          }
+        }}
         size="sm"
         ariaLabel="MCP auth type"
         className={disabled ? 'opacity-60 pointer-events-none' : undefined}

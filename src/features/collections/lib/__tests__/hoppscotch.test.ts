@@ -558,11 +558,8 @@ describe('Hoppscotch round-2 regressions', () => {
       ['X-Client', 'override'],
     ]);
 
-    // An explicit "None" under an authenticated parent cannot be modelled
-    // (Restura would inherit the parent's credentials) — say so.
-    expect(warnings).toContainEqual(
-      expect.objectContaining({ kind: 'unmodelled-construct', requestName: 'Public' })
-    );
+    // An explicit "None" under an authenticated parent is kept as such.
+    expect(warnings).toEqual([]);
   });
 
   it('rewrites <<var>> to {{var}} in every templated field, not in scripts (I6)', () => {
@@ -655,16 +652,17 @@ describe('Hoppscotch explicit No Auth below an authenticated parent', () => {
     return '';
   }
 
-  it('refuses to send the parent credential to an explicit no-auth request or folder', () => {
+  it('sends an explicit no-auth request, or one in such a folder, without the parent credential', () => {
     const { collection } = importHoppscotchCollection(fixture);
     for (const name of ['Explicit none', 'Disabled auth', 'Under none folder']) {
       const id = idOf(collection.items, name);
       expect(id).not.toBe('');
-      expect(postmanBlockedReasonFor(collection, id, 'test')).toMatch(/not sent/);
+      expect(postmanBlockedReasonFor(collection, id, 'test')).toBeUndefined();
+      expect(findInheritedAuth(collection, id)).toBeUndefined();
     }
-    expect(
-      postmanBlockedReasonFor(collection, idOf(collection.items, 'Inheriting'), 'test')
-    ).toBeUndefined();
+    expect(findInheritedAuth(collection, idOf(collection.items, 'Inheriting'))?.type).toBe(
+      'bearer'
+    );
   });
 
   it('does not mark an explicit no-auth request when nothing above it is configured', () => {

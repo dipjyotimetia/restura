@@ -183,7 +183,6 @@ describe('complex v2.1 collection', () => {
   it('reports every dropped or approximated construct (and nothing else)', () => {
     expect(imported.detectedVersion).toBe('2.1');
     expect(entries(imported.report.warnings)).toEqual([
-      'explicit-noauth | Legacy login',
       'extra-events | Get user',
       'file-body | Binary',
       'form-file | Avatar upload',
@@ -498,8 +497,6 @@ describe('complex v3 folder (every item kind)', () => {
       'collection-script-scope | Complex Protocols',
       'connection-leftovers | Chat',
       'connection-leftovers | Ticker socket',
-      'explicit-noauth | Public',
-      'explicit-noauth | Stream prices',
       'extra-events | List orders',
       'file-body | Raw file',
       'form-file | Upload',

@@ -35,8 +35,8 @@ export interface RunnableRequest {
   request: Request;
   inheritedAuth?: AuthConfig;
   /**
-   * Set when the Postman send guard refuses this request (explicit `noauth`
-   * or unsupported Postman auth, #1232): the runner must not send it.
+   * Set when the send guard refuses this request (an auth type Restura cannot
+   * sign, #1232): the runner must not send it.
    * `inheritedAuth` is then an explicit `none`, never an ancestor credential.
    */
   blocked?: string;

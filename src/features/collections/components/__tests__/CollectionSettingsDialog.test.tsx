@@ -97,7 +97,7 @@ const user = () => userEvent.setup();
 
 const pressedAuthType = () =>
   within(screen.getByRole('group', { name: 'Authentication type' }))
-    .getAllByRole('button', { pressed: true })
+    .queryAllByRole('button', { pressed: true })
     .map((button) => button.textContent);
 
 describe('CollectionSettingsDialog', () => {
@@ -181,18 +181,61 @@ describe('CollectionSettingsDialog', () => {
       expect(mocks.updateCollection.mock.calls[1]?.[1].auth).toBeUndefined();
     });
 
-    it('offers a folder the same types, with "none" as inheriting', async () => {
-      const u = user();
-      renderDialog({
-        scope: 'folder',
-        collectionId: 'c1',
-        item: folder({ auth: { type: 'basic', basic: { username: 'u', password: 'p' } } }),
-      });
-      expect(pressedAuthType()).toEqual(['Basic']);
-      expect(screen.queryByRole('button', { name: 'No Auth' })).not.toBeInTheDocument();
-      await u.click(screen.getByRole('button', { name: 'Inherit from parent' }));
+    const openFolder = (extra: Partial<CollectionItem>) =>
+      renderDialog({ scope: 'folder', collectionId: 'c1', item: folder(extra) });
+    const savedAuth = async (u: ReturnType<typeof user>) => {
       await u.click(screen.getByRole('button', { name: 'Save' }));
-      expect(mocks.updateCollectionItem.mock.calls[0]?.[2].auth).toBeUndefined();
+      return mocks.updateCollectionItem.mock.calls.at(-1)?.[2].auth;
+    };
+
+    it('offers a folder the same types, and inheriting next to sending none', async () => {
+      const u = user();
+      openFolder({ auth: { type: 'basic', basic: { username: 'u', password: 'p' } } });
+      expect(pressedAuthType()).toEqual(['Basic']);
+      await u.click(screen.getByRole('button', { name: 'Inherit from parent' }));
+      expect(await savedAuth(u)).toBeUndefined();
+      await u.click(screen.getByRole('button', { name: 'No Auth' }));
+      expect(pressedAuthType()).toEqual(['No Auth']);
+      expect(await savedAuth(u)).toMatchObject({ type: 'none', inherit: false });
+    });
+
+    it('shows an imported "No Auth" and lets the folder inherit again', async () => {
+      const u = user();
+      openFolder({ _postman: { noauth: true } } as Partial<CollectionItem>);
+      expect(pressedAuthType()).toEqual(['No Auth']);
+      await u.click(screen.getByRole('button', { name: 'Inherit from parent' }));
+      expect(pressedAuthType()).toEqual(['Inherit from parent']);
+      // Said outright: without it the stored folder would look unchanged.
+      expect(await savedAuth(u)).toEqual({ type: 'none', inherit: true });
+    });
+
+    it('names an imported auth it does not support until something else is chosen', async () => {
+      const u = user();
+      const hawk = { _postman: { auth: { type: 'hawk' } } };
+      openFolder(hawk as Partial<CollectionItem>);
+      expect(pressedAuthType()).toEqual([]);
+      expect(screen.getByRole('alert')).toHaveTextContent(/does not support .* “hawk”/);
+      // Saving something else leaves the imported auth alone.
+      expect(await savedAuth(u)).toBeUndefined();
+      await u.click(screen.getByRole('button', { name: 'Inherit from parent' }));
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(pressedAuthType()).toEqual(['Inherit from parent']);
+      expect(await savedAuth(u)).toEqual({ type: 'none', inherit: true });
+    });
+
+    it('lets a collection drop an imported auth it does not support', async () => {
+      const u = user();
+      const hawk = { ...collection, _postman: { auth: { type: 'hawk' } } } as Collection;
+      renderDialog({ scope: 'collection', collection: hawk });
+      expect(pressedAuthType()).toEqual([]);
+      expect(screen.queryByRole('button', { name: /Inherit/ })).not.toBeInTheDocument();
+      await u.click(screen.getByRole('button', { name: 'No Auth' }));
+      expect(pressedAuthType()).toEqual(['No Auth']);
+      await u.click(screen.getByRole('button', { name: 'Save' }));
+      expect(mocks.updateCollection.mock.calls[0]?.[1].auth).toEqual({
+        type: 'none',
+        inherit: false,
+      });
     });
   });
 

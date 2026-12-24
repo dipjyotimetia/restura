@@ -374,7 +374,7 @@ function treeToItems(
     };
     // An explicit `none` or unsupported folder auth below a configured
     // ancestor: refuse to send that ancestor's credential to its requests.
-    out.push(guardLostAuth(item, container?.lostAuth, 'Bruno', name, scope.authSource, warnings));
+    out.push(guardLostAuth(item, container?.lostAuth, 'Bruno', scope.authSource));
   }
   for (const r of bySeq(node.requests, (request) => request.bru)) {
     out.push(bruRequestToItem(r.bru, r.name, scope, readFile, warnings));
@@ -406,7 +406,7 @@ function bruRequestToItem(
       warnings
     );
     const item: CollectionItem = { id: uuid(), name, type: 'request', request };
-    return guardLostAuth(item, lost, 'Bruno', name, scope.authSource, warnings);
+    return guardLostAuth(item, lost, 'Bruno', scope.authSource);
   }
   if (metaType !== 'http' && metaType !== 'graphql') {
     warnings.push(protocolDowngrade('Bruno', metaType, name));
@@ -414,13 +414,13 @@ function bruRequestToItem(
   const request = bruToHttpRequest(bru, name, scope, warnings);
   const item: CollectionItem = { id: uuid(), name, type: 'request', request };
   // An explicit `auth: none` or unsupported mode below a configured ancestor
-  // is marked so the send guard refuses it instead of inheriting.
+  // is marked so it never inherits that ancestor's credential.
   const declaredAuth = isRecord(bru.http) ? bru.http.auth : undefined;
   const lost = bruLostAuth(
     typeof declaredAuth === 'string' ? declaredAuth : undefined,
     request.auth
   );
-  return guardLostAuth(item, lost, 'Bruno', name, scope.authSource, warnings);
+  return guardLostAuth(item, lost, 'Bruno', scope.authSource);
 }
 
 function bruToHttpRequest(

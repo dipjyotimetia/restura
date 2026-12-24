@@ -102,6 +102,8 @@ export function mcpAuthLabel(type: string): string {
 export interface McpAuthLike {
   type: string;
   apiKey?: { in?: string } | undefined;
+  /** `false` with type `none`: "No Auth", nothing is inherited. */
+  inherit?: boolean | undefined;
 }
 
 /**
@@ -151,7 +153,7 @@ export function resolveMcpEffectiveAuth<T extends McpAuthLike>(
   own: T | undefined,
   inherited: T | undefined
 ): { auth: T | undefined; skippedReason?: string } {
-  if (own && own.type !== 'none') return { auth: own };
+  if (own && (own.type !== 'none' || own.inherit === false)) return { auth: own };
   if (!inherited || inherited.type === 'none') return { auth: own };
   const reason = mcpAuthUnsupportedReason(inherited);
   return reason ? { auth: own, skippedReason: reason } : { auth: inherited };

@@ -1,3 +1,4 @@
+import { carryGuardMarkers } from '@shared/collections/tree-edit';
 import { FolderPlus } from 'lucide-react';
 import { useEffect, useEffectEvent, useId, useState } from 'react';
 import { toast } from 'sonner';
@@ -20,7 +21,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { itemIdOfRequest } from '@/features/auth/lib/savedItemRequestId';
+import { itemIdOfRequest, savedItem } from '@/features/auth/lib/savedItemRequestId';
 import {
   snapshotBrokerTab,
   USERINFO_STRIPPED_WARNING,
@@ -31,9 +32,10 @@ import { isNameTaken, siblingNamesForParent } from '@/features/collections/lib/n
 import { snapshotStreamTab } from '@/features/collections/lib/streamPresets';
 import { isKeyPress } from '@/lib/shared/ime';
 import { cn } from '@/lib/shared/utils';
+import { tabScopeItemId } from '@/store/lib/tabs';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useRequestStore } from '@/store/useRequestStore';
-import { isBrokerMode, isStreamPresetMode } from '@/types';
+import { type CollectionItem, isBrokerMode, isStreamPresetMode } from '@/types';
 import { tabDisplayName } from './lib/tabStrip';
 
 interface SaveToCollectionDialogProps {
@@ -156,16 +158,19 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
     // deleted while the dialog was open, or selectedFolderId may be stale
     // from a prior 'existing' mode selection before the user switched to 'new'.
     const safeFolderId = effectiveMode === 'existing' ? validFolderId : undefined;
+    const item: CollectionItem = {
+      id: itemId,
+      name: effectiveRequestName,
+      type: 'request',
+      request: broker
+        ? broker.request
+        : (stream ?? { ...tab.request, id: requestId, name: effectiveRequestName }),
+    };
+    // A copy of a request imported with "No Auth" or an unsupported auth stays one.
+    const source = savedItem(tabScopeItemId(tab));
     addItemToCollection(
       collectionId,
-      {
-        id: itemId,
-        name: effectiveRequestName,
-        type: 'request',
-        request: broker
-          ? broker.request
-          : (stream ?? { ...tab.request, id: requestId, name: effectiveRequestName }),
-      },
+      source ? carryGuardMarkers(source, item) : item,
       safeFolderId
     );
     if (broker) {

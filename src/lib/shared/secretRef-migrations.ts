@@ -57,6 +57,7 @@ export function migrateAuthConfigToSecretRef(auth: unknown): AuthConfig | undefi
   const a = asRecord(auth);
   if (!a) return undefined;
   const out: AuthConfig = { type: (a.type as AuthConfig['type']) ?? 'none' };
+  if (typeof a.inherit === 'boolean') out.inherit = a.inherit;
 
   const basic = asRecord(a.basic);
   if (basic) {

@@ -61,7 +61,7 @@ export function convertAuth(
   if (!isObj(raw)) return { auth: undefined };
   const out = convertAuthBlock(toV2AuthShape(raw), ownerName, ctx);
   if (out.sidecarAuth) sidecar.auth = out.sidecarAuth;
-  // Explicit `noauth` (#1232): cuts inheritance and arms the send guard.
+  // Explicit `noauth` (#1232): cuts inheritance.
   if (out.noauth) sidecar.noauth = true;
   return out;
 }

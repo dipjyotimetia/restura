@@ -172,33 +172,38 @@ describe('flattenRunnables — inherited auth threading', () => {
 
 describe('flattenRunnables — Postman send guard (#1232)', () => {
   const bearer: AuthConfig = { type: 'bearer', bearer: { token: 't' } };
-  const items = (): CollectionItem[] => [
+  const items = (_postman: object): CollectionItem[] => [
     {
       id: 'nf',
       name: 'NF',
       type: 'folder',
-      _postman: { noauth: true },
+      _postman,
       items: [req('c', 'Child')],
     } as CollectionItem,
     req('ok', 'Ok'),
   ];
 
-  it('a folder run below a noauth folder flags the child and withholds the inherited auth', () => {
-    const [child] = flattenRunnables(items(), 'nf', undefined, bearer);
+  it('a folder run below a marked folder withholds the inherited auth, and refuses an unsupported one', () => {
+    const [child] = flattenRunnables(items({ auth: { type: 'hawk' } }), 'nf', undefined, bearer);
     expect(child?.blocked).toMatch(/inherited from "NF"/);
     expect(child?.inheritedAuth).toEqual({ type: 'none' });
+    const [sent] = flattenRunnables(items({ noauth: true }), 'nf', undefined, bearer);
+    expect(sent?.blocked).toBeUndefined();
+    // Said outright: the runner falls back to the collection's auth on `undefined`.
+    expect(sent?.inheritedAuth).toEqual({ type: 'none', inherit: false });
   });
 
   it('the collection root (name + sidecar) seeds the guard when given', () => {
-    const root = { id: 'col', name: 'My API', items: [], auth: bearer };
-    const run = flattenRunnables(items(), undefined, undefined, bearer, root);
-    expect(run.find((r) => r.name === 'Child')?.blocked).toMatch(/"My API"/);
-    expect(run.find((r) => r.name === 'Ok')?.blocked).toBeUndefined();
-    expect(run.find((r) => r.name === 'Ok')?.inheritedAuth).toEqual(bearer);
+    const root = { id: 'col', name: 'My API', items: [], _postman: { auth: { type: 'jwt' } } };
+    const run = flattenRunnables(items({ noauth: true }), undefined, undefined, undefined, root);
+    expect(run.find((r) => r.name === 'Ok')?.blocked).toMatch(/"My API"/);
+    expect(run.find((r) => r.name === 'Child')?.blocked).toBeUndefined();
   });
 
-  it('nothing is blocked without a configured auth above', () => {
-    expect(flattenRunnables(items()).every((r) => r.blocked === undefined)).toBe(true);
+  it('a request beside them is neither refused nor cut off', () => {
+    const run = flattenRunnables(items({ auth: { type: 'hawk' } }), undefined, undefined, bearer);
+    expect(run.find((r) => r.name === 'Ok')).toMatchObject({ inheritedAuth: bearer });
+    expect(run.find((r) => r.name === 'Ok')?.blocked).toBeUndefined();
   });
 });
 

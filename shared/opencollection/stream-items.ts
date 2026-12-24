@@ -147,7 +147,7 @@ export function webSocketFromOC(
     typeof info.description === 'string' ? info.description : str(obj(info.description).content);
   if (description) req.description = description;
   const auth = authToInternal(ws.auth);
-  if (auth.type !== 'none') req.auth = auth;
+  if (auth.type !== 'none' || auth.inherit === false) req.auth = auth;
   return req;
 }
 

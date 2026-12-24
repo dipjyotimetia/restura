@@ -5,6 +5,7 @@ import { kvFromInternal } from './key-value';
 import { mcpStdioToOC } from './mcp-stdio-extension';
 import { responseVariablesToOC } from './response-variables';
 import { socketIoToOC } from './stream-items';
+import { withUnsetAuth } from './unset-auth';
 
 /**
  * Export-side helpers for request kinds that OpenCollection has no item type
@@ -40,9 +41,9 @@ export function pushStreamItem(
   const r = it.request;
   const entry =
     r?.type === 'sse'
-      ? (it._oc ?? sseToOC(it.name, r))
+      ? (it._oc ?? withUnsetAuth(it, sseToOC(it.name, r)))
       : r?.type === 'mcp'
-        ? (it._oc ?? mcpToOC(it.name, r))
+        ? (it._oc ?? withUnsetAuth(it, mcpToOC(it.name, r)))
         : r?.type === 'kafka'
           ? (it._oc ?? kafkaToOC(it.name, r))
           : r?.type === 'mqtt'

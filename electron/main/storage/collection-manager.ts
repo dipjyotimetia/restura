@@ -610,10 +610,11 @@ const CollectionDataSchema = z.object({
   contractSpec: z.unknown().optional(),
   preRequestScript: z.string().optional(),
   testScript: z.string().optional(),
-  // OpenCollection provenance preserves unknown spec fields/extensions across
-  // a load-edit-save cycle. Nested bags survive because items are validated at
-  // the renderer store boundary and remain opaque at IPC transport.
+  // `_oc` preserves unknown spec fields/extensions across a load-edit-save
+  // cycle, `_postman` names an auth type the root cannot sign. Nested bags survive
+  // because items are validated at the renderer store and stay opaque here.
   _oc: z.unknown().optional(),
+  _postman: z.unknown().optional(),
 });
 
 const SaveCollectionSchema = z.tuple([CollectionDataSchema, FilePathSchema]);

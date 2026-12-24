@@ -152,8 +152,8 @@ export function useOwsWorkflowExecution() {
               if (!protocol) {
                 throw new Error(`${graphql ? 'GraphQL' : 'HTTP'} protocol adapter is unavailable.`);
               }
-              // Postman send guard (#1232): never substitute an ancestor
-              // credential for an explicit `noauth` / unsupported auth.
+              // Send guard (#1232): never substitute an ancestor credential
+              // for an unsupported auth.
               const blocked = postmanBlockedReasonFor(collection, request.id, 'Restura');
               if (blocked) throw new Error(blocked);
               // Nearest folder auth, else the collection auth (single-send rule).
