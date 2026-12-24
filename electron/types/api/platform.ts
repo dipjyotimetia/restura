@@ -159,6 +159,8 @@ export interface QuitRequest {
 }
 
 export interface UnsavedFolderCollection {
+  /** 'editor': an open editor's draft (a workflow), kept only in its window. Default 'folder'. */
+  kind?: 'folder' | 'editor';
   collectionId: string;
   name: string;
   directoryPath: string;

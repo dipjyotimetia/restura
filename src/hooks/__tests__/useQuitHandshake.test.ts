@@ -31,6 +31,8 @@ vi.mock('@/store/lib/fileCollectionQuit', () => ({
   }),
 }));
 
+import { registerPendingDraft } from '@/lib/shared/pendingDrafts';
+import { useUnsavedEditor } from '@/store/lib/unsavedEditors';
 import { answerQuitRequest, useQuitHandshake } from '../useQuitHandshake';
 
 const edited = { collectionId: 'c1', name: 'Edited API', directoryPath: '/repo/c1' };
@@ -60,6 +62,52 @@ describe('answerQuitRequest', () => {
       unsaved: [edited],
       failures: [{ name: 'Edited API', error: 'disk full' }],
     });
+  });
+
+  it('commits what a field still holds back before it flushes', async () => {
+    const stop = registerPendingDraft(() => mocks.calls.push('commitDraft'));
+    await answerQuitRequest({ requestId: 'r1', phase: 'flush' });
+    stop();
+    expect(mocks.calls[0]).toBe('commitDraft');
+  });
+
+  it('reports an open workflow draft, saves it before its collection, and names why it could not', async () => {
+    const save = vi.fn((): string | null => {
+      mocks.calls.push('saveWorkflow');
+      return 'Workflow bindings must be a version 1 typed bindings document.';
+    });
+    const discard = vi.fn();
+    const editor = { id: 'workflow:w1', name: 'Workflow "Sign up"', save, discard };
+    const { rerender } = renderHook(({ dirty }) => useUnsavedEditor(dirty, editor), {
+      initialProps: { dirty: true },
+    });
+    const draft = {
+      kind: 'editor',
+      collectionId: 'workflow:w1',
+      name: 'Workflow "Sign up"',
+      directoryPath: '',
+    };
+    const flushed = await answerQuitRequest({ requestId: 'r1', phase: 'flush' });
+    expect(flushed.unsaved).toEqual([draft]);
+
+    mocks.calls.length = 0;
+    const refused = await answerQuitRequest({ requestId: 'r2', phase: 'save' });
+    expect(mocks.calls.slice(0, 2)).toEqual(['saveWorkflow', 'save']);
+    expect(refused).toMatchObject({ ok: false, unsaved: [draft] });
+    expect(refused.failures?.[0]?.name).toBe('Workflow "Sign up"');
+
+    save.mockReturnValue(null);
+    expect(await answerQuitRequest({ requestId: 'r3', phase: 'save' })).toEqual({
+      requestId: 'r3',
+      ok: true,
+      unsaved: [],
+    });
+
+    rerender({ dirty: false });
+    rerender({ dirty: true });
+    const discarded = await answerQuitRequest({ requestId: 'r4', phase: 'discard' });
+    expect(discard).toHaveBeenCalledTimes(1);
+    expect(discarded.unsaved).toEqual([]);
   });
 
   it('discard: clears the unsaved state before persisting it', async () => {

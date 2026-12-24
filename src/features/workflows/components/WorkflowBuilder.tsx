@@ -16,6 +16,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { modLabel } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
+import { useUnsavedEditor } from '@/store/lib/unsavedEditors';
 import { type OwsStoredWorkflow, useWorkflowStore } from '@/store/useWorkflowStore';
 import { isTextEditingTarget, useUndoable } from '../hooks/useUndoable';
 import { deriveOwsFlowModel, serializeOwsFlowModel } from '../lib/owsFlowMapper';
@@ -108,7 +109,7 @@ export function WorkflowBuilder({
     }
   };
 
-  const save = () => {
+  const save = (): string | null => {
     try {
       const artifact =
         activeTab === 'graph'
@@ -135,11 +136,21 @@ export function WorkflowBuilder({
       setError(null);
       setSaved(true);
       setDirty(false);
+      return null;
     } catch (cause) {
+      const message = cause instanceof Error ? cause.message : 'Invalid workflow artifact.';
       setSaved(false);
-      setError(cause instanceof Error ? cause.message : 'Invalid workflow artifact.');
+      setError(message);
+      return message;
     }
   };
+
+  useUnsavedEditor(dirty, {
+    id: `workflow:${workflow.id}`,
+    name: `Workflow "${workflow.document.document.name}"`,
+    save,
+    discard: () => setDirty(false),
+  });
 
   const requestClose = () => {
     if (dirty) {

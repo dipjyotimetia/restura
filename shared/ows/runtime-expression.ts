@@ -43,7 +43,8 @@ export function resolveOwsValue(value: unknown, context: Record<string, unknown>
     if (exact) return readOwsPath(context, value);
     return value.replace(/\$\{\s*\.?[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\s*\}/g, (token) => {
       const resolved = readOwsPath(context, token);
-      return resolved === undefined || resolved === null ? '' : String(resolved);
+      if (resolved === undefined || resolved === null) return '';
+      return typeof resolved === 'object' ? JSON.stringify(resolved) : String(resolved);
     });
   }
   if (Array.isArray(value)) return value.map((item) => resolveOwsValue(item, context));

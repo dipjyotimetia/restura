@@ -1,6 +1,7 @@
 import { readFile, stat } from 'node:fs/promises';
 import { parseStructuredText } from '@shared/arazzo/document';
 import type { ArazzoIssue } from '@shared/arazzo/validate';
+import { owsFailureSummary } from '@shared/ows/step-summary';
 import type { Command } from 'commander';
 import { writeReportFile } from '../reporters/writeReportFile.js';
 import { runArazzoWorkflow } from '../runner/arazzoRunner.js';
@@ -26,6 +27,8 @@ export interface OwsWorkflowCommandOpts {
 export interface OwsWorkflowCommandDependencies {
   loadEnv: typeof loadEnv;
   runOwsWorkspaceWorkflow: typeof runOwsWorkspaceWorkflow;
+  /** Why a run did not succeed (stderr by default). */
+  log?(line: string): void;
 }
 
 const defaultDependencies: OwsWorkflowCommandDependencies = {
@@ -69,7 +72,11 @@ export async function executeOwsWorkflowCommand(
       allowMutations: Boolean(opts.allowMutations),
       signal: interrupt.signal,
     });
-    return result.status === 'success' ? 0 : 1;
+    if (result.status === 'success') return 0;
+    (dependencies.log ?? console.error)(
+      `Workflow ${result.status === 'stopped' ? 'stopped' : 'failed'}: ${owsFailureSummary(result)}`
+    );
+    return 1;
   } finally {
     process.removeListener('SIGINT', onSignal);
     process.removeListener('SIGTERM', onSignal);
