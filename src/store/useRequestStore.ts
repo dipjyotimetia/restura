@@ -29,6 +29,7 @@ import type {
   TabModeOverride,
 } from '@/types';
 import { requestClientCertForPlatform } from './lib/clientCertPersistence';
+import { copyTabConnection, rememberClosed, restoreClosedConnection } from './lib/tabConnections';
 import {
   type BulkCloseSplit,
   nextActiveAfter,
@@ -234,8 +235,6 @@ function patchTab(
   return tabs.map((tab) => (tab.id === tabId ? patch(tab) : tab));
 }
 
-const MAX_CLOSED_TABS = 20;
-
 /** `isLoading` for a given active tab, derived from the per-tab set. */
 function loadingFor(loadingTabIds: readonly string[], activeTabId: string | null): boolean {
   return activeTabId !== null && loadingTabIds.includes(activeTabId);
@@ -252,14 +251,6 @@ function activeLoadingPatch(
 ): { loadingTabIds: string[]; isLoading: boolean } {
   const live = loadingTabIds.filter((id) => tabs.some((t) => t.id === id));
   return { loadingTabIds: live, isLoading: loadingFor(live, activeTabId) };
-}
-
-/** Push closed tabs onto the reopen stack without live response/stream state. */
-function rememberClosed(stack: RequestTab[], closed: RequestTab[]): RequestTab[] {
-  const snapshots = closed.map(
-    ({ streamingEvents: _streamingEvents, ...rest }) => ({ ...rest, response: null }) as RequestTab
-  );
-  return [...stack, ...snapshots].slice(-MAX_CLOSED_TABS);
 }
 
 /**
@@ -426,6 +417,7 @@ export const useRequestStore = create<RequestState>()(
             clonedRequest,
             source.modeOverride !== undefined ? { modeOverride: source.modeOverride } : {}
           );
+          copyTabConnection(source, tab);
           set((s) => ({
             tabs: [...s.tabs, tab],
             activeTabId: tab.id,
@@ -476,6 +468,7 @@ export const useRequestStore = create<RequestState>()(
           if (!last) return;
           // Fresh tab id: cleanup listeners already tore down the old one.
           const tab: RequestTab = { ...last, id: uuidv4() };
+          restoreClosedConnection(last.id, tab);
           set({
             tabs: pinnedFirst([...state.tabs, tab]),
             activeTabId: tab.id,

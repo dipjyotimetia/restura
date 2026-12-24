@@ -18,10 +18,7 @@ import { MAIN_CONTENT_ID } from '@/components/ui/app-frame';
 import { motion } from '@/components/ui/motion';
 import { useAiChatStore } from '@/features/ai/store';
 import { saveToCollectionBlockedReason } from '@/features/collections/lib/collectable';
-import {
-  isConnectionPresetTab,
-  saveTabBackToCollection,
-} from '@/features/collections/lib/saveBack';
+import { canSaveTab, saveTabBackToCollection } from '@/features/collections/lib/saveBack';
 import { queueAutoSend } from '@/features/http/lib/autoSend';
 import { setActiveHttpUrl } from '@/features/http/lib/setActiveHttpUrl';
 import { useShareLinkImport } from '@/features/share/hooks/useShareLinkImport';
@@ -243,8 +240,7 @@ export default function Home() {
         // Read at key time so Home needn't subscribe to the whole tab.
         const { tabs, activeTabId } = useRequestStore.getState();
         const tab = activeTabId ? tabs.find((t) => t.id === activeTabId) : undefined;
-        // Kafka / MQTT preset tabs never mark themselves dirty (#984).
-        if (!tab || (!tab.isDirty && !isConnectionPresetTab(tab))) return;
+        if (!tab || !canSaveTab(tab)) return;
         if (tab.savedRequestId) {
           if (saveTabBackToCollection(tab.request, tab.savedRequestId, tab)) {
             useRequestStore.getState().clearTabDirty(tab.id);

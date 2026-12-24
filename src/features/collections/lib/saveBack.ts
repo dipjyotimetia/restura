@@ -18,6 +18,14 @@ export function isConnectionPresetTab(
 }
 
 /**
+ * Whether the save shortcut has anything to do on `tab`. Connection tabs never
+ * mark themselves dirty, so they can always save (or be saved a first time).
+ */
+export function canSaveTab(tab: Pick<RequestTab, 'isDirty' | 'modeOverride'>): boolean {
+  return tab.isDirty || isConnectionPresetMode(tab.modeOverride);
+}
+
+/**
  * Save a tab back to its saved collection item — the ONE entry point for this
  * mutation (TabBar save button / menu and the mod+s shortcut). Saving back also
  * renames the item to the tab's name, so it refuses (with a toast) when that

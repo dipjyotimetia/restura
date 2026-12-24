@@ -38,6 +38,25 @@ export function droppedByCap(
   return Math.max(0, prevLength + added - max);
 }
 
+/** Sent / received rows that a cap has already evicted, so counters keep the whole total. */
+export interface EvictedCounts {
+  sent: number;
+  received: number;
+}
+
+/** `counts` plus the directions of the rows a cap just evicted. */
+export function addEvicted(
+  counts: EvictedCounts | undefined,
+  directions: readonly string[]
+): EvictedCounts {
+  const next = { sent: counts?.sent ?? 0, received: counts?.received ?? 0 };
+  for (const direction of directions) {
+    if (direction === 'sent') next.sent++;
+    else if (direction === 'received') next.received++;
+  }
+  return next;
+}
+
 /** A connection that keeps a capped message log (Kafka, MQTT). */
 export interface CappedMessageLog<T> {
   messages: T[];

@@ -118,6 +118,24 @@ describe('useWebSocketStore guards', () => {
   });
 });
 
+describe('event totals', () => {
+  it('keeps counting sent events the log cap has dropped', () => {
+    const s = useSocketIOStore.getState();
+    const id = s.ensureConnectionForTab('total-tab', 'https://x');
+    s.addEvent(id, { direction: 'sent', eventName: 'go', args: [] });
+    const events = Array.from({ length: 1200 }, () => ({
+      direction: 'received' as const,
+      eventName: 'tick',
+      args: [],
+    }));
+    s.addEvents(id, events);
+    expect(useSocketIOStore.getState().connections[id]!.evicted).toEqual({
+      sent: 1,
+      received: 200,
+    });
+  });
+});
+
 describe('useSocketIOStore resolveAck cap', () => {
   it('keeps the log at 1,000 events and counts the evicted row when an ack lands on a full log', () => {
     const s = useSocketIOStore.getState();

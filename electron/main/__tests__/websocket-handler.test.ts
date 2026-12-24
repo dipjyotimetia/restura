@@ -198,6 +198,24 @@ describe('websocket-handler', () => {
     expect(mockEmitTo).not.toHaveBeenCalledWith(senderId, 'ws:error:closing', expect.anything());
   });
 
+  it.each([
+    [200, true],
+    [302, true],
+    [401, true],
+    [404, true],
+    [429, false],
+    [503, false],
+  ])('tells the renderer whether a %i handshake answer is final: %s', async (status, final) => {
+    const { event, senderId } = makeEvent();
+    await handlerFor(IPC.ws.connect)(event, validConnect('refused'));
+    const ws = wsMock.FakeWebSocket.instances[0]!;
+    ws.fire('error', new Error(`Unexpected server response: ${status}`));
+    const call = mockEmitTo.mock.calls.find((c) => c[1] === 'ws:error:refused');
+    expect(call?.[0]).toBe(senderId);
+    expect(call?.[2]).toMatchObject({ message: expect.stringContaining(String(status)) });
+    expect((call?.[2] as { final?: boolean }).final === true).toBe(final);
+  });
+
   it('rejects ws:connect from an untrusted frame before doing any work', async () => {
     const { event } = makeEvent('https://attacker.example/');
     await expect(handlerFor(IPC.ws.connect)(event, validConnect('c1'))).rejects.toThrow(

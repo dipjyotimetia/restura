@@ -1,4 +1,4 @@
-import { findInErrorChain } from '@shared/protocol/error-chain';
+import { findInErrorChain, messageWithRootCause } from '@shared/protocol/error-chain';
 import { errorMessage } from '../../ipc/ipc-utils';
 import { KafkaBrokerGuardError } from '../../security/kafka-socket-factory';
 import { ProxyTunnelError } from '../../security/proxy-tunnel';
@@ -16,6 +16,8 @@ const isDialError = (err: Error): err is KafkaBrokerGuardError | ProxyTunnelErro
 export function kafkaErrorMessage(err: unknown): string {
   const message = errorMessage(err);
   const cause = findInErrorChain(err, isDialError);
-  if (!cause || message.includes(cause.message)) return message;
-  return `${message} ${cause.message}`;
+  // Any other failure ends in a plain cause: `metadata failed 4 times. connect
+  // ECONNREFUSED 127.0.0.1:9092`.
+  if (!cause) return err instanceof Error ? messageWithRootCause(err) : message;
+  return message.includes(cause.message) ? message : `${message} ${cause.message}`;
 }

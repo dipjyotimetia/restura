@@ -15,6 +15,7 @@
  * their manager, so their `protocol.ts` is already light.
  */
 
+import { captureTabConnection } from '@/features/collections/lib/tabConnectionCopy';
 import { graphqlProtocolMeta } from '@/features/graphql/protocolMeta';
 import { grpcProtocolMeta } from '@/features/grpc/protocolMeta';
 import { httpProtocol } from '@/features/http/protocol';
@@ -24,6 +25,7 @@ import { mqttProtocol } from '@/features/mqtt/protocol';
 import { socketioProtocol } from '@/features/socketio/protocol';
 import { sseProtocolMeta } from '@/features/sse/protocolMeta';
 import { websocketProtocolMeta } from '@/features/websocket/protocolMeta';
+import { bindTabConnectionCapture } from '@/store/lib/tabConnections';
 import { lazyProtocol } from './lazyProtocol';
 import { protocolRegistry } from './registry';
 
@@ -63,3 +65,5 @@ protocolRegistry.register(
 protocolRegistry.register(kafkaProtocol);
 protocolRegistry.register(mqttProtocol);
 protocolRegistry.register(socketioProtocol);
+
+bindTabConnectionCapture(captureTabConnection);

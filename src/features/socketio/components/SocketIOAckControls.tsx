@@ -1,5 +1,6 @@
 import { Reply, SlidersHorizontal } from 'lucide-react';
 import { useId, useState } from 'react';
+import { DraftNumberInput } from '@/components/shared/DraftNumberInput';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -134,17 +135,13 @@ export function SocketIOEmitOptionsMenu({
         </div>
         <label htmlFor={timeoutId} className="flex items-center justify-between gap-2">
           <span className="text-sp-12 text-sp-text">Ack timeout (ms)</span>
-          <Input
+          <DraftNumberInput
             id={timeoutId}
-            type="number"
             min={1}
             max={60_000}
             value={options.ackTimeoutMs}
-            onChange={(e) => {
-              const n = Math.round(Number(e.target.value));
-              if (e.target.value === '' || !Number.isFinite(n)) return;
-              set({ ackTimeoutMs: Math.min(60_000, Math.max(1, n)) });
-            }}
+            toSaved={(typed) => Math.min(60_000, Math.max(1, Math.round(typed)))}
+            onValueChange={(ackTimeoutMs) => set({ ackTimeoutMs })}
             className="h-7 w-24 bg-sp-surface-lo border border-sp-line px-2 font-mono text-sp-12 text-sp-text"
           />
         </label>

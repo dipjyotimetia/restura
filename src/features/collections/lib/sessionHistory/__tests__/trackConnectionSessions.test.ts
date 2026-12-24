@@ -71,6 +71,25 @@ describe('WebSocket sessions in history (#904)', () => {
     expect(history()).toHaveLength(1);
   });
 
+  it('counts messages of a flood that never fitted in the capped log', () => {
+    const ws = useWebSocketStore.getState();
+    const id = ws.createConnection('wss://echo.test');
+    ws.updateConnectionStatus(id, 'connected');
+    const flood = (count: number) =>
+      ws.addMessages(
+        id,
+        Array.from({ length: count }, () => ({ type: 'received' as const, content: 'x' }))
+      );
+    ws.addMessage(id, 'sent', 'go');
+    flood(3000);
+    flood(200);
+    ws.clearMessages(id);
+    flood(1500);
+    ws.updateConnectionStatus(id, 'disconnected');
+
+    expect(history()[0]?.session).toMatchObject({ sent: 1, received: 4700, omitted: 4691 });
+  });
+
   it('records nothing for a connection that never connected', () => {
     const ws = useWebSocketStore.getState();
     const id = ws.createConnection('wss://echo.test');

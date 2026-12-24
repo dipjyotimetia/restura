@@ -169,6 +169,41 @@ describeOrSkip('Desktop Kafka (live Redpanda broker)', () => {
     expect(consoleErrors).toEqual([]);
   });
 
+  test('uses a broker that was only typed, and survives a refused topic name', async ({
+    app: page,
+    brokers,
+  }) => {
+    await page.getByRole('button', { name: 'Choose request protocol', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Kafka', exact: true }).click();
+    await page.getByRole('tab', { name: 'Connection', exact: true }).click();
+    const form = page.getByRole('tabpanel', { name: 'Connection' });
+    await form.getByRole('button', { name: /^Remove broker/ }).click();
+    await form.getByLabel('Bootstrap brokers').click();
+    await page.keyboard.type(brokers.kafka);
+    await page.getByRole('button', { name: 'Connect', exact: true }).click();
+    await expect(page.getByRole('button', { name: /Disconnect/ })).toBeVisible({ timeout: 20_000 });
+
+    await page.getByRole('tab', { name: 'Admin', exact: true }).click();
+    const admin = page.getByRole('tabpanel', { name: 'Admin' });
+    await admin.getByLabel('Topic name').fill('bad topic/ünï');
+    await admin.getByRole('button', { name: 'Create', exact: true }).click();
+    await expect(admin.getByText(/Topic must start with/)).toBeVisible();
+    // The panel used to stay disabled here.
+    await admin.getByRole('button', { name: 'List topics' }).click();
+    await expect(admin.getByText(/\d+ topics?/).first()).toBeVisible({ timeout: 15_000 });
+
+    await page.getByRole('tab', { name: 'Consume', exact: true }).click();
+    const consume = page.getByRole('tabpanel', { name: 'Consume' });
+    await consume.getByPlaceholder('topic-name').click();
+    await page.keyboard.type('typed-topic');
+    await page.keyboard.press('Enter');
+    await expect(consume.getByRole('button', { name: 'Remove topic typed-topic' })).toBeVisible();
+    await page
+      .getByRole('button', { name: /Disconnect/ })
+      .first()
+      .click();
+  });
+
   test('producer stream writes reach the broker and the panel reports the write', async ({
     app: page,
     brokers,

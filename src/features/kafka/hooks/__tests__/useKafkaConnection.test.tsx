@@ -66,6 +66,24 @@ describe('useKafkaConnection', () => {
     expect(useKafkaStore.getState().connectionByTabId).toHaveProperty('kafka-tab');
   });
 
+  it('connects with a broker that was typed but not added', async () => {
+    const { result } = renderHook(() => useKafkaConnection());
+
+    act(() => {
+      result.current.removeBroker(0);
+      result.current.setBrokerDraft(' broker-2:9092 ');
+    });
+    await act(async () => {
+      await result.current.connect();
+    });
+
+    expect(mocks.connect).toHaveBeenCalledWith(
+      expect.objectContaining({ bootstrapBrokers: ['broker-2:9092'] })
+    );
+    expect(result.current.brokerDraft).toBe('');
+    expect(result.current.connection?.bootstrapBrokers).toEqual(['broker-2:9092']);
+  });
+
   it('stores an inline registry bearer token draft as a sentinel before connecting', async () => {
     const { result } = renderHook(() => useKafkaConnection());
     const connection = result.current.connection!;

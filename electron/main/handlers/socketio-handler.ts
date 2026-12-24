@@ -3,6 +3,7 @@ import { Agent as HttpAgent } from 'node:http';
 import { Agent as HttpsAgent } from 'node:https';
 import type { ProtocolSecretValue as SecretVariable } from '@shared/protocol/types';
 import { createLogger } from '@shared/runtime/logger';
+import { socketIoConnectErrorMessage } from '@shared/socketio-connect-error';
 import { SOCKETIO_RESERVED_EVENTS, socketioChannels } from '@shared/socketio-constants';
 import { prepareIncomingArgs, SOCKETIO_MAX_INCOMING_BYTES } from '@shared/socketio-payload';
 import { socketIoConnectUrl } from '@shared/socketio-url';
@@ -148,16 +149,6 @@ function disposeSocketIo(entry: ActiveSocketIO): void {
 // functions, not the eventChannel(prefix,id) shape registry.emit uses), so the
 // registry is used purely for bookkeeping here.
 const activeConnections = new StreamRegistry<ActiveSocketIO>({ dispose: disposeSocketIo });
-
-/** engine.io reports a websocket 3xx as a bare "websocket error"; name the cause. */
-function connectErrorMessage(err: Error & { description?: { message?: unknown } }): string {
-  const detail = err.description?.message;
-  const status =
-    typeof detail === 'string' ? /Unexpected server response: (3\d\d)/.exec(detail) : null;
-  return status
-    ? `Server redirected the Socket.IO handshake (HTTP ${status[1]}); redirects aren't followed`
-    : err.message;
-}
 
 type SendResult = { success: boolean; error?: string };
 type SecretVariables = Record<string, SecretVariable>;
@@ -368,7 +359,7 @@ export function registerSocketIoHandlerIPC(): void {
           // reconnection off: the renderer must stop showing "connecting".
           const willRetry = socket.active && socket.io.reconnection();
           emitTo(webContentsId, socketioChannels.error(connectionId), {
-            message: redact(connectErrorMessage(err)),
+            message: redact(socketIoConnectErrorMessage(err)),
             willRetry,
           });
           // Nothing will retry: release the entry (and its socket + pinned

@@ -41,7 +41,9 @@ function ConsumerPanel({
   connectionOverride,
   updateConsumer = vi.fn(),
   initialMode = 'latest',
+  onAddTopic = vi.fn(),
 }: {
+  onAddTopic?: () => void;
   offsetSpecInvalid?: boolean;
   consumerPaused?: boolean;
   connectionOverride?: KafkaConnection;
@@ -75,7 +77,7 @@ function ConsumerPanel({
         setTimestampDraft={setTimestampDraft}
         offsetSpecInvalid={offsetSpecInvalid}
         timestampInvalid={false}
-        onAddTopic={vi.fn()}
+        onAddTopic={onAddTopic}
         onRemoveTopic={vi.fn()}
         onSubscribe={vi.fn()}
         onUnsubscribe={vi.fn()}
@@ -96,6 +98,18 @@ describe('KafkaConsumerPanel', () => {
 
     expect(screen.getByRole('button', { name: 'Subscribe' })).toBeDisabled();
     expect(screen.getByText(/Seeks every subscribed topic/)).toBeInTheDocument();
+  });
+
+  it('adds the typed topic on Enter', async () => {
+    const user = userEvent.setup();
+    const onAddTopic = vi.fn();
+    render(<ConsumerPanel onAddTopic={onAddTopic} />);
+
+    await user.type(screen.getByLabelText('Topics'), 'orders');
+    expect(onAddTopic).not.toHaveBeenCalled();
+    await user.keyboard('{Enter}');
+
+    expect(onAddTopic).toHaveBeenCalledOnce();
   });
 
   it('owns start position, runtime state, and progressively disclosed tuning', async () => {

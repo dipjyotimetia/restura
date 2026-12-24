@@ -1,5 +1,5 @@
-import { ArrowLeftRight, Plug, Send, Trash2, X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Plug, Trash2 } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
@@ -35,9 +35,14 @@ import { Tabs, TabsContent } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { MQTT_SECRET_LABELS, mqttManager, mqttSecretKey } from '@/features/mqtt/lib/mqttManager';
 import { connectMqttWithVariables, resolveMqttText } from '@/features/mqtt/lib/mqttVariables';
-import { type PublishInput, publishWithVariables } from '@/features/mqtt/lib/publishWithVariables';
+import {
+  type PublishInput,
+  type PublishOptions,
+  publishWithVariables,
+} from '@/features/mqtt/lib/publishWithVariables';
 import type { MqttQoS, MqttSubscriptionOptions } from '@/features/mqtt/store/useMqttStore';
 import { MQTT_SECRET_SENTINEL, useMqttStore } from '@/features/mqtt/store/useMqttStore';
+import { appendedVersion } from '@/hooks/useStickToBottom';
 import { putBrokerSecret, removeBrokerSecret } from '@/lib/shared/broker-secrets';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { getElectronAPI } from '@/lib/shared/platform';
@@ -54,6 +59,7 @@ import { startMqttAssertionWatcher } from '../lib/mqttAssertions';
 import { MqttCodeButton } from './MqttCodeDialog';
 import { MQTT_BROKER_URL_FIELD_ID, MqttConnectionForm } from './MqttConnectionForm';
 import { MqttMessagesPanel } from './MqttMessagesPanel';
+import { MqttPublishActions } from './MqttPublishActions';
 import {
   DEFAULT_PUBLISH_SETTINGS,
   MqttPublishOptions,
@@ -126,6 +132,8 @@ function MqttClient() {
   const [subIdentifier, setSubIdentifier] = useState<number | undefined>(undefined);
   /** requestId of the in-flight MQTT 5 request, if any. */
   const [pendingRequestId, setPendingRequestId] = useState<string | null>(null);
+  /** Why the last publish failed: the log that also says so is on another tab. */
+  const [publishError, setPublishError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState('messages');
   const [paused, setPaused] = useState(false);
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
@@ -134,6 +142,7 @@ function MqttClient() {
     setSelectedMessageId(null);
     setPaused(false);
     setPendingRequestId(null);
+    setPublishError(null);
     // MQTT 5 publish properties / subscription options are per broker: never
     // carry tab A's response topic, alias or correlation data onto broker B.
     setPublishSettings(DEFAULT_PUBLISH_SETTINGS);
@@ -141,6 +150,8 @@ function MqttClient() {
     setSubIdentifier(undefined);
   }, [activeConnectionId]);
 
+  const shownConnection = useRef(activeConnectionId);
+  shownConnection.current = activeConnectionId;
   const connectionId = connection?.id;
   const connectionMessages = connection?.messages;
   const filteredMessages = useMemo(
@@ -237,8 +248,13 @@ function MqttClient() {
     removeConnection(id);
   };
   // {{var}} resolution, unresolved warnings and secret masking: publishWithVariables (#974).
-  const publishInput = async (input: PublishInput): Promise<void> => {
-    if (connection && input.topic) await publishWithVariables(connection.id, input);
+  const publish = async (input: PublishInput, options?: PublishOptions): Promise<void> => {
+    if (!connection || !input.topic) return;
+    setPublishError(null);
+    const result = await publishWithVariables(connection.id, input, undefined, options);
+    if (!result.ok && !result.cancelled && shownConnection.current === connection.id) {
+      setPublishError(result.error);
+    }
   };
   const isV5 = connection?.protocolVersion === 5;
   const composerInput = (): PublishInput => ({
@@ -262,10 +278,7 @@ function MqttClient() {
         }
       : {}),
   });
-  const handlePublish = async (): Promise<void> => {
-    if (!connection || !pubTopic) return;
-    await publishWithVariables(connection.id, composerInput(), undefined, composerOptions());
-  };
+  const handlePublish = (): Promise<void> => publish(composerInput(), composerOptions());
   // MQTT 5 request/response (O-10): publish, then wait for the correlated reply.
   const handleRequest = async (): Promise<void> => {
     if (!connection || !pubTopic || pendingRequestId) return;
@@ -273,7 +286,7 @@ function MqttClient() {
     setPendingRequestId(requestId);
     try {
       const { topicAlias: _alias, ...options } = composerOptions();
-      await publishWithVariables(connection.id, composerInput(), undefined, {
+      await publish(composerInput(), {
         ...options,
         request: { requestId, timeoutMs: publishSettings.requestTimeoutMs },
       });
@@ -437,7 +450,7 @@ function MqttClient() {
           className="flex min-h-0 flex-1 flex-col gap-pane"
         >
           <MqttTabStrip
-            messages={connection.messages.length}
+            messages={appendedVersion(connection.messages.length, connection.droppedCount)}
             subscriptions={connection.subscriptions.length}
           />
 
@@ -472,7 +485,7 @@ function MqttClient() {
                   setPubQos(t.qos);
                   setPubRetain(t.retain);
                 }}
-                onSend={(t) => void publishInput(t)}
+                onSend={(t) => void publish(t)}
                 createFromComposer={createTemplate}
                 canSend={isConnected}
                 describe={(t) => `${t.topic} · QoS ${t.qos}${t.retain ? ' · retain' : ''}`}
@@ -560,29 +573,15 @@ function MqttClient() {
                 isV5={isV5}
                 serverTopicAliasMaximum={connection.serverTopicAliasMaximum}
               />
-              <div className="flex items-center gap-2">
-                <span id="mqtt-pub-hint" className="sr-only">
-                  Press Control or Command plus Enter to publish.
-                </span>
-                <Button onClick={handlePublish} disabled={!isConnected || !pubTopic}>
-                  <Send className="h-3.5 w-3.5" /> Publish
-                </Button>
-                {isV5 &&
-                  (pendingRequestId ? (
-                    <Button variant="outline" onClick={handleCancelRequest}>
-                      <X className="h-3.5 w-3.5" /> Cancel request
-                    </Button>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      onClick={handleRequest}
-                      disabled={!isConnected || !pubTopic}
-                      title="Publish with a response topic + correlation data and wait for the reply"
-                    >
-                      <ArrowLeftRight className="h-3.5 w-3.5" /> Request
-                    </Button>
-                  ))}
-              </div>
+              <MqttPublishActions
+                isV5={isV5}
+                canPublish={isConnected && !!pubTopic}
+                requestPending={pendingRequestId !== null}
+                error={publishError}
+                onPublish={() => void handlePublish()}
+                onRequest={() => void handleRequest()}
+                onCancelRequest={() => void handleCancelRequest()}
+              />
             </Floater>
           </TabsContent>
 
@@ -602,6 +601,7 @@ function MqttClient() {
             subscriptions={connection.subscriptions}
           />
           <MqttConnectionForm
+            key={connection.id}
             connection={connection}
             passwordDraft={passwordDraft}
             passphraseDraft={passphraseDraft}

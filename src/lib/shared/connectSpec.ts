@@ -22,7 +22,9 @@
  * placeholder, and SSE refuses a credential only main could apply instead of
  * connecting anonymously.
  */
+
 import { resolveEffectiveAuth } from '@shared/auth/inheritance';
+import { redactUrlCredentialsForStorage } from '@shared/collections/postman/text-redaction';
 import { withStreamScheme, withWebSocketScheme } from '@shared/protocol/default-scheme';
 import {
   authHeaderNames,
@@ -30,6 +32,7 @@ import {
   withConnectionQuery,
 } from '@shared/protocol/request-spec';
 import { websocketUnsupportedAuthError } from '@shared/protocol/streaming-auth';
+import { mergeWsSubprotocols } from '@shared/protocol/ws-subprotocols';
 import type { SecretValue } from '@shared/secrets/secret-ref';
 import { referencesSecretVariable } from '@shared/variables/secret-variable-token';
 import { scanVariableTokens } from '@shared/variables/tokens';
@@ -46,6 +49,7 @@ import {
   type ReflectionCredentials,
   reflectionCredentialsFor,
 } from '@/features/grpc/lib/grpcReflection';
+import { secretValueMasker } from '@/features/http/lib/requestEvidence';
 import { buildMcpConnectAuth } from '@/features/mcp/lib/mcpAuth';
 import type { McpClientStdioOptions } from '@/features/mcp/lib/mcpClient';
 import { buildStdioLaunch } from '@/features/mcp/lib/mcpStdioLaunch';
@@ -154,8 +158,30 @@ export function previewConnectText(
   }
 }
 
+/**
+ * The URL to show for a connection (log rows, Frames, Timeline, exports):
+ * secret-variable values and a query-placed credential are masked.
+ */
+function displayUrlOf(
+  url: string,
+  scope: ConnectScope,
+  credentialParams: Record<string, string>
+): string {
+  const values = { ...scope.values };
+  const names = [...(scope.secretNames ?? [])];
+  for (const [key, value] of Object.entries(credentialParams)) {
+    const name = `credential:${key}`;
+    names.push(name);
+    values[name] = value;
+  }
+  const mask = secretValueMasker(names, values, (text) => resolveRequestScopeText(text, scope));
+  return redactUrlCredentialsForStorage(mask(url));
+}
+
 export interface SseConnectSpec {
   url: string;
+  /** `url` with its secrets masked, for anything the user can see or export. */
+  displayUrl: string;
   headers: Record<string, string>;
   /** Auth-added header names, removed on a redirect to another origin. */
   stripOnOriginChange: string[];
@@ -205,6 +231,7 @@ export function resolveSseConnect(
     return {
       ok: true,
       url,
+      displayUrl: displayUrlOf(url, scope, credential.params),
       headers,
       stripOnOriginChange: authHeaderNames(auth),
       credentialed: effective.auth !== undefined && effective.auth.type !== 'none',
@@ -214,6 +241,8 @@ export function resolveSseConnect(
 
 export interface WebSocketConnectSpec {
   url: string;
+  /** `url` with its secrets masked, for anything the user can see or export. */
+  displayUrl: string;
   /** Resolved handshake headers, auth headers included (empty when none). */
   headers: Record<string, string>;
   /** Resolved subprotocols; absent when none are configured. */
@@ -280,11 +309,13 @@ export function resolveWebSocketConnect(
     // A token left in the URL may hold the scheme itself, so only a finished
     // URL gets the default one.
     const url = urlDeferred ? resolvedUrl : withWebSocketScheme(resolvedUrl);
-    const headers = resolveHeaders(scope, connection.headers, policy);
     // An entry that resolves to nothing is dropped, as in the CLI.
-    const protocols = (connection.protocols ?? [])
-      .map((p) => resolveField(scope, p, 'subprotocol', policy))
-      .filter(Boolean);
+    const { headers, protocols } = mergeWsSubprotocols(
+      resolveHeaders(scope, connection.headers, policy),
+      (connection.protocols ?? [])
+        .map((p) => resolveField(scope, p, 'subprotocol', policy))
+        .filter(Boolean)
+    );
     const authDeferred = new Set<string>();
     const auth = resolveAuthVariables(effective, (text) =>
       resolveField(scope, text, 'auth', desktop ? { defer: authDeferred } : policy)
@@ -309,12 +340,22 @@ export function resolveWebSocketConnect(
             'This auth uses a keychain-stored or external secret, which only the Restura desktop app can apply to a WebSocket handshake.',
         };
       }
-      return { ok: true, url, headers, credentialed, mainSideAuth: pickHeaderAuth(auth), ...extra };
+      return {
+        ok: true,
+        url,
+        displayUrl: displayUrlOf(url, scope, {}),
+        headers,
+        credentialed,
+        mainSideAuth: pickHeaderAuth(auth),
+        ...extra,
+      };
     }
     mergeAuthHeaders(headers, credential.headers);
+    const finalUrl = withConnectionQuery(url, [], credential.params);
     return {
       ok: true,
-      url: withConnectionQuery(url, [], credential.params),
+      url: finalUrl,
+      displayUrl: displayUrlOf(finalUrl, scope, credential.params),
       headers,
       credentialed,
       ...extra,

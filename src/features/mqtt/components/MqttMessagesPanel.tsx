@@ -176,7 +176,11 @@ export function MqttMessagesPanel({
       <StreamStats>
         <Stat inline label="Subscriptions" value={connection.subscriptions.length || '—'} />
         <Stat inline label="Client ID" value={connection.clientId || '—'} />
-        <Stat inline label="Messages" value={connection.messages.length} />
+        <Stat
+          inline
+          label="Messages"
+          value={appendedVersion(connection.messages.length, connection.droppedCount)}
+        />
         <Stat inline label="Msg/Sec" value={msgPerSec.toFixed(1)} />
         <Stat inline label="Keepalive" value={`${connection.keepalive}s`} />
       </StreamStats>

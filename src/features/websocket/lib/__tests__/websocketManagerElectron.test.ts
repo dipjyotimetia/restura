@@ -233,7 +233,28 @@ describe('websocketManager on Electron', () => {
     });
   });
 
+  it('shows the masked URL when it connects', () => {
+    const connect = (url: string, shown?: string) =>
+      websocketManager.connect(id, url, [], undefined, undefined, undefined, shown);
+    connect('wss://x.example/?k=s3cret', 'wss://x.example/?k=[REDACTED]');
+    api.emit(`ws:open:${id}`, { protocol: '' });
+    expect(conn(id)?.messages.at(-1)?.content).toContain('Connected to wss://x.example/?k=[RED');
+
+    connect('wss://u:pw@x.example/?access_token=t0k');
+    api.emit(`ws:open:${id}`, { protocol: '' });
+    expect(conn(id)?.messages.at(-1)?.content).not.toMatch(/pw|t0k/);
+  });
+
   describe('auto-reconnect (#902)', () => {
+    it('does not retry a handshake the server answered with a final status', () => {
+      websocketManager.connect(id, 'wss://x.example');
+      api.emit(`ws:error:${id}`, { message: 'Unexpected server response: 401', final: true });
+      api.emit(`ws:close:${id}`, { code: 1006, reason: '' });
+      expect(status(id)).toBe('disconnected');
+      expect(conn(id)?.messages.at(-1)?.content).toMatch(/^Not reconnecting: the server refused/);
+      expect(api.connect).toHaveBeenCalledOnce();
+    });
+
     it('reconnects after an unexpected close with backoff, reusing url/headers/protocols', async () => {
       websocketManager.connect(id, 'ws://example.com', ['chat'], { Authorization: 'Bearer x' });
       api.emit(`ws:open:${id}`, { protocol: 'chat' });

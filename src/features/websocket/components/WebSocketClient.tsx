@@ -182,8 +182,7 @@ function WebSocketClient() {
   // Counts (memoised so we don't walk the full message list on every render).
   const counts = useMemo(() => {
     if (!connection) return { sent: 0, received: 0 };
-    let sent = 0;
-    let received = 0;
+    let { sent, received } = connection.evicted ?? { sent: 0, received: 0 };
     for (const m of connection.messages) {
       if (m.type === 'sent') sent++;
       else if (m.type === 'received') received++;
@@ -235,7 +234,8 @@ function WebSocketClient() {
       addMessage(activeConnectionId, 'system', `Connection refused: ${spec.error}`);
       return;
     }
-    const { url, headers, protocols, mainSideAuth, credentialed, secretVariables } = spec;
+    const { url, displayUrl, headers, protocols, mainSideAuth, credentialed, secretVariables } =
+      spec;
     try {
       // ws:// carries credentials in cleartext (#898); configured auth always confirms.
       if (
@@ -250,7 +250,8 @@ function WebSocketClient() {
         protocols,
         Object.keys(headers).length > 0 ? headers : undefined,
         mainSideAuth,
-        secretVariables
+        secretVariables,
+        displayUrl
       );
     } catch (error) {
       console.error('Failed to connect:', error);
@@ -668,6 +669,7 @@ function WebSocketClient() {
           config={
             <div className="h-full pb-1">
               <WebSocketConnectionOptions
+                key={activeConnectionId}
                 connectionId={activeConnectionId}
                 savedRequestId={savedRequestId}
               />

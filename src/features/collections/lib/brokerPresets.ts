@@ -34,6 +34,7 @@ import {
 import { useMqttStore } from '@/features/mqtt/store/useMqttStore';
 import { isElectron } from '@/lib/shared/platform';
 import { secureStorage } from '@/lib/shared/secure-storage';
+import { useCollectionStore } from '@/store/useCollectionStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { BrokerRequest, CollectionItem, KafkaRequest, MqttRequest, RequestTab } from '@/types';
 import { isBrokerRequest } from '@/types';
@@ -131,6 +132,34 @@ export async function openBrokerPreset(
     await applyMqttPresetSecrets(connectionId, preset.id, secrets);
   }
   return tabId;
+}
+
+/**
+ * Put the credentials stored for the preset `tab` is linked to onto its
+ * connection (a reopened tab: closing it deleted the connection's own copies).
+ * Returns false when there is no preset, no stored credential, or the tab
+ * points at another broker than the one they were saved for.
+ */
+export async function restoreSavedPresetCredentials(
+  tab: Pick<RequestTab, 'id' | 'savedRequestId'>,
+  connectionId: string
+): Promise<boolean> {
+  const itemId = tab.savedRequestId;
+  const collection = itemId && useCollectionStore.getState().getCollectionByItemId(itemId);
+  const preset = collection ? findItemById(collection.items, itemId)?.request : undefined;
+  if (!preset || !isBrokerRequest(preset)) return false;
+  const current = snapshotBrokerTab({ id: tab.id, modeOverride: preset.type }, '', preset.id);
+  if (!current || !(await credentialsMatchPreset(current.request))) return false;
+  if (preset.type === 'kafka') {
+    const secrets = await readKafkaPresetSecrets(preset.id);
+    if (Object.keys(secrets).length === 0) return false;
+    await applyKafkaPresetSecrets(preset.id, connectionId, secrets);
+  } else {
+    const secrets = await readMqttPresetSecrets(preset.id);
+    if (Object.keys(secrets).length === 0) return false;
+    await applyMqttPresetSecrets(connectionId, preset.id, secrets);
+  }
+  return true;
 }
 
 export interface BrokerPresetSnapshot {

@@ -6,6 +6,7 @@ import { withConnectionQuery } from '@shared/protocol/request-spec';
 import { websocketUnsupportedAuthError } from '@shared/protocol/streaming-auth';
 import { validateURL } from '@shared/protocol/url-validation';
 import { parseHexBytes, WS_MAX_FRAME_BYTES } from '@shared/protocol/ws-frame';
+import { mergeWsSubprotocols } from '@shared/protocol/ws-subprotocols';
 import type { WebSocket } from 'ws';
 import type { LoadedRequest } from '../collectionLoader';
 import { explicitProxy, proxiedConnection } from '../envProxy';
@@ -68,12 +69,15 @@ export async function executeWebSocketItem(
   const req = item.request;
   const resolve = (text: string) => resolveVarsDeep(text, opts.vars);
 
-  const headers: Record<string, string> = {};
+  const headerRows: Record<string, string> = {};
   for (const h of req.headers ?? []) {
     const key = h.enabled ? resolve(h.key) : '';
-    if (key) headers[key] = resolve(h.value);
+    if (key) headerRows[key] = resolve(h.value);
   }
-  const protocols = (req.protocols ?? []).map(resolve).filter(Boolean);
+  const { headers, protocols } = mergeWsSubprotocols(
+    headerRows,
+    (req.protocols ?? []).map(resolve).filter(Boolean)
+  );
   const draft = req.message;
   const body = draft?.body ? resolve(draft.body) : undefined;
   let initialMessage: string | Buffer | undefined = body;

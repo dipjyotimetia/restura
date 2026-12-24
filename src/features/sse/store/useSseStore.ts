@@ -25,6 +25,9 @@ export interface SseEventRecord {
   timestamp: number;
 }
 
+/** An event to log; `timestamp` is when it arrived and defaults to now. */
+export type SseEventInput = Omit<SseEventRecord, 'id' | 'timestamp'> & { timestamp?: number };
+
 /** A system message (connect / disconnect / error) for the UI log */
 export interface SseSystemMessage {
   id: string;
@@ -79,12 +82,9 @@ interface SseState {
   setLastEventId: (id: string, lastEventId: string | undefined) => void;
   setLastConnectedAt: (id: string, ts: number) => void;
 
-  appendEvent: (connectionId: string, event: Omit<SseEventRecord, 'id' | 'timestamp'>) => void;
+  appendEvent: (connectionId: string, event: SseEventInput) => void;
   /** Batch append: one store update for many inbound events (see `bufferSseEvent`). */
-  appendEvents: (
-    connectionId: string,
-    events: Array<Omit<SseEventRecord, 'id' | 'timestamp'>>
-  ) => void;
+  appendEvents: (connectionId: string, events: SseEventInput[]) => void;
   appendSystem: (connectionId: string, message: string) => void;
   clearLog: (connectionId: string) => void;
 
@@ -103,12 +103,10 @@ const DEFAULT_MAX_RECONNECT_ATTEMPTS = 5;
 const DEFAULT_RECONNECT_DELAY = 1000;
 const MAX_LOG_PER_CONNECTION = 1000;
 
-type InboundSseEvent = Omit<SseEventRecord, 'id' | 'timestamp'>;
-
 /** Inbound events are batched into one store update per tick (a token flood must not re-render per chunk). */
 const INBOUND_FLUSH_INTERVAL_MS = 100;
 
-const inbound = new CoalescingBuffer<InboundSseEvent>(
+const inbound = new CoalescingBuffer<SseEventInput>(
   (connectionId, batch) => useSseStore.getState().appendEvents(connectionId, batch),
   { intervalMs: INBOUND_FLUSH_INTERVAL_MS }
 );
@@ -118,8 +116,8 @@ const inbound = new CoalescingBuffer<InboundSseEvent>(
  * arrival order; `appendSystem` / `appendEvent` flush the queue first, so
  * system rows never overtake events that arrived before them.
  */
-export function bufferSseEvent(connectionId: string, event: InboundSseEvent): void {
-  inbound.push(connectionId, event);
+export function bufferSseEvent(connectionId: string, event: SseEventInput): void {
+  inbound.push(connectionId, { timestamp: Date.now(), ...event });
 }
 
 /** Deliver buffered events now (stream teardown). */
@@ -263,7 +261,7 @@ export const useSseStore = create<SseState>()(
             data: event.data,
             ...(event.lastEventId !== undefined ? { lastEventId: event.lastEventId } : {}),
             ...(event.retry !== undefined ? { retry: event.retry } : {}),
-            timestamp: Date.now(),
+            timestamp: event.timestamp ?? Date.now(),
           }));
           const { log, droppedCount } = capLog(c.log.concat(records), c.droppedCount);
           // One console update per batch (not per frame): each addFrame copies the

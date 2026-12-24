@@ -39,7 +39,7 @@ import { useTimelineRegexMatches } from './useTimelineRegexMatches';
 const SEARCH_MODES: Array<{ value: TimelineSearchMode; label: string; placeholder: string }> = [
   { value: 'text', label: 'Text', placeholder: 'Search payload, label, connection…' },
   { value: 'regex', label: 'Regex', placeholder: 'e.g. "orderId":\\s*\\d+' },
-  { value: 'jsonpath', label: 'JSONPath', placeholder: 'e.g. $.type or $[?(@.id > 10)]' },
+  { value: 'jsonpath', label: 'JSONPath', placeholder: 'e.g. $.type or $.items[?(@.id > 10)]' },
 ];
 
 /** Rendering every row of a 5k-event buffer janks; show the newest slice. */

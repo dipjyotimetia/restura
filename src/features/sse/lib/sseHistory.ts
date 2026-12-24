@@ -1,8 +1,12 @@
 import { isLiveStatus } from '@/lib/shared/connection-lifecycle';
-import { createSessionRecorder, type SessionRecorder } from '@/store/lib/historySession';
+import {
+  createSessionRecorder,
+  missedRows,
+  type SessionRecorder,
+} from '@/store/lib/historySession';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import type { SseRequest } from '@/types';
-import { type SseLogEntry, useSseStore } from '../store/useSseStore';
+import { type SseConnection, type SseLogEntry, useSseStore } from '../store/useSseStore';
 
 /**
  * One History entry per user-started SSE stream (#904): the session starts
@@ -23,6 +27,8 @@ interface Tracked {
   /** Id of the last log row absorbed; later rows are new. */
   lastSeenId?: string;
   log?: readonly SseLogEntry[];
+  /** Rows the log had taken in by then, evicted ones included. */
+  appended?: number;
 }
 
 const tracked = new Map<string, Tracked>();
@@ -39,10 +45,15 @@ function indexAfter(log: readonly SseLogEntry[], id: string | undefined): number
   return 0; // cleared log: every row is new
 }
 
-function absorb(entry: Tracked, recorder: SessionRecorder, log: readonly SseLogEntry[]): void {
+function absorb(entry: Tracked, recorder: SessionRecorder, connection: SseConnection): void {
+  const { log } = connection;
   if (log === entry.log) return;
+  const appended = log.length + (connection.droppedCount ?? 0);
+  const start = indexAfter(log, entry.lastSeenId);
+  recorder.countMissed(missedRows(entry.appended ?? 0, appended, log.length - start));
   entry.log = log;
-  for (let i = indexAfter(log, entry.lastSeenId); i < log.length; i++) {
+  entry.appended = appended;
+  for (let i = start; i < log.length; i++) {
     const row = log[i];
     if (row?.kind !== 'event') continue;
     recorder.push({
@@ -76,11 +87,12 @@ function flush(): void {
       continue;
     }
     if (recorder) {
-      absorb(entry, recorder, connection.log);
+      absorb(entry, recorder, connection);
       if (!isLiveStatus(connection.status)) end(connectionId, entry, recorder);
     } else if (connection.status === 'connected') {
       entry.recorder = createSessionRecorder();
       entry.log = connection.log;
+      entry.appended = connection.log.length + (connection.droppedCount ?? 0);
       entry.lastSeenId = connection.log[connection.log.length - 1]?.id;
     }
   }

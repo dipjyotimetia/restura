@@ -167,8 +167,7 @@ function SocketIOClient() {
 
   const counts = useMemo(() => {
     if (!connection) return { sent: 0, received: 0 };
-    let sent = 0;
-    let received = 0;
+    let { sent, received } = connection.evicted ?? { sent: 0, received: 0 };
     for (const e of connection.events) {
       if (e.direction === 'sent') sent++;
       else if (e.direction === 'received') received++;
@@ -349,7 +348,7 @@ function SocketIOClient() {
           radius="panel"
           className="flex flex-col px-3 py-3 shrink-0 max-h-[45vh] overflow-auto"
         >
-          <SocketIOConnectionOptions connection={connection} />
+          <SocketIOConnectionOptions key={connection.id} connection={connection} />
         </Floater>
       )}
 
@@ -604,10 +603,10 @@ function SocketIOClient() {
                   className="w-full"
                 />
               </div>
-              <div className="flex-1 min-h-0 overflow-hidden p-2">
+              <div className="flex flex-1 min-h-0 flex-col overflow-hidden p-2">
                 <CodeEditorFrame
                   gutter={false}
-                  className="h-full has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-sp-accent"
+                  className="min-h-0 flex-1 has-[textarea:focus-visible]:ring-2 has-[textarea:focus-visible]:ring-sp-accent"
                 >
                   <textarea
                     value={emitArgsText}
@@ -625,7 +624,10 @@ function SocketIOClient() {
                   />
                 </CodeEditorFrame>
                 {emitError && (
-                  <p className="mt-1 font-mono text-sp-11" style={{ color: 'var(--color-danger)' }}>
+                  <p
+                    className="mt-1 shrink-0 font-mono text-sp-11"
+                    style={{ color: 'var(--color-danger)' }}
+                  >
                     JSON error: {emitError}
                   </p>
                 )}
