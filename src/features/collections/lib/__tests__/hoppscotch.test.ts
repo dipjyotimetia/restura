@@ -818,3 +818,111 @@ describe('Hoppscotch nodes without a name', () => {
     expect(validateImportedCollection(collection)).toEqual({ ok: true });
   });
 });
+
+describe('Hoppscotch request bodies', () => {
+  function importedBody(body: unknown) {
+    const { collection, warnings } = importHoppscotchCollection({
+      name: 'C',
+      requests: [{ name: 'R', url: 'https://a.test', body }],
+    });
+    const request = collection.items[0]?.request as HttpRequest;
+    const { formData, ...rest } = request.body;
+    const rows = formData?.map((f) => [f.key, f.value, f.type, f.enabled]);
+    return {
+      url: request.url,
+      body: { ...rest, ...(rows ? { rows } : {}) },
+      warnings: warnings.map((w) => w.kind),
+    };
+  }
+
+  it.each<[string | null, unknown, object]>([
+    ['application/json', { a: 1 }, { type: 'json', raw: '{"a":1}' }],
+    ['application/json', null, { type: 'json', raw: '' }],
+    ['application/xml', '<a/>', { type: 'xml', raw: '<a/>' }],
+    ['application/xml', null, { type: 'xml', raw: '' }],
+    ['text/plain', 'hi', { type: 'text', raw: 'hi' }],
+    ['text/html', null, { type: 'text', raw: '' }],
+    ['application/octet-stream+binary', null, { type: 'binary' }],
+    [
+      // Bulk-edit text: `#` turns a row off, quotes hold special characters.
+      'application/x-www-form-urlencoded',
+      'a: 1\n#b: 2\n#\n\n"c:d": "x\\ny"\n"bad\\q": z\nflag',
+      {
+        type: 'x-www-form-urlencoded',
+        rows: [
+          ['a', '1', 'text', true],
+          ['b', '2', 'text', false],
+          ['c:d', 'x\ny', 'text', true],
+          ['"bad\\q"', 'z', 'text', true],
+          ['flag', '', 'text', true],
+        ],
+      },
+    ],
+    [
+      'application/x-www-form-urlencoded',
+      [{ key: 'a', value: '1' }, { key: 'b', active: false }, 'junk'],
+      {
+        type: 'x-www-form-urlencoded',
+        rows: [
+          ['a', '1', 'text', true],
+          ['b', '', 'text', false],
+          ['', '', 'text', true],
+        ],
+      },
+    ],
+    ['application/x-www-form-urlencoded', null, { type: 'x-www-form-urlencoded', rows: [] }],
+    [
+      // The file itself can't be exported: its row stays, to pick the file again.
+      'multipart/form-data',
+      [
+        { key: 'avatar', active: true, isFile: true, value: [{}] },
+        { key: 'title', active: false, isFile: false, value: 'x' },
+        {},
+      ],
+      {
+        type: 'form-data',
+        rows: [
+          ['avatar', '', 'file', true],
+          ['title', 'x', 'text', false],
+          ['', '', 'text', true],
+        ],
+      },
+    ],
+    ['multipart/form-data', null, { type: 'form-data', rows: [] }],
+    [null, null, { type: 'none' }],
+  ])('reads a %s body holding %j', (contentType, content, body) => {
+    expect(importedBody({ contentType, body: content })).toEqual({
+      url: 'https://a.test',
+      body,
+      warnings: [],
+    });
+  });
+
+  it.each([{ contentType: 'image/png', body: 'x' }, { contentType: 7 }])(
+    'reports a body it cannot read: %j',
+    (body) => {
+      expect(importedBody(body)).toMatchObject({
+        body: { type: 'none' },
+        warnings: ['unrecognized-body'],
+      });
+    }
+  );
+});
+
+it('imports sparse Hoppscotch data: rows without a flag, variables without a value', () => {
+  const { collection } = importHoppscotchCollection({
+    name: 'C',
+    variables: [{ key: 'old', value: 'v' }, { key: 'blank' }],
+    requests: [{ name: 'R', headers: [{ key: 'X-A', value: '1', description: 'why' }] }],
+  });
+  expect(collection.variables?.map((v) => [v.key, v.value])).toEqual([
+    ['old', 'v'],
+    ['blank', ''],
+  ]);
+  const request = collection.items[0]?.request as HttpRequest;
+  expect(request.url).toBe('');
+  expect(request.headers).toMatchObject([
+    { key: 'X-A', value: '1', enabled: true, description: 'why' },
+  ]);
+  expect(isHoppscotchEnvironment(null)).toBe(false);
+});

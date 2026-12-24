@@ -91,9 +91,10 @@ export function authToBruno(auth: AuthConfig, strict: boolean): BrunoAuthBlock |
       const o = auth.oauth2;
       const accessToken = brunoSecretValue(o?.accessToken);
       const clientSecret = brunoSecretValue(o?.clientSecret);
-      // Bruno writes no `auth:oauth2` block without a grant type, which would drop a
-      // pasted token. It is sent as a bearer token, so it is exported as one.
-      if (!o?.grantType && accessToken) {
+      const password = brunoSecretValue(o?.password);
+      // Bruno writes no `auth:oauth2` block without a grant type it has, which would
+      // drop the token. It is sent as a bearer token, so it is exported as one.
+      if ((!o?.grantType || o.grantType === 'device_code') && accessToken) {
         return { blocks: { bearer: { token: accessToken } }, discriminator: 'bearer' };
       }
       return {
@@ -107,6 +108,8 @@ export function authToBruno(auth: AuthConfig, strict: boolean): BrunoAuthBlock |
             ...(o?.authorizationUrl ? { authorizationUrl: o.authorizationUrl } : {}),
             ...(o?.tokenUrl ? { accessTokenUrl: o.tokenUrl } : {}),
             ...(o?.scope ? { scope: o.scope } : {}),
+            ...(o?.username ? { username: o.username } : {}),
+            ...(password ? { password } : {}),
           },
         },
         discriminator: 'oauth2',

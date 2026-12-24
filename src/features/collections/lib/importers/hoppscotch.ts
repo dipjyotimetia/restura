@@ -66,7 +66,8 @@ const hoppBody = z
 const hoppFormEntry = z
   .object({
     key: z.string().optional(),
-    value: z.string().optional(),
+    // A file row holds a list of blobs, which JSON writes as empty objects.
+    value: z.string().optional().catch(undefined),
     active: z.boolean().optional(),
     isFile: z.boolean().optional(),
   })
@@ -597,9 +598,10 @@ function hoppBodyToInternal(
   const body = parsed.data;
   const ct = String(body.contentType ?? '').toLowerCase();
   if (ct.includes('json')) {
+    if (body.body === undefined || body.body === null) return { type: 'json', raw: '' };
     return {
       type: 'json',
-      raw: typeof body.body === 'string' ? body.body : JSON.stringify(body.body ?? ''),
+      raw: typeof body.body === 'string' ? body.body : JSON.stringify(body.body),
     };
   }
   if (ct.includes('xml')) {

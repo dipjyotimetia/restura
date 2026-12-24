@@ -155,6 +155,8 @@ export function bruAuthToInternal(
           ...(str('authorizationUrl') ? { authorizationUrl: str('authorizationUrl') } : {}),
           ...(str('accessTokenUrl') ? { tokenUrl: str('accessTokenUrl') } : {}),
           ...(str('scope') ? { scope: str('scope') } : {}),
+          ...(str('username') ? { username: str('username') } : {}),
+          ...(str('password') ? { password: str('password') } : {}),
         },
       };
     }
