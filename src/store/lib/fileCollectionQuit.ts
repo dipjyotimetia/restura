@@ -6,12 +6,8 @@
  */
 
 import { isCleanFileCollection } from '../fileReloadGuard';
-import { useCollectionStore } from '../useCollectionStore';
-import {
-  type FileCollectionInfo,
-  syncFileCollection,
-  useFileCollectionStore,
-} from '../useFileCollectionStore';
+import { type FileCollectionInfo, useFileCollectionStore } from '../useFileCollectionStore';
+import { fileCollectionName, saveFileCollection } from './fileCollectionSave';
 
 export interface UnsavedFileCollection {
   collectionId: string;
@@ -23,11 +19,6 @@ export interface FileCollectionSaveFailure {
   collectionId: string;
   name: string;
   error: string;
-}
-
-function displayName(info: FileCollectionInfo): string {
-  const collection = useCollectionStore.getState().getCollectionById(info.collectionId);
-  return collection?.name || info.directoryPath.split(/[\\/]/).pop() || info.directoryPath;
 }
 
 function unsavedInfos(): FileCollectionInfo[] {
@@ -64,7 +55,7 @@ export function whenFileCollectionSavesSettled(timeoutMs = 1500): Promise<void> 
 export function listUnsavedFileCollections(): UnsavedFileCollection[] {
   return unsavedInfos().map((info) => ({
     collectionId: info.collectionId,
-    name: displayName(info),
+    name: fileCollectionName(info),
     directoryPath: info.directoryPath,
   }));
 }
@@ -77,23 +68,10 @@ export function listUnsavedFileCollections(): UnsavedFileCollection[] {
 export async function saveUnsavedFileCollections(): Promise<FileCollectionSaveFailure[]> {
   const failures = await Promise.all(
     unsavedInfos().map(async (info): Promise<FileCollectionSaveFailure | null> => {
-      const name = displayName(info);
-      if (info.syncState === 'conflict') {
-        return {
-          collectionId: info.collectionId,
-          name,
-          error: 'The files changed on disk; resolve the conflict in Restura first',
-        };
-      }
-      try {
-        const result = await syncFileCollection(info.collectionId);
-        return result.success
-          ? null
-          : { collectionId: info.collectionId, name, error: result.error ?? 'Save failed' };
-      } catch (error) {
-        const message = error instanceof Error ? error.message : String(error);
-        return { collectionId: info.collectionId, name, error: message };
-      }
+      const error = await saveFileCollection(info);
+      return error === null
+        ? null
+        : { collectionId: info.collectionId, name: fileCollectionName(info), error };
     })
   );
   return failures.filter((failure): failure is FileCollectionSaveFailure => failure !== null);

@@ -14,11 +14,8 @@ export const VISUALIZER_SANDBOX_CSP =
   "img-src data:; font-src data:; form-action 'none'; base-uri 'none'; " +
   'sandbox allow-scripts';
 
-/** dist/web, seen from the compiled dist/electron/electron/main/security/. */
-const RENDERER_DIR = path.join(__dirname, '../../../../web');
-
 /** True only for the shipped sandbox page itself, by full path. */
-export function isVisualizerSandboxUrl(url: string, rendererDir = RENDERER_DIR): boolean {
+export function isVisualizerSandboxUrl(url: string, rendererDir: string): boolean {
   if (!url.startsWith('file:')) return false;
   try {
     const target = new URL(url);

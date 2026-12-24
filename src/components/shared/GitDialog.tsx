@@ -10,6 +10,7 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { GitChangeGroup } from '@/components/shared/GitChangeGroup';
 import { GitMergeResolver } from '@/components/shared/GitMergeResolver';
 import { GitSyncBar } from '@/components/shared/GitSyncBar';
+import { GitUnsavedNotice } from '@/components/shared/GitUnsavedNotice';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -22,6 +23,7 @@ import { useGit } from '@/hooks/useGit';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { COLLECTION_SYNC_FLAG, useFlag } from '@/lib/shared/feature-flags';
 import { cn } from '@/lib/shared/utils';
+import { saveUnsavedAt } from '@/store/lib/fileCollectionSave';
 
 interface GitDialogProps {
   collectionName: string;
@@ -154,6 +156,14 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
     } finally {
       setBusy(false);
     }
+  };
+
+  // Git reads the folder: edits still only in the app would be left out, and
+  // Sync would call the collection up to date. A merge being continued already
+  // has its result on disk, so nothing may be saved over it.
+  const saveAndSync: typeof sync = async (options) => {
+    const unsaved = mergeActive ? null : await saveUnsavedAt(activeDirectoryPath);
+    return unsaved === null ? sync(options) : { ok: false, error: unsaved };
   };
 
   const handleSync = async (action: 'fetch' | 'pull' | 'push') => {
@@ -322,7 +332,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                   busy={busy}
                   mergeMessage={mergeMessage}
                   onBusyChange={setBusy}
-                  sync={sync}
+                  sync={saveAndSync}
                   setRemote={setRemote}
                 />
               )}
@@ -365,6 +375,11 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
               {/* Changes + commit */}
               <section className="space-y-2">
                 <div className="sp-label">Changes ({changedFiles.length})</div>
+                <GitUnsavedNotice
+                  directoryPath={activeDirectoryPath}
+                  busy={busy || mergeActive}
+                  onSaved={() => void refresh()}
+                />
                 {outsideChanges > 0 && (
                   <p className="text-sp-12 text-sp-muted">
                     {outsideChanges} changed file{outsideChanges === 1 ? '' : 's'} elsewhere in this
