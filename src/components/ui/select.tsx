@@ -5,6 +5,7 @@ import { Check, ChevronDown, ChevronUp } from 'lucide-react';
 import type { ComponentProps } from 'react';
 
 import { cn } from '@/lib/shared/utils';
+import { leaveSendShortcut } from './leaveSendShortcut';
 
 const Select = SelectPrimitive.Root;
 
@@ -15,6 +16,7 @@ const SelectValue = SelectPrimitive.Value;
 const SelectTrigger = ({
   className,
   children,
+  onKeyDown,
   ...props
 }: ComponentProps<typeof SelectPrimitive.Trigger>) => (
   <SelectPrimitive.Trigger
@@ -23,6 +25,10 @@ const SelectTrigger = ({
       className
     )}
     {...props}
+    onKeyDown={(event) => {
+      onKeyDown?.(event);
+      leaveSendShortcut(event);
+    }}
   >
     {children}
     <SelectPrimitive.Icon asChild>

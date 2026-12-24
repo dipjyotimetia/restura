@@ -24,6 +24,8 @@ interface KeyValueTableProps {
   resolvesVariables?: VariableScope;
   /** Offer standard HTTP header names/values (real HTTP headers only). */
   httpHeaders?: boolean;
+  /** Why a row with this key is left out of the request, if it is. */
+  unsentReasonFor?: (key: string) => string | undefined;
 }
 
 /**
@@ -37,6 +39,7 @@ export function KeyValueTable({
   addLabel,
   resolvesVariables,
   httpHeaders = false,
+  unsentReasonFor,
 }: KeyValueTableProps) {
   const scope = resolvesVariables ?? 'connection';
   const getStatus = useVariableStatus(scope);
@@ -76,6 +79,7 @@ export function KeyValueTable({
       showVariableHighlight={resolvesVariables !== undefined}
       variableScope={scope}
       getStatus={getStatus}
+      {...(unsentReasonFor && { unsentReasonFor })}
       {...(httpHeaders && {
         keySuggestions: HEADER_KEY_SUGGESTIONS,
         valueSuggestionsFor: headerValueSuggestionsFor,

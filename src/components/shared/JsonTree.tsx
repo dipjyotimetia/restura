@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { toast } from 'sonner';
 import { type JsonPathSegment, jsonPathFor, previewJson } from '@/lib/shared/jsonTreePath';
+import { LosslessNumber } from '@/lib/shared/losslessJson';
 import { cn } from '@/lib/shared/utils';
 
 /** Children shown per container before a "show more" button. */
@@ -131,11 +132,11 @@ function treeItems(from: HTMLElement): HTMLElement[] {
 }
 
 const isContainer = (v: unknown): v is Record<string, unknown> | unknown[] =>
-  v !== null && typeof v === 'object';
+  v !== null && typeof v === 'object' && !(v instanceof LosslessNumber);
 
 function valueClass(v: unknown): string {
   if (typeof v === 'string') return 'text-success';
-  if (typeof v === 'number') return 'text-sp-accent';
+  if (typeof v === 'number' || v instanceof LosslessNumber) return 'text-sp-accent';
   if (typeof v === 'boolean' || v === null) return 'text-warning';
   return 'text-sp-dim';
 }

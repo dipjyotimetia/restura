@@ -151,4 +151,26 @@ describe('collection run exports', () => {
       skipped: true,
     });
   });
+
+  it('names each failed test and contract check in the HTML Error column', () => {
+    const [request] = run.requests;
+    if (!request) throw new Error('no request');
+    const { error: _error, ...rest } = request;
+    const html = renderCollectionRunHtml({
+      ...run,
+      requests: [
+        {
+          ...rest,
+          assertions: [
+            { name: 'status is 200', passed: false, error: 'expected 404 to equal 200' },
+            { name: 'has id', passed: true },
+            { name: 'Contract: getPet', passed: false },
+          ],
+        },
+      ],
+    });
+    expect(html).toContain(
+      '<td>status is 200: expected 404 to equal 200; Contract: getPet: failed</td>'
+    );
+  });
 });

@@ -1,6 +1,6 @@
 import { JSONPath } from 'jsonpath-plus';
 import { describe, expect, it } from 'vitest';
-import { jsonPathFor, previewJson } from './jsonTreePath';
+import { jsonPathFor, jsonPathProblem, previewJson } from './jsonTreePath';
 
 const doc = {
   user: { name: 'Ada', tags: ['x', 'y'] },
@@ -39,5 +39,31 @@ describe('previewJson', () => {
     expect(previewJson('hi')).toBe('"hi"');
     expect(previewJson(null)).toBe('null');
     expect(previewJson(4)).toBe('4');
+  });
+});
+
+describe('jsonPathProblem', () => {
+  it.each([
+    ['$[', 'Incomplete path: missing a closing ]'],
+    ['$.a[0', 'Incomplete path: missing a closing ]'],
+    ["$['a", "Incomplete path: missing a closing '"],
+    ['$[?(@.a', 'Incomplete path: missing a closing )'],
+    ['$[]', 'Incomplete path: add an index, a name or * between [ and ]'],
+    ['$.a.', 'Incomplete path: add a name or * after the dot'],
+    ['$.a]', 'Invalid path: unexpected ]'],
+  ])('%s', (path, problem) => {
+    expect(jsonPathProblem(path)).toBe(problem);
+  });
+
+  it.each([
+    '$',
+    '$.a[0]',
+    '$..id',
+    "$['it\\'s']",
+    '$[?(@.a > 1)]',
+    '$[?(@.a.match(/[(]/))]',
+    '$[*]',
+  ])('%s is complete', (path) => {
+    expect(jsonPathProblem(path)).toBeUndefined();
   });
 });

@@ -43,7 +43,7 @@ function encodePart(text: string, isKey: boolean): string {
   return isKey ? out.replace(/=/g, '%3D') : out;
 }
 
-export function parseQuery(query: string): Array<{ key: string; value: string }> {
+export function parseQuery(query: string): Pair[] {
   if (!query) return [];
   return query
     .split('&')
@@ -74,11 +74,59 @@ export function buildDisplayUrl(url: string, params: ReadonlyArray<KeyValue>): s
   return `${base}${fullQuery ? `?${fullQuery}` : ''}${hash}`;
 }
 
+type Pair = { key: string; value: string };
+
+/** Whether `pair` is `row` with one side edited, so the row should survive the edit. */
+function isEditOf(row: KeyValue, pair: Pair): boolean {
+  if (pair.key === row.key || pair.value === row.value) return true;
+  // The `=` before a value whose key is already deleted went too: `?=x` to `?x`.
+  return !row.key && pair.key === row.value && !pair.value;
+}
+
+/**
+ * Which pair each params row became (row index → pair index). Typing changes one
+ * pair at a time, so when only one differs the rows match by position: that is
+ * what keeps a row whose key is being retyped. Otherwise rows match by key, in
+ * order, and rows left without a key by an unfinished edit match by value.
+ */
+function matchPairs(params: ReadonlyArray<KeyValue>, pairs: ReadonlyArray<Pair>) {
+  const enabled = [...params.keys()].filter((i) => params[i]?.enabled);
+  const keyed = enabled.filter((i) => params[i]?.key);
+  const withValue = enabled.filter((i) => params[i]?.key || params[i]?.value);
+
+  for (const shown of [withValue, keyed]) {
+    if (shown.length !== pairs.length) continue;
+    const edited = shown.filter((row, i) => {
+      const [was, is] = [params[row], pairs[i]];
+      return was?.key !== is?.key || was?.value !== is?.value;
+    });
+    if (edited.length > 1) continue;
+    const [row] = edited;
+    const was = row === undefined ? undefined : params[row];
+    const is = row === undefined ? undefined : pairs[shown.indexOf(row)];
+    if (was && is && !isEditOf(was, is)) continue;
+    return new Map(shown.map((index, i) => [index, i]));
+  }
+
+  const matched = new Map<number, number>();
+  const used = new Set<number>();
+  for (const index of [...keyed, ...withValue.filter((i) => !params[i]?.key)]) {
+    const row = params[index];
+    const pair = pairs.findIndex(
+      (p, i) => !used.has(i) && (row?.key ? p.key === row.key : p.value === row?.value)
+    );
+    if (pair === -1) continue;
+    used.add(pair);
+    matched.set(index, pair);
+  }
+  return matched;
+}
+
 /**
  * Split URL-bar text into the stored `url` (no query) and an updated params
- * list. Existing enabled rows are matched by key in order, keeping their id,
- * description and position; unmatched enabled rows are removed; disabled and
- * key-less rows are kept as-is; new pairs are appended.
+ * list. A row that is still in the URL keeps its id, description and position,
+ * also while its key is being retyped; enabled rows no longer there are removed;
+ * disabled rows and rows without a key are kept; new pairs are appended.
  */
 export function applyUrlInput(
   input: string,
@@ -87,25 +135,20 @@ export function applyUrlInput(
 ): { url: string; params: KeyValue[] } {
   const { base, query, hash } = splitUrl(input);
   const pairs = parseQuery(query);
-  const used = new Set<number>();
-  const claim = (row: KeyValue): { key: string; value: string } | undefined => {
-    const index = pairs.findIndex((p, i) => !used.has(i) && p.key === row.key);
-    if (index === -1) return undefined;
-    used.add(index);
-    return pairs[index];
-  };
+  const matched = matchPairs(params, pairs);
 
   const next: KeyValue[] = [];
-  for (const row of params) {
-    if (!row.enabled || !row.key) {
-      next.push(row);
-      continue;
-    }
-    const match = claim(row);
-    if (match) next.push(match.value === row.value ? row : { ...row, value: match.value });
-  }
+  params.forEach((row, index) => {
+    const pair = pairs[matched.get(index) ?? -1];
+    if (!pair) {
+      if (!row.enabled || !row.key) next.push(row);
+    } else if (pair.key === row.key && pair.value === row.value) next.push(row);
+    else if (pair.key || pair.value) next.push({ ...row, ...pair });
+  });
+  const used = new Set(matched.values());
   pairs.forEach((pair, i) => {
-    if (!used.has(i)) next.push({ id: makeId(), key: pair.key, value: pair.value, enabled: true });
+    if (used.has(i) || (!pair.key && !pair.value)) return;
+    next.push({ id: makeId(), key: pair.key, value: pair.value, enabled: true });
   });
 
   return { url: `${base}${hash}`, params: next };

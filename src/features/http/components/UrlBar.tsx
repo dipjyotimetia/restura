@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import { TargetBarIconButton } from '@/components/shared/TargetBarIconButton';
 import { UnresolvedVariablesChip } from '@/components/shared/UnresolvedVariablesChip';
 import { VariableUrlInput } from '@/components/shared/VariableUrlInput';
+import { leaveSendShortcut } from '@/components/ui/leaveSendShortcut';
 import { Floater, MethodChip } from '@/components/ui/spatial';
 import { PrimaryAction } from '@/components/ui/spatial/PrimaryAction';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
@@ -133,6 +134,7 @@ export function UrlBar({
             <button
               type="button"
               aria-label={`HTTP method: ${method}`}
+              onKeyDown={leaveSendShortcut}
               className="focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sp-accent-glow-33)] rounded-sp-btn shrink-0"
             >
               <MethodChip method={method} hasPicker />
@@ -266,6 +268,8 @@ function CustomMethodField({
           setValue(e.target.value);
           setError(null);
         }}
+        // Prefilled with a custom method in use: typing replaces it.
+        onFocus={(e) => e.target.select()}
         onKeyDown={(e) => {
           if (isKeyPress(e, 'Enter')) {
             e.preventDefault();

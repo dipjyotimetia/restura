@@ -49,9 +49,14 @@ import { base64ToBytes } from '@/lib/shared/binaryBody';
 import { detectLanguage } from '@/lib/shared/console-format';
 import { isCsvResponse } from '@/lib/shared/csvDetect';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
-import { formatJsonLossless } from '@/lib/shared/losslessJson';
+import { formatJsonLossless, parseJsonLossless } from '@/lib/shared/losslessJson';
 import { isElectron } from '@/lib/shared/platform';
-import { downloadExtension, downloadFileName, downloadMime } from '@/lib/shared/responseFiles';
+import {
+  contentDispositionFileName,
+  downloadExtension,
+  downloadFileName,
+  downloadMime,
+} from '@/lib/shared/responseFiles';
 import { timingSegments } from '@/lib/shared/responseTimingSegments';
 import { cn, formatBytes } from '@/lib/shared/utils';
 import { useActiveResponse, useActiveStreamingEvents, useActiveTabField } from '@/store/selectors';
@@ -279,7 +284,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
   const treeValue = useMemo(() => {
     if (bodyFormat !== 'tree' || !currentResponse) return undefined;
     try {
-      return { value: JSON.parse(currentResponse.body) as unknown };
+      return { value: parseJsonLossless(currentResponse.body) };
     } catch {
       return null;
     }
@@ -372,7 +377,9 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = downloadFileName(requestName, ext);
+    const disposition = headerEntries.find(([k]) => k.toLowerCase() === 'content-disposition');
+    const suggested = contentDispositionFileName(disposition?.[1].toString());
+    a.download = suggested ?? downloadFileName(requestName, ext);
     document.body.appendChild(a);
     a.click();
     a.remove();

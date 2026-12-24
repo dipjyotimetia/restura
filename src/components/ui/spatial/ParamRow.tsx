@@ -57,6 +57,8 @@ export interface ParamRowProps {
    * can tell otherwise identical inputs apart.
    */
   position?: number;
+  /** Set when an enabled row is not used: shown as "not sent", with this as the reason. */
+  unsentReason?: string | undefined;
 }
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -87,6 +89,7 @@ export function ParamRow({
   valueSuggestionsFor,
   keyReadOnly = false,
   position,
+  unsentReason,
 }: ParamRowProps) {
   const removeLabel = removeLabelFor(row.key, itemLabel);
   const rowSuffix = position !== undefined ? `, row ${position}` : '';
@@ -209,6 +212,16 @@ export function ParamRow({
         })}
       >
         {renderValue()}
+        {row.enabled && unsentReason && (
+          <span
+            role="note"
+            title={unsentReason}
+            aria-label={`Not sent: ${unsentReason}`}
+            className="mr-1.5 shrink-0 cursor-help rounded-sp-chip bg-warning/10 px-1.5 text-sp-11 text-warning"
+          >
+            not sent
+          </span>
+        )}
         {showValueOverlay && variableHover.card}
         {showValueOverlay && (
           <div

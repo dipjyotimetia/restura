@@ -91,12 +91,18 @@ export function renderCollectionRunJUnit(run: CollectionRunResult): string {
   ).toFixed(3)}">${cases}</testsuite>\n`;
 }
 
+/** The request's own error, or each test and contract check that failed. */
+function errorCell(request: ReturnType<typeof collectionRunReport>['requests'][number]): string {
+  const failed = request.assertions.filter((a) => !a.passed && !a.skipped);
+  return request.error ?? failed.map((a) => `${a.name}: ${a.error ?? 'failed'}`).join('; ');
+}
+
 export function renderCollectionRunHtml(run: CollectionRunResult): string {
   const report = collectionRunReport(run);
   const rows = report.requests
     .map(
       (request) =>
-        `<tr><td>${escapeXml(request.itemName)}</td><td>${escapeXml(request.protocol)}</td><td>${escapeXml(request.status)}</td><td>${request.httpStatus ?? ''}</td><td>${request.durationMs ?? ''}</td><td>${escapeXml(request.error ?? '')}</td></tr>`
+        `<tr><td>${escapeXml(request.itemName)}</td><td>${escapeXml(request.protocol)}</td><td>${escapeXml(request.status)}</td><td>${request.httpStatus ?? ''}</td><td>${request.durationMs ?? ''}</td><td>${escapeXml(errorCell(request))}</td></tr>`
     )
     .join('');
   return `<!doctype html><meta charset="utf-8"><title>${escapeXml(report.collection.scope)} — Restura run</title><style>body{font:14px system-ui;margin:2rem}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:.4rem;text-align:left}</style><h1>${escapeXml(report.collection.scope)}</h1><p>${report.summary.passed} passed · ${report.summary.failed} failed · ${report.durationMs}ms</p><table><thead><tr><th>Request</th><th>Protocol</th><th>Outcome</th><th>Status</th><th>ms</th><th>Error</th></tr></thead><tbody>${rows}</tbody></table>`;

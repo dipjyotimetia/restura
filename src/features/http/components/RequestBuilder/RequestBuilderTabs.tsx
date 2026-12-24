@@ -23,6 +23,7 @@ import RequestSettingsEditor from '@/features/http/components/RequestSettingsEdi
 import type { useHttpRequestPage } from '@/features/http/hooks/useHttpRequestPage';
 import { bodySize } from '@/features/http/lib/bodySize';
 import { formatJsonBody } from '@/features/http/lib/formatJsonBody';
+import { unsentHeaderReason } from '@/features/http/lib/unsentHeaders';
 import ScriptsEditor from '@/features/scripts/components/ScriptsEditor';
 import { useVariableStatus } from '@/hooks/useVariableStatus';
 import { cn } from '@/lib/shared/utils';
@@ -269,6 +270,7 @@ export function RequestBuilderTabs({
             itemLabel="header"
             keySuggestions={HEADER_KEY_SUGGESTIONS}
             valueSuggestionsFor={headerValueSuggestionsFor}
+            unsentReasonFor={unsentHeaderReason}
             getStatus={getVarStatus}
           />
         )}

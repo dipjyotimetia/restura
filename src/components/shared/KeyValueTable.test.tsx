@@ -70,6 +70,36 @@ describe('KeyValueTable', () => {
     ]);
   });
 
+  it('marks rows that are not sent, with the reason, and leaves them out of the count', () => {
+    render(
+      <KeyValueTable
+        items={[row({ id: 'a', key: 'Host' }), row({ id: 'b', key: 'Accept' })]}
+        onChange={vi.fn()}
+        itemLabel="header"
+        addLabel="Add header"
+        unsentReasonFor={(key) => (key === 'Host' ? 'It comes from the URL.' : undefined)}
+      />
+    );
+    expect(screen.getAllByRole('note').map((note) => note.getAttribute('aria-label'))).toEqual([
+      'Not sent: It comes from the URL.',
+    ]);
+    expect(screen.getByText('1 of 2 active')).toBeInTheDocument();
+  });
+
+  it('several rows can be typed in a run with Tab and Enter', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={[]} headers />);
+    await user.click(screen.getByRole('combobox', { name: 'New entry key' }));
+    // `application/json` is also a suggestion: typed in full, Enter adds the row.
+    await user.keyboard('X-One{Tab}1{Enter}Accept{Tab}application/json{Enter}X-Two{Tab}2{Enter}');
+    expect(latest.map((r) => [r.key, r.value])).toEqual([
+      ['X-One', '1'],
+      ['Accept', 'application/json'],
+      ['X-Two', '2'],
+    ]);
+    expect(screen.getByRole('combobox', { name: 'New entry key' })).toHaveFocus();
+  });
+
   it('adds the typed row once when a shortcut commits it before focus leaves', () => {
     render(<Harness initial={[]} />);
     const key = screen.getByRole('textbox', { name: 'New entry key' });

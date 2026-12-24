@@ -56,6 +56,8 @@ interface ParamHeaderTableProps {
   itemLabel: string;
   keySuggestions?: ReadonlyArray<ComboboxSuggestion>;
   valueSuggestionsFor?: (key: string) => ReadonlyArray<string> | undefined;
+  /** Why a row with this key is left out of the request, if it is. */
+  unsentReasonFor?: (key: string) => string | undefined;
   getStatus?: (varName: string) => VariableStatus;
   /** Highlight `{{var}}` values — only where the send path substitutes them. */
   showVariableHighlight?: boolean;
@@ -99,6 +101,7 @@ export function ParamHeaderTable({
   itemLabel,
   keySuggestions,
   valueSuggestionsFor,
+  unsentReasonFor,
   getStatus,
   showVariableHighlight = true,
   variableScope = 'request',
@@ -120,11 +123,7 @@ export function ParamHeaderTable({
     if (bulkText !== null) onReplaceAll(fromBulkText(bulkText, source, uuidv4));
     setBulkText(null);
   };
-  const newRowRef = useRef<HTMLInputElement>(null);
-  // Set when a commit should pull focus into the freshly-added row (Enter only,
-  // never blur — a blur commit means the user is leaving, so stealing focus
-  // would hijack wherever they clicked).
-  const focusNewRow = useRef(false);
+  const ghostKeyRef = useRef<HTMLInputElement>(null);
   // A Cmd/Ctrl+Enter that committed the draft: replayed once the new row has
   // rendered, so the send shortcut sees the request with that row in it.
   // Expires quickly, so an add that never lands (a rejected update) can't arm
@@ -135,18 +134,12 @@ export function ParamHeaderTable({
     metaKey: boolean;
     expires: number;
   } | null>(null);
-  const prevRowCount = useRef(rows.length);
-  const activeCount = rows.filter((r) => r.enabled && r.key.trim()).length;
+  const activeCount = rows.filter(
+    (r) => r.enabled && r.key.trim() && !unsentReasonFor?.(r.key)
+  ).length;
 
-  // Focus the appended row's key input once it has actually rendered. Keyed on
-  // the row count growing rather than a single requestAnimationFrame, so it
-  // survives deferred store updates and concurrent rendering.
+  // Keyed on the row count: the committed row has rendered by then.
   useEffect(() => {
-    if (rows.length > prevRowCount.current && focusNewRow.current) {
-      newRowRef.current?.focus();
-    }
-    focusNewRow.current = false;
-    prevRowCount.current = rows.length;
     const send = pendingSend.current;
     pendingSend.current = null;
     if (send && send.expires > Date.now() && rows.length > 0) {
@@ -168,10 +161,9 @@ export function ParamHeaderTable({
     }
   }, [rows.length]);
 
-  function commitDraft(refocus: boolean) {
+  function commitDraft() {
     const draft = draftRef.current;
     if (!draft.key.trim() && !draft.value.trim()) return;
-    focusNewRow.current = refocus;
     onAdd({
       key: draft.key,
       value: draft.value,
@@ -180,7 +172,7 @@ export function ParamHeaderTable({
     setDraft(EMPTY_DRAFT);
   }
 
-  const onCommitPending = useEffectEvent(() => commitDraft(false));
+  const onCommitPending = useEffectEvent(commitDraft);
   useEffect(() => registerPendingDraft(onCommitPending), []);
 
   function handleGhostKeyDown(e: React.KeyboardEvent) {
@@ -199,16 +191,19 @@ export function ParamHeaderTable({
         metaKey: e.metaKey,
         expires: Date.now() + PENDING_SEND_TTL_MS,
       };
-      commitDraft(false);
+      commitDraft();
       return;
     }
     e.preventDefault();
-    commitDraft(true);
+    commitDraft();
+    // Back to the blank row, so several rows can be typed in a run. On Enter
+    // only: a blur commit means the user is leaving for somewhere else.
+    ghostKeyRef.current?.focus();
   }
 
   function handleGhostBlur(e: React.FocusEvent<HTMLDivElement>) {
     if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-      commitDraft(false);
+      commitDraft();
     }
   }
 
@@ -258,8 +253,8 @@ export function ParamHeaderTable({
               itemLabel={itemLabel}
               showVariableHighlight={showVariableHighlight}
               variableScope={variableScope}
+              unsentReason={unsentReasonFor?.(row.key)}
               {...(getStatus && { getStatus })}
-              {...(i === rows.length - 1 && { inputRef: newRowRef })}
               {...(keySuggestions && { keySuggestions })}
               {...(valueSuggestionsFor && { valueSuggestionsFor })}
             />
@@ -295,15 +290,18 @@ export function ParamHeaderTable({
               >
                 {suggestions && suggestions.length > 0 ? (
                   <ComboboxInput
+                    {...(field === 'key' && { ref: ghostKeyRef })}
                     value={draft[field]}
                     onChange={(val) => setDraft({ ...draftRef.current, [field]: val })}
                     suggestions={suggestions}
+                    enterSubmitsExactMatch={field === 'value'}
                     placeholder={label}
                     inputClassName={cn(ghostInput, extraClass)}
                     aria-label={`New entry ${label.toLowerCase()}`}
                   />
                 ) : (
                   <input
+                    {...(field === 'key' && { ref: ghostKeyRef })}
                     value={draft[field]}
                     onChange={(e) => setDraft({ ...draftRef.current, [field]: e.target.value })}
                     placeholder={label}

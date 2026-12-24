@@ -105,6 +105,60 @@ describe('applyUrlInput', () => {
     ]);
   });
 
+  describe('typed one key at a time', () => {
+    const type = (states: string[], start: KeyValue[]) =>
+      states.reduce((params, query) => {
+        const out = applyUrlInput(`https://x.dev${query}`, params, makeId);
+        expect(out.url).toBe('https://x.dev');
+        return out.params;
+      }, start);
+    const start = [
+      row('off', '0', { enabled: false }),
+      row('name', 'x', { description: 'who' }),
+      row('page', '2'),
+    ];
+
+    it('renaming a key keeps the row, its description and the disabled rows', () => {
+      const out = type(
+        ['?nam=x&page=2', '?n=x&page=2', '?=x&page=2', '?t=x&page=2', '?title=x&page=2'],
+        start
+      );
+      expect(out).toEqual([start[0], { ...start[1], key: 'title' }, start[2]]);
+    });
+
+    it('keeps the row of a key typed through the name of another param', () => {
+      const rows = [row('ab', '1', { description: 'first' }), row('a', '2')];
+      const out = type(['?a=1&a=2', '?ac=1&a=2'], rows);
+      expect(out).toEqual([{ ...rows[0], key: 'ac' }, rows[1]]);
+    });
+
+    it('deleting a param from either end leaves no row behind', () => {
+      expect(type(['?name=&page=2', '?name&page=2', '?&page=2', '?page=2'], start)).toEqual([
+        start[0],
+        start[2],
+      ]);
+      expect(type(['?=x&page=2', '?=&page=2', '?&page=2', '?page=2'], start)).toEqual([
+        start[0],
+        start[2],
+      ]);
+      expect(type(['?=x&page=2', '?x&page=2', '?&page=2'], start)).toEqual([start[0], start[2]]);
+    });
+
+    it('keeps a row being filled in in the table', () => {
+      const blank = row('', '', { id: 'blank' });
+      const valueOnly = row('', 'v', { id: 'half' });
+      const out = type(['?a', '?a=', '?a=1'], [blank, valueOnly]);
+      expect(out.slice(0, 2)).toEqual([blank, valueOnly]);
+      expect(out.slice(2)).toEqual([expect.objectContaining({ key: 'a', value: '1' })]);
+    });
+  });
+
+  it('a pasted query does not inherit the description of an unrelated param', () => {
+    const out = applyUrlInput('https://x.dev?z=9', [row('a', '1', { description: 'd' })], makeId);
+    expect(out.params).toEqual([expect.objectContaining({ key: 'z', value: '9' })]);
+    expect(out.params[0]).not.toHaveProperty('description');
+  });
+
   it('round-trips display text without changing the request', () => {
     const params = [row('q', 'a b&c'), row('lit', '50%'), row('v', '{{x}}'), row('flag', '')];
     const display = buildDisplayUrl('https://x.dev/p', params);

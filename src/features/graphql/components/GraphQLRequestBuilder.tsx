@@ -63,6 +63,7 @@ import {
 } from '@/features/graphql/store/useGraphQLErrorStore';
 import type { RequestEvidence } from '@/features/http/lib/requestEvidence';
 import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
+import { unsentHeaderReason } from '@/features/http/lib/unsentHeaders';
 import { buildDisplayUrl } from '@/features/http/lib/urlQuery';
 import type { ProtocolScriptResult } from '@/features/registry/types';
 import { useRequestRunner } from '@/features/registry/useRequestRunner';
@@ -699,6 +700,7 @@ function GraphQLRequestBuilder() {
                   addLabel="Add header"
                   resolvesVariables="connection"
                   httpHeaders
+                  unsentReasonFor={unsentHeaderReason}
                 />
               </div>
             )}

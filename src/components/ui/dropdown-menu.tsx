@@ -5,10 +5,22 @@ import { Check, ChevronRight, Circle } from 'lucide-react';
 import type { ComponentProps, HTMLAttributes } from 'react';
 
 import { cn } from '@/lib/shared/utils';
+import { leaveSendShortcut } from './leaveSendShortcut';
 
 export const DropdownMenu = DropdownMenuPrimitive.Root;
 
-export const DropdownMenuTrigger = DropdownMenuPrimitive.Trigger;
+export const DropdownMenuTrigger = ({
+  onKeyDown,
+  ...props
+}: ComponentProps<typeof DropdownMenuPrimitive.Trigger>) => (
+  <DropdownMenuPrimitive.Trigger
+    {...props}
+    onKeyDown={(event) => {
+      onKeyDown?.(event);
+      leaveSendShortcut(event);
+    }}
+  />
+);
 
 export const DropdownMenuGroup = DropdownMenuPrimitive.Group;
 
