@@ -143,7 +143,7 @@ export default function ImportDialog({
       return { kind: 'environment-only', ...importPostmanEnvironmentDetailed(data, envOptions) };
     }
     if (type === 'postman' && isPostmanGlobals(data)) {
-      return { kind: 'environment-only', ...importPostmanGlobals(data, envOptions) };
+      return { kind: 'environment-only', ...importPostmanGlobals(data) };
     }
     if (type === 'hoppscotch' && isHoppscotchEnvironment(data)) {
       return { kind: 'environment-only', ...importHoppscotchEnvironmentDetailed(data, envOptions) };

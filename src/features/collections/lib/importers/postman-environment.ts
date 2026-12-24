@@ -50,7 +50,7 @@ export interface EnvironmentImportResult {
   environment: Environment;
   /** One `secret-variable` warning per dropped secret. Never carries a value. */
   warnings: ImportWarning[];
-  /** Keys of secret variables whose value was dropped (empty when kept). */
+  /** Keys to re-enter: secret variables imported without their value (empty when kept). */
   droppedSecretKeys: string[];
   /** `globals`: the variables belong in Globals, not in an environment of their own. */
   scope?: 'globals';
@@ -104,39 +104,43 @@ export function importPostmanEnvironmentDetailed(
   return mapVariableFile(data as PostmanEnvFile, options);
 }
 
+const SECRET_GLOBAL_DETAIL =
+  'Secret variable not imported, because Globals has no secret values; add it to an environment instead';
+const DISABLED_GLOBAL_DETAIL = 'Disabled variable not imported, because Globals has no off switch';
+
 /**
  * Convert a Postman globals export into variables for Restura's Globals, which
- * hold plain enabled values only: a disabled variable, and a secret whose value
- * is dropped, are left out and reported, so neither blanks an existing global.
+ * hold plain enabled values only: a secret or disabled variable is left out and
+ * reported on every platform, so it neither shows as plain text nor blanks an
+ * existing global.
  */
-export function importPostmanGlobals(
-  data: unknown,
-  options: EnvironmentImportOptions = {}
-): EnvironmentImportResult {
+export function importPostmanGlobals(data: unknown): EnvironmentImportResult {
   if (!isPostmanGlobals(data)) throw new Error('Not a Postman globals file');
   const file = { ...(data as PostmanEnvFile), name: 'Globals' };
-  const result = mapVariableFile(file, options);
-  const dropped = new Set(result.droppedSecretKeys);
-  const named = result.environment.variables.filter((v) => v.key.trim() !== '');
+  const { environment } = mapVariableFile(file, { keepSecretValues: true });
+  const named = environment.variables.filter((v) => v.key.trim() !== '');
+  const leftOut = (construct: string, detail: string, rows: KeyValue[]): ImportWarning[] =>
+    rows.map((v) => ({
+      kind: 'unmodelled-construct',
+      construct,
+      requestName: file.name,
+      detail: `${detail}: ${v.key}`,
+    }));
   return {
-    ...result,
     scope: 'globals',
-    environment: {
-      ...result.environment,
-      variables: named.filter((v) => v.enabled && !dropped.has(v.key)),
-    },
+    environment: { ...environment, variables: named.filter((v) => v.enabled && !v.secret) },
+    droppedSecretKeys: [],
     warnings: [
-      ...result.warnings,
-      ...named
-        .filter((v) => !v.enabled)
-        .map(
-          (v): ImportWarning => ({
-            kind: 'unmodelled-construct',
-            construct: 'disabled-global',
-            requestName: file.name,
-            detail: `Disabled variable not imported, because Globals has no off switch: ${v.key}`,
-          })
-        ),
+      ...leftOut(
+        'secret-variable',
+        SECRET_GLOBAL_DETAIL,
+        named.filter((v) => v.secret)
+      ),
+      ...leftOut(
+        'disabled-global',
+        DISABLED_GLOBAL_DETAIL,
+        named.filter((v) => !v.enabled && !v.secret)
+      ),
     ],
   };
 }
