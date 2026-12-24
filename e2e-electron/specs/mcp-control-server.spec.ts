@@ -194,6 +194,57 @@ test.describe('Desktop MCP control server', () => {
       expect(result.tests).toEqual([{ name: 'status is 200', passed: true }]);
       expect(servers.http.requests().some((r) => r.path === '/json')).toBe(true);
 
+      // --- sending with an environment is its own opt-in ------------------
+      await page.getByRole('button', { name: /Switch environment/ }).click();
+      const envDialog = page.getByRole('dialog', { name: 'Environments' });
+      await envDialog.getByRole('button').filter({ hasText: 'Local' }).first().click();
+      await envDialog.getByRole('button', { name: 'Close', exact: true }).click();
+      await expect(envDialog).toBeHidden();
+
+      await openMcpSettings(page);
+      await chooseLevel(page, 'Agent access for environment Local', 'Read');
+      const maySend = page.getByRole('checkbox', { name: 'Agents may send with Local' });
+      await expect(maySend).not.toBeChecked();
+      await closeSettings(page);
+
+      const { environments } = json<{ environments: Array<{ id: string; sendable: boolean }> }>(
+        (await agent.callTool({ name: 'list_environments', arguments: {} })) as ToolResult
+      );
+      expect(environments).toEqual([expect.objectContaining({ sendable: false })]);
+      const sendWithEnv = () =>
+        agent.callTool({
+          name: 'send_request',
+          arguments: { requestId, environmentId: environments[0]?.id },
+        });
+      const expectEnvRefused = async () => {
+        const result = (await sendWithEnv()) as ToolResult;
+        expect(result.isError).toBe(true);
+        expect(text(result)).toMatch(/Sending with this environment is not allowed/);
+        await expect(dialog).toBeHidden();
+      };
+      await expectEnvRefused();
+
+      // Ticked: the send still waits for the user, and then goes out.
+      await openMcpSettings(page);
+      await maySend.click();
+      await expect(maySend).toBeChecked();
+      await closeSettings(page);
+      const pendingEnvSend = sendWithEnv();
+      await expect(dialog).toContainText('Environment “Local”');
+      expect((await approved(page, pendingEnvSend, /^Send$/)).isError).toBeFalsy();
+
+      // Hidden wins over the tick, and unticking revokes the permission.
+      await openMcpSettings(page);
+      await chooseLevel(page, 'Agent access for environment Local', 'Hidden');
+      await closeSettings(page);
+      await expectEnvRefused();
+      await openMcpSettings(page);
+      await chooseLevel(page, 'Agent access for environment Local', 'Read');
+      await maySend.click();
+      await expect(maySend).not.toBeChecked();
+      await closeSettings(page);
+      await expectEnvRefused();
+
       // --- the user sees every change in the activity log ------------------
       await openMcpSettings(page);
       const log = page.getByTestId('mcp-activity');
