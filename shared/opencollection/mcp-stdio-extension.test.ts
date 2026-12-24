@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { mcpStdioFromOC, mcpStdioToOC, mcpTransportFromOC } from './mcp-stdio-extension';
+import {
+  mcpRootsFromOC,
+  mcpStdioFromOC,
+  mcpStdioToOC,
+  mcpTransportFromOC,
+} from './mcp-stdio-extension';
 
 describe('MCP stdio OpenCollection carriage', () => {
   it('falls back to streamable-http for unknown transports', () => {
@@ -55,5 +60,19 @@ describe('MCP stdio OpenCollection carriage', () => {
   it('carries no consent state: an imported approval flag is dropped', () => {
     const parsed = mcpStdioFromOC({ command: 'srv', approved: true, consentKey: 'abc' });
     expect(parsed).toEqual({ command: 'srv', args: [] });
+  });
+
+  it.each([
+    ['not a list', undefined],
+    [[null, 'x', { name: 'no uri' }, { uri: 7 }], undefined],
+    [
+      [
+        { uri: 'file:///a', name: 'A' },
+        { uri: 'file:///b', name: 3 },
+      ],
+      [{ uri: 'file:///a', name: 'A' }, { uri: 'file:///b' }],
+    ],
+  ])('reads client roots from %j', (raw, roots) => {
+    expect(mcpRootsFromOC(raw)).toEqual(roots);
   });
 });

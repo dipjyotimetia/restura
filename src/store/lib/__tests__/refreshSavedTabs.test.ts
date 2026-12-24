@@ -22,6 +22,7 @@ import { useCollectionStore } from '../../useCollectionStore';
 import { useRequestStore } from '../../useRequestStore';
 import { adoptReloadedCollection } from '../adoptReloadedCollection';
 import { reconcileCollectionIds } from '../reconcileCollectionIds';
+import { refreshSavedTabs } from '../refreshSavedTabs';
 
 let counter = 0;
 const freshId = () => `id-${++counter}`;
@@ -228,6 +229,55 @@ describe('open tabs after a collection is reloaded', () => {
   });
 });
 
+describe('refreshSavedTabs', () => {
+  const inFolder = (id: string, item: CollectionItem): CollectionItem => ({
+    id,
+    name: 'F',
+    type: 'folder',
+    items: [item],
+  });
+  const withUrl = (item: CollectionItem, url: string): CollectionItem => ({
+    ...item,
+    request: { ...item.request, url } as CollectionRequest,
+  });
+
+  it('counts the edited tabs whose requests changed, in folders too', () => {
+    warning.mockClear();
+    const [a, b] = [http('A', 'https://a.test'), http('B', 'https://b.test')];
+    setTabs(openTab(a, { isDirty: true }), openTab(b, { isDirty: true }));
+    refreshSavedTabs(
+      collection([inFolder('f', a), b]),
+      collection([inFolder('f', withUrl(a, 'https://a2.test')), withUrl(b, 'https://b2.test')])
+    );
+    expect(useRequestStore.getState().tabs.map((t) => t.savedItemChanged)).toEqual([true, true]);
+    expect(warning.mock.calls).toEqual([
+      ['2 open requests were changed outside their tabs', expect.anything()],
+    ]);
+  });
+
+  it('waits for the saved tabs to load at startup', () => {
+    const item = http('A', 'https://a.test');
+    setTabs(openTab(item));
+    let finish = (): void => {
+      throw new Error('not waiting');
+    };
+    const stop = vi.fn();
+    const { persist } = useRequestStore;
+    const hydrated = vi.spyOn(persist, 'hasHydrated').mockReturnValue(false);
+    const onFinish = vi.spyOn(persist, 'onFinishHydration').mockImplementation((fn) => {
+      finish = () => fn(useRequestStore.getState());
+      return stop;
+    });
+    refreshSavedTabs(collection([item]), collection([withUrl(item, 'https://new.test')]));
+    expect(urls()).toEqual(['https://a.test']);
+    finish();
+    expect(urls()).toEqual(['https://new.test']);
+    expect(stop).toHaveBeenCalledOnce();
+    hydrated.mockRestore();
+    onFinish.mockRestore();
+  });
+});
+
 describe('reconcileCollectionIds: renamed or replaced', () => {
   it('keeps the id of a renamed request, edited or not', () => {
     const before = collection([http('A', 'https://a.test'), http('B', 'https://b.test')]);
@@ -322,5 +372,30 @@ describe('reconcileCollectionIds: renamed or replaced', () => {
       collection([folder('Billing', [http('Charge', 'https://p.test')])])
     );
     expect(replaced.items[0]?.id).not.toBe(before.items[0]?.id);
+  });
+
+  it('keeps the id of a renamed empty folder, and of a renamed header of an edited request', () => {
+    const header = (key: string, value: string) => ({ id: freshId(), key, value, enabled: true });
+    const empty = (name: string): CollectionItem => ({ id: freshId(), name, type: 'folder' });
+    const before = collection([
+      empty('Drafts'),
+      http('A', 'https://a.test', { headers: [header('x-old', '1')] }),
+    ]);
+    const headerId = (item?: CollectionItem) => (item?.request as HttpRequest).headers[0]?.id;
+    const oldIds = [before.items[0]?.id, headerId(before.items[1])];
+    const next = reconcileCollectionIds(
+      before,
+      collection([empty('Ideas'), http('A', 'https://a.test', { headers: [header('x-new', '2')] })])
+    );
+    expect([next.items[0]?.id, headerId(next.items[1])]).toEqual(oldIds);
+  });
+
+  it('never pairs a folder with a request', () => {
+    const before = collection([http('A', 'https://a.test')]);
+    const next = reconcileCollectionIds(
+      before,
+      collection([{ id: 'new', name: 'B', type: 'folder', items: [] }])
+    );
+    expect(next.items[0]?.id).toBe('new');
   });
 });

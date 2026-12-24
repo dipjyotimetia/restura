@@ -1,10 +1,13 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { create, type MessageInitShape } from '@bufbuild/protobuf';
+import { FileDescriptorProtoSchema } from '@bufbuild/protobuf/wkt';
 import { loadSync } from '@grpc/proto-loader';
 import { ReflectionService } from '@grpc/reflection';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bytesToBase64 } from './base64';
+import { linkDescriptorFiles } from './grpc-descriptor-links';
 import {
   descriptorsFromProtoFiles,
   inputFromJson,
@@ -96,5 +99,67 @@ describe('linking the descriptors @grpc/reflection serves', () => {
       { path: 'orders.proto', content: ORDERS },
     ]);
     expect(linkReflectedDescriptors(files)).toBe(files);
+  });
+});
+
+describe('linkDescriptorFiles', () => {
+  const file = (init: MessageInitShape<typeof FileDescriptorProtoSchema>) =>
+    create(FileDescriptorProtoSchema, init);
+  const holder = (typeName: string) => [{ name: 'Holder', field: [{ name: 'f', typeName }] }];
+
+  it('qualifies names in a file without a package', () => {
+    const fd = file({ name: 'a.proto', messageType: [...holder('Other'), { name: 'Other' }] });
+    linkDescriptorFiles([fd]);
+    expect(fd.messageType[0]?.field[0]?.typeName).toBe('.Other');
+    expect(fd.dependency).toEqual([]);
+  });
+
+  it('qualifies what an extension extends and imports its file', () => {
+    const base = file({ name: 'base.proto', package: 'acme', messageType: [{ name: 'Base' }] });
+    const ext = file({
+      name: 'ext.proto',
+      package: 'acme.v1',
+      extension: [{ name: 'note', extendee: 'Base' }],
+    });
+    linkDescriptorFiles([base, ext]);
+    expect(ext.extension[0]?.extendee).toBe('.acme.Base');
+    expect(ext.dependency).toEqual(['base.proto']);
+  });
+
+  it('leaves a type nobody declares, and a method without types, for the registry to report', () => {
+    const fd = file({
+      name: 'a.proto',
+      messageType: holder('Missing'),
+      service: [{ name: 'S', method: [{ name: 'M' }] }],
+    });
+    const files = [fd];
+    expect(linkDescriptorFiles(files)).toBe(files);
+    expect(fd.messageType[0]?.field[0]?.typeName).toBe('Missing');
+    expect(fd.service[0]?.method[0]).toMatchObject({ inputType: '', outputType: '' });
+  });
+
+  it('survives import cycles and an import the server did not send', () => {
+    const a = file({ name: 'a.proto', dependency: ['b.proto', 'gone.proto'] });
+    const b = file({ name: 'b.proto', dependency: ['a.proto'], messageType: [{ name: 'B' }] });
+    a.messageType = file({ messageType: holder('B') }).messageType;
+    const linked = linkDescriptorFiles([a, b]);
+    expect(linked.map((fd) => fd.name)).toEqual(['a.proto', 'b.proto']);
+    expect(a.dependency).toEqual(['b.proto', 'gone.proto']);
+  });
+
+  it('swaps an imported copy of a well-known file for the canonical one', () => {
+    const copy = file({
+      name: 'google.protobuf.proto',
+      package: 'google.protobuf',
+      messageType: [{ name: 'Timestamp' }],
+    });
+    const own = file({
+      name: 'own.proto',
+      dependency: ['google.protobuf.proto'],
+      messageType: holder('google.protobuf.Timestamp'),
+    });
+    const linked = linkDescriptorFiles([copy, own]);
+    expect(own.dependency).toEqual(['google/protobuf/timestamp.proto']);
+    expect(linked.map((fd) => fd.name)).toEqual(['own.proto', 'google/protobuf/timestamp.proto']);
   });
 });

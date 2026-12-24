@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { owsCallFailure, owsCallOutput, owsRequestVariables } from '../call-output';
 import type { OwsExecutionStep } from '../executor';
 import { resolveOwsValue } from '../runtime-expression';
-import { owsFailureSummary, summarizeOwsSteps } from '../step-summary';
+import { owsFailedStep, owsFailureSummary, summarizeOwsSteps } from '../step-summary';
 
 const body = (text: string, headers: Record<string, string> = {}, bodyEncoding?: 'base64') =>
   owsCallOutput({ status: 200, text, headers, bodyEncoding }).body;
@@ -19,6 +19,15 @@ describe('workflow call output', () => {
     );
   });
 
+  it('gives a call without a body empty text', () => {
+    expect(owsCallOutput({ status: 204, text: undefined, headers: undefined })).toEqual({
+      status: 204,
+      headers: {},
+      body: '',
+      responseBody: '',
+    });
+  });
+
   it('hands a body to a request as JSON, never a whole response', () => {
     const login = owsCallOutput({ status: 200, text: '{"id":1}', headers: undefined });
     const state = { login, payload: login.body, ids: [1, 2], n: 3, none: null };
@@ -33,6 +42,7 @@ describe('workflow call output', () => {
       'Saved request "Users/Get user" returned 302.'
     );
     expect(owsCallFailure({ ...call, status: 200, transportError: 'refused' })).toBe('refused');
+    expect(owsCallFailure({ ...call, status: 0, transportError: '' })).toBe('The request failed.');
   });
 });
 
@@ -74,5 +84,25 @@ describe('workflow step summary', () => {
     ];
     expect(owsFailureSummary({ status: 'failed', steps })).toBe('c: final');
     expect(owsFailureSummary({ status: 'failed', steps: [], error: 'too long' })).toBe('too long');
+  });
+
+  it('names no step for a run that succeeded or failed before any step', () => {
+    expect(owsFailedStep({ status: 'success', steps: [step('/do/0/a')] })).toBeUndefined();
+    expect(owsFailureSummary({ status: 'failed', steps: [] })).toBe('Unknown workflow error.');
+    expect(owsFailureSummary({ status: 'failed', steps: [], error: 'bad' })).toBe('bad');
+  });
+
+  it('keeps the worst outcome and the first reason of a task that ran twice', () => {
+    const steps = [
+      step('/do/0/a', { status: 'failed', error: 'first' }),
+      step('/do/0/a', { status: 'success' }),
+      step('/do/0/a', { status: 'failed', error: 'second' }),
+    ];
+    expect(summarizeOwsSteps(steps).get('/do/0/a')).toEqual({
+      status: 'failed',
+      runs: 3,
+      failures: 2,
+      error: 'first',
+    });
   });
 });

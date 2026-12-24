@@ -1169,3 +1169,120 @@ describe('default request headers', () => {
     expect(Object.keys(sent).filter((k) => k.toLowerCase() === 'accept')).toHaveLength(1);
   });
 });
+
+describe.each([
+  ['executeHttpProxy', executeHttpProxy],
+  ['executeHttpProxyStreaming', executeHttpProxyStreaming],
+])('%s failures', (_name, execute) => {
+  const options = { allowLocalhost: false };
+  const spec = { method: 'GET', url: 'https://example.com/a' };
+  const answer = (status: number, headers: Record<string, string> = {}): Fetcher =>
+    vi.fn(async () => ({
+      status,
+      statusText: '',
+      headers,
+      text: async () => '{}',
+      body: new Response('{}').body,
+      contentLengthHeader: null,
+    }));
+
+  it('waits without a limit when the timeout is 0', async () => {
+    const setTimer = vi.spyOn(globalThis, 'setTimeout');
+    const result = await execute({ ...spec, timeout: 0 }, answer(200), options);
+    expect(result.ok).toBe(true);
+    expect(setTimer).not.toHaveBeenCalled();
+    setTimer.mockRestore();
+  });
+
+  it('reports its own timeout', async () => {
+    const fetcher: Fetcher = (req) =>
+      new Promise((_resolve, reject) => {
+        req.signal.addEventListener('abort', () => reject(new Error('socket closed')));
+      });
+    expect(await execute({ ...spec, timeout: 5 }, fetcher, options)).toEqual({
+      ok: false,
+      status: 504,
+      payload: { error: 'Request timeout after 5ms' },
+    });
+  });
+
+  it.each([
+    [{ maxRedirects: 1 }],
+    [{ maxRedirects: 1, followOriginalMethod: true, followAuthHeader: true, stripReferer: true }],
+  ])('refuses a redirect over the limit of %j', async (redirectPolicy) => {
+    const fetcher = answer(302, { location: 'https://example.com/b' });
+    const result = await execute({ ...spec, timeout: 1000, redirectPolicy }, fetcher, options);
+    expect(result).toMatchObject({ ok: false, status: 400 });
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('sends nothing when the request cannot be signed', async () => {
+    const fetcher = answer(200);
+    const result = await execute(
+      {
+        ...spec,
+        timeout: 1000,
+        auth: {
+          type: 'aws-signature',
+          awsSignature: { accessKey: 'a', secretKey: 's', region: 'r', service: 'x' },
+        },
+      },
+      fetcher,
+      {
+        ...options,
+        resolveSecret: () => 's',
+        sigV4Signer: async () => {
+          throw new Error('no key');
+        },
+      }
+    );
+    expect(result).toEqual({
+      ok: false,
+      status: 500,
+      payload: { error: 'Auth signing failed: no key' },
+    });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('names the limit when fetch() refuses a GET with a body, and only then', async () => {
+    const send = (message: string) =>
+      execute(
+        { ...spec, timeout: 1000, bodyType: 'json', data: '{}' },
+        async () => {
+          throw new TypeError(message);
+        },
+        options
+      );
+    expect(await send('Request with GET/HEAD method cannot have body.')).toMatchObject({
+      status: 400,
+      payload: { error: expect.stringContaining('cannot send a request body with GET') },
+    });
+    expect(await send('fetch failed')).toMatchObject({ status: 502 });
+  });
+});
+
+describe('a runtime that gives the body as an ArrayBuffer only', () => {
+  const fetchBytes = (buffer: ArrayBuffer): Fetcher =>
+    vi.fn(async () => ({
+      status: 200,
+      statusText: 'OK',
+      headers: { 'content-type': 'image/png' },
+      text: async () => '',
+      arrayBuffer: async () => buffer,
+      contentLengthHeader: null,
+    }));
+  const get = (buffer: ArrayBuffer) =>
+    executeHttpProxy(
+      { method: 'GET', url: 'https://example.com/a.png', timeout: 1000 },
+      fetchBytes(buffer),
+      { allowLocalhost: false }
+    );
+
+  it('keeps the bytes, and refuses more than the cap', async () => {
+    const small = await get(new Uint8Array([137, 80, 78, 71]).buffer);
+    expect(small).toMatchObject({ ok: true, response: { bodyEncoding: 'base64' } });
+    // Only the length is read before the refusal.
+    const huge = { byteLength: MAX_RESPONSE_SIZE + 1 } as ArrayBuffer;
+    expect(await get(huge)).toMatchObject({ ok: false, status: 413 });
+  });
+});

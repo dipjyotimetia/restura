@@ -52,6 +52,20 @@ describe('parseJsonLossless', () => {
     expect(id > 5).toBe(true);
   });
 
+  it('gives plain numbers in a browser without JSON source access', () => {
+    const id = parseJsonLossless('12345678901234567890');
+    const native = JSON as { rawJSON?: unknown };
+    const rawJSON = Object.getOwnPropertyDescriptor(native, 'rawJSON');
+    if (!rawJSON) throw new Error('this Node has no JSON.rawJSON');
+    delete native.rawJSON;
+    try {
+      expect(parseJsonLossless('[12345678901234567890]')).toEqual([Number('12345678901234567890')]);
+      expect(JSON.stringify([id])).toBe('[12345678901234567000]');
+    } finally {
+      Object.defineProperty(native, 'rawJSON', rawJSON);
+    }
+  });
+
   it('throws on invalid JSON', () => {
     expect(() => parseJsonLossless('{')).toThrow(SyntaxError);
   });

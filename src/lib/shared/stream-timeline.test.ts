@@ -171,6 +171,12 @@ describe('compileTimelineSearch', () => {
     }
   });
 
+  it('jsonpath reads an escaped quote as part of a quoted name', () => {
+    const compiles = (path: string) => compileTimelineSearch('jsonpath', path).ok;
+    expect(compiles(String.raw`$['it\'s']`)).toBe(true);
+    expect(compiles(String.raw`$['it\']`)).toBe(false);
+  });
+
   it('jsonpath rejects paths not rooted at $', () => {
     expect(compileTimelineSearch('jsonpath', 'type').ok).toBe(false);
   });

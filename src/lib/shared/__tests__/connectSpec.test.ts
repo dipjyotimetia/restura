@@ -416,7 +416,53 @@ describe('connectSpec', () => {
       expect(spec.ok).toBe(false);
       expect(JSON.stringify(spec)).not.toContain('handle-1');
     });
+
+    it('MCP and gRPC reflection refuse when the Postman send guard blocks the request', () => {
+      const blocked = { ok: false, error: expect.stringMatching(/Postman/i) };
+      const extra = { _postman: { noauth: true } };
+      const folder = { auth: { type: 'bearer', bearer: { token: 'folder-token' } } as AuthConfig };
+      seed(mcp(), {}, folder, extra);
+      expect(resolveMcpConnect(mcp(), createConnectScope(), false)).toEqual(blocked);
+      const request = { ...mcp(), type: 'grpc', metadata: [] } as unknown as GrpcRequest;
+      seed(request as never, {}, folder, extra);
+      expect(resolveGrpcReflectionConnect(request.url, request)).toEqual(blocked);
+    });
+
+    it('reports a thrown value that is not an Error', () => {
+      const scope = {
+        values: {},
+        resolveVariables: () => {
+          throw 'no such chain';
+        },
+      };
+      expect(resolveGrpcReflectionConnect('https://x', undefined, {}, scope)).toEqual({
+        ok: false,
+        error: 'no such chain',
+      });
+    });
   });
+
+  it('works with a scope that has no secrets at all', () => {
+    const scope = { values: { host: 'h.test' }, resolveVariables: (text: string) => text };
+    expect(resolveWebSocketConnect({ url: 'wss://{{host}}/ws', headers: [] }, scope)).toMatchObject(
+      {
+        ok: true,
+        url: 'wss://h.test/ws',
+        displayUrl: 'wss://h.test/ws',
+      }
+    );
+  });
+
+  it('gives a stdio MCP connect its launch, with variables resolved', () => {
+    const request = mcp({ transport: 'stdio', stdio: { command: 'npx', args: ['{{host}}'] } });
+    seed(request);
+    expect(resolveMcpConnect(request, createConnectScope(), true)).toMatchObject({
+      ok: true,
+      transport: 'stdio',
+      stdio: { command: 'npx', args: ['col.example.com'] },
+    });
+  });
+
   describe('credentials', () => {
     const vaultVar = {
       id: 'sv',

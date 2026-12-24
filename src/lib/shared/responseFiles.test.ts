@@ -66,6 +66,8 @@ describe('response downloads', () => {
     ['attachment; filename="C:\\\\Users\\\\x\\\\run.bat"', 'run.bat'],
     ['attachment; filename=".."', undefined],
     ['attachment; filename="photo\u202egnp.exe"', 'photo gnp.exe'],
+    [`attachment; filename*=ISO-8859-1''caf%E9.txt`, 'café.txt'],
+    [`attachment; filename*=UTF-16''x.txt; filename="ok.txt"`, 'ok.txt'],
     ['inline', undefined],
     [undefined, undefined],
   ])('reads the file name of %s', (header, name) => {

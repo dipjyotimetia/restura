@@ -1,5 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { disposeRetainedMonacoModelsForOwner, retainMonacoModel } from '../monacoModelLifecycle';
+import {
+  disposeRetainedMonacoModelsForOwner,
+  retainMonacoModel,
+  syncEditorModelValue,
+} from '../monacoModelLifecycle';
 
 function createModel() {
   return { dispose: vi.fn() };
@@ -37,5 +41,58 @@ describe('monacoModelLifecycle', () => {
     disposeRetainedMonacoModelsForOwner('tab-a');
 
     expect(replacement.dispose).toHaveBeenCalledOnce();
+  });
+});
+
+describe('syncEditorModelValue', () => {
+  function createEditor(text: string, viewState: object | null = { line: 1 }) {
+    let value = text;
+    const model = {
+      getValue: () => value,
+      setValue: vi.fn((next: string) => {
+        value = next;
+      }),
+      getFullModelRange: () => 'all',
+      pushStackElement: vi.fn(),
+      pushEditOperations: vi.fn((_before: unknown, [edit]: { text: string }[]) => {
+        value = edit?.text ?? value;
+      }),
+    };
+    const editor = {
+      getModel: () => model,
+      saveViewState: () => viewState,
+      restoreViewState: vi.fn(),
+    };
+    return { editor, model, sync: syncEditorModelValue.bind(null, editor as never) };
+  }
+
+  it('updates as an undoable edit and keeps the cursor and scroll', () => {
+    const { editor, model, sync } = createEditor('old');
+    sync('new', false);
+    expect(model.getValue()).toBe('new');
+    expect(model.setValue).not.toHaveBeenCalled();
+    expect(model.pushStackElement).toHaveBeenCalledTimes(2);
+    expect(editor.restoreViewState).toHaveBeenCalledWith({ line: 1 });
+  });
+
+  it('updates an editor that has no view state yet', () => {
+    const { editor, model, sync } = createEditor('old', null);
+    sync('new', false);
+    expect(model.getValue()).toBe('new');
+    expect(editor.restoreViewState).not.toHaveBeenCalled();
+  });
+
+  it('replaces read-only text without an undo step', () => {
+    const { model, sync } = createEditor('old');
+    sync('new', true);
+    expect(model.getValue()).toBe('new');
+    expect(model.pushEditOperations).not.toHaveBeenCalled();
+  });
+
+  it('leaves text alone that differs only in line endings', () => {
+    const { model, sync } = createEditor('a\nb');
+    sync('a\r\nb', false);
+    expect(model.getValue()).toBe('a\nb');
+    expect(() => syncEditorModelValue({ getModel: () => null } as never, 'x', false)).not.toThrow();
   });
 });

@@ -54,12 +54,12 @@ const maskValue = (value: string): string =>
 
 export function maskUrl(url: string): string {
   if (!hasReference(url)) return sanitizeConsoleUrl(url);
-  const [, start = '', query = '', hash = ''] = /^([^?#]*)(\?[^#]*)?([\s\S]*)$/.exec(url) ?? [];
-  const base = start.replace(
-    /^((?:[\w+.-]+|\{\{[^{}]*\}\}):\/\/)([^/@]*)@/,
-    (_all, scheme: string, userinfo: string) =>
-      `${scheme}${userinfo.split(':').map(maskValue).join(':')}@`
-  );
-  const fields = (part: string) => part && `${part[0]}${maskFormText(part.slice(1))}`;
-  return `${base}${fields(query)}${fields(hash)}`;
+  const fields = (part: string) => `${part[0]}${maskFormText(part.slice(1))}`;
+  return url
+    .replace(
+      /^((?:[\w+.-]+|\{\{[^{}]*\}\}):\/\/)([^/@?#]*)@/,
+      (_all, scheme: string, userinfo: string) =>
+        `${scheme}${userinfo.split(':').map(maskValue).join(':')}@`
+    )
+    .replace(/\?[^#]*|#[\s\S]*/g, fields);
 }
