@@ -495,6 +495,7 @@ async function runCollectionWithPool(
         result.status = 'skipped';
         result.skippedReason = 'Stopped before it finished';
         delete result.error;
+        delete result.httpStatus;
       }
       results.push(result);
       onRequestComplete?.({

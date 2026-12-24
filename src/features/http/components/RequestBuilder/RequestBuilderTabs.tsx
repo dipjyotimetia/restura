@@ -350,10 +350,10 @@ export function RequestBuilderTabs({
               />
             </div>
 
-            {(bodyBytes > 0 || variableList.length > 0) && (
+            {(Boolean(bodyBytes) || variableList.length > 0) && (
               <div className="flex items-center justify-between gap-2 px-1 pt-1">
                 <div className="flex items-center gap-2 text-sp-11 text-sp-muted font-mono tabular-nums">
-                  {bodyBytes > 0 && <span>{formatBytes(bodyBytes)}</span>}
+                  {bodyBytes !== undefined && <span>{formatBytes(bodyBytes)}</span>}
                 </div>
                 {variableList.length > 0 && (
                   <div className="flex items-center gap-1 flex-wrap">

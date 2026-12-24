@@ -14,7 +14,7 @@ describe('bodySize', () => {
     const raw = '{"left":"over"}';
     expect(size({ type: 'json', raw })).toBe(15);
     expect(size({ type: 'none', raw })).toBe(0);
-    expect(size({ type: 'form-data', raw, formData: rows })).toBe(0);
+    expect(size({ type: 'form-data', raw, formData: rows })).toBeUndefined();
     expect(size({ type: 'x-www-form-urlencoded', raw, formData: rows })).toBe(
       'name=a+b&city=Z%C3%BCrich'.length
     );
