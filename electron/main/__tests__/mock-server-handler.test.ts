@@ -167,6 +167,98 @@ describe('mock server Host check', () => {
   });
 });
 
+describe('mock server CORS', () => {
+  afterEach(async () => {
+    await stopMockServer();
+  });
+
+  async function start() {
+    const status = await startMockServer({
+      collectionId: 'c',
+      routes: [
+        route({
+          method: 'GET',
+          path: '/ping',
+          body: 'pong',
+          headers: {
+            'Access-Control-Allow-Origin': 'https://app.example',
+            Vary: 'Accept',
+            'X-Total': '3',
+          },
+        }),
+      ],
+    });
+    return status.baseUrl as string;
+  }
+  // Node's fetch sends no Origin of its own, so the header is set by hand.
+  const send = (url: string, origin: string, init: { method?: string; ask?: string } = {}) =>
+    new Promise<http.IncomingMessage>((resolve, reject) => {
+      const request = http.request(url, {
+        method: init.method ?? 'GET',
+        headers: {
+          origin,
+          ...(init.ask
+            ? {
+                'access-control-request-method': init.ask,
+                'access-control-request-headers': 'content-type,x-team',
+              }
+            : {}),
+        },
+      });
+      request.on('response', (res) => {
+        res.resume();
+        resolve(res);
+      });
+      request.on('error', reject);
+      request.end();
+    });
+
+  it.each(['http://localhost:5173', 'http://127.0.0.1:3000', 'http://localhost'])(
+    'lets a page on %s read responses, errors included',
+    async (origin) => {
+      const base = await start();
+      const ok = await send(`${base}/ping`, origin);
+      expect(ok.statusCode).toBe(200);
+      expect(ok.headers['access-control-allow-origin']).toBe(origin);
+      expect(ok.headers['access-control-expose-headers']).toContain('X-Total');
+      expect(ok.headers.vary).toBe('Accept, Origin');
+      const missing = await send(`${base}/nope`, origin);
+      expect(missing.statusCode).toBe(404);
+      expect(missing.headers['access-control-allow-origin']).toBe(origin);
+    }
+  );
+
+  it('answers the preflight of a page on this computer', async () => {
+    const base = await start();
+    const res = await send(`${base}/ping`, 'http://localhost:5173', {
+      method: 'OPTIONS',
+      ask: 'PATCH',
+    });
+    expect(res.statusCode).toBe(204);
+    expect(res.headers).toMatchObject({
+      'access-control-allow-origin': 'http://localhost:5173',
+      'access-control-allow-methods': 'PATCH',
+      'access-control-allow-headers': 'content-type,x-team',
+    });
+  });
+
+  it.each([
+    'https://evil.example',
+    'http://localhost.evil.example',
+    'http://evil.example:5173',
+    'https://localhost:5173',
+    'null',
+  ])('allows nothing to %s', async (origin) => {
+    const base = await start();
+    const preflight = await send(`${base}/ping`, origin, { method: 'OPTIONS', ask: 'GET' });
+    expect(preflight.statusCode).toBe(404);
+    expect(preflight.headers['access-control-allow-origin']).toBeUndefined();
+    const res = await send(`${base}/ping`, origin);
+    // What was recorded is replayed as it was, not widened to this origin.
+    expect(res.headers['access-control-allow-origin']).toBe('https://app.example');
+  });
+});
+
 describe('mock server lifecycle serialization', () => {
   afterEach(async () => {
     await stopMockServer();
