@@ -9,6 +9,7 @@ import {
 import { withDefaultScheme } from '@shared/protocol/default-scheme';
 import { executeHttpProxy } from '@shared/protocol/http-proxy';
 import { applyPathVariables } from '@shared/protocol/path-variables';
+import { megabytes, RESPONSE_LIMIT_MB } from '@shared/protocol/proxy-limits';
 import {
   appendQueryPairs,
   applyBodyDefaultHeaders,
@@ -238,6 +239,7 @@ export async function executeHttp(
       {
         allowLocalhost: opts.allowLocalhost,
         allowPrivateIPs: opts.allowPrivateIps === true,
+        maxResponseBytes: opts.maxResponseBytes ?? megabytes(RESPONSE_LIMIT_MB.default),
         ...(opts.signal ? { signal: opts.signal } : {}),
       }
     );
@@ -268,7 +270,7 @@ export async function executeHttp(
       passed: false,
       durationMs,
       bodyBytes: 0,
-      errorMessage: failureLabel(result.payload.error, Boolean(opts.proxy)),
+      errorMessage: `${failureLabel(result.payload.error, Boolean(opts.proxy))}${raiseLimitHint(result.status, opts)}`,
       ...sharedCoreFailure(result.status, result.payload.error),
     };
   } catch (err) {
@@ -277,6 +279,14 @@ export async function executeHttp(
     // The response is fully buffered by now; release this request's sockets.
     if (requestOwnDispatcher) void requestOwnDispatcher.close().catch(() => {});
   }
+}
+
+/** Only `restura run` has the flag, and it always passes the limit. */
+function raiseLimitHint(status: number, opts: ExecuteOptions): string {
+  if (status !== 413 || opts.maxResponseBytes === undefined) return '';
+  return opts.maxResponseBytes >= megabytes(RESPONSE_LIMIT_MB.max)
+    ? ''
+    : '. Raise it with --max-response-size <mb>';
 }
 
 type ShapedGraphQL =

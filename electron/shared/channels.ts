@@ -22,7 +22,7 @@ import { AI_EVENT_PREFIX, AI_IPC } from './channels/ai';
 import { APP_EVENT, APP_IPC } from './channels/app';
 import { GIT_IPC } from './channels/git';
 import { GRPC_EVENT_PREFIX, GRPC_IPC } from './channels/grpc';
-import { HTTP_IPC } from './channels/http';
+import { HTTP_EVENT, HTTP_IPC } from './channels/http';
 import { KAFKA_EVENT_PREFIX, KAFKA_IPC } from './channels/kafka';
 import { LOCAL_SERVICES_EVENT, LOCAL_SERVICES_IPC } from './channels/local-services';
 import { MCP_EVENT_PREFIX, MCP_IPC } from './channels/mcp';
@@ -55,6 +55,7 @@ export const EVENT = {
   ...APP_EVENT,
   ...STORAGE_EVENT,
   ...LOCAL_SERVICES_EVENT,
+  ...HTTP_EVENT,
 } as const;
 
 /**

@@ -1,4 +1,5 @@
 import type { ResponseTimings } from '@shared/protocol/types';
+import type { ResponseDownload } from '@shared/types/http';
 
 export interface HttpResponse {
   status: number;
@@ -21,4 +22,6 @@ export interface HttpResponse {
   bodyNotice?: string;
   /** Timing breakdown of the final hop (see ResponseTimings). */
   timings?: ResponseTimings;
+  /** Where the body went, when a download took it. */
+  download?: ResponseDownload;
 }

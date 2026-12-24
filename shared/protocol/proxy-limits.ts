@@ -8,6 +8,26 @@
 /** Largest upstream body the proxy buffers (and the renderer accepts streamed). */
 export const MAX_RESPONSE_SIZE = 10 * 1024 * 1024;
 
+const MIB = 1024 * 1024;
+
+/**
+ * The HTTP response size limit a user sets in the desktop app (Settings,
+ * Requests) or with `restura run --max-response-size`, in MB. The maximum is
+ * enforced again in the desktop main process: a body is held a few times over
+ * on its way to the window, so it has to stay well under what one process and
+ * one JavaScript string can hold.
+ */
+export const RESPONSE_LIMIT_MB = { min: 1, default: 50, max: 200 } as const;
+
+export const megabytes = (count: number): number => count * MIB;
+
+/** The size-limit failure, with the size the server announced when it did. */
+export function responseTooLargeMessage(maxBytes: number, announced?: number): string {
+  const mb = (bytes: number) => Number((bytes / MIB).toFixed(1));
+  const size = announced === undefined ? '' : `; the server announced ${mb(announced)}MB`;
+  return `Response too large (max ${mb(maxBytes)}MB${size})`;
+}
+
 /**
  * Longest request URL the proxy accepts, query included — the initial request
  * (`ProxyRequestBodySchema.url`) and every redirect hop alike. The SSRF guard's

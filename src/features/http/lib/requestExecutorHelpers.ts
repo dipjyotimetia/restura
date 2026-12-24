@@ -2,8 +2,13 @@
 
 import { isSendableRow } from '@shared/protocol/request-spec';
 import { type CookieHop, responseSetCookies } from '@shared/protocol/set-cookie';
+import { hasResponseVariables } from '@shared/scripts/response-variable-rows';
+import type { ResponseDownload } from '@shared/types/http';
+import { v4 as uuidv4 } from 'uuid';
 import { responseCookieHops } from '@/features/http/lib/cookieJar';
 import { useCookieStore } from '@/features/http/store/useCookieStore';
+import type { ProxyJsonResponse } from '@/lib/shared/transport';
+import type { Response as ApiResponse, HttpRequest } from '@/types';
 
 /**
  * Sendable rows with `{{vars}}` resolved in their names. Rows that need no
@@ -60,6 +65,39 @@ export function normalizeBody(data: unknown): string {
   } catch {
     return String(data);
   }
+}
+
+/** The proxied answer as the app's `Response`. `elapsedMs` is the wire time as seen here. */
+export function toApiResponse(
+  request: HttpRequest,
+  proxied: ProxyJsonResponse,
+  elapsedMs: number
+): ApiResponse {
+  const body = normalizeBody(proxied.data);
+  const { setCookies, bodyEncoding, negotiatedAlpn, bodyNotice, timings, download } = proxied;
+  return {
+    id: uuidv4(),
+    requestId: request.id,
+    status: proxied.status,
+    statusText: proxied.statusText,
+    headers: proxied.headers,
+    ...(setCookies !== undefined ? { setCookies } : {}),
+    body,
+    size: proxied.size ?? new Blob([body]).size,
+    time: elapsedMs - (download?.pausedMs ?? 0),
+    timestamp: Date.now(),
+    ...(bodyEncoding !== undefined ? { bodyEncoding } : {}),
+    ...(negotiatedAlpn !== undefined ? { negotiatedAlpn } : {}),
+    ...(bodyNotice !== undefined ? { bodyNotice } : {}),
+    ...(timings !== undefined ? { timings } : {}),
+    ...(download ? { download: withSkippedScripts(download, request) } : {}),
+  };
+}
+
+function withSkippedScripts(download: ResponseDownload, request: HttpRequest): ResponseDownload {
+  return request.testScript || hasResponseVariables(request)
+    ? { ...download, scriptsSkipped: true }
+    : download;
 }
 
 export {

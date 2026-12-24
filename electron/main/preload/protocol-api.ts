@@ -1,6 +1,6 @@
-import { CHANNEL_PREFIXES, IPC } from '../../shared/channels';
+import { CHANNEL_PREFIXES, EVENT, IPC } from '../../shared/channels';
 import type { ElectronAPI } from '../../types/electron-api';
-import { channelEventBridge } from '../handlers/channel-event-bridge';
+import { addWrappedListener, channelEventBridge } from '../handlers/channel-event-bridge';
 import { invoke, send } from './invoke';
 
 type ProtocolApi = Pick<
@@ -12,6 +12,10 @@ export const protocolApi: ProtocolApi = {
   http: {
     request: invoke<ElectronAPI['http']['request']>(IPC.http.request),
     cancel: invoke<ElectronAPI['http']['cancel']>(IPC.http.cancel),
+    download: invoke<ElectronAPI['http']['download']>(IPC.http.download),
+    revealDownload: invoke<ElectronAPI['http']['revealDownload']>(IPC.http.revealDownload),
+    onDownloadProgress: (callback) =>
+      addWrappedListener(EVENT.httpDownloadProgress, callback as (...args: unknown[]) => void),
   },
   grpc: {
     request: invoke<ElectronAPI['grpc']['request']>(IPC.grpc.request),

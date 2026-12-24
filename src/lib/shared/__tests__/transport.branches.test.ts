@@ -15,6 +15,7 @@ vi.mock('../platform', () => ({
 vi.mock('axios', () => ({ default: { post: state.post } }));
 
 import {
+  executeProxiedDownload,
   executeProxiedRequest,
   executeProxiedStreamingRequest,
   ProxyTransportError,
@@ -358,5 +359,43 @@ describe('restoreUpstreamStatus', () => {
       new Response('b', { headers: { [H.status]: '200', [H.text]: encodeURIComponent('Ünï\n') } })
     );
     expect(out.status).toBe(200);
+  });
+});
+
+describe('executeProxiedDownload', () => {
+  it('sends the same config over the download channel and reports only its own progress', async () => {
+    state.electron = true;
+    let listener: ((progress: Record<string, unknown>) => void) | undefined;
+    const stop = vi.fn();
+    const answer = { status: 200, statusText: 'OK', headers: {}, data: '', size: 5 };
+    const download = vi.fn(async (config: { requestId: string }) => {
+      listener?.({ requestId: 'another', phase: 'saving', received: 1 });
+      listener?.({ requestId: config.requestId, phase: 'saving', received: 5, total: 5 });
+      return { ...answer, download: { state: 'saved', requestId: config.requestId, pausedMs: 0 } };
+    });
+    const request = vi.fn(async (_config: { requestId: string }) => answer);
+    state.api = {
+      http: {
+        request,
+        download,
+        cancel: vi.fn(),
+        onDownloadProgress: (callback: typeof listener) => {
+          listener = callback;
+          return stop;
+        },
+      },
+    };
+    const onProgress = vi.fn();
+    const desktop = { maxResponseMb: 80, verifySsl: false };
+    const result = await executeProxiedDownload(spec, { onProgress }, desktop);
+    expect(result).toMatchObject({ size: 5, download: { state: 'saved' } });
+    expect(onProgress.mock.calls).toEqual([[{ phase: 'saving', received: 5, total: 5 }]]);
+    expect(stop).toHaveBeenCalledOnce();
+
+    await executeProxiedRequest(spec, {}, desktop);
+    const { requestId: _a, ...downloaded } = download.mock.calls[0]?.[0] ?? { requestId: '' };
+    const { requestId: _b, ...sent } = request.mock.calls[0]?.[0] ?? { requestId: '' };
+    expect(downloaded).toEqual(sent);
+    expect(sent).toMatchObject({ maxResponseMb: 80, verifySsl: false });
   });
 });

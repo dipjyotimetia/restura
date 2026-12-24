@@ -79,5 +79,7 @@ export function buildDesktopTransportConfig(
     out.httpVersion = effectiveSettings.httpVersion;
   }
 
+  if (globalSettings.maxResponseMb !== undefined) out.maxResponseMb = globalSettings.maxResponseMb;
+
   return Object.keys(out).length > 0 ? out : undefined;
 }

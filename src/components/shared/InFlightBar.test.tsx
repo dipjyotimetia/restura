@@ -70,4 +70,24 @@ describe('InFlightBar', () => {
     });
     expect(screen.getByText(/Waiting for response/)).toBeInTheDocument();
   });
+
+  it('follows a download from the save dialog to the last byte', () => {
+    const ui = useUiStore.getState();
+    ui.setInFlight({ tabId: 'tab-1', startedAt: Date.now(), cancel: vi.fn() });
+    render(<InFlightBar />);
+    act(() => ui.setDownloadProgress('tab-1', { phase: 'choosing', received: 0 }));
+    expect(screen.getByText(/Choose where to save the response/)).toBeInTheDocument();
+    act(() => ui.setDownloadProgress('tab-1', { phase: 'saving', received: 1024 * 1024 }));
+    expect(screen.getByText('1 MB')).toBeInTheDocument();
+    expect(screen.queryByRole('progressbar')).toBeNull();
+    act(() =>
+      ui.setDownloadProgress('tab-1', { phase: 'saving', received: 1048576, total: 4194304 })
+    );
+    expect(screen.getByText('1 MB of 4 MB')).toBeInTheDocument();
+    expect(screen.getByRole('progressbar', { name: 'Download progress' })).toHaveValue(1048576);
+    // Progress that arrives after the send is over starts nothing.
+    act(() => ui.clearInFlight('tab-1'));
+    act(() => ui.setDownloadProgress('tab-1', { phase: 'saving', received: 1 }));
+    expect(useUiStore.getState().inFlightByTab).toEqual({});
+  });
 });

@@ -97,6 +97,12 @@ export interface AppDeps {
    * parsing holds several copies of the body, and an isolate has 128 MB.
    */
   maxProxyBodyBytes?: number;
+  /**
+   * Largest upstream response `/api/proxy` buffers. Unset = `MAX_RESPONSE_SIZE`,
+   * which the Cloudflare entry keeps (an isolate has 128 MB). Self-host sets it
+   * from `MAX_RESPONSE_MB`.
+   */
+  maxResponseBytes?: number;
 }
 
 /** Upstream fetch for a handler: the pinned Node fetch when injected, else the runtime's. */

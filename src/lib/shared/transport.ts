@@ -14,6 +14,7 @@ import {
 import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
 import type { ResponseTimings } from '@shared/protocol/types';
 import type { SecretValue } from '@shared/secrets/secret-ref';
+import type { ResponseDownload } from '@shared/types/http';
 import { isManualProxyType } from '@shared/types/security';
 import axios, { type AxiosError } from 'axios';
 import { v4 as uuidv4 } from 'uuid';
@@ -24,6 +25,7 @@ import type {
   MinTlsVersion,
   ProxyConfig,
 } from '@/types';
+import type { ElectronHttpDownloadProgress } from '../../../electron/types/api/protocols/http';
 import { ipcErrorMessage } from './ipcErrorMessage';
 import { getElectronAPI, isElectron, workerAuthHeaders, workerBaseUrl } from './platform';
 import { markProxyError } from './proxyReply';
@@ -50,7 +52,11 @@ export interface ProxyJsonResponse {
   bodyNotice?: string;
   /** Timing breakdown measured by the proxy core (shared/protocol ResponseTimings). */
   timings?: ResponseTimings;
+  /** Desktop "Send and download": the body went to a file (or nowhere), not into `data`. */
+  download?: ResponseDownload;
 }
+
+export type DownloadProgress = Omit<ElectronHttpDownloadProgress, 'requestId'>;
 
 export interface ProxyTransportOptions {
   /** Aborts the in-flight request. For streaming, also cancels the upstream body. */
@@ -76,6 +82,8 @@ export interface DesktopTransportConfig {
   cipherSuites?: string;
   /** Per-request HTTP version preference (#864). Omitted ≡ 'auto'. */
   httpVersion?: HttpVersionPreference;
+  /** The user's response size limit in MB; main caps it again. */
+  maxResponseMb?: number;
   /** Opaque variable handles resolved only by the Electron main process. */
   secretVariables?: Record<string, SecretValue>;
 }
@@ -102,6 +110,18 @@ export async function executeProxiedRequest(
   // must never leave the machine. Proxy settings (global and per-request) are
   // declared desktop-only (`http.proxy.perRequest`) and badged in the UI.
   return executeViaWorker(spec, options.signal);
+}
+
+/**
+ * Desktop only: send, and stream a successful body into a file the user picks.
+ * Everything else about the request is what `executeProxiedRequest` sends.
+ */
+export function executeProxiedDownload(
+  spec: ProxyRequestBody,
+  options: ProxyTransportOptions & { onProgress: (progress: DownloadProgress) => void },
+  desktop?: DesktopTransportConfig
+): Promise<ProxyJsonResponse> {
+  return executeViaElectronIpc(spec, options.signal, desktop, options.onProgress);
 }
 
 /**
@@ -236,7 +256,8 @@ function mapAxiosError(err: unknown): ProxyTransportError {
 async function executeViaElectronIpc(
   spec: ProxyRequestBody,
   signal?: AbortSignal,
-  desktop?: DesktopTransportConfig
+  desktop?: DesktopTransportConfig,
+  onDownload?: (progress: DownloadProgress) => void
 ): Promise<ProxyJsonResponse> {
   const api = getElectronAPI();
   if (!api?.http) {
@@ -311,6 +332,7 @@ async function executeViaElectronIpc(
     ...(desktop?.minTlsVersion !== undefined ? { minTlsVersion: desktop.minTlsVersion } : {}),
     ...(desktop?.cipherSuites !== undefined ? { cipherSuites: desktop.cipherSuites } : {}),
     ...(desktop?.httpVersion !== undefined ? { httpVersion: desktop.httpVersion } : {}),
+    ...(desktop?.maxResponseMb !== undefined ? { maxResponseMb: desktop.maxResponseMb } : {}),
     ...(desktop?.secretVariables ? { secretVariables: desktop.secretVariables } : {}),
   };
 
@@ -322,9 +344,14 @@ async function executeViaElectronIpc(
     });
   };
   signal?.addEventListener('abort', cancel, { once: true });
+  const stopProgress =
+    onDownload &&
+    api.http.onDownloadProgress(({ requestId: id, ...progress }) => {
+      if (id === requestId) onDownload(progress);
+    });
   let result: Awaited<ReturnType<typeof api.http.request>>;
   try {
-    result = await api.http.request(config);
+    result = await (onDownload ? api.http.download(config) : api.http.request(config));
     signal?.throwIfAborted();
   } catch (err) {
     signal?.throwIfAborted();
@@ -332,6 +359,7 @@ async function executeViaElectronIpc(
     throw new Error(ipcErrorMessage(err, 'Request failed'), { cause: err });
   } finally {
     signal?.removeEventListener('abort', cancel);
+    stopProgress?.();
   }
 
   return {
@@ -348,5 +376,6 @@ async function executeViaElectronIpc(
     ...(result.negotiatedAlpn !== undefined ? { negotiatedAlpn: result.negotiatedAlpn } : {}),
     ...(result.bodyNotice !== undefined ? { bodyNotice: result.bodyNotice } : {}),
     ...(result.timings !== undefined ? { timings: result.timings } : {}),
+    ...(result.download !== undefined ? { download: result.download } : {}),
   };
 }

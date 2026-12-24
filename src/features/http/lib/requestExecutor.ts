@@ -45,6 +45,8 @@ import { isProxyError } from '@/lib/shared/proxyReply';
 import { resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
 import {
   type DesktopTransportConfig,
+  type DownloadProgress,
+  executeProxiedDownload,
   executeProxiedRequest,
   executeProxiedStreamingRequest,
   ProxyTransportError,
@@ -61,8 +63,8 @@ import { buildRedirectPolicy } from './redirectPolicy';
 import { buildRequestEvidence, type RequestEvidence } from './requestEvidence';
 import {
   attachScriptOutcome,
-  normalizeBody,
   persistResponseCookies,
+  toApiResponse,
   withResolvedNames,
 } from './requestExecutorHelpers';
 import type { RequestExecutionResult, StreamingExecutionResult } from './requestExecutorTypes';
@@ -122,6 +124,8 @@ export interface RequestExecutorOptions {
    * body once. The resolved response is still the complete, buffered one.
    */
   onResponseProgress?: ResponseProgressHandler;
+  /** Desktop "Send and download": stream a successful body to a file, reporting progress here. */
+  download?: (progress: DownloadProgress) => void;
   /**
    * Reshape the response before test scripts, history and the caller see it
    * (GraphQL folds `multipart/mixed` incremental parts into one result).
@@ -501,37 +505,23 @@ export async function executeRequest(
     const onProgress =
       options.onResponseProgress ??
       (!isElectron() && proxyStreamsAccept(spec.headers ?? {}) ? ignoreProgress : undefined);
-    const proxyResponse = onProgress
-      ? await executeProxiedRequestWithProgress(spec, onProgress, signal ? { signal } : {}, desktop)
-      : await executeProxiedRequest(spec, signal ? { signal } : {}, desktop);
+    const sendOptions = signal ? { signal } : {};
+    const proxyResponse = options.download
+      ? await executeProxiedDownload(
+          spec,
+          { ...sendOptions, onProgress: options.download },
+          desktop
+        )
+      : onProgress
+        ? await executeProxiedRequestWithProgress(spec, onProgress, sendOptions, desktop)
+        : await executeProxiedRequest(spec, sendOptions, desktop);
     signal?.throwIfAborted();
     regressionToken = proxyResponse.regressionToken;
     transportOk = true;
     if (!effectiveSettings.disableCookieJar) {
       persistResponseCookies(proxyResponse, spec.url);
     }
-    const endTime = Date.now();
-    const bodyString = normalizeBody(proxyResponse.data);
-    responseData = {
-      id: uuidv4(),
-      requestId: request.id,
-      status: proxyResponse.status,
-      statusText: proxyResponse.statusText,
-      headers: proxyResponse.headers,
-      ...(proxyResponse.setCookies !== undefined ? { setCookies: proxyResponse.setCookies } : {}),
-      body: bodyString,
-      size: proxyResponse.size ?? new Blob([bodyString]).size,
-      time: endTime - transportStart,
-      timestamp: Date.now(),
-      ...(proxyResponse.bodyEncoding !== undefined
-        ? { bodyEncoding: proxyResponse.bodyEncoding }
-        : {}),
-      ...(proxyResponse.negotiatedAlpn !== undefined
-        ? { negotiatedAlpn: proxyResponse.negotiatedAlpn }
-        : {}),
-      ...(proxyResponse.bodyNotice !== undefined ? { bodyNotice: proxyResponse.bodyNotice } : {}),
-      ...(proxyResponse.timings !== undefined ? { timings: proxyResponse.timings } : {}),
-    };
+    responseData = toApiResponse(request, proxyResponse, Date.now() - transportStart);
     if (options.transformResponse) responseData = options.transformResponse(responseData);
   } catch (err) {
     signal?.throwIfAborted();
@@ -550,19 +540,22 @@ export async function executeRequest(
     };
   }
 
-  const testResult = await runTestStep(
-    options,
-    {
-      info: baseInfo,
-      sentUrl,
-      scriptHeaders,
-      parentUrl: spec.url,
-      sentHeaders,
-      response: responseData,
-      transportFailed: !transportOk,
-    },
-    mutations
-  );
+  // Test scripts read the body, which a download put in a file instead.
+  const testResult = responseData.download
+    ? undefined
+    : await runTestStep(
+        options,
+        {
+          info: baseInfo,
+          sentUrl,
+          scriptHeaders,
+          parentUrl: spec.url,
+          sentHeaders,
+          response: responseData,
+          transportFailed: !transportOk,
+        },
+        mutations
+      );
 
   // Do not expose collection-variable mutations to callers after cancellation;
   // saved-request tools apply them to the owning collection only on success.

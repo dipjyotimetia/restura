@@ -27,4 +27,24 @@ describe('RequestErrorCard', () => {
     window.removeEventListener('restura:open-environments', opened);
     expect(opened).toHaveBeenCalledOnce();
   });
+
+  it('offers what gets past the size limit', () => {
+    const events: Event[] = [];
+    const record = (event: Event) => events.push(event);
+    window.addEventListener('restura:send-and-download', record);
+    window.addEventListener('restura:open-settings', record);
+    const info = { title: 'Response too large', raw: 'x', tooLarge: true } as const;
+    const { rerender } = render(<RequestErrorCard info={info} url="https://a.dev" />);
+    expect(screen.queryByRole('button', { name: 'Send again and download' })).toBeNull();
+    rerender(<RequestErrorCard info={info} url="https://a.dev" canDownload />);
+    fireEvent.click(screen.getByRole('button', { name: 'Send again and download' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change the limit' }));
+    window.removeEventListener('restura:send-and-download', record);
+    window.removeEventListener('restura:open-settings', record);
+    expect(events.map((event) => event.type)).toEqual([
+      'restura:send-and-download',
+      'restura:open-settings',
+    ]);
+    expect((events[1] as CustomEvent).detail).toBe('requests');
+  });
 });

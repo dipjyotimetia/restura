@@ -8,15 +8,16 @@ type ConsoleEntryResponse = z.infer<typeof ConsoleEntrySchema>['response'];
  * `Response` keys the console schema is missing, or whose (non-nullish) value
  * type doesn't fit the schema's output. Compared per key, Response → schema,
  * so it holds under `exactOptionalPropertyTypes` too (Zod infers optionals as
- * `T | undefined`).
+ * `T | undefined`). `download` is left out on purpose: it holds a file path,
+ * which `withoutDownloadPath` replaces with a note before the console sees it.
  */
 type ConsoleResponseDrift = {
-  [K in keyof ApiResponse]-?: K extends keyof ConsoleEntryResponse
+  [K in Exclude<keyof ApiResponse, 'download'>]-?: K extends keyof ConsoleEntryResponse
     ? NonNullable<ApiResponse[K]> extends NonNullable<ConsoleEntryResponse[K]>
       ? never
       : K
     : K;
-}[keyof ApiResponse];
+}[Exclude<keyof ApiResponse, 'download'>];
 describe('ConsoleEntrySchema — response fields survive rehydrate validation', () => {
   it('covers every Response field (compile-time: tsc names the drifting key)', () => {
     // The store keeps the parsed copy, so a `Response` field missing from the

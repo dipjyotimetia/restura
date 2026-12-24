@@ -23,6 +23,7 @@ import {
   clearRegressionCapture,
   markRegressionCapture,
 } from '@/features/http/lib/regressionCapture';
+import { removeRowWithUndo } from '@/features/http/lib/removeRowWithUndo';
 import {
   executeRequest,
   executeStreamingRequest,
@@ -31,6 +32,7 @@ import {
   resolveEffectiveSettings,
   scriptOutcomeOf,
 } from '@/features/http/lib/requestExecutor';
+import { withoutDownloadPath } from '@/features/http/lib/savedDownload';
 import { applySettingsPatch, type RequestSettingsPatch } from '@/features/http/lib/settingsPatch';
 import type { HttpStreamEvent } from '@/features/http/lib/streamingResponseReader';
 import { useActiveStreamStore } from '@/features/http/store/useActiveStreamStore';
@@ -132,38 +134,6 @@ export function stashCrossBinaryBody(key: string, raw: string): void {
 /** Test seam. */
 export function bodyStashSize(): number {
   return crossBinaryStash.size;
-}
-
-/**
- * Remove a params / headers row with an Undo toast. Undo re-inserts the row at
- * its old position in the tab it was removed from (even after a tab switch),
- * keeping any edits made to the other rows since.
- */
-function removeRowWithUndo(field: 'params' | 'headers', id: string, noun: string): void {
-  const store = useRequestStore.getState();
-  const tabId = store.activeTabId;
-  const request = store.tabs.find((tab) => tab.id === tabId)?.request;
-  if (!tabId || request?.type !== 'http') return;
-  const rows = request[field];
-  const index = rows.findIndex((row) => row.id === id);
-  const removed = rows[index];
-  if (!removed) return;
-  if (!store.updateRequestForTab(tabId, { [field]: rows.filter((row) => row.id !== id) })) return;
-  const name = removed.key.trim();
-  toast.success(name ? `Removed ${noun} ${name}` : `Removed ${noun}`, {
-    action: {
-      label: 'Undo',
-      onClick: () => {
-        const current = useRequestStore.getState().tabs.find((tab) => tab.id === tabId)?.request;
-        if (current?.type !== 'http') return;
-        const list = current[field];
-        if (list.some((row) => row.id === id)) return;
-        const next = [...list];
-        next.splice(Math.min(index, next.length), 0, removed);
-        useRequestStore.getState().updateRequestForTab(tabId, { [field]: next });
-      },
-    },
-  });
 }
 
 const isStreamTerminal = (event: HttpStreamEvent) => event.type === 'end' || event.type === 'error';
@@ -285,120 +255,192 @@ export function useHttpRequestPage() {
   // and renderer URL validation. Everything protocol-shaped now lives in the
   // executor; this hook owns only page concerns (toasts, response panel,
   // history, console, persisting refreshed auth / collection var mutations).
-  const sendRequest = useCallback(async () => {
-    // The store's request now, not this render's: an edit committed by the same key press counts.
-    const request = readActiveHttpRequest() ?? httpRequest;
-    if (!request?.url) return;
-    const originTabId = useRequestStore.getState().activeTabId;
-    if (!originTabId) return;
-    // `inFlightSends` is the synchronous per-tab in-flight latch: `isLoading`
-    // is the render closure's value, so two sends fired before a re-render
-    // would both pass it and the second would orphan the first's controller.
-    if (inFlightSends.has(originTabId)) return;
-    clearRegressionCapture(originTabId);
-    // A new send replaces this tab's response, so end a stream still running.
-    useActiveStreamStore.getState().stop(originTabId);
-    useCancelledSendStore.getState().clear(originTabId); // and its "Cancelled after" notice
+  const send = useCallback(
+    async (options: { download?: boolean } = {}) => {
+      // The store's request now, not this render's: an edit committed by the same key press counts.
+      const request = readActiveHttpRequest() ?? httpRequest;
+      if (!request?.url) return;
+      const originTabId = useRequestStore.getState().activeTabId;
+      if (!originTabId) return;
+      // `inFlightSends` is the synchronous per-tab in-flight latch: `isLoading`
+      // is the render closure's value, so two sends fired before a re-render
+      // would both pass it and the second would orphan the first's controller.
+      if (inFlightSends.has(originTabId)) return;
+      clearRegressionCapture(originTabId);
+      // A new send replaces this tab's response, so end a stream still running.
+      useActiveStreamStore.getState().stop(originTabId);
+      useCancelledSendStore.getState().clear(originTabId); // and its "Cancelled after" notice
 
-    ensureTabCloseWatcher();
-    const controller = new AbortController();
-    inFlightSends.set(originTabId, controller);
-    setLoading(true, originTabId);
-    useUiStore
-      .getState()
-      .setInFlight({ tabId: originTabId, startedAt: Date.now(), cancel: () => controller.abort() });
-    // Give this tab's loading state back (once). A streamed send does this as
-    // soon as its stream starts, so a long-lived stream never blocks a new
-    // send; it is then stopped from its panel instead.
-    let released = false;
-    const cancelLoadingToast = delayedLoadingToast();
-    const release = () => {
-      cancelLoadingToast();
-      if (released) return;
-      released = true;
-      // Only the send that still owns the tab's loading state may clear it.
-      if (inFlightSends.get(originTabId) !== controller) return;
-      inFlightSends.delete(originTabId);
-      setLoading(false, originTabId);
-      useUiStore.getState().clearInFlight(originTabId);
-    };
-    // Drop the previous run's script output so the Tests/Visualize tabs never
-    // show stale results next to a send that ran no scripts or failed.
-    setScriptResultForTab(originTabId, null);
-    const startTime = Date.now();
-    // Hoisted out of the try block, seeded with the raw URL, so the catch
-    // handler can log a resolved URL even if resolution itself throws before
-    // reassigning it below.
-    let resolvedUrl: string = request.url;
-    // Hoisted for the catch handler: a send that fails before the wire still applies
-    // its pre-request script's variable writes.
-    let scriptTarget: ScriptTarget = {
-      collectionId: undefined,
-      environmentId: undefined,
-      runtimeKey: undefined,
-    };
-
-    try {
-      // Active environment + workspace globals + collection vars (precedence
-      // globals < env < collection). The executor layers pre-request-script
-      // mutations on top and mutates this map in place.
-      const {
-        values: envVars,
-        environmentValues: environmentVars,
-        secretVariables,
-        sendSecretNames,
-        collectionId,
-        runtimeKey,
-      } = buildActiveRequestVariableResolution(originTabId);
-
-      // Resolve the owning collection (if this request is saved in one) so
-      // scripts get a real `pm.collectionVariables` namespace + `pm.info`,
-      // and mutations can be persisted back after the run.
-      const originTab = useRequestStore.getState().tabs.find((tab) => tab.id === originTabId);
-      const scopeItemId = tabScopeItemId(originTab);
-      const collection = scopeItemId
-        ? useCollectionStore.getState().getCollectionByItemId(scopeItemId)
-        : undefined;
-      // Captured at send time: a mid-request environment switch must not
-      // redirect this request's script writes to the newly active one.
-      const scriptEnvironmentId = scriptEnvironmentTargetId(collection?.id);
-      const collectionVars = buildValueMap({ collection: collection?.variables });
-
-      // Folder/collection auth inheritance: a request with no auth of its own
-      // picks up the nearest configured ancestor auth — same rule the
-      // collection runner applies. Resolved at send time, never persisted.
-      const inherited = resolveInheritedAuthFor(request);
-      const effectiveAuth = resolveEffectiveAuth(request.auth, inherited?.auth);
-      const requestForExec =
-        effectiveAuth === request.auth ? request : { ...request, auth: effectiveAuth };
-
-      scriptTarget = {
-        collectionId: collection?.id,
-        environmentId: scriptEnvironmentId,
-        runtimeKey,
+      ensureTabCloseWatcher();
+      const controller = new AbortController();
+      inFlightSends.set(originTabId, controller);
+      setLoading(true, originTabId);
+      useUiStore.getState().setInFlight({
+        tabId: originTabId,
+        startedAt: Date.now(),
+        cancel: () => controller.abort(),
+      });
+      // Give this tab's loading state back (once). A streamed send does this as
+      // soon as its stream starts, so a long-lived stream never blocks a new
+      // send; it is then stopped from its panel instead.
+      let released = false;
+      const cancelLoadingToast = delayedLoadingToast();
+      const release = () => {
+        cancelLoadingToast();
+        if (released) return;
+        released = true;
+        // Only the send that still owns the tab's loading state may clear it.
+        if (inFlightSends.get(originTabId) !== controller) return;
+        inFlightSends.delete(originTabId);
+        setLoading(false, originTabId);
+        useUiStore.getState().clearInFlight(originTabId);
       };
-      // The store pass is pinned to the SENDING tab's collection, captured now.
-      // The executor resolves after awaiting the pre-request script; unscoped,
-      // it would read whichever tab is active by then and let another
-      // collection's environment (secrets included) answer this request.
-      const resolveForSend = collectionScopedResolver(collectionId);
-
-      // Web: an SSE / NDJSON / JSON Lines Accept streams into the response
-      // panel (the proxy answers it with a raw pass-through). Desktop's HTTP
-      // IPC has no streaming channel, so it stays on the buffered path. The
-      // stream path runs the same scripts as a buffered send: the pre-request
-      // script before anything is sent, the test script (and the history
-      // entry) once the stream ends, against the captured stream text. Once
-      // the stream starts the send stops blocking other sends; the panel's
-      // Stop button (or a new send / closing the tab) ends it with no tests run.
-      const scope: RequestScope = {
-        values: envVars,
-        secretVariables,
-        secretNames: sendSecretNames,
-        resolveVariables: resolveForSend,
+      // Drop the previous run's script output so the Tests/Visualize tabs never
+      // show stale results next to a send that ran no scripts or failed.
+      setScriptResultForTab(originTabId, null);
+      const startTime = Date.now();
+      // Hoisted out of the try block, seeded with the raw URL, so the catch
+      // handler can log a resolved URL even if resolution itself throws before
+      // reassigning it below.
+      let resolvedUrl: string = request.url;
+      // Hoisted for the catch handler: a send that fails before the wire still applies
+      // its pre-request script's variable writes.
+      let scriptTarget: ScriptTarget = {
+        collectionId: undefined,
+        environmentId: undefined,
+        runtimeKey: undefined,
       };
-      if (!isElectron() && wantsStream(requestForExec, scope)) {
-        const streaming = await executeStreamingRequest({
+
+      try {
+        // Active environment + workspace globals + collection vars (precedence
+        // globals < env < collection). The executor layers pre-request-script
+        // mutations on top and mutates this map in place.
+        const {
+          values: envVars,
+          environmentValues: environmentVars,
+          secretVariables,
+          sendSecretNames,
+          collectionId,
+          runtimeKey,
+        } = buildActiveRequestVariableResolution(originTabId);
+
+        // Resolve the owning collection (if this request is saved in one) so
+        // scripts get a real `pm.collectionVariables` namespace + `pm.info`,
+        // and mutations can be persisted back after the run.
+        const originTab = useRequestStore.getState().tabs.find((tab) => tab.id === originTabId);
+        const scopeItemId = tabScopeItemId(originTab);
+        const collection = scopeItemId
+          ? useCollectionStore.getState().getCollectionByItemId(scopeItemId)
+          : undefined;
+        // Captured at send time: a mid-request environment switch must not
+        // redirect this request's script writes to the newly active one.
+        const scriptEnvironmentId = scriptEnvironmentTargetId(collection?.id);
+        const collectionVars = buildValueMap({ collection: collection?.variables });
+
+        // Folder/collection auth inheritance: a request with no auth of its own
+        // picks up the nearest configured ancestor auth — same rule the
+        // collection runner applies. Resolved at send time, never persisted.
+        const inherited = resolveInheritedAuthFor(request);
+        const effectiveAuth = resolveEffectiveAuth(request.auth, inherited?.auth);
+        const requestForExec =
+          effectiveAuth === request.auth ? request : { ...request, auth: effectiveAuth };
+
+        scriptTarget = {
+          collectionId: collection?.id,
+          environmentId: scriptEnvironmentId,
+          runtimeKey,
+        };
+        // The store pass is pinned to the SENDING tab's collection, captured now.
+        // The executor resolves after awaiting the pre-request script; unscoped,
+        // it would read whichever tab is active by then and let another
+        // collection's environment (secrets included) answer this request.
+        const resolveForSend = collectionScopedResolver(collectionId);
+
+        // Web: an SSE / NDJSON / JSON Lines Accept streams into the response
+        // panel (the proxy answers it with a raw pass-through). Desktop's HTTP
+        // IPC has no streaming channel, so it stays on the buffered path. The
+        // stream path runs the same scripts as a buffered send: the pre-request
+        // script before anything is sent, the test script (and the history
+        // entry) once the stream ends, against the captured stream text. Once
+        // the stream starts the send stops blocking other sends; the panel's
+        // Stop button (or a new send / closing the tab) ends it with no tests run.
+        const scope: RequestScope = {
+          values: envVars,
+          secretVariables,
+          secretNames: sendSecretNames,
+          resolveVariables: resolveForSend,
+        };
+        if (!isElectron() && wantsStream(requestForExec, scope)) {
+          const streaming = await executeStreamingRequest({
+            request: requestForExec,
+            envVars,
+            environmentVars,
+            secretVariables,
+            secretNames: sendSecretNames,
+            globalSettings,
+            resolveVariables: resolveForSend,
+            collectionVars,
+            ...(collection ? { scriptCollectionId: collection.id } : {}),
+            signal: controller.signal,
+          });
+          resolvedUrl = streaming.sentUrl;
+          for (const warning of streaming.warnings ?? []) {
+            toast.warning(warning, { id: 'oauth2-refresh', duration: 6000 });
+          }
+          if (streaming.skipped) {
+            // `pm.execution.skipRequest()`: nothing was sent, so no stream and
+            // no history entry; the pre-request output and writes still count.
+            clearStreamingEventsForTab(originTabId);
+            applyScriptOutcome(originTabId, await streaming.finish(undefined), scriptTarget);
+            toast.info('Request skipped by the pre-request script', {
+              id: 'request',
+              duration: 3000,
+            });
+            return;
+          }
+          // Replaces any buffered response so the panel shows the stream. The
+          // response stream is single-use; buffer it so a viewer that remounts
+          // (StrictMode, switching tabs and back) replays it from the start —
+          // and so this send can read it to the end alongside the viewer.
+          const replay = replayableAsyncIterable(streaming.events, {
+            isTerminal: isStreamTerminal,
+          });
+          setStreamingEventsForTab(originTabId, replay);
+          if (streaming.scriptResult?.preRequest) {
+            setScriptResultForTab(originTabId, streaming.scriptResult);
+          }
+          toast.dismiss('request');
+          announceRequestComplete(streaming.responseMeta.status, Date.now() - startTime);
+
+          const stopStream = () => controller.abort();
+          useActiveStreamStore.getState().start(originTabId, stopStream);
+          release();
+          // The tab stays registered until the test script has run and its
+          // outcome is applied, so Stop / a new send / closing the tab also
+          // reach the test phase and a stale run never writes over a newer one.
+          try {
+            let terminal: HttpStreamEvent | undefined;
+            for await (const event of replay) {
+              if (isStreamTerminal(event)) terminal = event;
+            }
+            // Stopped mid-stream: like a buffered cancel, no tests or history.
+            controller.signal.throwIfAborted();
+            const done = await streaming.finish(terminal);
+            controller.signal.throwIfAborted();
+            persistRefreshedSendAuth(request, !!inherited, streaming.refreshedAuth, (auth) =>
+              updateRequestForTab(originTabId, { auth })
+            );
+            applyScriptOutcome(originTabId, done, scriptTarget);
+            recordSend(request, done.response, streaming.evidence, done.scriptResult, resolvedUrl);
+          } finally {
+            useActiveStreamStore.getState().end(originTabId, stopStream);
+          }
+          return;
+        }
+        // A buffered send replaces a previous run's stream.
+        clearStreamingEventsForTab(originTabId);
+
+        const result = await executeRequest({
           request: requestForExec,
           envVars,
           environmentVars,
@@ -409,196 +451,154 @@ export function useHttpRequestPage() {
           collectionVars,
           ...(collection ? { scriptCollectionId: collection.id } : {}),
           signal: controller.signal,
+          honorSkipRequest: true,
+          ...(options.download
+            ? {
+                download: (progress) => {
+                  if (progress.phase === 'choosing') {
+                    cancelLoadingToast();
+                    toast.dismiss('request');
+                  }
+                  useUiStore.getState().setDownloadProgress(originTabId, progress);
+                },
+              }
+            : {}),
         });
-        resolvedUrl = streaming.sentUrl;
-        for (const warning of streaming.warnings ?? []) {
+
+        // History, console and HAR record what the executor sent.
+        resolvedUrl = result.sentUrl;
+        for (const warning of result.warnings ?? []) {
           toast.warning(warning, { id: 'oauth2-refresh', duration: 6000 });
         }
-        if (streaming.skipped) {
-          // `pm.execution.skipRequest()`: nothing was sent, so no stream and
-          // no history entry; the pre-request output and writes still count.
-          clearStreamingEventsForTab(originTabId);
-          applyScriptOutcome(originTabId, await streaming.finish(undefined), scriptTarget);
+
+        const { scriptResult } = result;
+        applyScriptOutcome(originTabId, result, scriptTarget);
+
+        if (scriptResult?.preRequest?.execution?.skipRequested) {
+          // `pm.execution.skipRequest()`: nothing was sent, so no response and
+          // no history entry (as a streamed send); the pre-request output and
+          // writes still count.
           toast.info('Request skipped by the pre-request script', {
             id: 'request',
             duration: 3000,
           });
           return;
         }
-        // Replaces any buffered response so the panel shows the stream. The
-        // response stream is single-use; buffer it so a viewer that remounts
-        // (StrictMode, switching tabs and back) replays it from the start —
-        // and so this send can read it to the end alongside the viewer.
-        const replay = replayableAsyncIterable(streaming.events, { isTerminal: isStreamTerminal });
-        setStreamingEventsForTab(originTabId, replay);
-        if (streaming.scriptResult?.preRequest) {
-          setScriptResultForTab(originTabId, streaming.scriptResult);
+
+        // Persist a refreshed OAuth2 token (own auth → request; inherited → its owner).
+        persistRefreshedSendAuth(request, !!inherited, result.refreshedAuth, (auth) =>
+          updateRequestForTab(originTabId, { auth })
+        );
+
+        const { regressionToken, response: responseData } = result;
+        if (!controller.signal.aborted && inFlightSends.get(originTabId) === controller) {
+          markRegressionCapture(originTabId, originTab?.savedRequestId, collection, {
+            ...responseData,
+            ...(regressionToken ? { regressionToken } : {}),
+          });
         }
-        toast.dismiss('request');
-        announceRequestComplete(streaming.responseMeta.status, Date.now() - startTime);
-
-        const stopStream = () => controller.abort();
-        useActiveStreamStore.getState().start(originTabId, stopStream);
-        release();
-        // The tab stays registered until the test script has run and its
-        // outcome is applied, so Stop / a new send / closing the tab also
-        // reach the test phase and a stale run never writes over a newer one.
-        try {
-          let terminal: HttpStreamEvent | undefined;
-          for await (const event of replay) {
-            if (isStreamTerminal(event)) terminal = event;
-          }
-          // Stopped mid-stream: like a buffered cancel, no tests or history.
-          controller.signal.throwIfAborted();
-          const done = await streaming.finish(terminal);
-          controller.signal.throwIfAborted();
-          persistRefreshedSendAuth(request, !!inherited, streaming.refreshedAuth, (auth) =>
-            updateRequestForTab(originTabId, { auth })
-          );
-          applyScriptOutcome(originTabId, done, scriptTarget);
-          recordSend(request, done.response, streaming.evidence, done.scriptResult, resolvedUrl);
-        } finally {
-          useActiveStreamStore.getState().end(originTabId, stopStream);
-        }
-        return;
-      }
-      // A buffered send replaces a previous run's stream.
-      clearStreamingEventsForTab(originTabId);
-
-      const result = await executeRequest({
-        request: requestForExec,
-        envVars,
-        environmentVars,
-        secretVariables,
-        secretNames: sendSecretNames,
-        globalSettings,
-        resolveVariables: resolveForSend,
-        collectionVars,
-        ...(collection ? { scriptCollectionId: collection.id } : {}),
-        signal: controller.signal,
-        honorSkipRequest: true,
-      });
-
-      // History, console and HAR record what the executor sent.
-      resolvedUrl = result.sentUrl;
-      for (const warning of result.warnings ?? []) {
-        toast.warning(warning, { id: 'oauth2-refresh', duration: 6000 });
-      }
-
-      const { scriptResult } = result;
-      applyScriptOutcome(originTabId, result, scriptTarget);
-
-      if (scriptResult?.preRequest?.execution?.skipRequested) {
-        // `pm.execution.skipRequest()`: nothing was sent, so no response and
-        // no history entry (as a streamed send); the pre-request output and
-        // writes still count.
-        toast.info('Request skipped by the pre-request script', { id: 'request', duration: 3000 });
-        return;
-      }
-
-      // Persist a refreshed OAuth2 token (own auth → request; inherited → its owner).
-      persistRefreshedSendAuth(request, !!inherited, result.refreshedAuth, (auth) =>
-        updateRequestForTab(originTabId, { auth })
-      );
-
-      const { regressionToken, response: responseData } = result;
-      if (!controller.signal.aborted && inFlightSends.get(originTabId) === controller) {
-        markRegressionCapture(originTabId, originTab?.savedRequestId, collection, {
-          ...responseData,
-          ...(regressionToken ? { regressionToken } : {}),
-        });
-      }
-      setCurrentResponseForTab(originTabId, responseData);
-      recordSend(request, responseData, result.evidence, scriptResult, resolvedUrl);
-      // Contract: validate against the spec attached to the owning collection or
-      // folder (nothing when none is attached) and add the result to the shown
-      // response once ready, so a slow spec fetch never delays the response. A
-      // newer send that already replaced this response is left alone.
-      void checkResponseContract({
-        collection,
-        itemId: scopeItemId,
-        request: request,
-        sentUrl: result.sentUrl,
-        response: responseData,
-      }).then((contract) => {
-        if (!contract) return;
-        const tab = useRequestStore.getState().tabs.find((t) => t.id === originTabId);
-        if (tab?.response?.id !== responseData.id) return;
-        setCurrentResponseForTab(originTabId, { ...tab.response, contract });
-      });
-      // Transport-level failures surface as a status-0 response from the
-      // executor rather than a throw. For real responses the panel already
-      // shows the outcome, so just clear the in-flight toast rather than
-      // stacking a redundant success one.
-      if (responseData.status === 0) {
-        reportFailure(originTabId, responseData.body, announceRequestFailed);
-      } else {
-        toast.dismiss('request');
-        announceRequestComplete(responseData.status, responseData.time);
-      }
-    } catch (error: unknown) {
-      // User cancelled: not a failure, so no error response or history entry.
-      if (controller.signal.aborted) {
-        // A stream replaced by a newer send: that send owns the toast now.
-        const owner = inFlightSends.get(originTabId);
-        const tabClosed = !useRequestStore.getState().tabs.some((tab) => tab.id === originTabId);
-        if (!tabClosed && (owner === undefined || owner === controller)) {
-          toast.info('Request cancelled', { id: 'request', duration: 2000 });
-          // A buffered send keeps the previous response on screen: say so (a
-          // stream already released the tab, and its panel shows "Stopped").
-          if (!released) markCancelledSend(originTabId, Date.now() - startTime);
-        }
-        return;
-      }
-      // executeRequest throws before anything is sent (URL failed validation,
-      // SecretRef handle unsupported on this platform, …).
-      const endTime = Date.now();
-      const errorMessage = error instanceof Error ? error.message : 'Request failed';
-      // The pre-request script ran before the failure: keep its logs, errors and
-      // variable writes (Tests tab, environment, collection variables).
-      const failedOutcome = scriptOutcomeOf(error);
-      if (failedOutcome) applyScriptOutcome(originTabId, failedOutcome, scriptTarget);
-      const errorResponse = {
-        id: uuidv4(),
-        requestId: request.id,
-        status: 0,
-        statusText: 'Error',
-        headers: {} as Record<string, string | string[]>,
-        body: errorMessage,
-        size: new Blob([errorMessage]).size,
-        time: endTime - startTime,
-        timestamp: Date.now(),
-      };
-      setCurrentResponseForTab(originTabId, errorResponse);
-      // Same as the success path: log the resolved URL alongside the
-      // template-preserving `request`, not in place of it.
-      addHistoryItem(request, errorResponse, resolvedUrl);
-      addEntry(
-        httpConsoleEntry({
+        setCurrentResponseForTab(originTabId, responseData);
+        recordSend(
           request,
-          response: errorResponse,
-          resolvedUrl,
-          logs: failedOutcome?.scriptResult?.preRequest?.logs ?? [],
-        })
-      );
-      reportFailure(originTabId, errorMessage, announceRequestFailed);
-    } finally {
-      release();
-    }
-  }, [
-    httpRequest,
-    setLoading,
-    setScriptResultForTab,
-    setStreamingEventsForTab,
-    clearStreamingEventsForTab,
-    setCurrentResponseForTab,
-    addHistoryItem,
-    globalSettings,
-    addEntry,
-    announceRequestComplete,
-    announceRequestFailed,
-    updateRequestForTab,
-  ]);
+          withoutDownloadPath(responseData),
+          result.evidence,
+          scriptResult,
+          resolvedUrl
+        );
+        // Contract: validate against the spec attached to the owning collection or
+        // folder (nothing when none is attached) and add the result to the shown
+        // response once ready, so a slow spec fetch never delays the response. A
+        // newer send that already replaced this response is left alone.
+        void checkResponseContract({
+          collection,
+          itemId: scopeItemId,
+          request: request,
+          sentUrl: result.sentUrl,
+          response: responseData,
+        }).then((contract) => {
+          if (!contract) return;
+          const tab = useRequestStore.getState().tabs.find((t) => t.id === originTabId);
+          if (tab?.response?.id !== responseData.id) return;
+          setCurrentResponseForTab(originTabId, { ...tab.response, contract });
+        });
+        // Transport-level failures surface as a status-0 response from the
+        // executor rather than a throw. For real responses the panel already
+        // shows the outcome, so just clear the in-flight toast rather than
+        // stacking a redundant success one.
+        if (responseData.status === 0) {
+          reportFailure(originTabId, responseData.body, announceRequestFailed);
+        } else {
+          toast.dismiss('request');
+          announceRequestComplete(responseData.status, responseData.time);
+        }
+      } catch (error: unknown) {
+        // User cancelled: not a failure, so no error response or history entry.
+        if (controller.signal.aborted) {
+          // A stream replaced by a newer send: that send owns the toast now.
+          const owner = inFlightSends.get(originTabId);
+          const tabClosed = !useRequestStore.getState().tabs.some((tab) => tab.id === originTabId);
+          if (!tabClosed && (owner === undefined || owner === controller)) {
+            toast.info('Request cancelled', { id: 'request', duration: 2000 });
+            // A buffered send keeps the previous response on screen: say so (a
+            // stream already released the tab, and its panel shows "Stopped").
+            if (!released) markCancelledSend(originTabId, Date.now() - startTime);
+          }
+          return;
+        }
+        // executeRequest throws before anything is sent (URL failed validation,
+        // SecretRef handle unsupported on this platform, …).
+        const endTime = Date.now();
+        const errorMessage = error instanceof Error ? error.message : 'Request failed';
+        // The pre-request script ran before the failure: keep its logs, errors and
+        // variable writes (Tests tab, environment, collection variables).
+        const failedOutcome = scriptOutcomeOf(error);
+        if (failedOutcome) applyScriptOutcome(originTabId, failedOutcome, scriptTarget);
+        const errorResponse = {
+          id: uuidv4(),
+          requestId: request.id,
+          status: 0,
+          statusText: 'Error',
+          headers: {} as Record<string, string | string[]>,
+          body: errorMessage,
+          size: new Blob([errorMessage]).size,
+          time: endTime - startTime,
+          timestamp: Date.now(),
+        };
+        setCurrentResponseForTab(originTabId, errorResponse);
+        // Same as the success path: log the resolved URL alongside the
+        // template-preserving `request`, not in place of it.
+        addHistoryItem(request, errorResponse, resolvedUrl);
+        addEntry(
+          httpConsoleEntry({
+            request,
+            response: errorResponse,
+            resolvedUrl,
+            logs: failedOutcome?.scriptResult?.preRequest?.logs ?? [],
+          })
+        );
+        reportFailure(originTabId, errorMessage, announceRequestFailed);
+      } finally {
+        release();
+      }
+    },
+    [
+      httpRequest,
+      setLoading,
+      setScriptResultForTab,
+      setStreamingEventsForTab,
+      clearStreamingEventsForTab,
+      setCurrentResponseForTab,
+      addHistoryItem,
+      globalSettings,
+      addEntry,
+      announceRequestComplete,
+      announceRequestFailed,
+      updateRequestForTab,
+    ]
+  );
+
+  const sendRequest = useCallback(() => send(), [send]);
+  const downloadRequest = useCallback(() => send({ download: true }), [send]);
 
   const changeSettings = useCallback(
     (updates: RequestSettingsPatch) => {
@@ -647,6 +647,7 @@ export function useHttpRequestPage() {
 
   const handlers = {
     sendRequest,
+    downloadRequest,
     cancelRequest,
     changeMethod: (method: HttpMethod) => updateRequest({ method }),
     replaceParams: (params: KeyValue[]) => updateRequest({ params }),

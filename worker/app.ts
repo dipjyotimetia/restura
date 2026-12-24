@@ -421,7 +421,10 @@ export function createApp(
   app.use('/api/*', proxyAuthMiddleware);
   app.use('/api/*', rateLimitMiddleware);
 
-  app.post('/api/proxy', createProxyHandler(deps.tcpProxy, deps.nodeFetch, deps.maxProxyBodyBytes));
+  app.post(
+    '/api/proxy',
+    createProxyHandler(deps.tcpProxy, deps.nodeFetch, deps.maxProxyBodyBytes, deps.maxResponseBytes)
+  );
   app.post('/api/import/fetch', createRemoteImportHandler(deps.nodeFetch));
   app.post('/api/sync/s3', createSyncS3Handler(deps.nodeFetch));
   app.post('/api/grpc', grpcBodyLimit, createGrpcHandler(deps.nodeFetch));

@@ -173,6 +173,13 @@ const FRAME_PAYLOAD_LIMIT = 64 * 1024;
 // boundary. Entries cut here carry `bodyTruncated` so the UI can say so.
 const LIVE_BODY_LIMIT = 5 * 1024 * 1024;
 
+/**
+ * Masking secrets in a 50 MB response takes seconds and only the first
+ * LIVE_BODY_LIMIT of it is kept. The margin lets a token that crosses that cut
+ * be seen whole, so it is masked and not left as half a token.
+ */
+const REDACTION_MARGIN = 64 * 1024;
+
 export type ConsoleTabId = 'network' | 'scripts' | 'frames' | 'timeline' | 'disk';
 
 interface ConsoleState {
@@ -242,7 +249,10 @@ function truncateFields(fields: ConsoleFormField[], limit: number): ConsoleFormF
  * The limit is measured in UTF-16 code units (string length), not bytes —
  * multi-byte text can occupy up to ~2× the nominal cap, which is fine here.
  */
-function capLiveBody(captured: Omit<ConsoleEntry, 'id'>): Omit<ConsoleEntry, 'id'> {
+function capLiveBody(
+  captured: Omit<ConsoleEntry, 'id'>,
+  responseLength: number
+): Omit<ConsoleEntry, 'id'> {
   const fields = captured.request.formData;
   const fieldsOver = fields?.some((field) => field.value.length > LIVE_BODY_LIMIT) === true;
   const entry = fieldsOver
@@ -253,7 +263,9 @@ function capLiveBody(captured: Omit<ConsoleEntry, 'id'>): Omit<ConsoleEntry, 'id
       }
     : captured;
   const requestOver = (entry.request.body?.length ?? 0) > LIVE_BODY_LIMIT;
-  const responseOver = entry.response.body.length > LIVE_BODY_LIMIT;
+  const responseOver =
+    entry.response.body.length > LIVE_BODY_LIMIT ||
+    responseLength > LIVE_BODY_LIMIT + REDACTION_MARGIN;
   if (!requestOver && !responseOver) return entry;
   return {
     ...entry,
@@ -262,8 +274,17 @@ function capLiveBody(captured: Omit<ConsoleEntry, 'id'>): Omit<ConsoleEntry, 'id
       ? { ...entry.request, body: truncate(entry.request.body!, LIVE_BODY_LIMIT) }
       : entry.request,
     response: responseOver
-      ? { ...entry.response, body: truncate(entry.response.body, LIVE_BODY_LIMIT) }
+      ? { ...entry.response, body: truncate(entry.response.body, LIVE_BODY_LIMIT, responseLength) }
       : entry.response,
+  };
+}
+
+function cutForRedaction(entry: Omit<ConsoleEntry, 'id'>): Omit<ConsoleEntry, 'id'> {
+  const { body } = entry.response;
+  if (body.length <= LIVE_BODY_LIMIT + REDACTION_MARGIN) return entry;
+  return {
+    ...entry,
+    response: { ...entry.response, body: body.slice(0, LIVE_BODY_LIMIT + REDACTION_MARGIN) },
   };
 }
 
@@ -380,7 +401,9 @@ export const useConsoleStore = create<ConsoleState>()(
       addEntry: (entry) =>
         set((state) => {
           if (!state.captureEnabled) return state;
-          const safe = orNothing(() => capLiveBody(sanitizeConsoleEntry(entry)));
+          const safe = orNothing(() =>
+            capLiveBody(sanitizeConsoleEntry(cutForRedaction(entry)), entry.response.body.length)
+          );
           if (!safe) return state;
           const newEntry: ConsoleEntry = { ...safe, id: uuidv4() };
           // preserve-off still keeps pinned entries — pins are an explicit "keep this".

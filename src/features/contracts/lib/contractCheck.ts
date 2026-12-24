@@ -86,7 +86,17 @@ export interface CheckResponseContractArgs {
   request: Pick<HttpRequest, 'method' | 'url' | 'contractRef'>;
   /** The URL as sent, variables substituted. */
   sentUrl: string;
-  response: Pick<ApiResponse, 'status' | 'headers' | 'body' | 'bodyEncoding'>;
+  response: Pick<ApiResponse, 'status' | 'headers' | 'body' | 'bodyEncoding' | 'download'>;
+}
+
+/** Validating a larger body would hold the window up for seconds. */
+const MAX_CHECKED_CHARS = 10 * 1024 * 1024;
+
+function bodyUnchecked(response: CheckResponseContractArgs['response']): string | undefined {
+  if (response.download) return 'The body was saved to a file, so it was not checked.';
+  if (response.body.length > MAX_CHECKED_CHARS)
+    return 'The body is over 10 MB, too large to check.';
+  return undefined;
 }
 
 /**
@@ -107,6 +117,8 @@ export async function checkResponseContract(
       reason: `Spec could not be loaded: ${loaded.error}`,
     };
   }
+  const unread = bodyUnchecked(args.response);
+  if (unread) return { status: 'skipped', violations: [], reason: unread };
   try {
     return await checkExchange({
       contract: loaded,

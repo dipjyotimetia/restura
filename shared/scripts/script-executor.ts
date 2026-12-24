@@ -47,7 +47,11 @@ import type {
   ScriptHostBridges,
   ScriptResult,
 } from './script-executor-types';
-import { makeJSValue, normalizeSendRequestInput, sandboxResponse } from './script-executor-values';
+import {
+  makeJSValue,
+  makeResponseValue,
+  normalizeSendRequestInput,
+} from './script-executor-values';
 
 export type {
   PmCookieAdapter,
@@ -421,7 +425,7 @@ class ScriptExecutor {
     this.callCookieAdapter = this.host.cookies?.(context.request?.url);
     if (context.request) bindRequestGlobal(vm, context.request);
     if (context.response) {
-      const handle = makeJSValue(vm, sandboxResponse(context.response));
+      const handle = makeResponseValue(vm, context.response);
       vm.setProp(vm.global, 'response', handle);
       handle.dispose();
     }
@@ -485,7 +489,7 @@ class ScriptExecutor {
                   'pm.sendRequest is not available in this host: it has no sub-request path (the CLI sends none)'
                 )
               ),
-        (response) => makeJSValue(vm, sandboxResponse(response))
+        (response) => makeResponseValue(vm, response)
       );
     });
     vm.setProp(pmObj, '__sendRequestNative', fn);

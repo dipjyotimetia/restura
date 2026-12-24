@@ -297,7 +297,7 @@ function persistGrantedRoots(roots: Set<string>): void {
   }
 }
 
-function isGrantableRoot(resolved: string): boolean {
+export function isGrantableRoot(resolved: string): boolean {
   if (isBlockedRoot(resolved)) return false;
   if (path.parse(resolved).root === resolved) return false; // filesystem root
   try {

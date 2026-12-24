@@ -6,7 +6,7 @@ import {
   constants as zlibConstants,
 } from 'node:zlib';
 import { createDeflateDecoder } from '@shared/protocol/deflate-decoder';
-import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
+import { MAX_RESPONSE_SIZE, responseTooLargeMessage } from '@shared/protocol/proxy-limits';
 
 /**
  * Parse a Content-Encoding header value into its ordered coding list
@@ -72,13 +72,14 @@ export function contentEncodingNotice(
 }
 
 /**
- * Decode an Undici response body while enforcing the shared decompressed-size
- * cap on EVERY stage — an intermediate layer that inflates past the cap is
+ * Decode an Undici response body while enforcing the decompressed-size cap
+ * (`maxBytes`) on EVERY stage — an intermediate layer that inflates past the cap is
  * rejected even if the next layer would shrink it again.
  */
 export function decodeBodyStream(
   source: Readable,
-  encoding: string | readonly string[] | undefined
+  encoding: string | readonly string[] | undefined,
+  maxBytes = MAX_RESPONSE_SIZE
 ): Readable {
   const codings = parseContentEncoding(encoding);
   if (codings.length === 0 || codings.length > MAX_STACKED_CODINGS) return source;
@@ -87,7 +88,7 @@ export function decodeBodyStream(
   // Decode in reverse order of application: the last-listed coding is outermost.
   const stages: Transform[] = [];
   for (const coding of [...codings].reverse()) {
-    stages.push(DECOMPRESSORS[coding](), createSizeCapTransform());
+    stages.push(DECOMPRESSORS[coding](), createSizeCapTransform(maxBytes));
   }
 
   // An empty body carries no compressed stream at all (zlib would report
@@ -146,34 +147,35 @@ export function wireCodings(
 /** Decode (when possible) and size-cap a response body in one step. */
 export function decodeResponseBody(
   source: Readable,
-  encoding: string | readonly string[] | undefined
+  encoding: string | readonly string[] | undefined,
+  maxBytes = MAX_RESPONSE_SIZE
 ): DecodedResponseBody {
-  const decodedStream = decodeBodyStream(source, encoding);
+  const decodedStream = decodeBodyStream(source, encoding, maxBytes);
   const decoded = decodedStream !== source;
   const notice = contentEncodingNotice(encoding);
   return {
-    body: decoded ? decodedStream : capBodyStream(source),
+    body: decoded ? decodedStream : capBodyStream(source, maxBytes),
     decoded,
     ...(notice ? { notice } : {}),
   };
 }
 
-/** Apply the shared response cap to a body that does not need decompression. */
-export function capBodyStream(source: Readable): Readable {
-  const capped = createSizeCapTransform();
+/** Apply the response cap to a body that does not need decompression. */
+export function capBodyStream(source: Readable, maxBytes = MAX_RESPONSE_SIZE): Readable {
+  const capped = createSizeCapTransform(maxBytes);
   pipeline(source, capped, () => {
     // Errors surface from the returned stream.
   });
   return capped;
 }
 
-function createSizeCapTransform(): Transform {
+function createSizeCapTransform(maxBytes: number): Transform {
   let total = 0;
   return new Transform({
     transform(chunk: Buffer, _encoding, callback) {
       total += chunk.length;
-      if (total > MAX_RESPONSE_SIZE) {
-        callback(new Error(`Response too large (max ${MAX_RESPONSE_SIZE / 1024 / 1024}MB)`));
+      if (total > maxBytes) {
+        callback(new Error(responseTooLargeMessage(maxBytes)));
         return;
       }
       callback(null, chunk);

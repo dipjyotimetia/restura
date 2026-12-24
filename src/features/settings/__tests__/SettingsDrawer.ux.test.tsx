@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -72,5 +72,21 @@ describe('SettingsDrawer (A11)', () => {
       'href',
       expect.stringContaining('releases')
     );
+  });
+
+  it('sets the response size limit in whole megabytes, within its range', async () => {
+    render(<SettingsDrawer open initialSection="requests" onOpenChange={vi.fn()} />);
+    const field = screen.getByRole('spinbutton', { name: 'Response size limit in megabytes' });
+    expect(field).toHaveValue(50);
+    for (const [typed, kept] of [
+      ['120', 120],
+      ['12.4', 12],
+      ['900', 200],
+      ['0', 1],
+    ] as const) {
+      fireEvent.change(field, { target: { value: typed } });
+      fireEvent.blur(field);
+      expect(useSettingsStore.getState().settings.maxResponseMb).toBe(kept);
+    }
   });
 });
