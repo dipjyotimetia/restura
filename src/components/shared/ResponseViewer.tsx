@@ -619,7 +619,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
                           This body isn’t valid JSON, so it can’t be shown as a tree.
                         </p>
                       )
-                    ) : bodyFormat === 'table' ? (
+                    ) : bodyFormat === 'table' && currentResponse.body ? (
                       <CsvTableViewer body={currentResponse.body} />
                     ) : formattedBody ? (
                       <div className="flex h-full flex-col">

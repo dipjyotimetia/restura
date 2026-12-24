@@ -237,6 +237,30 @@ describe('ResponseViewer HTML preview', () => {
     expect(screen.getByText('pref')).toBeInTheDocument();
   });
 
+  it('shows the empty-body message for an empty CSV response', async () => {
+    useRequestStore.setState({
+      tabs: [
+        {
+          id: 'tab-csv-empty',
+          request: htmlRequest,
+          response: {
+            ...htmlResponse,
+            id: 'response-csv-empty',
+            headers: { 'content-type': 'text/csv' },
+            body: '',
+            size: 0,
+          },
+          isDirty: false,
+        },
+      ],
+      activeTabId: 'tab-csv-empty',
+      isLoading: false,
+    });
+    render(<ResponseViewer />);
+    expect(await screen.findByText('No body content returned')).toBeInTheDocument();
+    expect(screen.queryByText('Could not parse CSV content')).not.toBeInTheDocument();
+  });
+
   it('selects CSV tables and binary download affordances from response metadata', () => {
     useRequestStore.setState({
       tabs: [

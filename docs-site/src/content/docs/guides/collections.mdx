@@ -73,6 +73,8 @@ Anything you set on a folder cascades to every descendant unless that descendant
 
 The **History** sidebar lists past sends grouped by time. Filter by HTTP method or by protocol (a chip appears for each non-HTTP protocol in your history), remove a single entry with its delete button, or use **Clear history**. It asks first and tells you how many entries will go, favorites included.
 
+An entry you reopen, like a duplicated tab, is not linked to the saved request, so editing it never changes your collection. It still sends with the variables and inherited auth of the collection and folder it came from, unless that request has been deleted since.
+
 Streaming sessions are recorded too. A WebSocket, Socket.IO, SSE, Kafka or MQTT session adds one entry when it ends (you disconnect, it fails for good, or you close its tab), showing how many messages were sent and received. The entry keeps the connection settings, the start and end time and a short sample of the first and last few messages. Each message in the sample is cut to a short preview, and credentials are removed, as in the rest of history. Each MCP tool call, prompt or resource read adds an entry with its reply. Opening a session entry opens a new connection tab with those settings; it does not reconnect on its own, and Kafka or MQTT passwords must be entered again.
 
 ## Sharing
@@ -83,7 +85,7 @@ On the desktop client, you can also point Restura at a **filesystem-backed works
 
 ## Collection-run evidence
 
-While a run is in progress the runner dialog can't be closed: it says **Stop the run to close this dialog** and offers **Stop & close**.
+While a run is in progress the runner dialog can't be closed: it says **Stop the run to close this dialog** and offers **Stop & close**. **Stop** cancels the request that is on the wire and skips the rest; that request is listed as stopped, not failed, and the run is marked **Stopped** in the Runs panel. A request that failed shows why under its row.
 
 The collection runner records status, timing, assertions, and a safe response-evidence summary in the Runs panel. Choose one retention mode when starting a run:
 

@@ -132,6 +132,12 @@ export function CollectionRunDetail({
                   <span className="text-warning">{run.summary.skipped} skipped</span>
                 </>
               )}
+              {run.outcome === 'aborted' && (
+                <>
+                  {' · '}
+                  <span className="text-warning">stopped</span>
+                </>
+              )}
               {' · '}
               {run.durationMs}ms
             </span>

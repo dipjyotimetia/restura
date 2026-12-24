@@ -8,7 +8,7 @@ export function NoAuthEditor() {
       </div>
       <p className="text-sp-13 text-sp-muted font-medium">No authentication</p>
       <p className="text-sp-11 text-sp-dim mt-1 max-w-[260px]">
-        Choose an authentication method to configure credentials for this request.
+        Choose an authentication method to configure credentials.
       </p>
     </div>
   );

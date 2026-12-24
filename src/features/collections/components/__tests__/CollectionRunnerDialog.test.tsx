@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCollectionStore } from '@/store/useCollectionStore';
@@ -242,11 +243,44 @@ describe('CollectionRunnerDialog', () => {
     render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
     const [iterations, delay] = screen.getAllByRole('spinbutton') as HTMLInputElement[];
     fireEvent.change(iterations!, { target: { value: '-2' } });
+    fireEvent.blur(iterations!);
     fireEvent.change(delay!, { target: { value: 'abc' } });
+    fireEvent.blur(delay!);
     expect(iterations!.value).toBe('1');
     expect(delay!.value).toBe('0');
     fireEvent.change(delay!, { target: { value: '-9' } });
+    fireEvent.blur(delay!);
     expect(delay!.value).toBe('0');
+  });
+
+  it('lets iterations and delay be retyped digit by digit', async () => {
+    const u = userEvent.setup();
+    render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
+    const [iterations, delay] = screen.getAllByRole('spinbutton') as HTMLInputElement[];
+    await u.type(iterations!, '{Backspace}5');
+    await u.type(delay!, '250');
+    expect(iterations!.value).toBe('5');
+    expect(delay!.value).toBe('250');
+    await u.click(runButton());
+    expect(hook.start.mock.calls[0]![0]).toMatchObject({ iterations: 5, delayMs: 250 });
+  });
+
+  it('says why a request failed, and that a stopped run was stopped', () => {
+    hook.progress = {
+      completed: 2,
+      total: 4,
+      results: [
+        result({ status: 'failed', error: 'connect ECONNREFUSED 127.0.0.1:9' }),
+        result({ status: 'skipped', skippedReason: 'Stopped before it finished' }),
+      ],
+      done: true,
+      outcome: 'aborted',
+    };
+    render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
+    expect(screen.getByText('connect ECONNREFUSED 127.0.0.1:9')).toBeTruthy();
+    expect(screen.getByText('Stopped before it finished')).toBeTruthy();
+    expect(screen.getByText('Stopped')).toBeTruthy();
+    expect(screen.queryByText('Done')).toBeNull();
   });
 
   it('applies an initial rerun configuration and filters unknown ids', () => {
@@ -367,7 +401,7 @@ describe('CollectionRunnerDialog', () => {
     render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
     expect(screen.getByText('Running Create user…')).toBeTruthy();
     expect(screen.getByText('1 / 4')).toBeTruthy();
-    expect(screen.queryByText(/Stop finishes the in-flight request/)).toBeNull();
+    expect(screen.queryByText(/Stop cancels the request/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(hook.stop).toHaveBeenCalled();
   });

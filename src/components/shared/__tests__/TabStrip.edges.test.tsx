@@ -101,8 +101,9 @@ describe('TabStrip rename', () => {
     await user.click(await screen.findByRole('menuitem', { name: 'Rename' }));
     const input = await screen.findByRole('textbox', { name: 'Rename request' });
     expect(input).toHaveValue('Orders');
-    await user.clear(input);
-    await user.type(input, 'Renamed');
+    // Typing right away replaces the name: the box has the focus and its text is selected.
+    expect(input).toHaveFocus();
+    await user.keyboard('Renamed');
     fireEvent.blur(input);
     expect(storeNames()).toEqual(['Renamed']);
   });

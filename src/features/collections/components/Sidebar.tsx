@@ -729,7 +729,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
           if (!open) commands.answerReplace(false);
         }}
         title="Replace existing export?"
-        description={`A folder "${commands.replacePrompt?.folderName ?? ''}" already exists in ${commands.replacePrompt?.directory ?? ''} and is not empty. Replace its Postman request, example and definition files with this export? Other files are left untouched.`}
+        description={`A folder "${commands.replacePrompt?.folderName ?? ''}" already exists in ${commands.replacePrompt?.directory ?? ''} and is not empty. Replace its ${commands.replacePrompt?.files ?? 'files'} with this export? Other files are left untouched.`}
         confirmText="Replace"
         variant="destructive"
         onConfirm={() => commands.answerReplace(true)}

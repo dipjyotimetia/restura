@@ -209,6 +209,7 @@ export function RunsPanel() {
               </select>
             </label>
             {collectionRuns.map((run) => {
+              const stopped = run.outcome === 'aborted';
               const ok = run.summary.failed === 0;
               return (
                 <button
@@ -221,7 +222,7 @@ export function RunsPanel() {
                     <span
                       className={cn(
                         'size-1.5 rounded-full shrink-0',
-                        ok ? 'bg-success' : 'bg-danger'
+                        !ok ? 'bg-danger' : stopped ? 'bg-warning' : 'bg-success'
                       )}
                     />
                     <span
@@ -242,6 +243,7 @@ export function RunsPanel() {
                     {run.summary.skipped > 0 && (
                       <span className="text-warning">{run.summary.skipped} skip</span>
                     )}
+                    {stopped && <span className="text-warning">Stopped</span>}
                     <span className="text-sp-muted ml-auto">{run.durationMs}ms</span>
                   </div>
                 </button>

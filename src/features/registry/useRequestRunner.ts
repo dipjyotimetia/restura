@@ -15,6 +15,7 @@
  * the HTTP protocol simply passes the executor's `scriptResult` through.
  * Protocols that don't have a script pipeline may omit the call entirely.
  */
+
 import { useCallback } from 'react';
 import { withEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
@@ -26,6 +27,7 @@ import {
 import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
 import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
 import { buildValueMap } from '@/lib/shared/variableScopes';
+import { tabScopeItemId } from '@/store/lib/tabs';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import { useRequestStore } from '@/store/useRequestStore';
@@ -168,7 +170,7 @@ export function useRequestRunner() {
       // Script env writes go to the environment this request runs against:
       // captured now, so switching environment mid-request cannot redirect them.
       const savedRequestId = originTabId
-        ? useRequestStore.getState().tabs.find((tab) => tab.id === originTabId)?.savedRequestId
+        ? tabScopeItemId(useRequestStore.getState().tabs.find((tab) => tab.id === originTabId))
         : undefined;
       const scriptCollection = savedRequestId
         ? useCollectionStore.getState().getCollectionByItemId(savedRequestId)

@@ -55,4 +55,6 @@ export interface HistoryItem {
    * the request was originally sent. Absent for non-HTTP request types.
    */
   resolvedUrl?: string;
+  /** The collection item the request was sent from; a reopened tab gets its variables and auth. */
+  originItemId?: string;
 }

@@ -1,10 +1,17 @@
-import { escapeJson, type GenerateOptions } from './types';
+import { escapeJson, type GenerateOptions, urlWithParams } from './types';
 
 /** Go interpreted string literal; JSON escapes are all valid Go escapes. */
 const goString = (str: string): string => `"${escapeJson(str)}"`;
 
 export const generateGo = (options: GenerateOptions): string => {
   const { request, resolvedUrl, resolvedHeaders, resolvedParams } = options;
+  // net/http sends the URL as written: a raw space or non-ASCII character breaks it.
+  let baseUrl = resolvedUrl;
+  try {
+    baseUrl = urlWithParams(new URL(resolvedUrl), {});
+  } catch {
+    // Not absolute yet ({{base}}/x): keep it readable.
+  }
   const hasParams = Object.keys(resolvedParams).length > 0;
   const hasBody = request.body.type !== 'none' && Boolean(request.body.raw);
 
@@ -17,7 +24,7 @@ export const generateGo = (options: GenerateOptions): string => {
   let go = `package main\n\n`;
   go += `import (\n${imports.map((i) => `\t${i}\n`).join('')})\n\n`;
   go += `func main() {\n`;
-  go += `\tbaseURL := ${goString(resolvedUrl)}\n`;
+  go += `\tbaseURL := ${goString(baseUrl)}\n`;
 
   if (hasParams) {
     go += `\tparams := url.Values{}\n`;

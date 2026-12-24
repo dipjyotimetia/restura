@@ -35,6 +35,7 @@ import {
   optionId,
   type PaletteItem,
   PaletteRow,
+  recentItems,
   shellActionItems,
   treeActionItems,
 } from '@/components/shared/CommandPaletteParts';
@@ -43,8 +44,6 @@ import { REPLAY_ONBOARDING_EVENT } from '@/components/shared/onboardingState';
 import { CLOSE_ACTIVE_TAB_EVENT } from '@/components/shared/TabBar';
 import { Kbd } from '@/components/ui/spatial';
 import { openCollectionItem } from '@/features/collections/lib/openCollectionItem';
-import { openHistoryEntry } from '@/features/collections/lib/openHistoryEntry';
-import { historyTarget } from '@/features/collections/lib/sidebarSearch';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
 import { generateRequestCode } from '@/features/http/lib/requestCode';
 import { MODE_DESCRIPTORS, MODES_IN_COMMAND_ORDER } from '@/features/registry/modes';
@@ -220,26 +219,7 @@ export default function CommandPalette({
   const allItems = useMemo<PaletteItem[]>(() => {
     const items: PaletteItem[] = [];
 
-    // Recent group — quick reopen of the last few executed requests. Distinct
-    // from the RECENT badge in Requests: these come straight from history and
-    // open the exact request that ran (even if not saved to a collection).
-    const seenRecent = new Set<string>();
-    for (const h of history) {
-      if (seenRecent.has(h.request.id)) continue;
-      seenRecent.add(h.request.id);
-      const req = h.request;
-      const chip = chipForRequest(req);
-      items.push({
-        id: `recent-${h.id}`,
-        kind: 'request',
-        group: 'Recent',
-        name: req.name || historyTarget(h) || chip.method || req.type.toUpperCase(),
-        ...chip,
-        onSelect: () => void openHistoryEntry(h),
-      });
-      if (seenRecent.size >= 5) break;
-    }
-
+    items.push(...recentItems(history));
     items.push(...openTabItems(tabs, activeTab?.id, switchTab));
 
     // Requests group — flattened from collections
@@ -459,6 +439,7 @@ export default function CommandPalette({
         kind: 'environment',
         group: 'Environments',
         name: 'No environment',
+        keywords: 'switch environment',
         icon: Globe,
         activeMarker: activeEnvironmentId === null,
         onSelect: () => setActiveEnvironment(null),
@@ -469,6 +450,7 @@ export default function CommandPalette({
           kind: 'environment',
           group: 'Environments',
           name: env.name,
+          keywords: 'switch environment',
           icon: Globe,
           activeMarker: env.id === activeEnvironmentId,
           onSelect: () => setActiveEnvironment(env.id),
@@ -572,7 +554,7 @@ export default function CommandPalette({
     if (!query.trim()) return allItems;
     const scored: Array<{ it: PaletteItem; score: number; i: number }> = [];
     allItems.forEach((it, i) => {
-      const score = fuzzyScore(query, `${it.name} ${it.path ?? ''}`);
+      const score = fuzzyScore(query, `${it.name} ${it.path ?? ''} ${it.keywords ?? ''}`);
       if (score !== null) scored.push({ it, score, i });
     });
     scored.sort(

@@ -167,7 +167,7 @@ export const FEATURE_LISTS: Record<ImportType, string[]> = {
     'Pre-request & test scripts',
     'Auth (Basic, Bearer, API Key, OAuth2, AWS SigV4, Digest)',
     'Environment variables with secret flag',
-    'pw.* / hopp.* script aliases',
+    'pw.* / hopp.* scripts are kept, but need rewriting to rs.*',
   ],
   bruno: [
     'Bruno legacy .bru files (text DSL)',
@@ -175,7 +175,8 @@ export const FEATURE_LISTS: Record<ImportType, string[]> = {
     'Single .bru: drop or paste the file',
     'Multi-file workspace: drop a .zip export',
     'Auth (Basic, Bearer, API Key, Digest, OAuth2, OAuth1, NTLM, WSSE, AWS SigV4)',
-    'Pre-request, test scripts, assertions',
+    'Pre-request & test scripts (kept; bru / req / res need rewriting to rs.*)',
+    'Assertions are not imported',
     'Pre-request and post-response variables',
   ],
   http: [

@@ -112,6 +112,7 @@ export function SidebarHistoryPanel({
       {totalHistoryCount > 0 && onClearHistory && (
         <div className="mb-2 flex items-center justify-between pl-1.5 text-sp-11 text-sp-dim">
           <span>
+            {(searchQuery || methodFilter) && `${filteredHistory.length} of `}
             {totalHistoryCount} {totalHistoryCount === 1 ? 'request' : 'requests'}
           </span>
           <Button

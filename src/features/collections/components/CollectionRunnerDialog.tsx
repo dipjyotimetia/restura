@@ -1,23 +1,12 @@
 import type { ResponseRetentionMode } from '@shared/collection-run/evidence';
-import {
-  CheckCircle2,
-  ChevronDown,
-  ChevronUp,
-  Clock,
-  MinusCircle,
-  Play,
-  RotateCcw,
-  StopCircle,
-  Upload,
-  XCircle,
-} from 'lucide-react';
+import { ChevronDown, ChevronUp, Play, RotateCcw, StopCircle, Upload } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { DraftNumberInput } from '@/components/shared/DraftNumberInput';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
@@ -28,12 +17,12 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { RequestChip } from '@/components/ui/spatial';
-import { cn } from '@/lib/shared/utils';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useCollectionRun } from '../hooks/useCollectionRun';
 import { type IterationRow, loadDataFile } from '../lib/dataLoader';
 import { findFolder, flattenRunnables, skippedRunItemsNotice } from '../lib/flattenRunnables';
+import { RunResultRow } from './RunResultRow';
 
 export interface RunnerScope {
   collectionId: string;
@@ -54,19 +43,6 @@ interface Props {
     retention?: ResponseRetentionMode;
     usedDataFile?: boolean;
   };
-}
-
-function StatusIcon({ status }: { status: 'pending' | 'success' | 'failed' | 'skipped' }) {
-  switch (status) {
-    case 'success':
-      return <CheckCircle2 className="h-4 w-4 text-success" />;
-    case 'failed':
-      return <XCircle className="h-4 w-4 text-danger" />;
-    case 'skipped':
-      return <MinusCircle className="h-4 w-4 text-warning" />;
-    default:
-      return <Clock className="h-4 w-4 text-muted-foreground" />;
-  }
 }
 
 function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
@@ -254,12 +230,12 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
                   <span className="text-muted-foreground">(data file overrides)</span>
                 )}
               </label>
-              <Input
+              <DraftNumberInput
                 id="cr-iterations"
-                type="number"
                 min={1}
                 value={iterations}
-                onChange={(e) => setIterations(Math.max(1, parseInt(e.target.value, 10) || 1))}
+                toSaved={(typed) => Math.max(1, Math.trunc(typed))}
+                onValueChange={setIterations}
                 disabled={running || dataRows.length > 0}
                 className="h-8 text-xs"
               />
@@ -321,12 +297,12 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
               <label htmlFor="cr-delay" className="text-xs font-medium">
                 Delay between requests (ms)
               </label>
-              <Input
+              <DraftNumberInput
                 id="cr-delay"
-                type="number"
                 min={0}
                 value={delayMs}
-                onChange={(e) => setDelayMs(Math.max(0, parseInt(e.target.value, 10) || 0))}
+                toSaved={(typed) => Math.max(0, Math.trunc(typed))}
+                onValueChange={setDelayMs}
                 disabled={running}
                 className="h-8 text-xs"
               />
@@ -410,7 +386,7 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
             )}
             {!running && (
               <p className="text-sp-11 text-muted-foreground leading-relaxed">
-                Stop finishes the in-flight request, then halts.
+                Stop cancels the request that is running and skips the rest.
                 {skippedNotice && ` ${skippedNotice}`}
               </p>
             )}
@@ -426,7 +402,9 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
                       {progress?.current
                         ? `Running ${progress.current.itemName}…`
                         : progress?.done
-                          ? 'Done'
+                          ? progress.outcome === 'aborted'
+                            ? 'Stopped'
+                            : 'Done'
                           : 'Starting…'}
                     </span>
                     <span className="font-mono tabular-nums">
@@ -439,51 +417,11 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
                 <ScrollArea className="flex-1 border border-sp-line rounded-sp-card">
                   <div className="divide-y divide-border/40">
                     {results.map((r, i) => (
-                      <div
+                      <RunResultRow
                         key={`${r.itemId}-${r.iteration}-${i}`}
-                        className="flex items-center gap-2 px-3 py-2 text-xs"
-                      >
-                        <StatusIcon status={r.status} />
-                        <ProtocolBadge protocol={r.protocol} />
-                        <span className="flex-1 truncate">{r.itemName}</span>
-                        {r.assertions.length > 0 && (
-                          <span className="font-mono text-sp-11 text-muted-foreground tabular-nums">
-                            {r.assertions.filter((a) => a.passed && !a.skipped).length}/
-                            {r.assertions.length} ✓
-                            {r.assertions.some((a) => a.skipped)
-                              ? ` · ${r.assertions.filter((a) => a.skipped).length} skipped`
-                              : ''}
-                          </span>
-                        )}
-                        {showIteration ? (
-                          <span className="text-sp-11 text-muted-foreground">
-                            #{r.iteration + 1}
-                          </span>
-                        ) : null}
-                        <span className="w-16 text-right font-mono text-sp-11 text-muted-foreground tabular-nums">
-                          {r.durationMs != null
-                            ? `${r.durationMs}ms`
-                            : r.skippedReason
-                              ? 'skip'
-                              : '-'}
-                        </span>
-                        <span className="w-10 text-right">
-                          {r.httpStatus != null ? (
-                            <span
-                              className={cn(
-                                'font-mono text-sp-11 font-bold px-1 py-0.5 rounded-sp-chip',
-                                r.status === 'success'
-                                  ? 'bg-success/10 text-success'
-                                  : 'bg-danger/10 text-danger'
-                              )}
-                            >
-                              {r.httpStatus}
-                            </span>
-                          ) : (
-                            '-'
-                          )}
-                        </span>
-                      </div>
+                        result={r}
+                        showIteration={showIteration}
+                      />
                     ))}
                   </div>
                 </ScrollArea>
@@ -508,10 +446,6 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
       </DialogContent>
     </Dialog>
   );
-}
-
-function ProtocolBadge({ protocol }: { protocol: string }) {
-  return <RequestChip type={protocol} fallback={protocol.toUpperCase()} />;
 }
 
 function RunSummary({ results }: { results: { status: string }[] }) {

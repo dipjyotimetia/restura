@@ -9,6 +9,7 @@ import {
   type ScopeInputs,
   type VariableDetail,
 } from '@/lib/shared/variableScopes';
+import { tabScopeItemId } from '@/store/lib/tabs';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
@@ -22,7 +23,7 @@ import { runtimeVariablesKey, useRuntimeVariablesStore } from '@/store/useRuntim
  * A name is 'resolved' if it is a `$dynamic` helper that exists, or a name that
  * can resolve against any scope the send path actually merges: the active
  * environment, workspace globals, the collection this request belongs to (found
- * via the active tab's `savedRequestId`), or a key a pre-request script sets
+ * via the active tab's `tabScopeItemId`), or a key a pre-request script sets
  * statically (`pm.environment.set('x', ...)`). Everything else is 'unresolved' so
  * the overlay can flag a genuine typo before the request fires — matching the
  * scopes the resolvers substitute, so validation and execution never disagree.
@@ -66,7 +67,7 @@ function useActiveScopeInputs(scope: VariableScope): ScopeInputs {
   const environments = useEnvironmentStore((s) => s.environments);
   const activeEnvironmentId = useEnvironmentStore((s) => s.activeEnvironmentId);
   const globals = useGlobalsStore((s) => s.vars);
-  const savedRequestId = useRequestStore((s) => s.getActiveTab()?.savedRequestId);
+  const savedRequestId = useRequestStore((s) => tabScopeItemId(s.getActiveTab()));
   const preRequestScript = useRequestStore((s) => s.getActiveTab()?.request.preRequestScript);
   const collection = useCollectionStore((s) =>
     savedRequestId ? s.getCollectionByItemId(savedRequestId) : undefined

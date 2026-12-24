@@ -28,6 +28,7 @@ import {
   type Raw,
   secretKeyValue,
   str,
+  withLanguageContentType,
 } from './common';
 import { attachPostmanSidecar, type PostmanSidecar } from './sidecar';
 import type {
@@ -247,6 +248,12 @@ function convertBody(
   return convertBodyObject(body, requestName, sidecar, ctx);
 }
 
+/** The editor language of a raw body (`json`, `html`, …), if it names one. */
+function rawLanguage(body: unknown): unknown {
+  if (!isObj(body) || body.mode !== 'raw' || !isObj(body.options)) return undefined;
+  return isObj(body.options.raw) ? body.options.raw.language : undefined;
+}
+
 function convertBodyObject(
   body: V21Body,
   requestName: string,
@@ -255,9 +262,7 @@ function convertBodyObject(
 ): HttpRequest['body'] {
   switch (body.mode) {
     case 'raw': {
-      const options = isObj(body.options) ? body.options : undefined;
-      const rawOpts = options && isObj(options.raw) ? options.raw : undefined;
-      const language = rawOpts ? rawOpts.language : undefined;
+      const language = rawLanguage(body);
       let type: HttpRequest['body']['type'] = 'text';
       if (language === 'json') type = 'json';
       else if (language === 'xml') type = 'xml';
@@ -445,7 +450,7 @@ function convertFolder(
     type: 'folder',
     items,
     // Keep the folder auth at folder level so it stays editable and
-    // round-trips on export (descendants also get it baked).
+    // round-trips on export; descendants inherit it at send time.
     ...(folderAuth ? { auth: folderAuth } : {}),
     ...(variables.length > 0 ? { variables } : {}),
     preRequestScript: scripts.preRequestScript,
@@ -483,11 +488,11 @@ function convertRequestItem(
     type: 'http',
     method,
     url,
-    headers: convertHeaders(request.header),
+    headers: withLanguageContentType(convertHeaders(request.header), rawLanguage(request.body)),
     params,
     ...(pathVariables ? { pathVariables } : {}),
     body,
-    auth: authOut.auth ?? inheritAuth(inherited, name, ctx) ?? { type: 'none' },
+    auth: authOut.auth ?? inheritAuth(inherited, name, ctx),
     preRequestScript: scripts.preRequestScript,
     testScript: scripts.testScript,
   };

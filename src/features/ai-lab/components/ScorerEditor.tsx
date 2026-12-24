@@ -1,5 +1,6 @@
 import { Plus, X } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
+import { DraftNumberInput } from '@/components/shared/DraftNumberInput';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -15,7 +16,6 @@ import { Floater } from '@/components/ui/spatial';
 import { Textarea } from '@/components/ui/textarea';
 import { type ModelOption, modelKey, parseModelKey } from '../lib/modelOptions';
 import type { ModelRef, ScorerConfig, ScorerKind } from '../types';
-import { DraftNumberInput } from './DraftNumberInput';
 import { JudgeAnchorsEditor } from './JudgeAnchorsEditor';
 
 const SCORER_KINDS: Array<{ kind: ScorerKind; label: string }> = [

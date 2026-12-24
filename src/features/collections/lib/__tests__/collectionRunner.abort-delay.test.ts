@@ -69,6 +69,41 @@ const base = (delayMs: number) => ({
 });
 
 describe('runCollection abort + delay edge cases', () => {
+  it('marks a request that Stop cancelled as stopped, not failed, even as the last one', async () => {
+    const ac = new AbortController();
+    onCall = (i) => {
+      if (i !== 1) return;
+      ac.abort();
+      throw new DOMException('Request aborted', 'AbortError');
+    };
+    const progress = vi.fn();
+    const result = await runCollection({ ...base(0), stopOnFailure: true }, progress, ac.signal);
+    expect(result.outcome).toBe('aborted');
+    expect(result.summary).toMatchObject({ passed: 1, failed: 0, skipped: 1 });
+    expect(result.requests[1]).toMatchObject({
+      status: 'skipped',
+      skippedReason: 'Stopped before it finished',
+    });
+    expect(result.requests[1]?.error).toBeUndefined();
+    expect(progress.mock.lastCall?.[0]).toMatchObject({ done: true, outcome: 'aborted' });
+  });
+
+  it('times a request by its response, leaving its scripts out', async () => {
+    runRequestMock.mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 40));
+      return {
+        id: 'r',
+        requestId: 'q',
+        status: 200,
+        headers: {},
+        body: '',
+        time: 7,
+      } as ApiResponse;
+    });
+    const result = await runCollection(base(0), () => {}, new AbortController().signal);
+    expect(result.requests[0]?.durationMs).toBe(7);
+  });
+
   it('is completed, not aborted, when Stop is pressed during the final request', async () => {
     const ac = new AbortController();
     onCall = (i) => {

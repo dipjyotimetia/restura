@@ -6,16 +6,17 @@ import {
   type InheritedAuth,
   isConfiguredAuth,
 } from './authInheritance';
+import { authScopeRequestId } from './savedItemRequestId';
 
 /**
  * Resolve the folder/collection auth a request inherits at SEND time, by
  * locating the saved request (matched on `request.id` — preserved when a
  * collection item opens into a tab, see `createTabFromRequest`) across all
- * collections in the store.
+ * collections in the store. A tab reopened from History or duplicated is looked
+ * up as the item it came from (`authScopeRequestId`).
  *
  * Returns undefined when the request carries its own configured auth (it
- * always wins), or when no collection contains it (history items, scratch
- * tabs), or when no ancestor has a configured auth.
+ * always wins), or when no collection contains it (scratch tabs), or when no ancestor has a configured auth.
  *
  * Callers: the registry runner (gRPC/GraphQL single sends), the HTTP send
  * hook, the Auth-tab "Inherits…" hint, and the OWS saved-request dispatcher.
@@ -26,12 +27,13 @@ export function resolveInheritedAuthFor(
   request: Pick<Request, 'id'> & { auth: AuthConfig }
 ): InheritedAuth | undefined {
   if (isConfiguredAuth(request.auth)) return undefined;
+  const requestId = authScopeRequestId(request.id);
   for (const collection of useCollectionStore.getState().collections) {
     // Never hand out a credential the Postman send guard refuses (explicit
     // `noauth` / unsupported Postman auth, #1232): every caller then sends
     // without it, and `executeRequest` refuses the send outright.
-    if (postmanBlockedReasonFor(collection, request.id, 'Restura', request.auth)) return undefined;
-    const found = findInheritedAuthWithSource(collection, request.id);
+    if (postmanBlockedReasonFor(collection, requestId, 'Restura', request.auth)) return undefined;
+    const found = findInheritedAuthWithSource(collection, requestId);
     if (found) return found;
   }
   return undefined;
@@ -45,8 +47,9 @@ export function resolveInheritedAuthFor(
 export function postmanSendBlockedReason(
   request: Pick<Request, 'id'> & { auth: AuthConfig }
 ): string | undefined {
+  const requestId = authScopeRequestId(request.id);
   for (const collection of useCollectionStore.getState().collections) {
-    const reason = postmanBlockedReasonFor(collection, request.id, 'Restura', request.auth);
+    const reason = postmanBlockedReasonFor(collection, requestId, 'Restura', request.auth);
     if (reason) return reason;
   }
   return undefined;

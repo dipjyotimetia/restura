@@ -27,7 +27,13 @@ import { protocolRegistry } from '@/features/registry/registry';
 import type { ProtocolScriptResult } from '@/features/registry/types';
 import { isElectron } from '@/lib/shared/platform';
 import { buildValueMap, secretVariableNames } from '@/lib/shared/variableScopes';
-import type { Response as ApiResponse, Collection, HttpRequest, Request } from '@/types';
+import {
+  type Response as ApiResponse,
+  type Collection,
+  GrpcStatusCode,
+  type HttpRequest,
+  type Request,
+} from '@/types';
 import { createRunAuthSession } from './collectionRunnerAuth';
 import type { IterationRow } from './dataLoader';
 import type { RunnableRequest } from './flattenRunnables';
@@ -142,6 +148,8 @@ export interface RunProgress {
   current?: { itemName: string; iteration: number };
   results: CollectionRequestResult[];
   done: boolean;
+  /** How the run ended; only on the last (`done`) update. */
+  outcome?: CollectionRunResult['outcome'];
 }
 
 /**
@@ -175,6 +183,12 @@ function isProtocolOk(response: ApiResponse): boolean {
   const grpcStatus = (response as { grpcStatus?: number }).grpcStatus;
   if (typeof grpcStatus === 'number') return grpcStatus === 0;
   return response.status >= 200 && response.status < 300;
+}
+
+/** False when nothing came back: no response, a transport failure, or gRPC CANCELLED. */
+function gotAnswer(response: ApiResponse | undefined): boolean {
+  if (!response || response.status === 0) return false;
+  return (response as { grpcStatus?: number }).grpcStatus !== GrpcStatusCode.CANCELLED;
 }
 
 export async function runCollection(
@@ -222,16 +236,24 @@ async function runCollectionWithPool(
   const startedAt = Date.now();
   const results: CollectionRequestResult[] = [];
 
+  /** Stop cancelled a request that was on the wire. */
+  let stoppedInFlight = false;
+
   const rows = resolveIterationRows({ dataRows, repeat: iterations });
   const total = rows.length * runnables.length;
 
-  const emit = (done: boolean, current?: { itemName: string; iteration: number }) =>
+  const emit = (
+    done: boolean,
+    current?: { itemName: string; iteration: number },
+    outcome?: CollectionRunResult['outcome']
+  ) =>
     onProgress({
       completed: results.length,
       total,
       ...(current ? { current } : {}),
       results: [...results],
       done,
+      ...(outcome ? { outcome } : {}),
     });
 
   // `pm.collectionVariables` backing map — separate from the request variables
@@ -379,7 +401,8 @@ async function runCollectionWithPool(
         });
       try {
         response = await protocol.runRequest(authed, ctx);
-        result.durationMs = Date.now() - startedReq;
+        // The response's own time: the wall clock also counts the scripts.
+        result.durationMs = response.time ?? Date.now() - startedReq;
         result.httpStatus = response.status;
         result.sizeBytes = response.size;
 
@@ -455,7 +478,7 @@ async function runCollectionWithPool(
         );
       } catch (err) {
         outcome.failure = err;
-        result.durationMs = Date.now() - startedReq;
+        result.durationMs ??= Date.now() - startedReq;
         result.status = 'failed';
         result.error = err instanceof Error ? err.message : String(err);
         // The send failed after its pre-request script ran: keep what the script did.
@@ -466,6 +489,14 @@ async function runCollectionWithPool(
         }
       }
 
+      // Stop cancels the request on the wire: that is not a failure of the request.
+      if (signal.aborted && !gotAnswer(response)) {
+        stoppedInFlight = true;
+        result.status = 'skipped';
+        result.skippedReason = 'Stopped before it finished';
+        delete result.error;
+        delete result.httpStatus;
+      }
       results.push(result);
       onRequestComplete?.({
         result,
@@ -523,6 +554,7 @@ async function runCollectionWithPool(
     skipped: results.filter((r) => r.status === 'skipped').length,
   };
 
+  const outcome = aborted || stoppedInFlight ? 'aborted' : bailed ? 'failed' : 'completed';
   const final: CollectionRunResult = {
     id: runId,
     collectionId: collection.id,
@@ -542,11 +574,11 @@ async function runCollectionWithPool(
       usedDataFile: dataRows.length > 0,
       retention,
     },
-    outcome: aborted ? 'aborted' : bailed ? 'failed' : 'completed',
+    outcome,
     requests: results,
     summary,
   };
 
-  emit(true);
+  emit(true, undefined, outcome);
   return final;
 }

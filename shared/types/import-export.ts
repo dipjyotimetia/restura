@@ -196,6 +196,11 @@ export interface OpenAPIParameter {
   type?: string; // Swagger 2.0
   default?: unknown;
   example?: unknown;
+  examples?: Record<string, { value?: unknown }>;
+  /** Serialization of an array (OpenAPI 3): `form` with `explode` is one `key=value` each. */
+  style?: string;
+  explode?: boolean;
+  collectionFormat?: string; // Swagger 2.0
 }
 
 export interface OpenAPIRequestBody {

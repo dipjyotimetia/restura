@@ -10,10 +10,11 @@ import type { AuthConfig, Collection, CollectionItem } from '@/types';
 
 /**
  * #1226: desktop handle conversion must not turn an inheriting Postman request
- * into an explicit, blank-secret auth block on export. The importer bakes the
- * nearest ancestor's auth into the request; conversion reuses the ancestor's
- * handle for a request whose WHOLE auth is identical to that ancestor's, so
- * `sameAuth` still sees inheritance.
+ * into an explicit, blank-secret auth block on export. Older imports copied the
+ * nearest ancestor's auth into each inheriting request (new ones leave `none`),
+ * so the copies are written out below; conversion reuses the ancestor's handle
+ * for a request whose WHOLE auth is identical to that ancestor's, so `sameAuth`
+ * still sees inheritance.
  */
 
 type Raw = Record<string, unknown>;
@@ -123,7 +124,9 @@ const tokenOf = (auth: AuthConfig | undefined) => auth?.bearer?.token;
 describe('convertCollectionSecretsToHandles keeps Postman inheritance (#1226)', () => {
   it('collection auth: the inheriting request round-trips as inherit (v3 and v2.1)', async () => {
     const { convertCollectionSecretsToHandles, store } = await loadConverter();
-    const { collection } = importPostmanCollection(v21(bearer('tok-col'), [req('Inherits')]));
+    const { collection } = importPostmanCollection(
+      v21(bearer('tok-col'), [req('Inherits', bearer('tok-col'))])
+    );
 
     const converted = await convertCollectionSecretsToHandles(collection);
 
@@ -137,21 +140,21 @@ describe('convertCollectionSecretsToHandles keeps Postman inheritance (#1226)', 
     expect(findRaw(tree.items, 'Inherits').auth).toBeUndefined();
     // Re-import: the request still inherits the collection auth.
     const back = importPostmanCollection(tree).collection;
-    expect(requestAuth(back, 'Inherits')).toEqual(back.auth);
+    expect(requestAuth(back, 'Inherits')).toEqual({ type: 'none' });
 
     // v2.1 delegates to the same rule.
     const v2 = exportPostmanV21(converted).collection as unknown as Raw;
     expect((findRaw(v2.item, 'Inherits').request as Raw).auth).toBeUndefined();
     const back2 = importPostmanCollection(v2).collection;
-    expect(requestAuth(back2, 'Inherits')).toEqual(back2.auth);
+    expect(requestAuth(back2, 'Inherits')).toEqual({ type: 'none' });
   });
 
   it('reuses the NEAREST ancestor (folder), never a further one', async () => {
     const { convertCollectionSecretsToHandles } = await loadConverter();
     const { collection } = importPostmanCollection(
       v21(bearer('tok-col'), [
-        { name: 'F', auth: bearer('tok-folder'), item: [req('InFolder')] },
-        req('AtRoot'),
+        { name: 'F', auth: bearer('tok-folder'), item: [req('InFolder', bearer('tok-folder'))] },
+        req('AtRoot', bearer('tok-col')),
       ])
     );
 
@@ -229,7 +232,7 @@ describe('convertCollectionSecretsToHandles keeps Postman inheritance (#1226)', 
   it('a pass-through folder with no auth: the request reuses the collection handle', async () => {
     const { convertCollectionSecretsToHandles, store } = await loadConverter();
     const { collection } = importPostmanCollection(
-      v21(bearer('tok-col'), [{ name: 'Plain', item: [req('Deep')] }])
+      v21(bearer('tok-col'), [{ name: 'Plain', item: [req('Deep', bearer('tok-col'))] }])
     );
 
     const converted = await convertCollectionSecretsToHandles(collection);
@@ -297,7 +300,9 @@ describe('convertCollectionSecretsToHandles keeps Postman inheritance (#1226)', 
     ['returns ok:false', () => Promise.resolve({ ok: false as const, error: 'locked' })],
   ])('ancestor store %s: the request stays inline and equal to the ancestor', async (_l, fail) => {
     const { convertCollectionSecretsToHandles, store } = await loadConverter(() => fail());
-    const { collection } = importPostmanCollection(v21(bearer('tok-col'), [req('Inherits')]));
+    const { collection } = importPostmanCollection(
+      v21(bearer('tok-col'), [req('Inherits', bearer('tok-col'))])
+    );
 
     const converted = await convertCollectionSecretsToHandles(collection);
 
@@ -325,7 +330,9 @@ describe('convertCollectionSecretsToHandles keeps Postman inheritance (#1226)', 
     vi.resetModules();
     vi.doMock('../platform', () => ({ isElectron: () => false, getElectronAPI: () => undefined }));
     const { convertCollectionSecretsToHandles } = await import('../secretRef-migrations');
-    const { collection } = importPostmanCollection(v21(bearer('tok-col'), [req('Inherits')]));
+    const { collection } = importPostmanCollection(
+      v21(bearer('tok-col'), [req('Inherits', bearer('tok-col'))])
+    );
     expect(await convertCollectionSecretsToHandles(collection)).toBe(collection);
   });
 });

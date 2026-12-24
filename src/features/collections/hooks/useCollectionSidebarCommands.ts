@@ -3,7 +3,6 @@ import { toast } from 'sonner';
 import { deleteCollectionWithCleanup } from '@/features/collections/lib/deleteCollection';
 import { loadContractSpec } from '@/features/contracts/lib/specLoader';
 import { countCollectionInlineSecrets } from '@/lib/shared/collection-secret-redaction';
-import { downloadBlob } from '@/lib/shared/file-utils';
 import { getElectronAPI } from '@/lib/shared/platform';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
@@ -83,18 +82,24 @@ export function useCollectionSidebarCommands() {
   const itemRenameValueRef = useRef(itemRenameValue);
   itemRenameValueRef.current = itemRenameValue;
   const [runnerScope, setRunnerScope] = useState<RunnerScope | null>(null);
-  // Postman v3 export overwrite prompt: the export awaits the dialog's answer.
+  // Folder export (Postman v3, Bruno) overwrite prompt: the export awaits the dialog's answer.
   const [replacePrompt, setReplacePrompt] = useState<{
     folderName: string;
     directory: string;
+    /** Which files the export would replace, for the prompt. */
+    files: string;
   } | null>(null);
   const replaceResolverRef = useRef<((replace: boolean) => void) | null>(null);
   const confirmReplace = useCallback(
-    (folderName: string, directory: string) =>
+    (
+      folderName: string,
+      directory: string,
+      files = 'Postman request, example and definition files'
+    ) =>
       new Promise<boolean>((resolve) => {
         replaceResolverRef.current?.(false);
         replaceResolverRef.current = resolve;
-        setReplacePrompt({ folderName, directory });
+        setReplacePrompt({ folderName, directory, files });
       }),
     []
   );
@@ -236,27 +241,8 @@ export function useCollectionSidebarCommands() {
             .environments.filter((environment) => environment.collectionId === collection.id),
         });
         if (exported.kind !== 'directory') return;
-        const api = getElectronAPI();
-        if (api?.collections) {
-          const directory = await api.collections.selectDirectory();
-          if (directory.canceled || !directory.filePaths?.[0]) return;
-          const saved = await api.collections.saveBrunoToDirectory(
-            exported.entries,
-            directory.filePaths[0]
-          );
-          if (!saved.success) {
-            toast.error(saved.error ?? 'Bruno export failed');
-            return;
-          }
-          toast.success(`Exported ${exported.entries.length} files to ${directory.filePaths[0]}`);
-        } else {
-          const { zipEntries } = await import('@/lib/shared/zip-utils');
-          downloadBlob(
-            await zipEntries(exported.entries),
-            `${collection.name}.bruno.zip`,
-            'application/zip'
-          );
-        }
+        const { saveBrunoExport } = await import('../lib/saveBrunoExport');
+        if (!(await saveBrunoExport(collection.name, exported.entries, confirmReplace))) return;
         const { summarizeBrunoExportWarnings } = await import('../lib/exportWarnings');
         await showExportWarnings(summarizeBrunoExportWarnings(exported.warnings), 'Bruno export');
       }

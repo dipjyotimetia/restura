@@ -256,8 +256,12 @@ describe('collection runner — MCP (#901)', () => {
       controller.signal
     );
     expect(result.outcome).toBe('aborted');
-    expect(result.requests[0]).toMatchObject({ status: 'failed' });
-    expect(result.requests[0]?.error).toMatch(/abort/i);
+    // Cancelled by the user, not failed by the server.
+    expect(result.requests[0]).toMatchObject({
+      status: 'skipped',
+      skippedReason: 'Stopped before it finished',
+    });
+    expect(result.summary.failed).toBe(0);
     expect(wire.disconnects).toBe(1);
   });
 });

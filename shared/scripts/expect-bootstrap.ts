@@ -1,7 +1,6 @@
 /**
- * Bootstrap script run inside QuickJS after the library bundle is in
- * place. Replaces the legacy hand-rolled chai-subset with the real
- * `require('chai').expect`, then layers the Postman-specific
+ * Bootstrap script run inside QuickJS once `require()` is in place. `pm.expect`
+ * is the real `require('chai').expect`, loaded on first use; on top it layers the Postman-specific
  * `pm.response.*` convenience assertions on top.
  *
  * The chai library provides `expect / assert / should`. Postman adds
@@ -14,8 +13,18 @@
  */
 export const PM_EXPECT_BOOTSTRAP = `
 (function () {
-  var chai = require('chai');
-  pm.expect = chai.expect;
+  // Loading chai costs time, so it waits for the first read of pm.expect.
+  var __require = require;
+  function __pmSetExpect(value) {
+    Object.defineProperty(pm, 'expect', { value: value, writable: true, enumerable: true, configurable: true });
+    return value;
+  }
+  Object.defineProperty(pm, 'expect', {
+    get: function () { return __pmSetExpect(__require('chai').expect); },
+    set: __pmSetExpect,
+    enumerable: true,
+    configurable: true
+  });
 
   // Tiny assert helper — throws AssertionError so pm.test reports the
   // message verbatim. Postman's response wrappers were historically

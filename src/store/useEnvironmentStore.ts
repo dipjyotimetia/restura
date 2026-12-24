@@ -9,6 +9,7 @@ import { passthroughStep } from '@/lib/shared/persistence/steps';
 import type { MigrationStep } from '@/lib/shared/persistence/types';
 import { isValidEnvironment } from '@/lib/shared/store-validators';
 import { secretVariableNames } from '@/lib/shared/variableScopes';
+import { tabScopeItemId } from '@/store/lib/tabs';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { useRequestStore } from '@/store/useRequestStore';
@@ -118,7 +119,7 @@ function winningEnvironmentRows(chain: readonly Environment[]): ScopedVariable[]
 }
 
 function activeTabCollectionId(): string | null {
-  const savedRequestId = useRequestStore.getState().getActiveTab()?.savedRequestId;
+  const savedRequestId = tabScopeItemId(useRequestStore.getState().getActiveTab());
   if (!savedRequestId) return null;
   return useCollectionStore.getState().getCollectionByItemId(savedRequestId)?.id ?? null;
 }

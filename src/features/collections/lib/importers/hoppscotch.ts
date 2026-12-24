@@ -14,6 +14,7 @@ import type {
   KeyValue,
   RequestBody,
 } from '@/types';
+import { foreignScriptWarnings } from './foreignScripts';
 import { hoppAuthToInternal } from './hoppscotchAuth';
 import {
   applyEnvironmentSecretPolicy,
@@ -298,6 +299,7 @@ export function importHoppscotchCollection(data: unknown): ImportResult {
       ...containerVariables(only, warnings),
       items: childItems(only, childScope(only, auth, ROOT_SCOPE), warnings),
     };
+    warnings.push(...foreignScriptWarnings('Hoppscotch', collection));
     return { collection, warnings };
   }
   // A multi-collection export lands as one Restura collection with a folder
@@ -307,6 +309,7 @@ export function importHoppscotchCollection(data: unknown): ImportResult {
     name: 'Hoppscotch collections',
     items: roots.map((root) => folderToItem(root, ROOT_SCOPE, warnings)),
   };
+  warnings.push(...foreignScriptWarnings('Hoppscotch', collection));
   return { collection, warnings };
 }
 
@@ -549,6 +552,37 @@ function toFormEntry(raw: unknown): z.infer<typeof hoppFormEntry> {
   return parsed.success ? parsed.data : {};
 }
 
+/**
+ * Hoppscotch's bulk-edit text, which it stores for a urlencoded body: one
+ * `key: value` per line, a leading `#` for a row that is off, and quotes around
+ * a key or value with characters that would not survive otherwise.
+ */
+function parseRawKeyValues(text: string): z.infer<typeof hoppFormEntry>[] {
+  const unquote = (part: string): string => {
+    const trimmed = part.trim();
+    if (!/^".*"$/s.test(trimmed)) return trimmed;
+    try {
+      return String(JSON.parse(trimmed));
+    } catch {
+      return trimmed;
+    }
+  };
+  return text
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => line !== '' && line !== '#')
+    .map((line) => {
+      const active = !line.startsWith('#');
+      const row = active ? line : line.slice(1).trim();
+      const match = /^("(?:[^"\\]|\\.)*"|[^:]*):(.*)$/s.exec(row);
+      return {
+        key: unquote(match?.[1] ?? row),
+        value: unquote(match?.[2] ?? ''),
+        active,
+      };
+    });
+}
+
 function hoppBodyToInternal(
   rawBody: Record<string, unknown> | undefined,
   name: string,
@@ -575,8 +609,11 @@ function hoppBodyToInternal(
     return { type: 'text', raw: typeof body.body === 'string' ? body.body : '' };
   }
   if (ct.includes('form-urlencoded')) {
-    const entries = Array.isArray(body.body) ? body.body : [];
-    const formData = entries.map(toFormEntry).map((p) => ({
+    const entries =
+      typeof body.body === 'string'
+        ? parseRawKeyValues(body.body)
+        : (Array.isArray(body.body) ? body.body : []).map(toFormEntry);
+    const formData = entries.map((p) => ({
       id: uuid(),
       key: p.key ?? '',
       value: p.value ?? '',

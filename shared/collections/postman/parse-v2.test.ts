@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { findInheritedAuth } from '../../auth/inheritance';
 import type { CollectionItem, HttpRequest } from '../../types';
 import { authParamsV2, convertPostmanAuth, unmappedAuthRemainder } from './auth';
 import { importPostmanCollection } from './index';
@@ -305,7 +306,13 @@ describe('parsePostmanV2 — scopes', () => {
     ]);
     const folder = collection.items[0]!;
     expect(folder.preRequestScript).toBe('console.log(1)');
-    expect(req(folder.items![0]).auth).toEqual({ type: 'bearer', bearer: { token: 'ft' } });
+    // Not copied into the request: it follows the folder's auth when that changes.
+    const inheriting = req(folder.items![0]);
+    expect(inheriting.auth).toEqual({ type: 'none' });
+    expect(findInheritedAuth(collection, inheriting.id)).toEqual({
+      type: 'bearer',
+      bearer: { token: 'ft' },
+    });
   });
 
   it('shadowed collection-level events land on the root sidecar', () => {

@@ -188,17 +188,21 @@ describe('Postman v2.1 export — auth 1:1', () => {
     ).toEqual(['digest', 'oauth1', 'ntlm']);
   });
 
-  it('inherit = no auth block; none under a configured parent = explicit noauth', () => {
+  it('inherit = no auth block; only Postman\'s own "No Auth" = explicit noauth', () => {
     const c: Collection = {
       id: 'c',
       name: 'C',
       auth: { type: 'bearer', bearer: { token: 'col' } },
       items: [
-        http('Inherits', { type: 'bearer', bearer: { token: 'col' } }),
-        http('Open', { type: 'none' }),
+        // A copy of the parent's auth, as imports before inheritance was live left it.
+        http('Copied', { type: 'bearer', bearer: { token: 'col' } }),
+        // `none` is sent with the parent's auth, so Postman must inherit it too.
+        http('Inherits', { type: 'none' }),
+        { ...http('Open', { type: 'none' }), _postman: { noauth: true } } as CollectionItem,
       ],
     };
     const doc = exportPostmanV21(c).collection;
+    expect(requestNamed(doc.item, 'Copied')).not.toHaveProperty('auth');
     expect(requestNamed(doc.item, 'Inherits')).not.toHaveProperty('auth');
     expect(requestNamed(doc.item, 'Open').auth).toEqual({ type: 'noauth' });
   });

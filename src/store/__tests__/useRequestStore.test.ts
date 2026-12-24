@@ -320,6 +320,22 @@ describe('useRequestStore — tabs', () => {
       expect(dupTab.request.id).not.toBe('orig');
     });
 
+    it('keeps the saved item as scope only, and carries the unsaved-changes mark', () => {
+      const store = useRequestStore.getState();
+      const saved = store.openTab(makeHttp({ id: 'orig' }), { savedRequestId: 'item-1' });
+      const tabOf = (id: string | null) =>
+        useRequestStore.getState().tabs.find((t) => t.id === id)!;
+      const clean = tabOf(store.duplicateTab(saved));
+      expect(clean).toMatchObject({ originItemId: 'item-1', isDirty: false });
+      expect(clean.savedRequestId).toBeUndefined();
+
+      store.updateRequestForTab(clean.id, { url: 'https://edited.test' });
+      expect(tabOf(store.duplicateTab(clean.id))).toMatchObject({
+        originItemId: 'item-1',
+        isDirty: true,
+      });
+    });
+
     it('returns null when source tab does not exist', () => {
       expect(useRequestStore.getState().duplicateTab('nonexistent')).toBeNull();
     });
