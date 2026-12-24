@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { sendButton, setUrl, switchMode } from '../../e2e/utils/selectors';
+import { launchApp } from '../fixtures/electronApp';
 import { expect, test } from '../fixtures/servers';
 
 /** The response size limit, the viewer with a large body, and "Send and download". */
@@ -134,4 +135,18 @@ test('a closed dialog, a broken connection and Cancel leave nothing behind', asy
   await page.getByRole('button', { name: 'Cancel request' }).click();
   await expect(page.getByText('Request cancelled')).toBeVisible();
   await expect.poll(() => readdirSync(folder)).toEqual(before);
+});
+
+test('quitting during a download removes the unfinished file', async ({ servers }) => {
+  const { electronApp, page, userDataDir } = await launchApp();
+  const before = readdirSync(folder);
+  await switchMode(page, 'http');
+  await answerSaveDialog(electronApp, 'quit.bin');
+  await setUrl(page, `${servers.http.url}/slow-download`);
+  await sendAndDownload(page);
+  const partials = () => readdirSync(folder).filter((name) => name.endsWith('.part'));
+  await expect.poll(partials).toHaveLength(1);
+  await electronApp.close();
+  expect(readdirSync(folder)).toEqual(before);
+  rmSync(userDataDir, { recursive: true, force: true });
 });

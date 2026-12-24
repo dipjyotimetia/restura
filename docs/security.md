@@ -142,12 +142,15 @@ responses itself.
 
 "Send and download" (`electron/main/handlers/http-download.ts`, ADR 0054) writes
 only to a path that main's own save dialog returned; no path crosses IPC from the
-renderer. The path must pass the renderer file policy, or, for a folder outside
-home such as an external drive, the denylists of a dialog-granted collection
-root: system roots, credential and startup-file locations, `.git`, and Restura's
-own state files are refused. The suggested name comes from the server and is
-reduced to one safe path segment. Bytes go to a new file (`wx`) under a random
-name and are renamed at the end, which replaces a symlink instead of following it.
+renderer. `downloadTarget` resolves the folder's symlinks. The result must pass
+the renderer file policy, or, for a place outside home such as an external drive,
+the denylists of a dialog-granted collection root: system roots, credential and
+startup-file locations, `.git`, and Restura's own state files are refused, and the
+dialog opens again. The suggested name comes from the server and is reduced to one
+safe path segment. Bytes go to a new file (`wx`) under a random name and are
+renamed at the end. A symlink with the picked name is replaced, not followed.
+Cancelling, closing or reloading the window and quitting all remove the unfinished
+file; quit waits for that, up to 3 seconds.
 
 ### gRPC response limits (desktop)
 

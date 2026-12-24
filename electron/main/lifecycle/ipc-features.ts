@@ -43,6 +43,9 @@ export function createDesktopFeatures(deps: DesktopFeatureDeps): StartupFeature[
     feature('http', () => {
       const m = require('../handlers/http-handler') as typeof import('../handlers/http-handler');
       m.registerHttpHandlerIPC(logRequest);
+      const downloads =
+        require('../handlers/http-download') as typeof import('../handlers/http-download');
+      return () => downloads.stopDownloads();
     }),
     feature('grpc', () => {
       const m = require('../handlers/grpc-handler') as typeof import('../handlers/grpc-handler');

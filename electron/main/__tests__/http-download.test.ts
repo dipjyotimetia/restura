@@ -3,6 +3,7 @@
 // "Send and download" through the real IPC handler, undici and file system:
 // only the save dialog is a stub.
 import { randomUUID } from 'node:crypto';
+import { EventEmitter } from 'node:events';
 import {
   mkdir,
   mkdtemp,
@@ -41,7 +42,7 @@ vi.mock('../security/env-proxy', () => ({ resolveEnvProxy: () => undefined }));
 
 import { EVENT, IPC } from '../../shared/channels';
 import type { ElectronHttpResponse } from '../../types/api/protocols/http';
-import { downloadTarget, writeDownload } from '../handlers/http-download';
+import { downloadTarget, stopDownloads, writeDownload } from '../handlers/http-download';
 import { registerHttpHandlerIPC } from '../handlers/http-handler';
 import { setExecutionPolicy } from '../security/execution-policy';
 
@@ -128,10 +129,10 @@ const sender = {
   },
 };
 
-function invoke<T>(channel: string, payload: unknown): Promise<T> {
+function invoke<T>(channel: string, payload: unknown, from: unknown = sender): Promise<T> {
   const handler = electron.handle.mock.calls.find((call) => call[0] === channel)?.[1];
   return handler(
-    { sender, senderFrame: { url: 'file:///app/dist/web/index.html', parent: null } },
+    { sender: from, senderFrame: { url: 'file:///app/dist/web/index.html', parent: null } },
     payload
   );
 }
@@ -243,10 +244,56 @@ describe('http:download', () => {
     expect(await readdir(folder)).not.toContain('late.txt');
   });
 
-  it('refuses a folder the file policy protects', async () => {
+  it('asks again when the picked folder is protected, and keeps the response', async () => {
     await mkdir(path.join(electron.home, '.ssh'), { recursive: true });
-    electron.picked = path.join(electron.home, '.ssh', 'authorized_keys');
-    await expect(download('/big')).rejects.toThrow(/Restura does not write to that folder/);
+    const refused = path.join(electron.home, '.ssh', 'authorized_keys');
+    electron.dialog.mockImplementationOnce(async () => ({ canceled: false, filePath: refused }));
+    pick('second.zip');
+    const response = await download('/big');
+    expect(response).toMatchObject({ size: BIG.length, download: { fileName: 'second.zip' } });
+    expect(await readdir(path.dirname(refused))).toEqual([]);
+
+    const [first, second] = electron.dialog.mock.calls.map((call) => call[1]);
+    expect(first).toMatchObject({ title: 'Save response' });
+    expect(first).not.toHaveProperty('message');
+    expect(second.title).toMatch(/does not write to that folder/);
+    expect(second.message).toBe(second.title);
+    expect(second.defaultPath).toBe(first.defaultPath);
+
+    electron.dialog.mockImplementationOnce(async () => ({ canceled: false, filePath: refused }));
+    electron.picked = undefined;
+    expect((await download('/big')).download).toMatchObject({ state: 'dismissed' });
+  });
+
+  it.each(['destroyed', 'did-navigate'])(
+    'removes the partial file when the window is gone (%s)',
+    async (event) => {
+      pick('window.txt');
+      const window = Object.assign(new EventEmitter(), {
+        id: event.length,
+        isDestroyed: () => false,
+        send: vi.fn(),
+      });
+      const running = invoke(
+        IPC.http.download,
+        { requestId: randomUUID(), method: 'GET', url: `${base}/hang` },
+        window
+      );
+      await vi.waitFor(async () => expect(await partials()).toHaveLength(1));
+      window.emit(event);
+      await expect(running).rejects.toThrow();
+      expect(await partials()).toEqual([]);
+    }
+  );
+
+  it('has removed the partial files once stopDownloads resolves, as quit needs', async () => {
+    pick('quit.txt');
+    const settled = Promise.allSettled([download('/hang'), download('/hang')]);
+    await vi.waitFor(async () => expect(await partials()).toHaveLength(2));
+    await stopDownloads();
+    expect(await partials()).toEqual([]);
+    expect((await settled).map((result) => result.status)).toEqual(['rejected', 'rejected']);
+    await stopDownloads();
   });
 
   it('rejects a limit above the maximum before sending anything', async () => {
@@ -279,6 +326,46 @@ describe('downloadTarget', () => {
     expect(await downloadTarget('relative.txt')).toBeNull();
     expect(await downloadTarget('/etc/a.txt')).toBeNull();
     expect(await downloadTarget('/no/such/folder/a.txt')).toBeNull();
+  });
+
+  it('names a symlink itself, inside and outside home, never what it points at', async () => {
+    const drive = await realpath(await mkdtemp(path.join(TEMP, 'restura-drive-')));
+    for (const [from, to] of [
+      [folder, folder],
+      [folder, drive],
+      [drive, folder],
+    ] as const) {
+      const link = path.join(from, 'link.txt');
+      const real = path.join(to, 'real.txt');
+      await writeFile(real, 'untouched');
+      await symlink(real, link);
+      expect(await downloadTarget(link)).toBe(link);
+      const body = new Response('new').body as ReadableStream<Uint8Array>;
+      await writeDownload(body, link, () => undefined);
+      expect(await readFile(real, 'utf8')).toBe('untouched');
+      expect(await readFile(link, 'utf8')).toBe('new');
+      await rm(link);
+      await rm(real);
+    }
+    await rm(drive, { recursive: true });
+  });
+
+  it('keeps the protected places of a home that is itself a symlink', async () => {
+    const real = electron.home;
+    const linked = `${real}-link`;
+    await mkdir(path.join(real, '.aws'));
+    await symlink(real, linked);
+    electron.home = linked;
+    try {
+      expect(await downloadTarget(path.join(linked, '.aws', 'config'))).toBeNull();
+      expect(await downloadTarget(path.join(real, '.aws', 'config'))).toBeNull();
+      expect(await downloadTarget(path.join(linked, 'saved', 'a.txt'))).toBe(
+        path.join(folder, 'a.txt')
+      );
+    } finally {
+      electron.home = real;
+      await rm(linked);
+    }
   });
 
   it('allows a folder outside home, such as an external drive', async () => {
