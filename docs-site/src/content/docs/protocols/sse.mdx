@@ -29,7 +29,7 @@ data: {"seq":1,"message":"echo","url":"/sse","query":{},"remainingMs":58000}
 id: 1
 ```
 
-Filter the list to `echo` to hide the `connected` event, or reconnect to see Restura send the last `id` back as `Last-Event-ID`.
+Filter the list to `echo` to hide the `connected` event, or restart the server mid-stream to see Restura reconnect and send the last `id` back as `Last-Event-ID`.
 
 
 <Screenshot src={sseShot} alt="Restura web app: a streaming Server-Sent Events session showing an event timeline, counters and status." caption="The event list fills as the stream runs, with counters and connection status above it." />
@@ -58,7 +58,7 @@ Reconnection is **automatic** (WHATWG §9.2.3) while **Auto-reconnect** is on (t
 </Aside>
 
 - When an open stream ends or errors, the status changes to **reconnecting** and Restura reconnects after the reconnection time, which is 1 s by default or the server's last `retry:` value. Each attempt is logged and counted in the **Reconnect** stat.
-- Reconnects send `Last-Event-ID: <last id seen>` when "Reconnect on resume" is on (default), so a spec-compliant server replays only what you missed. The same header is sent when you click **Connect** again yourself.
+- Reconnects send `Last-Event-ID: <last id seen>` when "Reconnect on resume" is on (default), so a spec-compliant server replays only what you missed. Starting the stream again yourself is a new stream: it sends no `Last-Event-ID`.
 - The last event ID is tracked per the spec: an `id:` persists across later events until a new one arrives, a data-less heartbeat block carrying only `id:` still moves it, and an empty `id:` resets it, after which no `Last-Event-ID` header is sent.
 - Restura does **not** reconnect when the server says not to: a non-2xx status, `204 No Content`, or a response whose `Content-Type` isn't `text/event-stream`. A connect that fails before the stream has ever opened isn't retried either. Network failures on a reconnect (server unreachable, or the web proxy's own `502`/`504` while the upstream restarts) are retried.
 - Up to 5 consecutive reconnect attempts are made without receiving an event; after that the stream is marked disconnected. The count resets once a reconnected stream delivers an event, so a server that accepts and then closes straight away doesn't cause endless reconnects.
