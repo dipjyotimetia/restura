@@ -186,6 +186,20 @@ describe('deleteCollectionWithCleanup undo', () => {
     expect(closedTabs[0]).toMatchObject({ id: 'closed', savedRequestId: 'item', isDirty: false });
   });
 
+  it('keeps asking before a save over a newer saved version after undo', async () => {
+    const changed = { savedRequestId: 'item', isDirty: true, savedItemChanged: true };
+    useRequestStore.setState({
+      tabs: [{ id: 'open', request, ...changed } as RequestTab],
+      closedTabs: [{ id: 'closed', request, ...changed } as RequestTab],
+      activeTabId: 'open',
+    });
+    const result = await deleteCollectionWithCleanup('collection', { undoable: true });
+    result.undo?.restore();
+    const { tabs, closedTabs } = useRequestStore.getState();
+    expect(tabs[0]).toMatchObject(changed);
+    expect(closedTabs[0]).toMatchObject(changed);
+  });
+
   it('offers no undo for a file-backed collection', async () => {
     useFileCollectionStore.getState().registerFileCollection('collection', '/tmp/collection');
     window.electron = {
