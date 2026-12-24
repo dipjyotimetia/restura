@@ -162,6 +162,29 @@ describe('McpAuthPanel OAuth 2.1 (#856)', () => {
     );
   });
 
+  it('desktop: shows the sign-in that Connect just completed', async () => {
+    const signedOut = { signedIn: false, canRefresh: false, dynamicallyRegistered: false };
+    const oauthStatus = vi
+      .fn()
+      .mockResolvedValueOnce(signedOut)
+      .mockResolvedValue({ ...signedOut, signedIn: true });
+    (window as { electron?: unknown }).electron = { isElectron: true, mcp: { oauthStatus } };
+    const panel = (connectionStatus: string) => (
+      <McpAuthPanel
+        requestId="r"
+        auth={flow}
+        onChange={vi.fn()}
+        serverUrl="https://a.example/mcp"
+        connectionStatus={connectionStatus}
+      />
+    );
+    const { rerender } = render(panel('disconnected'));
+    expect(await screen.findByText(/Not signed in/)).toBeInTheDocument();
+    rerender(panel('connecting'));
+    rerender(panel('connected'));
+    expect(await screen.findByText(/^Signed in/)).toBeInTheDocument();
+  });
+
   it('desktop: shows expiry, edits secret / redirect, and degrades when status fails', async () => {
     const oauthStatus = vi
       .fn()

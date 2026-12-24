@@ -73,6 +73,19 @@ function enterFolder(path: string) {
 }
 
 describe('CollectionDirectoryPicker', () => {
+  it('says what to do about a file that keeps the folder closed', async () => {
+    loadFromDirectory.mockResolvedValueOnce({
+      success: false,
+      error: 'users/get.yml is not valid YAML (line 6): deficient indentation',
+    } as never);
+    render(<CollectionDirectoryPicker open mode="open" onOpenChange={vi.fn()} />);
+    enterFolder('/tmp/broken');
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /^users\/get\.yml is not valid YAML \(line 6\): deficient indentation\. Fix that file in a text editor, or move it out/
+    );
+  });
+
   it('Open on a folder already open never raw-reloads over in-memory secrets', async () => {
     useFileCollectionStore.getState().registerFileCollection('c1', '/tmp/demo');
     useFileCollectionStore.getState().updateSyncState('c1', 'synced');

@@ -47,14 +47,17 @@ export function authFromInternal(a?: AuthConfig): unknown {
         value: secretToString(a.apiKey?.value),
         placement: a.apiKey?.in ?? 'header',
       };
-    case 'aws-signature':
+    case 'aws-signature': {
+      const sessionToken = secretToString(a.awsSignature?.sessionToken);
       return {
         type: 'awsv4',
         accessKeyId: a.awsSignature?.accessKey ?? '',
         secretAccessKey: secretToString(a.awsSignature?.secretKey),
+        ...(sessionToken ? { sessionToken } : {}),
         region: a.awsSignature?.region ?? '',
         service: a.awsSignature?.service ?? '',
       };
+    }
     case 'digest':
       return {
         type: 'digest',

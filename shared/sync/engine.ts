@@ -633,16 +633,9 @@ export interface PullRemoteInput {
   signal?: AbortSignal;
 }
 
-/**
- * Read-only pull (CLI `restura run s3://…`): every file of the current
- * revision, hash-verified and decrypted. Never writes to the provider.
- */
-export async function pullRemoteFiles(
-  input: PullRemoteInput
-): Promise<{ files: Record<string, string>; revision: number; etag: string } | null> {
-  const remote = await input.provider.getManifest(input.signal);
-  if (!remote) return null;
-  const syncInput: SyncCollectionInput = {
+/** Engine input for a caller that only reads the bucket. */
+function readOnlyInput(input: PullRemoteInput): SyncCollectionInput {
+  return {
     provider: input.provider,
     binding: {
       collectionId: input.collectionId,
@@ -655,6 +648,23 @@ export async function pullRemoteFiles(
     ...(input.encryption ? { encryption: input.encryption } : {}),
     ...(input.signal ? { signal: input.signal } : {}),
   };
+}
+
+/** Throws unless `input.encryption` opens the file list of `manifest`. */
+export async function assertManifestOpens(input: PullRemoteInput, manifest: SyncManifest) {
+  await readIndex(readOnlyInput(input), manifest);
+}
+
+/**
+ * Read-only pull (CLI `restura run s3://…`): every file of the current
+ * revision, hash-verified and decrypted. Never writes to the provider.
+ */
+export async function pullRemoteFiles(
+  input: PullRemoteInput
+): Promise<{ files: Record<string, string>; revision: number; etag: string } | null> {
+  const remote = await input.provider.getManifest(input.signal);
+  if (!remote) return null;
+  const syncInput = readOnlyInput(input);
   guardRollback(syncInput, remote);
   const index = await readIndex(syncInput, remote.value);
   const files: Record<string, string> = Object.create(null) as Record<string, string>;

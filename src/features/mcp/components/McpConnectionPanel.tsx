@@ -1,3 +1,4 @@
+import { isMcpOAuthFlow } from '@shared/protocol/mcp-auth';
 import { AlertCircle, Code2, FlaskConical, PanelLeft, Play, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
@@ -228,11 +229,18 @@ export function McpConnectionPanel({
               icon={<Play className="h-3.5 w-3.5" aria-hidden="true" />}
               onAction={() => void onConnect()}
               onDisconnect={() => void onDisconnect()}
-              busyLabel="Connecting…"
+              // Signing in happens in the browser and may never finish.
+              onCancel={() => void onDisconnect()}
               disabled={!canConnect}
             />
           </Floater>
 
+          {isBusy && desktop && isMcpOAuthFlow(auth) && (
+            <p className="mt-2 px-3 text-sp-12 text-sp-muted" role="status">
+              If a sign-in page opened in your browser, finish signing in there. Cancel stops
+              waiting for it.
+            </p>
+          )}
           {isError && connection.lastError && (
             <Floater
               radius="pill"
@@ -340,6 +348,7 @@ export function McpConnectionPanel({
                 onChange={onAuthChange}
                 disabled={isConnected || isBusy}
                 serverUrl={connection.url}
+                connectionStatus={connection.status}
               />
             </div>
           )}

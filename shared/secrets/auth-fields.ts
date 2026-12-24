@@ -20,7 +20,7 @@ export const SECRET_FIELDS_BY_AUTH_BLOCK = {
   apiKey: ['value'],
   oauth2: ['accessToken', 'refreshToken', 'clientSecret', 'password'],
   digest: ['password'],
-  awsSignature: ['secretKey'],
+  awsSignature: ['secretKey', 'sessionToken'],
   oauth1: ['consumerSecret', 'accessToken', 'accessTokenSecret'],
   ntlm: ['password'],
   wsse: ['password'],

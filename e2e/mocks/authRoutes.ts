@@ -729,7 +729,7 @@ const deviceAuthorizationEndpoint: AuthRoute = {
     json(res, 200, {
       device_code: deviceCode,
       user_code: userCode,
-      verification_uri: '/oauth/device_verification',
+      verification_uri: `${'encrypted' in req.socket ? 'https' : 'http'}://${req.headers.host}/oauth/device_verification`,
       expires_in: 600,
       interval: 1,
     });

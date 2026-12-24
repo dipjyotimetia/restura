@@ -41,6 +41,10 @@ const outFile = path.join(outDir, 'bundle.generated.ts');
  *   ajv, chai, cheerio, crypto-js, csv-parse/sync, lodash, moment,
  *   postman-collection, tv4, uuid, xml2js
  *
+ * `buffer` is the npm package behind the global `Buffer`, which the require()
+ * shim loads the first time a script or a library touches it. The alias below
+ * points every other library's `buffer` at that global.
+ *
  * `csv-parse/sync` is the sub-entry Postman exposes (`csv-parse/lib/sync`
  * in the old API; modern csv-parse uses `/sync`). xml2js uses `sax` which
  * pulls in a Node `stream` polyfill — esbuild's browser platform handles
@@ -48,6 +52,11 @@ const outFile = path.join(outDir, 'bundle.generated.ts');
  * available; we tolerate large output rather than chase micro-optimisations.
  */
 const LIBRARIES = [
+  {
+    name: 'buffer',
+    entry: './scripts/sandbox-shims/buffer-library.js',
+    globalName: '__sandboxLib_buffer',
+  },
   { name: 'ajv', entry: 'ajv', globalName: '__sandboxLib_ajv' },
   { name: 'chai', entry: 'chai', globalName: '__sandboxLib_chai' },
   { name: 'cheerio', entry: 'cheerio', globalName: '__sandboxLib_cheerio' },
@@ -85,7 +94,8 @@ const shimAliases = {
  */
 const PRELUDE = `
 // Minimal Node-style globals the bundled libraries reach for. QuickJS is
-// a clean ES2020 runtime — no process, no Buffer, no setImmediate. The
+// a clean ES2020 runtime — no process, no setImmediate (Buffer is a bundled
+// library, see buildRequireShimSource). The
 // libraries we ship (cheerio, xml2js, moment, csv-parse) probe for these
 // during their UMD bootstrap and silently fall back if absent, but giving
 // them harmless stubs avoids noisy first-load errors.
@@ -148,24 +158,6 @@ const PRELUDE = `
       this.type = type;
       this.bubbles = !!(init && init.bubbles);
       this.cancelable = !!(init && init.cancelable);
-    };
-  }
-  // csv-parse and a few other libs reach for the global \`Buffer\` (Node
-  // legacy). Bridge to a minimal Uint8Array facade — the only methods
-  // they actually call are isBuffer / from / byteLength.
-  if (typeof globalThis.Buffer === 'undefined') {
-    globalThis.Buffer = {
-      isBuffer: function (v) { return v && typeof v === 'object' && v.byteLength !== undefined && v.constructor && v.constructor.name && /Array$/.test(v.constructor.name); },
-      from: function (data) {
-        if (typeof data === 'string') {
-          var arr = new Uint8Array(data.length);
-          for (var i = 0; i < data.length; i++) arr[i] = data.charCodeAt(i) & 0xff;
-          return arr;
-        }
-        return new Uint8Array(data || 0);
-      },
-      alloc: function (n) { return new Uint8Array(n); },
-      byteLength: function (s) { return typeof s === 'string' ? s.length : (s && s.byteLength) || 0; }
     };
   }
   // Other DOM-ish globals chai / moment / xml2js may probe. Empty stubs

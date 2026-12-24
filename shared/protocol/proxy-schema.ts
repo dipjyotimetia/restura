@@ -62,6 +62,7 @@ export const ProtocolAuthConfigSchema = z.object({
     .object({
       accessKey: z.string(),
       secretKey: protocolSecretValueSchema,
+      sessionToken: protocolSecretValueSchema.optional(),
       region: z.string(),
       service: z.string(),
     })
@@ -113,7 +114,9 @@ export function containsAuthHandle(
 ): boolean {
   if (!auth) return false;
   const aws = auth.awsSignature;
-  if (aws && isProtocolSecretHandle(aws.secretKey)) return true;
+  if (aws && (isProtocolSecretHandle(aws.secretKey) || isProtocolSecretHandle(aws.sessionToken))) {
+    return true;
+  }
   const o1 = auth.oauth1;
   if (
     o1 &&

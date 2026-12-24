@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CollectionItem, HttpRequest } from '../../types';
-import { importPostmanCollection } from './index';
+import { exportPostmanV21, importPostmanCollection } from './index';
 import { getPostmanSidecar } from './sidecar';
 
 const V21 = 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json';
@@ -424,8 +424,8 @@ describe('URL path variables and fragments (SDK parity)', () => {
       });
     });
 
-    it('reports an AWS session token instead of dropping it, and keeps it for export', () => {
-      const { collection, report } = importPostmanCollection(
+    const awsRequest = (...options: Array<{ key: string; value: string }>) =>
+      importPostmanCollection(
         one({
           auth: {
             type: 'awsv4',
@@ -434,17 +434,38 @@ describe('URL path variables and fragments (SDK parity)', () => {
               { key: 'secretKey', value: 'SK' },
               { key: 'region', value: 'us-east-1' },
               { key: 'service', value: 's3' },
-              { key: 'sessionToken', value: 'ST' },
+              ...options,
             ],
           },
         })
       );
+
+    it('imports the session token of temporary AWS credentials, and exports it again', () => {
+      const { collection, report } = awsRequest({ key: 'sessionToken', value: 'ST' });
       const item = collection.items[0]!;
-      expect(req(item).auth.type).toBe('aws-signature');
+      expect(req(item).auth).toEqual({
+        type: 'aws-signature',
+        awsSignature: {
+          accessKey: 'AK',
+          secretKey: 'SK',
+          sessionToken: 'ST',
+          region: 'us-east-1',
+          service: 's3',
+        },
+      });
+      expect(report.warnings).toEqual([]);
+      expect(getPostmanSidecar(item)?.auth).toBeUndefined();
+      const again = importPostmanCollection(exportPostmanV21(collection).collection);
+      expect(req(again.collection.items[0]!).auth).toEqual(req(item).auth);
+    });
+
+    it('reports AWS query-string signing instead of dropping it, and keeps it for export', () => {
+      const { collection, report } = awsRequest({ key: 'addAuthDataToQuery', value: 'true' });
+      const item = collection.items[0]!;
       expect(constructs(report.warnings)).toEqual(['awsv4-options']);
       expect(getPostmanSidecar(item)?.auth).toEqual({
         type: 'awsv4',
-        awsv4: [{ key: 'sessionToken', value: 'ST' }],
+        awsv4: [{ key: 'addAuthDataToQuery', value: 'true' }],
       });
     });
   });

@@ -36,6 +36,9 @@ export function grpcSigV4Interceptors(auth: GrpcRequestConfig['auth']): Intercep
         secretKey: requiredSecretResolver(aws.secretKey),
         region: aws.region,
         service: aws.service,
+        ...(aws.sessionToken !== undefined
+          ? { sessionToken: requiredSecretResolver(aws.sessionToken) }
+          : {}),
       };
       const authority = wireAuthority(req.url, req.header.get('content-type'));
       for (const [key, value] of Object.entries(

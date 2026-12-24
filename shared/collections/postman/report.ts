@@ -71,7 +71,7 @@ const CONSTRUCT_DETAIL: Record<PostmanUnmodelledConstruct, string> = {
   'oauth2-grant': 'OAuth 2.0 grant type approximated (implicit / PKCE details not modelled)',
   'oauth1-options': 'OAuth 1.0 options approximated (unsupported signature method or placement)',
   'awsv4-options':
-    'AWS Signature options approximated: a session token (temporary credentials) or query-string signing is not applied; kept for export',
+    'AWS Signature options approximated: query-string signing is not applied, the request is signed in its headers; kept for export',
   'form-file': 'Form-data file fields imported without their files; the original paths were kept',
   'explicit-noauth':
     'Explicit "No Auth" below a configured auth: Restura treats no auth as inherit, so the affected requests are NOT sent (no ancestor credential is substituted) until their auth is configured',

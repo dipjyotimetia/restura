@@ -44,11 +44,14 @@ For a git-backed collection, the **Sync** button in the desktop Git dialog does 
 
 In order, Sync:
 
-1. Checks that the changed paths are collection files. Other changed paths are refused and listed, so Sync never commits them for you.
-2. Scans the collection for inline secrets.
-3. Commits the collection files (the optional **Sync note** becomes part of the commit message).
-4. Fetches, then fast-forwards, or merges through the structured conflict resolver when history diverged.
-5. Scans every commit that is about to be pushed, then pushes. The first push publishes the branch.
+1. Saves the collection to its folder, if it has edits that are only in the app so far. When the files also changed on disk, Sync stops and asks you to resolve that conflict first.
+2. Checks that the changed paths are collection files. Other changed paths are refused and listed, so Sync never commits them for you.
+3. Scans the collection for inline secrets.
+4. Commits the collection files (the optional **Sync note** becomes part of the commit message).
+5. Fetches, then fast-forwards, or merges through the structured conflict resolver when history diverged.
+6. Scans every commit that is about to be pushed, then pushes. The first push publishes the branch.
+
+Saving a request with `Ctrl/Cmd+S` updates the collection in the app; **Sync to disk** in the collection's menu writes it to the folder that Git reads. While a collection has edits that are not in its folder, the Git dialog says so above **Changes** and offers **Save to disk**, so that you can stage and commit them yourself.
 
 If there is no remote, Sync asks for a remote URL and then continues. If the merge has conflicts, Sync pauses; resolve them in the dialog and choose **Continue sync**. If the push is rejected because the remote moved, sync again to merge the new commits. Sync also refuses a detached HEAD.
 

@@ -1,6 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { cloneElement } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { McpConnection } from '@/features/mcp/store/useMcpStore';
+import type { AuthConfig } from '@/types';
 import { McpConnectionPanel } from '../McpConnectionPanel';
 
 function panel(connection: Partial<McpConnection>) {
@@ -43,6 +45,28 @@ it('does not carry half-typed bulk edit text to another tab', () => {
   });
   view.rerender(panel({ id: 'c2', status: 'disconnected' }));
   expect(screen.queryByDisplayValue('X-First: 1')).toBeNull();
+});
+
+it('an abandoned sign-in can be cancelled, and says where to finish it', () => {
+  (window as { electron?: unknown }).electron = { isElectron: true, mcp: {} };
+  try {
+    const onDisconnect = vi.fn(async () => {});
+    const auth: AuthConfig = {
+      type: 'oauth2',
+      oauth2: { accessToken: '', grantType: 'authorization_code' },
+    };
+    const connecting = panel({ status: 'connecting' });
+    const { rerender } = render(cloneElement(connecting, { auth, onDisconnect }));
+    expect(screen.getByText(/finish signing in there/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onDisconnect).toHaveBeenCalledTimes(1);
+
+    // Nothing opens a browser for the other auth types.
+    rerender(connecting);
+    expect(screen.queryByText(/finish signing in there/)).toBeNull();
+  } finally {
+    delete (window as { electron?: unknown }).electron;
+  }
 });
 
 describe('McpConnectionPanel negotiated protocol version (#862)', () => {

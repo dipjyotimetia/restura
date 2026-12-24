@@ -26,7 +26,7 @@ Looking for collection import/export (Postman v2.x and v3 files)? See [Import & 
 | `pm.execution.setNextRequest` / `skipRequest` | Runner flow control. `skipRequest()` is honoured by the CLI runner and by the app's Collection run (nothing is sent, the test script does not run, the row is recorded as skipped). With stop-on-failure / `--bail`, an unknown `setNextRequest` name or the jump cap stops the run. |
 | `pm.visualizer.set(template, data)` | Custom HTML response visualizations. |
 | `pm.vault` | Encrypted secret vault (`await pm.vault.get(...)`). Restura-native. Desktop only. |
-| `require(name)` | Bundled library set: `ajv`, `chai`, `cheerio`, `crypto-js`, `csv-parse/sync`, `lodash`, `moment`, `postman-collection`, `tv4`, `uuid`, `xml2js`. |
+| `require(name)` | Bundled library set: `ajv`, `buffer`, `chai`, `cheerio`, `crypto-js`, `csv-parse/sync`, `lodash`, `moment`, `postman-collection`, `tv4`, `uuid`, `xml2js`. |
 | `console.log/warn/error` | Output to the script panel. |
 | `postman.setEnvironmentVariable` / `getEnvironmentVariable` / `clearEnvironmentVariable` | Legacy pre-`pm` API — aliases for `pm.environment.*`. |
 | `postman.setGlobalVariable` / `getGlobalVariable` / `clearGlobalVariable` | Legacy aliases for `pm.globals.*`. |

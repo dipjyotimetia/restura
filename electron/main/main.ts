@@ -15,7 +15,13 @@ import { isSameDocumentReload } from './security/app-navigation';
 import { primeStdioConsentMacKey } from './security/mcp-stdio-consent';
 import { primeStoreKeys } from './security/store-keys';
 import { trustSystemCertificates } from './security/system-trust';
-import { createMainWindow, getActiveWindow, getOrCreateWindow } from './window-manager';
+import { isVisualizerSandboxUrl, VISUALIZER_SANDBOX_CSP } from './security/visualizer-sandbox';
+import {
+  createMainWindow,
+  getActiveWindow,
+  getOrCreateWindow,
+  RENDERER_DIR,
+} from './window-manager';
 
 // Dev mode requires an unpackaged app: a packaged build launched with
 // NODE_ENV=development must not load the dev server or open DevTools.
@@ -143,6 +149,12 @@ function registerIPCHandlers(): { feature: string; message: string }[] {
 function setupContentSecurityPolicy(): void {
   if (!isDev) {
     session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      if (isVisualizerSandboxUrl(details.url, RENDERER_DIR)) {
+        const responseHeaders = { ...details.responseHeaders };
+        responseHeaders['Content-Security-Policy'] = [VISUALIZER_SANDBOX_CSP];
+        callback({ responseHeaders });
+        return;
+      }
       callback({
         responseHeaders: {
           ...details.responseHeaders,

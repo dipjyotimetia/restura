@@ -144,4 +144,25 @@ test.describe('Desktop gRPC — protocol review regressions', () => {
     await invoke(page);
     await expect(page.getByText('got lower').first()).toBeVisible({ timeout: 15_000 });
   });
+
+  test('Connect reaches a server that only speaks HTTP/1.1', async ({ app: page, servers }) => {
+    await prepareCall(page, {
+      url: servers.connectGrpc.url,
+      service: 'echo.v1.EchoService',
+      method: 'UnaryEcho',
+      body: '{"message":"over-http1"}',
+      proto: ECHO_PROTO,
+      name: 'echo.proto',
+    });
+    await page.getByRole('tab', { name: 'Settings' }).filter({ visible: true }).click();
+    await page
+      .getByLabel('gRPC wire protocol')
+      .filter({ visible: true })
+      .getByText('Connect', { exact: true })
+      .click();
+    await invoke(page);
+    await expect(page.getByText(/echo:\s*over-http1/).first()).toBeVisible({ timeout: 15_000 });
+    // The next gRPC tab opens on the sub-tab used last: leave the message editor.
+    await page.getByRole('tab', { name: /^Message/ }).filter({ visible: true }).first().click();
+  });
 });

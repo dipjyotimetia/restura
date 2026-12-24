@@ -153,7 +153,7 @@ export function GitSyncBar({
       <p className="text-sp-11-5 text-sp-dim">
         {continuing
           ? 'Commits the resolved merge, then pushes.'
-          : 'Commits this collection’s changes, pulls and merges the remote, then pushes. Uses your Git credential manager or SSH agent.'}
+          : 'Saves and commits this collection’s changes, pulls and merges the remote, then pushes. Uses your Git credential manager or SSH agent.'}
       </p>
       {needsRemote && (
         <div className="space-y-1.5">

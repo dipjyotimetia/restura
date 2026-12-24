@@ -62,18 +62,21 @@ export function authToBruno(auth: AuthConfig, strict: boolean): BrunoAuthBlock |
         },
         discriminator: 'apikey',
       };
-    case 'aws-signature':
+    case 'aws-signature': {
+      const sessionToken = brunoSecretValue(auth.awsSignature?.sessionToken);
       return {
         blocks: {
           awsv4: {
             accessKeyId: auth.awsSignature?.accessKey ?? '',
             secretAccessKey: brunoSecretValue(auth.awsSignature?.secretKey),
+            ...(sessionToken ? { sessionToken } : {}),
             region: auth.awsSignature?.region ?? '',
             service: auth.awsSignature?.service ?? '',
           },
         },
         discriminator: 'awsv4',
       };
+    }
     case 'digest':
       return {
         blocks: {

@@ -7,7 +7,7 @@ const FIELDS: Array<[string, string[]]> = [
   ['bearer', ['token']],
   ['apiKey', ['value']],
   ['oauth2', ['accessToken', 'refreshToken', 'clientSecret']],
-  ['awsSignature', ['secretKey']],
+  ['awsSignature', ['secretKey', 'sessionToken']],
   ['oauth1', ['consumerSecret', 'accessToken', 'accessTokenSecret']],
   ['ntlm', ['password']],
   ['wsse', ['password']],

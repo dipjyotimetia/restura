@@ -52,7 +52,7 @@ export function loadSandboxLibraries(): Promise<SandboxLibraryBundle> {
  * Source for the `require()` shim inside QuickJS. It has the host evaluate the
  * library's IIFE if that has not run yet (`__rs_loadLibrary`, a no-op after the
  * first time), then looks up the global it assigned its exports to by the
- * manifest key the user passed.
+ * manifest key the user passed. The global `Buffer` comes from the same bundle.
  */
 export function buildRequireShimSource(globalNames: Record<string, string>): string {
   // Inline the manifest as a JSON object literal. The shim is a couple
@@ -87,6 +87,15 @@ export function buildRequireShimSource(globalNames: Record<string, string>): str
     `  globalThis.__SANDBOX_REQUIRE_CACHE[name] = unwrapped;\n` +
     `  return unwrapped;\n` +
     `};\n` +
+    // Buffer is a 28 KB library: evaluated when something first reads the global.
+    `var setBuffer = function (value) {\n` +
+    `  Object.defineProperty(globalThis, 'Buffer', { value: value, writable: true, configurable: true });\n` +
+    `};\n` +
+    `Object.defineProperty(globalThis, 'Buffer', {\n` +
+    `  configurable: true,\n` +
+    `  get: function () { setBuffer(globalThis.require('buffer').Buffer); return globalThis.Buffer; },\n` +
+    `  set: setBuffer\n` +
+    `});\n` +
     `})(globalThis.__rs_loadLibrary);\n`
   );
 }

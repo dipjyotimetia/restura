@@ -54,6 +54,8 @@ export interface ProtocolAuthConfig {
   awsSignature?: {
     accessKey: string;
     secretKey: ProtocolSecretValue;
+    /** Temporary (STS) credentials only. */
+    sessionToken?: ProtocolSecretValue;
     region: string;
     service: string;
   };

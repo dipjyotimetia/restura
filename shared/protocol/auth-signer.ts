@@ -525,6 +525,9 @@ export async function applyAuth(
       secretKey: resolve(auth.awsSignature.secretKey),
       region: auth.awsSignature.region,
       service: auth.awsSignature.service,
+      ...(auth.awsSignature.sessionToken !== undefined
+        ? { sessionToken: resolve(auth.awsSignature.sessionToken) }
+        : {}),
     });
     return { headers };
   }

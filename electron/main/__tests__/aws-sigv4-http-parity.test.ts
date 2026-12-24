@@ -119,6 +119,30 @@ describe('HTTP AWS SigV4: shared signer and desktop smithy signer agree', () => 
     expect(signatureOf(desktop.headers)).toBe(signatureOf(web.headers));
   });
 
+  it('send and sign the session token of temporary credentials', async () => {
+    const auth: ProtocolAuthConfig = {
+      type: 'aws-signature',
+      awsSignature: {
+        ...CREDS,
+        service: 'execute-api',
+        sessionToken: { kind: 'inline', value: 'SESSION' },
+      },
+    };
+    const args = { method: 'GET', url: 'https://h.example.com/p', headers: {}, body: undefined };
+    const tokenOf = (headers: Record<string, string>) =>
+      new Headers(headers).get('x-amz-security-token');
+    const web = await applyAuth(auth, args);
+    const desktop = await applyAuth(auth, { ...args, sigV4Signer: smithySigV4Signer });
+    for (const { headers } of [web, desktop]) {
+      expect(tokenOf(headers)).toBe('SESSION');
+      expect(signedHeadersOf(headers)).toContain('x-amz-security-token');
+    }
+    expect(signatureOf(desktop.headers)).toBe(signatureOf(web.headers));
+    // A cleared field is no token at all.
+    auth.awsSignature!.sessionToken = { kind: 'inline', value: '' };
+    expect(tokenOf((await applyAuth(auth, args)).headers)).toBeNull();
+  });
+
   it('double-encodes and normalises the path for a non-S3 service (stock smithy rule)', async () => {
     const url = 'https://h.example.com/a%20b//x/../c';
     const expected = await referenceSignature(url, 'execute-api', {}, { uriEscapePath: true });

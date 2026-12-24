@@ -16,7 +16,11 @@ import {
   resetRateLimiter,
   socketClientIpMiddleware,
 } from '../middleware/rateLimiter';
-import { parseHeadersFile, securityHeadersMiddleware } from '../middleware/securityHeaders';
+import {
+  parseHeadersFile,
+  parseVisualizerSandboxHeaders,
+  securityHeadersMiddleware,
+} from '../middleware/securityHeaders';
 
 const TOKEN = 'test-proxy-token-0123456789-abcdefghij';
 const PROD: Env = { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: TOKEN };
@@ -191,6 +195,29 @@ describe('self-host security headers', () => {
       expect(res.headers.get('x-content-type-options')).toBe('nosniff');
       expect(res.headers.get('referrer-policy')).toBeTruthy();
       expect(res.headers.get('permissions-policy')).toBeTruthy();
+    }
+  });
+
+  it("gives the visualizer's sandbox page its own policy, and only that page", async () => {
+    const sandbox = parseVisualizerSandboxHeaders(headersFile);
+    const a = new Hono();
+    a.use('*', securityHeadersMiddleware(policy, false, sandbox));
+    a.get('*', (c) => c.html('<p>hi</p>'));
+
+    const page = await a.request('http://localhost/visualizer-sandbox.html');
+    const csp = page.headers.get('content-security-policy') ?? '';
+    // Inline templates run, but isolated from the app's origin and the network.
+    expect(csp).toContain("default-src 'none'");
+    expect(csp).toContain("script-src 'unsafe-inline'");
+    expect(csp).toMatch(/sandbox allow-scripts$/);
+    expect(csp).toContain("frame-ancestors 'self'");
+    expect(page.headers.get('x-frame-options')).toBeNull();
+    expect(page.headers.get('x-content-type-options')).toBe('nosniff');
+
+    for (const p of ['/', '/index.html', '/visualizer-sandbox.html/x']) {
+      const res = await a.request(`http://localhost${p}`);
+      expect(res.headers.get('content-security-policy')).toBe(policy['content-security-policy']);
+      expect(res.headers.get('x-frame-options')).toBe('DENY');
     }
   });
 

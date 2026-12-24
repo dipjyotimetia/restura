@@ -118,7 +118,7 @@ export const POSTMAN_MAPPED_AUTH_PARAMS: Readonly<Record<string, ReadonlySet<str
   bearer: new Set(['token']),
   apikey: new Set(['key', 'value', 'in']),
   digest: new Set(['username', 'password']),
-  awsv4: new Set(['accessKey', 'secretKey', 'region', 'service']),
+  awsv4: new Set(['accessKey', 'secretKey', 'region', 'service', 'sessionToken']),
   ntlm: new Set(['username', 'password', 'domain', 'workstation']),
   oauth1: new Set([
     'consumerKey',
@@ -240,17 +240,17 @@ export function convertPostmanAuth(type: string, params: PostmanAuthParams): Aut
     case 'awsv4': {
       const auth: AuthConfig = {
         type: 'aws-signature',
-        awsSignature: {
+        awsSignature: compact({
           accessKey: get('accessKey'),
           secretKey: get('secretKey'),
+          sessionToken: opt('sessionToken'),
           region: get('region'),
           service: get('service'),
-        },
+        }),
       };
-      // Temporary (STS) credentials need X-Amz-Security-Token, which the
-      // Restura signer does not send: report it instead of dropping it, and
-      // the remainder (with the token) stays in the sidecar for export.
-      return opt('sessionToken') !== undefined || get('addAuthDataToQuery') === 'true'
+      // Restura signs in headers only: report the query option, which stays in
+      // the sidecar for export.
+      return get('addAuthDataToQuery') === 'true'
         ? { status: 'approximated', auth, construct: 'awsv4-options' }
         : { status: 'ok', auth };
     }

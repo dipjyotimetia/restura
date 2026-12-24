@@ -125,6 +125,17 @@ describe('CLI gRPC AWS SigV4 (#1098)', () => {
     await verify(seen[0] as IncomingMessage);
   });
 
+  it('sends the session token of temporary credentials from a variable', async () => {
+    const auth = {
+      type: 'aws-signature' as const,
+      awsSignature: { ...AWS, sessionToken: '{{token}}' },
+    };
+    const outcome = await executeGrpc(item({ auth }), { ...opts, vars: { token: 'SESSION' } });
+    expect(outcome.passed).toBe(true);
+    expect(seen[0]?.headers['x-amz-security-token']).toBe('SESSION');
+    expect(seen[0]?.headers.authorization).toContain('x-amz-security-token');
+  });
+
   it('refuses, without sending, when a credential field is missing', async () => {
     const outcome = await executeGrpc(
       item({ auth: { type: 'aws-signature', awsSignature: { ...AWS, region: '' } } }),

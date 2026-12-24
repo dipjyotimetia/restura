@@ -183,7 +183,6 @@ describe('complex v2.1 collection', () => {
   it('reports every dropped or approximated construct (and nothing else)', () => {
     expect(imported.detectedVersion).toBe('2.1');
     expect(entries(imported.report.warnings)).toEqual([
-      'awsv4-options | AWS STS',
       'explicit-noauth | Legacy login',
       'extra-events | Get user',
       'file-body | Binary',
@@ -344,6 +343,7 @@ describe('complex v2.1 collection', () => {
     expect(auth('AWS STS').awsSignature).toEqual({
       accessKey: 'AKIA',
       secretKey: 'AWS-SECRET',
+      sessionToken: 'STS-SESSION-TOKEN',
       region: 'us-east-1',
       service: 's3',
     });
@@ -494,7 +494,6 @@ describe('complex v3 folder (every item kind)', () => {
   it('reports every dropped or approximated construct (and nothing else)', () => {
     expect(imported.detectedVersion).toBe('3.0');
     expect(entries(imported.report.warnings)).toEqual([
-      'awsv4-options | S3 object',
       'broker-leftovers | Sensors',
       'collection-script-scope | Complex Protocols',
       'connection-leftovers | Chat',

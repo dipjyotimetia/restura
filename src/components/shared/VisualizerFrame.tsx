@@ -6,12 +6,16 @@
  *    `allow-scripts` with `allow-same-origin` is forbidden by the HTML5
  *    spec for sandbox boundaries — together they defeat the isolation —
  *    so we never set both.
- *  - The composed HTML carries a strict CSP that blocks every outbound
- *    network attempt (`default-src 'none'`), permits only inline
- *    scripts/styles, and allows `data:` images. A template that injects
- *    `<img src=x onerror=fetch(...)>` cannot reach attacker-controlled
- *    hosts.
- *  - `srcDoc` length is capped at 1MB; oversized payloads render an
+ *  - The frame loads `public/visualizer-sandbox.html`, not a `srcdoc`: a
+ *    srcdoc document inherits the app's CSP, which blocks inline scripts.
+ *    That page has its own strict CSP — no outbound network
+ *    (`default-src 'none'`), inline scripts/styles and `data:` images only —
+ *    and writes the composed HTML it receives by postMessage into itself, so
+ *    the policy stays in force. A template that injects
+ *    `<img src=x onerror=fetch(...)>` cannot reach attacker-controlled hosts.
+ *  - The app's own CSP (`frame-src`) stops a template from navigating the
+ *    frame to another origin.
+ *  - The composed HTML is capped at 1MB; oversized payloads render an
  *    explanatory placeholder instead of refusing silently.
  *
  * Postman-compatibility:
@@ -19,7 +23,7 @@
  *    `getData() → JSON-parsed data`. That mirrors what Postman's
  *    visualizer harness provides to template authors.
  */
-import { useMemo } from 'react';
+import { useMemo, useRef } from 'react';
 
 interface VisualizerFrameProps {
   template: string;
@@ -28,26 +32,29 @@ interface VisualizerFrameProps {
   className?: string;
 }
 
-const MAX_SRCDOC_BYTES = 1024 * 1024;
+const MAX_HTML_BYTES = 1024 * 1024;
 
-const CSP =
+/** Same policy as `public/visualizer-sandbox.html` (checked by a test). */
+export const VISUALIZER_CSP =
   "default-src 'none'; " +
   "script-src 'unsafe-inline'; " +
   "style-src 'unsafe-inline'; " +
   'img-src data:; ' +
   'font-src data:; ' +
   "form-action 'none'; " +
-  "frame-ancestors 'none'; " +
-  "base-uri 'none';";
+  "base-uri 'none'";
+
+/** Relative on desktop (file://), root-absolute on web, like every built asset. */
+const SANDBOX_URL = `${import.meta.env.BASE_URL}visualizer-sandbox.html`;
 
 /**
- * Build the iframe srcDoc. The pm-shim runs BEFORE the user's template
+ * Build the document the frame shows. The pm-shim runs BEFORE the user's template
  * so any inline `<script>` in the template can already call `pm.getData()`.
  * `data` is JSON-stringified and embedded as a JS literal, so the shim
  * hands the template back the original value (a string stays a string,
  * not a quoted-string).
  */
-export function composeSrcDoc(template: string, data: unknown): string {
+export function composeVisualizerHtml(template: string, data: unknown): string {
   let dataJson: string;
   try {
     // JSON.stringify(undefined) is undefined; keep the literal `undefined`.
@@ -67,7 +74,7 @@ export function composeSrcDoc(template: string, data: unknown): string {
   return `<!doctype html>
 <html><head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="${CSP}">
+<meta http-equiv="Content-Security-Policy" content="${VISUALIZER_CSP}">
 <style>
   html, body { margin: 0; padding: 12px; font-family: system-ui, sans-serif; color: var(--vis-fg, #111); background: var(--vis-bg, #fff); }
 </style>
@@ -84,10 +91,35 @@ ${template}
 </body></html>`;
 }
 
-export function VisualizerFrame({ template, data, className }: VisualizerFrameProps) {
-  const srcDoc = useMemo(() => composeSrcDoc(template ?? '', data), [template, data]);
+function SandboxFrame({ html, className }: { html: string; className: string }) {
+  const frameRef = useRef<HTMLIFrameElement>(null);
+  const sentRef = useRef(false);
+  // Only the first load is the sandbox page asking for its content. Writing the
+  // template fires `load` again, and so would a template that reloads itself.
+  const handleLoad = () => {
+    if (sentRef.current) return;
+    sentRef.current = true;
+    // The sandboxed page has an opaque origin, so there is no origin to name.
+    frameRef.current?.contentWindow?.postMessage({ type: 'restura:visualize', html }, '*');
+  };
+  return (
+    <iframe
+      ref={frameRef}
+      // NEVER add `allow-same-origin` — combining it with `allow-scripts`
+      // defeats the sandbox. This is the load-bearing security boundary.
+      sandbox="allow-scripts"
+      title="Visualization"
+      src={SANDBOX_URL}
+      onLoad={handleLoad}
+      className={className}
+    />
+  );
+}
 
-  if (srcDoc.length > MAX_SRCDOC_BYTES) {
+export function VisualizerFrame({ template, data, className }: VisualizerFrameProps) {
+  const html = useMemo(() => composeVisualizerHtml(template ?? '', data), [template, data]);
+
+  if (html.length > MAX_HTML_BYTES) {
     return (
       <div className={`p-4 text-sm text-muted-foreground ${className ?? ''}`}>
         Visualization payload exceeds the 1 MB safety cap; rendering skipped.
@@ -95,14 +127,8 @@ export function VisualizerFrame({ template, data, className }: VisualizerFramePr
     );
   }
 
+  // Keyed by content: a new visualization gets a new, empty sandbox page.
   return (
-    <iframe
-      // NEVER add `allow-same-origin` — combining it with `allow-scripts`
-      // defeats the sandbox. This is the load-bearing security boundary.
-      sandbox="allow-scripts"
-      title="Visualization"
-      srcDoc={srcDoc}
-      className={`w-full h-full border-0 ${className ?? ''}`}
-    />
+    <SandboxFrame key={html} html={html} className={`w-full h-full border-0 ${className ?? ''}`} />
   );
 }

@@ -20,6 +20,8 @@ interface McpOAuthEditorProps {
   /** MCP server URL (may contain `{{vars}}`) — the protected resource. */
   serverUrl: string;
   disabled?: boolean;
+  /** The connection's status: signing in happens while it connects. */
+  connectionStatus?: string | undefined;
 }
 
 type OAuth2Block = NonNullable<AuthConfig['oauth2']>;
@@ -31,7 +33,13 @@ type OAuth2Block = NonNullable<AuthConfig['oauth2']>;
  * browser sign-in and keeps the tokens in the OS keychain — the renderer only
  * ever sees a plaintext-free status.
  */
-export function McpOAuthEditor({ auth, onChange, serverUrl, disabled }: McpOAuthEditorProps) {
+export function McpOAuthEditor({
+  auth,
+  onChange,
+  serverUrl,
+  disabled,
+  connectionStatus,
+}: McpOAuthEditorProps) {
   const oauth2: OAuth2Block = auth.oauth2 ?? { accessToken: '', grantType: 'authorization_code' };
   const update = (patch: Partial<OAuth2Block>) =>
     onChange({ ...auth, oauth2: { ...oauth2, ...patch, accessToken: '' } });
@@ -52,9 +60,10 @@ export function McpOAuthEditor({ auth, onChange, serverUrl, disabled }: McpOAuth
     }
   }, [resolvedUrl, clientId]);
 
+  // Again whenever a connect ends: it may have signed in, or lost the session.
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    if (connectionStatus !== 'connecting') void refresh();
+  }, [refresh, connectionStatus]);
 
   const signOut = async () => {
     const api = getElectronAPI()?.mcp;

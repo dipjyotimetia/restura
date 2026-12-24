@@ -88,6 +88,8 @@ describe('Bruno request parts', () => {
       region: 'us-east-1',
       service: 'execute-api',
     });
+    expect(auth('awsv4').awsSignature).not.toHaveProperty('sessionToken');
+    expect(auth('awsv4', { sessionToken: 'ST' }).awsSignature?.sessionToken).toBe('ST');
     expect(auth('oauth1', { nonce: 'n', timestamp: '1', realm: 'r' }).oauth1).toEqual({
       consumerKey: '',
       consumerSecret: '',

@@ -12,6 +12,15 @@ import { watchSmokeWindow } from './lifecycle/process-guard';
 import { attachQuitGuard } from './lifecycle/quit-guard';
 import { createReloadTracker, rendererGoneAction } from './lifecycle/renderer-recovery';
 
+/**
+ * Compiled main lives at dist/electron/electron/main/main.js; the Electron
+ * renderer build (Cloudflare plugin skipped) emits the SPA to dist/web/.
+ * electron-builder mirrors the project-relative tree into the asar, so the
+ * renderer is three levels up from __dirname. (No `client/` subdir — that
+ * only exists for the Cloudflare web build.)
+ */
+export const RENDERER_DIR = path.join(__dirname, '../../../web');
+
 const log = createLogger('window-manager');
 
 export interface WindowState {
@@ -385,6 +394,10 @@ export function createMainWindow(isDev: boolean): BrowserWindow {
   // collections) before the window goes away. No-op until main installs it.
   attachQuitGuard(mainWindow);
 
+  // Nothing here uses WebRTC, and no CSP governs it: keep a visualizer
+  // template from reaching a STUN server with it.
+  mainWindow.webContents.setWebRTCIPHandlingPolicy('disable_non_proxied_udp');
+
   // Attach before loadFile/loadURL so a fast load cannot finish first.
   watchSmokeWindow(mainWindow);
 
@@ -393,13 +406,7 @@ export function createMainWindow(isDev: boolean): BrowserWindow {
     mainWindow.loadURL('http://localhost:5173');
     mainWindow.webContents.openDevTools();
   } else {
-    // Compiled main lives at dist/electron/electron/main/main.js; the Electron
-    // renderer build (Cloudflare plugin skipped) emits the SPA to dist/web/.
-    // electron-builder mirrors the project-relative tree into the asar, so the
-    // renderer is three levels up from __dirname. (No `client/` subdir — that
-    // only exists for the Cloudflare web build.)
-    const indexPath = path.join(__dirname, '../../../web/index.html');
-    mainWindow.loadFile(indexPath);
+    mainWindow.loadFile(path.join(RENDERER_DIR, 'index.html'));
   }
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
