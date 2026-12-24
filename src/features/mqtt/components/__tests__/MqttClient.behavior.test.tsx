@@ -12,7 +12,7 @@ const hoisted = vi.hoisted(() => ({
   subscribe: vi.fn(async () => undefined),
   unsubscribe: vi.fn(async () => undefined),
   cancelRequest: vi.fn(async () => undefined),
-  publishWithVariables: vi.fn(async () => undefined),
+  publishWithVariables: vi.fn(async (): Promise<{ ok: boolean; error?: string }> => ({ ok: true })),
   putBrokerSecret: vi.fn(async () => undefined),
   removeBrokerSecret: vi.fn(async () => undefined),
   activeBroker: 'tab-a.example',
@@ -315,6 +315,20 @@ describe('MqttClient publish', () => {
     );
   });
 
+  it('says on the Publish tab why a publish failed, until the next one', async () => {
+    seed({ status: 'connected', protocolVersion: 4 });
+    render(<MqttClient />);
+    openTab(/Publish/);
+    const publish = await screen.findByRole('button', { name: /^Publish$/ });
+    change(screen.getByPlaceholderText('restura/test'), 'a/+');
+    hoisted.publishWithVariables.mockResolvedValueOnce({ ok: false, error: 'No wildcards' });
+    fireEvent.click(publish);
+    expect(await screen.findByRole('alert')).toHaveTextContent('No wildcards');
+
+    fireEvent.click(publish);
+    await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
+  });
+
   it('disables publishing while disconnected and swaps payload placeholders per format', async () => {
     seed({ status: 'disconnected' });
     render(<MqttClient />);
@@ -336,7 +350,7 @@ describe('MqttClient publish', () => {
   it('publishes with MQTT 5 properties and runs a request / cancel cycle', async () => {
     const id = seed({ status: 'connected', protocolVersion: 5 });
     let release: () => void = () => {};
-    hoisted.publishWithVariables.mockImplementationOnce(async () => undefined);
+    hoisted.publishWithVariables.mockImplementationOnce(async () => ({ ok: true }));
     render(<MqttClient />);
     openTab(/Publish/);
     await screen.findByRole('button', { name: /^Publish$/ });
@@ -354,7 +368,7 @@ describe('MqttClient publish', () => {
     ]);
 
     hoisted.publishWithVariables.mockImplementationOnce(
-      () => new Promise<undefined>((resolve) => (release = () => resolve(undefined)))
+      () => new Promise((resolve) => (release = () => resolve({ ok: false, error: 'Cancelled' })))
     );
     fireEvent.click(screen.getByRole('button', { name: /Request/ }));
     const cancel = await screen.findByRole('button', { name: /Cancel request/ });
@@ -393,7 +407,9 @@ describe('MqttClient publish', () => {
     await waitFor(() =>
       expect(hoisted.publishWithVariables).toHaveBeenCalledWith(
         id,
-        expect.objectContaining({ topic: 'tpl/topic' })
+        expect.objectContaining({ topic: 'tpl/topic' }),
+        undefined,
+        undefined
       )
     );
   });

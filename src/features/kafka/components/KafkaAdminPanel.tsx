@@ -33,37 +33,41 @@ export function KafkaAdminPanel({ connection }: { connection: KafkaConnection })
   const [inspectGroupId, setInspectGroupId] = useState<string | null>(null);
   const [pendingTopicDelete, setPendingTopicDelete] = useState<string | null>(null);
 
-  const refreshTopics = async (): Promise<void> => {
+  /** One operation at a time; the buttons come back however it ends. */
+  const whileBusy = async <T,>(
+    operation: Promise<T>,
+    resource: 'topics' | 'groups' | null = null
+  ): Promise<T> => {
     setBusy(true);
-    setLoadingResource('topics');
+    setLoadingResource(resource);
     setError(null);
-    const result = await kafkaManager.listTopics(connection.id);
+    try {
+      return await operation;
+    } finally {
+      setLoadingResource(null);
+      setBusy(false);
+    }
+  };
+  const refreshTopics = async (): Promise<void> => {
+    const result = await whileBusy(kafkaManager.listTopics(connection.id), 'topics');
     if (result.ok) setTopics(result.topics.slice().sort());
     else setError(result.error);
-    setLoadingResource(null);
-    setBusy(false);
   };
   const refreshGroups = async (): Promise<void> => {
-    setBusy(true);
-    setLoadingResource('groups');
-    setError(null);
-    const result = await kafkaManager.listGroups(connection.id);
+    const result = await whileBusy(kafkaManager.listGroups(connection.id), 'groups');
     if (result.ok) setGroups(result.groups);
     else setError(result.error);
-    setLoadingResource(null);
-    setBusy(false);
   };
   const createTopic = async (): Promise<void> => {
     if (!newTopicName.trim()) return;
-    setBusy(true);
-    setError(null);
-    const result = await kafkaManager.createTopic({
-      connectionId: connection.id,
-      topic: newTopicName.trim(),
-      partitions: Math.max(1, Number(newTopicPartitions) || 1),
-      replicationFactor: Math.max(1, Number(newTopicReplication) || 1),
-    });
-    setBusy(false);
+    const result = await whileBusy(
+      kafkaManager.createTopic({
+        connectionId: connection.id,
+        topic: newTopicName.trim(),
+        partitions: Math.max(1, Number(newTopicPartitions) || 1),
+        replicationFactor: Math.max(1, Number(newTopicReplication) || 1),
+      })
+    );
     if (!result.ok) {
       setError(result.error);
       return;
@@ -72,10 +76,7 @@ export function KafkaAdminPanel({ connection }: { connection: KafkaConnection })
     await refreshTopics();
   };
   const deleteTopic = async (topic: string): Promise<void> => {
-    setBusy(true);
-    setError(null);
-    const result = await kafkaManager.deleteTopic(connection.id, topic);
-    setBusy(false);
+    const result = await whileBusy(kafkaManager.deleteTopic(connection.id, topic));
     if (!result.ok) {
       setError(result.error);
       return;

@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import { DraftNumberInput } from '@/components/shared/DraftNumberInput';
 import { VariableInput } from '@/components/shared/VariableInput';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,6 +24,7 @@ import type {
   MqttWillProperties,
 } from '@/features/mqtt/store/useMqttStore';
 import { MQTT_SECRET_SENTINEL } from '@/features/mqtt/store/useMqttStore';
+import { UserPropertiesField } from './MqttUserPropertiesField';
 import { FIELDSET_CARD, FIELDSET_LEGEND, QosSelect } from './mqttUi';
 
 type ConnectionPatch = Partial<
@@ -38,25 +40,6 @@ const TLS_FILE_LABELS: Record<TlsFileField, string> = {
 
 /** DOM id of the broker URL field, so the target bar can focus it. */
 export const MQTT_BROKER_URL_FIELD_ID = 'mqtt-broker-url';
-
-/** `key=value` lines ⇄ MQTT 5 user properties. */
-export function parseUserProperties(text: string): Record<string, string> | undefined {
-  const out: Record<string, string> = {};
-  for (const line of text.split('\n')) {
-    const eq = line.indexOf('=');
-    if (eq <= 0) continue;
-    out[line.slice(0, eq).trim()] = line.slice(eq + 1).trim();
-  }
-  return Object.keys(out).length > 0 ? out : undefined;
-}
-
-export function formatUserProperties(props: Record<string, string> | undefined): string {
-  return props
-    ? Object.entries(props)
-        .map(([k, v]) => `${k}=${v}`)
-        .join('\n')
-    : '';
-}
 
 function optionalNumber(value: string): number | undefined {
   return value.trim() === '' || Number.isNaN(Number(value)) ? undefined : Number(value);
@@ -238,13 +221,11 @@ export function MqttConnectionForm({
             <Label htmlFor={fid('keepalive')} className="text-xs sp-label">
               Keepalive (seconds)
             </Label>
-            <Input
+            <DraftNumberInput
               id={fid('keepalive')}
-              type="number"
               value={connection.keepalive}
-              onChange={(event) =>
-                onUpdateConnection({ keepalive: Number(event.target.value) || 0 })
-              }
+              toSaved={(keepalive) => keepalive}
+              onValueChange={(keepalive) => onUpdateConnection({ keepalive })}
               className="h-8 text-xs font-mono"
             />
           </div>
@@ -255,13 +236,11 @@ export function MqttConnectionForm({
             <Label htmlFor={fid('timeout')} className="text-xs sp-label">
               Connect timeout (ms)
             </Label>
-            <Input
+            <DraftNumberInput
               id={fid('timeout')}
-              type="number"
               value={connection.connectTimeout}
-              onChange={(event) =>
-                onUpdateConnection({ connectTimeout: Number(event.target.value) || 30_000 })
-              }
+              toSaved={(ms) => ms || undefined}
+              onValueChange={(connectTimeout) => onUpdateConnection({ connectTimeout })}
               className="h-8 text-xs font-mono"
             />
           </div>
@@ -419,20 +398,10 @@ export function MqttConnectionForm({
                 )}
               </div>
             </div>
-            <div className="space-y-1">
-              <Label htmlFor={fid('connect-user-props')} className="text-xs sp-label">
-                User properties (key=value per line)
-              </Label>
-              <Textarea
-                id={fid('connect-user-props')}
-                defaultValue={formatUserProperties(connectProps.userProperties)}
-                onBlur={(event) =>
-                  patchConnectProps({ userProperties: parseUserProperties(event.target.value) })
-                }
-                className="font-mono text-xs"
-                rows={2}
-              />
-            </div>
+            <UserPropertiesField
+              value={connectProps.userProperties}
+              onChange={(userProperties) => patchConnectProps({ userProperties })}
+            />
           </fieldset>
         )}
 
@@ -584,20 +553,10 @@ export function MqttConnectionForm({
                       </Label>
                     </div>
                   </div>
-                  <div className="space-y-1">
-                    <Label htmlFor={fid('lwt-user-props')} className="text-xs sp-label">
-                      User properties (key=value per line)
-                    </Label>
-                    <Textarea
-                      id={fid('lwt-user-props')}
-                      defaultValue={formatUserProperties(connection.lwt.properties?.userProperties)}
-                      onBlur={(event) =>
-                        patchWillProps({ userProperties: parseUserProperties(event.target.value) })
-                      }
-                      className="font-mono text-xs"
-                      rows={2}
-                    />
-                  </div>
+                  <UserPropertiesField
+                    value={connection.lwt.properties?.userProperties}
+                    onChange={(userProperties) => patchWillProps({ userProperties })}
+                  />
                 </div>
               )}
             </>

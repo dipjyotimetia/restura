@@ -1,3 +1,4 @@
+import { redactUrlCredentialsForStorage } from '@shared/collections/postman/text-redaction';
 import {
   decodeWsBinaryFrame,
   encodeWsBinaryFrame,
@@ -28,7 +29,7 @@ import {
   WEB_PING_UNSUPPORTED,
   type WsCloseOptions,
 } from './wsControlFrames';
-import { validateWebSocketUrl } from './wsUrl';
+import { describeWebSocketHandshakeFailure, validateWebSocketUrl } from './wsUrl';
 
 /**
  * Every `ws:*` channel of a connection (control frames included), bound and
@@ -48,34 +49,14 @@ export interface WsSendOptions {
 
 interface ConnectArgs {
   url: string;
+  /** `url` as the log shows it, secrets masked. */
+  displayUrl: string;
   protocols?: string[] | undefined;
   headers?: Record<string, string> | undefined;
   /** Handle-backed handshake auth applied in main (#894); desktop only. */
   auth?: AuthConfig | undefined;
   /** SecretRefs of `{{secret}}` tokens left in url/headers/protocols/auth (#890); desktop only. */
   secretVariables?: Record<string, SecretValue> | undefined;
-}
-
-/**
- * Browsers hide why a WebSocket handshake failed (close 1006 before `open`,
- * with an opaque `error` event). List the likely causes so the user has
- * somewhere to start instead of a bare "WebSocket error occurred".
- */
-export function describeWebSocketHandshakeFailure(url: string): string {
-  const secure = url.trim().toLowerCase().startsWith('wss:');
-  const causes = [
-    'the host is unreachable or nothing is listening on that port (check the URL, VPN, firewall)',
-    ...(secure
-      ? [
-          'the TLS certificate is untrusted, expired or for another host (open the https:// URL in a tab to check)',
-        ]
-      : []),
-    'the server rejected the handshake, e.g. an Origin check, auth, or a path that is not a WebSocket endpoint',
-    'the target is a private / local network address the browser blocks; the desktop app can reach it',
-  ];
-  return `Could not open the WebSocket to ${url}. The browser does not report why; likely causes:\n${causes
-    .map((c) => `• ${c}`)
-    .join('\n')}`;
 }
 
 class WebSocketManager {
@@ -116,14 +97,16 @@ class WebSocketManager {
     protocols?: string[],
     headers?: Record<string, string>,
     auth?: AuthConfig,
-    secretVariables?: Record<string, SecretValue>
+    secretVariables?: Record<string, SecretValue>,
+    displayUrl: string = redactUrlCredentialsForStorage(url)
   ): void {
-    this.open(connectionId, { url, protocols, headers, auth, secretVariables }, false);
+    const args = { url, displayUrl, protocols, headers, auth, secretVariables };
+    this.open(connectionId, args, false);
   }
 
   /** `isReconnect` keeps the attempt counter so maxReconnectAttempts is honoured. */
   private open(connectionId: string, args: ConnectArgs, isReconnect: boolean): void {
-    const { url, protocols, headers } = args;
+    const { url, displayUrl, protocols, headers } = args;
     // Close existing connection if any. A manual connect also cancels a pending
     // reconnect timer, which would otherwise later replace this connection.
     this.disconnect(connectionId, !isReconnect);
@@ -203,7 +186,7 @@ class WebSocketManager {
           this.connectionTimeouts.delete(connectionId);
         }
 
-        this.handleOpen(connectionId, url, ws.protocol, ws.extensions);
+        this.handleOpen(connectionId, displayUrl, ws.protocol, ws.extensions);
       };
 
       ws.onmessage = (event) => {
@@ -242,7 +225,7 @@ class WebSocketManager {
         if (!opened && event.code === 1006) {
           useWebSocketStore
             .getState()
-            .addMessage(connectionId, 'system', describeWebSocketHandshakeFailure(url));
+            .addMessage(connectionId, 'system', describeWebSocketHandshakeFailure(displayUrl));
         }
         this.handleClose(connectionId, event.code, event.reason);
       };
@@ -410,7 +393,7 @@ class WebSocketManager {
   }
 
   private connectViaElectron(connectionId: string, args: ConnectArgs, isReconnect: boolean): void {
-    const { url, headers = {}, protocols, auth, secretVariables } = args;
+    const { url, displayUrl, headers = {}, protocols, auth, secretVariables } = args;
     const store = useWebSocketStore.getState();
     const api = getElectronAPI();
     if (!api?.websocket) {
@@ -433,6 +416,8 @@ class WebSocketManager {
     // emits this attempt's `open` before any of its frames, so anything that
     // arrives earlier belongs to the old socket.
     let opened = false;
+    // The server answered the handshake with a status a retry won't change.
+    let refused = false;
 
     wsChannels.bind(connectionId, {
       open: (payload) => {
@@ -440,7 +425,7 @@ class WebSocketManager {
         const open = (payload ?? {}) as { protocol?: string; extensions?: string };
         if (!isLive()) return;
         opened = true;
-        this.handleOpen(connectionId, url, open.protocol, open.extensions);
+        this.handleOpen(connectionId, displayUrl, open.protocol, open.extensions);
       },
       message: (payload) => {
         if (!isLive() || !opened) return;
@@ -470,14 +455,15 @@ class WebSocketManager {
       },
       error: (payload) => {
         if (!isLive()) return;
-        const err = payload as { message: string };
+        const err = payload as { message: string; final?: boolean };
+        refused ||= err.final === true;
         useWebSocketStore.getState().addMessage(connectionId, 'system', `Error: ${err.message}`);
       },
       close: (payload) => {
         if (!isLive()) return;
         const ev = payload as { code: number; reason: string };
         this.releaseElectron(connectionId);
-        this.handleClose(connectionId, ev.code, ev.reason);
+        this.handleClose(connectionId, ev.code, ev.reason, { refused });
       },
     });
     attachControlFrameListeners(connectionId, api);
@@ -489,7 +475,7 @@ class WebSocketManager {
       s.addMessage(connectionId, 'system', `Failed to connect: ${errMsg}`);
       // A rejected first connect is final (policy/SSRF); a rejected reconnect
       // (e.g. transient DNS failure) continues the backoff loop like a 1006.
-      if (isReconnect) this.handleClose(connectionId, 1006, '', false);
+      if (isReconnect) this.handleClose(connectionId, 1006, '', { log: false });
       else {
         this.connectArgs.delete(connectionId);
         s.updateConnectionStatus(connectionId, 'disconnected');
@@ -528,7 +514,7 @@ class WebSocketManager {
    */
   private handleOpen(
     connectionId: string,
-    url: string,
+    displayUrl: string,
     protocol: string | undefined,
     extensions: string | undefined
   ): void {
@@ -546,7 +532,7 @@ class WebSocketManager {
     );
     state.setLastConnectedAt(connectionId, Date.now());
     const negotiated = recordNegotiation(connectionId, protocol, extensions);
-    state.addMessage(connectionId, 'system', `Connected to ${url}${negotiated}`);
+    state.addMessage(connectionId, 'system', `Connected to ${displayUrl}${negotiated}`);
 
     const conn = state.connections[connectionId];
     if (conn && conn.heartbeatInterval > 0) {
@@ -559,7 +545,12 @@ class WebSocketManager {
    * settings or settle disconnected. User disconnects never get here — the
    * browser path nulls `onclose`, the IPC path removes its listeners first.
    */
-  private handleClose(connectionId: string, code: number, reason: string, log = true): void {
+  private handleClose(
+    connectionId: string,
+    code: number,
+    reason: string,
+    { log = true, refused = false }: { log?: boolean; refused?: boolean } = {}
+  ): void {
     this.stopHeartbeat(connectionId);
     this.clearStabilityTimer(connectionId);
     clearPingRtt(connectionId);
@@ -572,12 +563,14 @@ class WebSocketManager {
         `Connection closed (code: ${code}, reason: ${reason || 'No reason provided'})`
       );
     }
-    const terminal = WebSocketManager.isTerminalCloseCode(code);
+    const terminal = refused || WebSocketManager.isTerminalCloseCode(code);
     if (terminal && connection?.autoReconnect) {
       state.addMessage(
         connectionId,
         'system',
-        `Not reconnecting: close code ${code} is a policy/client error that retrying cannot fix`
+        refused
+          ? 'Not reconnecting: the server refused the handshake, and a retry gets the same answer'
+          : `Not reconnecting: close code ${code} is a policy/client error that retrying cannot fix`
       );
     }
     if (

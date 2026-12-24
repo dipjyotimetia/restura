@@ -54,7 +54,7 @@ export async function publishWithVariables(
   input: PublishInput,
   scope: StreamingVariableScope = getActiveStreamingVariableScope(),
   options: PublishOptions = {}
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true } | { ok: false; error: string; cancelled?: true }> {
   // MQTT runs only on desktop, where main resolves desktop secret tokens.
   const resolve = (text: string, deferSecrets = true) =>
     resolveStreamingText(text, scope, { deferSecrets });
@@ -150,7 +150,9 @@ export async function publishWithVariables(
       ...extras,
       ...display,
     });
-    return result.success ? { ok: true } : { ok: false, error: result.error ?? 'Request failed' };
+    if (result.success) return { ok: true };
+    const error = result.error ?? 'Request failed';
+    return { ok: false, error, ...(result.cancelled ? { cancelled: true } : {}) };
   }
 
   return mqttManager.publish({

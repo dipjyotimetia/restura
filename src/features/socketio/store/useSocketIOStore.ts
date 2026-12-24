@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { addEvicted, type EvictedCounts } from '@/lib/shared/message-cap';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { clearComposerDrafts } from '@/lib/shared/streaming/composerDrafts';
 import {
@@ -59,6 +60,9 @@ export interface SocketIOEvent {
   assertion?: MessageAssertionResult;
 }
 
+/** An event to log; `timestamp` is when it arrived and defaults to now. */
+export type SocketIOEventInput = Omit<SocketIOEvent, 'id' | 'timestamp'> & { timestamp?: number };
+
 export interface SocketIOConnection {
   id: string;
   url: string;
@@ -85,6 +89,7 @@ export interface SocketIOConnection {
   events: SocketIOEvent[];
   /** Runtime only: entries evicted by the 1,000-entry cap since the last clear. */
   droppedCount?: number;
+  evicted?: EvictedCounts | undefined; // how many of those were sent / received
   subscribedEvents: string[];
   /** Saved emits, stored unresolved — `{{var}}` is substituted at emit time. */
   templates: SocketIOEmitTemplate[];
@@ -125,9 +130,9 @@ interface SocketIOState {
   setLastConnectedAt: (id: string, ts: number) => void;
 
   // Events
-  addEvent: (connectionId: string, event: Omit<SocketIOEvent, 'id' | 'timestamp'>) => void;
+  addEvent: (connectionId: string, event: SocketIOEventInput) => void;
   /** Batch append: one store update for many inbound events (see the manager's coalescing buffer). */
-  addEvents: (connectionId: string, events: Array<Omit<SocketIOEvent, 'id' | 'timestamp'>>) => void;
+  addEvents: (connectionId: string, events: SocketIOEventInput[]) => void;
   resolveAck: (
     connectionId: string,
     ackId: string,
@@ -167,14 +172,16 @@ export const DEFAULT_ACK_TIMEOUT_MS = 15_000;
 const MAX_EVENTS_PER_CONNECTION = 1000;
 
 /** Keep the newest {@link MAX_EVENTS_PER_CONNECTION} events, counting the evicted ones. */
-function capEvents(
-  events: SocketIOEvent[],
-  droppedCount: number | undefined
-): { events: SocketIOEvent[]; droppedCount: number } {
-  const over = Math.max(0, events.length - MAX_EVENTS_PER_CONNECTION);
+function capEvents(events: SocketIOEvent[], { droppedCount = 0, evicted }: SocketIOConnection) {
+  const over = events.length - MAX_EVENTS_PER_CONNECTION;
+  if (over <= 0) return { events, droppedCount };
   return {
-    events: over > 0 ? events.slice(over) : events,
-    droppedCount: (droppedCount ?? 0) + over,
+    events: events.slice(over),
+    droppedCount: droppedCount + over,
+    evicted: addEvicted(
+      evicted,
+      events.slice(0, over).map((e) => e.direction)
+    ),
   };
 }
 
@@ -380,7 +387,7 @@ export const useSocketIOStore = create<SocketIOState>()(
               ...state.connections,
               [connectionId]: {
                 ...conn,
-                ...capEvents(conn.events.concat(built), conn.droppedCount),
+                ...capEvents(conn.events.concat(built), conn),
               },
             },
           };
@@ -442,7 +449,7 @@ export const useSocketIOStore = create<SocketIOState>()(
           return {
             connections: {
               ...state.connections,
-              [connectionId]: { ...conn, ...capEvents(events, conn.droppedCount) },
+              [connectionId]: { ...conn, ...capEvents(events, conn) },
             },
           };
         });
@@ -485,7 +492,7 @@ export const useSocketIOStore = create<SocketIOState>()(
           return {
             connections: {
               ...state.connections,
-              [connectionId]: { ...c, events: [], droppedCount: 0 },
+              [connectionId]: { ...c, events: [], droppedCount: 0, evicted: undefined },
             },
           };
         });
@@ -581,6 +588,7 @@ export const useSocketIOStore = create<SocketIOState>()(
               reconnectAttemptCount: 0,
               events: [], // Don't persist the event log
               droppedCount: undefined,
+              evicted: undefined,
             },
           ])
         ),

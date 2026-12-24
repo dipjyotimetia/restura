@@ -204,6 +204,14 @@ describe('KafkaPartitionControls', () => {
     expect(screen.getByRole('status')).toHaveTextContent('boom');
   });
 
+  it('lists only the topics of the current subscription, not older records in the log', () => {
+    const old: KafkaMessage = { ...received(0, '9'), id: 'old', topic: 'payments' };
+    renderControls(makeConnection({ lag: [] }, [old, received(1, '4')]));
+
+    expect(screen.getByRole('cell', { name: 'P1' })).toBeInTheDocument();
+    expect(screen.queryByRole('cell', { name: 'payments' })).toBeNull();
+  });
+
   it('keeps paused partitions across a remount (tab switch) and forgets them when the subscription ends', async () => {
     const user = userEvent.setup();
     const first = renderControls(makeConnection());

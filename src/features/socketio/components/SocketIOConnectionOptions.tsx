@@ -1,5 +1,6 @@
 import { type ReactNode, useId } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { DraftNumberInput } from '@/components/shared/DraftNumberInput';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
 import { Input } from '@/components/ui/input';
 import { CodeEditorFrame, ToggleField } from '@/components/ui/spatial';
@@ -52,21 +53,19 @@ function NumberField({
   return (
     <label htmlFor={id} className="flex flex-col gap-1">
       <span className="text-sp-11 text-sp-muted">{label}</span>
-      <Input
+      <DraftNumberInput
         id={id}
-        type="number"
         min={min}
         max={max}
         step={step}
-        value={Number.isFinite(value) ? value : ''}
+        value={value}
         disabled={disabled}
-        onChange={(e) => {
-          const raw = Number(e.target.value);
-          if (e.target.value === '' || !Number.isFinite(raw)) return;
+        toSaved={(typed) => {
           // Integer fields (step 1) must stay integers — the desktop IPC schema rejects fractions.
-          const n = step === 1 ? Math.round(raw) : raw;
-          onChange(Math.min(max, Math.max(min, n)));
+          const n = step === 1 ? Math.round(typed) : typed;
+          return Math.min(max, Math.max(min, n));
         }}
+        onValueChange={onChange}
         className="h-7 w-28 bg-sp-surface-lo border border-sp-line px-2 font-mono text-sp-12 text-sp-text"
       />
     </label>

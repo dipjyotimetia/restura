@@ -173,8 +173,22 @@ export function useKafkaConnection() {
     updateAuth(connection.id, nextAuth);
   };
 
+  /** Move the typed broker into the list; returns the brokers the connection now has. */
+  const addBroker = (): string[] => {
+    const brokers = connection?.bootstrapBrokers ?? [];
+    const typed = brokerDraft.trim();
+    if (!connection || !typed) return brokers;
+    setBrokerDraft('');
+    if (brokers.includes(typed)) return brokers;
+    const bootstrapBrokers = [...brokers, typed];
+    updateConnection(connection.id, { bootstrapBrokers });
+    return bootstrapBrokers;
+  };
+
   const connect = async (): Promise<void> => {
     if (!connection) return;
+    // A broker typed but not added with Enter / Add is still meant to be used.
+    const bootstrapBrokers = addBroker();
     // Pin the `{{var}}` scope now, while this connection's tab is active: the
     // secret writes below are awaited, and a tab switch meanwhile must not
     // resolve the brokers from another collection's variables.
@@ -182,7 +196,7 @@ export function useKafkaConnection() {
     const preflight = kafkaSaslPreflightError(
       connection.auth.sasl,
       connection.auth.securityProtocol,
-      connection.bootstrapBrokers
+      bootstrapBrokers
     );
     if (preflight) {
       reportSystemError(connection.id, preflight);
@@ -311,14 +325,6 @@ export function useKafkaConnection() {
     if (connection?.registry) {
       updateConnection(connection.id, { registry: { ...connection.registry, ...patch } });
     }
-  };
-
-  const addBroker = (): void => {
-    if (!connection || !brokerDraft.trim()) return;
-    updateConnection(connection.id, {
-      bootstrapBrokers: [...connection.bootstrapBrokers, brokerDraft.trim()],
-    });
-    setBrokerDraft('');
   };
 
   const removeBroker = (index: number): void => {

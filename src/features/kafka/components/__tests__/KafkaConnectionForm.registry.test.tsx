@@ -204,6 +204,12 @@ describe('KafkaConnectionForm — Schema Registry auth', () => {
 });
 
 describe('KafkaConnectionForm — broker auth', () => {
+  it('adds the typed broker on Enter', async () => {
+    const controller = renderForm(undefined);
+    await userEvent.setup().type(screen.getByLabelText('Bootstrap brokers'), '{Enter}');
+    expect(controller.addBroker).toHaveBeenCalledOnce();
+  });
+
   it('drives SASL/PLAIN + TLS fields with stored-secret hints', async () => {
     const user = userEvent.setup();
     const controller = renderForm(undefined, '', {

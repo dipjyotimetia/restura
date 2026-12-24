@@ -39,7 +39,7 @@ Connect to `wss://echo.restura.dev/ws` and send a JSON message. The server echoe
 
 - **Connect** to `ws://` and `wss://` URLs.
 - **`{{variables}}` in the URL**: autocompleted and highlighted (unresolved names are flagged). Resolved from globals, the environment, the collection and its folders at connect time. Handshake header values resolve the same way (desktop only: the browser can't send handshake headers). A variable stored as a keychain or external secret refuses the connection.
-- **Subprotocols + handshake headers**: editable while disconnected (e.g. a `Sec-WebSocket-Protocol` such as `graphql-transport-ws`); the negotiated subprotocol and `Sec-WebSocket-Extensions` (e.g. `permessage-deflate`) are shown in the stats row and the "Connected" transcript entry after the upgrade.
+- **Subprotocols + handshake headers**: editable while disconnected (e.g. a `Sec-WebSocket-Protocol` such as `graphql-transport-ws`); the negotiated subprotocol and `Sec-WebSocket-Extensions` (e.g. `permessage-deflate`) are shown in the stats row and the "Connected" transcript entry after the upgrade. A `Sec-WebSocket-Protocol` row in the header table counts as subprotocols too.
 - **Header table**: bulk edit (one `key: value` per line, `//` to disable a row) and an optional description per row.
 - **Custom headers** on the upgrade request. These are desktop only, sent by the main process, because the browser `WebSocket` API can't set upgrade headers.
 - **Send text frames** with the editor; auto-detects JSON for pretty printing.
@@ -67,7 +67,8 @@ The Electron main process opens the socket directly with the native `ws` library
 
 - Custom headers go straight on the upgrade request, without a Worker ticket.
 - The connection is **pinned to a pre-validated IP** at connect time, closing the DNS-rebind window that pre-flight validation alone leaves open (see [ADR 0006](/architecture/adrs/0006-connection-and-dns-hardening/)).
-- Same-host redirects on the upgrade are followed; a redirect to a different host is refused.
+- Redirects on the upgrade are never followed, not even to the same host: a followed redirect would skip the address check above. The transcript names the HTTP status, so you can point the URL at the final address.
+- When the server answers the handshake with a status that asking again won't change (200, a redirect, or a 4xx other than 408 and 429), Restura doesn't retry it, even with auto-reconnect on.
 
 ## Tips
 

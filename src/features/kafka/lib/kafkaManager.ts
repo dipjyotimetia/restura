@@ -52,6 +52,7 @@ import type {
   KafkaTlsIpc,
   KafkaTopicConfigEntry,
 } from '../../../../electron/types/electron-api';
+import { kafkaAdminCall } from './kafkaAdminCall';
 import { isKafkaBrowse, type KafkaSubscribePayload, toBrowseSubscribe } from './kafkaBrowse';
 import { type KafkaSecretField, kafkaSecretKey } from './kafkaSecretKeys';
 
@@ -429,6 +430,7 @@ class KafkaManager {
     // mode/offsets are transient subscribe-time inputs, so don't push them there.
     store.updateConsumer(params.connectionId, {
       status: 'subscribing',
+      lag: undefined, // the previous subscription's
       groupId: params.stored?.groupId ?? params.groupId,
       topics: params.stored?.topics ?? params.topics,
       fromBeginning: params.fromBeginning,
@@ -546,13 +548,11 @@ class KafkaManager {
   async listTopics(
     connectionId: string
   ): Promise<{ ok: true; topics: string[] } | { ok: false; error: string }> {
-    const api = getElectronAPI();
-    if (!api) return { ok: false, error: 'Electron API unavailable.' };
-    const result = await api.kafka.listTopics({ connectionId });
-    if (!result.success || !result.topics) {
-      return { ok: false, error: result.error ?? 'List topics failed' };
-    }
-    return { ok: true, topics: result.topics };
+    const failed = 'List topics failed';
+    const call = await kafkaAdminCall((kafka) => kafka.listTopics({ connectionId }), failed);
+    if (!call.ok) return call;
+    const { topics } = call.result;
+    return topics ? { ok: true, topics } : { ok: false, error: call.result.error ?? failed };
   }
 
   async createTopic(params: {
@@ -561,34 +561,29 @@ class KafkaManager {
     partitions: number;
     replicationFactor: number;
   }): Promise<{ ok: true } | { ok: false; error: string }> {
-    const api = getElectronAPI();
-    if (!api) return { ok: false, error: 'Electron API unavailable.' };
-    const result = await api.kafka.createTopic(params);
-    if (!result.success) return { ok: false, error: result.error ?? 'Create topic failed' };
-    return { ok: true };
+    const call = await kafkaAdminCall((kafka) => kafka.createTopic(params), 'Create topic failed');
+    return call.ok ? { ok: true } : call;
   }
 
   async deleteTopic(
     connectionId: string,
     topic: string
   ): Promise<{ ok: true } | { ok: false; error: string }> {
-    const api = getElectronAPI();
-    if (!api) return { ok: false, error: 'Electron API unavailable.' };
-    const result = await api.kafka.deleteTopic({ connectionId, topic });
-    if (!result.success) return { ok: false, error: result.error ?? 'Delete topic failed' };
-    return { ok: true };
+    const call = await kafkaAdminCall(
+      (kafka) => kafka.deleteTopic({ connectionId, topic }),
+      'Delete topic failed'
+    );
+    return call.ok ? { ok: true } : call;
   }
 
   async listGroups(
     connectionId: string
   ): Promise<{ ok: true; groups: KafkaGroupInfo[] } | { ok: false; error: string }> {
-    const api = getElectronAPI();
-    if (!api) return { ok: false, error: 'Electron API unavailable.' };
-    const result = await api.kafka.listGroups({ connectionId });
-    if (!result.success || !result.groups) {
-      return { ok: false, error: result.error ?? 'List groups failed' };
-    }
-    return { ok: true, groups: result.groups };
+    const failed = 'List groups failed';
+    const call = await kafkaAdminCall((kafka) => kafka.listGroups({ connectionId }), failed);
+    if (!call.ok) return call;
+    const { groups } = call.result;
+    return groups ? { ok: true, groups } : { ok: false, error: call.result.error ?? failed };
   }
 
   async inspectTopic(
@@ -598,13 +593,15 @@ class KafkaManager {
     | { ok: true; partitions: KafkaPartitionWatermark[]; config: KafkaTopicConfigEntry[] }
     | { ok: false; error: string }
   > {
-    const api = getElectronAPI();
-    if (!api) return { ok: false, error: 'Electron API unavailable.' };
-    const result = await api.kafka.inspectTopic({ connectionId, topic });
-    if (!result.success || !result.partitions || !result.config) {
-      return { ok: false, error: result.error ?? 'Inspect topic failed' };
-    }
-    return { ok: true, partitions: result.partitions, config: result.config };
+    const failed = 'Inspect topic failed';
+    const call = await kafkaAdminCall(
+      (kafka) => kafka.inspectTopic({ connectionId, topic }),
+      failed
+    );
+    if (!call.ok) return call;
+    const { partitions, config, error } = call.result;
+    if (!partitions || !config) return { ok: false, error: error ?? failed };
+    return { ok: true, partitions, config };
   }
 
   async inspectGroup(
@@ -614,13 +611,15 @@ class KafkaManager {
     | { ok: true; group: KafkaGroupDescription | null; offsets: KafkaPartitionLag[] }
     | { ok: false; error: string }
   > {
-    const api = getElectronAPI();
-    if (!api) return { ok: false, error: 'Electron API unavailable.' };
-    const result = await api.kafka.inspectGroup({ connectionId, groupId });
-    if (!result.success || !result.offsets) {
-      return { ok: false, error: result.error ?? 'Inspect group failed' };
-    }
-    return { ok: true, group: result.group ?? null, offsets: result.offsets };
+    const failed = 'Inspect group failed';
+    const call = await kafkaAdminCall(
+      (kafka) => kafka.inspectGroup({ connectionId, groupId }),
+      failed
+    );
+    if (!call.ok) return call;
+    const { group, offsets, error } = call.result;
+    if (!offsets) return { ok: false, error: error ?? failed };
+    return { ok: true, group: group ?? null, offsets };
   }
 
   async resetGroupOffsets(params: KafkaResetGroupOffsetsParams): Promise<
@@ -632,16 +631,13 @@ class KafkaManager {
       }
     | { ok: false; error: string }
   > {
-    const api = getElectronAPI();
-    if (!api) return { ok: false, error: 'Electron API unavailable.' };
-    const result = await api.kafka.resetGroupOffsets(params);
-    if (!result.success) return { ok: false, error: result.error ?? 'Reset offsets failed' };
-    return {
-      ok: true,
-      offsets: result.offsets ?? [],
-      skipped: result.skipped ?? [],
-      dryRun: result.dryRun ?? false,
-    };
+    const call = await kafkaAdminCall(
+      (kafka) => kafka.resetGroupOffsets(params),
+      'Reset offsets failed'
+    );
+    if (!call.ok) return call;
+    const { offsets, skipped, dryRun } = call.result;
+    return { ok: true, offsets: offsets ?? [], skipped: skipped ?? [], dryRun: dryRun ?? false };
   }
 
   async deleteGroupOffsets(params: KafkaDeleteGroupOffsetsParams): Promise<
@@ -652,22 +648,23 @@ class KafkaManager {
       }
     | { ok: false; error: string }
   > {
-    const api = getElectronAPI();
-    if (!api) return { ok: false, error: 'Electron API unavailable.' };
-    const result = await api.kafka.deleteGroupOffsets(params);
-    if (!result.success) return { ok: false, error: result.error ?? 'Delete offsets failed' };
-    return { ok: true, deleted: result.deleted ?? [], skipped: result.skipped ?? [] };
+    const call = await kafkaAdminCall(
+      (kafka) => kafka.deleteGroupOffsets(params),
+      'Delete offsets failed'
+    );
+    if (!call.ok) return call;
+    return { ok: true, deleted: call.result.deleted ?? [], skipped: call.result.skipped ?? [] };
   }
 
   async deleteGroup(
     connectionId: string,
     groupId: string
   ): Promise<{ ok: true } | { ok: false; error: string }> {
-    const api = getElectronAPI();
-    if (!api) return { ok: false, error: 'Electron API unavailable.' };
-    const result = await api.kafka.deleteGroup({ connectionId, groupId });
-    if (!result.success) return { ok: false, error: result.error ?? 'Delete group failed' };
-    return { ok: true };
+    const call = await kafkaAdminCall(
+      (kafka) => kafka.deleteGroup({ connectionId, groupId }),
+      'Delete group failed'
+    );
+    return call.ok ? { ok: true } : call;
   }
 
   private bindLifecycleListeners(connectionId: string): void {

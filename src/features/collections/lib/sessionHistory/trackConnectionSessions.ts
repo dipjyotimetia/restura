@@ -15,12 +15,18 @@
 import { isLiveStatus } from '@/lib/shared/connection-lifecycle';
 import {
   createSessionRecorder,
+  missedRows,
   type SessionMessageInput,
   type SessionRecorder,
 } from '@/store/lib/historySession';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { ConnectionPresetRequest } from '@/types';
+
+interface CappedConnection {
+  /** Rows the log's cap has evicted since the last clear. */
+  droppedCount?: number | undefined;
+}
 
 interface SessionStore<C> {
   getState: () => {
@@ -30,7 +36,7 @@ interface SessionStore<C> {
   subscribe: (listener: () => void) => () => void;
 }
 
-export interface ConnectionSessionAdapter<C, M extends { id: string }> {
+export interface ConnectionSessionAdapter<C extends CappedConnection, M extends { id: string }> {
   store: SessionStore<C>;
   status: (conn: C) => string;
   messages: (conn: C) => readonly M[];
@@ -48,6 +54,8 @@ interface Session<M> {
   /** Id of the last message absorbed; later ones are new. */
   lastSeenId: string | undefined;
   messages: readonly M[] | undefined;
+  /** Rows the log had taken in by then, evicted ones included. */
+  appended: number;
 }
 
 /** Index after the message with `id` (rows are replaced on update, ids stay), or 0. */
@@ -72,16 +80,20 @@ function tabNameFor(connectionByTabId: Record<string, string | undefined>, conne
  * Start recording sessions for one protocol store. Returns a stop function
  * (sessions still open are dropped, not written).
  */
-export function trackConnectionSessions<C, M extends { id: string }>(
+export function trackConnectionSessions<C extends CappedConnection, M extends { id: string }>(
   adapter: ConnectionSessionAdapter<C, M>
 ): () => void {
   const sessions = new Map<string, Session<M>>();
 
   const absorb = (session: Session<M>, conn: C) => {
     const messages = adapter.messages(conn);
-    if (messages === session.messages) return;
+    const appended = messages.length + (conn.droppedCount ?? 0);
+    if (messages === session.messages && appended === session.appended) return;
+    const start = indexAfter(messages, session.lastSeenId);
+    session.recorder.countMissed(missedRows(session.appended, appended, messages.length - start));
     session.messages = messages;
-    for (let i = indexAfter(messages, session.lastSeenId); i < messages.length; i++) {
+    session.appended = appended;
+    for (let i = start; i < messages.length; i++) {
       const input = adapter.toMessage(messages[i] as M);
       if (input) session.recorder.push(input);
     }
@@ -117,6 +129,7 @@ export function trackConnectionSessions<C, M extends { id: string }>(
         // Messages logged before this connect belong to an earlier session.
         lastSeenId: messages[messages.length - 1]?.id,
         messages,
+        appended: messages.length + (conn.droppedCount ?? 0),
       });
     }
   };

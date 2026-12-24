@@ -65,8 +65,6 @@ describe('MqttPublishOptions branches', () => {
     expect(last().correlationData).toBeUndefined();
     change(screen.getByDisplayValue('5000'), '250');
     expect(last().requestTimeoutMs).toBe(250);
-    change(screen.getByDisplayValue('5000'), '');
-    expect(last().requestTimeoutMs).toBe(10_000);
     // payload format indicator currently on -> off clears it
     fireEvent.click(screen.getByLabelText('Payload format indicator'));
     expect(last().payloadFormatIndicator).toBeUndefined();

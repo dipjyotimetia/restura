@@ -33,6 +33,7 @@ import {
   warnUnresolved,
 } from '@/features/kafka/lib/kafkaVariables';
 import { setKafkaConsumerPaused } from '@/features/kafka/lib/partitionControl';
+import { appendedVersion } from '@/hooks/useStickToBottom';
 import { getKafkaProduceDraft, setKafkaProduceDraft } from '@/lib/shared/streaming/composerDrafts';
 import { newTemplateId, nextTemplateName } from '@/lib/shared/streaming/messageTemplates';
 import { useKafkaConnection } from '../hooks/useKafkaConnection';
@@ -476,7 +477,9 @@ export function KafkaClient() {
         >
           <Floater radius="pill" className="w-fit max-w-full shrink-0 p-0.5">
             <TabsList className="bg-transparent">
-              <TabsTrigger value="messages">Messages ({connection.messages.length})</TabsTrigger>
+              <TabsTrigger value="messages">
+                Messages ({appendedVersion(connection.messages.length, connection.droppedCount)})
+              </TabsTrigger>
               <TabsTrigger value="produce">Produce</TabsTrigger>
               <TabsTrigger value="consume">Consume</TabsTrigger>
               <TabsTrigger value="admin">Admin</TabsTrigger>

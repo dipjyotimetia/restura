@@ -54,6 +54,15 @@ export function handshakeErrorMessage(err: Error): string {
     : err.message;
 }
 
+/**
+ * True when the server answered the handshake with a status that asking again
+ * won't change: 200, a redirect or a 4xx (not 408 / 429, which ask to try later).
+ */
+export function isFinalHandshakeAnswer(err: Error): boolean {
+  const status = Number(/^Unexpected server response: (\d{3})$/.exec(err.message)?.[1]);
+  return status >= 200 && status < 500 && status !== 408 && status !== 429;
+}
+
 interface ActiveWebSocket {
   ws: WebSocket;
   connectionId: string;
@@ -387,7 +396,10 @@ export function registerWebSocketHandlerIPC(): void {
           // ws reports a close during CONNECTING as an 'error'; a user-initiated
           // disconnect is not a failure to surface.
           if (explicitlyClosed) return;
-          connections.emit(connectionId, webContentsId, 'error', { message });
+          connections.emit(connectionId, webContentsId, 'error', {
+            message,
+            ...(isFinalHandshakeAnswer(err) ? { final: true } : {}),
+          });
         });
 
         ws.on('close', (code: number, reason: Buffer) => {

@@ -3,7 +3,8 @@ import { expect, test } from '../fixtures/servers';
 
 /**
  * Desktop SSE: renderer → IPC → sse-handler (pinned fetch + shared SseParser).
- * The mock emits three `tick` events then closes.
+ * The mock emits three `tick` events then closes, and the stream reconnects
+ * until it is stopped.
  */
 test.describe('Desktop SSE', () => {
   test('streams three events from the local mock', async ({ app: page, servers }) => {
@@ -25,10 +26,7 @@ test.describe('Desktop SSE', () => {
       servers.http.requests().filter((r) => r.path === '/stream/sse').length
     ).toBeGreaterThanOrEqual(1);
 
-    await page
-      .getByRole('button', { name: 'Stop SSE stream' })
-      .first()
-      .click()
-      .catch(() => {});
+    await page.getByRole('button', { name: 'Stop SSE stream' }).click();
+    await expect(page.getByRole('button', { name: 'Start SSE stream' })).toBeVisible();
   });
 });

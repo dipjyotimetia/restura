@@ -62,6 +62,21 @@ describe('socketioManager (desktop IPC path)', () => {
     useSocketIOStore.getState().removeConnection(id);
   });
 
+  it('stamps each event when it arrives, not when the batch lands', () => {
+    vi.useFakeTimers();
+    try {
+      socketioManager.connect(id);
+      for (const n of [1, 2]) {
+        fire(socketioChannels.event(id), { eventName: 'tick', args: [n] });
+        vi.advanceTimersByTime(20);
+      }
+      const [first, second] = conn().events.filter((e) => e.eventName === 'tick');
+      expect(second!.timestamp - first!.timestamp).toBe(20);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('forwards the full connection config over IPC', () => {
     const s = useSocketIOStore.getState();
     s.updateConnectionField(id, 'namespace', '/chat');

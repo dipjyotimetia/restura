@@ -156,6 +156,21 @@ describe('compileTimelineSearch', () => {
     expect(byField.ok && byField.match(mq)).toBe(false);
   });
 
+  it('the suggested filter matches, and a broken path is an error instead of matching all', () => {
+    const list = ev({ payload: '{"items":[{"id":42}]}' });
+    const filter = compileTimelineSearch('jsonpath', '$.items[?(@.id > 10)]');
+    expect(filter.ok && filter.match(list)).toBe(true);
+    expect(filter.ok && filter.match(ws)).toBe(false);
+
+    for (const path of ['$..[', '$.', '$..', '$[', '$[]', '$.a]', '$["a', '$[?(@.id > 1']) {
+      const broken = compileTimelineSearch('jsonpath', path);
+      expect(broken).toEqual({ ok: false, error: expect.stringMatching(/^Invalid JSONPath: /) });
+    }
+    for (const path of ['$', '$..id', `$['a.b[']`, `$[?(@.a == "]")]`, '$..*']) {
+      expect(compileTimelineSearch('jsonpath', path).ok).toBe(true);
+    }
+  });
+
   it('jsonpath rejects paths not rooted at $', () => {
     expect(compileTimelineSearch('jsonpath', 'type').ok).toBe(false);
   });

@@ -848,6 +848,26 @@ describe('kafkaManager (Electron path)', () => {
 
   it('normalizes native topic and group admin success and error responses', async () => {
     const { kafka } = installElectronMock();
+    // The payload check in the preload / main rejects instead of answering.
+    const refused = new Error(
+      "Error invoking remote method 'kafka:createTopic': IpcValidationError: Invalid IPC payload for kafka:createTopic: topic: Invalid topic"
+    );
+    kafka.createTopic.mockRejectedValueOnce(refused);
+    await expect(
+      kafkaManager.createTopic({
+        connectionId: 'c',
+        topic: 'bad topic',
+        partitions: 1,
+        replicationFactor: 1,
+      })
+    ).resolves.toEqual({ ok: false, error: 'topic: Invalid topic' });
+    kafka.listTopics.mockRejectedValueOnce(refused);
+    await expect(kafkaManager.listTopics('c')).resolves.toMatchObject({ ok: false });
+    kafka.listGroups.mockRejectedValueOnce(refused);
+    await expect(kafkaManager.listGroups('c')).resolves.toMatchObject({ ok: false });
+    kafka.deleteTopic.mockRejectedValueOnce(refused);
+    await expect(kafkaManager.deleteTopic('c', 'bad topic')).resolves.toMatchObject({ ok: false });
+
     kafka.listTopics
       .mockResolvedValueOnce({ success: true, topics: ['orders'] })
       .mockResolvedValueOnce({ success: false });

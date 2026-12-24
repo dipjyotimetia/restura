@@ -42,6 +42,17 @@ describe('sseHistory store subscription', () => {
     expect(isSseHistorySubscribedForTests()).toBe(true);
   });
 
+  it('counts events of a flood that never fitted in the capped log', () => {
+    const id = useSseStore.getState().createConnection();
+    queueSseHistory(id, request, 'https://x');
+    useSseStore.getState().updateConnectionStatus(id, 'connected');
+    const flood = Array.from({ length: 3000 }, () => ({ event: 'message', data: 'a' }));
+    useSseStore.getState().appendEvents(id, flood);
+    useSseStore.getState().appendEvents(id, flood);
+    useSseStore.getState().updateConnectionStatus(id, 'disconnected');
+    expect(addHistoryItem.mock.calls[0]?.[3]).toMatchObject({ received: 6000 });
+  });
+
   it('a user stop of a connected stream is written; one that never connected is dropped', () => {
     const live = useSseStore.getState().createConnection();
     queueSseHistory(live, request, 'https://x');

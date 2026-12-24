@@ -119,7 +119,11 @@ describe('SseClient behaviour', () => {
       activeId(),
       'https://resolved.test/events?topic=news',
       { 'X-One': 'a', Authorization: 'Bearer tok' },
-      { reconnectOnResume: true, autoReconnect: false }
+      {
+        displayUrl: 'https://resolved.test/events?topic=news',
+        reconnectOnResume: true,
+        autoReconnect: false,
+      }
     );
   });
 
@@ -158,7 +162,11 @@ describe('SseClient behaviour', () => {
       activeId(),
       'https://col.example.com/events',
       { Authorization: 'Bearer ft' },
-      { reconnectOnResume: true, autoReconnect: true }
+      {
+        displayUrl: 'https://col.example.com/events',
+        reconnectOnResume: true,
+        autoReconnect: true,
+      }
     );
   });
 

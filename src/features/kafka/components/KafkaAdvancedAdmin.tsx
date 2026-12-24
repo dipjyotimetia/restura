@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { CodeEditorSkeleton } from '@/components/shared/CodeEditorSkeleton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { ipcErrorMessage } from '@/lib/shared/ipcErrorMessage';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { getElectronAPI } from '@/lib/shared/platform';
 import type { ElectronKafkaAPI, KafkaAclIpc } from '../../../../electron/types/electron-api';
@@ -62,10 +63,7 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
     } catch (error) {
       setResult({
         label,
-        value: {
-          success: false,
-          error: error instanceof Error ? error.message : String(error),
-        },
+        value: { success: false, error: ipcErrorMessage(error, `${label} failed`) },
       });
     }
   };

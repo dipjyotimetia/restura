@@ -108,6 +108,13 @@ describe('sseManager (web)', () => {
     });
   });
 
+  it('shows the masked URL when it connects', async () => {
+    mockExecute.mockResolvedValue(response(['data: a\n\n'], { contentType: 'text/plain' }));
+    sseManager.connect(id, `${URL_}?k=s3cret`, {}, { displayUrl: `${URL_}?k=[REDACTED]` });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(messages(id)).toContain(`Connected to ${URL_}?k=[REDACTED]`);
+  });
+
   it('streams events, tracks open state and reports a clean close', async () => {
     mockExecute.mockResolvedValue(
       response(['retry: 50\nid: 1\nevent: tick\ndata: a\n\n'], { contentType: 'text/plain' })
