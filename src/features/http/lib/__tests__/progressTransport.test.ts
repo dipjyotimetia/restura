@@ -38,9 +38,9 @@ function streamOf(chunks: string[]): ReadableStream<Uint8Array> {
   });
 }
 
-function upstream(chunks: string[], headers: Record<string, string>): Response {
+function upstream(chunks: string[], headers: Record<string, string>, status = 200): Response {
   return new Response(streamOf(chunks), {
-    status: 200,
+    status,
     statusText: 'OK',
     headers: { ...headers, 'x-restura-proxy-stream': '1' },
   });
@@ -201,6 +201,14 @@ describe('executeProxiedRequestWithProgress — web', () => {
     await expect(executeProxiedRequestWithProgress(SPEC, () => undefined)).rejects.toMatchObject({
       status: 413,
     });
+  });
+
+  it('keeps the start of an error answer over the limit', async () => {
+    const big = 'x'.repeat(6 * 1024 * 1024);
+    streamingMock.mockResolvedValue(upstream([big, big], { 'content-type': 'text/plain' }, 500));
+    const out = await executeProxiedRequestWithProgress(SPEC, () => undefined);
+    expect(out).toMatchObject({ status: 500, size: 10 * 1024 * 1024 });
+    expect(out.bodyNotice).toMatch(/^Only the first 10 MB/);
   });
 
   it('reads up to the limit the server states (self-host MAX_RESPONSE_MB)', async () => {

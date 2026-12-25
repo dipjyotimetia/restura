@@ -61,6 +61,19 @@ describe('the login of a stream', () => {
   });
 });
 
+describe('a login that must not be used', () => {
+  it('refuses the connect when the token endpoint answers with a variable', async () => {
+    transport.mockResolvedValue({
+      status: 200,
+      statusText: 'OK',
+      headers: {},
+      data: { access_token: '{{stolen}}' },
+    });
+    save(savedLogin('rt-1'));
+    expect(await expiringLogin(target)?.()).toMatchObject({ ok: false });
+  });
+});
+
 describe('the login of a WebSocket', () => {
   const connection = { url: 'wss://a.test/ws', headers: [], protocols: [] };
 
