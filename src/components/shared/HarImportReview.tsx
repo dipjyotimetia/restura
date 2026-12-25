@@ -1,6 +1,9 @@
 import { Checkbox } from '@/components/ui/checkbox';
 import { Floater } from '@/components/ui/spatial';
 import type { HarImportPreview } from '@/features/collections/lib/importers';
+import { describeImportWarning } from '@/features/collections/lib/importers/types';
+
+const MAX_WARNINGS_SHOWN = 50;
 
 interface HarImportReviewProps {
   preview: HarImportPreview;
@@ -26,6 +29,7 @@ export function HarImportReview({
   onChooseAnotherFile,
   onConfirm,
 }: HarImportReviewProps) {
+  const warnings = [...new Set(preview.warnings.map(describeImportWarning))];
   return (
     <section className="space-y-4" aria-label="HAR review">
       <div className="flex items-start justify-between gap-3">
@@ -62,7 +66,17 @@ export function HarImportReview({
       {preview.warnings.length > 0 && (
         <div className="rounded-sp-btn border border-warning/30 bg-warning/10 p-3 text-sp-12 text-warning">
           {preview.warnings.length} conversion warning
-          {preview.warnings.length === 1 ? '' : 's'} will be retained with the import.
+          {preview.warnings.length === 1 ? '' : 's'}
+          <ul className="mt-1 max-h-32 list-disc overflow-y-auto pl-4 text-sp-muted">
+            {warnings.slice(0, MAX_WARNINGS_SHOWN).map((text) => (
+              <li key={text} className="break-words">
+                {text}
+              </li>
+            ))}
+            {warnings.length > MAX_WARNINGS_SHOWN && (
+              <li>and {warnings.length - MAX_WARNINGS_SHOWN} more</li>
+            )}
+          </ul>
         </div>
       )}
       {preview.environmentCandidates.length > 0 && (
