@@ -6,7 +6,7 @@
  */
 
 import Dexie, { type Table } from 'dexie';
-import { signalDbClosed } from '@/lib/shared/persistence/storageEvents';
+import { signalDatabaseCreated, signalDbClosed } from '@/lib/shared/persistence/storageEvents';
 import type { AppSettings, Collection, Environment, Request, Response } from '@/types';
 
 // Database record types with encryption support
@@ -126,6 +126,7 @@ export class ResturaDB extends Dexie {
   arenaRuns!: Table<NamedEncryptedRecord, string>;
   collectionRuns!: Table<NamedEncryptedRecord, string>;
   shareLinks!: Table<NamedEncryptedRecord, string>;
+  sidebarTree!: Table<NamedEncryptedRecord, string>;
   metadata!: Table<MetadataRecord, string>;
 
   constructor() {
@@ -246,6 +247,11 @@ export class ResturaDB extends Dexie {
       shareLinks: 'id, name, updatedAt',
     });
 
+    this.version(16).stores({
+      // Which collections and folders of the sidebar are open. Additive only.
+      sidebarTree: 'id, name, updatedAt',
+    });
+
     // Another tab is upgrading the schema (or deleting the DB). Dexie would
     // close this connection silently and every later write would fail with
     // only a console error. Close explicitly and tell the user to reload.
@@ -254,6 +260,7 @@ export class ResturaDB extends Dexie {
       signalDbClosed();
       return false;
     });
+    this.on('populate', signalDatabaseCreated);
   }
 
   /**

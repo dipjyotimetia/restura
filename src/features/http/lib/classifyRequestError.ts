@@ -46,9 +46,7 @@ export function classifyRequestError(
       title: 'Private or internal address blocked',
       raw,
       hint: isDesktop
-        ? hit(/^Invalid URL:/)
-          ? 'Blocked by the app’s network safety policy for this host.'
-          : 'Enable “Allow private / internal IPs” in Settings → Security to reach internal hosts.'
+        ? 'Enable “Allow private / internal IPs” in Settings → Security to reach internal hosts.'
         : 'The hosted web proxy can’t reach private networks. Use the desktop app, or self-host Restura with ALLOW_PRIVATE_IPS=true.',
     };
   }
@@ -88,6 +86,8 @@ export function classifyRequestError(
       hint: 'This feature isn’t available in the web client.',
     };
   }
+  // The answer had begun, so nothing below about reaching the server applies.
+  if (hit(/^The server answered \d+, but its body could not be read/)) return bodyFailure(raw);
   // Before the TLS and refused cases: a proxy failure carries those codes too.
   // undici words it two ways, the app's own tunnel a third.
   if (
@@ -133,7 +133,7 @@ export function classifyRequestError(
     return {
       title: 'Request timed out',
       raw,
-      hint: 'The server didn’t answer in time. Raise the timeout in the request’s Settings tab.',
+      hint: 'The server didn’t answer in time. Raise the timeout in this request’s Settings tab, or “Default timeout” in Settings → Requests.',
     };
   }
   if (
@@ -175,9 +175,30 @@ export function classifyRequestError(
       hint: 'The server dropped the connection before sending a response.',
     };
   }
+  if (hit(/certificate has expired|CERT_HAS_EXPIRED/i)) {
+    return {
+      title: 'The server’s certificate has expired',
+      raw,
+      hint: `The server needs a new certificate; adding a CA does not help. Check this computer’s clock too.${isDesktop ? VERIFY_OFF : ''}`,
+    };
+  }
+  if (hit(/certificate is not yet valid|CERT_NOT_YET_VALID/i)) {
+    return {
+      title: 'The server’s certificate is not valid yet',
+      raw,
+      hint: 'Its start date is in the future. Check this computer’s clock, or the certificate on the server.',
+    };
+  }
+  if (hit(/does not match certificate|ERR_TLS_CERT_ALTNAME_INVALID/i)) {
+    return {
+      title: 'The certificate is for another host',
+      raw,
+      hint: `The certificate does not list the host in the URL; adding a CA does not help. Use a host name the certificate lists, or fix it on the server.${isDesktop ? VERIFY_OFF : ''}`,
+    };
+  }
   if (
     hit(
-      /self[- ]signed certificate|unable to get issuer certificate|unable to verify the first certificate|unable to get local issuer certificate|certificate has expired|does not match certificate|CERT_/i
+      /self[- ]signed certificate|unable to get issuer certificate|unable to verify the first certificate|unable to get local issuer certificate|CERT_/i
     )
   ) {
     return {
@@ -186,6 +207,27 @@ export function classifyRequestError(
       hint: isDesktop
         ? 'If your company installs its root certificate on this computer, restart the app after it is installed. Otherwise add the server’s CA in Settings → Certificates, or turn off SSL verification in this request’s Settings tab.'
         : 'The hosted proxy only trusts publicly issued certificates. Use the desktop app for self-signed or internal CAs.',
+    };
+  }
+  if (hit(/Headers Overflow/i)) {
+    return {
+      title: 'Response headers too large',
+      raw,
+      hint: 'The server sent more header text than a client accepts, often because of too many or too long cookies.',
+    };
+  }
+  if (hit(/bad upgrade/i)) {
+    return {
+      title: 'The server switched protocols',
+      raw,
+      hint: 'It answered 101 instead of with a normal response. Use a WebSocket request for this URL.',
+    };
+  }
+  if (hit(/does not match the HTTP\/1\.1 protocol/i)) {
+    return {
+      title: 'Not an HTTP answer',
+      raw,
+      hint: 'What came back is not HTTP. Check the port, and whether the server expects https://.',
     };
   }
   if (hit(/Response too large/)) {
@@ -214,6 +256,27 @@ export function classifyRequestError(
   return { title: 'Request failed', raw };
 }
 
+const VERIFY_OFF = ' To send anyway, turn off SSL verification in this request’s Settings tab.';
+
+/** zlib, brotli and zstd: the bytes are not what Content-Encoding says, or stop early. */
+const DECODING =
+  /incorrect header check|unexpected end of file|invalid (block|stored|distance|literal|code|bit|window)|incorrect (data|length) check|unknown compression|decompress|zstd|brotli/i;
+
+function bodyFailure(raw: string): RequestErrorInfo {
+  if (DECODING.test(raw)) {
+    return {
+      title: 'Response could not be decompressed',
+      raw,
+      hint: 'The body is not in the format its Content-Encoding header names, or it is cut short. Sending Accept-Encoding: identity asks the server for the plain body.',
+    };
+  }
+  return {
+    title: 'Response cut off',
+    raw,
+    hint: 'The connection closed before the whole response had arrived.',
+  };
+}
+
 /**
  * TLS failures that come from the settings of the request rather than from an
  * untrusted certificate. OpenSSL and BoringSSL (the desktop app) word them as
@@ -228,13 +291,13 @@ const TLS_SETUP: ReadonlyArray<{ match: RegExp; title: string; hint: string }> =
   {
     match: /NO_CIPHER_MATCH|no cipher match/i,
     title: 'Unknown cipher suites',
-    hint: 'None of the names in Cipher suites is known. Correct the list, or clear it to use the defaults, under TLS advanced in this request’s Settings tab.',
+    hint: 'None of the names in Cipher suites is known. Correct the list, or clear it to use the defaults: under TLS (advanced) in Settings → Requests, or in this request’s Settings tab if it has its own.',
   },
   {
     match:
       /ALERT_PROTOCOL_VERSION|UNSUPPORTED_PROTOCOL|NO_SUPPORTED_VERSIONS|NO_PROTOCOLS_AVAILABLE|alert protocol version|unsupported protocol/i,
     title: 'No common TLS version',
-    hint: 'The server does not offer the minimum TLS version set for this request. Lower Minimum TLS version, or update the server.',
+    hint: 'The server does not offer the minimum TLS version. Lower “Minimum TLS version” in Settings → Requests, or in this request’s Settings tab if it has its own, or update the server.',
   },
   {
     match: /HANDSHAKE_FAILURE|NO_SHARED_CIPHER|alert handshake failure/i,

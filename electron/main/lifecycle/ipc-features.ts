@@ -26,6 +26,12 @@ export function createDesktopFeatures(deps: DesktopFeatureDeps): StartupFeature[
       const m = require('./auto-updater') as typeof import('./auto-updater');
       m.registerAutoUpdaterIPC(isDev);
     }),
+    feature('saved-data', () => {
+      const m =
+        require('../storage/saved-data-handler') as typeof import('../storage/saved-data-handler');
+      m.protectSavedData();
+      return m.registerSavedDataIPC();
+    }),
     feature('file-operations', () => {
       const m =
         require('../storage/file-operations') as typeof import('../storage/file-operations');

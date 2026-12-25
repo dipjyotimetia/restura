@@ -54,8 +54,12 @@ describe('flattenCollection — inheritance contract', () => {
       ],
       { ...opts, rootScripts: { preRequestScript: 'ROOT', testScript: 'ROOT_T' } }
     );
-    expect(leaf?.preRequestScript).toBe('{\nROOT\n}\n{\nFOLDER\n}\n{\nREQ\n}');
-    expect(leaf?.testScript).toBe('{\nROOT_T\n}\n{\nFOLDER_T\n}\n{\nREQ_T\n}');
+    expect(leaf?.preRequestScript).toBe(
+      '{ //restura-script:collection\nROOT\n}\n{ //restura-script:folder\nFOLDER\n}\n{ //restura-script:request\nREQ\n}'
+    );
+    expect(leaf?.testScript).toBe(
+      '{ //restura-script:collection\nROOT_T\n}\n{ //restura-script:folder\nFOLDER_T\n}\n{ //restura-script:request\nREQ_T\n}'
+    );
   });
 
   it('leaves a script undefined when no level has one', () => {
@@ -148,7 +152,9 @@ describe('flattenCollection — inheritance contract', () => {
       });
       expect(leaves.map((l) => l.item.name)).toEqual(['b']);
       expect(leaves[0]?.folderPath).toEqual(['F', 'G']);
-      expect(leaves[0]?.preRequestScript).toBe('{\nROOT\n}\n{\nF_PRE\n}\n{\nG_PRE\n}');
+      expect(leaves[0]?.preRequestScript).toBe(
+        '{ //restura-script:collection\nROOT\n}\n{ //restura-script:folder\nF_PRE\n}\n{ //restura-script:folder\nG_PRE\n}'
+      );
       expect(leaves[0]?.inheritedAuth?.bearer?.token).toBe('G');
     });
 

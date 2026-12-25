@@ -228,6 +228,15 @@ describe('mock server CORS', () => {
     }
   );
 
+  it('answers HEAD where it answers GET, and 404 elsewhere', async () => {
+    const base = await start();
+    const head = await send(`${base}/ping`, 'http://localhost:5173', { method: 'HEAD' });
+    expect(head.statusCode).toBe(200);
+    expect(head.headers['x-total']).toBe('3');
+    const missing = await send(`${base}/nope`, 'http://localhost:5173', { method: 'HEAD' });
+    expect(missing.statusCode).toBe(404);
+  });
+
   it('answers the preflight of a page on this computer', async () => {
     const base = await start();
     const res = await send(`${base}/ping`, 'http://localhost:5173', {

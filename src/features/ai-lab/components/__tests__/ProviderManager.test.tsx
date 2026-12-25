@@ -153,6 +153,15 @@ describe('ProviderManager capability overrides', () => {
     expect(screen.getByRole('checkbox', { name: 'Parallel tool calls' })).toBeVisible();
   });
 
+  it('opens the edit form above the model list and moves to it', () => {
+    render(<ProviderManager />);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    const name = screen.getByRole('textbox', { name: 'Provider name' });
+    expect(name).toHaveFocus();
+    const models = screen.getByRole('button', { name: 'Configure custom capabilities' });
+    expect(name.compareDocumentPosition(models)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+
   it('validates and completes the provider connection workflow', async () => {
     useAiLabStore.setState({ providers: {} });
     mocks.connectAndAddProvider.mockResolvedValue({ ok: true, modelCount: 2 });

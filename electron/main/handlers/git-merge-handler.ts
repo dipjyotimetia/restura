@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { lstat, readFile, realpath, rename, unlink, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createStructuredMerge } from '@shared/git-merge';
 import type {
@@ -21,7 +21,8 @@ import {
   type UnreadableFile,
 } from '@shared/opencollection/node/fs-reader';
 import { errorMessage } from '../ipc/ipc-utils';
-import { assertStagedReadable } from './git-commit-check';
+import { assertMergeReadable } from './git-commit-check';
+import { safeWriteConflictFile, settleOwnFiles } from './git-merge-own-files';
 import {
   ensureDirectoryAllowed,
   GitError,
@@ -130,8 +131,10 @@ export async function startMergeInLock(
         );
       }
       const state = await mergeStateFromGit(directory);
-      if (state.phase !== 'conflicted') throw error;
-      return { kind: 'conflicted', state };
+      if (state.phase === 'conflicted') return { kind: 'conflicted', state };
+      // Only Restura's own files were in conflict, and they are settled.
+      if (state.phase === 'ready-to-commit') return { kind: 'ready-to-commit', state };
+      throw error;
     }
 
     const state = await mergeStateFromGit(directory);
@@ -273,7 +276,7 @@ export async function completeMergeInLock(
         'invalid-workspace'
       );
     }
-    await assertStagedReadable(directory, unreadable);
+    await assertMergeReadable(directory, unreadable);
     await runGit(directory, ['commit', '-m', message.trim()]);
     const sha = (await runGit(directory, ['rev-parse', 'HEAD'])).trim();
     return { sha, abbreviatedSha: sha.slice(0, 7) };
@@ -289,6 +292,8 @@ async function mergeStateFromGit(directory: string): Promise<GitMergeState> {
   const branch = (await runGit(directory, ['branch', '--show-current'])).trim() || null;
   const mergeHead = await optionalRef(directory, 'MERGE_HEAD');
   if (mergeHead) {
+    // If it cannot (another Git client holds the index), they are listed like any conflict.
+    await settleOwnFiles(directory).catch(() => undefined);
     const conflicts = await readConflicts(directory);
     const suggestedMessage = await readMergeMessage(directory);
     if (conflicts.length > 0) {
@@ -533,41 +538,11 @@ async function otherOperation(
 async function readMergeMessage(directory: string): Promise<string> {
   const relative = (await runGit(directory, ['rev-parse', '--git-path', 'MERGE_MSG'])).trim();
   try {
-    return (await readFile(path.resolve(directory, relative), 'utf8')).slice(0, 5000).trim();
+    const text = await readFile(path.resolve(directory, relative), 'utf8');
+    // Git's own note, which `commit -m` would keep: "# Conflicts:" and one "#\t<path>" per file.
+    const note = text.search(/^# Conflicts:$/m);
+    return text.slice(0, note < 0 ? 5000 : Math.min(note, 5000)).trim();
   } catch {
     return 'Merge branch';
-  }
-}
-
-async function safeWriteConflictFile(
-  directory: string,
-  relativePath: string,
-  content: string
-): Promise<void> {
-  const target = resolveWithin(directory, relativePath);
-  const realRoot = await realpath(directory);
-  let current = path.dirname(target);
-  const segments: string[] = [];
-  while (current !== directory && current !== path.dirname(current)) {
-    segments.unshift(path.basename(current));
-    current = path.dirname(current);
-  }
-  let checked = directory;
-  for (const segment of segments) {
-    checked = path.join(checked, segment);
-    const stat = await lstat(checked);
-    if (stat.isSymbolicLink())
-      throw new GitError('Refusing to write through a symbolic link.', 'forbidden');
-    const real = await realpath(checked);
-    if (real !== realRoot && !real.startsWith(`${realRoot}${path.sep}`)) {
-      throw new GitError('Resolved path escapes the collection directory.', 'forbidden');
-    }
-  }
-  const temporary = path.join(path.dirname(target), `.restura-merge-${process.pid}-${Date.now()}`);
-  await writeFile(temporary, content, { encoding: 'utf8', mode: 0o600 });
-  try {
-    await rename(temporary, target);
-  } finally {
-    await unlink(temporary).catch(() => undefined);
   }
 }

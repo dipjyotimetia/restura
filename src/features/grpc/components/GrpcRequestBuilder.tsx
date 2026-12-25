@@ -1,5 +1,6 @@
+import { unsentGrpcMetadataReason } from '@shared/protocol/grpc-request-policy';
 import { Loader2, Radio } from 'lucide-react';
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useOptionalAnnouncer } from '@/components/shared/AriaLiveAnnouncer';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
@@ -10,10 +11,10 @@ import { useUnresolvedVariables } from '@/components/shared/UnresolvedVariablesC
 import { Button } from '@/components/ui/button';
 import { Floater, SubTabBar, SubTabPanel } from '@/components/ui/spatial';
 import { AuthTab } from '@/features/auth/components/AuthTab';
+import { grpcTabRuns } from '@/features/grpc/hooks/grpcTabRuns';
 import { useGrpcReflection } from '@/features/grpc/hooks/useGrpcReflection';
 import { useGrpcSchemaDrift } from '@/features/grpc/hooks/useGrpcSchemaDrift';
 import { useStreamMessageLog } from '@/features/grpc/hooks/useStreamMessageLog';
-import { useTabStreamControls } from '@/features/grpc/hooks/useTabStreamControls';
 import { describeGrpcAuthMetadata } from '@/features/grpc/lib/grpcAuth';
 import { createErrorResponse, GrpcClientError } from '@/features/grpc/lib/grpcClient';
 import { mirrorGrpcCallToConsole } from '@/features/grpc/lib/grpcConsoleMirror';
@@ -28,6 +29,7 @@ import { grpcRunOptionsFromRequest } from '@/features/grpc/lib/grpcSchemaSnapsho
 import { type GrpcSubTab, grpcSubTabs } from '@/features/grpc/lib/grpcSubTabs';
 import { isAbortError, runUnaryWithRetry } from '@/features/grpc/lib/grpcUnaryRetry';
 import {
+  currentValidation,
   type GrpcValidationState,
   INITIAL_VALIDATION_STATE,
   validateGrpcMessage,
@@ -47,8 +49,8 @@ import {
 import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
 import { useRequestRunner } from '@/features/registry/useRequestRunner';
 import ScriptsEditor from '@/features/scripts/components/ScriptsEditor';
+import { createTabState } from '@/hooks/tabState';
 import { useSendShortcut } from '@/hooks/useSendShortcut';
-import { useTabState } from '@/hooks/useTabState';
 import { quoteBareTokens } from '@/lib/shared/jsonVariableTokens';
 import { cn } from '@/lib/shared/utils';
 import { useActiveRequest, useActiveTab } from '@/store/selectors';
@@ -78,6 +80,12 @@ import { GrpcUnknownFieldsLint } from './GrpcUnknownFieldsLint';
 import { GrpcWebStreamSlot } from './GrpcWebStreamSlot';
 import { runBuilderStream } from './runBuilderStream';
 
+// One builder serves every gRPC tab: what a tab shows or sends with is kept per tab.
+const validations = createTabState<GrpcValidationState>(INITIAL_VALIDATION_STATE);
+const retryAttempts = createTabState(1);
+const retryDelays = createTabState(0);
+const compressions = createTabState(false);
+
 function GrpcRequestBuilder() {
   const currentRequest = useActiveRequest('grpc');
   const activeTabId = useActiveTab()?.id;
@@ -94,21 +102,13 @@ function GrpcRequestBuilder() {
     'message',
     activeTabId
   );
-  // One builder serves every gRPC tab: what a tab shows or sends with is kept per tab.
-  const { value: validation, set: setValidation } = useTabState<GrpcValidationState>(
-    activeTabId,
-    INITIAL_VALIDATION_STATE
-  );
+  const { value: lastValidation, set: setValidation } = validations.use(activeTabId);
   const streamLog = useStreamMessageLog(activeTabId);
   const streamingMessages = streamLog.messages;
-  const {
-    activeRun: activeStreamRun,
-    activeControl: streamControl,
-    setFor: setStreamControlFor,
-  } = useTabStreamControls(activeTabId);
-  const { value: retryMaxAttempts, set: setRetryMaxAttempts } = useTabState(activeTabId, 1);
-  const { value: retryDelayMs, set: setRetryDelayMs } = useTabState(activeTabId, 0);
-  const { value: useCompression, set: setUseCompression } = useTabState(activeTabId, false);
+  const streamControl = grpcTabRuns.use(activeTabId);
+  const { value: retryMaxAttempts, set: setRetryMaxAttempts } = retryAttempts.use(activeTabId);
+  const { value: retryDelayMs, set: setRetryDelayMs } = retryDelays.use(activeTabId);
+  const { value: useCompression, set: setUseCompression } = compressions.use(activeTabId);
   const [codeOpen, setCodeOpen] = useState(false);
   // Services from an uploaded .proto / descriptor set — the picker offers
   // them alongside (ahead of) reflection's, with request templates.
@@ -219,16 +219,6 @@ function GrpcRequestBuilder() {
     ...(currentRequest?.method && { currentMethodName: currentRequest.method }),
   });
 
-  // Send generations. `sendRunRef` numbers the sends of every tab; `tabRunRef`
-  // is the latest one per tab, which owns the tab's stream log: a cancelled
-  // stream settles after Cancel re-enables Send, so its late callbacks must not
-  // clobber a newer send's response / loading in the same tab — while a send in
-  // another tab must not silence them.
-  const sendRunRef = useRef(0);
-  const tabRunRef = useRef(new Map<string, number>());
-  // Unary runs the user cancelled; the retry loop checks it between attempts.
-  const cancelledRunsRef = useRef(new Set<number>());
-
   const subTabs = grpcSubTabs(currentRequest, {
     count: streamingMessages.length,
     dropped: streamLog.dropped,
@@ -254,6 +244,7 @@ function GrpcRequestBuilder() {
   }
 
   const grpcRequest: GrpcRequest = currentRequest;
+  const validation = currentValidation(lastValidation, grpcRequest);
   const showWebStream = activeTab === 'web-stream' && grpcRequest.methodType !== 'unary';
   // 0 = no deadline (streaming opt-out); unary always gets one.
   const timeoutMs = grpcDeadlineMs(grpcRequest);
@@ -360,8 +351,7 @@ function GrpcRequestBuilder() {
       }
     }
 
-    const runId = ++sendRunRef.current;
-    tabRunRef.current.set(originTabId, runId);
+    const runId = grpcTabRuns.begin(originTabId);
     setLoading(true, originTabId);
     streamLog.reset(originTabId);
     setScriptResultForTab(originTabId, null);
@@ -396,7 +386,7 @@ function GrpcRequestBuilder() {
       } else {
         // Invoke pressed before auto-discovery ran: look the service up now.
         const reflected = await reflectServiceForCall(grpcRequest, () =>
-          cancelledRunsRef.current.has(runId)
+          grpcTabRuns.isCancelled(runId)
         );
         if (!reflected) {
           toast.error('Proto file or reflection required', {
@@ -423,7 +413,9 @@ function GrpcRequestBuilder() {
       if (grpcRequest.methodType !== 'unary') {
         // Streams (#917): the runner resolves with the aggregated response at
         // stream end; web runs server streams only (client/bidi are desktop-only).
-        const currentInTab = () => tabRunRef.current.get(originTabId) === runId;
+        // Until then the last call's result would read as this one's.
+        setCurrentResponseForTab(originTabId, null);
+        const currentInTab = () => grpcTabRuns.isCurrent(originTabId, runId);
         void runBuilderStream({
           request: grpcRequest,
           protocolOptions,
@@ -432,8 +424,7 @@ function GrpcRequestBuilder() {
           retryDelayMs,
           onMessage: (text) => currentInTab() && streamLog.append(originTabId, text),
           onReset: () => currentInTab() && streamLog.reset(originTabId),
-          setStreamControl: (control) =>
-            currentInTab() && setStreamControlFor(originTabId, runId, control),
+          setStreamControl: (control) => grpcTabRuns.setControl(originTabId, runId, control),
         })
           .then((response) => currentInTab() && setCurrentResponseForTab(originTabId, response))
           .catch((err: unknown) => {
@@ -452,7 +443,7 @@ function GrpcRequestBuilder() {
             });
           })
           .finally(() => {
-            setStreamControlFor(originTabId, runId, null);
+            grpcTabRuns.setControl(originTabId, runId, null);
             if (currentInTab()) setLoading(false, originTabId);
           });
         return;
@@ -462,7 +453,7 @@ function GrpcRequestBuilder() {
         runOnce: () => runViaRegistry(grpcRequest, 'grpc', { protocolOptions }),
         maxAttempts: retryMaxAttempts,
         delayMs: retryDelayMs,
-        isCancelled: () => cancelledRunsRef.current.has(runId),
+        isCancelled: () => grpcTabRuns.isCancelled(runId),
         onRetry: (attempt) => toast.info(`Retrying... (attempt ${attempt}/${retryMaxAttempts})`),
       });
       const grpcResponse = response as GrpcResponse;
@@ -487,7 +478,7 @@ function GrpcRequestBuilder() {
     } catch (error: unknown) {
       // Always clear loading on error — stream never started if we're in catch
       setLoading(false, originTabId);
-      setStreamControlFor(originTabId, runId, null);
+      grpcTabRuns.setControl(originTabId, runId, null);
       if (isAbortError(error)) {
         // A cancel is not a failure: no error response or history entry (like the runner).
         markCancelledSend(originTabId, Date.now() - startTime);
@@ -510,7 +501,7 @@ function GrpcRequestBuilder() {
         toast.error('Request failed', { description: errorMessage });
       }
     } finally {
-      cancelledRunsRef.current.delete(runId);
+      grpcTabRuns.settle(runId);
       if (grpcRequest.methodType === 'unary') {
         setLoading(false, originTabId);
       }
@@ -532,15 +523,8 @@ function GrpcRequestBuilder() {
   // Cancel acts on the ACTIVE tab's send only — never another tab's.
   const cancelInFlight = () => {
     if (!activeTabId) return;
-    if (activeStreamRun) {
-      activeStreamRun.control.cancelStream();
-      setStreamControlFor(activeTabId, activeStreamRun.runId, null);
-      setLoading(false, activeTabId);
-    } else {
-      const runId = tabRunRef.current.get(activeTabId);
-      if (runId !== undefined) cancelledRunsRef.current.add(runId);
-      abortRun(activeTabId);
-    }
+    if (grpcTabRuns.cancel(activeTabId)) setLoading(false, activeTabId);
+    else abortRun(activeTabId);
   };
 
   // Cmd/Ctrl+Enter invokes; pressed again while in flight it cancels (like HTTP).
@@ -668,13 +652,14 @@ function GrpcRequestBuilder() {
             {activeTab === 'metadata' && (
               <div className="p-3 space-y-3">
                 <p className="text-sp-11 text-sp-muted font-mono">
-                  gRPC metadata (headers). Common: authorization, content-type, grpc-timeout
+                  gRPC metadata (headers), e.g. authorization, x-request-id, trace-bin
                 </p>
                 <KeyValueTable
                   key={activeTabId}
                   items={grpcRequest.metadata}
                   onChange={(metadata) => updateRequest({ metadata })}
                   itemLabel="metadata"
+                  unsentReasonFor={unsentGrpcMetadataReason}
                   addLabel="Add metadata"
                   resolvesVariables="request"
                 />

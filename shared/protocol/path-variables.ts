@@ -32,8 +32,8 @@ export interface ApplyPathVariablesOptions<T extends PathVariableRow> {
   /** The row's final value: the host resolves `{{var}}` tokens in `row.value`. */
   resolve: (row: T) => string;
   /**
-   * The request's "encode URL automatically". Off: only `/`, `?`, `#` and a
-   * stray `%` are escaped (they would change the URL's structure).
+   * The request's "encode URL automatically". Off: only `/`, `?`, `#`, a stray
+   * `%` (they would change the URL's structure) and line breaks are escaped.
    */
   encode?: boolean;
   /**
@@ -91,7 +91,7 @@ export function encodeSegment(text: string, encode: boolean): string {
       out += '%EF%BF%BD';
     } else if (ch === '%') {
       out += PERCENT_ESCAPE.test(text.slice(i - 1, i + 2)) ? '%' : '%25';
-    } else if (ch === '/' || ch === '\\' || ch === '?' || ch === '#') {
+    } else if (/[/\\?#\t\n\r]/.test(ch)) {
       out += encodeURIComponent(ch);
     } else if (!encode || PCHAR.test(ch)) {
       out += ch;
@@ -119,12 +119,29 @@ function encodeValue(value: string, encode: boolean, keepToken?: (name: string) 
     .join('');
 }
 
+/**
+ * Escape the tabs and line breaks a variable's value brought into the path or the
+ * query: URL parsing drops them without a word. Ones at the very end are layout, and
+ * ones inside `{{ }}` belong to a variable that is filled in later.
+ */
+function encodeLineBreaks(url: string): string {
+  const end = url.trimEnd().length;
+  const start = Math.min(pathBounds(url).start, end);
+  const middle = url
+    .slice(start, end)
+    .replace(/\{\{[^{}]*\}\}|[\t\n\r]/g, (found) =>
+      found.length > 1 ? found : encodeURIComponent(found)
+    );
+  return url.slice(0, start) + middle + url.slice(end);
+}
+
 /** `url` with every `:name` path segment that has a sendable row substituted. */
 export function applyPathVariables<T extends PathVariableRow>(
-  url: string,
+  resolvedUrl: string,
   rows: readonly T[] | undefined,
   options: ApplyPathVariablesOptions<T>
 ): string {
+  const url = encodeLineBreaks(resolvedUrl);
   if (!rows || rows.length === 0) return url;
   const { start, end } = pathBounds(url);
   const names = new Set(pathVariableNames(url));

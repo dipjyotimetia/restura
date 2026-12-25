@@ -163,6 +163,179 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Fixed
 
+- **A Git merge no longer loses a teammate's work without a word** (desktop).
+  **Unstage** and **Discard** are gone while a merge is open, a file with
+  conflict markers cannot be staged, and a merge commit is refused while one is
+  left. A request that one person deleted and the other changed can now be
+  deleted in the resolver, and a merge that conflicts in `opencollection.yml`
+  can be finished after a restart.
+- **Git merges ask less.** Two people adding requests no longer conflict in
+  Restura's own `.restura-managed-files.json`, nor in where workflow steps sit
+  on the canvas, and a request added to a folder the other person renamed goes
+  into the renamed folder.
+- **Git Sync commits workflows** saved next to the collection. One workflow used
+  to block Sync for good.
+- **Branches such as `fix/#123` or `renovate/foo@2`** can be switched to, merged,
+  pushed and synced. Every name Git allows works.
+- **A Git remote that does not answer** no longer leaves a dialog that says
+  "Detached HEAD, working tree clean": it says that Sync is still running and
+  offers **Cancel**, and a time-out is reported in words. Smaller fixes: conflicts
+  name the variable or header, merge commits leave out Git's `# Conflicts` note,
+  and a detached HEAD is no longer listed as a branch.
+- **Bucket sync follows renames.** A folder renamed on one device and edited on
+  another used to split in two, the second without its auth and variables, or ask
+  whether to delete the request. Open tabs stay linked to their requests.
+- **Bucket sync: taking the remote version keeps your own secrets** where nothing
+  about them changed, and says which ones you have to enter again. The only way
+  to keep a token used to be **Keep local**, which undid the other person's
+  changes for everyone. A wrong clock and expired credentials get their own
+  messages.
+- **Resolving a cloud-drive conflict copy asks once.** A second question about
+  "unsaved local changes" that nobody made could undo the choice. An edit made
+  while the first question is open is no longer lost.
+- **A folder collection's menu shows Git… and Sync to disk right after a start**
+  with an unreadable root file.
+- **A folder collection keeps `{{variable}}` in auth fields.** `{{token}}`,
+  `Bearer {{token}}` and the like are saved, exported and synced as typed. Every
+  save used to blank them, for the whole team, and Git Sync refused them.
+- **A save changes only the files you edited.** Hand-named files keep their name,
+  untouched files keep their comments and layout, and an edit keeps `tags`, `docs`
+  and other keys Restura does not know. No second copy of each request after a
+  crash, and no new file name that Windows refuses (`con.yaml`).
+- **Closing "File changed on disk" loses nothing.** **Sync to disk** no longer
+  overwrites a teammate's version, and the sidebar offers the question again. It
+  is not asked because of a token that the files hold too, and does not claim
+  that files changed when only your own edits were unsaved.
+- **"Keep local" variables survive a pull, an outside change and a restart.**
+- **"No Auth" is remembered** when there is nothing to inherit yet, so a
+  collection's credential is not sent later.
+- **A folder whose settings cannot be read no longer sends the collection's
+  credential** from the requests in it.
+- **Collections on a mounted drive, share or USB stick can be saved**, and a
+  read-only folder or a full disk is reported in plain words. A folder that was
+  moved or unplugged says so, with **Locate…**. Once it is back, Restura loads
+  what others changed there, or asks, before it saves again.
+- **OAuth 2.0 logins with rotating refresh tokens** no longer end by themselves
+  (Auth0, Okta, Entra). Sending two requests at once, running a collection, a
+  second GraphQL run or cancelling a send could spend a refresh token twice or
+  lose the new one. A login is now refreshed once at a time and saved wherever it
+  is kept, also when the send is cancelled. A request with a login of its own
+  leaves the collection's alone, an unsaved change in a tab leaves the saved
+  request alone, and requests that share a login but ask for different scopes
+  each keep their own access token.
+- **OAuth 2.0 for gRPC, WebSocket, SSE and MCP** refreshes an expired token before
+  connecting, as HTTP does.
+- **OAuth 2.0 Client Authentication**: the client ID and secret can go in an HTTP
+  Basic header; imports and exports keep the choice. Token endpoints that answer
+  with a form or an error page are read or named by their status.
+- **Cookies on redirects** are picked again for the URL of every hop, so a login
+  that crosses paths, hosts or http to https keeps its session. A cookie whose
+  `Domain` is the IP address or one-word host that sent it is kept.
+- **AWS S3**: object keys with `(`, `)`, `+`, `=`, `:` and the like are signed
+  correctly.
+- **Query names without `=`** (`?wsdl`, `?acl`) are sent as typed.
+- **Form-data fields** keep an imported `Content-Type`.
+- **Error answers over the response size limit** show their status, headers and
+  first part instead of "Response too large".
+- **Clearer failures**: an expired certificate and one for another host have their
+  own advice, a body that breaks off or cannot be decompressed says so with the
+  status, a server's own reason phrase is shown, and an SSE answer that is a page
+  or an error shows its text.
+- **Proxy in request settings**: turning on **Override global settings** no longer
+  copies the global proxy into the request.
+- Smaller fixes: an unrequested `100 Continue` is skipped (desktop); XML and HTML
+  use the encoding they name; `*.localhost` reaches this computer everywhere;
+  WebSocket and SSE connects to this computer no longer ask about unencrypted
+  credentials; SSE reconnects wait instead of failing at the app's connection
+  limit; the console keeps large and decimal numbers in JSON bodies as sent; long
+  download names are cut to what file systems accept; long names no longer push
+  the status out of the run list.
+- **gRPC through a proxy works.** On desktop many calls, with some servers all
+  of them, ended in "Premature close" although the server had answered.
+- **gRPC streams**: a call keeps running while a tab of another protocol is on
+  screen. The stream message box fills in `{{variables}}`, starts with the
+  request's message and names keys it leaves out. Every gRPC field now fills in
+  `{{$guid}}`, `{{$randomInt}}` and the like, which were sent as written. The server's status message
+  is shown whole ("No courier at this address" used to end at "No courier"), a
+  discovery stays with its own tab, and metadata rows that are never sent say so.
+- **Restarting keeps the message of a WebSocket, Socket.IO, Kafka or MQTT tab**,
+  and an MQTT tab's subscriptions. Saving after a restart used to replace the
+  saved message with an empty one.
+- **An SSE run answered with something other than an event stream** (a page, JSON,
+  or 204) finishes with its status and no events on desktop and the web, as in
+  `restura run`. A GraphQL subscription over SSE answered that way fails and says
+  what came back.
+- **The approval card for an agent's send** shows the `Content-Type` of each
+  form-data field.
+- **Streams and MCP say what went wrong**: an SSE or MCP address that answers
+  with a web page or some other API's JSON is named as such, an SSE refusal
+  shows its body once, a Socket.IO refusal shows the server's `data`, and a
+  Socket.IO integer too large to send exactly is pointed out. Frequent SSE
+  reconnects no longer run into Restura's own limit, and connecting to this
+  computer over `ws://` or `http://` no longer asks about unencrypted
+  credentials.
+- **Workflows are honest about failures.** A failed `pm.test` or a script that
+  throws now fails the workflow step, in the app and in `restura workflow run`
+  (which now runs scripts and response variables), with the test's name in the
+  error; `try` / `catch` can handle it. Workflows that passed over failing tests
+  before now fail. A step's own time limit can be caught too, all bindings are
+  checked before the first request, `${.list.body.items[0].id}` works, requests
+  appear in the Console, and the CLI prints the workflow's output.
+- **Workflow graph.** Requests, values and waits can be put into a For each, Try,
+  Condition or Sequence, and the inspector shows what runs inside.
+- **Arazzo.** An HTTP step without `successCriteria` fails on a status outside
+  200 to 299 instead of passing on a 500, JSONPath criteria written as in RFC
+  9535 match (paths that worked before keep their result, with a warning where
+  the RFC reads them another way), closing the run dialog no longer leaves the
+  run going unseen, and CLI reports count a recovered step as passed.
+- **Load tests** no longer count Restura's own request limit as server errors or
+  block the next Send, and ask before closing throws a run away.
+- **Collection runs.** `{{$guid}}` and the other dynamic variables are filled in,
+  `pm.iterationData.get` keeps the types of a JSON data file, a run of thousands
+  of requests no longer slows down the window, exported JUnit and HTML name the
+  iteration and the failed test, and the same CSV gives the same rows in the app
+  and the CLI. A line break in a variable is sent as `%0A` in a URL.
+- **Scripts.** `setTimeout`, `console.debug` and friends, `pm.test.skip`,
+  `replaceIn` and the old `responseCode` globals work, `console.log` shows `NaN`,
+  `Map` and `Set`, endless recursion is a readable error, and error lines count
+  from the script they are in.
+- **`restura run` reports** name the failed tests in the live and HTML output,
+  show skipped requests as skipped, and give a request without a response the
+  status 0 instead of 502 or 504.
+- **AI.** More than six models in the Playground wait their turn, a base URL may
+  end in `/v1`, evals wait as long as `Retry-After` asks, the agent suite builder
+  sets the task and the model, Arena no longer ranks a model that never answered,
+  redaction keeps JSON valid, and a stopped chat reply says so.
+- **Mock server** says which routes only answer with a placeholder, and answers
+  `HEAD`.
+- **Long names and long lists stay on screen.** The buttons of a dialog about a
+  request with a long address could lie outside the window, and menus with many
+  environments or folders ran off it. The environment menu has a filter when
+  there are many.
+- **Keyboard.** Closing a dialog gives the focus back to where it was. Ctrl/Cmd+K
+  works inside code editors, Alt+1–6 while typing in a field, Ctrl+= zooms in
+  without Shift, Ctrl/Cmd+Enter sends right after a click on a tab, and menu items
+  and shortcuts work from AI Lab. New Request, Reopen
+  and Import wait while a dialog is open.
+- **Right-click a field for Cut, Copy, Paste and Select All** (desktop), and the
+  Edit menu's Undo, Redo and Select All work in code editors.
+- **Command palette**: typing the name of an action runs it, not a request that
+  happens to hold the same letters. What is typed right after opening it no
+  longer lands in the field behind it.
+- **Settings filter** finds every setting by its name.
+- **URL bar.** Parameters are sent in the order shown, spaces at the end of a
+  value are kept, a parameter without a value reads `flag=` as it is sent, a URL
+  wrapped over two lines pastes as one, and the first click into a new tab's
+  example URL selects it.
+- **Compare with previous response** lines up long bodies, and compares a body
+  that history kept only the start of with the same part of the new one.
+- **Clearer messages**: blocked private addresses, timeouts and TLS limits name
+  the setting that helps; SSE says when the reply is no event stream; Import and
+  Open from folder say what they expect.
+- **Sidebar.** Folders deeper than three levels are told apart, History shows the
+  query, full names show on hover, collections have a right-click menu, and
+  **Move to folder** can take a request out of its folder. WebSocket and
+  Socket.IO tabs take the title of their address.
 - **"No Auth" stays "No Auth" in files.** A request imported from Postman with
   an explicit "No Auth" lost that when its collection was saved to a folder,
   exported as OpenCollection or synced, and after a reload it sent the
@@ -280,6 +453,63 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 - **Browser sign-ins** (OAuth device code, MCP OAuth) can be finished and
   cancelled.
 - **Clear all data and Restore** take effect on desktop.
+- **Requests carry no tracing headers** (desktop). With crash reports on, the
+  Sentry SDK added `sentry-trace` and `baggage` to every request you sent.
+- **Damaged or unreadable saved data is announced** (desktop). Restura used to
+  start empty without a word. It now says so, keeps the damaged files, and can
+  restore the copy it makes at every start. The offer returns at every start until
+  you restore the copy or continue without it.
+- **Changes that cannot be saved are announced**, for example on a full disk,
+  and are saved by themselves once there is room. Quitting before that asks first.
+- **A damaged keychain-secrets or vault file** is named when it is replaced by an
+  empty one, with where the original was kept.
+- **Large imports** store every secret in the OS keychain when you ask for it, and
+  say how many could not be stored. Beyond 600 they silently stayed in the collection.
+- **`restura://` links** open the installed app on macOS and Linux. A collection
+  link shows the collection, an environment link no longer switches your active
+  environment, and a link that cannot be read says so.
+- **Starting and stopping the desktop app.** Log-out, shutdown and `kill` save the
+  last edits like Quit does; starting twice in a row opens one window; a data folder
+  Restura cannot write to is named instead of nothing happening; a window no longer
+  comes back with its title bar off screen.
+- **Check for updates** says when this copy of Restura cannot update itself. It
+  used to answer "You're up to date".
+- **Privacy.** Clear all data and Secure delete also remove the request log, lowering
+  **Max history items** deletes the entries over it within seconds, and Reset to
+  defaults no longer turns crash reports back on or changes that number.
+- After a crash right after Ctrl+S, the open tab shows the saved request.
+- **Imports send what the other tool sends.** Bruno queries go out once instead
+  of twice, with the URL's values, and a zip with a top folder keeps its collection settings. HAR
+  uploads import as fields and files. Postman keeps the GraphQL operation name
+  and the OAuth 2.0 header prefix, and a file that is no Postman collection is
+  refused instead of imported empty. Insomnia keeps folder headers, token
+  prefixes, large numbers and AWS, OAuth 1.0 and NTLM auth. OpenAPI follows
+  `servers` of a path or operation, media types, parameter styles and large IDs.
+  Hoppscotch content types and OpenCollection default headers are kept, and
+  `.http` multipart, multi-line form and `Basic user password` requests work.
+- **cURL import**: `--aws-sigv4` becomes AWS Signature auth. It used to send the
+  secret key to the server as Basic auth. A copied `$ ` prompt or comment line
+  above the command is fine.
+- **Imports into the keychain** leave a value with a `{{variable}}` as it is. It
+  used to be sent literally.
+- **Report a bug** shows only the host of the URLs you called, since a path can
+  hold a token, and leaves the screenshot out until you tick it.
+- **Generated code** sends the same bytes as the app: large numbers, JSON with
+  comments, API keys with `+` or `=`, several files with their types, empty
+  headers, and auth over a header of the same name.
+- **Arazzo workflows** use the defaults of their inputs, and a number too large
+  to keep exactly is named in a warning.
+- The restore preview counts global variables and names the data in plain words.
+  A cURL export of the console goes on after a failed request. GraphQL requests
+  export a complete OpenAPI example.
+- **Long sessions stay fast.** Each send stores only its own history entry (with
+  1,300 entries the window froze for over a second), and a shown response is freed
+  when the next one arrives instead of staying in memory until a restart. After
+  updating, an older version shows no history but does not change it.
+- **Large collections and environments stay fast.** Folders of a collection with
+  over 200 items start closed, open and closed folders are remembered across
+  restarts, search draws the first 200 matches, the command palette 50 per group,
+  and typing in a big active environment no longer lags.
 
 ## [1.21.0] - 2026-12-09
 

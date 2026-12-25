@@ -11,13 +11,8 @@ import {
   redactSecretKeyValues,
   type SecretableRow,
 } from './key-value-redaction';
-import {
-  isExternalSecretRef,
-  isSecretHandle,
-  redactSecret,
-  type SecretValue,
-  unwrapSecret,
-} from './secret-ref';
+import { isReferenceOnly } from './reference-only';
+import { holdsPlaintext, redactSecret, type SecretValue } from './secret-ref';
 import { blankSecretSlots, countSecretSlots, type SecretSlot } from './secret-slot';
 import { countStdioEnvInlineSecrets, redactStdioEnvRows, stdioEnvOf } from './stdio-env-redaction';
 import { STREAM_PRESET_SLOTS } from './stream-preset-redaction';
@@ -31,16 +26,6 @@ import { STREAM_PRESET_SLOTS } from './stream-preset-redaction';
  * hold shapes the types do not describe, and the slots below decide what each
  * action does with them.
  */
-
-/**
- * True for a non-empty plaintext secret (inline or bare string). Handles and
- * external-provider refs hold no plaintext (the export keeps them as
- * references), so they never count toward the export's plaintext warning.
- */
-function isInlineWithValue(value: SecretValue | undefined): boolean {
-  if (isSecretHandle(value) || isExternalSecretRef(value)) return false;
-  return unwrapSecret(value) !== '';
-}
 
 /** OAuth endpoints: not secrets, but a URL field can still carry a credential. */
 const OAUTH2_URL_FIELDS = [
@@ -91,7 +76,7 @@ export function countAuthInlineSecrets(auth: AuthConfig | undefined): number {
     const current = auth[block as keyof AuthConfig] as Record<string, unknown> | undefined;
     if (!current || typeof current !== 'object') continue;
     for (const field of fields) {
-      if (isInlineWithValue(current[field] as SecretValue | undefined)) count++;
+      if (holdsPlaintext(current[field] as SecretValue | undefined)) count++;
     }
   }
   for (const [, url] of oauth2UrlValues(auth)) count += countUrlStringSecrets(url);
@@ -206,9 +191,11 @@ const CLIENT_CERT_SLOT: SecretSlot = {
   blank(request) {
     const found = clientCertOf(request);
     if (!found) return request;
-    const { pfx: _pfx, key: _key, passphrase, ...kept } = found.clientCert;
+    const { pfx, key, passphrase, ...kept } = found.clientCert;
     const clientCert = {
       ...kept,
+      ...(isReferenceOnly(pfx) && { pfx }),
+      ...(isReferenceOnly(key) && { key }),
       ...(passphrase !== undefined && { passphrase: redactSecret(passphrase as SecretValue) }),
     };
     return withKey(request, 'settings', { ...found.settings, clientCert });
@@ -217,7 +204,7 @@ const CLIENT_CERT_SLOT: SecretSlot = {
     const cert = clientCertOf(request)?.clientCert;
     if (!cert) return 0;
     return [cert.pfx, cert.key, cert.passphrase].filter((value) =>
-      isInlineWithValue(value as SecretValue | undefined)
+      holdsPlaintext(value as SecretValue | undefined)
     ).length;
   },
 };
@@ -244,7 +231,7 @@ const PROXY_PASSWORD_SLOT: SecretSlot = {
     return withKey(request, 'settings', { ...found.settings, proxy: { ...found.proxy, auth } });
   },
   count: (request) =>
-    isInlineWithValue(proxyAuthOf(request)?.auth.password as SecretValue | undefined) ? 1 : 0,
+    holdsPlaintext(proxyAuthOf(request)?.auth.password as SecretValue | undefined) ? 1 : 0,
 };
 
 /** MCP stdio launch env (credential-named values, inline SecretRefs). */

@@ -7,10 +7,6 @@ import { streamExportLosses } from './streamExportLosses';
 
 /** Auth types `convertAuthToInsomnia` cannot carry; they export as no-auth. */
 const INSOMNIA_DROPPED_AUTH: Partial<Record<AuthType, string>> = {
-  digest: 'Digest',
-  oauth1: 'OAuth 1.0',
-  ntlm: 'NTLM',
-  'aws-signature': 'AWS Signature',
   wsse: 'WSSE',
 };
 

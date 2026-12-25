@@ -1,3 +1,5 @@
+import { prepareIncomingArgs } from './socketio-payload';
+
 /** What engine.io-client hangs on a transport error, beside its fixed message. */
 interface TransportError extends Error {
   /** WebSocket: the socket's error event. Polling: the HTTP status, 0 for none. */
@@ -30,4 +32,10 @@ export function socketIoConnectErrorMessage(err: Error): string {
     return `Server redirected the Socket.IO handshake (HTTP ${status}); redirects aren't followed`;
   }
   return `${err.message}: ${cause}`;
+}
+
+/** What a middleware refusal says beside its message (`err.data`), ready for the log. */
+export function socketIoRefusalData(err: Error): unknown {
+  const { data } = err as Error & { data?: unknown };
+  return data === undefined || data === null ? undefined : prepareIncomingArgs([data]).args[0];
 }

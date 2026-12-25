@@ -4,8 +4,12 @@ import { useVariableHover } from '@/components/shared/VariableHover';
 import { VariableInput } from '@/components/shared/VariableInput';
 import { hasVariableToken, VariableText } from '@/components/ui/spatial';
 import { useVariableStatus, type VariableScope } from '@/hooks/useVariableStatus';
+import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { focusUrlIfRequested } from '@/lib/shared/urlFocus';
 import { cn } from '@/lib/shared/utils';
+
+/** What new tabs start with. */
+const EXAMPLE_URLS: ReadonlySet<string> = new Set(Object.values(ECHO_URLS));
 
 interface VariableUrlInputProps
   extends Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'className'> {
@@ -32,6 +36,10 @@ export function VariableUrlInput({
   className,
   textClassName,
   invalid = false,
+  onPaste,
+  onMouseDown,
+  onMouseUp,
+  onContextMenu,
   ...inputProps
 }: VariableUrlInputProps) {
   const getStatus = useVariableStatus(variableScope);
@@ -53,6 +61,34 @@ export function VariableUrlInput({
   };
   useLayoutEffect(syncScroll);
 
+  // The first click into a new tab's example URL selects it, as in a browser's
+  // address bar, so a pasted URL replaces it instead of landing inside.
+  const firstClickAt = useRef<number | null>(null);
+  const selectExample = (input: HTMLInputElement, x: number | null) => {
+    const from = firstClickAt.current;
+    firstClickAt.current = null;
+    if (from === null) return;
+    // Dragging selects a part of it. The browser still places its caret after this.
+    if (x === null || Math.abs(x - from) < 4) setTimeout(() => input.select(), 0);
+  };
+
+  const pasteOneLine = (event: React.ClipboardEvent<HTMLInputElement>) => {
+    onPaste?.(event);
+    if (event.defaultPrevented) return;
+    const text = event.clipboardData.getData('text');
+    const url = text.replace(/\s*[\r\n]+\s*/g, '').trim();
+    if (url === text) return;
+    // A URL wrapped over two lines in a mail or a terminal: the field would keep
+    // a space where the line broke.
+    event.preventDefault();
+    const input = event.currentTarget;
+    const from = input.selectionStart ?? value.length;
+    const to = input.selectionEnd ?? from;
+    onValueChange(value.slice(0, from) + url + value.slice(to));
+    const caret = from + url.length;
+    setTimeout(() => input.setSelectionRange(caret, caret), 0);
+  };
+
   return (
     <div
       className={cn('relative flex min-w-0 items-center', className)}
@@ -67,6 +103,20 @@ export function VariableUrlInput({
         {...inputProps}
         ref={inputRef}
         onScroll={syncScroll}
+        onPaste={pasteOneLine}
+        onMouseDown={(event) => {
+          const example = event.currentTarget !== document.activeElement && EXAMPLE_URLS.has(value);
+          firstClickAt.current = example ? event.clientX : null;
+          onMouseDown?.(event);
+        }}
+        onMouseUp={(event) => {
+          selectExample(event.currentTarget, event.clientX);
+          onMouseUp?.(event);
+        }}
+        onContextMenu={(event) => {
+          selectExample(event.currentTarget, null);
+          onContextMenu?.(event);
+        }}
         value={value}
         onValueChange={onValueChange}
         variableScope={variableScope}

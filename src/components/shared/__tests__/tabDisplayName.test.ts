@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { defaultRequestForType } from '@/store/useRequestStore';
+import { seedUrl } from '../lib/openAs';
 import { tabDisplayName } from '../lib/tabStrip';
 
 const nameFor = (url: string) =>
-  tabDisplayName({ request: { ...defaultRequestForType('http'), url } });
+  tabDisplayName({ id: 't', request: { ...defaultRequestForType('http'), url } });
 
 describe('tabDisplayName of an unnamed request', () => {
   it.each([
@@ -11,5 +13,23 @@ describe('tabDisplayName of an unnamed request', () => {
     ['localhost:9911/echo', 'localhost:9911/echo'],
     ['api.test:8080/a', 'api.test:8080/a'],
     ['{{base}}/users', '{{base}}/users'],
+    ['http://127.0.0.1:9766/{{x}}/é', '127.0.0.1:9766/{{x}}/é'],
+    ['http://127.0.0.1:9766/50%', '127.0.0.1:9766/50%'],
   ])('shows %s as %s', (url, name) => expect(nameFor(url)).toBe(name));
+});
+
+describe('tabDisplayName of a socket tab', () => {
+  const socket = (id: string, modeOverride: 'websocket' | 'socketio') =>
+    tabDisplayName({ id, modeOverride, request: defaultRequestForType('http') });
+
+  it('is the address once it is not the example any more', () => {
+    expect(socket('ws', 'websocket')).toBe('New WebSocket Request');
+    seedUrl('ws', 'websocket', ECHO_URLS.websocket);
+    expect(socket('ws', 'websocket')).toBe('New WebSocket Request');
+    seedUrl('ws2', 'websocket', 'wss://feed.test/prices?token=t');
+    expect(socket('ws2', 'websocket')).toBe('feed.test/prices');
+    expect(socket('sio', 'socketio')).toBe('New Socket.IO Request');
+    seedUrl('sio', 'socketio', 'https://chat.test');
+    expect(socket('sio', 'socketio')).toBe('chat.test');
+  });
 });

@@ -48,6 +48,41 @@ function base64ToUint8Array(b64: string): Uint8Array<ArrayBuffer> {
   return bytes;
 }
 
+const PART_NAME_ESCAPES: Record<string, string> = { '\n': '%0A', '\r': '%0D', '"': '%22' };
+const partName = (name: string) =>
+  name.replace(/[\n\r"]/g, (char) => PART_NAME_ESCAPES[char] ?? '');
+
+/**
+ * A multipart body with a Content-Type on a text part (Spring's `@RequestPart`
+ * asks for one). `FormData` cannot write that: a typed part becomes a file there
+ * and goes out with a filename.
+ */
+function encodeMultipart(fields: readonly FormField[]): BuiltRequestBody {
+  const boundary = `----ResturaFormBoundary${crypto.randomUUID().replaceAll('-', '')}`;
+  const encoder = new TextEncoder();
+  const chunks: Uint8Array[] = [];
+  for (const { name, value, filename, contentType } of fields) {
+    const type = contentType || (filename ? 'application/octet-stream' : '');
+    const head = [
+      `--${boundary}`,
+      `Content-Disposition: form-data; name="${partName(name)}"${filename ? `; filename="${partName(filename)}"` : ''}`,
+      ...(type ? [`Content-Type: ${type.replace(/[\r\n]+/g, ' ')}`] : []),
+    ];
+    chunks.push(encoder.encode(`${head.join('\r\n')}\r\n\r\n`));
+    // Line ends of text become CRLF, as `FormData` writes them.
+    const text = () => encoder.encode(value.replace(/\r\n|\r|\n/g, '\r\n'));
+    chunks.push(filename ? base64ToUint8Array(value) : text(), encoder.encode('\r\n'));
+  }
+  chunks.push(encoder.encode(`--${boundary}--\r\n`));
+  const body = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.byteLength, 0));
+  let offset = 0;
+  for (const chunk of chunks) {
+    body.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { body, contentType: `multipart/form-data; boundary=${boundary}` };
+}
+
 export function buildRequestBody(args: BuildRequestBodyArgs): BuiltRequestBody {
   const { bodyType, data, formData } = args;
 
@@ -72,6 +107,9 @@ export function buildRequestBody(args: BuildRequestBodyArgs): BuiltRequestBody {
       return { body: params.toString(), contentType: 'application/x-www-form-urlencoded' };
     }
     case 'form-data': {
+      if (formData?.some((field) => !field.filename && field.contentType)) {
+        return encodeMultipart(formData);
+      }
       const fd = new FormData();
       if (formData) {
         for (const field of formData) {

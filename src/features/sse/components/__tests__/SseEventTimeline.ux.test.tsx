@@ -28,6 +28,13 @@ function renderTimeline(log: SseLogEntry[], droppedCount?: number) {
 }
 
 describe('SseEventTimeline UX', () => {
+  it('shows a system message whole and cuts event data to one line', () => {
+    const message = 'Stream closed: the server answered with application/json';
+    renderTimeline([entry(1), { kind: 'system', id: 's1', message, timestamp: 2 }]);
+    expect(screen.getByText(message)).not.toHaveClass('truncate');
+    expect(screen.getByText('payload 1')).toHaveClass('truncate');
+  });
+
   it('disables Clear on an empty log (S12)', () => {
     renderTimeline([]);
     expect(screen.getByRole('button', { name: 'Clear log' })).toBeDisabled();

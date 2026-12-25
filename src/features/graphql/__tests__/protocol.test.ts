@@ -122,21 +122,19 @@ describe('graphqlProtocol envelope', () => {
     expect(passed.signal).toBe(signal);
   });
 
-  it('reports a refreshed OAuth2 auth through ctx.onAuthRefreshed', async () => {
-    const refreshed = { type: 'oauth2', oauth2: { accessToken: 'fresh' } };
+  it('reports a failed token refresh through ctx.onWarning', async () => {
     executeRequestMock.mockResolvedValue({
       response: { status: 200 },
-      scriptResult: undefined,
-      refreshedAuth: refreshed,
+      warnings: ['refresh failed'],
     });
-    const onAuthRefreshed = vi.fn();
+    const onWarning = vi.fn();
     await graphqlProtocol.runRequest(gqlRequest(ENVELOPE), {
       signal: new AbortController().signal,
       variables: {},
-      onAuthRefreshed,
+      onWarning,
     } as never);
 
-    expect(onAuthRefreshed).toHaveBeenCalledWith(refreshed);
+    expect(onWarning).toHaveBeenCalledWith('refresh failed');
   });
 
   it('hands the substituted sent body to an onSentBody protocol option', async () => {

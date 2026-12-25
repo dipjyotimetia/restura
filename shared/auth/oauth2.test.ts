@@ -111,7 +111,7 @@ describe('postToken response handling', () => {
         fetch: respond('<html>gateway</html>', { status: 502 }),
         maxResponseBytes: 1024,
       })
-    ).rejects.toThrow(/non-JSON response \(502\)/);
+    ).rejects.toThrow('Token endpoint answered 502');
   });
 
   it('still surfaces RFC 6749 error bodies', async () => {
@@ -231,5 +231,91 @@ describe('device code client authentication', () => {
     await pollForDeviceToken(client as typeof device, 'dc', 0, 1, { fetch });
     expect(sent(fetch)[0]).toMatchObject({ client_id: 'c', device_code: 'dc' });
     expect(sent(fetch)[0]?.client_secret).toBe(secret);
+  });
+});
+
+describe('client authentication with Basic (RFC 6749 section 2.3.1)', () => {
+  const basic = {
+    ...config,
+    clientId: 'my app:1',
+    clientSecret: 'p@ss w+rd é',
+    clientAuthentication: 'basic' as const,
+    username: 'u',
+    password: 'p',
+    redirectUri: 'https://app/cb',
+    refreshToken: 'rt',
+    deviceAuthorizationUrl: 'https://idp/device',
+  };
+  const header = `Basic ${btoa('my+app%3A1:p%40ss+w%2Brd+%C3%A9')}`;
+  type Options = { fetch: typeof fetch };
+
+  it.each<[string, (options: Options) => Promise<unknown>]>([
+    ['client credentials', (o) => fetchClientCredentialsToken(basic, o)],
+    ['password', (o) => fetchPasswordToken({ ...basic, grantType: 'password' }, o)],
+    [
+      'authorization code',
+      (o) => exchangeCodeForToken({ ...basic, grantType: 'authorization_code' }, 'c', 'v', o),
+    ],
+    ['refresh', (o) => fetchRefreshToken({ ...basic, ...o })],
+    ['device code', (o) => fetchDeviceCode({ ...basic, grantType: 'device_code' }, o)],
+    [
+      'device token',
+      (o) => pollForDeviceToken({ ...basic, grantType: 'device_code' }, 'd', 0, 1, o),
+    ],
+  ])('puts the form-encoded id and secret in the header alone: %s', async (_grant, run) => {
+    const fetch = respond(JSON.stringify({ access_token: 'at', expires_in: 1 }));
+    await run({ fetch });
+    const init = vi.mocked(fetch).mock.calls[0]?.[1];
+    expect(new Headers(init?.headers).get('authorization')).toBe(header);
+    const form = new URLSearchParams(init?.body as string);
+    expect(form.has('client_id') || form.has('client_secret')).toBe(false);
+  });
+});
+
+describe('answers that are not the JSON of RFC 6749', () => {
+  const token = (fetch: typeof globalThis.fetch) => fetchClientCredentialsToken(config, { fetch });
+
+  it('reads a form-encoded token or error, as GitHub sends', async () => {
+    await expect(
+      token(respond('access_token=gho_1&scope=repo&token_type=bearer'))
+    ).resolves.toEqual({ access_token: 'gho_1', scope: 'repo', token_type: 'bearer' });
+    await expect(
+      token(respond('error=bad_verification_code&error_description=Too+old'))
+    ).rejects.toThrow('Too old');
+  });
+
+  it.each([
+    [503, '<html>down</html>', 'Token endpoint answered 503'],
+    [307, '', 'Token endpoint answered 307'],
+    [200, 'just=words', 'Token endpoint returned a non-JSON response (200)'],
+  ])('names the status %i of anything else', async (status, body, message) => {
+    await expect(token(respond(body, { status }))).rejects.toThrow(message);
+  });
+});
+
+describe('the device flow in plain words', () => {
+  const device = {
+    ...config,
+    grantType: 'device_code' as const,
+    deviceAuthorizationUrl: 'https://idp/device',
+  };
+
+  it.each([
+    ['access_denied', 'The sign-in was refused.'],
+    ['expired_token', /The code expired/],
+  ])('explains %s', async (error, message) => {
+    const fetch = respond(JSON.stringify({ error }), { status: 400 });
+    await expect(pollForDeviceToken(device, 'd', 0, 1, { fetch })).rejects.toThrow(message);
+  });
+
+  it('reads the numbers of a form-encoded code', async () => {
+    const fetch = respond(
+      'device_code=d&user_code=U-1&verification_uri=v&expires_in=900&interval=5'
+    );
+    await expect(fetchDeviceCode(device, { fetch })).resolves.toMatchObject({
+      user_code: 'U-1',
+      expires_in: 900,
+      interval: 5,
+    });
   });
 });

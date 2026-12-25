@@ -30,12 +30,14 @@
  */
 import type { Collection } from '../types';
 import { decryptEnvelope, encryptEnvelope, parseEnvelope, serializeEnvelope } from './crypto';
+import { applyAnswers } from './engine-answers';
 import { blobAddress, type SyncKeys, sameKdf, sha256Hex } from './engine-crypto';
 import { isSafeLayoutPath, layoutFilesToCollection } from './engine-layout';
-import { mergeFiles } from './engine-merge';
+import { keepFolderFiles, mergeFiles } from './engine-merge';
 import {
   isSyncBlobExistsError,
   type SyncFileConflict,
+  SyncIntegrityError,
   type SyncResolution,
   type SyncResolutions,
 } from './engine-types';
@@ -50,7 +52,7 @@ import {
   type SyncObjectMeta,
 } from './types';
 
-export type { SyncFileConflict, SyncResolution, SyncResolutions };
+export { type SyncFileConflict, SyncIntegrityError, type SyncResolution, type SyncResolutions };
 
 /** Last synced content per layout path: the 3-way merge base. */
 export type SyncBase = Record<string, { sha256: string; content: string }>;
@@ -107,18 +109,6 @@ export class SyncRollbackError extends Error {
   constructor(message: string) {
     super(message);
     this.name = 'SyncRollbackError';
-  }
-}
-
-export type SyncIntegrityCode =
-  'manifest' | 'index-auth' | 'hash-mismatch' | 'blob-mismatch' | 'revision' | 'resolution';
-
-export class SyncIntegrityError extends Error {
-  readonly code: SyncIntegrityCode;
-  constructor(message: string, code: SyncIntegrityCode = 'manifest') {
-    super(message);
-    this.name = 'SyncIntegrityError';
-    this.code = code;
   }
 }
 
@@ -203,8 +193,13 @@ export async function syncCollection(input: SyncCollectionInput): Promise<SyncRe
             : await sha256Hex(new TextEncoder().encode(conflict.local));
       }
       if (result.conflicts.length > 0) {
-        const answers = applicableResolutions(result.conflicts, input.resolutions);
-        if (!answers) {
+        const answered = applyAnswers(
+          merged,
+          result.conflicts,
+          input.resolutions,
+          input.binding.collectionId
+        );
+        if (!answered) {
           return {
             status: 'conflicts',
             conflicts: result.conflicts,
@@ -212,45 +207,9 @@ export async function syncCollection(input: SyncCollectionInput): Promise<SyncRe
             remoteRevision: remote?.value.revision ?? 0,
           };
         }
-        for (const [path, content] of answers) {
-          if (content === null) merged.delete(path);
-          else merged.set(path, content);
-        }
-        // Hand-edited answers bypassed prepareCollectionForSync: run them
-        // through it (parse → always-on redaction → layout) so a secret
-        // typed into the merge editor never reaches the bucket or the base.
-        if ([...answers.values()].some((content) => content !== null)) {
-          let clean: Record<string, string>;
-          try {
-            clean = prepareCollectionForSync(
-              layoutFilesToCollection(Object.fromEntries(merged), input.binding.collectionId)
-            ).files;
-          } catch (error) {
-            // A hand-edited answer the layout reader accepts but the collection
-            // parser cannot read (e.g. a mapping with no `info`) throws a raw
-            // TypeError deep in the parser. Report it as the bad resolution it is.
-            if (error instanceof SyncIntegrityError) throw error;
-            const edited = [...answers]
-              .filter(([, content]) => content !== null)
-              .map(([path]) => path);
-            throw new SyncIntegrityError(
-              `The resolved content for ${edited.join(', ')} is not a valid collection file.`,
-              'resolution'
-            );
-          }
-          for (const [path, content] of answers) {
-            if (content === null) continue;
-            const redacted = clean[path];
-            if (redacted === undefined) {
-              throw new SyncIntegrityError(
-                `The resolved content for ${path} is not a valid collection file.`,
-                'resolution'
-              );
-            }
-            merged.set(path, redacted);
-          }
-        }
+        merged = answered;
       }
+      keepFolderFiles(merged, [result.remote, result.local]);
     }
 
     const newBase: SyncBase = Object.create(null) as SyncBase;
@@ -299,29 +258,6 @@ export async function syncCollection(input: SyncCollectionInput): Promise<SyncRe
   throw lastConflict instanceof SyncConflictError
     ? lastConflict
     : new SyncConflictError(null, null, 'The remote kept changing; try again.');
-}
-
-/** Every conflict needs an answer bound to the remote hash it still has; else none apply. */
-function applicableResolutions(
-  conflicts: SyncFileConflict[],
-  resolutions: SyncResolutions | undefined
-): Map<string, string | null> | null {
-  if (!resolutions) return null;
-  const out = new Map<string, string | null>();
-  for (const conflict of conflicts) {
-    const answer: SyncResolution | undefined = Object.hasOwn(resolutions, conflict.path)
-      ? resolutions[conflict.path]
-      : undefined;
-    if (
-      !answer ||
-      answer.remoteSha256 !== conflict.remoteSha256 ||
-      answer.localSha256 !== conflict.localSha256
-    ) {
-      return null;
-    }
-    out.set(conflict.path, answer.content);
-  }
-  return out;
 }
 
 function guardRollback(input: SyncCollectionInput, remote: RemoteRef | null) {

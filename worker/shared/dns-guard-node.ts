@@ -15,7 +15,11 @@ import type { LookupAddress } from 'node:dns';
 import * as dns from 'node:dns/promises';
 import type { LookupFunction } from 'node:net';
 import * as net from 'node:net';
-import { assertResolvedAddressAllowed, isCloudMetadataHost } from '@shared/protocol/url-validation';
+import {
+  assertResolvedAddressAllowed,
+  isCloudMetadataHost,
+  loopbackName,
+} from '@shared/protocol/url-validation';
 
 export interface NodeDnsGuardOptions {
   /** Permit localhost / 127.0.0.1 / ::1 — typically only on `ENVIRONMENT=development`. */
@@ -81,7 +85,7 @@ export async function assertNodeHostnameSafe(
 
   let records: LookupAddress[];
   try {
-    records = await dns.lookup(hostname, { all: true });
+    records = await dns.lookup(loopbackName(hostname), { all: true });
   } catch (err) {
     const code = (err as NodeJS.ErrnoException).code ?? '';
     if (options.resolvedByProxy === true && UNKNOWN_NAME_CODES.has(code)) return [];

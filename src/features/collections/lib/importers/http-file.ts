@@ -1,5 +1,13 @@
 import { v4 as uuid } from 'uuid';
-import type { BodyType, Collection, CollectionItem, HttpRequest, KeyValue } from '@/types';
+import type {
+  AuthConfig,
+  BodyType,
+  Collection,
+  CollectionItem,
+  HttpRequest,
+  KeyValue,
+} from '@/types';
+import { multipartFormRows, parseMultipartText } from './multipartText';
 import { coerceHttpMethod, type ImportResult, type ImportWarning } from './types';
 
 /**
@@ -259,7 +267,10 @@ function parseBlock(
   }
 
   const contentTypeHeader = headers.find((h) => h.key.toLowerCase() === 'content-type');
-  const bodyType = inferBodyType(contentTypeHeader?.value, bodyText);
+  const body = convertBody(contentTypeHeader?.value, bodyText);
+  // The form is built again, under a boundary of its own.
+  if (body.type === 'form-data') headers.splice(headers.indexOf(contentTypeHeader as KeyValue), 1);
+  const auth = takeAuth(headers);
 
   trackDynamicVars(rawUrl, dynamicVarCounts);
   for (const h of headers) trackDynamicVars(h.value, dynamicVarCounts);
@@ -273,8 +284,8 @@ function parseBlock(
     url,
     headers,
     params,
-    body: { type: bodyType, ...(bodyType !== 'none' ? { raw: bodyText } : {}) },
-    auth: { type: 'none' },
+    body,
+    auth,
     ...(preRequestScript ? { preRequestScript } : {}),
     ...(testScript ? { testScript } : {}),
   };
@@ -365,7 +376,7 @@ function splitUrlAndParams(rawUrl: string): { url: string; params: KeyValue[] } 
       const eqIdx = pair.indexOf('=');
       const key = eqIdx === -1 ? pair : pair.slice(0, eqIdx);
       const value = eqIdx === -1 ? '' : pair.slice(eqIdx + 1);
-      return { id: uuid(), key, value, enabled: true };
+      return { id: uuid(), key, value, enabled: true, ...(eqIdx === -1 ? { nameOnly: true } : {}) };
     });
   return { url: base, params };
 }
@@ -377,6 +388,43 @@ function inferBodyType(contentType: string | undefined, bodyText: string): BodyT
   if (ct.includes('xml')) return 'xml';
   if (ct.includes('x-www-form-urlencoded')) return 'x-www-form-urlencoded';
   return 'text';
+}
+
+/**
+ * The body as both tools send it: a multipart one with CRLF line ends, a form one
+ * with the line breaks around its `&` taken out.
+ */
+function convertBody(contentType: string | undefined, text: string): HttpRequest['body'] {
+  if (text && /^multipart\//i.test(contentType ?? '')) {
+    const raw = `${text.replace(/\r?\n/g, '\r\n')}\r\n`;
+    const parts = /form-data/i.test(contentType ?? '') ? parseMultipartText(raw) : undefined;
+    // A file included with `< ./path` is already reported as not read.
+    return parts
+      ? { type: 'form-data', formData: multipartFormRows(parts, () => {}) }
+      : { type: 'text', raw };
+  }
+  const type = inferBodyType(contentType, text);
+  if (type === 'none') return { type };
+  const raw =
+    type === 'x-www-form-urlencoded'
+      ? text.replace(/\n[ \t]*&/g, '&').replace(/&[ \t]*\n[ \t]*/g, '&')
+      : text;
+  return { type, raw };
+}
+
+/** `user password` or `user:password`; a `{{var}}` counts as one word. */
+const PLAIN_CREDENTIALS =
+  /^(basic|digest)\s+((?:\{\{[^{}]*\}\}|[^\s:{}="])+)(?:\s+|:)(\S(?:.*\S)?)$/i;
+
+/** Both tools take the name and password as they are in an Authorization header, and encode them. */
+function takeAuth(headers: KeyValue[]): AuthConfig {
+  const at = headers.findIndex((h) => h.key.toLowerCase() === 'authorization');
+  const [, scheme, username, password] = PLAIN_CREDENTIALS.exec(headers[at]?.value ?? '') ?? [];
+  if (!scheme || !username || !password) return { type: 'none' };
+  headers.splice(at, 1);
+  return scheme.toLowerCase() === 'basic'
+    ? { type: 'basic', basic: { username, password } }
+    : { type: 'digest', digest: { username, password } };
 }
 
 function trackDynamicVars(text: string, counts: Map<string, number>): void {

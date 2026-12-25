@@ -152,6 +152,9 @@ describe('socketioManager (desktop IPC path)', () => {
     fire(socketioChannels.error(id), { message: 'unauthorized', willRetry: false });
     expect(conn().status).toBe('disconnected');
     expect(lastEvent()).toMatchObject({ eventName: 'connect_error', args: ['unauthorized'] });
+
+    fire(socketioChannels.error(id), { message: 'no', willRetry: false, data: { code: 'E1' } });
+    expect(lastEvent()).toMatchObject({ args: ['no', { code: 'E1' }] });
   });
 
   it('leaves "reconnecting" once main reports reconnect_failed', () => {

@@ -1,4 +1,4 @@
-import type { UnreadableFile } from '@shared/opencollection/unreadable-files';
+import { CONFLICT_REASON, type UnreadableFile } from '@shared/opencollection/unreadable-files';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CollectionItem } from '@/types';
@@ -9,11 +9,9 @@ const h = vi.hoisted(() => ({
   reopen: vi.fn(),
 }));
 vi.mock('sonner', () => ({ toast: { error: h.error, warning: vi.fn(), success: vi.fn() } }));
-vi.mock('@/store/useFileCollectionStore', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/store/useFileCollectionStore')>()),
-  revealCollectionFile: h.reveal,
-  openCollectionFromDirectory: h.reopen,
-}));
+vi.mock('@/store/lib/relinkFolder', () => ({ openFolder: h.reopen }));
+
+vi.mock('@/store/lib/fileCollectionShell', () => ({ revealCollectionFile: h.reveal }));
 
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
@@ -21,10 +19,10 @@ import { UnreadableFilesNotice } from '../UnreadableFilesNotice';
 
 const yaml = (path: string): UnreadableFile => ({ path, kind: 'yaml', line: 4, reason: 'bad' });
 
-function show(unreadableFiles: UnreadableFile[], itemFiles = {}) {
+function show(unreadableFiles: UnreadableFile[], itemFiles = {}, onGit?: () => void) {
   useFileCollectionStore.getState().registerFileCollection('c', '/repo/shop');
   useFileCollectionStore.getState().setFolderStatus('c', { unreadableFiles, itemFiles });
-  render(<UnreadableFilesNotice collectionId="c" />);
+  return render(<UnreadableFilesNotice collectionId="c" {...(onGit ? { onGit } : {})} />);
 }
 
 describe('UnreadableFilesNotice', () => {
@@ -88,6 +86,15 @@ describe('UnreadableFilesNotice', () => {
     h.reopen.mockResolvedValueOnce({ success: false, error: 'no root' });
     fireEvent.click(button);
     await waitFor(() => expect(h.error).toHaveBeenCalledOnce());
+  });
+
+  it('leads to the Git dialog when a merge left the markers, and only then', () => {
+    const onGit = vi.fn();
+    show([yaml('get.yaml')], {}, onGit).unmount();
+    expect(screen.queryByRole('button', { name: 'Resolve in Git…' })).toBeNull();
+    show([{ ...yaml('get.yaml'), reason: CONFLICT_REASON }], {}, onGit);
+    fireEvent.click(screen.getByRole('button', { name: 'Resolve in Git…' }));
+    expect(onGit).toHaveBeenCalledOnce();
   });
 
   it('keeps a long list short', () => {

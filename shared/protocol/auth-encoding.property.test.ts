@@ -1,8 +1,9 @@
 import * as fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
-import { canonicalSigV4HeaderValue, canonicalSigV4Uri } from './auth-signer';
+import { canonicalSigV4HeaderValue } from './auth-signer';
 import { buildRequestBody } from './body-builder';
 import { buildOAuth1BaseString, oauth1PercentEncode } from './oauth1-signer';
+import { canonicalSigV4Uri } from './sigv4-uri';
 
 const runs = { numRuns: 80 };
 const text = fc.string({ maxLength: 40, unit: 'grapheme' });

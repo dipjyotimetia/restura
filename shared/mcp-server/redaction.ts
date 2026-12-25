@@ -16,6 +16,7 @@
 
 import { redactVariableValue, scanUrlCredentials } from '../collections/postman/text-redaction';
 import { SECRET_FIELDS_BY_AUTH_BLOCK } from '../secrets/auth-fields';
+import { isReferenceOnly } from '../secrets/reference-only';
 import { isSecretHandle, redactSecret } from '../secrets/secret-ref';
 
 /**
@@ -145,8 +146,9 @@ function redactValueAtSecretField(value: unknown): unknown {
       return redacted;
     }
   }
-  // Plain string / number / etc. at a secret field — replace with empty.
-  return '';
+  // Plain string / number / etc. at a secret field: replace with empty, unless it
+  // only names variables (`Bearer {{token}}`).
+  return isReferenceOnly(value) ? value : '';
 }
 
 /**

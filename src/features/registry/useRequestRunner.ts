@@ -17,6 +17,7 @@
  */
 
 import { useCallback } from 'react';
+import { toast } from 'sonner';
 import { withEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
 import {
@@ -32,7 +33,7 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useRuntimeVariablesStore } from '@/store/useRuntimeVariablesStore';
-import type { AuthConfig, Request, Response } from '@/types';
+import type { Request, Response } from '@/types';
 import { protocolRegistry } from './registry';
 import type { ProtocolScriptResult, StreamRunHooks } from './types';
 
@@ -159,14 +160,6 @@ export function useRequestRunner() {
         }
       };
 
-      // Write a refreshed OAuth2 token back only when the request owns that
-      // auth; a refreshed *inherited* auth must not be materialised onto it.
-      const onAuthRefreshed = (auth: AuthConfig) => {
-        if (originTabId && rawRequest.type === 'http' && rawRequest.auth?.type === 'oauth2') {
-          useRequestStore.getState().updateRequestForTab(originTabId, { auth });
-        }
-      };
-
       // Script env writes go to the environment this request runs against:
       // captured now, so switching environment mid-request cannot redirect them.
       const savedRequestId = originTabId
@@ -199,7 +192,7 @@ export function useRequestRunner() {
           secretVariables,
           secretNames: sendSecretNames,
           onScriptResult,
-          onAuthRefreshed,
+          onWarning: (message) => toast.warning(message, { id: 'oauth2-refresh', duration: 6000 }),
           ...(Object.keys(protocolOptions).length > 0 ? { protocolOptions } : {}),
           ...(options?.stream ? { stream: options.stream } : {}),
         });

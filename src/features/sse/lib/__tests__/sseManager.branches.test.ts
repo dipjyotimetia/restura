@@ -153,6 +153,22 @@ describe('sseManager (web)', () => {
     expect(conn(id).status).toBe('disconnected');
   });
 
+  it('says what an address answered that is no event stream', async () => {
+    mockExecute.mockResolvedValueOnce(
+      response(['{"ok":', 'true}'], { contentType: 'application/json' })
+    );
+    sseManager.connect(id, URL_);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(messages(id).at(-1)).toBe(
+      'The server answered 200 with application/json, not with an event stream\n{"ok":true}'
+    );
+
+    mockExecute.mockResolvedValueOnce(new Response('{"error":"expired"}', { status: 401 }));
+    sseManager.connect(id, URL_);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(messages(id).at(-1)).toBe('HTTP 401\n{"error":"expired"}');
+  });
+
   it('a failed HTTP reply without a body still ends the attempt', async () => {
     mockExecute.mockResolvedValue(response([], { status: 500, noBody: true }));
     sseManager.connect(id, URL_);
@@ -360,6 +376,15 @@ describe('sseManager (Electron)', () => {
     expect(messages(id).some((m) => m.startsWith('Reconnecting in 40 ms'))).toBe(true);
   });
 
+  it('says what a reply that is no event stream was, as on the web', () => {
+    sseManager.connect(id, URL_);
+    emit('sse:open');
+    const answer = 'The server answered 200 with text/html, not with an event stream\n<h1>';
+    emit('sse:close', { reason: 'stream ended', fatal: true, answer });
+    expect(messages(id)).toEqual([`Connected to ${URL_}`, answer]);
+    expect(conn(id).status).toBe('disconnected');
+  });
+
   it('closes without a reason or payload fields and reconnects', async () => {
     sseManager.connect(id, URL_);
     emit('sse:open');
@@ -390,6 +415,25 @@ describe('sseManager (Electron)', () => {
     sseManager.connect(id, URL_);
     await vi.advanceTimersByTimeAsync(0);
     expect(messages(id)).toContain('Failed to connect: unknown error');
+  });
+
+  it('reports a refused connect once, with the start of its body, and does not retry it', async () => {
+    connect.mockImplementationOnce(async () => {
+      emit('sse:error', { message: 'HTTP 401 Unauthorized' });
+      emit('sse:close', { reason: 'HTTP 401', fatal: true });
+      return {
+        success: false,
+        error: 'HTTP 401 Unauthorized',
+        status: 401,
+        statusText: 'Unauthorized',
+        body: 'x'.repeat(600),
+      };
+    });
+    sseManager.connect(id, URL_);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(messages(id)).toEqual([`HTTP 401 Unauthorized\n${'x'.repeat(500)}…`]);
+    expect(connect).toHaveBeenCalledOnce();
+    expect(conn(id).status).toBe('disconnected');
   });
 
   it('ignores error events and replies once the user disconnected', async () => {

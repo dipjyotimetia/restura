@@ -6,6 +6,7 @@ import {
   buildActiveRequestVariableResolution,
   collectionScopedResolver,
 } from '@/lib/shared/activeRequestScopes';
+import { useLoadTestStore } from '@/store/useLoadTestStore';
 import type { AuthConfig, Collection, HttpRequest } from '@/types';
 import {
   clampLoadTestOptions,
@@ -66,19 +67,6 @@ vi.mock('@/store/useRequestStore', () => ({
     }),
   },
 }));
-// Same routing as the real persistRefreshedSendAuth, with the owner write spied.
-vi.mock('@/features/auth/lib/persistInheritedAuth', () => ({
-  persistRefreshedSendAuth: (
-    request: { id: string; auth?: AuthConfig },
-    inherited: boolean,
-    refreshed: AuthConfig | undefined,
-    saveOwn: (auth: AuthConfig) => void
-  ) => {
-    if (!refreshed) return;
-    if (request.auth?.type === 'oauth2') saveOwn(refreshed);
-    else if (inherited) persistRefreshedInheritedAuth(request.id, refreshed);
-  },
-}));
 vi.mock('@/store/useCollectionStore', () => ({
   useCollectionStore: {
     getState: () => ({ getCollectionByItemId: () => activeCollection.current }),
@@ -103,6 +91,7 @@ function ok(status = 200, time = 5) {
 }
 
 beforeEach(() => {
+  useLoadTestStore.setState({ runs: [] });
   updateRequestForTab.mockReset();
   persistRefreshedInheritedAuth.mockReset();
   mockExec.mockReset();
@@ -201,6 +190,82 @@ describe('runLoadTest', () => {
       { timeMs: 0, status: 0, ok: false },
       { timeMs: 0, status: 0, ok: false },
       { timeMs: 0, status: 0, ok: false },
+    ]);
+  });
+
+  it.each([
+    ['desktop', { status: 0, body: 'Rate limit exceeded' }],
+    ['web', { status: 429, body: 'Rate limit exceeded. Maximum 100 requests per minute.' }],
+  ])(
+    "sends again what Restura's own limit refused, and counts no error (%s)",
+    async (_, refusal) => {
+      vi.useFakeTimers();
+      try {
+        mockExec
+          .mockResolvedValueOnce(ok())
+          .mockResolvedValueOnce({ transportOk: false, response: refusal } as Awaited<
+            ReturnType<typeof executeRequest>
+          >);
+        const onProgress = vi.fn();
+        const running = runLoadTest(
+          req(),
+          { iterations: 3, concurrency: 1 },
+          onProgress,
+          new AbortController().signal
+        );
+        await vi.advanceTimersByTimeAsync(500);
+        expect(mockExec).toHaveBeenCalledTimes(2);
+        expect(onProgress.mock.lastCall?.[0]).toMatchObject({ completed: 1, throttled: true });
+        await vi.advanceTimersByTimeAsync(600);
+        const final = await running;
+        expect(mockExec).toHaveBeenCalledTimes(4);
+        expect(mockExec).toHaveBeenCalledWith(expect.objectContaining({ bulk: true }));
+        expect(final.samples.map((s) => s.ok)).toEqual([true, true, true]);
+        expect(final.throttled).toBeUndefined();
+      } finally {
+        vi.useRealTimers();
+      }
+    }
+  );
+
+  it('Stop ends the wait for its own limit at once', async () => {
+    mockExec.mockResolvedValue({
+      transportOk: false,
+      response: { status: 0, body: 'Rate limit exceeded' },
+    } as Awaited<ReturnType<typeof executeRequest>>);
+    const controller = new AbortController();
+    const running = runLoadTest(
+      req(),
+      { iterations: 3, concurrency: 1 },
+      (p) => p.throttled && controller.abort(),
+      controller.signal
+    );
+    expect((await running).completed).toBe(0);
+    expect(useLoadTestStore.getState().runs).toHaveLength(0);
+  });
+
+  it('records a finished run and a stopped one for the Runs panel', async () => {
+    await runLoadTest(
+      { ...req(), name: '' },
+      { iterations: 2, concurrency: 9_999 },
+      vi.fn(),
+      new AbortController().signal
+    );
+    const controller = new AbortController();
+    await runLoadTest(
+      req(),
+      { iterations: 5, concurrency: 1 },
+      (p) => p.completed === 2 && controller.abort(),
+      controller.signal
+    );
+    expect(useLoadTestStore.getState().runs).toEqual([
+      expect.objectContaining({ requestName: 'Load me', iterations: 5, stopped: true }),
+      expect.objectContaining({
+        requestName: 'https://x.test/api',
+        stopped: false,
+        concurrency: MAX_LOAD_CONCURRENCY,
+        stats: expect.objectContaining({ count: 2, errors: 0 }),
+      }),
     ]);
   });
 
@@ -366,80 +431,34 @@ describe('runLoadTest — OAuth2 refresh near expiry', () => {
       expiresAt: Date.now() + 5_000,
     },
   });
-  const refreshed = (): AuthConfig => ({
-    type: 'oauth2',
-    oauth2: {
-      accessToken: 'new',
-      refreshToken: 'rt-2',
-      tokenUrl: 'https://auth.test/token',
-      clientId: 'c',
-      expiresAt: Date.now() + 3_600_000,
-    },
-  });
-  /** Stands in for executeRequest: refreshes (and counts it) whenever the auth it gets is near expiry. */
-  function refreshingExecutor(result: () => AuthConfig | undefined) {
-    const seen: string[] = [];
+  it('attempts a failed refresh once, then sends the rest with the existing token', async () => {
     let refreshes = 0;
     mockExec.mockImplementation(async (options) => {
-      const o = options.request.auth.oauth2;
-      const near = o?.expiresAt !== undefined && o.expiresAt - Date.now() < 60_000;
-      seen.push(String(o?.accessToken));
-      await new Promise((resolve) => setTimeout(resolve, 5));
-      if (!near) return ok();
+      const expiresAt = options.request.auth.oauth2?.expiresAt;
+      if (expiresAt === undefined) return ok();
       refreshes++;
-      const auth = result();
-      return { ...ok(), ...(auth ? { refreshedAuth: auth } : {}) } as Awaited<
+      return { ...ok(), warnings: ['OAuth2 token refresh failed'] } as Awaited<
         ReturnType<typeof executeRequest>
       >;
     });
-    return { seen, refreshes: () => refreshes };
-  }
-
-  it('refreshes once, sends later iterations with the new token, and persists it', async () => {
-    const exec = refreshingExecutor(refreshed);
     const final = await runLoadTest(
       { ...req(), auth: expiring() },
-      { iterations: 10, concurrency: 5 },
-      vi.fn(),
-      new AbortController().signal
-    );
-    expect(final.completed).toBe(10);
-    expect(exec.refreshes()).toBe(1);
-    expect(exec.seen.filter((token) => token === 'old')).toHaveLength(1);
-    expect(updateRequestForTab).toHaveBeenCalledTimes(1);
-    expect(updateRequestForTab.mock.calls[0]?.[0]).toBe('tab-1');
-    expect(updateRequestForTab.mock.calls[0]?.[1].auth.oauth2.accessToken).toBe('new');
-    expect(persistRefreshedInheritedAuth).not.toHaveBeenCalled();
-  });
-
-  it('persists a refreshed inherited auth onto its owner, not the request', async () => {
-    mockInherit.mockReturnValue({ auth: expiring() } as ReturnType<
-      typeof resolveInheritedAuthForSend
-    >);
-    const exec = refreshingExecutor(refreshed);
-    await runLoadTest(
-      req(),
-      { iterations: 6, concurrency: 3 },
-      vi.fn(),
-      new AbortController().signal
-    );
-    expect(exec.refreshes()).toBe(1);
-    expect(persistRefreshedInheritedAuth).toHaveBeenCalledTimes(1);
-    expect(persistRefreshedInheritedAuth.mock.calls[0]?.[0]).toBe('r1');
-    expect(updateRequestForTab).not.toHaveBeenCalled();
-  });
-
-  it('attempts a failed refresh once, then sends the rest with the existing token', async () => {
-    const exec = refreshingExecutor(() => undefined);
-    const final = await runLoadTest(
-      { ...req(), auth: expiring() },
-      { iterations: 8, concurrency: 4 },
+      { iterations: 8, concurrency: 1 },
       vi.fn(),
       new AbortController().signal
     );
     expect(final.completed).toBe(8);
-    expect(exec.refreshes()).toBe(1);
-    expect(updateRequestForTab).not.toHaveBeenCalled();
+    expect(refreshes).toBe(1);
+
+    // A warning that is not about a login changes nothing.
+    mockExec.mockImplementation(async () => ({ ...ok(), warnings: ['other'] }) as never);
+    await runLoadTest(
+      req(),
+      { iterations: 1, concurrency: 1 },
+      vi.fn(),
+      new AbortController().signal
+    );
+    expect(mockExec.mock.lastCall?.[0].request.auth).toEqual(req().auth);
   });
 
   it('passes the environment-only values for pm.environment', async () => {

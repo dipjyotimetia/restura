@@ -6,6 +6,7 @@
  *
  * Strategy:
  *  - Inline plaintext (`string` or `{ kind: 'inline', value }`) → empty.
+ *  - Only `{{variable}}` references (`Bearer {{token}}`) → preserved: a pointer.
  *  - Handle references (`{ kind: 'handle', id }`) → preserved. The handle id
  *    is opaque on its own (broker credential handles are deterministic but
  *    bound to a renderer-local connection id in main); same-machine re-import
@@ -22,6 +23,7 @@
  */
 
 import { SECRET_FIELDS_BY_AUTH_BLOCK } from '@shared/secrets/auth-fields';
+import { isLiteralValue, isReferenceOnly } from '@shared/secrets/reference-only';
 import type { SecretValue } from '@shared/secrets/secret-ref';
 
 // Single source of truth shared with the renderer-side export redactor
@@ -31,10 +33,12 @@ import type { SecretValue } from '@shared/secrets/secret-ref';
 const SECRET_FIELDS_BY_AUTH_TYPE: Record<string, readonly string[]> = SECRET_FIELDS_BY_AUTH_BLOCK;
 
 function redactSecretValue(value: unknown): SecretValue {
-  if (typeof value === 'string') return '';
+  if (typeof value === 'string') return isReferenceOnly(value) ? value : '';
   if (value && typeof value === 'object') {
     const v = value as { kind?: unknown; value?: unknown; id?: unknown; label?: unknown };
-    if (v.kind === 'inline') return { kind: 'inline', value: '' };
+    if (v.kind === 'inline') {
+      return { kind: 'inline', value: isReferenceOnly(v.value) ? v.value : '' };
+    }
     if (v.kind === 'handle' && typeof v.id === 'string') {
       return typeof v.label === 'string'
         ? { kind: 'handle', id: v.id, label: v.label }
@@ -95,7 +99,9 @@ export function redactSecretVariablesForExport<T extends { secret?: boolean; val
   variables: readonly T[] | undefined
 ): T[] | undefined {
   if (!variables) return undefined;
-  return variables.map((v) => (v.secret ? { ...v, value: '' } : { ...v }));
+  return variables.map((v) =>
+    v.secret && isLiteralValue(v.value) ? { ...v, value: '' } : { ...v }
+  );
 }
 
 /**
@@ -111,12 +117,12 @@ export function authHasPlaintextSecret(auth: unknown): boolean {
     if (!isPlainObject(block)) continue;
     for (const field of secretFields) {
       const value = block[field];
-      if (typeof value === 'string' && value.length > 0) return true;
+      if (typeof value === 'string' && isLiteralValue(value)) return true;
       if (
         isPlainObject(value) &&
         value.kind === 'inline' &&
         typeof value.value === 'string' &&
-        value.value.length > 0
+        isLiteralValue(value.value)
       ) {
         return true;
       }

@@ -1,4 +1,3 @@
-import type { DescMessage } from '@bufbuild/protobuf';
 import { AlertCircle, Code2, Laptop, Play } from 'lucide-react';
 import { toast } from 'sonner';
 import { TargetBarIconButton } from '@/components/shared/TargetBarIconButton';
@@ -11,21 +10,14 @@ import { isElectron } from '@/lib/shared/platform';
 import { modLabel } from '@/lib/shared/shortcuts';
 import type { GrpcMethodType } from '@/types';
 import GrpcStreamingControls from './GrpcStreamingControls';
-
-interface StreamControl {
-  sendMessage: (msg: unknown) => void;
-  endStream: () => void;
-  cancelStream: () => void;
-  /** Input schema for 64-bit-precise parsing of typed messages (parseGrpcMessageJson). */
-  inputSchema?: () => DescMessage | undefined;
-}
+import type { BuilderStreamControl } from './runBuilderStream';
 
 export interface GrpcInvocationBarProps {
   methodType: GrpcMethodType;
   url: string;
   isLoading: boolean;
   isFormValid: boolean;
-  streamControl: StreamControl | null;
+  streamControl: BuilderStreamControl | null;
   urlError?: string | undefined;
   isUrlValid: boolean;
   onMethodTypeChange: (methodType: GrpcMethodType) => void;

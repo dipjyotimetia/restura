@@ -90,7 +90,7 @@ describe('prepareCodegen', () => {
     ).toBe('MAC at');
   });
 
-  it('places API keys in a header or the query, and never overrides a user header', () => {
+  it('places API keys in a header or the query, and replaces a header row, as a send does', () => {
     const header = auth({ type: 'api-key', apiKey: { key: 'X-Key', value: 'k', in: 'header' } });
     expect(header.resolvedHeaders['X-Key']).toBe('k');
     const query = auth({ type: 'api-key', apiKey: { key: 'key', value: 'k', in: 'query' } }, true);
@@ -105,7 +105,7 @@ describe('prepareCodegen', () => {
       })
     );
     expect(userAuth.resolvedHeaders).toEqual({
-      authorization: '[REDACTED]',
+      Authorization: 'Bearer <token>',
       'Content-Type': 'application/json',
     });
   });
@@ -138,7 +138,6 @@ describe('prepareCodegen', () => {
       { Authorization: 'Bearer api.dev' },
     ],
     [{ type: 'api-key' }, {}],
-    [{ type: 'api-key', apiKey: { key: 'x-token', value: 'k', in: 'header' } }, {}],
   ] as [AuthConfig, object][])(
     'gives a half-filled %j the headers a send has',
     (config, headers) => {

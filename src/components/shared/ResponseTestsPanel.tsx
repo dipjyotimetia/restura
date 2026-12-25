@@ -29,6 +29,13 @@ export function scriptsFailed(scripts: SendScripts): boolean {
   return scriptErrors(scripts?.preRequest).length + scriptErrors(scripts?.test).length > 0;
 }
 
+/** Whether a script or one of its tests failed. */
+export function testsFailed(scripts: SendScripts): boolean {
+  return (
+    scriptsFailed(scripts) || (scripts?.test?.tests ?? []).some((t) => !t.passed && !t.skipped)
+  );
+}
+
 /** The Tests tab's badge: "Error" when either script failed, else passed/total. */
 export function testsBadge(scripts: SendScripts): string | undefined {
   const failed = scriptsFailed(scripts);

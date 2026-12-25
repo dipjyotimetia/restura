@@ -28,7 +28,9 @@ import { authHeaderNames, withConnectionQuery } from '@shared/protocol/request-s
 import { readSseErrorBody } from '@shared/protocol/sse-run';
 import { v4 as uuidv4 } from 'uuid';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
+import { shouldRefreshOAuth2 } from '@/features/auth/lib/loginSessions';
 import type { ProtocolModule, ProtocolStreamHandle } from '@/features/registry/types';
+import { refreshStreamAuth } from '@/lib/shared/connectLogin';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { createSseDesktopAdapter } from '@/lib/shared/streaming/desktopStreamAdapter';
 import {
@@ -37,7 +39,7 @@ import {
   type StreamConnectResult,
 } from '@/lib/shared/streaming/streamSession';
 import { executeProxiedStreamingRequest } from '@/lib/shared/transport';
-import type { SseRequest } from '@/types';
+import type { AuthConfig, SseRequest } from '@/types';
 import { sseUnsupportedAuthError } from './lib/sseAuth';
 import { buildSseStreamSpec } from './lib/sseManager';
 import { type ParsedSseEvent, SseParser } from './lib/sseParser';
@@ -83,11 +85,13 @@ function httpAnswerHandle(
  * — abort closes the underlying stream and ends the iterator. A non-2xx
  * answer does not throw: it comes back with its status (and, with
  * `readErrorBody`, its bounded body) so a bounded run's script sees it.
+ * `storedAuth` is the request's auth before a run filled its `{{vars}}` in.
  */
 async function openSseStream(
   request: unknown,
   ctx: { signal: AbortSignal },
-  readErrorBody: boolean
+  readErrorBody: boolean,
+  storedAuth?: AuthConfig
 ): Promise<OpenedSse> {
   if (
     request === null ||
@@ -105,7 +109,16 @@ async function openSseStream(
   // Header-based auth (basic/bearer/api-key/oauth2); sign-at-wire types are refused.
   const unsupported = sseUnsupportedAuthError(sseReq.auth);
   if (unsupported) throw new Error(unsupported);
-  const credential = buildAuthCredential(sseReq.auth);
+  let { auth } = sseReq;
+  // Asked first: a login that needs nothing must not cost the capture window a tick.
+  if (auth && shouldRefreshOAuth2(auth)) {
+    auth = await refreshStreamAuth(auth, {
+      requestId: sseReq.id,
+      storedAuth: storedAuth ?? sseReq.auth,
+      signal: ctx.signal,
+    });
+  }
+  const credential = buildAuthCredential(auth);
   // Same rule as a live connect (`resolveSseConnect`): never connect without it.
   if (credential.requiresMainSideApply) {
     throw new Error(
@@ -196,6 +209,10 @@ function readSseBody(
   if (!response.body) {
     ourCtrl.abort();
     unlink();
+    // 204 and 205 never have one: an answer without events, as in the CLI.
+    if (response.status === 204 || response.status === 205) {
+      return { events: (async function* () {})(), close: async () => undefined };
+    }
     throw new Error('SSE response has no body');
   }
 
@@ -348,6 +365,7 @@ async function sseStartStreamElectron(
 
 export const sseProtocol: ProtocolModule = {
   ...sseProtocolMeta,
-  runRequest: (request, ctx) => runSseRequest(request, ctx, (r, c) => openSseStream(r, c, true)),
+  runRequest: (request, ctx) =>
+    runSseRequest(request, ctx, (r, c) => openSseStream(r, c, true, request.auth)),
   startStream: sseStartStream,
 };

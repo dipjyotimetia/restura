@@ -36,7 +36,7 @@ describe('parseQuery', () => {
       { key: 'q', value: 'a%20b' },
       { key: 'pct', value: '100%' },
       { key: 'plus', value: 'a+b' },
-      { key: 'flag', value: '' },
+      { key: 'flag', value: '', nameOnly: true },
       { key: 'x', value: '' },
       { key: 'e', value: '%2B' },
     ]);
@@ -49,9 +49,11 @@ describe('buildDisplayUrl', () => {
       row('a', '1'),
       row('off', 'x', { enabled: false }),
       row('', 'orphan'),
-      row('flag', ''),
+      row('flag', '', { nameOnly: true }),
+      row('empty', ''),
     ];
-    expect(buildDisplayUrl('https://x.dev/p#h', params)).toBe('https://x.dev/p?a=1&flag#h');
+    // The bar shows what is sent: a `=` only where there is one.
+    expect(buildDisplayUrl('https://x.dev/p#h', params)).toBe('https://x.dev/p?a=1&flag&empty=#h');
   });
 
   it('keeps a legacy query already stored in the URL', () => {
@@ -69,6 +71,18 @@ describe('buildDisplayUrl', () => {
 });
 
 describe('applyUrlInput', () => {
+  it('keeps a name typed without "=", and drops the mark once a "=" is typed', () => {
+    const typed = applyUrlInput('https://x.dev/svc?wsdl&a=1', [], makeId).params;
+    expect(typed.map((p) => [p.key, p.nameOnly])).toEqual([
+      ['wsdl', true],
+      ['a', undefined],
+    ]);
+    const same = applyUrlInput('https://x.dev/svc?wsdl&a=1', typed, makeId).params;
+    expect(same[0]).toBe(typed[0]);
+    const [edited] = applyUrlInput('https://x.dev/svc?wsdl=&a=1', typed, makeId).params;
+    expect(edited).toEqual({ id: typed[0]?.id, key: 'wsdl', value: '', enabled: true });
+  });
+
   it('moves the query into params and strips it from the stored URL', () => {
     const out = applyUrlInput('https://x.dev/p?a=1&b=two#h', [], makeId);
     expect(out.url).toBe('https://x.dev/p#h');
@@ -82,12 +96,32 @@ describe('applyUrlInput', () => {
     const params = [row('a', '1'), row('b', '2')];
     const out = applyUrlInput('https://x.dev/p?b=3&a=1&=x&=', params, makeId, 'https://x.dev/p');
     expect(out.params.map((p) => [p.id.replace(/^new-.*/, 'new'), p.key, p.value])).toEqual([
-      ['id-a', 'a', '1'],
       ['id-b', 'b', '3'],
+      ['id-a', 'a', '1'],
       ['new', '', 'x'],
     ]);
     const swapped = applyUrlInput('https://x.dev/p?b=2&a=1', params, makeId, 'https://x.dev/p');
-    expect(swapped.params).toEqual(params);
+    expect(swapped.params).toEqual([params[1], params[0]]);
+  });
+
+  it('sends params in the order of the bar and leaves the other rows where they were', () => {
+    const off = (key: string) => row(key, 'x', { enabled: false });
+    const params = [off('first'), row('b', '2'), off('after-b'), off('after-b-2'), row('c', '3')];
+    const out = applyUrlInput('https://x.dev/p?a=1&c=3&b=2', params, makeId, 'https://x.dev/p');
+    expect(out.params.map((p) => p.key)).toEqual(['first', 'a', 'c', 'b', 'after-b', 'after-b-2']);
+    expect(buildDisplayUrl(out.url, out.params)).toBe('https://x.dev/p?a=1&c=3&b=2');
+  });
+
+  it('trims what is typed, not the spaces a value ends in', () => {
+    expect(applyUrlInput(' https://x.dev/p?a=1 ', [], makeId).params).toMatchObject([
+      { key: 'a', value: '1' },
+    ]);
+    const params = [row('q', '  x  ')];
+    const shown = buildDisplayUrl('https://x.dev/p', params);
+    expect(shown).toBe('https://x.dev/p?q=  x%20%20');
+    expect(
+      applyUrlInput(shown.replace('/p', '/p2'), params, makeId, 'https://x.dev/p').params
+    ).toEqual(params);
   });
 
   it('keeps ids, descriptions and positions of matched rows and preserves disabled rows', () => {

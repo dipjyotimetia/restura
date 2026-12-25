@@ -25,7 +25,7 @@ import {
 import type { RunVariables } from '@/features/collections/lib/runVariables';
 import { substituteJsonMessage } from '@/features/grpc/lib/grpcMessageVars';
 import { resolveRequestScopeText, withoutSecretNames } from '@/lib/shared/resolveRequestScope';
-import type { Collection, CollectionRequest, KeyValue, RequestBody } from '@/types';
+import type { Collection, CollectionRequest, FormDataItem, KeyValue, RequestBody } from '@/types';
 import { clip } from './tools/types';
 
 type Resolve = (text: string) => string;
@@ -84,11 +84,16 @@ function previewUrl(request: CollectionRequest, resolve: Resolve): string {
   return url.trim() === '' || url.trimStart().startsWith('{{') ? url : withDefaultScheme(url);
 }
 
-function rowBlock(label: string, rows: readonly KeyValue[] | undefined, resolve: Resolve) {
+type CardRow = KeyValue & Pick<FormDataItem, 'contentType'>;
+
+function rowBlock(label: string, rows: readonly CardRow[] | undefined, resolve: Resolve) {
   const lines = (rows ?? []).filter(isSendableRow).map((row) => {
     const name = resolve(row.key);
     const hidden = row.secret === true || isSecretFieldName(name);
-    return `  ${visible(name)}: ${hidden ? HIDDEN : visible(clip(resolve(row.value)))}`;
+    const value = hidden ? HIDDEN : visible(clip(resolve(row.value)));
+    // A line of its own: within the row it could be mistaken for the value.
+    const type = row.contentType ? `\n    Content-Type: ${visible(clip(row.contentType))}` : '';
+    return `  ${visible(name)}: ${value}${type}`;
   });
   return lines.length > 0 ? [`${label}:\n${lines.join('\n')}`] : [];
 }
@@ -115,12 +120,14 @@ function httpBodyLines(body: RequestBody | undefined, resolve: Resolve): string[
   }
   const label = `Body (${body.type})`;
   if (body.type === 'form-data' || body.type === 'x-www-form-urlencoded') {
-    const rows = (body.formData ?? [])
-      // A file cannot be urlencoded, so the send drops that row.
-      .filter((item) => body.type === 'form-data' || item.type !== 'file')
-      .map((item) =>
-        item.type === 'file' ? { ...item, value: `(file “${item.fileName ?? 'file'}”)` } : item
-      );
+    const items = body.formData ?? [];
+    const rows =
+      body.type === 'form-data'
+        ? items.map((item) =>
+            item.type === 'file' ? { ...item, value: `(file “${item.fileName ?? 'file'}”)` } : item
+          )
+        : // Neither a file nor the type of a part can be urlencoded: the send drops them.
+          items.filter((item) => item.type !== 'file').map(({ contentType: _, ...item }) => item);
     const lines = rowBlock(label, rows, resolve);
     if (lines.length > 0) return lines;
   }

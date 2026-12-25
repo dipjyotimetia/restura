@@ -11,7 +11,7 @@ Point a frontend (or any HTTP client) at `http://127.0.0.1:PORT` and get back re
 
 ## Starting it
 
-From a collection's <kbd>⋯</kbd> menu, choose **“Start mock server”**. Restura turns the collection's requests, plus matching entries from your [history](/guides/collections/), into routes using **record and replay**: each HTTP request becomes a route that returns its recorded response.
+From a collection's <kbd>⋯</kbd> menu, choose **“Start mock server”**. Restura turns the collection's requests, plus matching entries from your [history](/guides/collections/), into routes using **record and replay**: each HTTP request becomes a route that returns its recorded response. A request with no recorded response gets a placeholder answer, marked **stub** in the Runs panel; send it once and start the server again to replay the real one.
 
 The listener binds to **`127.0.0.1`** only (never a public interface). If you don't pin a port, the OS assigns a free one and returns it.
 

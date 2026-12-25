@@ -1,7 +1,11 @@
 import * as dns from 'node:dns';
 import type * as http from 'node:http';
 import * as net from 'node:net';
-import { assertResolvedAddressAllowed, isPrivateAddress } from '@shared/protocol/url-validation';
+import {
+  assertResolvedAddressAllowed,
+  isPrivateAddress,
+  loopbackName,
+} from '@shared/protocol/url-validation';
 import { requireSecretValueMain } from './required-secret';
 
 /**
@@ -15,7 +19,7 @@ export function createSecureLookup(
 ): NonNullable<http.RequestOptions['lookup']> {
   const allowPrivate = allowPrivateIPs || (net.isIP(hostname) !== 0 && isPrivateAddress(hostname));
   return (lookupHostname, options, callback) => {
-    dns.lookup(lookupHostname, options, (error, address, family) => {
+    dns.lookup(loopbackName(lookupHostname), options, (error, address, family) => {
       if (error) {
         callback(error, address as never, family as never);
         return;

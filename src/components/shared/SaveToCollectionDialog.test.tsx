@@ -31,6 +31,17 @@ describe('SaveToCollectionDialog', () => {
     useCollectionStore.setState({ collections: [] });
   });
 
+  it('opens with the suggested name selected, so typing replaces it', async () => {
+    const tabId = useRequestStore.getState().createNewRequest('http');
+    useRequestStore.getState().updateRequestForTab(tabId, { url: 'https://api.test/users' });
+    render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
+    const name = screen.getByPlaceholderText('Request name');
+    expect(name).toHaveValue('api.test/users');
+    expect(name).toHaveFocus();
+    await userEvent.keyboard('List users');
+    expect(name).toHaveValue('List users');
+  });
+
   it('saves a WebSocket tab as a WebSocket collection item, not its HTTP placeholder (#1209)', async () => {
     const user = userEvent.setup();
     const tabId = useRequestStore.getState().openTabWithMode('websocket');

@@ -9,6 +9,7 @@ import {
   type NodeChangeset,
   ReactFlow,
   ReactFlowProvider,
+  useReactFlow,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import { owsResourceId } from '@shared/ows/bindings';
@@ -35,8 +36,16 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import { isTextEditingTarget, type UndoableUpdate } from '../hooks/useUndoable';
 import { flattenRequests } from '../lib/collectionHelpers';
 import type { WorkflowBlock, WorkflowBlockKind, WorkflowFlowModel } from '../lib/owsFlowMapper';
-import { uniqueBlockName } from '../lib/workflowBlocks';
+import {
+  addInside,
+  appendBlock,
+  type ContainerPath,
+  containerPaths,
+  createBlock,
+  removeInside,
+} from '../lib/workflowBlocks';
 import './WorkflowCanvas.css';
+import { WorkflowContainerBlocks } from './WorkflowContainerBlocks';
 import { WorkflowSetKeyInput } from './WorkflowSetKeyInput';
 
 interface WorkflowCanvasProps {
@@ -55,80 +64,8 @@ const labels: Record<WorkflowBlockKind, string> = {
   call: 'Saved HTTP request',
 };
 
-function draftId(): string {
-  return `draft-${crypto.randomUUID()}`;
-}
-
-function appendBlock(model: WorkflowFlowModel, kind: WorkflowBlockKind): WorkflowFlowModel {
-  const prefix =
-    kind === 'do'
-      ? 'sequence'
-      : kind === 'for'
-        ? 'each'
-        : kind === 'set'
-          ? 'set'
-          : kind === 'try'
-            ? 'try'
-            : kind === 'wait'
-              ? 'wait'
-              : 'request';
-  const name = uniqueBlockName(model.blocks, prefix);
-  const block: WorkflowBlock = {
-    id: draftId(),
-    name,
-    kind,
-    position: { x: 260, y: model.blocks.length * 140 + 100 },
-  };
-
-  if (kind === 'do') {
-    block.children = [
-      {
-        id: draftId(),
-        name: 'wait1',
-        kind: 'wait',
-        position: { x: 0, y: 0 },
-        wait: { milliseconds: 0 },
-      },
-    ];
-  }
-  if (kind === 'for') {
-    block.for = { each: 'item', at: 'index', in: '${.value}' };
-    block.children = [
-      {
-        id: draftId(),
-        name: 'save1',
-        kind: 'set',
-        position: { x: 0, y: 0 },
-        set: { last: '${.item}' },
-      },
-    ];
-  }
-  if (kind === 'set') block.set = { value: null };
-  if (kind === 'wait') block.wait = { milliseconds: 0 };
-  if (kind === 'try') {
-    block.children = [
-      {
-        id: draftId(),
-        name: 'attempt1',
-        kind: 'wait',
-        position: { x: 0, y: 0 },
-        wait: { milliseconds: 0 },
-      },
-    ];
-    block.catchAs = 'error';
-    block.catchChildren = [
-      {
-        id: draftId(),
-        name: 'recover1',
-        kind: 'set',
-        position: { x: 0, y: 0 },
-        set: { recovered: true },
-      },
-    ];
-  }
-
-  return { ...model, blocks: [...model.blocks, block] };
-}
+const countBlocks = (blocks: readonly unknown[] = []) =>
+  `${blocks.length} ${blocks.length === 1 ? 'block' : 'blocks'}`;
 
 function updateBlock(
   model: WorkflowFlowModel,
@@ -159,6 +96,10 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
     [collection]
   );
   const selected = model.blocks.find((block) => block.id === selectedId);
+  const [chosenPath, setChosenPath] = useState<ContainerPath>('children');
+  const paths = selected ? containerPaths(selected) : [];
+  const insidePath = paths.find(({ path }) => path === chosenPath) ?? paths[0];
+  const flow = useReactFlow();
   const terminalPositions = useMemo(() => {
     const first = model.blocks[0];
     const last = model.blocks.at(-1);
@@ -189,11 +130,11 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
           block.kind === 'call'
             ? `${'protocol' in (block.binding ?? {}) ? 'GQL' : (block.method ?? 'HTTP')} · ${block.binding?.resourceId ?? 'Choose request'}`
             : block.kind === 'do'
-              ? `${block.condition ? 'Condition' : labels[block.kind]} · ${block.children?.length ?? 0} blocks`
+              ? `${block.condition ? 'Condition' : labels[block.kind]} · ${countBlocks(block.children)}`
               : block.kind === 'for'
-                ? `${labels[block.kind]} · ${block.for?.in ?? 'Choose array'}`
+                ? `${labels[block.kind]} · ${block.for?.in ?? 'Choose array'} · ${countBlocks(block.children)}`
                 : block.kind === 'try'
-                  ? `${labels[block.kind]} · ${block.children?.length ?? 0} attempt blocks`
+                  ? `${labels[block.kind]} · ${countBlocks(block.children)}`
                   : `${labels[block.kind]} · ${block.name}`,
       },
       selected: block.id === selectedId,
@@ -286,34 +227,46 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
       coalesce: `field:${(document.activeElement as HTMLElement | null)?.id ?? ''}:${selectedId ?? ''}`,
     });
 
-  const addRequest = (request: (typeof requests)[number]) => {
-    const resourceId = owsResourceId(request.segments);
-    const next = appendBlock(model, 'call');
-    const block = next.blocks.at(-1);
-    if (!block) return;
-    block.method = request.method;
-    block.binding = {
-      kind: 'saved-request',
-      call: 'http',
-      ...(request.workflowProtocol === 'graphql' ? { protocol: 'graphql' as const } : {}),
-      resourceId,
-    };
+  const addAtEnd = (block: WorkflowBlock) => {
+    const next = appendBlock(model, block);
+    const added = next.blocks.at(-1);
     onChange(next);
     setSelectedId(block.id);
+    // The end of the path is often outside the view.
+    if (added) {
+      void flow.setCenter(added.position.x + 110, added.position.y, { zoom: flow.getZoom() });
+    }
+  };
+  /** With a loop, sequence or try selected, the block goes into it; else at the end. */
+  const add = (block: WorkflowBlock) => {
+    if (selected && insidePath) onChange(addInside(model, selected.id, insidePath.path, block));
+    else addAtEnd(block);
   };
 
-  const addDataBlock = (value: unknown) => {
-    const next = appendBlock(model, 'set');
-    const block = next.blocks.at(-1);
-    if (block) block.set = { value };
-    onChange(next);
-    setSelectedId(block?.id ?? null);
-  };
+  const addRequest = (request: (typeof requests)[number]) =>
+    add({
+      ...createBlock(model, 'call'),
+      method: request.method,
+      binding: {
+        kind: 'saved-request',
+        call: 'http',
+        ...(request.workflowProtocol === 'graphql' ? { protocol: 'graphql' as const } : {}),
+        resourceId: owsResourceId(request.segments),
+      },
+    });
+
+  const addDataBlock = (value: unknown) => add({ ...createBlock(model, 'set'), set: { value } });
 
   return (
     <div className="workflow-canvas grid h-full min-h-[420px] min-w-0 grid-cols-[250px_minmax(0,1fr)_290px] overflow-hidden rounded-sp-card border max-lg:grid-cols-[200px_minmax(0,1fr)_220px] max-md:grid-cols-1 max-md:grid-rows-[170px_minmax(240px,1fr)_auto]">
       <aside className="workflow-canvas__palette border-r p-3 max-md:border-r-0 max-md:border-b">
         <p className="workflow-canvas__section-label">Add block</p>
+        {selected && insidePath && (
+          <p role="status" className="mb-2 text-xs text-muted-foreground">
+            Requests, values and waits go into <b>{selected.name}</b>, {insidePath.label}. Click the
+            empty canvas to add after it instead.
+          </p>
+        )}
         <div className="workflow-canvas__palette-group">
           {(
             [
@@ -329,11 +282,12 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
               variant="ghost"
               className="workflow-canvas__palette-button"
               aria-label={labels[kind]}
-              onClick={() => {
-                const next = appendBlock(model, kind);
-                onChange(next);
-                setSelectedId(next.blocks.at(-1)?.id ?? null);
-              }}
+              onClick={() =>
+                // Containers stay on the path itself, where the graph can show them.
+                kind === 'set' || kind === 'wait'
+                  ? add(createBlock(model, kind))
+                  : addAtEnd(createBlock(model, kind))
+              }
             >
               <span className="workflow-canvas__palette-icon">
                 <Icon className="h-4 w-4" />
@@ -358,13 +312,7 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
             variant="ghost"
             className="workflow-canvas__palette-button"
             aria-label="Condition"
-            onClick={() => {
-              const next = appendBlock(model, 'do');
-              const block = next.blocks.at(-1);
-              if (block) block.condition = '${.value}';
-              onChange(next);
-              setSelectedId(block?.id ?? null);
-            }}
+            onClick={() => addAtEnd({ ...createBlock(model, 'do'), condition: '${.value}' })}
           >
             <span className="workflow-canvas__palette-icon">
               <GitBranch className="h-4 w-4" />
@@ -596,11 +544,15 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
                 </p>
               </div>
             )}
-            {selected.kind === 'do' && (
-              <p className="text-xs text-muted-foreground">
-                This sequence contains {selected.children?.length ?? 0} nested blocks. Edit nested
-                blocks in Advanced workflow definition.
-              </p>
+            {insidePath && (
+              <WorkflowContainerBlocks
+                block={selected}
+                path={insidePath.path}
+                onPathChange={setChosenPath}
+                onRemove={(path, childId) =>
+                  onChange(removeInside(model, selected.id, path, childId))
+                }
+              />
             )}
             {selected.kind === 'for' && (
               <div className="space-y-3">

@@ -32,6 +32,7 @@ import {
   type MqttComposerDraft,
   setMqttComposerDraft,
 } from '@/lib/shared/streaming/composerDrafts';
+import { linkedPreset } from '@/lib/shared/streaming/linkedPreset';
 import { newTemplateId } from '@/lib/shared/streaming/messageTemplates';
 import type { MqttPresetConnection, MqttPresetPublish, MqttRequest } from '@/types';
 
@@ -95,13 +96,33 @@ function templateToPreset(t: MqttConnection['templates'][number]): MqttPresetPub
   };
 }
 
+function draftFromPreset({ publish, subscribe }: MqttRequest): MqttComposerDraft {
+  return {
+    pubTopic: publish.topic,
+    pubPayload: publish.payload,
+    pubQos: publish.qos,
+    pubRetain: publish.retain,
+    subTopic: subscribe.topicFilter,
+    subQos: subscribe.qos,
+  };
+}
+
+/** The connection's composer draft, else that of the item its tab was opened from. */
+export function mqttDraftOf(connectionId: string | null): MqttComposerDraft | undefined {
+  const draft = getMqttComposerDraft(connectionId);
+  if (draft) return draft;
+  const { connectionByTabId } = useMqttStore.getState();
+  const saved = linkedPreset('mqtt', connectionByTabId, connectionId);
+  return saved && draftFromPreset(saved);
+}
+
 /** Snapshot a live connection + its composer drafts into a secret-free preset. */
 export function mqttPresetFromConnection(
   conn: MqttConnection,
   name: string,
   id: string = uuidv4()
 ): MqttRequest {
-  const draft = getMqttComposerDraft(conn.id) ?? EMPTY_DRAFT;
+  const draft = mqttDraftOf(conn.id) ?? EMPTY_DRAFT;
   return {
     id,
     name,
@@ -141,14 +162,7 @@ export function applyMqttPreset(connectionId: string, preset: MqttRequest): void
   });
   store.updateTls(connectionId, c.tls ? { ...c.tls } : undefined);
   store.updateLwt(connectionId, c.lwt ? { ...c.lwt } : undefined);
-  setMqttComposerDraft(connectionId, {
-    pubTopic: preset.publish.topic,
-    pubPayload: preset.publish.payload,
-    pubQos: preset.publish.qos,
-    pubRetain: preset.publish.retain,
-    subTopic: preset.subscribe.topicFilter,
-    subQos: preset.subscribe.qos,
-  });
+  setMqttComposerDraft(connectionId, draftFromPreset(preset));
 }
 
 /** Which credentials a preset holds — presence only, never the values. */

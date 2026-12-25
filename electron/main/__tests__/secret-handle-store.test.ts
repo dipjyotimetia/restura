@@ -7,6 +7,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 // which vitest's ESM-level mocking does not intercept — the real module would
 // load and throw under vitest.
 const inMemoryStore = new Map<string, unknown>();
+const storeWrites = vi.fn();
 
 const fakeStore = {
   get: (key: string) => inMemoryStore.get(key) as never,
@@ -16,6 +17,11 @@ const fakeStore = {
   has: (key: string) => inMemoryStore.has(key),
   get store() {
     return Object.fromEntries(inMemoryStore.entries()) as never;
+  },
+  set store(all: Record<string, never>) {
+    storeWrites();
+    inMemoryStore.clear();
+    for (const [key, value] of Object.entries(all)) inMemoryStore.set(key, value);
   },
 };
 
@@ -131,6 +137,25 @@ describe('secret-handle-store', () => {
       handlers = new Map(
         mockIpcHandle.mock.calls.map(([channel, fn]) => [channel as string, fn as IpcHandler])
       );
+    });
+
+    it('stores many secrets with one write, and refuses only the invalid ones', async () => {
+      const event = trustedEvent(41);
+      await handlers.get('secret:store')!(event, { value: 'kept' });
+      storeWrites.mockClear();
+      const result = (await handlers.get('secret:store-many')!(event, [
+        { value: 'one', label: 'first' },
+        { value: '' },
+        { value: 'two' },
+        { value: 'three', scope: 'internal:mcp-oauth' },
+      ])) as { ok: boolean; ids: Array<string | null> };
+      expect(result.ok).toBe(true);
+      const [one, empty, two, scoped] = result.ids;
+      expect([empty, scoped]).toEqual([null, null]);
+      expect(unwrapSecretValueMain({ kind: 'handle', id: one })).toBe('one');
+      expect(unwrapSecretValueMain({ kind: 'handle', id: two })).toBe('two');
+      expect(storeWrites).toHaveBeenCalledTimes(1);
+      expect(inMemoryStore.size).toBe(3);
     });
 
     it('registers all five channels and no others', () => {

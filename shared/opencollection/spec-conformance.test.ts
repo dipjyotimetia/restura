@@ -109,6 +109,31 @@ describe('spec-shaped OpenCollection documents', () => {
     });
     expect(request.headers[0]?.enabled).toBe(false);
     expect(request.params[0]?.enabled).toBe(false);
+    // Restura's own mark on a row without `=`, which a list of rows cannot say otherwise.
+    const off = { name: 'wsdl', value: '', enabled: false, nameOnly: true };
+    expect(importHttp({ params: [off] }).params).toMatchObject([{ key: 'wsdl', nameOnly: true }]);
+  });
+
+  it('keeps a query that Bruno writes in the URL and in the params once', () => {
+    const query = {
+      url: '{{h}}/u?dry=true&only=url#f',
+      params: [
+        { name: 'dry', value: 'true', type: 'query' },
+        { name: 'id', value: '7', type: 'path' },
+      ],
+    };
+    const http = importHttp(query);
+    expect(http.url).toBe('{{h}}/u#f');
+    expect(http.params).toMatchObject([
+      { key: 'only', value: 'url' },
+      { key: 'dry', value: 'true' },
+    ]);
+    expect(http.pathVariables).toMatchObject([{ key: 'id', value: '7' }]);
+    const item = { info: { type: 'graphql', name: 'G' }, graphql: { ...query, query: '{ me }' } };
+    const document = importDocument({ items: [item] });
+    expect((requestOf(document.items[0]) as HttpRequest).url).toBe('{{h}}/u#f');
+    // An unedited file is written back as it was read.
+    expect(internalToOC(document).items).toEqual([item]);
   });
 
   it('imports requests whose auth is `inherit` or half filled in', () => {

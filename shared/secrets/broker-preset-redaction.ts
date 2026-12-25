@@ -8,6 +8,7 @@ import {
   isSecretFieldName,
   redactSecretKeyValues,
 } from './key-value-redaction';
+import { isLiteralValue } from './reference-only';
 import { blankSecretSlots, countSecretSlots, type SecretSlot, slotsForKind } from './secret-slot';
 
 /**
@@ -94,12 +95,13 @@ export function countBlankedAddresses(request: CollectionRequest): number {
 
 function redactProperties(props: Record<string, string>): Record<string, string> {
   return Object.fromEntries(
-    Object.entries(props).map(([k, v]) => [k, isSecretFieldName(k) ? '' : v])
+    Object.entries(props).map(([k, v]) => [k, isSecretFieldName(k) && isLiteralValue(v) ? '' : v])
   );
 }
 
 function countProperties(props: Record<string, string> | undefined): number {
-  return Object.entries(props ?? {}).filter(([k, v]) => v !== '' && isSecretFieldName(k)).length;
+  return Object.entries(props ?? {}).filter(([k, v]) => isLiteralValue(v) && isSecretFieldName(k))
+    .length;
 }
 
 function redactPublish<T extends Omit<MqttPresetPublish, 'name'>>(p: T): T {

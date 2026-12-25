@@ -2,8 +2,8 @@
  * Which `{ name, value }` rows of a cached OpenCollection bag hold plaintext
  * credentials. Used by the bag walks in `collection-redaction.ts`.
  */
-import { REFERENCE_ONLY_VALUE } from '../collections/postman/text-redaction';
 import { isSecretFieldName } from './key-value-redaction';
+import { isLiteralText } from './reference-only';
 
 const isPlainObject = (v: unknown): v is Record<string, unknown> =>
   !!v && typeof v === 'object' && !Array.isArray(v);
@@ -27,19 +27,15 @@ export function isOcRowList(node: Record<string, unknown>, key: string): boolean
 
 /**
  * A cached OC `{ name, value }` row holding plaintext credential material.
- * A value that is entirely one `{{var}}` reference is left alone — it names
- * where the secret lives, and blanking it would needlessly rewrite the
- * git-native files of opaque (WebSocket / Socket.IO) items. Bag-only policy;
- * the typed model's `redactSecretKeyValues` is unchanged.
+ * A value of only `{{var}}` references is left alone, as in the typed model's
+ * `redactSecretKeyValues`: it names where the secret lives.
  */
 export function isPlaintextSecretOcRow(row: Record<string, unknown>): boolean {
   const name = typeof row.name === 'string' ? row.name : typeof row.key === 'string' ? row.key : '';
   return (
-    typeof row.value === 'string' &&
-    row.value !== '' &&
+    isLiteralText(row.value) &&
     // A file row holds a path or picked bytes; the typed form slot skips it too.
     row.type !== 'file' &&
-    !REFERENCE_ONLY_VALUE.test(row.value.trim()) &&
     (row.secret === true || isSecretFieldName(name))
   );
 }

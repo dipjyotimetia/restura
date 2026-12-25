@@ -3,13 +3,23 @@
 import * as TooltipPrimitive from '@radix-ui/react-tooltip';
 import type { ComponentProps } from 'react';
 
+import { isReturningFocus } from '@/components/ui/returnFocus';
 import { cn } from '@/lib/shared/utils';
 
 const TooltipProvider = TooltipPrimitive.Provider;
 
 const Tooltip = TooltipPrimitive.Root;
 
-const TooltipTrigger = TooltipPrimitive.Trigger;
+/** Opens on hover and on keyboard focus, but not on focus that a closed dialog gave back. */
+const TooltipTrigger = ({ onFocus, ...props }: ComponentProps<typeof TooltipPrimitive.Trigger>) => (
+  <TooltipPrimitive.Trigger
+    {...props}
+    onFocus={(event) => {
+      onFocus?.(event);
+      if (isReturningFocus()) event.preventDefault();
+    }}
+  />
+);
 
 /** Portal for tooltips inside clipped containers (menus, scroll areas). */
 const TooltipPortal = TooltipPrimitive.Portal;

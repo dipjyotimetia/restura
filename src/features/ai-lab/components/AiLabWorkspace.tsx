@@ -76,8 +76,9 @@ export default function AiLabWorkspace() {
     () => Object.values(providers).reduce((count, provider) => count + provider.models.length, 0),
     [providers]
   );
-  const reportOnlyCount = Object.keys(runReports).filter((id) => !evalRuns[id]).length;
-  const runCount = Object.keys(evalRuns).length + Object.keys(arenaRuns).length + reportOnlyCount;
+  // A finished run is in its own store and in the reports under one id.
+  const runCount = new Set([evalRuns, arenaRuns, runReports].flatMap((runs) => Object.keys(runs)))
+    .size;
   const current = NAV_ITEMS.find((item) => item.value === tab) ?? NAV_ITEMS[0]!;
 
   useEffect(() => {

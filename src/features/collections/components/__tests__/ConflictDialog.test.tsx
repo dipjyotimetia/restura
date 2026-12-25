@@ -58,6 +58,15 @@ describe('ConflictDialog', () => {
     expect(screen.getAllByText(/Git already changed/).length).toBeGreaterThan(0);
   });
 
+  it('does not claim that a file changed when only edits were left unsaved', () => {
+    const { rerender } = render(<ConflictDialog conflict={conflict} onClose={vi.fn()} />);
+    expect(screen.getByRole('dialog', { name: 'File changed on disk' })).toBeInTheDocument();
+    expect(screen.getByText('External version')).toBeInTheDocument();
+    rerender(<ConflictDialog conflict={{ ...conflict, unsavedOnly: true }} onClose={vi.fn()} />);
+    expect(screen.getByRole('dialog', { name: 'Unsaved changes' })).toBeInTheDocument();
+    expect(screen.queryByText('External version')).toBeNull();
+  });
+
   it('keeps the conflict open and toasts when saving the local version fails', async () => {
     mocks.syncFileCollection.mockResolvedValue({ success: false, error: 'disk full' });
     const onClose = vi.fn();

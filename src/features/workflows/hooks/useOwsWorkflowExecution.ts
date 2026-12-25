@@ -1,36 +1,15 @@
-import { postmanBlockedReasonFor } from '@shared/collections/postman/auth-guard';
-import { owsCallFailure, owsCallOutput } from '@shared/ows/call-output';
 import type { OwsExecutionResult, OwsExecutionStep } from '@shared/ows/executor';
 import { executeOwsWorkflow } from '@shared/ows/executor';
-import { getGraphqlResponseErrors } from '@shared/ows/graphql-operation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { findInheritedAuth } from '@/features/auth/lib/authInheritance';
-import { createRunAuthSession } from '@/features/collections/lib/collectionRunnerAuth';
-import { protocolRegistry } from '@/features/registry/registry';
-import { findAncestorFolderVariables } from '@/lib/shared/activeRequestScopes';
-import { secretVariableNames } from '@/lib/shared/variableScopes';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import type { OwsStoredWorkflow } from '@/store/useWorkflowStore';
-import { findItemByReference } from '../lib/collectionHelpers';
+import { createOwsCallDispatcher } from '../lib/owsCallDispatcher';
 import { findWorkflowGraphqlMutations } from '../lib/workflowGraphql';
 import { createWorkflowVariables } from '../lib/workflowVariables';
 
-function isGraphqlBinding(binding: { kind: string; call: string }): binding is {
-  kind: 'saved-request';
-  call: 'http';
-  protocol: 'graphql';
-  resourceId: string;
-} {
-  return 'protocol' in binding && binding.protocol === 'graphql';
-}
-
-/**
- * Renderer adapter for the trusted, binding-only OWS dispatcher. It resolves
- * saved HTTP resources locally, preserves normal auth/SSRF protocol policy,
- * and never forwards OWS endpoint/header/body data to the request runner.
- */
+/** Runs one stored OWS workflow at a time, with live step results, Stop and unmount cancellation. */
 export function useOwsWorkflowExecution() {
   const collections = useCollectionStore((state) => state.collections);
   const globalVariables = useGlobalsStore((state) => state.vars);
@@ -97,9 +76,6 @@ export function useOwsWorkflowExecution() {
         baseEnvironment,
         subEnvironment,
       });
-      // A token refreshed by one step is reused by later steps and persisted
-      // onto the saved request when it owns that OAuth2 auth.
-      const runAuth = createRunAuthSession(collection.id);
       const controller = new AbortController();
       controllerRef.current = controller;
       const runGeneration = ++runGenerationRef.current;
@@ -115,108 +91,13 @@ export function useOwsWorkflowExecution() {
           bindings: workflow.bindings,
           variables: scope.initial,
           signal: controller.signal,
-          dispatcher: {
-            dispatch: async (bound) => {
-              const { binding, call: callKind, method, signal, variables, assign } = bound;
-              if (
-                binding.kind !== 'saved-request' ||
-                binding.call !== 'http' ||
-                callKind !== 'http'
-              ) {
-                throw new Error('Workflow calls require an approved saved HTTP request binding.');
-              }
-              const requestItem = findItemByReference(collection.items, binding.resourceId);
-              const request = requestItem?.request;
-              if (!requestItem || request?.type !== 'http') {
-                throw new Error(
-                  `Workflow binding ${binding.resourceId} does not resolve to a saved HTTP request.`
-                );
-              }
-              const graphql = isGraphqlBinding(binding);
-              if (request.method !== method) {
-                throw new Error(
-                  `Workflow call method ${method} does not match saved request method ${request.method}.`
-                );
-              }
-              if (graphql && (request.method !== 'POST' || request.body.type !== 'graphql')) {
-                throw new Error(
-                  `Workflow GraphQL binding ${binding.resourceId} does not resolve to a saved GraphQL POST request.`
-                );
-              }
-              if (!graphql && request.body.type === 'graphql') {
-                throw new Error(
-                  `Workflow HTTP binding ${binding.resourceId} cannot resolve to a saved GraphQL request.`
-                );
-              }
-              const protocol = protocolRegistry.get(graphql ? 'graphql' : 'http');
-              if (!protocol) {
-                throw new Error(`${graphql ? 'GraphQL' : 'HTTP'} protocol adapter is unavailable.`);
-              }
-              // Send guard (#1232): never substitute an ancestor credential
-              // for an unsupported auth.
-              const blocked = postmanBlockedReasonFor(collection, request.id, 'Restura');
-              if (blocked) throw new Error(blocked);
-              // Nearest folder auth, else the collection auth (single-send rule).
-              const inheritedAuth = findInheritedAuth(collection, request.id);
-              const authed = runAuth.authed(request, inheritedAuth);
-              // Folder scope is keyed by the collection ITEM id, not the logical path.
-              const ancestorFolderVariables = findAncestorFolderVariables(
-                collection.items,
-                requestItem.id
-              );
-              const call = scope.beginCall(variables, ancestorFolderVariables);
-              let transportError: string | undefined;
-              let response: Awaited<ReturnType<typeof protocol.runRequest>>;
-              try {
-                // `runRequest` substitutes after the pre-request script ran, as a
-                // single send and a Collection run do.
-                response = await protocol.runRequest(authed, {
-                  signal,
-                  variables: call.variables,
-                  secretNames: secretVariableNames(
-                    baseEnvironment?.variables,
-                    subEnvironment?.variables,
-                    collection.variables,
-                    ...(ancestorFolderVariables ?? [])
-                  ),
-                  onAuthRefreshed: runAuth.onRefreshed(request, inheritedAuth),
-                  onScriptResult: call.onScriptResult,
-                  onTransportError: (message) => {
-                    transportError = message;
-                  },
-                  protocolOptions: call.protocolOptions,
-                });
-              } finally {
-                // Kept when the step fails too, as in a Collection run.
-                assign(call.settle());
-              }
-              if (call.skipped()) return bound.skip();
-              const failure = owsCallFailure({
-                resourceId: binding.resourceId,
-                status: response.status,
-                statusText: response.statusText,
-                transportError,
-              });
-              if (failure !== undefined) throw new Error(failure);
-              if (graphql) {
-                const errors = getGraphqlResponseErrors(response.body);
-                if (errors.length > 0) {
-                  throw new Error(
-                    `Saved GraphQL request ${binding.resourceId} returned errors: ${errors.join('; ')}`
-                  );
-                }
-              }
-              return owsCallOutput(
-                {
-                  status: response.status,
-                  text: response.body,
-                  bodyEncoding: response.bodyEncoding,
-                  headers: response.headers,
-                },
-                response
-              );
-            },
-          },
+          dispatcher: createOwsCallDispatcher({
+            workflowName: workflow.document.document.name,
+            collection,
+            baseEnvironment,
+            subEnvironment,
+            scope,
+          }),
           onStepStart: ({ taskPath }) => {
             if (runGeneration === runGenerationRef.current) setRunningPath(taskPath);
           },

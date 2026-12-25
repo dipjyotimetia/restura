@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { ResponseTestsPanel, testsBadge } from './ResponseTestsPanel';
+import { ResponseTestsPanel, testsBadge, testsFailed } from './ResponseTestsPanel';
 
 const base = { success: true, logs: [], errors: [], variables: {} };
 
@@ -86,5 +86,20 @@ describe('ResponseTestsPanel', () => {
     expect(testsBadge({ preRequest })).toBe('Error');
     expect(testsBadge({ test })).toBe('1/1');
     expect(testsBadge({})).toBeUndefined();
+  });
+});
+
+describe('testsFailed', () => {
+  const result = (over: object) =>
+    ({ success: true, tests: [], errors: [], logs: [], ...over }) as never;
+
+  it('is true for a failed test or script, not for a skipped test', () => {
+    expect(testsFailed(null)).toBe(false);
+    expect(testsFailed({ test: result({ tests: [{ name: 'a', passed: true }] }) })).toBe(false);
+    expect(
+      testsFailed({ test: result({ tests: [{ name: 'a', passed: false, skipped: true }] }) })
+    ).toBe(false);
+    expect(testsFailed({ test: result({ tests: [{ name: 'a', passed: false }] }) })).toBe(true);
+    expect(testsFailed({ preRequest: result({ errors: ['boom'] }) })).toBe(true);
   });
 });

@@ -10,7 +10,7 @@ import { isCollectionSyncAllowed } from './collectionSyncAllowed';
 import { whenCollectionSyncGateReady } from './collectionSyncGate';
 import type { FolderStatus } from './folderStatus';
 import { isGitOpActive } from './gitOpMarker';
-import { hasLocalOnlySecrets } from './localOnlySecrets';
+import { hasLocalOnlySecrets, holdsSecrets } from './localOnlySecrets';
 
 /**
  * How an external change met unsaved local edits: adopted ('merged'), needs the
@@ -54,6 +54,10 @@ export function localSecretsMessage(origin: DiskChangeOrigin, folderSync: boolea
 
 const DIRTY_CONFLICT_MESSAGE =
   'Files changed externally while this collection has unsaved local changes';
+/** Also what an unanswered question about edits from before a restart becomes. */
+const UNSAVED_AND_CHANGED_MESSAGE =
+  'This collection has changes that are not saved to its folder, and the files there changed ' +
+  'too. Keep local saves your version over them; Load external replaces it with the files on disk.';
 const GIT_DIRTY_CONFLICT_MESSAGE =
   'Git changed the files on disk while this collection has unsaved local changes. Keep local ' +
   'keeps your unsaved version in the app: saving it overwrites what git brought in, and your ' +
@@ -118,7 +122,7 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
         // On, or off by choice: either way main is not failing to enable it.
         clearEnableFailure(info.collectionId);
       }
-      if (!active) clearFolderSyncConflict(info.collectionId);
+      if (!active && clearFolderSyncConflict(info.collectionId)) await catchUp(info.collectionId);
     }
     announceEnableFailures(failures);
   }
@@ -160,10 +164,11 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     }
   }
 
-  function clearFolderSyncConflict(collectionId: string): void {
+  /** False when there was none. */
+  function clearFolderSyncConflict(collectionId: string): boolean {
     const fileStore = deps.getFileStore();
     if (!fileStore.conflicts.some((c) => c.collectionId === collectionId && c.syncConflicts))
-      return;
+      return false;
     fileStore.removeConflict(collectionId, FOLDER_SYNC_CONFLICT_ID);
     if (!fileStore.conflicts.some((c) => c.collectionId === collectionId && !c.syncConflicts)) {
       const info = deps.getFileStore().fileCollections[collectionId];
@@ -171,13 +176,31 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
         fileStore.updateSyncState(collectionId, info.hasUnsavedChanges ? 'modified' : 'synced');
       }
     }
+    return true;
   }
+
+  /** Changes on disk were not loaded while a copy waited for an answer. */
+  async function catchUp(collectionId: string): Promise<void> {
+    const info = deps.getFileStore().fileCollections[collectionId];
+    if (info && isCleanFileCollection(info)) await reloadUnlessLocalSecrets(info);
+  }
+
+  /** Collections whose conflict is being resolved here: that reloads the folder itself. */
+  const resolving = new Set<string>();
 
   function showFolderSyncConflicts(info: FileCollectionInfo, conflicts: GitMergeConflictDetail[]) {
     const fileStore = deps.getFileStore();
     if (conflicts.length === 0) {
-      clearFolderSyncConflict(info.collectionId);
+      // The copy is gone: resolved by someone else who shares the folder.
+      if (clearFolderSyncConflict(info.collectionId) && !resolving.has(info.collectionId)) {
+        void catchUp(info.collectionId).catch(() => undefined);
+      }
       return;
+    }
+    // The conflict state replaces `modified`: keep that there are unsaved edits.
+    const current = fileStore.fileCollections[info.collectionId] ?? info;
+    if (current.syncState !== 'conflict' && !isCleanFileCollection(current)) {
+      fileStore.markUnsavedChanges(info.collectionId);
     }
     fileStore.addConflict({
       collectionId: info.collectionId,
@@ -205,7 +228,10 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     const electron = deps.getElectron();
     const info = deps.getFileStore().fileCollections[collectionId];
     if (!electron?.resolveSyncConflict || !info) return 'Folder sync is not available';
-    const result = await electron.resolveSyncConflict(info.directoryPath, resolution);
+    resolving.add(collectionId);
+    const result = await electron
+      .resolveSyncConflict(info.directoryPath, resolution)
+      .finally(() => resolving.delete(collectionId));
     if (!result.success) return result.error ?? 'Resolve failed';
     const entry = deps
       .getFileStore()
@@ -246,6 +272,9 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     const gitOpen = fileStore.conflicts.some(
       (c) => c.collectionId === info.collectionId && !c.syncConflicts && c.origin === 'git'
     );
+    const wasUnsavedOnly = fileStore.conflicts.some(
+      (c) => c.collectionId === info.collectionId && c.unsavedOnly
+    );
     const effective: DiskChangeOrigin =
       gitOpen || isGitOpActive(info.directoryPath) ? 'git' : origin;
     fileStore.addConflict({
@@ -258,7 +287,9 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
         ? localSecretsMessage(effective, isFolderSyncActive())
         : effective === 'git'
           ? GIT_DIRTY_CONFLICT_MESSAGE
-          : DIRTY_CONFLICT_MESSAGE,
+          : wasUnsavedOnly
+            ? UNSAVED_AND_CHANGED_MESSAGE
+            : DIRTY_CONFLICT_MESSAGE,
       ...(effective === 'git' ? { origin: effective } : {}),
       ...(unsavedSecrets ? { unsavedSecrets } : {}),
     });
@@ -391,22 +422,28 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     const electron = deps.getElectron();
     const collectionStore = useCollectionStore.getState();
     const collection = collectionStore.getCollectionById(info.collectionId);
+    const current = deps.getFileStore().fileCollections[info.collectionId];
     if (!electron?.mergeExternal || !collection) return 'manual';
-    const result = await electron.mergeExternal(collection, info.directoryPath);
+    const result = await electron.mergeExternal(collection, info.directoryPath, current?.itemFiles);
     if (!result.success) return 'manual';
     if (result.status === 'unchanged') return 'merged';
     // The merge is built from redacted content: adopting it would blank (or,
     // re-grafted, misdirect) a secret that exists only in memory. Fail closed.
     if (hasLocalOnlySecrets(collection)) return 'local-secrets';
+    if (holdsSecrets(collection)) return 'manual';
     if (result.status === 'conflicts' || !result.collection) return 'manual';
     const merged = result.collection as Collection;
     if (useCollectionStore.getState().getCollectionById(info.collectionId) !== collection) {
       return 'stale';
     }
     merged.id = info.collectionId;
-    adoptReloadedCollection(collection, merged);
     // Main merges only a folder that it can read as a whole.
-    deps.getFileStore().setFolderStatus(info.collectionId, { unreadableFiles: [] });
+    const itemFiles = adoptReloadedCollection(collection, merged, {
+      previous: current?.itemFiles ?? {},
+      loaded: result.itemFiles ?? {},
+      unreadable: [],
+    });
+    deps.getFileStore().setFolderStatus(info.collectionId, { itemFiles, unreadableFiles: [] });
     deps.getFileStore().updateSyncState(info.collectionId, 'modified');
     // Adopted: the disk versions merged are now this window's own.
     if (result.mergeId) {

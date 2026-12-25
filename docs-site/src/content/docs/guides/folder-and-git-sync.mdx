@@ -29,7 +29,7 @@ Safety behaviour:
 
 - Before Restura overwrites the original or removes a copy, it archives both in the app's `sync-conflicts` data folder.
 - If you have unsaved edits when an external change arrives, the merge happens in memory and stays unsaved. Nothing unsaved is written to disk.
-- If the window holds secret values that exist only in memory (an inline token, a credential-like header, param or variable), Restura does not merge into them. You choose **Keep local** or **Load external**. Secret values held only in memory do not survive a restart; after one, the files on disk are authoritative. Move such values to the [vault](/guides/secrets/) to avoid the prompt.
+- If the window holds secret values that exist only in memory (an inline token, a credential-like header, param or variable; not a `{{variable}}` reference, and not a value that the files hold too), Restura does not merge into them. You choose **Keep local** or **Load external**. Secret values held only in memory do not survive a restart; after one, the files on disk are authoritative. Move such values to the [vault](/guides/secrets/) to avoid the prompt.
 - Placeholder files and partial downloads from sync clients are ignored.
 
 Restura also asks before reloading a collection from disk when an in-app Git operation (checkout, pull, merge, discard or Sync) changed the files and the reload would drop in-memory secret values. This applies to every file collection, with or without folder sync.
@@ -45,7 +45,7 @@ For a git-backed collection, the **Sync** button in the desktop Git dialog does 
 In order, Sync:
 
 1. Saves the collection to its folder, if it has edits that are only in the app so far. When the files also changed on disk, Sync stops and asks you to resolve that conflict first.
-2. Checks that the changed paths are collection files. Other changed paths are refused and listed, so Sync never commits them for you. That includes a [file Restura cannot read](/guides/collections/#files-restura-cannot-read), for example one with conflict markers.
+2. Checks that the changed paths are collection files or workflows that Restura saved in `workflows/`. Other changed paths are refused and listed, so Sync never commits them for you. That includes a [file Restura cannot read](/guides/collections/#files-restura-cannot-read), for example one with conflict markers.
 3. Scans the collection for inline secrets.
 4. Commits the collection files (the optional **Sync note** becomes part of the commit message).
 5. Fetches, then fast-forwards, or merges through the structured conflict resolver when history diverged.

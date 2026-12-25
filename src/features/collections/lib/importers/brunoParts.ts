@@ -1,6 +1,6 @@
 import { v4 as uuid } from 'uuid';
 import { migrateScriptPmToRs } from '@/features/scripts/lib/scriptMigrations';
-import type { AuthConfig, KeyValue, ResponseVariable } from '@/types';
+import type { AuthConfig, KeyValue, RequestSettingsOverride, ResponseVariable } from '@/types';
 import type { LostAuth } from './hoppscotch';
 import type { ImportWarning } from './types';
 
@@ -65,6 +65,17 @@ export function bruResponseVariables(bru: Record<string, unknown>): ResponseVari
     scope: v.local === true ? ('request' as const) : ('runtime' as const),
     enabled: v.enabled !== false,
   }));
+}
+
+/** `settings { … }` → the overrides Restura has. A timeout of 0 is Bruno's "no own value". */
+export function bruSettings(raw: unknown): RequestSettingsOverride | undefined {
+  if (!isRecord(raw)) return undefined;
+  const out: RequestSettingsOverride = {
+    ...(typeof raw.followRedirects === 'boolean' ? { followRedirects: raw.followRedirects } : {}),
+    ...(typeof raw.maxRedirects === 'number' ? { maxRedirects: raw.maxRedirects } : {}),
+    ...(typeof raw.timeout === 'number' && raw.timeout > 0 ? { timeout: raw.timeout } : {}),
+  };
+  return Object.keys(out).length > 0 ? out : undefined;
 }
 
 /** Name the request-level Bruno blocks that have no Restura equivalent. */
@@ -144,13 +155,28 @@ export function bruAuthToInternal(
       else if (grantTypeRaw === 'password') grantType = 'password';
       else if (grantTypeRaw === 'device_code' || grantTypeRaw === 'device_authorization')
         grantType = 'device_code';
+      if (str('tokenPlacement') === 'url') {
+        warnings.push(
+          unmodelled(
+            'oauth2-token-placement',
+            name,
+            'Bruno sends this OAuth 2.0 token in the URL; Restura sends it in the Authorization header'
+          )
+        );
+      }
       return {
         type: 'oauth2',
         oauth2: {
           accessToken: str('accessToken'),
+          ...(str('tokenHeaderPrefix') && str('tokenHeaderPrefix') !== 'Bearer'
+            ? { tokenType: str('tokenHeaderPrefix') }
+            : {}),
           ...(grantType ? { grantType } : {}),
           ...(str('clientId') ? { clientId: str('clientId') } : {}),
           ...(str('clientSecret') ? { clientSecret: str('clientSecret') } : {}),
+          ...(str('credentialsPlacement') === 'basic_auth_header'
+            ? { clientAuthentication: 'basic' as const }
+            : {}),
           ...(str('callbackUrl') ? { redirectUri: str('callbackUrl') } : {}),
           ...(str('authorizationUrl') ? { authorizationUrl: str('authorizationUrl') } : {}),
           ...(str('accessTokenUrl') ? { tokenUrl: str('accessTokenUrl') } : {}),

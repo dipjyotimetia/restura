@@ -32,6 +32,7 @@ import { flattenHeaders } from '@shared/protocol/header-utils';
 import { withEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { checkBrowserSocketTargetFromSettings } from '@/lib/shared/browserSocketPolicy';
+import { refreshStreamAuth } from '@/lib/shared/connectLogin';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import type { GrpcRequest } from '@/types';
 import { GrpcStatusCode, GrpcStatusCodeName } from '@/types';
@@ -126,7 +127,10 @@ export async function startGrpcStream<TIn = unknown, TOut = unknown>(
       ...authed,
       service: rawArgs.resolveVariables(authed.service),
       method: rawArgs.resolveVariables(authed.method),
-      auth: resolveAuthVariables(authed.auth, rawArgs.resolveVariables),
+      auth: await refreshStreamAuth(resolveAuthVariables(authed.auth, rawArgs.resolveVariables), {
+        requestId: authed.id,
+        storedAuth: authed.auth,
+      }),
     },
   };
   // Basic validation of what will actually be dialled — `{{variables}}`

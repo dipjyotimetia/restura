@@ -40,6 +40,8 @@ vi.mock('../handlers/git-runtime', async (importOriginal) => {
 
 import { loadCollectionFromDir } from '@shared/opencollection/node/fs-reader';
 import { saveCollectionToDir } from '@shared/opencollection/node/fs-writer';
+import { saveOwsWorkflowArtifact } from '@shared/ows/node/workspace';
+import type { OwsWorkflow } from '@shared/ows/workflow-profile';
 import { gitPush, gitWorktreeFingerprint, setGitDirectoryAllowlist } from '../handlers/git-handler';
 import { GitError } from '../handlers/git-runtime';
 import { gitSync } from '../handlers/git-sync-handler';
@@ -125,7 +127,7 @@ describe.skipIf(!gitAvailable)('git sync against real git (network stubbed)', ()
     // A successful push moves the remote-tracking ref, as real git does.
     net.push = (args) => {
       const spec = args.find((a) => a.startsWith('refs/heads/'));
-      const branch = spec ? spec.split(':')[1]?.replace('refs/heads/', '') : args.at(-1);
+      const branch = spec?.split(':').at(-1)?.replace('refs/heads/', '') ?? args.at(-1);
       git(['update-ref', `refs/remotes/origin/${branch}`, 'HEAD']);
       if (args.includes('--set-upstream')) {
         git(['config', `branch.${branch}.remote`, 'origin']);
@@ -238,7 +240,56 @@ describe.skipIf(!gitAvailable)('git sync against real git (network stubbed)', ()
         pushed: true,
         publishedUpstream: true,
       });
-      expect(net.calls.at(-1)).toEqual(['push', '--set-upstream', 'origin', 'feature']);
+      expect(net.calls.at(-1)).toEqual(['push', '--set-upstream', 'origin', 'refs/heads/feature']);
+    });
+
+    it.each(['fix/#123', 'renovate/foo@2', '+main'])('publishes the branch %s', async (branch) => {
+      git(['checkout', '-q', '-b', branch]);
+      write('users/get-users.yaml', requestYaml('https://feature.example/users'));
+      await expect(gitSync(dir)).resolves.toMatchObject({ status: 'synced', branch, pushed: true });
+      // The full name: "+main" alone would be a forced push of main.
+      expect(net.calls.at(-1)).toEqual([
+        'push',
+        '--set-upstream',
+        'origin',
+        `refs/heads/${branch}`,
+      ]);
+      write('users/get-users.yaml', requestYaml('https://again.example/users'));
+      await expect(gitSync(dir)).resolves.toMatchObject({ status: 'synced', pushed: true });
+    });
+
+    it('commits the workflows Restura keeps in the folder, and their deletion', async () => {
+      const workflow: OwsWorkflow = {
+        document: { dsl: '1.0.3', namespace: 'restura', name: 'billing', version: '1.0.0' },
+        do: [{ seed: { set: { source: 'workspace' } } }],
+      };
+      const layout = { version: 1 as const, nodes: { '/do/0/seed': { x: 1, y: 2 } } };
+      await saveOwsWorkflowArtifact(dir, 'billing', workflow, { version: 1, tasks: {} }, layout);
+      await expect(gitSync(dir)).resolves.toMatchObject({
+        status: 'synced',
+        committed: { changes: 3 },
+      });
+      rmSync(path.join(dir, 'workflows'), { recursive: true });
+      await expect(gitSync(dir)).resolves.toMatchObject({
+        status: 'synced',
+        committed: { changes: 3 },
+      });
+      expect(git(['ls-files', 'workflows'])).toBe('');
+    });
+
+    it('still refuses other files under workflows/, and a workflow it cannot read', async () => {
+      write('workflows/billing/notes.json', '{}');
+      await expect(gitSync(dir)).rejects.toMatchObject({ code: 'unmanaged-changes' });
+      rmSync(path.join(dir, 'workflows'), { recursive: true });
+      write('workflows/Not Portable/workflow.ows.json', '{}');
+      await expect(gitSync(dir)).rejects.toMatchObject({ code: 'unmanaged-changes' });
+      rmSync(path.join(dir, 'workflows'), { recursive: true });
+      write('workflows/billing/workflow.ows.json', '{"token":"abc"}');
+      await expect(gitSync(dir)).rejects.toMatchObject({
+        code: 'invalid-collection-file',
+        message: expect.stringContaining('workflows/billing/workflow.ows.json'),
+      });
+      expect(subjects()).toEqual(['baseline']);
     });
 
     it('publishes a freshly initialised repository that has no commit yet', async () => {

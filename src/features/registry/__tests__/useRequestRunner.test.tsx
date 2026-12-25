@@ -691,75 +691,31 @@ describe('useRequestRunner', () => {
     });
   });
 
-  describe('refreshed auth', () => {
-    const okResponse = () => ({
-      id: 'r',
-      requestId: 'r',
-      status: 200,
-      statusText: 'OK',
-      headers: {},
-      body: '',
-      size: 0,
-      time: 0,
-      timestamp: Date.now(),
-    });
-    const refreshed = { type: 'oauth2', oauth2: { accessToken: 'fresh' } };
-    const requestWith = (id: string, auth: unknown) =>
-      ({
-        id,
-        name: 'R',
-        type: 'http',
-        method: 'GET',
-        url: 'https://example.com',
-        headers: [],
-        params: [],
-        body: { type: 'none' },
-        auth,
-      }) as never;
-
-    async function runWithRefresh(protocolId: string, request: never, tabId: string) {
-      const { protocolRegistry } = await import('../registry');
-      const { useRequestStore } = await import('@/store/useRequestStore');
+  it('shows what the protocol warns about, such as a failed token refresh', async () => {
+    const { toast } = await import('sonner');
+    const warning = vi.spyOn(toast, 'warning').mockReturnValue('id');
+    const { protocolRegistry } = await import('../registry');
+    const { result } = await (async () => {
       protocolRegistry.register({
-        id: protocolId,
+        id: 'fake-warning',
         label: 'Fake',
         tabType: 'http',
         defaultRequest: () => ({}) as never,
         runRequest: async (_req, ctx) => {
-          ctx.onAuthRefreshed?.(refreshed as never);
-          return okResponse();
+          ctx.onWarning?.('OAuth2 token refresh failed');
+          return { id: 'r', requestId: 'r', status: 200, body: '', headers: {} } as never;
         },
       });
-      useRequestStore.setState({
-        tabs: [{ id: tabId, request, isDirty: false }],
-        activeTabId: tabId,
-        isLoading: false,
-      });
       const { useRequestRunner } = await import('../useRequestRunner');
-      const { result } = renderHook(() => useRequestRunner());
-      await act(async () => {
-        await result.current.run(request, protocolId);
-      });
-      return useRequestStore.getState().tabs.find((t) => t.id === tabId);
-    }
-
-    it('persists a refreshed OAuth2 token onto the originating tab when the request owns its auth', async () => {
-      const tab = await runWithRefresh(
-        'fake-refresh-own',
-        requestWith('req-own', { type: 'oauth2', oauth2: { accessToken: 'stale' } }),
-        'tab-own'
+      return renderHook(() => useRequestRunner());
+    })();
+    await act(async () => {
+      await result.current.run(
+        { id: 'r', type: 'http', url: 'https://a.test', auth: { type: 'none' } } as never,
+        'fake-warning'
       );
-      expect((tab?.request as { auth: unknown }).auth).toEqual(refreshed);
     });
-
-    it('does not materialise a refreshed token onto a request whose auth is inherited', async () => {
-      const tab = await runWithRefresh(
-        'fake-refresh-inherited',
-        requestWith('req-inherited', { type: 'none' }),
-        'tab-inherited'
-      );
-      expect((tab?.request as { auth: unknown }).auth).toEqual({ type: 'none' });
-    });
+    expect(warning).toHaveBeenCalledWith('OAuth2 token refresh failed', expect.anything());
   });
 
   it("hands the sending tab's Secret references to the protocol as ctx.secretVariables", async () => {

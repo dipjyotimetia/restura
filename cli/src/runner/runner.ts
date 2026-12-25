@@ -1,3 +1,4 @@
+import { rowText } from '@shared/collection-run/data-rows';
 import { CLI_SCOPE_POLICY, RunScope } from '@shared/collection-run/scope';
 import {
   type IterationHost,
@@ -348,7 +349,7 @@ async function runCollectionWithSessions(
   const runGlobals = options.globalsVars ? { ...options.globalsVars } : undefined;
 
   const beginIteration = (iter: number, row: IterationRow): IterationHost<LoadedRequest> => {
-    const iterScope = scope.beginIteration(row);
+    const iterScope = scope.beginIteration(rowText(row));
 
     const step = async (item: LoadedRequest): Promise<StepOutcome> => {
       if (item.blocked) {
@@ -473,7 +474,7 @@ async function runCollectionWithSessions(
       // item; the rest of the run and its report carry on.
       // Resolves `{{vars}}` in an MCP method name to decide whether it may be resent.
       const resolveForRetry = (text: string) => substituteVariables(text, [perRequestVars]);
-      const outcome = await withRetry(
+      const sent = await withRetry(
         () =>
           executeRequest(sendItem, {
             vars: perRequestVars,
@@ -518,6 +519,9 @@ async function runCollectionWithSessions(
           transportError: true,
         })
       );
+      // The proxy core's own verdict (502, 504) is not a status any server sent.
+      const outcome =
+        sent.errorMessage !== undefined && isNoAnswer(sent) ? { ...sent, status: 0 } : sent;
 
       if (testScript || setsVariables) {
         try {

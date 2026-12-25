@@ -9,6 +9,7 @@ import { CaptureBridgeCard } from '@/components/shared/CaptureBridgeCard';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Logo } from '@/components/shared/Logo';
 import { DESKTOP_RELEASES_URL } from '@/components/shared/WebNativeDownloadBanner';
+import { ReturnFocusDialogContent } from '@/components/ui/returnFocus';
 import { Floater } from '@/components/ui/spatial';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
@@ -73,7 +74,7 @@ export default function SettingsDrawer({
             'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
           )}
         />
-        <DialogPrimitive.Content
+        <ReturnFocusDialogContent
           aria-label="Settings"
           className={cn(
             'fixed inset-y-2 right-2 z-50 flex flex-col overflow-hidden',
@@ -186,7 +187,7 @@ export default function SettingsDrawer({
             open={confirmResetOpen}
             onOpenChange={setConfirmResetOpen}
             title="Reset all settings?"
-            description="Every preference returns to its default. Collections, environments, history and secrets are not affected."
+            description="Every preference returns to its default, except whether crash and error reports are sent and how many history items are kept. Collections, environments, history and secrets are not affected."
             confirmText="Reset"
             variant="destructive"
             onConfirm={() => {
@@ -195,7 +196,7 @@ export default function SettingsDrawer({
               setTheme(useSettingsStore.getState().settings.theme);
             }}
           />
-        </DialogPrimitive.Content>
+        </ReturnFocusDialogContent>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   );

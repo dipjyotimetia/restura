@@ -60,6 +60,8 @@ export interface ChatMessage {
   };
   /** Why the model stopped, when it was not a normal end of turn. */
   stopReason?: StopReason;
+  /** The user stopped the reply, or closed the panel, before it was complete. */
+  stopped?: boolean;
   /**
    * One redacted line naming what this user turn was about (e.g.
    * "GET https://api/users?id=[REDACTED] → 401"), replayed with the turn so a
@@ -136,6 +138,9 @@ export interface AiChatState extends Omit<PersistedAiChatState, 'conversations'>
     compareWithPrevious?: boolean;
   }) => void;
   clearQueuedAction: () => void;
+  /** What is typed but not sent; kept while the panel is closed, never persisted. */
+  composerDraft: string;
+  setComposerDraft: (text: string) => void;
   /** Active Agent Mode run (ephemeral, never persisted). */
   agentSession: AgentSession | null;
   setAgentSession: (s: AgentSession | null) => void;
@@ -153,7 +158,8 @@ export interface AiChatState extends Omit<PersistedAiChatState, 'conversations'>
   finalizeAssistantMessage: (
     id: string,
     usage?: ChatMessage['usage'],
-    stopReason?: StopReason
+    stopReason?: StopReason,
+    stopped?: boolean
   ) => void;
   setMessageError: (id: string, error: string) => void;
   /** Drop a message and everything after it in its conversation (used by Retry). */
@@ -264,6 +270,7 @@ export const useAiChatStore = create<AiChatState>()(
       // Re-typed to the hand-written Conversation (DEFAULT_STATE carries the
       // Zod-inferred type, which EOPT rejects here). Same empty value.
       conversations: {} as Record<string, Conversation>,
+      composerDraft: '',
       queuedAction: null,
 
       enqueueAction: (action) =>
@@ -399,7 +406,7 @@ export const useAiChatStore = create<AiChatState>()(
           };
         }),
 
-      finalizeAssistantMessage: (id, usage, stopReason) =>
+      finalizeAssistantMessage: (id, usage, stopReason, stopped) =>
         set((s) => {
           const conv = findConversationByMessageId(s.conversations, id);
           if (!conv) return s;
@@ -415,6 +422,7 @@ export const useAiChatStore = create<AiChatState>()(
                         status: 'done' as const,
                         ...(usage ? { usage } : {}),
                         ...(stopReason && stopReason !== 'end' ? { stopReason } : {}),
+                        ...(stopped ? { stopped } : {}),
                       }
                     : m
                 ),
@@ -442,6 +450,7 @@ export const useAiChatStore = create<AiChatState>()(
           };
         }),
 
+      setComposerDraft: (composerDraft) => set({ composerDraft }),
       setPanelOpen: (open) => set({ panelOpen: open }),
       setPanelWidth: (px) => set({ panelWidth: Math.max(280, Math.min(800, px)) }),
       setProviderConfig: (p, cfg) =>

@@ -10,8 +10,10 @@ import {
   useRef,
   useState,
 } from 'react';
+import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 import { Checkbox } from '@/components/ui/checkbox';
+import { ReturnFocusDialogContent } from '@/components/ui/returnFocus';
 import { Floater } from '@/components/ui/spatial';
 import {
   ImportPendingReview,
@@ -67,12 +69,14 @@ import {
   fetchRemoteArtifact,
   folderPickWarnings,
   type ImportType,
+  importErrorText,
   isDirectoryDrop,
   type ParsedImportType,
   readPostmanFolderFiles,
   readZipBytes,
 } from './import-dialog-data';
 import { IMPORTERS } from './import-dialog-importers';
+import { firstOfDropped } from './lib/firstOfDropped';
 import { useImportFormatMismatch } from './useImportFormatMismatch';
 
 interface ImportDialogProps {
@@ -179,7 +183,7 @@ export default function ImportDialog({
       );
     }
     const text = await file.text();
-    return processImportData(parseImportFileContent(text, file.name), type);
+    return processImportData(parseImportFileContent(text, file.name, type), type);
   };
 
   // Drops whatever is up for review. A source that fails, a new one and closing
@@ -238,7 +242,14 @@ export default function ImportDialog({
 
   // Only the desktop app shows the checkbox; elsewhere this returns its input.
   const withStoredSecrets = async (collection: Collection) =>
-    storeSecretsAsHandles ? convertCollectionSecretsToHandles(collection) : collection;
+    storeSecretsAsHandles
+      ? convertCollectionSecretsToHandles(collection, (description) =>
+          toast.warning(`"${collection.name}" was imported`, {
+            duration: Infinity,
+            description,
+          })
+        )
+      : collection;
 
   const commitPendingImport = async (outcome: PendingOutcome) => {
     assertValidEnvironments('kind' in outcome ? [outcome.environment] : outcome.environments);
@@ -359,7 +370,7 @@ export default function ImportDialog({
 
   const showImportError = (error: unknown) => {
     setImportStatus('error');
-    setErrorMessage(error instanceof Error ? error.message : 'Failed to import collection');
+    setErrorMessage(importErrorText(error, format));
   };
   const handleImportError = (error: unknown) => {
     clearReview();
@@ -441,7 +452,7 @@ export default function ImportDialog({
   const handleDrop = async (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     if (activeFormat === 'url') return;
-    const file = event.dataTransfer.files?.[0];
+    const file = firstOfDropped(event.dataTransfer.files);
     if (!file) return;
     if (isDirectoryDrop(event.dataTransfer)) handleImportError(new Error(DIRECTORY_DROP_MESSAGE));
     else await importPickedFile(file);
@@ -520,7 +531,7 @@ export default function ImportDialog({
             'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
           )}
         />
-        <DialogPrimitive.Content
+        <ReturnFocusDialogContent
           aria-label="Import collection"
           className={cn(
             'fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2',
@@ -664,7 +675,11 @@ export default function ImportDialog({
                     key={f.id}
                     format={f}
                     active={f.id === activeFormat}
-                    onClick={() => setActiveFormat(f.id)}
+                    onClick={() => {
+                      setActiveFormat(f.id);
+                      // What was wrong was wrong with the other source.
+                      if (importStatus === 'error') setImportStatus('idle');
+                    }}
                   />
                 ))}
               </div>
@@ -749,7 +764,7 @@ export default function ImportDialog({
               Close
             </DialogPrimitive.Close>
           </div>
-        </DialogPrimitive.Content>
+        </ReturnFocusDialogContent>
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   );

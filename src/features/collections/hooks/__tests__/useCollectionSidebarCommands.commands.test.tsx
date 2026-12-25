@@ -27,6 +27,7 @@ const m = vi.hoisted(() => ({
   downloadBlob: vi.fn(),
   getElectronAPI: vi.fn(() => null as unknown),
   syncFileCollection: vi.fn(),
+  relinkFolder: vi.fn(),
   savePostmanV3Export: vi.fn(),
   savePostmanV21Export: vi.fn(),
   copyBrokerPresetSecrets: vi.fn(),
@@ -67,6 +68,7 @@ vi.mock('@/store/useFileCollectionStore', async (orig) => ({
   ...(await orig<typeof import('@/store/useFileCollectionStore')>()),
   syncFileCollection: m.syncFileCollection,
 }));
+vi.mock('@/store/lib/relinkFolder', () => ({ relinkFolder: m.relinkFolder }));
 vi.mock('../../lib/postmanV3Export', () => ({
   savePostmanV3Export: m.savePostmanV3Export,
   savePostmanV21Export: m.savePostmanV21Export,
@@ -674,25 +676,26 @@ describe('useCollectionSidebarCommands', () => {
       );
       expect(m.toast.success).toHaveBeenCalledWith(
         'Mock server running at http://m',
-        expect.objectContaining({ description: '1 route · replays recorded responses' })
+        expect.objectContaining({
+          description: '1 recorded · 2 without a recorded response, answering with a placeholder',
+        })
       );
     });
 
-    it('pluralises the route description', async () => {
-      const api = mockApi({
-        start: vi.fn().mockResolvedValue({
-          ok: true,
-          status: { running: true, baseUrl: 'http://m', routeCount: 2 },
-        }),
-      });
+    it('says how many routes have no recorded response', async () => {
+      const api = mockApi();
       m.getElectronAPI.mockReturnValue(api);
-      withHistory();
       const { result } = setup();
       await act(() => result.current.handleToggleMock('c1'));
       expect(m.toast.success).toHaveBeenCalledWith(
         'Mock server running at http://m',
-        expect.objectContaining({ description: '2 routes · replays recorded responses' })
+        expect.objectContaining({
+          description: '0 recorded · 3 without a recorded response, answering with a placeholder',
+        })
       );
+      expect(useMockStore.getState().routes.map((route) => route.stub)).toEqual([true, true, true]);
+      // Only the renderer needs to know.
+      expect(api.mock.start.mock.calls[0]?.[0].routes[0]).not.toHaveProperty('stub');
     });
 
     it('reports a start failure', async () => {
@@ -722,7 +725,7 @@ describe('useCollectionSidebarCommands', () => {
       await act(() => result.current.handleToggleMock('c1'));
       expect(m.toast.success).toHaveBeenCalledWith(
         'Mock server running at http://m',
-        expect.objectContaining({ description: '0 from history · 1 from spec' })
+        expect.objectContaining({ description: '0 recorded · 1 from the spec' })
       );
     });
 
@@ -805,6 +808,40 @@ describe('useCollectionSidebarCommands', () => {
       });
       act(() => result.current.handleOpenGit(col()));
       expect(result.current.gitTarget).toMatchObject({ directoryPath: '/repo' });
+    });
+
+    it('Sync to disk asks an open question again instead of saving over the files', async () => {
+      const { result } = setup();
+      useFileCollectionStore.setState({
+        fileCollections: { c1: { directoryPath: '/repo', syncState: 'conflict' } } as never,
+        conflicts: [{ collectionId: 'c1', hidden: true }] as never,
+      });
+      m.syncFileCollection.mockClear();
+      await act(() => result.current.handleSyncCollection('c1'));
+      expect(m.syncFileCollection).not.toHaveBeenCalled();
+      expect(useFileCollectionStore.getState().conflicts).toEqual([
+        { collectionId: 'c1', hidden: false },
+      ]);
+      useFileCollectionStore.setState({ fileCollections: {}, conflicts: [] });
+    });
+
+    it('Sync to disk looks for a missing folder instead of saving into it', async () => {
+      const { result } = setup();
+      useFileCollectionStore.setState({
+        fileCollections: { c1: { directoryPath: '/repo', folderMissing: true } } as never,
+      });
+      m.syncFileCollection.mockClear();
+      m.relinkFolder.mockResolvedValueOnce('still missing').mockResolvedValueOnce(null);
+      await act(() => result.current.handleSyncCollection('c1'));
+      expect(m.relinkFolder).toHaveBeenCalledWith('c1', '/repo');
+      expect(m.toast.error).toHaveBeenCalledWith('Collection sync failed', {
+        description: 'still missing',
+      });
+      m.toast.error.mockClear();
+      await act(() => result.current.handleSyncCollection('c1'));
+      expect(m.toast.error).not.toHaveBeenCalled();
+      expect(m.syncFileCollection).not.toHaveBeenCalled();
+      useFileCollectionStore.setState({ fileCollections: {} });
     });
 
     it('toasts a sync failure only on failure', async () => {

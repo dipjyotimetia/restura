@@ -61,7 +61,7 @@ export function Stepper({
         onKeyDown={(e) => {
           if (e.key === 'Enter') commit();
         }}
-        className="w-16 h-full bg-transparent text-sp-text font-mono text-sp-12 text-right px-2 outline-none tabular-nums"
+        className="w-16 h-full bg-transparent text-sp-text font-mono text-sp-12 text-right px-2 outline-transparent! tabular-nums [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none"
       />
       {unit && <span className="text-sp-dim text-sp-11 font-mono pr-2">{unit}</span>}
       <div className="flex flex-col h-full border-l border-sp-line">
@@ -69,7 +69,7 @@ export function Stepper({
           type="button"
           onClick={inc}
           className="flex-1 px-1.5 hover:bg-sp-hover text-sp-muted hover:text-sp-text outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent"
-          aria-label="Increase"
+          aria-label={ariaLabel ? `Increase ${ariaLabel}` : 'Increase'}
         >
           <ChevronUp size={10} />
         </button>
@@ -77,7 +77,7 @@ export function Stepper({
           type="button"
           onClick={dec}
           className="flex-1 px-1.5 hover:bg-sp-hover text-sp-muted hover:text-sp-text border-t border-sp-line outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent"
-          aria-label="Decrease"
+          aria-label={ariaLabel ? `Decrease ${ariaLabel}` : 'Decrease'}
         >
           <ChevronDown size={10} />
         </button>

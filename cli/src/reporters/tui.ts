@@ -2,7 +2,7 @@ import { stripControl } from '@shared/protocol/mcp-conformance-text';
 import logUpdate from 'log-update';
 import type { LoadedRequest } from '../runner/collectionLoader.js';
 import { color, hideCursor, interactive, showCursor } from '../ui/colors.js';
-import { formatRequestLine, formatSummaryLine, methodOf } from './format.js';
+import { formatRequestLine, formatSummaryLine, methodOf, rowLabel } from './format.js';
 import type { Reporter, RequestRunResult, RunMeta, RunResult } from './types.js';
 
 /**
@@ -16,7 +16,7 @@ import type { Reporter, RequestRunResult, RunMeta, RunResult } from './types.js'
  * teardown (cancellation itself belongs to `restura run`).
  */
 
-export type RowOutcome = 'running' | 'pass' | 'fail' | 'error';
+export type RowOutcome = 'running' | 'pass' | 'skip' | 'fail' | 'error';
 
 export interface TuiRow {
   method: string;
@@ -57,7 +57,7 @@ type SettledOutcome = Exclude<RowOutcome, 'running'>;
 
 /** The colour for a settled outcome — green pass / yellow error / red fail. */
 const colorForOutcome = (o: SettledOutcome): ((s: string | number) => string) =>
-  o === 'pass' ? color.green : o === 'error' ? color.yellow : color.red;
+  o === 'pass' ? color.green : o === 'skip' ? color.gray : o === 'error' ? color.yellow : color.red;
 
 /** Truncate to `max` visible chars with a trailing ellipsis. */
 function clamp(s: string, max: number): string {
@@ -68,7 +68,7 @@ function clamp(s: string, max: number): string {
 
 function icon(outcome: RowOutcome, spinnerFrame: number): string {
   if (outcome === 'running') return color.cyan(SPINNER[spinnerFrame % SPINNER.length]!);
-  return colorForOutcome(outcome)(outcome === 'pass' ? '✓' : '✗');
+  return colorForOutcome(outcome)(outcome === 'pass' ? '✓' : outcome === 'skip' ? '○' : '✗');
 }
 
 /** Right-hand status + duration cell, returned as plain text + coloured text. */
@@ -117,7 +117,7 @@ function progressLine(state: TuiState, width: number): string {
   let failTotal = 0;
   for (const r of state.rows) {
     if (r.outcome === 'pass') passed++;
-    else failTotal++;
+    else if (r.outcome !== 'skip') failTotal++;
   }
   const countsPlain = `✓${passed} ✗${failTotal}`;
   const counts = `${color.green(`✓${passed}`)} ${failTotal > 0 ? color.red(`✗${failTotal}`) : color.dim(`✗${failTotal}`)}`;
@@ -228,10 +228,16 @@ export class TuiReporter implements Reporter {
   }
 
   onRequestComplete(result: RequestRunResult): void {
-    const outcome: RowOutcome = result.errorMessage ? 'error' : result.passed ? 'pass' : 'fail';
+    const outcome: RowOutcome = result.errorMessage
+      ? 'error'
+      : !result.passed
+        ? 'fail'
+        : result.skipped
+          ? 'skip'
+          : 'pass';
     this.state.current = undefined;
     this.state.rows.push({
-      method: methodOf(result.request),
+      method: rowLabel(result),
       name: result.request.request.name,
       outcome,
       status: result.status,

@@ -3,7 +3,11 @@ import {
   validateOwsArtifactBindings,
   validateOwsBindings,
 } from '@shared/ows/bindings';
-import { type OwsWorkflow, validateOwsProfile } from '@shared/ows/workflow-profile';
+import {
+  findOwsPathIssues,
+  type OwsWorkflow,
+  validateOwsProfile,
+} from '@shared/ows/workflow-profile';
 import {
   findNodeAtLocation,
   type ParseError,
@@ -94,8 +98,8 @@ export function getWorkflowProfileDiagnostics(source: string): WorkflowEditorDia
   }
   const workflow = parsed as OwsWorkflow;
   const profile = validateOwsProfile(workflow);
-  if (profile.ok) return [];
-  return profile.issues.map((issue) => ({
+  const issues = profile.ok ? findOwsPathIssues(workflow) : profile.issues;
+  return issues.map((issue) => ({
     category: 'profile',
     path: issue.path,
     message: issue.message,

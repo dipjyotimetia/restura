@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   calls: [] as string[],
   unsaved: [] as Array<{ collectionId: string; name: string; directoryPath: string }>,
   saveFailures: [] as Array<{ collectionId: string; name: string; error: string }>,
+  diskFull: false,
 }));
 
 vi.mock('@/lib/shared/debouncedStorage', () => ({
@@ -31,7 +32,16 @@ vi.mock('@/store/lib/fileCollectionQuit', () => ({
   }),
 }));
 
+vi.mock('@/lib/shared/persistence/failedWrites', () => ({
+  retryFailedWrites: vi.fn(async () => {
+    if (mocks.diskFull) return false;
+    signalSaveState(false);
+    return true;
+  }),
+}));
+
 import { registerPendingDraft } from '@/lib/shared/pendingDrafts';
+import { signalSaveState } from '@/lib/shared/persistence/storageEvents';
 import { useUnsavedEditor } from '@/store/lib/unsavedEditors';
 import { answerQuitRequest, useQuitHandshake } from '../useQuitHandshake';
 
@@ -49,6 +59,25 @@ describe('answerQuitRequest', () => {
     const reply = await answerQuitRequest({ requestId: 'r1', phase: 'flush' });
     expect(mocks.calls).toEqual(['savesSettled', 'flushDebounced', 'persistSettled']);
     expect(reply).toEqual({ requestId: 'r1', ok: true, unsaved: [edited] });
+  });
+
+  it('asks before quitting drops changes the database cannot take', async () => {
+    const database = { collectionId: 'db', name: "Restura's database", directoryPath: '' };
+    const unsaved = [{ ...database, kind: 'editor' }];
+    signalSaveState(true);
+    mocks.diskFull = true;
+    const flush = await answerQuitRequest({ requestId: 'r', phase: 'flush' });
+    expect(flush).toEqual({ requestId: 'r', ok: true, unsaved });
+    const failed = await answerQuitRequest({ requestId: 'r', phase: 'save' });
+    expect(failed).toMatchObject({
+      ok: false,
+      unsaved,
+      failures: [{ name: "Restura's database", error: 'cannot be written to' }],
+    });
+    // Space was freed while the question was open.
+    mocks.diskFull = false;
+    const saved = await answerQuitRequest({ requestId: 'r', phase: 'save' });
+    expect(saved).toEqual({ requestId: 'r', ok: true, unsaved: [] });
   });
 
   it('save: saves first, then persists, and reports failures', async () => {

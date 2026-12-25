@@ -1,17 +1,7 @@
 /**
- * Minimal line-level LCS diff for the console's compare dialog. We deliberately
- * keep this in-tree (no `diff` npm dep) — the only callers are visual diffs of
- * captured bodies and concatenated header blocks, so a 20-line LCS gets us:
- *   - "equal" lines (the common subsequence)
- *   - "removed" lines (in `a` only)
- *   - "added" lines (in `b` only)
- *
- * Complexity is O(m·n) in both time AND memory — the (m+1)·(n+1) table is
- * allocated up front. At MAX_DIFF_LINES = 800 the worst case is
- * 801·801 ≈ 640 k cells, ~5 MB on V8's packed small-int representation —
- * well within budget for a click-to-open dialog. Above the threshold we fall
- * back to a coarse "all-removed then all-added" diff so the dialog stays
- * responsive on multi-thousand-line bodies.
+ * Line diff (Myers) for the compare dialog, in-tree on purpose (no `diff`
+ * dependency). Lines both texts start or end with cost nothing; time and memory
+ * grow with the number of changed lines, so it gives up after MAX_EDITS of them.
  */
 
 export type LineDiffOp = 'equal' | 'added' | 'removed';
@@ -21,7 +11,14 @@ export interface LineDiffEntry {
   text: string;
 }
 
-export const MAX_DIFF_LINES = 800;
+export interface LineDiff {
+  entries: LineDiffEntry[];
+  /** Too many changes to line up: all removed lines are followed by all added ones. */
+  gaveUp: boolean;
+}
+
+/** The search keeps about MAX_EDITS² integers: 4 MB. */
+export const MAX_EDITS = 1000;
 
 function toLines(s: string): string[] {
   // Treat empty input as zero lines (avoid a spurious "1 line" diff for "").
@@ -29,54 +26,79 @@ function toLines(s: string): string[] {
   return s.split(/\r?\n/);
 }
 
-/** LCS length table for two line arrays — standard DP. */
-function lcsTable(a: string[], b: string[]): number[][] {
-  const m = a.length;
-  const n = b.length;
-  const t: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
-  for (let i = m - 1; i >= 0; i--) {
-    for (let j = n - 1; j >= 0; j--) {
-      t[i]![j] = a[i] === b[j] ? t[i + 1]![j + 1]! + 1 : Math.max(t[i + 1]![j]!, t[i]![j + 1]!);
+const entries = (op: LineDiffOp, lines: string[]): LineDiffEntry[] =>
+  lines.map((text) => ({ op, text }));
+
+/** The shortest edit from `a` to `b`, or undefined past MAX_EDITS. */
+function shortestEdit(a: string[], b: string[]): LineDiffEntry[] | undefined {
+  const max = Math.min(a.length + b.length, MAX_EDITS);
+  // Per diagonal k = x - y, the furthest x reached; and what it was before each round.
+  const mid = max + 1;
+  const furthest = new Int32Array(2 * max + 3);
+  const rounds: Int32Array[] = [];
+  const at = (reached: Int32Array, center: number, k: number) => reached[center + k] ?? 0;
+  const fromAbove = (reached: Int32Array, center: number, k: number, d: number) =>
+    k === -d || (k !== d && at(reached, center, k - 1) < at(reached, center, k + 1));
+
+  for (let d = 0; d <= max; d++) {
+    rounds.push(furthest.slice(mid - d - 1, mid + d + 2));
+    for (let k = -d; k <= d; k += 2) {
+      let x = fromAbove(furthest, mid, k, d)
+        ? at(furthest, mid, k + 1)
+        : at(furthest, mid, k - 1) + 1;
+      while (x < a.length && x - k < b.length && a[x] === b[x - k]) x++;
+      furthest[mid + k] = x;
+      if (x >= a.length && x - k >= b.length) return walkBack(d);
     }
   }
-  return t;
+  return undefined;
+
+  function walkBack(edits: number): LineDiffEntry[] {
+    const out: LineDiffEntry[] = [];
+    let x = a.length;
+    let y = b.length;
+    for (let d = edits; d >= 0; d--) {
+      const reached = rounds[d] as Int32Array;
+      const k = x - y;
+      const added = fromAbove(reached, d + 1, k, d);
+      const prevX = at(reached, d + 1, added ? k + 1 : k - 1);
+      const prevY = prevX - (added ? k + 1 : k - 1);
+      while (x > prevX && y > prevY) {
+        x--;
+        y--;
+        out.push({ op: 'equal', text: a[x] as string });
+      }
+      if (d === 0) break;
+      out.push(
+        added
+          ? { op: 'added', text: b[prevY] as string }
+          : { op: 'removed', text: a[prevX] as string }
+      );
+      x = prevX;
+      y = prevY;
+    }
+    return out.reverse();
+  }
 }
 
-/** Walk the LCS table to emit the unified diff sequence. */
-export function diffLines(left: string, right: string): LineDiffEntry[] {
+export function diffLines(left: string, right: string): LineDiff {
   const a = toLines(left);
   const b = toLines(right);
+  if (left === right) return { entries: entries('equal', a), gaveUp: false };
 
-  // Cheap-out for huge inputs — keep the dialog responsive.
-  if (a.length > MAX_DIFF_LINES || b.length > MAX_DIFF_LINES) {
-    const out: LineDiffEntry[] = [];
-    for (const line of a) out.push({ op: 'removed', text: line });
-    for (const line of b) out.push({ op: 'added', text: line });
-    return out;
-  }
-
-  const t = lcsTable(a, b);
-  const out: LineDiffEntry[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < a.length && j < b.length) {
-    if (a[i] === b[j]) {
-      out.push({ op: 'equal', text: a[i]! });
-      i++;
-      j++;
-    } else if ((t[i + 1]?.[j] ?? 0) >= (t[i]?.[j + 1] ?? 0)) {
-      out.push({ op: 'removed', text: a[i]! });
-      i++;
-    } else {
-      out.push({ op: 'added', text: b[j]! });
-      j++;
-    }
-  }
-  while (i < a.length) {
-    out.push({ op: 'removed', text: a[i++]! });
-  }
-  while (j < b.length) {
-    out.push({ op: 'added', text: b[j++]! });
-  }
-  return out;
+  const shorter = Math.min(a.length, b.length);
+  let head = 0;
+  while (head < shorter && a[head] === b[head]) head++;
+  let tail = 0;
+  while (tail < shorter - head && a[a.length - 1 - tail] === b[b.length - 1 - tail]) tail++;
+  const [midA, midB] = [a.slice(head, a.length - tail), b.slice(head, b.length - tail)];
+  const middle = shortestEdit(midA, midB);
+  return {
+    entries: [
+      ...entries('equal', a.slice(0, head)),
+      ...(middle ?? [...entries('removed', midA), ...entries('added', midB)]),
+      ...entries('equal', a.slice(a.length - tail)),
+    ],
+    gaveUp: middle === undefined,
+  };
 }

@@ -1,5 +1,5 @@
 import type * as React from 'react';
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useVariableDetails, type VariableScope } from '@/hooks/useVariableStatus';
 import { HELPERS } from '@/lib/shared/dynamicVariables';
@@ -18,8 +18,7 @@ interface HoverState {
  */
 export function useVariableHover(scope: VariableScope = 'request') {
   const [hover, setHover] = useState<HoverState | null>(null);
-  const details = useVariableDetails(scope);
-  const byName = useMemo(() => new Map(details.map((d) => [d.name, d])), [details]);
+  const details = useVariableDetails(scope, hover !== null);
 
   const onMouseMove = useCallback((e: React.MouseEvent<HTMLElement>) => {
     let next: HoverState | null = null;
@@ -45,7 +44,7 @@ export function useVariableHover(scope: VariableScope = 'request') {
 
   let card: React.ReactNode = null;
   if (hover) {
-    const detail = byName.get(hover.name);
+    const detail = details.find((d) => d.name === hover.name);
     const isHelper = hover.name.startsWith('$');
     let body: React.ReactNode;
     if (isHelper) {

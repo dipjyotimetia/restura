@@ -248,6 +248,6 @@ describe('history redaction: structured auth block', () => {
     const json = JSON.stringify(migrated);
     expect(json).not.toContain('tok-plaintext');
     expect(json).toContain('"aws-1"');
-    expect(useHistoryStore.persist.getOptions().version).toBe(5);
+    expect(useHistoryStore.persist.getOptions().version).toBe(6);
   });
 });

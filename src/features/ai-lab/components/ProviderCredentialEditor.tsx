@@ -1,6 +1,6 @@
 import { isLocalProvider, type Provider } from '@shared/protocol/ai/types';
 import { RefreshCw, Server } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -197,9 +197,13 @@ export function EditProviderCredentials({
     apiKey: '',
   });
 
+  const nameRef = useRef<HTMLInputElement>(null);
+  useEffect(() => nameRef.current?.focus(), []);
+
   return (
     <div className="mt-2 space-y-2 border-t border-sp-line pt-2">
       <Input
+        ref={nameRef}
         value={draft.label}
         aria-label="Provider name"
         onChange={(event) => setDraft({ ...draft, label: event.target.value })}

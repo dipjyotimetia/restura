@@ -22,7 +22,7 @@ import type { AuthConfig, AuthType } from '@/types';
 type McpEditorAuthType = (typeof MCP_EDITOR_AUTH_TYPES)[number];
 
 const LABELS: Record<McpEditorAuthType, string> = {
-  none: 'None',
+  none: 'No Auth',
   bearer: 'Bearer',
   'api-key': 'API Key',
   oauth2: 'OAuth 2.1',
@@ -115,7 +115,7 @@ export function McpAuthPanel({
         onChange={(type) => {
           if (type !== '' && type !== 'inherit' && type !== 'none')
             onChange(authForType(type, auth));
-          else if (!unset) onChange({ type: 'none' });
+          else if (!unset) onChange({ type: 'none', inherit: false });
           else {
             const meaning = type === 'inherit' ? 'inherit' : 'no-auth';
             onChange(withUnsetAuth({ type: 'none' }, meaning, unset.pinInherit));

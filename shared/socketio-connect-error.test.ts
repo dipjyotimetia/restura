@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { socketIoConnectErrorMessage } from './socketio-connect-error';
+import { socketIoConnectErrorMessage, socketIoRefusalData } from './socketio-connect-error';
 
 const failure = (message: string, extra: object) => Object.assign(new Error(message), extra);
 
@@ -42,5 +42,15 @@ describe('socketIoConnectErrorMessage', () => {
     expect(socketIoConnectErrorMessage(failure('xhr poll error', { description: 0 }))).toBe(
       'xhr poll error'
     );
+  });
+});
+
+describe('socketIoRefusalData', () => {
+  it('hands on what the middleware attached, log-safe, and nothing otherwise', () => {
+    expect(
+      socketIoRefusalData(failure('no', { data: { code: 'E1', raw: new Uint8Array([1]) } }))
+    ).toEqual({ code: 'E1', raw: { $binary: 'AQ==' } });
+    expect(socketIoRefusalData(new Error('no'))).toBeUndefined();
+    expect(socketIoRefusalData(failure('no', { data: null }))).toBeUndefined();
   });
 });

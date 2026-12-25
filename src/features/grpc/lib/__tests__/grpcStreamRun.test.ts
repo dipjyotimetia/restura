@@ -3,7 +3,7 @@
  * schema/option forwarding to `startGrpcStream`, abort handling and the
  * aggregated response for each stream shape. Only the transport is faked.
  */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GrpcRequest } from '@/types';
 import { GrpcStatusCode } from '@/types';
 import type {
@@ -22,7 +22,8 @@ vi.mock('../grpcStreamingClient', () => ({
   },
 }));
 
-import { outboundMessages, runGrpcStreamCall } from '../grpcStreamRun';
+import { useSettingsStore } from '@/store/useSettingsStore';
+import { outboundMessages, parseStreamInput, runGrpcStreamCall } from '../grpcStreamRun';
 
 function handleOf(inbound: unknown[], final: GrpcStreamFinal) {
   const sent: unknown[] = [];
@@ -78,9 +79,15 @@ describe('outboundMessages', () => {
     expect(() => outboundMessages('{oops', identity)).toThrow(/^Invalid JSON in request message: /);
     expect(() =>
       outboundMessages('x', () => {
-        throw 'resolver exploded';
+        throw new Error('resolver exploded');
       })
-    ).toThrow('Invalid JSON in request message: resolver exploded');
+    ).toThrow('resolver exploded');
+  });
+
+  it('escapes a value that lands inside a JSON string', () => {
+    expect(outboundMessages('{"a":"{{q}}"}', (t) => t.replace('{{q}}', 'say "hi"'))).toEqual([
+      { a: 'say "hi"' },
+    ]);
   });
 });
 
@@ -235,5 +242,44 @@ service S { rpc M(stream R) returns (R); }`;
         protoContent,
       })
     ).toEqual([{ id: '9007199254740993', st: { n: Number('9007199254740993') } }]);
+  });
+});
+
+describe('parseStreamInput', () => {
+  const protoContent = `syntax = "proto3";
+package t;
+message R { string text = 1; int64 id = 2; }
+service S { rpc M(stream R) returns (R); }`;
+  const resolve = (t: string) => t.replace('{{svc}}', 't.S').replace('{{who}}', 'Dev');
+  const schema = { request: { service: '{{svc}}', method: 'M' }, protoContent };
+  const setMode = (grpcUnknownFields: 'warn' | 'block' | 'off') =>
+    useSettingsStore.setState((s) => ({ settings: { ...s.settings, grpcUnknownFields } }));
+  afterEach(() => setMode('warn'));
+
+  it('fills in variables and keeps 64-bit integers exact', () => {
+    expect(parseStreamInput('{"text":"{{who}}","id":9007199254740993}', resolve, schema)).toEqual({
+      messages: [{ text: 'Dev', id: '9007199254740993' }],
+      unknownFields: [],
+    });
+  });
+
+  it('names unknown keys, refuses them in block mode and says nothing in off mode', () => {
+    const text = '{"txt":"x"}';
+    expect(parseStreamInput(text, resolve, schema).unknownFields).toEqual(['txt']);
+    setMode('off');
+    expect(parseStreamInput(text, resolve, schema).unknownFields).toEqual([]);
+    setMode('block');
+    expect(() => parseStreamInput(text, resolve, schema)).toThrow(/Unknown field\(s\).*txt/);
+  });
+
+  it("uses the request's saved schema, and checks nothing without one", () => {
+    const request = {
+      ...schema.request,
+      schema: { kind: 'proto' as const, text: protoContent, fileName: 's.proto' },
+    };
+    expect(parseStreamInput('{"txt":1}', resolve, { request }).unknownFields).toEqual(['txt']);
+    expect(
+      parseStreamInput('{"txt":1}', resolve, { request: schema.request }).unknownFields
+    ).toEqual([]);
   });
 });

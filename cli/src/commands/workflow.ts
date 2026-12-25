@@ -27,8 +27,10 @@ export interface OwsWorkflowCommandOpts {
 export interface OwsWorkflowCommandDependencies {
   loadEnv: typeof loadEnv;
   runOwsWorkspaceWorkflow: typeof runOwsWorkspaceWorkflow;
-  /** Why a run did not succeed (stderr by default). */
+  /** How the run ended (stderr by default). */
   log?(line: string): void;
+  /** The workflow's `output` as JSON (stdout by default). */
+  writeOutput?(json: string): void;
 }
 
 const defaultDependencies: OwsWorkflowCommandDependencies = {
@@ -72,8 +74,16 @@ export async function executeOwsWorkflowCommand(
       allowMutations: Boolean(opts.allowMutations),
       signal: interrupt.signal,
     });
-    if (result.status === 'success') return 0;
-    (dependencies.log ?? console.error)(
+    const log = dependencies.log ?? console.error;
+    if (result.status === 'success') {
+      const tasks = result.steps.length;
+      log(`Workflow succeeded: ${workflowId}, ${tasks} step${tasks === 1 ? '' : 's'} run.`);
+      if (result.output !== undefined) {
+        (dependencies.writeOutput ?? console.log)(JSON.stringify(result.output, null, 2));
+      }
+      return 0;
+    }
+    log(
       `Workflow ${result.status === 'stopped' ? 'stopped' : 'failed'}: ${owsFailureSummary(result)}`
     );
     return 1;

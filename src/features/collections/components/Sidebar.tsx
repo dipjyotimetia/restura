@@ -11,6 +11,7 @@ import { ShareLinkDialogHost } from '@/features/share/components/ShareLinkEntryP
 import { useElectronMenuExport } from '@/hooks/useElectronMenu';
 import { redactCollectionSecrets } from '@/lib/shared/collection-secret-redaction';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
+import { hideConflict, useConflictOnScreen } from '@/store/lib/folderConflicts';
 import { selectFavoriteIds, selectHistoryCount, useActiveTabField } from '@/store/selectors';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { isElectronEnvironment, useFileCollectionStore } from '@/store/useFileCollectionStore';
@@ -21,6 +22,7 @@ import type { ActivePanel, CollectionItem } from '@/types';
 import { useCollectionSidebarCommands } from '../hooks/useCollectionSidebarCommands';
 import { useSidebarHistory } from '../hooks/useSidebarHistory';
 import { useSidebarWorkflows } from '../hooks/useSidebarWorkflows';
+import { useTreeCollapse } from '../hooks/useTreeCollapse';
 import { useTreeSelection } from '../hooks/useTreeSelection';
 import { copyBrokerPresetSecrets, DUPLICATE_CREDENTIALS_FAILED } from '../lib/brokerPresets';
 import { describeCollectionDeletion } from '../lib/deleteCollection';
@@ -36,7 +38,8 @@ import {
 import { openCollectionItem } from '../lib/openCollectionItem';
 import { openHistoryEntry } from '../lib/openHistoryEntry';
 import { filterCollectionTree } from '../lib/sidebarSearch';
-import { useCollapseAllTree } from '../lib/treeEvents';
+import { limitTree, SEARCH_ROW_LIMIT } from '../lib/treeCollapse';
+import { useRevealCollection } from '../lib/treeEvents';
 import type { TreeActions, TreeState } from './CollectionTree';
 import { SidebarCollectionsPanel } from './SidebarCollectionsPanel';
 import { SidebarHistoryPanel } from './SidebarHistoryPanel';
@@ -161,31 +164,18 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
   const dragItemRef = useRef<{ collectionId: string; itemId: string } | null>(null);
   const [dropTargetId, setDropTargetId] = useState<string | null>(null);
 
-  // Collapsed folder ids (session-local; collections default to expanded).
-  const [collapsedFolders, setCollapsedFolders] = useState<Set<string>>(new Set());
-
-  // Collapsed collection ids (session-local, same lifecycle as collapsedFolders).
-  const [collapsedCollections, setCollapsedCollections] = useState<Set<string>>(new Set());
-
-  const toggleCollectionCollapse = useCallback((collectionId: string) => {
-    setCollapsedCollections((prev) => toggledSet(prev, collectionId));
-  }, []);
-
-  useCollapseAllTree(collections, setCollapsedCollections, setCollapsedFolders);
+  // Closed collections and folders, remembered across restarts.
+  const {
+    collapsedCollections,
+    collapsedFolders,
+    toggle: toggleCollapse,
+    expand,
+  } = useTreeCollapse(collections);
   // Collapsed per-collection workflow groups in the Workflows tab (session-local).
   const [collapsedWorkflowGroups, setCollapsedWorkflowGroups] = useState<Set<string>>(new Set());
 
   const toggleWorkflowGroup = useCallback((collectionId: string) => {
     setCollapsedWorkflowGroups((prev) => toggledSet(prev, collectionId));
-  }, []);
-
-  const expandCollection = useCallback((collectionId: string) => {
-    setCollapsedCollections((prev) => {
-      if (!prev.has(collectionId)) return prev;
-      const next = new Set(prev);
-      next.delete(collectionId);
-      return next;
-    });
   }, []);
 
   /**
@@ -197,32 +187,33 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
     (collectionId: string, parentId?: string) => {
       // A search would hide the new item unless its name happens to match.
       setSearchQuery('');
-      expandCollection(collectionId);
-      if (!parentId) return;
-      const collection = getCollectionById(collectionId);
-      if (!collection) return;
-      const chain = folderPathTo(collection.items, parentId);
-      setCollapsedFolders((prev) => {
-        if (!chain.some((id) => prev.has(id))) return prev;
-        const next = new Set(prev);
-        for (const id of chain) next.delete(id);
-        return next;
-      });
+      const collection = parentId ? getCollectionById(collectionId) : undefined;
+      const chain = collection && parentId ? folderPathTo(collection.items, parentId) : [];
+      expand([collectionId, ...chain]);
     },
-    [expandCollection]
+    [expand]
   );
 
+  useRevealCollection((collectionId) => {
+    setActiveTab('collections');
+    revealLocation(collectionId);
+  });
+
   // File collection state
-  const conflicts = useFileCollectionStore((state) => state.conflicts);
-  const isFileCollection = useFileCollectionStore((state) => state.isFileCollection);
-  const activeConflict = conflicts.length > 0 ? conflicts[0] : null;
+  // Subscribed, not read through the store's (stable) function: the menus differ,
+  // and the store fills in only after the first render.
+  const fileCollectionIds = useFileCollectionStore(
+    useShallow((state) => Object.keys(state.fileCollections))
+  );
+  const activeConflict = useConflictOnScreen();
 
   // Filter collections based on search query — nested folders included, so a
   // request deep in a folder is found and only the path to it is shown.
-  const filteredCollections = useMemo(
-    () => filterCollectionTree(collections, searchQuery),
-    [collections, searchQuery]
-  );
+  // A search opens every folder, so it draws a limited number of rows.
+  const { collections: filteredCollections, hidden: hiddenResults } = useMemo(() => {
+    const found = filterCollectionTree(collections, searchQuery);
+    return found === collections ? { collections, hidden: 0 } : limitTree(found, SEARCH_ROW_LIMIT);
+  }, [collections, searchQuery]);
   const { workflowCounts, workflowCollections } = useSidebarWorkflows(collections, searchQuery);
 
   // Search forces every collapse level open so matches stay visible.
@@ -318,16 +309,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
     ? describeItemDeletion(itemToDelete.collectionId, itemToDelete.itemIds)
     : null;
 
-  // --- Tree state: collapse + multi-select (useTreeSelection) ------------------
-  const toggleCollapse = useCallback((folderId: string) => {
-    setCollapsedFolders((prev) => {
-      const next = new Set(prev);
-      if (next.has(folderId)) next.delete(folderId);
-      else next.add(folderId);
-      return next;
-    });
-  }, []);
-
+  // --- Tree state: collapse (useTreeCollapse) + multi-select (useTreeSelection) ---
   const handleDeleteSelected = useCallback(
     (collectionId: string) => {
       const itemIds = selectedIn(collectionId);
@@ -406,8 +388,8 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
   );
 
   const handleMoveToFolder = useCallback(
-    (collectionId: string, itemId: string, folderId: string) => {
-      guardedMove(collectionId, itemId, { parentId: folderId });
+    (collectionId: string, itemId: string, folderId: string | undefined) => {
+      guardedMove(collectionId, itemId, folderId ? { parentId: folderId } : {});
     },
     [guardedMove]
   );
@@ -533,12 +515,13 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
           <SidebarCollectionsPanel
             offerSample={offerSample}
             collections={filteredCollections}
+            hiddenResults={hiddenResults}
             collapsedCollections={effectiveCollapsedCollections}
             collapsedFolders={effectiveCollapsedFolders}
             dropTargetId={dropTargetId}
             hasDraggedItem={() => dragItemRef.current !== null}
             isElectron={isElectronEnvironment()}
-            isFileCollection={isFileCollection}
+            isFileCollection={(collectionId) => fileCollectionIds.includes(collectionId)}
             mockStatus={mockStatus}
             renamingCollectionId={commands.renamingCollectionId}
             collectionRenameValue={commands.collectionRenameValue}
@@ -551,7 +534,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
             onAddRequest={handleAddRequest}
             onCloneWorkspace={() => commands.openDirectoryPicker('clone')}
             onCollectionDragOver={(collectionId) => {
-              if (dragItemRef.current) expandCollection(collectionId);
+              if (dragItemRef.current) expand([collectionId]);
             }}
             onConfirmCollectionRename={commands.commitCollectionRename}
             onDeleteCollection={(collectionId) => {
@@ -573,7 +556,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
             onSetCollectionRenameValue={commands.setCollectionRenameValue}
             onStartCollectionRename={commands.startCollectionRename}
             onSyncCollection={commands.handleSyncCollection}
-            onToggleCollectionCollapse={toggleCollectionCollapse}
+            onToggleCollectionCollapse={toggleCollapse}
             onToggleMock={commands.handleToggleMock}
             onNewCollection={commands.handleNewCollection}
             onOpenImport={onOpenImport}
@@ -665,14 +648,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
         )}
         {/* Lazy (desktop file collections only): mounted only while a conflict exists. */}
         {activeConflict && (
-          <ConflictDialog
-            conflict={activeConflict}
-            onClose={() =>
-              useFileCollectionStore
-                .getState()
-                .removeConflict(activeConflict.collectionId, activeConflict.itemId)
-            }
-          />
+          <ConflictDialog conflict={activeConflict} onClose={() => hideConflict(activeConflict)} />
         )}
 
         <ConfirmDialog

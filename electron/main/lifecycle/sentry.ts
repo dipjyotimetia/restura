@@ -21,6 +21,7 @@
  *  - `beforeSend`/`beforeBreadcrumb` run an aggressive scrubber that drops the
  *    request context, local frame variables, and breadcrumb data, and redacts
  *    secrets/file-paths from free-text strings (reusing the AI redaction core).
+ *  - No tracing header is ever added to a request the user sends.
  *  - Release Health sessions carry a random per-install ID so installs can be
  *    counted (ADR-0040). The scrubber strips it from error events, so an error
  *    can't be tied to an install.
@@ -182,6 +183,10 @@ function doInit(countSessions: boolean): void {
     // Must be initialScope, not setUser after init: the session integration starts
     // the session during init and copies the user from scope at that moment.
     initialScope: installId ? { user: { id: installId } } : {},
+    // The SDK adds `sentry-trace` and `baggage` headers to every outgoing request
+    // unless told otherwise, spans or not. These are the user's own requests, to
+    // their servers: no URL may match, ever.
+    tracePropagationTargets: [],
     // Equivalent of the pre-v8 `sendDefaultPii: false`, made explicit because the
     // new defaults collect user info, cookies, headers, bodies and frame vars.
     dataCollection: {

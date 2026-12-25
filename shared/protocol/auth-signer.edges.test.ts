@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  applyAuth,
-  canonicalSigV4Uri,
-  inlineOnlySecretResolver,
-  presignSigV4Url,
-  signSigV4,
-} from './auth-signer';
+import { applyAuth, inlineOnlySecretResolver, presignSigV4Url, signSigV4 } from './auth-signer';
+import { canonicalSigV4Uri } from './sigv4-uri';
 
 const creds = {
   accessKey: 'AKIAIOSFODNN7EXAMPLE',

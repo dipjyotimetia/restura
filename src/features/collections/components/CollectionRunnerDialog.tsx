@@ -22,7 +22,7 @@ import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useCollectionRun } from '../hooks/useCollectionRun';
 import { type IterationRow, loadDataFile } from '../lib/dataLoader';
 import { findFolder, flattenRunnables, skippedRunItemsNotice } from '../lib/flattenRunnables';
-import { RunResultRow } from './RunResultRow';
+import { RunResultList } from './RunResultList';
 
 export interface RunnerScope {
   collectionId: string;
@@ -414,16 +414,8 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
                   <Progress value={(results.length / Math.max(total, 1)) * 100} />
                   {progress?.done && <RunSummary results={results} />}
                 </div>
-                <ScrollArea className="flex-1 border border-sp-line rounded-sp-card">
-                  <div className="divide-y divide-border/40">
-                    {results.map((r, i) => (
-                      <RunResultRow
-                        key={`${r.itemId}-${r.iteration}-${i}`}
-                        result={r}
-                        showIteration={showIteration}
-                      />
-                    ))}
-                  </div>
+                <ScrollArea className="flex-1 border border-sp-line rounded-sp-card [&>[data-radix-scroll-area-viewport]>div]:block!">
+                  <RunResultList results={results} showIteration={showIteration} />
                 </ScrollArea>
               </>
             ) : (
@@ -448,7 +440,7 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
   );
 }
 
-function RunSummary({ results }: { results: { status: string }[] }) {
+function RunSummary({ results }: { results: readonly { status: string }[] }) {
   const passed = results.filter((r) => r.status === 'success').length;
   const failed = results.filter((r) => r.status === 'failed').length;
   const skipped = results.filter((r) => r.status === 'skipped').length;

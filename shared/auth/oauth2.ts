@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { SECRET_HANDLE_PLACEHOLDER } from '../secrets/secret-ref';
+import { encodeBasicCredentials } from './basic-credentials';
 
 /**
  * RFC 6749 §5.1 token response. Loose: vendor extras (`id_token`, …) pass
@@ -27,10 +28,16 @@ const oauth2TokenResponseSchema = z.looseObject({
 
 export type OAuth2TokenResponse = z.output<typeof oauth2TokenResponseSchema>;
 
-export interface OAuth2FlowConfig {
-  grantType: 'authorization_code' | 'client_credentials' | 'password' | 'device_code';
+/** The client's identity on a token request (RFC 6749 §2.3.1). */
+interface OAuth2ClientConfig {
   clientId: string;
   clientSecret?: string;
+  /** Where the id and secret go; `body` when unset. */
+  clientAuthentication?: 'body' | 'basic';
+}
+
+export interface OAuth2FlowConfig extends OAuth2ClientConfig {
+  grantType: 'authorization_code' | 'client_credentials' | 'password' | 'device_code';
   tokenUrl: string;
   authorizationUrl?: string;
   /** Explicit device authorization endpoint (RFC 8628 §3.1). Required for device_code grant. */
@@ -92,18 +99,36 @@ async function readBodyCapped(response: Response, maxBytes: number): Promise<str
   return new TextDecoder().decode(merged);
 }
 
-async function readTokenJson(
+/**
+ * Some servers (GitHub, older Facebook) answer form-encoded, whatever `Accept`
+ * says. Undefined when the text holds neither a token nor an error.
+ */
+function parseFormAnswer(text: string): Record<string, string> | undefined {
+  if (/[\s<{]/.test(text)) return undefined;
+  const fields = Object.fromEntries(new URLSearchParams(text));
+  return fields.access_token || fields.device_code || fields.error ? fields : undefined;
+}
+
+/** Read an OAuth endpoint's answer; one that is neither JSON nor form-encoded names its status. */
+async function readOAuthAnswer(
   response: Response,
-  maxResponseBytes: number | undefined
+  maxResponseBytes: number | undefined,
+  endpoint = 'Token endpoint'
 ): Promise<unknown> {
-  if (maxResponseBytes === undefined) return response.json();
-  const text = await readBodyCapped(response, maxResponseBytes);
+  const text =
+    maxResponseBytes === undefined
+      ? await response.text()
+      : await readBodyCapped(response, maxResponseBytes);
   try {
     return JSON.parse(text);
   } catch {
+    const form = parseFormAnswer(text);
+    if (form) return form;
     throw new OAuth2TokenError(
       'invalid_response',
-      `Token endpoint returned a non-JSON response (${response.status})`
+      response.ok
+        ? `${endpoint} returned a non-JSON response (${response.status})`
+        : `${endpoint} answered ${`${response.status} ${response.statusText}`.trim()}`
     );
   }
 }
@@ -155,21 +180,57 @@ function assertNoMaskedSecret(params: Record<string, string>): void {
   }
 }
 
+/** Plain words for the device-flow errors a server sends without a description. */
+const ERROR_TEXT: ReadonlyMap<string, string> = new Map([
+  ['access_denied', 'The sign-in was refused.'],
+  ['expired_token', 'The code expired before the sign-in was finished. Get a new one.'],
+]);
+
+/** One value as `application/x-www-form-urlencoded` text. */
+function formEncode(value: string): string {
+  return new URLSearchParams([['', value]]).toString().slice(1);
+}
+
+/** POST a form to an OAuth endpoint, with the client id and secret where the config puts them. */
+function postAsClient(
+  url: string,
+  client: OAuth2ClientConfig,
+  params: Record<string, string>,
+  options: OAuth2TokenRequestOptions
+): Promise<Response> {
+  const { clientId, clientSecret = '' } = client;
+  assertNoMaskedSecret({ ...params, clientId, clientSecret });
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/x-www-form-urlencoded',
+    Accept: 'application/json',
+  };
+  let form = params;
+  if (client.clientAuthentication === 'basic') {
+    const pair = `${formEncode(clientId)}:${formEncode(clientSecret)}`;
+    headers.Authorization = `Basic ${encodeBasicCredentials(pair)}`;
+  } else {
+    form = {
+      ...params,
+      client_id: clientId,
+      ...(clientSecret ? { client_secret: clientSecret } : {}),
+    };
+  }
+  return (options.fetch ?? globalThis.fetch)(url, {
+    method: 'POST',
+    headers,
+    body: new URLSearchParams(form).toString(),
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
+}
+
 async function postToken(
-  tokenUrl: string,
+  config: OAuth2ClientConfig & { tokenUrl: string },
   params: Record<string, string>,
   options: OAuth2TokenRequestOptions = {}
 ): Promise<OAuth2TokenResponse> {
-  assertNoMaskedSecret(params);
-  const body = new URLSearchParams(params).toString();
-  const response = await (options.fetch ?? globalThis.fetch)(tokenUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-    body,
-    ...(options.signal ? { signal: options.signal } : {}),
-  });
+  const response = await postAsClient(config.tokenUrl, config, params, options);
 
-  const parsed = await readTokenJson(response, options.maxResponseBytes);
+  const parsed = await readOAuthAnswer(response, options.maxResponseBytes);
   // `null`, arrays and primitives are not token responses (and would crash the
   // `in` check below).
   if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
@@ -182,7 +243,10 @@ async function postToken(
     const err = parsed as Partial<OAuth2Error>;
     throw new OAuth2TokenError(
       err.error || 'unknown_error',
-      err.error_description || err.error || `Token request failed: ${response.status}`
+      err.error_description ||
+        ERROR_TEXT.get(err.error ?? '') ||
+        err.error ||
+        `Token request failed: ${response.status}`
     );
   }
 
@@ -203,12 +267,10 @@ export async function fetchClientCredentialsToken(
 ): Promise<OAuth2TokenResponse> {
   const params: Record<string, string> = {
     grant_type: 'client_credentials',
-    client_id: config.clientId,
   };
-  if (config.clientSecret) params.client_secret = config.clientSecret;
   if (config.scope) params.scope = config.scope;
 
-  return postToken(config.tokenUrl, params, options);
+  return postToken(config, params, options);
 }
 
 export async function fetchPasswordToken(
@@ -220,14 +282,12 @@ export async function fetchPasswordToken(
   }
   const params: Record<string, string> = {
     grant_type: 'password',
-    client_id: config.clientId,
     username: config.username,
     password: config.password,
   };
-  if (config.clientSecret) params.client_secret = config.clientSecret;
   if (config.scope) params.scope = config.scope;
 
-  return postToken(config.tokenUrl, params, options);
+  return postToken(config, params, options);
 }
 
 // PKCE helpers
@@ -289,14 +349,12 @@ export async function exchangeCodeForToken(
 
   const params: Record<string, string> = {
     grant_type: 'authorization_code',
-    client_id: config.clientId,
     code,
     redirect_uri: config.redirectUri,
     code_verifier: codeVerifier,
   };
-  if (config.clientSecret) params.client_secret = config.clientSecret;
 
-  return postToken(config.tokenUrl, params, options);
+  return postToken(config, params, options);
 }
 
 export interface DeviceCodeResponse {
@@ -318,25 +376,29 @@ export async function fetchDeviceCode(
     throw new Error('Device Authorization URL is required for the device code flow');
   }
 
-  const params: Record<string, string> = { client_id: config.clientId };
   // RFC 8628 §3.1: a confidential client authenticates here as at the token endpoint.
-  if (config.clientSecret) params.client_secret = config.clientSecret;
-  if (config.scope) params.scope = config.scope;
-  assertNoMaskedSecret(params);
-
-  const body = new URLSearchParams(params).toString();
-  const response = await (options.fetch ?? globalThis.fetch)(config.deviceAuthorizationUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded', Accept: 'application/json' },
-    body,
-    ...(options.signal ? { signal: options.signal } : {}),
-  });
+  const response = await postAsClient(
+    config.deviceAuthorizationUrl,
+    config,
+    config.scope ? { scope: config.scope } : {},
+    options
+  );
 
   if (!response.ok) {
     throw new Error(`Device code request failed: ${response.status}`);
   }
 
-  return response.json() as Promise<DeviceCodeResponse>;
+  const device = (await readOAuthAnswer(
+    response,
+    options.maxResponseBytes,
+    'Device authorization endpoint'
+  )) as DeviceCodeResponse;
+  // A form-encoded answer holds its numbers as text.
+  return {
+    ...device,
+    expires_in: Number(device.expires_in),
+    ...(device.interval !== undefined ? { interval: Number(device.interval) } : {}),
+  };
 }
 
 export async function pollForDeviceToken(
@@ -352,13 +414,11 @@ export async function pollForDeviceToken(
 
     const params: Record<string, string> = {
       grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
-      client_id: config.clientId,
       device_code: deviceCode,
     };
-    if (config.clientSecret) params.client_secret = config.clientSecret;
 
     try {
-      return await postToken(config.tokenUrl, params, options);
+      return await postToken(config, params, options);
     } catch (err) {
       // RFC 8628 §3.5 — keep polling on these two codes; any other error is terminal
       if (err instanceof OAuth2TokenError && err.errorCode === 'authorization_pending') {
@@ -397,11 +457,9 @@ function abortableDelay(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
-export interface RefreshTokenConfig {
-  clientId: string;
+export interface RefreshTokenConfig extends OAuth2ClientConfig {
   tokenUrl: string;
   refreshToken: string;
-  clientSecret?: string;
   scope?: string;
   /** Transport for the token request (see {@link OAuth2TokenRequestOptions.fetch}). */
   fetch?: typeof globalThis.fetch;
@@ -415,12 +473,10 @@ export async function fetchRefreshToken(
 ): Promise<OAuth2TokenResponse> {
   const params: Record<string, string> = {
     grant_type: 'refresh_token',
-    client_id: config.clientId,
     refresh_token: config.refreshToken,
   };
-  if (config.clientSecret) params.client_secret = config.clientSecret;
   if (config.scope) params.scope = config.scope;
-  return postToken(config.tokenUrl, params, {
+  return postToken(config, params, {
     ...(config.fetch ? { fetch: config.fetch } : {}),
     ...(config.maxResponseBytes !== undefined ? { maxResponseBytes: config.maxResponseBytes } : {}),
     ...(signal ? { signal } : {}),

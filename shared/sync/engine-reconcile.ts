@@ -15,15 +15,20 @@
  *   secret slot, private variables.
  * - Changed remotely and the local node holds anything redaction would blank:
  *   not applied silently. It is returned as a conflict; the caller offers
- *   "keep local" or "take remote" (which leaves the secret blank). A local
- *   secret is never grafted onto a remotely changed node.
+ *   "keep local" (which undoes the remote change for everyone on the next
+ *   sync) or "take remote". Taking the remote keeps the secrets this device
+ *   entered where nothing about the slot, or where it is sent, changed
+ *   (`own-secrets.ts`); the others are blank, and the conflict names them.
+ * - A folder or request that is gone while one with the same content is new
+ *   was renamed or moved up or down in its folder: it is a changed node, not
+ *   a removed one plus a new one (`engine-rename-pairs.ts`).
  * - Changed remotely and the local node holds no secrets: the pulled node
  *   wins. It keeps the local id only when type and name pair one-to-one;
  *   ambiguous duplicates keep the pulled (fresh) ids.
  * - Private variables (per machine, never synced) are re-appended to the
  *   variables of a node that takes the remote version.
  *
- * No value, blank or not, is ever copied from local into a pulled node.
+ * No other value is ever copied from local into a pulled node.
  */
 import { readKey, withKey } from '../object-keys';
 import { internalToOC } from '../opencollection/from-internal';
@@ -35,6 +40,8 @@ import {
 } from '../secrets/collection-redaction';
 import type { Collection, CollectionItem } from '../types';
 import { layoutFilesToCollection } from './engine-layout';
+import { pairRenamed } from './engine-rename-pairs';
+import { keepOwnSecrets, secretFields } from './own-secrets';
 import { withoutPrivateVariables } from './prepare-collection';
 
 export type ReconcileChoice = 'local' | 'remote';
@@ -50,6 +57,8 @@ export interface ReconcileConflict {
   kind: 'item' | 'folder' | 'collection' | 'removed';
   /** Display name (item or folder name, or the collection name). */
   label: string;
+  /** Secrets that taking the remote leaves blank, as in `BlankedSecrets.fields`. */
+  blanks: string[];
 }
 
 /** A node the user took from the remote although it held local secrets. */
@@ -89,20 +98,25 @@ function stripIds(value: unknown): unknown {
   return out;
 }
 
-let opaque = 0;
-/** The pushed form of a one-node collection, ids removed. */
-function canonical(root: Collection): string {
+/** A collection as a peer reads it back from the pushed files, or null when it cannot be written. */
+function pushed(root: Collection): Collection | null {
   try {
-    const files = collectionToLayoutFiles(internalToOC(root));
-    return JSON.stringify(stripIds(layoutFilesToCollection(files, 'canonical')));
+    return layoutFilesToCollection(collectionToLayoutFiles(internalToOC(root)), 'canonical');
   } catch {
-    // Unserialisable: never equal to anything (fail closed).
-    return `\u0000opaque-${++opaque}`;
+    return null;
   }
 }
 
-const redacted = (root: Collection) =>
-  canonical(withoutPrivateVariables(redactCollectionSecrets(root)));
+let opaque = 0;
+/** The pushed form of a one-node collection, ids removed. */
+function canonical(root: Collection): string {
+  const read = pushed(root);
+  // Unserialisable: never equal to anything (fail closed).
+  return read ? JSON.stringify(stripIds(read)) : `\u0000opaque-${++opaque}`;
+}
+
+const withoutOwn = (root: Collection) => withoutPrivateVariables(redactCollectionSecrets(root));
+const redacted = (root: Collection) => canonical(withoutOwn(root));
 
 /** Holds a value the redactor would blank (inline secret in any slot). */
 function holdsSecrets(root: Collection): boolean {
@@ -148,42 +162,6 @@ function setRequestId(item: CollectionItem, id: string): CollectionItem {
   return item.request ? { ...item, id, request: { ...item.request, id } } : { ...item, id };
 }
 
-/** Leaf paths that redaction changes in `node` (its secret slots). */
-function secretFields(node: unknown): string[] {
-  // A collection root is redacted as if it were an item: same secret slots.
-  const red = redactCollectionSecrets(shell({ items: [node as CollectionItem] })).items[0];
-  const out: string[] = [];
-  const walk = (a: unknown, b: unknown, path: string) => {
-    if (Array.isArray(a)) {
-      a.forEach((value, i) => {
-        const row = value as Rec | null;
-        const label =
-          row && typeof row === 'object' && typeof (row.key ?? row.name) === 'string'
-            ? `[${String(row.key ?? row.name)}]`
-            : `.${i}`;
-        walk(value, Array.isArray(b) ? b[i] : undefined, `${path}${label}`);
-      });
-      return;
-    }
-    if (a !== null && typeof a === 'object' && (a as Rec).kind === 'inline') {
-      // An inline SecretRef is one slot, not its `value` field.
-      if (JSON.stringify(a) !== JSON.stringify(b)) out.push(path);
-      return;
-    }
-    if (a !== null && typeof a === 'object') {
-      for (const key of Object.keys(a as Rec)) {
-        if (key === '_oc' || key === 'id') continue;
-        const next = b !== null && typeof b === 'object' ? (b as Rec)[key] : undefined;
-        walk((a as Rec)[key], next, path ? `${path}.${key}` : key);
-      }
-      return;
-    }
-    if (a !== b) out.push(path);
-  };
-  walk(node, red, '');
-  return out.map((p) => p.replace(/^request\./, ''));
-}
-
 class Reconciler {
   readonly conflicts: ReconcileConflict[] = [];
   readonly blanked: BlankedSecrets[] = [];
@@ -193,38 +171,44 @@ class Reconciler {
   }
 
   /** The user's choice for a local secret at stake; until one is made, a conflict that keeps local. */
-  private choose(id: string, kind: ReconcileConflict['kind'], label: string): ReconcileChoice {
+  private choose(
+    id: string,
+    kind: ReconcileConflict['kind'],
+    label: string,
+    blanks: string[]
+  ): ReconcileChoice {
     const choice = this.choices[id];
     if (choice === 'remote') return 'remote';
-    if (choice !== 'local') this.conflicts.push({ id, kind, label });
+    if (choice !== 'local') this.conflicts.push({ id, kind, label, blanks });
     return 'local';
   }
 
   /** Decide a changed node: returns the version to use. */
   decide<T extends object>(
-    id: string,
-    kind: BlankedSecrets['kind'],
-    label: string,
+    { id, kind, label }: { id: string; kind: BlankedSecrets['kind']; label: string },
     localHoldsSecrets: boolean,
     localVersion: T,
-    remoteVersion: T
+    remoteVersion: T,
+    /** `local` as pushed; null when the two versions are not surely the same node. */
+    blankLocal: object | null | undefined
   ): T {
     if (!localHoldsSecrets) return remoteVersion;
-    if (this.choose(id, kind, label) === 'local') return localVersion;
-    this.blanked.push({
-      itemId: String(readKey(remoteVersion, 'id') ?? readKey(localVersion, 'id') ?? ''),
-      kind,
-      label,
-      // Own slots only: a folder's or the root's children are decided separately.
-      fields: secretFields(
-        kind === 'collection'
-          ? { ...localVersion, items: [] }
-          : kind === 'folder'
-            ? ownFields(localVersion)
-            : localVersion
-      ),
-    });
-    return remoteVersion;
+    // Own slots only: a folder's or the root's children are decided separately.
+    const own = kind === 'item' ? localVersion : ownFields(localVersion);
+    const taken = blankLocal
+      ? keepOwnSecrets<object>(own, blankLocal, remoteVersion)
+      : { node: remoteVersion, lost: secretFields(own) };
+    if (this.choose(id, kind, label, taken.lost) === 'local') return localVersion;
+    // A secret in a slot without a name (an `_oc` bag) is reported without one.
+    if (taken.lost.length > 0 || secretFields(own).length === 0) {
+      this.blanked.push({
+        itemId: String(readKey(remoteVersion, 'id') ?? readKey(localVersion, 'id') ?? ''),
+        kind,
+        label,
+        fields: taken.lost,
+      });
+    }
+    return taken.node as T;
   }
 
   items(pulled: CollectionItem[], local: CollectionItem[], parent: string): CollectionItem[] {
@@ -267,6 +251,16 @@ class Reconciler {
       used.add(index);
       pairs.set(p, { index, same: false, ambiguous: true });
     });
+    // Pass 4: the same node under a new name.
+    const free = (list: CollectionItem[], taken: (i: number) => boolean) =>
+      list.flatMap((item, index) => (taken(index) ? [] : [{ item, index }]));
+    for (const [p, index] of pairRenamed(
+      free(pulled, (i) => pairs.has(i)),
+      free(local, (i) => used.has(i))
+    )) {
+      used.add(index);
+      pairs.set(p, { index, same: false });
+    }
 
     const seen = new Map<string, number>();
     const out = pulled.map((item, p) => {
@@ -291,12 +285,11 @@ class Reconciler {
       const localHoldsSecrets =
         holdsSecrets(nodeShell(match)) || (pair?.ambiguous === true && ownPrivateVariables(match));
       const chosen = this.decide(
-        path,
-        isFolder(item) ? 'folder' : 'item',
-        item.name,
+        { id: path, kind: isFolder(item) ? 'folder' : 'item', label: item.name },
         localHoldsSecrets,
         match,
-        remote
+        remote,
+        pair?.ambiguous ? null : pushed(withoutOwn(nodeShell(match)))?.items[0]
       );
       return this.withChildren(chosen, pulledChildren, localChildren, path);
     });
@@ -312,7 +305,7 @@ class Reconciler {
       // Private variables never sync, so the remote cannot bring them back:
       // dropping a node that holds one needs a decision as much as a secret.
       if (!holdsSecrets(shell({ items: [node] })) && !hasPrivateVariables(node)) return;
-      const choice = this.choose(`${parent}/removed:${base}#${n}`, 'removed', node.name);
+      const choice = this.choose(`${parent}/removed:${base}#${n}`, 'removed', node.name, []);
       if (choice === 'local') out.push(node);
     });
     return out;
@@ -407,12 +400,11 @@ export function reconcilePulledCollection(
   } else {
     const remote = withPrivate({ ...pulledRoot, id: local.id }, localRoot);
     root = reconciler.decide(
-      'collection',
-      'collection',
-      local.name,
+      { id: 'collection', kind: 'collection', label: local.name },
       holdsSecrets(localRootShell),
       localRoot,
-      remote
+      remote,
+      pushed(withoutOwn(localRootShell))
     );
   }
   const cachedWith = root === localRoot ? localItems : pulledItems;

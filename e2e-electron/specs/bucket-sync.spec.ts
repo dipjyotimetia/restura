@@ -189,16 +189,24 @@ test('two profiles share a collection through an encrypted bucket', async ({ ali
     alice.getByRole('tablist', { name: 'Request tabs' }).getByRole('tab', { selected: true })
   ).toHaveAccessibleName('Orders, unsaved changes');
 
-  // A change to the request that holds Alice's secret never moves the secret along.
-  await editUrl(bob, 'Get user', 'http://127.0.0.1:9/elsewhere');
-  await sync(bob, /Synced revision 5\./);
-  await closeDialog(bob);
-  await sync(alice, /These items hold secrets on this device/);
-  await alice.getByRole('button', { name: 'Take all remote' }).click();
-  await expect(alice.getByText('Sync finished.')).toBeVisible();
-  await closeDialog(alice);
-  await item(alice, 'Get user').click();
-  await expect(url(alice)).toHaveValue('http://127.0.0.1:9/elsewhere');
-  await expect(alice.getByLabel('Header value, row 1')).toHaveValue('');
+  // A change to the request that holds Alice's secret: taking it keeps the secret
+  // while it goes to the same server, and leaves it blank for another one.
+  const takeRemote = async (address: string, revision: RegExp) => {
+    await editUrl(bob, 'Get user', address);
+    await sync(bob, revision);
+    await closeDialog(bob);
+    await sync(alice, /These items hold secrets on this device/);
+    await alice.getByRole('button', { name: 'Take all remote' }).click();
+    await expect(alice.getByText('Sync finished.')).toBeVisible();
+    await closeDialog(alice);
+    await item(alice, 'Get user').click();
+    await expect(url(alice)).toHaveValue(address);
+  };
+  const header = alice.getByLabel('Header value, row 1');
+  await takeRemote('http://127.0.0.1:9/v2', /Synced revision 5\./);
+  await expect(header).toHaveValue('Bearer only-on-alice');
+  await expect(alice.getByText('Re-enter secrets in API')).toHaveCount(0);
+  await takeRemote('http://elsewhere.example/v2', /Synced revision 6\./);
+  await expect(header).toHaveValue('');
   await expect(alice.getByText('Re-enter secrets in API')).toBeVisible();
 });

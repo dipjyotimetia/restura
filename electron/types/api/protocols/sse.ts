@@ -7,11 +7,14 @@ import type { ProtocolSecretValue } from './shared';
  * cases (non-2xx, 204, wrong Content-Type) — the renderer must not
  * auto-reconnect. `lastEventId` / `retry` are the parser's stream state at
  * close, which data-less `id:` / `retry:` blocks may have moved without any
- * event crossing IPC; the renderer resumes from them.
+ * event crossing IPC; the renderer resumes from them. `answer` says what a 2xx
+ * reply without events was instead of an event stream: news for the log, not an
+ * error, so a run of it is a 200 without events as on the web and in the CLI.
  */
 export interface SseClosePayload {
   reason: string;
   fatal?: boolean;
+  answer?: string;
   lastEventId?: string;
   retry?: number;
 }

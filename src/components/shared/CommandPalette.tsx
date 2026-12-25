@@ -26,9 +26,9 @@ import type * as React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
-  chipForRequest,
+  collectionRequestItems,
   densityToggleItem,
-  GROUP_ORDER,
+  groupItems,
   hint,
   LISTBOX_ID,
   openTabItems,
@@ -40,17 +40,17 @@ import {
   treeActionItems,
 } from '@/components/shared/CommandPaletteParts';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { rankPaletteItems } from '@/components/shared/lib/rankPaletteItems';
 import { REPLAY_ONBOARDING_EVENT } from '@/components/shared/onboardingState';
 import { CLOSE_ACTIVE_TAB_EVENT } from '@/components/shared/TabBar';
+import { ReturnFocusDialogContent } from '@/components/ui/returnFocus';
 import { Kbd } from '@/components/ui/spatial';
-import { openCollectionItem } from '@/features/collections/lib/openCollectionItem';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
 import { generateRequestCode } from '@/features/http/lib/requestCode';
 import { MODE_DESCRIPTORS, MODES_IN_COMMAND_ORDER } from '@/features/registry/modes';
 import { matchesModLetter } from '@/hooks/useKeybindings';
 import { NARROW_LAYOUT_REASON, useNarrowWorkspace } from '@/hooks/useNarrowWorkspace';
 import { useVariableDetails } from '@/hooks/useVariableStatus';
-import { fuzzyScore } from '@/lib/shared/fuzzy';
 import { isKeyPress } from '@/lib/shared/ime';
 import { isElectron } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
@@ -63,7 +63,7 @@ import { useHistoryStore } from '@/store/useHistoryStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useUiStore } from '@/store/useUiStore';
-import type { Collection, CollectionItem, RequestMode } from '@/types';
+import type { RequestMode } from '@/types';
 import { isConnectionMode } from '@/types';
 
 interface CommandPaletteProps {
@@ -85,36 +85,6 @@ interface CommandPaletteProps {
   // palette keeps its internal Cmd+K listener as the sole open source.
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-}
-
-/**
- * Leading chip for a request row: HTTP requests show their verb (GET/POST/…);
- * every other protocol shows its ProtoChip — an HTTP MethodChip on a gRPC or
- * WebSocket entry would be wrong (and used to render a misleading "GET").
- */
-function flattenCollectionRequests(
-  collection: Collection,
-  out: Array<{ method?: string; proto?: string; name: string; path: string; id: string }> = [],
-  parentPath: string = ''
-): Array<{ method?: string; proto?: string; name: string; path: string; id: string }> {
-  const here = parentPath ? `${parentPath} / ${collection.name}` : collection.name;
-  const walk = (items: CollectionItem[] | undefined, prefix: string) => {
-    if (!items) return;
-    for (const item of items) {
-      if (item.type === 'folder') {
-        walk(item.items, `${prefix} / ${item.name}`);
-      } else if (item.type === 'request' && item.request) {
-        out.push({
-          id: item.id,
-          name: item.name,
-          path: prefix,
-          ...chipForRequest(item.request),
-        });
-      }
-    }
-  };
-  walk(collection.items, here);
-  return out;
 }
 
 export default function CommandPalette({
@@ -169,7 +139,7 @@ export default function CommandPalette({
   // modeOverride; in those modes RequestBuilder (which hosts the code-gen /
   // load-test dialogs) isn't mounted, so gate on the effective mode.
   const activeIsHttp = !activeTab?.modeOverride && activeTab?.request?.type === 'http';
-  const variables = useVariableDetails();
+  const variables = useVariableDetails('request', open);
   // On a narrow window the workspace forces a stacked layout; toggling the setting
   // there would write silently with no visible effect.
   const isNarrowWorkspace = useNarrowWorkspace();
@@ -216,43 +186,19 @@ export default function CommandPalette({
     return seen;
   }, [history]);
 
+  // Apart from the other rows: thousands of requests, and tabs change far more often.
+  const requestItems = useMemo(
+    () => collectionRequestItems(collections, recentRequestIds),
+    [collections, recentRequestIds]
+  );
+
   const allItems = useMemo<PaletteItem[]>(() => {
     const items: PaletteItem[] = [];
 
     items.push(...recentItems(history));
     items.push(...openTabItems(tabs, activeTab?.id, switchTab));
 
-    // Requests group — flattened from collections
-    for (const collection of collections) {
-      const flat = flattenCollectionRequests(collection);
-      for (const r of flat) {
-        items.push({
-          id: `req-${r.id}`,
-          kind: 'request',
-          group: 'Requests',
-          name: r.name,
-          path: r.path,
-          method: r.method,
-          proto: r.proto,
-          recent: recentRequestIds.has(r.id),
-          onSelect: () => {
-            // Best-effort tab open: locate the original item with its request payload
-            for (const c of collections) {
-              const stack: CollectionItem[] = [...(c.items ?? [])];
-              while (stack.length) {
-                const it = stack.pop()!;
-                if (it.type === 'folder') {
-                  stack.push(...(it.items ?? []));
-                } else if (it.id === r.id && it.request) {
-                  openCollectionItem(it);
-                  return;
-                }
-              }
-            }
-          },
-        });
-      }
-    }
+    for (const item of requestItems) items.push(item);
 
     // Actions group
     if (onSendRequest) {
@@ -518,10 +464,10 @@ export default function CommandPalette({
 
     return items;
   }, [
-    collections,
+    requestItems,
+    collections.length,
     tabs,
     switchTab,
-    recentRequestIds,
     history,
     environments,
     activeEnvironmentId,
@@ -547,56 +493,31 @@ export default function CommandPalette({
     isNarrowWorkspace,
   ]);
 
-  // Fuzzy match, best first *within* each group: rows render grouped, and
-  // keyboard selection indexes into this list, so its order must match the
-  // on-screen order.
-  const filtered = useMemo(() => {
-    if (!query.trim()) return allItems;
-    const scored: Array<{ it: PaletteItem; score: number; i: number }> = [];
-    allItems.forEach((it, i) => {
-      const score = fuzzyScore(query, `${it.name} ${it.path ?? ''} ${it.keywords ?? ''}`);
-      if (score !== null) scored.push({ it, score, i });
-    });
-    scored.sort(
-      (a, b) =>
-        GROUP_ORDER.indexOf(a.it.group) - GROUP_ORDER.indexOf(b.it.group) ||
-        b.score - a.score ||
-        a.i - b.i
-    );
-    return scored.map((s) => s.it);
-  }, [allItems, query]);
-
-  // Group preserving original order
-  const grouped = useMemo(() => {
-    const order = GROUP_ORDER;
-    const map = new Map<PaletteItem['group'], PaletteItem[]>();
-    for (const g of order) map.set(g, []);
-    for (const it of filtered) map.get(it.group)?.push(it);
-    return order
-      .map((g) => ({ group: g, items: map.get(g) ?? [] }))
-      .filter((g) => g.items.length > 0);
-  }, [filtered]);
+  // Rows render grouped and keyboard selection indexes into `shown`, so its
+  // order is the on-screen order.
+  const matches = useMemo(() => rankPaletteItems(allItems, query), [allItems, query]);
+  const { groups: grouped, shown } = useMemo(() => groupItems(matches), [matches]);
 
   // Keep highlighted in range
   useEffect(() => {
-    if (highlighted >= filtered.length && filtered.length > 0) setHighlighted(filtered.length - 1);
-  }, [filtered.length, highlighted]);
+    if (highlighted >= shown.length && shown.length > 0) setHighlighted(shown.length - 1);
+  }, [shown.length, highlighted]);
 
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
       if (e.key === 'ArrowDown') {
         e.preventDefault();
-        setHighlighted((h) => Math.min(filtered.length - 1, h + 1));
+        setHighlighted((h) => Math.min(shown.length - 1, h + 1));
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         setHighlighted((h) => Math.max(0, h - 1));
       } else if (isKeyPress(e, 'Enter')) {
         e.preventDefault();
-        const target = filtered[highlighted];
+        const target = shown[highlighted];
         if (target) run(target);
       }
     },
-    [filtered, highlighted, run]
+    [shown, highlighted, run]
   );
 
   // Scroll the highlighted row into view
@@ -629,7 +550,7 @@ export default function CommandPalette({
               'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
             )}
           />
-          <DialogPrimitive.Content
+          <ReturnFocusDialogContent
             aria-label="Command palette"
             onKeyDown={onKeyDown}
             className={cn(
@@ -665,11 +586,11 @@ export default function CommandPalette({
                   setHighlighted(0);
                 }}
                 role="combobox"
-                aria-expanded={filtered.length > 0}
+                aria-expanded={shown.length > 0}
                 aria-controls={LISTBOX_ID}
                 aria-autocomplete="list"
-                {...(filtered[highlighted] && {
-                  'aria-activedescendant': optionId(filtered[highlighted].id),
+                {...(shown[highlighted] && {
+                  'aria-activedescendant': optionId(shown[highlighted].id),
                 })}
                 aria-label="Search requests, actions, settings"
                 placeholder="Search requests, actions, settings..."
@@ -691,7 +612,7 @@ export default function CommandPalette({
               className="flex-1 overflow-y-auto py-2"
               style={{ minHeight: 0 }}
             >
-              {filtered.length === 0 ? (
+              {shown.length === 0 ? (
                 <div className="px-4 py-12 text-center text-sp-muted text-sp-12">
                   No matches for &lsquo;{query}&rsquo;
                 </div>
@@ -707,20 +628,24 @@ export default function CommandPalette({
                       {g.group}
                     </div>
                     <div>
-                      {g.items.map((it) => {
-                        const globalIndex = filtered.indexOf(it);
-                        const active = globalIndex === highlighted;
+                      {g.items.map((it, i) => {
+                        const index = g.start + i;
                         return (
                           <PaletteRow
                             key={it.id}
                             item={it}
-                            index={globalIndex}
-                            active={active}
-                            onMouseEnter={() => setHighlighted(globalIndex)}
-                            onClick={() => run(it)}
+                            index={index}
+                            active={index === highlighted}
+                            onHighlight={setHighlighted}
+                            onRun={run}
                           />
                         );
                       })}
+                      {g.hidden > 0 && (
+                        <p className="mx-2 px-3 py-2 text-sp-12 text-sp-dim">
+                          {g.hidden.toLocaleString('en-US')} more. Type to find them.
+                        </p>
+                      )}
                     </div>
                   </div>
                 ))
@@ -741,10 +666,10 @@ export default function CommandPalette({
                 </span>
               </div>
               <div className="font-mono tabular-nums text-sp-dim">
-                {filtered.length} {filtered.length === 1 ? 'result' : 'results'}
+                {matches.length} {matches.length === 1 ? 'result' : 'results'}
               </div>
             </div>
-          </DialogPrimitive.Content>
+          </ReturnFocusDialogContent>
         </DialogPrimitive.Portal>
       </DialogPrimitive.Root>
     </>

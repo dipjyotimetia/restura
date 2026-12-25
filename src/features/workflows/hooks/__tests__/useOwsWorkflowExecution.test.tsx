@@ -2,6 +2,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { protocolRegistry } from '@/features/registry/registry';
 import { useCollectionStore } from '@/store/useCollectionStore';
+import { useConsoleStore } from '@/store/useConsoleStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import type { OwsStoredWorkflow } from '@/store/useWorkflowStore';
@@ -160,77 +161,6 @@ describe('useOwsWorkflowExecution', () => {
     expect(sentVariables()).not.toHaveProperty('host');
   });
 
-  it('persists a refreshed OAuth2 token the saved request owns and reuses it on the next step', async () => {
-    const oauth2 = {
-      accessToken: 'at-0',
-      refreshToken: 'rt-0',
-      tokenUrl: 'https://idp.test/token',
-    };
-    useCollectionStore.setState((state) => ({
-      collections: state.collections.map((collection) => ({
-        ...collection,
-        items: collection.items.map((item) =>
-          item.request
-            ? { ...item, request: { ...item.request, auth: { type: 'oauth2', oauth2 } } }
-            : item
-        ),
-      })),
-    }));
-    const sent: Array<string | undefined> = [];
-    let generation = 0;
-    runRequest.mockImplementation(
-      async (
-        request: { auth: { oauth2?: { refreshToken?: string } } },
-        ctx: { onAuthRefreshed?: (auth: unknown) => void }
-      ) => {
-        sent.push(request.auth.oauth2?.refreshToken);
-        generation += 1;
-        ctx.onAuthRefreshed?.({
-          type: 'oauth2',
-          oauth2: { ...oauth2, accessToken: `at-${generation}`, refreshToken: `rt-${generation}` },
-        });
-        return { status: 200, headers: {}, body: 'ok', size: 2, time: 1 };
-      }
-    );
-    const twoSteps: OwsStoredWorkflow = {
-      ...workflow,
-      document: {
-        ...workflow.document,
-        do: [
-          {
-            first: {
-              call: 'http',
-              with: { method: 'GET', endpoint: { uri: 'restura://saved-request' } },
-            },
-          },
-          {
-            second: {
-              call: 'http',
-              with: { method: 'GET', endpoint: { uri: 'restura://saved-request' } },
-            },
-          },
-        ],
-      },
-      bindings: {
-        version: 1,
-        tasks: {
-          '/do/0/first': { kind: 'saved-request', call: 'http', resourceId: 'Saved%20request' },
-          '/do/1/second': { kind: 'saved-request', call: 'http', resourceId: 'Saved%20request' },
-        },
-      },
-    };
-    const { result } = renderHook(() => useOwsWorkflowExecution());
-
-    await act(async () => {
-      await result.current.run(twoSteps);
-    });
-
-    expect(sent).toEqual(['rt-0', 'rt-1']);
-    const stored = useCollectionStore.getState().collections[0]?.items[0]?.request;
-    if (stored?.type !== 'http') throw new Error('expected the saved HTTP request');
-    expect(stored.auth.oauth2?.refreshToken).toBe('rt-2');
-  });
-
   it('names secret variables from every scope to the protocol adapter', async () => {
     runRequest.mockResolvedValue({ status: 200, headers: {}, body: 'ok', size: 2, time: 1 });
     useEnvironmentStore.setState({
@@ -363,6 +293,97 @@ describe('useOwsWorkflowExecution', () => {
         expect(state.result?.status).toBe('success');
       }
     );
+  });
+
+  describe('scripts of a bound request', () => {
+    const phase = { success: false, logs: [], errors: [] as string[] };
+    const answer = (test: object) => {
+      runRequest.mockImplementation(async (_request, ctx) => {
+        ctx.onScriptResult({ test: { ...phase, ...test } });
+        return { status: 200, statusText: 'OK', headers: {}, body: '{}' };
+      });
+    };
+    const failing = { tests: [{ name: 'must be 2', passed: false, error: 'expected 1' }] };
+
+    it('fails the step on a failed test, and names it', async () => {
+      answer({ ...failing, variables: { token: 'kept' } });
+      const state = await runWorkflow(chain('first', 'second'));
+      expect(state.result?.status).toBe('failed');
+      expect(state.steps).toHaveLength(1);
+      expect(state.steps[0]?.error).toBe(
+        'Saved request "Saved request": 1 test failed: must be 2 (expected 1)'
+      );
+      expect(state.result?.variables).toMatchObject({ token: 'kept' });
+    });
+
+    it('fails the step on a script that crashed', async () => {
+      answer({ errors: ["ReferenceError: 'x' is not defined (line 1)"] });
+      const state = await runWorkflow(chain('first'));
+      expect(state.steps[0]?.error).toContain("its script failed: ReferenceError: 'x' is not");
+    });
+
+    it('goes on past passed and skipped tests', async () => {
+      const tests = [
+        { name: 'a', passed: true },
+        { name: 'b', passed: false, skipped: true },
+      ];
+      answer({ success: true, tests });
+      expect((await runWorkflow(chain('first', 'second'))).result?.status).toBe('success');
+    });
+  });
+
+  describe('console', () => {
+    beforeEach(() => useConsoleStore.setState({ entries: [] }));
+
+    it('shows every request a workflow sent, as a collection run does', async () => {
+      runRequest.mockImplementation(async (_request, ctx) => {
+        ctx.onRequestSent({ url: 'https://example.test/saved?x=1', headers: { a: 'b' } });
+        ctx.onScriptResult({
+          test: { success: false, logs: [], errors: [], tests: [{ name: 't', passed: false }] },
+        });
+        return { id: 'res', status: 200, statusText: 'OK', headers: {}, body: 'hi', size: 2 };
+      });
+      await runWorkflow(chain('first'));
+      const [entry, ...more] = useConsoleStore.getState().entries;
+      expect(more).toEqual([]);
+      expect(entry).toMatchObject({ runLabel: 'native', tests: [{ name: 't', passed: false }] });
+      expect(JSON.stringify(entry)).toContain('https://example.test/saved?x=1');
+    });
+
+    it('shows a request that got no response, but not one the user stopped', async () => {
+      runRequest.mockRejectedValueOnce(new Error('no route'));
+      const state = await runWorkflow(chain('first'));
+      expect(state.steps[0]?.error).toBe('no route');
+      expect(useConsoleStore.getState().entries).toHaveLength(1);
+
+      const { result } = renderHook(() => useOwsWorkflowExecution());
+      runRequest.mockImplementationOnce(async (_request, { signal }) => {
+        result.current.stop();
+        signal.throwIfAborted();
+      });
+      await act(async () => {
+        await result.current.run(chain('first'));
+      });
+      expect(result.current.result?.status).toBe('stopped');
+      expect(useConsoleStore.getState().entries).toHaveLength(1);
+    });
+  });
+
+  it('sends nothing when a later step points at a request that is gone', async () => {
+    const wf = chain('first', 'second');
+    wf.bindings.tasks['/do/1/second'] = {
+      kind: 'saved-request',
+      call: 'http',
+      resourceId: 'Renamed',
+    };
+    const state = await runWorkflow(wf);
+    expect(state.steps).toEqual([
+      expect.objectContaining({
+        taskPath: '/do/1/second',
+        error: 'Workflow binding Renamed does not resolve to a saved HTTP request.',
+      }),
+    ]);
+    expect(runRequest).not.toHaveBeenCalled();
   });
 
   it('records a request its script skips as a skipped step and goes on', async () => {

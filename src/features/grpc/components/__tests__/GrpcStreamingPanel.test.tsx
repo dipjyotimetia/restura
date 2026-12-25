@@ -269,7 +269,7 @@ describe('GrpcStreamingPanel', () => {
     fireEvent.change(box, { target: { value: '{ nope' } });
     fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toMatch(/Invalid JSON — fix before sending: .+/);
+    expect(alert.textContent).toMatch(/Message not sent: Invalid JSON in request message: .+/);
     expect(box).toHaveAttribute('aria-invalid', 'true');
     expect(box).toHaveAttribute('aria-describedby', alert.id);
     fireEvent.change(box, { target: { value: '{"a":1}' } });

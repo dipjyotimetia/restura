@@ -5,6 +5,7 @@ import {
   syncFileCollection,
   useFileCollectionStore,
 } from '../useFileCollectionStore';
+import { saveBlocker } from './conflictState';
 
 export function fileCollectionName(info: FileCollectionInfo): string {
   const collection = useCollectionStore.getState().getCollectionById(info.collectionId);
@@ -17,9 +18,8 @@ export function fileCollectionName(info: FileCollectionInfo): string {
  * Returns the error, or null once it is on disk. Never rejects.
  */
 export async function saveFileCollection(info: FileCollectionInfo): Promise<string | null> {
-  if (info.syncState === 'conflict') {
-    return 'The files changed on disk; resolve the conflict in Restura first';
-  }
+  const blocker = saveBlocker(info);
+  if (blocker) return blocker;
   try {
     const result = await syncFileCollection(info.collectionId);
     return result.success ? null : (result.error ?? 'Save failed');

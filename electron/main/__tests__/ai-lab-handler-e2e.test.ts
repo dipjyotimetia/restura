@@ -264,7 +264,7 @@ describe('ai-lab-handler E2E: listModels', () => {
     });
     expect(res.ok).toBe(true);
     // The SSRF guard pins the user-typed baseUrl, not the provider default.
-    expect(mockResolveSafe).toHaveBeenCalledWith('https://proxy.example.com/v1', {
+    expect(mockResolveSafe).toHaveBeenCalledWith('https://proxy.example.com', {
       allowLocalhost: false,
     });
   });

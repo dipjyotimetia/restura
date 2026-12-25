@@ -44,6 +44,11 @@ export interface AuthConfig extends ProtocolAuthConfig {
     grantType?: 'authorization_code' | 'client_credentials' | 'password' | 'device_code';
     clientId?: string;
     clientSecret?: SecretValue;
+    /**
+     * How a token request carries the client id and secret (RFC 6749 §2.3.1): in
+     * the body (the default) or in an HTTP Basic header.
+     */
+    clientAuthentication?: 'body' | 'basic';
     authorizationUrl?: string;
     tokenUrl?: string;
     /** RFC 8628 device authorization endpoint — required for device_code grant */

@@ -5,8 +5,8 @@ import { Button } from '@/components/ui/button';
 /**
  * Keep local / take remote per item for a pull that would change (or remove)
  * items holding secrets on this device, plus keep-all / take-all, as merge
- * tools do. Restura never moves a local secret onto a changed item, so taking
- * the remote version leaves its secret fields blank.
+ * tools do. Taking the remote version keeps those secrets, except the ones the
+ * conflict names: they would go somewhere else than before.
  */
 export function SecretConflictChoices({
   conflicts,
@@ -26,21 +26,21 @@ export function SecretConflictChoices({
       aria-label="Secret conflicts"
     >
       <p>
-        These items hold secrets on this device and were changed or removed in the bucket. Restura
-        never moves a local secret onto a changed item: keep your local version, or take the remote
-        one and re-enter its secrets.
+        These items hold secrets on this device and were changed or removed in the bucket. Take
+        remote brings the changes in and keeps your secrets where nothing about them changed. Keep
+        local undoes the other person’s changes to the item, for everyone, with your next sync.
       </p>
       <ul className="grid gap-1">
         {conflicts.map((conflict) => {
           const removed = conflict.kind === 'removed';
           const options: Array<[ReconcileChoice, string]> = removed
             ? [
-                ['local', `Keep local copy of ${conflict.label}`],
                 ['remote', `Accept removal of ${conflict.label}`],
+                ['local', `Keep local copy of ${conflict.label}`],
               ]
             : [
-                ['local', `Keep local for ${conflict.label}`],
                 ['remote', `Take remote for ${conflict.label}`],
+                ['local', `Keep local for ${conflict.label}`],
               ];
           // Conflict ids escape names already; encode again so the radio name
           // is a plain token unique per conflict (twin labels never share one).
@@ -68,10 +68,12 @@ export function SecretConflictChoices({
                     {choice === 'local'
                       ? removed
                         ? 'Keep local copy'
-                        : 'Keep local'
+                        : 'Keep local (undoes the remote change)'
                       : removed
                         ? 'Accept removal'
-                        : 'Take remote (secrets blank)'}
+                        : conflict.blanks.length === 0
+                          ? 'Take remote (your secrets stay)'
+                          : `Take remote (enter again: ${conflict.blanks.join(', ')})`}
                   </label>
                 ))}
               </div>
@@ -83,11 +85,11 @@ export function SecretConflictChoices({
         <Button size="sm" disabled={!complete} onClick={() => onApply(choices)}>
           Apply choices
         </Button>
-        <Button size="sm" variant="outline" onClick={() => all('local')}>
-          Keep all local
-        </Button>
         <Button size="sm" variant="outline" onClick={() => all('remote')}>
           Take all remote
+        </Button>
+        <Button size="sm" variant="outline" onClick={() => all('local')}>
+          Keep all local
         </Button>
       </div>
     </fieldset>

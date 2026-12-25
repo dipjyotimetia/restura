@@ -5,6 +5,7 @@ import { type LucideIcon, X } from 'lucide-react';
 import type { ComponentProps, HTMLAttributes } from 'react';
 
 import { cn } from '@/lib/shared/utils';
+import { ReturnFocusDialogContent } from './returnFocus';
 
 export const Dialog = DialogPrimitive.Root;
 
@@ -36,9 +37,9 @@ export const DialogContent = ({
   <DialogPortal>
     <DialogOverlay />
     {/* Every dialog is the same frosted overlay (.sp-overlay). */}
-    <DialogPrimitive.Content
+    <ReturnFocusDialogContent
       className={cn(
-        'fixed left-[50%] top-[50%] z-50 grid w-[calc(100%-1rem)] max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 rounded-sp-window sp-overlay p-6 duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
+        'fixed left-[50%] top-[50%] z-50 grid grid-cols-[minmax(0,1fr)] w-[calc(100%-1rem)] max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 rounded-sp-window sp-overlay p-6 duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
         className
       )}
       {...(style ? { style } : {})}
@@ -49,7 +50,7 @@ export const DialogContent = ({
         <X className="h-3.5 w-3.5" aria-hidden="true" />
         <span className="sr-only">Close</span>
       </DialogPrimitive.Close>
-    </DialogPrimitive.Content>
+    </ReturnFocusDialogContent>
   </DialogPortal>
 );
 
@@ -111,7 +112,10 @@ export const DialogTitle = ({
   ...props
 }: ComponentProps<typeof DialogPrimitive.Title>) => (
   <DialogPrimitive.Title
-    className={cn('text-sp-16 font-semibold leading-tight text-sp-text', className)}
+    className={cn(
+      'text-sp-16 font-semibold leading-tight text-sp-text [overflow-wrap:anywhere]',
+      className
+    )}
     {...props}
   />
 );
@@ -120,5 +124,8 @@ export const DialogDescription = ({
   className,
   ...props
 }: ComponentProps<typeof DialogPrimitive.Description>) => (
-  <DialogPrimitive.Description className={cn('text-sp-12-5 text-sp-muted', className)} {...props} />
+  <DialogPrimitive.Description
+    className={cn('text-sp-12-5 text-sp-muted [overflow-wrap:anywhere]', className)}
+    {...props}
+  />
 );

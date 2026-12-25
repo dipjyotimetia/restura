@@ -25,7 +25,7 @@ A provider config is one row per endpoint you add. AI Lab splits them into two k
 | **Local** | Ollama, OpenAI-compatible | User-supplied | Optional | Unknown — shown as "free"/"unknown" |
 
 - **Ollama** defaults to `http://localhost:11434` and needs no key.
-- **OpenAI-compatible** covers LM Studio, vLLM, llama.cpp, Together, Groq, and any gateway that speaks the OpenAI `/v1/chat/completions` format. You have to supply the base URL.
+- **OpenAI-compatible** covers LM Studio, vLLM, llama.cpp, Together, Groq, and any gateway that speaks the OpenAI `/v1/chat/completions` format. You have to supply the base URL, with or without the `/v1` at its end.
 
 API keys are stored as a [`SecretRef`](/architecture/adrs/0007-secret-ref-pattern/) handle, never in plaintext in the renderer; the main process resolves the key only at the moment it signs the outbound request. The **Providers** tab also lets you **test the connection** and **discover models** (`/api/tags` for Ollama, `/v1/models` for OpenAI-compatible).
 
@@ -35,7 +35,7 @@ Local providers (Ollama, OpenAI-compatible) may reach loopback and RFC 1918 LAN 
 
 ## Playground
 
-Pick one or more model references (provider config + model id) and stream a prompt to all of them at once. Outputs render side by side as they arrive, so you can eyeball quality, speed, and tone differences between models or providers in one shot. Streaming uses the same subscribe-before-invoke IPC contract as the AI assistant, so no early tokens are dropped.
+Pick one or more model references (provider config + model id) and stream a prompt to all of them at once. Up to six stream at a time and the rest wait their turn. Outputs render side by side as they arrive, so you can eyeball quality, speed, and tone differences between models or providers in one shot. Streaming uses the same subscribe-before-invoke IPC contract as the AI assistant, so no early tokens are dropped.
 
 - **Follow-ups.** After the models answer, send a follow-up. Each model sees its own earlier answers, so the conversations stay separate. When a model's answer called a tool, the box sends your text as that tool's result instead.
 - **Temperature** is sent only when you set it. Many reasoning models reject it, and the provider's error says so.

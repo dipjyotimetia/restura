@@ -15,11 +15,12 @@
  */
 import {
   bytesToBase64,
+  decodeText,
   isBinaryContentType,
   readStreamToBytes,
-  textDecoderFor,
 } from '@shared/protocol/binary';
 import {
+  cutBodyNotice,
   MAX_RESPONSE_SIZE,
   PROXY_CAPABILITY_HEADER,
   PROXY_MAX_RESPONSE_HEADER,
@@ -173,6 +174,7 @@ export async function executeProxiedRequestWithProgress(
   const maxBytes = Number(response.headers.get(PROXY_MAX_RESPONSE_HEADER)) || MAX_RESPONSE_SIZE;
   const chunks: Uint8Array[] = [];
   let size = 0;
+  let cut = false;
   if (response.body) {
     const reader = response.body.getReader();
     let finished = false;
@@ -184,6 +186,13 @@ export async function executeProxiedRequestWithProgress(
           break;
         }
         size += value.byteLength;
+        // The start of an error answer says what failed; the shared core keeps it too.
+        cut = size > maxBytes && !response.ok;
+        if (cut) {
+          chunks.push(value.subarray(0, value.byteLength - (size - maxBytes)));
+          size = maxBytes;
+          break;
+        }
         if (size > maxBytes) {
           throw new ProxyTransportError(responseTooLargeMessage(maxBytes), 413);
         }
@@ -214,8 +223,9 @@ export async function executeProxiedRequestWithProgress(
     ...(setCookies.length > 0 ? { setCookies } : {}),
     ...(finalUrl !== undefined ? { finalUrl } : {}),
     ...(cookieHops ? { cookieHops } : {}),
-    data: binary ? bytesToBase64(bytes) : textDecoderFor(contentType).decode(bytes),
+    data: binary ? bytesToBase64(bytes) : decodeText(bytes, contentType),
     size,
+    ...(cut ? { bodyNotice: cutBodyNotice(maxBytes) } : {}),
     ...(binary ? { bodyEncoding: 'base64' as const } : {}),
   };
 }

@@ -17,6 +17,7 @@
  */
 
 import type { TelemetryCredentialRef } from '@shared/agent-lab/telemetry-config';
+import { MAX_CONCURRENT_STREAMS } from '@shared/ai-lab/concurrencyPool';
 import { runToCompletion } from '@shared/protocol/ai/ai-complete';
 import { executeAiChat } from '@shared/protocol/ai/ai-proxy';
 import { listModels, testConnection } from '@shared/protocol/ai/model-discovery';
@@ -71,7 +72,6 @@ const discoveryRateLimiter = createKeyedRateLimiter(60, 60_000);
 // Telemetry export fans out to a user-configured collector; a modest ceiling is
 // ample for one export per finished trace.
 const telemetryRateLimiter = createKeyedRateLimiter(120, 60_000);
-const MAX_CONCURRENT_STREAMS = 6; // Playground compares a handful of models at once.
 const COMPLETE_CONCURRENCY = 8; // Hard ceiling on simultaneous upstream model calls.
 
 export async function resolveSecretFn(handleId: string): Promise<string | undefined> {

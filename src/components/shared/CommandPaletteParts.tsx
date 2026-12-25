@@ -15,7 +15,9 @@ import {
   Sparkles,
   Wifi,
 } from 'lucide-react';
+import { memo } from 'react';
 import { Kbd, MethodChip, ProtoChip } from '@/components/ui/spatial';
+import { openCollectionItem } from '@/features/collections/lib/openCollectionItem';
 import { openHistoryEntry } from '@/features/collections/lib/openHistoryEntry';
 import { historyTarget } from '@/features/collections/lib/sidebarSearch';
 import { collapseAllTree, expandAllTree } from '@/features/collections/lib/treeEvents';
@@ -25,7 +27,14 @@ import { isElectron, openExternalUrl } from '@/lib/shared/platform';
 import { shortcutHint } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
 import { DEFAULT_REQUEST_NAMES } from '@/store/useRequestStore';
-import type { CollectionRequest, HistoryItem, RequestTab, UiDensity } from '@/types';
+import type {
+  Collection,
+  CollectionItem,
+  CollectionRequest,
+  HistoryItem,
+  RequestTab,
+  UiDensity,
+} from '@/types';
 import { sourceUrlOf } from './lib/openAs';
 import { tabDisplayName } from './TabBar';
 import { DESKTOP_RELEASES_URL } from './WebNativeDownloadBanner';
@@ -67,15 +76,41 @@ export interface PaletteItem {
   onSelect: () => void;
 }
 
-export const GROUP_ORDER: ReadonlyArray<PaletteItem['group']> = [
-  'Recent',
-  'Open tabs',
-  'Requests',
-  'Actions',
-  'New',
-  'Environments',
-  'Settings',
-];
+/**
+ * Rows drawn per group. A workspace can hold thousands of requests; nobody
+ * scrolls through them here, and drawing them all froze the window.
+ */
+export const GROUP_ROW_LIMIT = 50;
+
+export interface PaletteGroup {
+  group: PaletteItem['group'];
+  items: PaletteItem[];
+  /** Position of the first row in `shown`, for keyboard selection. */
+  start: number;
+  /** Matches left out by GROUP_ROW_LIMIT. */
+  hidden: number;
+}
+
+/** Group matches, the group of the first match first; `shown` is every drawn row, top to bottom. */
+export function groupItems(matches: readonly PaletteItem[]): {
+  groups: PaletteGroup[];
+  shown: PaletteItem[];
+} {
+  const byGroup = new Map<PaletteItem['group'], PaletteItem[]>();
+  for (const item of matches) {
+    const list = byGroup.get(item.group);
+    if (list) list.push(item);
+    else byGroup.set(item.group, [item]);
+  }
+  const groups: PaletteGroup[] = [];
+  const shown: PaletteItem[] = [];
+  for (const [group, all] of byGroup) {
+    const items = all.slice(0, GROUP_ROW_LIMIT);
+    groups.push({ group, items, start: shown.length, hidden: all.length - items.length });
+    shown.push(...items);
+  }
+  return { groups, shown };
+}
 
 export const LISTBOX_ID = 'command-palette-listbox';
 
@@ -158,8 +193,8 @@ interface PaletteRowProps {
   item: PaletteItem;
   index: number;
   active: boolean;
-  onMouseEnter: () => void;
-  onClick: () => void;
+  onHighlight: (index: number) => void;
+  onRun: (item: PaletteItem) => void;
 }
 
 const PROTO_ICON: Record<string, LucideIcon> = {
@@ -172,7 +207,14 @@ const PROTO_ICON: Record<string, LucideIcon> = {
   GQL: Code2,
 };
 
-export function PaletteRow({ item, index, active, onMouseEnter, onClick }: PaletteRowProps) {
+/** Memoized: moving the highlight redraws two rows, not the whole list. */
+export const PaletteRow = memo(function PaletteRow({
+  item,
+  index,
+  active,
+  onHighlight,
+  onRun,
+}: PaletteRowProps) {
   const Icon =
     item.icon ?? (item.kind === 'new' && item.proto ? PROTO_ICON[item.proto] : undefined);
 
@@ -184,12 +226,12 @@ export function PaletteRow({ item, index, active, onMouseEnter, onClick }: Palet
       {...(item.disabledReason && { 'aria-disabled': true })}
       tabIndex={-1}
       data-cmd-index={index}
-      onMouseEnter={onMouseEnter}
-      onClick={onClick}
+      onMouseEnter={() => onHighlight(index)}
+      onClick={() => onRun(item)}
       onKeyDown={(e) => {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
-          onClick();
+          onRun(item);
         }
       }}
       className={cn(
@@ -248,7 +290,7 @@ export function PaletteRow({ item, index, active, onMouseEnter, onClick }: Palet
       </div>
     </div>
   );
-}
+});
 
 export function chipForRequest(req: {
   type: CollectionRequest['type'];
@@ -266,6 +308,34 @@ export function chipForRequest(req: {
     return { method: req.method };
   }
   return { proto: req.type };
+}
+
+/** One row per saved request, with the folder path it sits in. */
+export function collectionRequestItems(
+  collections: readonly Collection[],
+  recentRequestIds: ReadonlySet<string>
+): PaletteItem[] {
+  const out: PaletteItem[] = [];
+  const walk = (items: readonly CollectionItem[] | undefined, path: string) => {
+    for (const item of items ?? []) {
+      if (item.type === 'folder') {
+        walk(item.items, `${path} / ${item.name}`);
+      } else if (item.type === 'request' && item.request) {
+        out.push({
+          id: `req-${item.id}`,
+          kind: 'request',
+          group: 'Requests',
+          name: item.name,
+          path,
+          ...chipForRequest(item.request),
+          recent: recentRequestIds.has(item.id),
+          onSelect: () => openCollectionItem(item),
+        });
+      }
+    }
+  };
+  for (const collection of collections) walk(collection.items, collection.name);
+  return out;
 }
 
 const RECENT_LIMIT = 5;

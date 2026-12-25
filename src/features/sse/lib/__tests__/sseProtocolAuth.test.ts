@@ -5,8 +5,14 @@ import type { SseRequest } from '@/types';
 // (never a raw fetch — CSP-blocked on desktop, SSRF/auth-bypassing on web).
 // Mock that boundary and assert the request's auth is applied to the wire.
 const mockExecute = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/shared/transport', () => ({ executeProxiedStreamingRequest: mockExecute }));
+const mockRequest = vi.hoisted(() => vi.fn());
+vi.mock('@/lib/shared/transport', () => ({
+  executeProxiedStreamingRequest: mockExecute,
+  executeProxiedRequest: mockRequest,
+}));
 
+import { expiringLogin, nextClient, rotatingIdp } from '@/features/auth/lib/__tests__/rotatingIdp';
+import { useCollectionStore } from '@/store/useCollectionStore';
 import { sseProtocol } from '../../protocol';
 
 function emptyStreamResponse() {
@@ -53,6 +59,29 @@ describe('sseProtocol.startStream auth', () => {
 
     const spec = mockExecute.mock.calls[0]![0] as { headers: Record<string, string> };
     expect(spec.headers['Authorization']).toBe('Bearer tok');
+  });
+
+  it('saves a renewed login over the variable that held it, in a run and in a stream', async () => {
+    nextClient();
+    mockRequest.mockImplementation(rotatingIdp({ expiresIn: 30 }).execute);
+    const ctx = { signal: new AbortController().signal, variables: { rt: 'rt-1' } };
+    const refreshTokenAfter = async (rt: string, send: (req: SseRequest) => Promise<unknown>) => {
+      mockExecute.mockResolvedValue(emptyStreamResponse());
+      const request = baseRequest({ auth: expiringLogin(rt) });
+      const item = { id: 'i', name: 'sse', type: 'request' as const, request };
+      useCollectionStore.setState({ collections: [{ id: 'c', name: 'C', items: [item] }] });
+      await send(request);
+      const saved = useCollectionStore.getState().collections[0]?.items[0]?.request;
+      return (saved as SseRequest).auth.oauth2?.refreshToken;
+    };
+    const value = (text: string) => ({ kind: 'inline', value: text });
+    expect(await refreshTokenAfter('{{rt}}', (r) => sseProtocol.runRequest(r, ctx))).toEqual(
+      value('rt-2')
+    );
+    expect(await refreshTokenAfter('rt-2', (r) => sseProtocol.startStream!(r, ctx))).toEqual(
+      value('rt-3')
+    );
+    useCollectionStore.setState({ collections: [] });
   });
 
   it('refuses a credential only the desktop app could apply, and opens no stream', async () => {

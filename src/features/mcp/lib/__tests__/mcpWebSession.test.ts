@@ -1,3 +1,4 @@
+import { NOT_AN_MCP_SERVER } from '@shared/protocol/mcp-connect-error';
 import { MCP_LATEST_PROTOCOL_VERSION } from '@shared/protocol/mcp-version';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { McpClient } from '../mcpClient';
@@ -125,6 +126,13 @@ describe('web initialize handshake (#862)', () => {
     if ('error' in caps) throw new Error(caps.error);
     expect(client.protocolVersion).toBe('2025-03-26');
     expect(caps.protocolVersion).toBe('2025-03-26');
+  });
+
+  it('does not take the JSON of some other API for an MCP server', async () => {
+    route(() => json({ ok: true, jsonRpc: { id: 1, name: 'x' } }));
+    const result = await makeClient().request('initialize', buildMcpInitializeParams());
+    expect(result).toMatchObject({ ok: false, error: NOT_AN_MCP_SERVER });
+    expect(calls, 'no notifications/initialized is sent').toHaveLength(1);
   });
 
   it('falls back to the offered version when the server omits protocolVersion', async () => {

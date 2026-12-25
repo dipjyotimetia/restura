@@ -156,7 +156,7 @@ describe('persistence freeze around destructive actions (S-11)', () => {
     storage.inspect.mockResolvedValueOnce(preview);
     await upload();
     expect(await screen.findByText('Restore this backup?')).toBeTruthy();
-    expect(screen.getByText('collections')).toBeTruthy();
+    expect(screen.getByText('Collections')).toBeTruthy();
     expect(screen.getByText('migration will run')).toBeTruthy();
     expect(storage.importData).not.toHaveBeenCalled();
     expect(storage.freeze).not.toHaveBeenCalled();

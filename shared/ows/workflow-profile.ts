@@ -2,7 +2,12 @@ import type { Specification } from '@openworkflowspec/sdk';
 import { load as loadYaml } from 'js-yaml';
 import { isRecord } from '../object-keys';
 import { isCanonicalHttpMethod } from '../protocol/http-method';
-import { evaluateOwsCondition, isOwsPathExpression } from './runtime-expression';
+import {
+  evaluateOwsCondition,
+  findUnreadableOwsPath,
+  isOwsPathExpression,
+  unreadableOwsPathMessage,
+} from './runtime-expression';
 
 /** The sole workflow DSL Restura reads or writes. */
 export const RESTURA_OWS_DSL_VERSION = '1.0.3' as const;
@@ -464,6 +469,27 @@ export function validateOwsProfile(workflow: OwsWorkflow): OwsProfileValidation 
   return issues.length === 0 ? { ok: true, issues: [] } : { ok: false, issues };
 }
 
+/**
+ * `${…}` values no run could read, such as `${.list.items[first]}`. Kept apart from
+ * {@link validateOwsProfile}, so a workflow saved with one still loads and can be fixed.
+ */
+export function findOwsPathIssues(workflow: OwsWorkflow): OwsProfileIssue[] {
+  const issues: OwsProfileIssue[] = [];
+  const visit = (value: unknown, path: string): void => {
+    if (typeof value === 'string') {
+      const token = findUnreadableOwsPath(value);
+      if (token) issues.push(profileError(path, unreadableOwsPathMessage(token)));
+    } else if (value && typeof value === 'object') {
+      for (const [key, item] of Object.entries(value)) {
+        visit(item, `${path}/${escapeOwsJsonPointerSegment(key)}`);
+      }
+    }
+  };
+  visit(workflow.do, '/do');
+  visit(workflow.output, '/output');
+  return issues;
+}
+
 /** Parse OWS JSON only. YAML is intentionally import-only until the upstream SDK has stable JSON/YAML parity. */
 function assertSafeOwsDocument(value: unknown): OwsWorkflow {
   if (!isRecord(value) || !isRecord(value.document) || !Array.isArray(value.do)) {
@@ -500,9 +526,12 @@ export function parseOwsWorkflowJson(source: string): OwsWorkflow {
  */
 export function parseOwsWorkflowImport(source: string): OwsWorkflow {
   try {
-    return assertSafeOwsDocument(
+    const workflow = assertSafeOwsDocument(
       source.trimStart().startsWith('{') ? JSON.parse(source) : loadYaml(source)
     );
+    const [issue] = findOwsPathIssues(workflow);
+    if (issue) throw new Error(`${issue.path}: ${issue.message}`);
+    return workflow;
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     throw new Error(`Invalid OWS workflow import: ${message}`);

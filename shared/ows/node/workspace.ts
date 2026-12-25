@@ -98,6 +98,12 @@ function collectTaskPaths(list: unknown, path: string, output: Set<string>): voi
   }
 }
 
+function taskPathsOf(workflow: OwsWorkflow): Set<string> {
+  const paths = new Set<string>();
+  collectTaskPaths(workflow.do, '/do', paths);
+  return paths;
+}
+
 function assertFinitePosition(
   value: unknown,
   label: string
@@ -140,8 +146,7 @@ function validateArtifact(workflow: OwsWorkflow, bindings: OwsBindings, layout: 
     }
   }
 
-  const paths = new Set<string>();
-  collectTaskPaths(workflow.do, '/do', paths);
+  const paths = taskPathsOf(workflow);
   for (const [taskPath, position] of Object.entries(layout.nodes)) {
     if (!paths.has(taskPath)) throw new Error(`OWS layout task path does not exist: ${taskPath}`);
     assertFinitePosition(position, taskPath);
@@ -392,8 +397,15 @@ export async function loadOwsWorkflowArtifact(
   if (!validateOwsBindings(bindings).ok || !isOwsLayout(layout)) {
     throw new Error('Invalid OWS workspace artifacts.');
   }
-  validateArtifact(workflow, bindings as OwsBindings, layout);
-  return { workflow, bindings: bindings as OwsBindings, layout };
+  // A Git merge can take one side's steps and the other side's canvas: positions
+  // are presentation only, so those of steps that are gone are left out.
+  const paths = taskPathsOf(workflow);
+  const nodes = Object.fromEntries(
+    Object.entries(layout.nodes).filter(([taskPath]) => paths.has(taskPath))
+  );
+  const usable: OwsLayout = { ...layout, nodes };
+  validateArtifact(workflow, bindings as OwsBindings, usable);
+  return { workflow, bindings: bindings as OwsBindings, layout: usable };
 }
 
 /** Remove one complete validated workflow artifact directory, never a path outside the workspace. */

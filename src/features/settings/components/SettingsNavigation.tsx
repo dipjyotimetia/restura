@@ -17,76 +17,24 @@ import type * as React from 'react';
 import { useState } from 'react';
 import { isKeyPress } from '@/lib/shared/ime';
 import { cn } from '@/lib/shared/utils';
+import { filterSettingsSections } from '../lib/settingsSearch';
 import type { SectionId, SettingsSectionDefinition } from '../types';
 
 export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
-  {
-    id: 'general',
-    label: 'General',
-    icon: Sliders,
-    keywords: ['layout', 'orientation', 'telemetry', 'crash', 'privacy'],
-  },
-  {
-    id: 'appearance',
-    label: 'Appearance',
-    icon: Palette,
-    keywords: ['accent', 'color', 'colour', 'theme', 'dark', 'light'],
-  },
-  {
-    id: 'requests',
-    label: 'Requests',
-    icon: Send,
-    keywords: [
-      'timeout',
-      'redirects',
-      'ssl',
-      'tls',
-      'verify',
-      'cookies',
-      'history',
-      'size',
-      'limit',
-      'large',
-    ],
-  },
-  { id: 'proxy', label: 'Proxy', icon: Network, keywords: ['socks', 'http proxy', 'pac'] },
-  {
-    id: 'certificates',
-    label: 'Certificates',
-    icon: ShieldCheck,
-    keywords: ['mtls', 'client certificate', 'ca', 'tls'],
-  },
-  { id: 'security', label: 'Security', icon: ShieldAlert, keywords: ['sandbox', 'scripts'] },
-  {
-    id: 'secrets',
-    label: 'Keychain secrets',
-    icon: KeyRound,
-    keywords: ['vault', 'keychain', 'password', 'secrets'],
-  },
-  { id: 'ai', label: 'AI', icon: Sparkles, keywords: ['assistant', 'provider', 'model', 'judge'] },
-  { id: 'mcp', label: 'MCP server', icon: Bot, keywords: ['model context protocol', 'tools'] },
-  {
-    id: 'data',
-    label: 'Data',
-    icon: Database,
-    keywords: ['export', 'import', 'backup', 'clear', 'capture'],
-  },
-  { id: 'updates', label: 'Updates', icon: Download, keywords: ['version', 'release'] },
-  { id: 'shortcuts', label: 'Shortcuts', icon: KeyboardIcon, keywords: ['keyboard', 'keys'] },
-  { id: 'about', label: 'About', icon: Info, keywords: ['version', 'license', 'desktop app'] },
+  { id: 'general', label: 'General', icon: Sliders },
+  { id: 'appearance', label: 'Appearance', icon: Palette },
+  { id: 'requests', label: 'Requests', icon: Send },
+  { id: 'proxy', label: 'Proxy', icon: Network },
+  { id: 'certificates', label: 'Certificates', icon: ShieldCheck },
+  { id: 'security', label: 'Security', icon: ShieldAlert },
+  { id: 'secrets', label: 'Keychain secrets', icon: KeyRound },
+  { id: 'ai', label: 'AI', icon: Sparkles },
+  { id: 'mcp', label: 'MCP server', icon: Bot },
+  { id: 'data', label: 'Data', icon: Database },
+  { id: 'updates', label: 'Updates', icon: Download },
+  { id: 'shortcuts', label: 'Shortcuts', icon: KeyboardIcon },
+  { id: 'about', label: 'About', icon: Info },
 ];
-
-/** Sections whose label or keywords contain the query (case-insensitive). */
-export function filterSettingsSections(
-  query: string,
-  sections: readonly SettingsSectionDefinition[] = SETTINGS_SECTIONS
-): SettingsSectionDefinition[] {
-  const q = query.trim().toLowerCase();
-  if (!q) return [...sections];
-  return sections.filter(
-    (s) => s.label.toLowerCase().includes(q) || (s.keywords ?? []).some((k) => k.includes(q))
-  );
-}
 
 interface SettingsNavigationProps {
   activeSection: SectionId;
@@ -104,7 +52,7 @@ export function SettingsNavigation({
   pickerRef,
 }: SettingsNavigationProps) {
   const [query, setQuery] = useState('');
-  const visible = filterSettingsSections(query);
+  const visible = filterSettingsSections(query, SETTINGS_SECTIONS);
   return (
     <>
       {/* Narrow drawers (< 640px) swap the side nav for a compact picker. */}

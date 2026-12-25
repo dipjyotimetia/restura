@@ -76,7 +76,7 @@ describe('response downloads', () => {
 
   it('caps a long suggested name without losing its extension', () => {
     const name = contentDispositionFileName(`attachment; filename="${'x'.repeat(500)}.tar"`);
-    expect(name).toBe(`${'x'.repeat(120)}.tar`);
+    expect(name).toBe(`${'x'.repeat(196)}.tar`);
   });
 
   it('keeps the response MIME type, defaulting by encoding', () => {

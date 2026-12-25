@@ -1,4 +1,5 @@
 import { APP_SCOPE_POLICY, RunScope } from '@shared/collection-run/scope';
+import type { ScriptFold } from '@shared/collection-run/verdict';
 import { owsRequestVariables } from '@shared/ows/call-output';
 import { settleScriptPhases } from '@/features/collections/lib/runScriptPhases';
 import { scriptEnvironmentTargetId } from '@/features/environments/lib/scriptEnvironmentMutations';
@@ -63,6 +64,7 @@ export function createWorkflowVariables(input: WorkflowVariablesInput) {
         onScriptResult: (result: ProtocolScriptResult) => {
           scripts = result;
         },
+        scripts: () => scripts,
         /** The pre-request script called `pm.execution.skipRequest()`: nothing was sent. */
         skipped: () => scripts?.preRequest?.execution?.skipRequested === true,
         protocolOptions: {
@@ -71,9 +73,12 @@ export function createWorkflowVariables(input: WorkflowVariablesInput) {
           collectionVars: { ...collectionVars },
           environmentVars: { ...runEnvironment },
         },
-        /** Save the scripts' writes and return those the workflow state must take over. */
-        settle(): Record<string, string | undefined> {
-          settleScriptPhases({
+        /**
+         * Save the scripts' writes. Returns those the workflow state must take
+         * over, and what the scripts and their tests came to.
+         */
+        settle(): { changed: Record<string, string | undefined>; fold: ScriptFold } {
+          const fold = settleScriptPhases({
             scripts,
             startVars,
             iteration: scope,
@@ -86,7 +91,7 @@ export function createWorkflowVariables(input: WorkflowVariablesInput) {
           for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
             if (before[key] !== after[key]) changed[key] = after[key];
           }
-          return changed;
+          return { changed, fold };
         },
       };
     },

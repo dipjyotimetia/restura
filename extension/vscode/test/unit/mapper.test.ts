@@ -213,6 +213,19 @@ describe('mapHttpElementToSpec bodies and rows', () => {
     expect(map({ headers: rows, params: rows }).spec).toMatchObject({ headers: {}, params: {} });
   });
 
+  it('sends a query that Bruno wrote in the URL and in the rows once', () => {
+    const { spec } = map({
+      url: 'https://x.test/a?page=2&q=a%2Bb&own=1#top',
+      params: [
+        { name: 'page', value: '2', type: 'query' },
+        { name: 'q', value: 'a+b', type: 'query' },
+        { name: 'off', value: '1', disabled: true },
+        'no row',
+      ],
+    });
+    expect(spec.url).toBe('https://x.test/a?own=1&page=2&q=a%2Bb#top');
+  });
+
   it('puts path params in the URL, not the query', () => {
     const { spec } = map({
       url: 'https://x.test/users/:id/posts',

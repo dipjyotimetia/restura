@@ -93,6 +93,7 @@ export function AppearanceSection() {
                 { value: 'dark', label: 'Dark' },
                 { value: 'system', label: 'System' },
               ]}
+              ariaLabel="Color scheme"
             />
           }
         />
@@ -107,6 +108,7 @@ export function AppearanceSection() {
                 { value: 'comfortable', label: 'Comfortable' },
                 { value: 'compact', label: 'Compact' },
               ]}
+              ariaLabel="Density"
             />
           }
         />

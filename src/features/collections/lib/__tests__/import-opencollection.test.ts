@@ -186,3 +186,38 @@ describe('importOpenCollection', () => {
     expect(apiKey?.secret).toBe(true);
   });
 });
+
+describe('OpenCollection default headers', () => {
+  it('puts collection and folder headers on the requests below, closest first', () => {
+    const http = (name: string, headers?: unknown) => ({
+      info: { type: 'http', name },
+      http: { method: 'GET', url: 'http://h/', ...(headers ? { headers } : {}) },
+    });
+    const doc = {
+      opencollection: '1.0.0',
+      info: { name: 'Defaults' },
+      request: {
+        headers: [
+          { name: 'X-Team', value: 'core' },
+          { name: 'X-Off', value: '1', disabled: true },
+        ],
+      },
+      items: [
+        http('Root'),
+        {
+          info: { type: 'folder', name: 'F' },
+          request: { headers: [{ name: 'x-team', value: 'folder' }] },
+          items: [http('Inner'), http('Own', [{ name: 'X-TEAM', value: 'own' }])],
+        },
+      ],
+    };
+    const { collection } = importOpenCollection(doc);
+    const headersOf = (item: (typeof collection.items)[number] | undefined) =>
+      item?.request?.type === 'http' ? item.request.headers.map((h) => [h.key, h.value]) : null;
+    expect(headersOf(collection.items[0])).toEqual([['X-Team', 'core']]);
+    expect(collection.items[1]?.items?.map(headersOf)).toEqual([
+      [['x-team', 'folder']],
+      [['X-TEAM', 'own']],
+    ]);
+  });
+});

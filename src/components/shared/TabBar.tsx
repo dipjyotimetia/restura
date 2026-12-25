@@ -55,6 +55,7 @@ import {
   tabChipProtocol,
   tabDisplayName,
   tabsClosedBy,
+  useSocketTabTitles,
 } from './lib/tabStrip';
 import { ProtocolMenuItems, ProtocolPicker } from './ProtocolPicker';
 import { TabBarOverflowMenu, useOverflowing } from './TabBarOverflowMenu';
@@ -95,6 +96,7 @@ interface TabStripProps {
  */
 export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
   const tabs = useRequestStore((s) => s.tabs);
+  useSocketTabTitles(tabs);
   const activeTabId = useRequestStore((s) => s.activeTabId);
   const switchTab = useRequestStore((s) => s.switchTab);
   const closeTab = useRequestStore((s) => s.closeTab);
@@ -337,6 +339,8 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                           tabIndex={isActive ? 0 : -1}
                           onClick={() => switchTab(tab.id)}
                           onKeyDown={(e) => {
+                            // Ctrl/Cmd+Enter sends the request.
+                            if (e.ctrlKey || e.metaKey) return;
                             if (e.key === 'Enter' || e.key === ' ') {
                               e.preventDefault();
                               switchTab(tab.id);

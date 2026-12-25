@@ -7,6 +7,7 @@ import { IPC } from '../shared/channels';
 import type { KeyedRateLimiter } from './ipc/ipc-rate-limiter';
 import { createValidatedHandler, NoInputSchema, SAFE_OPEN_PROTOCOLS } from './ipc/ipc-validators';
 import { bindLimiterToWebContents } from './ipc/rate-limiter-cleanup';
+import { attachEditContextMenu } from './lifecycle/edit-context-menu';
 import { createApplicationMenu } from './lifecycle/menu';
 import { watchSmokeWindow } from './lifecycle/process-guard';
 import { attachQuitGuard } from './lifecycle/quit-guard';
@@ -58,6 +59,23 @@ export function getOrCreateWindow(isDev: boolean): BrowserWindow {
   return getActiveWindow() ?? createMainWindow(isDev);
 }
 
+let startupWindowCreated = false;
+
+/** The window whenReady opens. Everything else waits for it, see below. */
+export function createStartupWindow(isDev: boolean): BrowserWindow {
+  startupWindowCreated = true;
+  return createMainWindow(isDev);
+}
+
+/**
+ * {@link getOrCreateWindow} for events that can fire while the app is still
+ * starting (a second launch, a link). Until the startup window exists it opens
+ * none: that window is on its way, and two would share one set of tabs.
+ */
+export function openWindowAfterStartup(isDev: boolean): BrowserWindow | null {
+  return startupWindowCreated ? getOrCreateWindow(isDev) : null;
+}
+
 /** Run `fn` once the window's renderer has finished loading (immediately if it has). */
 export function runWhenWindowLoaded(win: BrowserWindow, fn: (w: BrowserWindow) => void): void {
   if (win.isDestroyed()) return;
@@ -78,25 +96,29 @@ interface Rect {
 }
 
 const MIN_VISIBLE_PX = 100;
+/** The strip at the window's top edge the user drags it by, and how much of it must show. */
+const TITLE_BAR_PX = 30;
+const MIN_VISIBLE_TITLE_BAR_PX = 20;
 
-/** True when `bounds` overlaps some work area enough for the title bar to be reachable. */
-export function boundsIntersectAnyDisplay(bounds: Rect, workAreas: Rect[]): boolean {
+/** True when some work area shows enough of the window's title bar to drag it by. */
+export function titleBarReachable(bounds: Rect, workAreas: Rect[]): boolean {
+  const titleBottom = bounds.y + Math.min(TITLE_BAR_PX, bounds.height);
   return workAreas.some((area) => {
     const w = Math.min(bounds.x + bounds.width, area.x + area.width) - Math.max(bounds.x, area.x);
-    const h = Math.min(bounds.y + bounds.height, area.y + area.height) - Math.max(bounds.y, area.y);
-    return w >= MIN_VISIBLE_PX && h >= MIN_VISIBLE_PX;
+    const h = Math.min(titleBottom, area.y + area.height) - Math.max(bounds.y, area.y);
+    return w >= MIN_VISIBLE_PX && h >= MIN_VISIBLE_TITLE_BAR_PX;
   });
 }
 
 /**
- * Drop a saved position that no connected display shows (e.g. a monitor was
- * unplugged) so the OS places the window on a visible screen instead.
+ * Drop a saved position whose title bar no connected display shows (e.g. a
+ * monitor was unplugged) so the OS places the window on a visible screen instead.
  */
 export function sanitizeWindowState(state: WindowState, workAreas: Rect[]): WindowState {
   if (state.x === undefined || state.y === undefined) return state;
   if (workAreas.length === 0) return state;
   const bounds = { x: state.x, y: state.y, width: state.width, height: state.height };
-  if (boundsIntersectAnyDisplay(bounds, workAreas)) return state;
+  if (titleBarReachable(bounds, workAreas)) return state;
   const { x: _x, y: _y, ...rest } = state;
   return rest;
 }
@@ -239,7 +261,10 @@ function optionalLimiters(feature: string, load: () => KeyedRateLimiter[]): Keye
 
 function windowLimiters(): KeyedRateLimiter[] {
   return [
-    ...optionalLimiters('http', () => [require('./handlers/http-handler').httpRateLimiter]),
+    ...optionalLimiters('http', () => [
+      require('./handlers/http-handler').httpRateLimiter,
+      require('./handlers/http-handler').httpBulkRateLimiter,
+    ]),
     ...optionalLimiters('grpc', () => [
       require('./handlers/grpc-handler').grpcRateLimiter,
       require('./handlers/grpc-handler').grpcStreamRateLimiter,
@@ -423,6 +448,7 @@ export function createMainWindow(isDev: boolean): BrowserWindow {
 
   const menu = createApplicationMenu(mainWindow, () => getOrCreateWindow(isDev));
   Menu.setApplicationMenu(menu);
+  attachEditContextMenu(mainWindow);
 
   // Drop per-webContents rate-limit buckets when the renderer is destroyed.
   // Keeps the keyed-limiter Maps from accumulating dead webContents ids

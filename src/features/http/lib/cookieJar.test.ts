@@ -7,6 +7,7 @@ import {
   jarMismatch,
   putCookie,
   responseCookieHops,
+  storedCookiesForRedirects,
   withJarCookies,
 } from './cookieJar';
 
@@ -214,5 +215,49 @@ describe('cookie jar — identity and hosts', () => {
     expect(why(item({ path: '' }), 'https://example.com/')).toBeUndefined();
     expect(why(item({ expires: '2020-01-01T00:00:00Z' }), 'https://example.com/')).toBe('expired');
     expect(why(item({ expires: 'garbage' }), 'https://example.com/')).toBeUndefined();
+  });
+});
+
+describe('a Domain that names a host nobody may share (RFC 6265 §5.3)', () => {
+  it.each([
+    ['http://127.0.0.1/', '127.0.0.1'],
+    ['https://pages.dev/', 'pages.dev'],
+  ])('is kept for that host alone: %s', (url, domain) => {
+    const jar = store([], url, `sid=abc; Domain=${domain}`);
+    expect(cookiesForUrl(jar, url, NOW)).toHaveLength(1);
+    expect(storedCookiesForRedirects(jar, NOW)[0]).toMatchObject({ domain, hostOnly: true });
+  });
+});
+
+describe('the jar a redirect chain gets', () => {
+  const jar = [
+    ...store([], 'https://login.example.com/', 'idp=1; Path=/; Secure; Max-Age=60'),
+    ...store([], 'https://api.example.com/', 'shared=2; Domain=example.com'),
+    ...store([], 'https://other.test/', 'other=3'),
+  ];
+
+  it('holds every cookie that has not expired, with its scope', () => {
+    expect(storedCookiesForRedirects(jar, NOW)).toEqual([
+      {
+        name: 'idp',
+        value: '1',
+        domain: 'login.example.com',
+        hostOnly: true,
+        path: '/',
+        secure: true,
+        expiresAt: NOW + 60_000,
+      },
+      expect.objectContaining({ name: 'shared', domain: 'example.com', hostOnly: false }),
+      expect.objectContaining({ name: 'other', domain: 'other.test' }),
+    ]);
+    const later = storedCookiesForRedirects(jar, NOW + 61_000);
+    expect(later.map(({ name }) => name)).toEqual(['shared', 'other']);
+  });
+
+  it('can be held to the site of the request', () => {
+    const names = storedCookiesForRedirects(jar, NOW, 'https://www.example.com/x').map(
+      (c) => c.name
+    );
+    expect(names).toEqual(['idp', 'shared']);
   });
 });

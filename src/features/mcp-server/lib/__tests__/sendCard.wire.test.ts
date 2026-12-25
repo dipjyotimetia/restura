@@ -19,6 +19,7 @@ interface SentSpec {
   url: string;
   headers: Record<string, string>;
   data?: string;
+  formData?: Array<{ name: string; value: string; contentType?: string }>;
 }
 
 const sent: SentSpec[] = [];
@@ -154,5 +155,24 @@ describe('the approval card shows what is sent', () => {
     const { details, spec } = await approve('send_request', { requestId: 'req-refund' });
     expect(spec.data).toBe('{"orderId":"ord_1001","amount":4200}');
     expect(details.join('\n')).toContain(spec.data);
+  });
+
+  it('send_request: line breaks in the path and the query', async () => {
+    const url = '{{baseUrl}}/a\nb';
+    setUp(shop(refund({ url, params: [row('note', 'x\ny')] })));
+    const { details, spec } = await approve('send_request', { requestId: 'req-refund' });
+    expect(spec.url).toBe('https://prod.test/a%0Ab?note=x%0Ay');
+    expect(details).toContain('Resolves to: POST https://prod.test/a%0Ab');
+    expect(details.join('\n')).toContain('  note: x\\u{a}y');
+  });
+
+  it('send_request: the Content-Type of a form field', async () => {
+    const field = { ...row('order', '{}'), type: 'text' as const, contentType: 'application/json' };
+    setUp(shop(refund({ body: { type: 'form-data', formData: [field] } })));
+    const { details, spec } = await approve('send_request', { requestId: 'req-refund' });
+    expect(spec.formData).toEqual([
+      { name: 'order', value: '{}', contentType: 'application/json' },
+    ]);
+    expect(details.join('\n')).toContain('  order: {}\n    Content-Type: application/json');
   });
 });

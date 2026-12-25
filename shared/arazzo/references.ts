@@ -133,3 +133,24 @@ export function resolveInputsSchema(
   };
   return { schema: visit(schema, 0), missing, external };
 }
+
+/** `inputs` with the schema's `default` for every property that was not given, at any depth. */
+export function withInputDefaults(
+  schema: unknown,
+  inputs: Record<string, unknown>
+): Record<string, unknown> {
+  if (!isRecord(schema)) return inputs;
+  const out = { ...inputs };
+  for (const [name, property] of Object.entries(
+    isRecord(schema.properties) ? schema.properties : {}
+  )) {
+    const given = Object.hasOwn(out, name) ? out[name] : undefined;
+    if (isRecord(given)) out[name] = withInputDefaults(property, given);
+    else if (given === undefined && isRecord(property) && property.default !== undefined) {
+      out[name] = structuredClone(property.default);
+    }
+  }
+  return Array.isArray(schema.allOf)
+    ? schema.allOf.reduce<Record<string, unknown>>((all, part) => withInputDefaults(part, all), out)
+    : out;
+}

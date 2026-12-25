@@ -37,7 +37,7 @@ import {
   collectionSyncOffMessage,
   isCollectionSyncAllowed,
 } from '../sync/collection-sync-gate';
-import { assertCommitReadable } from './git-commit-check';
+import { assertCommitReadable, assertNoConflictMarkers, assertNoMerge } from './git-commit-check';
 import { type FingerprintLimits, fingerprintFiles } from './git-fingerprint';
 import {
   gitAbortMerge,
@@ -48,6 +48,7 @@ import {
   gitStartMerge,
 } from './git-merge-handler';
 import {
+  cancelGitNetwork,
   ensureDirectoryAllowed,
   GitError,
   PUSH_REJECTED_RE,
@@ -148,8 +149,7 @@ export function parseBranchList(raw: string, currentBranch: string | null): GitB
       isRemote = false;
       name = ref.slice('refs/heads/'.length);
     } else {
-      isRemote = false;
-      name = ref;
+      continue; // "(HEAD detached at 1a2b3c4)" is no branch
     }
 
     out.push({
@@ -251,6 +251,7 @@ export async function gitAddFiles(directoryPath: string, filePaths: string[]): P
   const dir = ensureDirectoryAllowed(directoryPath);
   for (const fp of filePaths) resolveWithin(dir, fp);
   return withLock(dir, async () => {
+    await assertNoConflictMarkers(dir, filePaths);
     await runGit(dir, ['add', '--', ...filePaths]);
     return true as const;
   });
@@ -261,6 +262,7 @@ export async function gitUnstageFiles(directoryPath: string, filePaths: string[]
   const dir = ensureDirectoryAllowed(directoryPath);
   for (const fp of filePaths) resolveWithin(dir, fp);
   return withLock(dir, async () => {
+    await assertNoMerge(dir, 'unstage');
     await runGit(dir, ['restore', '--staged', '--', ...filePaths]);
     return true as const;
   });
@@ -275,6 +277,7 @@ export async function gitDiscardFiles(directoryPath: string, filePaths: string[]
   const dir = ensureDirectoryAllowed(directoryPath);
   for (const fp of filePaths) resolveWithin(dir, fp);
   return withLock(dir, async () => {
+    await assertNoMerge(dir, 'discard');
     const status = await statusFromGit(dir);
     const selected = new Set(filePaths);
     const untracked = status.files
@@ -463,7 +466,8 @@ export async function gitPush(directoryPath: string): Promise<{ remote: string; 
         dir,
         hasUpstream && remoteBranch
           ? ['push', remote, `refs/heads/${safeBranch}:refs/heads/${sanitiseRefName(remoteBranch)}`]
-          : ['push', '--set-upstream', remote, safeBranch]
+          : // The full name: a branch called "+main" alone would mean a forced push of main.
+            ['push', '--set-upstream', remote, `refs/heads/${safeBranch}`]
       );
     } catch (error) {
       if (error instanceof GitError && PUSH_REJECTED_RE.test(error.message)) {
@@ -516,6 +520,13 @@ export async function gitCloneWorkspace(
   return { directoryPath: destination };
 }
 
+/** Our own messages as they are; Zod's (a caller's mistake, not the user's) with their path. */
+function describeInputError(error: z.ZodError): string {
+  return error.issues.every((issue) => issue.code === 'custom')
+    ? error.issues.map((issue) => issue.message).join(' ')
+    : z.prettifyError(error);
+}
+
 function ipcCommand<T, R>(
   schema: z.ZodType<T>,
   resultKey: string,
@@ -526,7 +537,7 @@ function ipcCommand<T, R>(
     // renderer entry point before touching the filesystem / git.
     assertTrustedSender('git', e);
     const parsed = schema.safeParse(payload);
-    if (!parsed.success) return { ok: false, error: z.prettifyError(parsed.error) };
+    if (!parsed.success) return { ok: false, error: describeInputError(parsed.error) };
     try {
       return { ok: true, [resultKey]: await run(parsed.data) };
     } catch (err) {
@@ -636,6 +647,9 @@ export function registerGitHandlerIPC(): void {
       ...(mergeMessage !== undefined ? { mergeMessage } : {}),
     });
   });
+  handle(IPC.git.cancel, GitDirectoryInputSchema, 'cancelled', async ({ directoryPath }) =>
+    cancelGitNetwork(directoryPath)
+  );
   handle(IPC.git.worktreeFingerprint, GitDirectoryInputSchema, 'fingerprint', ({ directoryPath }) =>
     gitWorktreeFingerprint(directoryPath)
   );
@@ -669,6 +683,7 @@ export function unregisterGitHandlerIPC(): void {
   ipcMain.removeHandler(IPC.git.mergeComplete);
   ipcMain.removeHandler(IPC.git.sync);
   ipcMain.removeHandler(IPC.git.setRemote);
+  ipcMain.removeHandler(IPC.git.cancel);
   ipcMain.removeHandler(IPC.git.worktreeFingerprint);
 }
 

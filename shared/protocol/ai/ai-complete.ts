@@ -55,7 +55,10 @@ export async function runToCompletion(
         break;
       case 'error':
         // Keep the first error; the orchestrator emits at most one before `done`.
-        if (!error) error = { code: ev.code, message: ev.message };
+        if (!error) {
+          const { type: _type, ...failure } = ev;
+          error = failure;
+        }
         break;
       case 'stop':
         stopReason = ev.reason;

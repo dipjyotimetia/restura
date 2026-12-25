@@ -172,6 +172,28 @@ describe('OAuth2 client_credentials token fetch honours the run options', () => 
     await dispatcher.close();
   });
 
+  it('sends the client as a Basic header when the collection says so', async () => {
+    const sent: Array<{ authorization: string | null; body: string }> = [];
+    const fetch = async (_url: unknown, init?: RequestInit) => {
+      const authorization = new Headers(init?.headers).get('authorization');
+      sent.push({ authorization, body: String(init?.body) });
+      return Response.json({ access_token: 'at' });
+    };
+    const basic = auth('S1');
+    Object.assign(basic.oauth2 ?? {}, { clientAuthentication: 'basic' });
+    const refreshing = {
+      ...basic,
+      oauth2: { ...basic.oauth2, accessToken: 'old', refreshToken: 'rt', expiresAt: 1 },
+    };
+    const options = { fetch: fetch as typeof globalThis.fetch, allowLocalhost: true };
+    await resolveOAuth2Token(basic, options);
+    await resolveOAuth2Token(refreshing, options);
+    expect(sent.map(({ authorization }) => authorization)).toEqual(
+      Array(2).fill(`Basic ${btoa(`${basic.oauth2?.clientId}:S1`)}`)
+    );
+    expect(sent.map(({ body }) => /client_(id|secret)/.test(body))).toEqual([false, false]);
+  });
+
   it('the token cache is per run and keyed by the client secret too', async () => {
     const run = { vars: {}, timeoutMs: 2000, allowLocalhost: true, oauth2TokenCache: new Map() };
     await resolveOAuth2Token(auth('S1'), oauth2TokenOptions(run));

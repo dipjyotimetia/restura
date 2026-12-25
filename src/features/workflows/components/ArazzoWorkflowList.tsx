@@ -16,6 +16,7 @@ import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { useStopToClose } from '@/components/shared/useStopToClose';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -119,6 +120,7 @@ function RunDialog({ stored, onClose }: { stored: ArazzoStoredDocument; onClose:
   const [inputs, setInputs] = useState('{}');
   const [servers, setServers] = useState('');
   const { isRunning, result, run, stop } = useArazzoWorkflowExecution();
+  const { requestClose, notice } = useStopToClose(isRunning, stop, onClose);
   const [error, setError] = useState<string | null>(null);
 
   const start = async () => {
@@ -148,7 +150,7 @@ function RunDialog({ stored, onClose }: { stored: ArazzoStoredDocument; onClose:
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && requestClose()}>
       <DialogContent className="max-w-2xl">
         <DialogHeader icon={Play}>
           <DialogTitle>Run Arazzo workflow</DialogTitle>
@@ -194,6 +196,7 @@ function RunDialog({ stored, onClose }: { stored: ArazzoStoredDocument; onClose:
           </label>
           {error ? <p className="text-destructive">{error}</p> : null}
           {result ? <RunResult result={result} /> : null}
+          {notice}
         </div>
         <DialogFooter>
           {isRunning ? (

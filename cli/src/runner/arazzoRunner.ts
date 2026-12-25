@@ -98,20 +98,22 @@ function reportUrl(url: string): string {
   return url.split('?')[0] ?? url;
 }
 
-function reportedRequest(step: ArazzoExecutionStep): LoadedRequest {
-  const name = `${step.workflowId}/${step.stepId}`;
+function reportedRequest(step: ArazzoExecutionStep, time: number): LoadedRequest {
+  // A retried step runs again under the same id: each run needs a name of its own.
+  const name = `${step.workflowId}/${step.stepId}${time > 1 ? ` (attempt ${time})` : ''}`;
   if (step.kind === 'http' && step.request) {
     return syntheticHttpRequest(name, step.request.method, reportUrl(step.request.url), {});
   }
-  const verb = step.kind === 'workflow' ? 'workflow' : step.kind;
-  const target = step.message ? `${step.message.protocol} ${step.message.address}` : verb;
+  const target = step.message
+    ? ` (${step.kind} ${step.message.protocol} ${step.message.address})`
+    : '';
   return {
     type: 'sse',
     relativePath: name,
     folderPath: [],
     request: {
       id: `arazzo:${name}`,
-      name: `${name} (${verb === 'workflow' ? 'workflow' : `${verb} ${target}`})`,
+      name: `${name}${target}`,
       type: 'sse',
       url: step.message ? `${step.message.protocol}://${step.message.address}` : '',
       headers: [],
@@ -121,10 +123,20 @@ function reportedRequest(step: ArazzoExecutionStep): LoadedRequest {
   };
 }
 
-export function stepRunResult(step: ArazzoExecutionStep): RequestRunResult {
+/** What a step without an HTTP request is, for its row. */
+function rowKind(step: ArazzoExecutionStep): RequestRunResult['kind'] {
+  if (step.kind === 'workflow') return 'workflow';
+  const protocol = step.message?.protocol;
+  return protocol === 'kafka' || protocol === 'mqtt' || protocol === 'sse' ? protocol : undefined;
+}
+
+/** `time`: how often this step has run so far, this run included. */
+export function stepRunResult(step: ArazzoExecutionStep, time = 1): RequestRunResult {
   const passed = step.status === 'success';
+  const kind = rowKind(step);
   const base = {
-    request: reportedRequest(step),
+    request: reportedRequest(step, time),
+    ...(kind ? { kind } : {}),
     status: step.response?.statusCode ?? 0,
     passed,
     durationMs: Math.max(0, step.completedAt - step.startedAt),
@@ -132,6 +144,8 @@ export function stepRunResult(step: ArazzoExecutionStep): RequestRunResult {
     ...(step.response ? { responseHeaders: step.response.headers } : {}),
   };
   if (passed) return base;
+  // A failure the workflow recovered from fails neither the workflow nor its report.
+  if (step.recovered) return { ...base, passed: true, recovered: step.error ?? 'Step failed.' };
   // A response that missed its success criteria is a failed assertion; no
   // response at all (refused, transport error, timeout) is an error.
   if (step.response) {
@@ -276,7 +290,13 @@ export async function runArazzoWorkflow(
     startedAt,
   };
   await reporter?.onStart?.(meta);
-  const results: RequestRunResult[] = [];
+  const ran = new Map<string, number>();
+  const report = (step: ArazzoExecutionStep) => {
+    const key = `${step.workflowId}/${step.stepId}`;
+    const time = (ran.get(key) ?? 0) + 1;
+    ran.set(key, time);
+    return stepRunResult(step, time);
+  };
   const pending: Promise<void>[] = [];
   const execution = await executeArazzoWorkflow({
     document: loaded.document,
@@ -288,13 +308,15 @@ export async function runArazzoWorkflow(
     timeoutMs: options.timeoutMs,
     ...(options.signal ? { signal: options.signal } : {}),
     onStep(step) {
-      const result = stepRunResult(step);
-      results.push(result);
+      const result = report(step);
       if (reporter?.onRequestComplete)
         pending.push(Promise.resolve(reporter.onRequestComplete(result)));
     },
   });
   await Promise.all(pending);
+  // Read again: a sub-workflow's failed steps are recovered only once its caller goes on.
+  ran.clear();
+  const results = execution.steps.map(report);
   const run: RunResult = {
     meta,
     durationMs: Date.now() - startedAt,

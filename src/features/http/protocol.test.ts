@@ -36,35 +36,19 @@ describe('httpProtocol.runRequest', () => {
     executeRequestMock.mockReset();
   });
 
-  it('reports a refreshed OAuth2 auth through ctx.onAuthRefreshed', async () => {
-    const refreshed = { type: 'oauth2', oauth2: { accessToken: 'fresh' } };
+  it('reports a failed token refresh through ctx.onWarning', async () => {
     executeRequestMock.mockResolvedValue({
       response: { status: 200 },
-      scriptResult: undefined,
-      refreshedAuth: refreshed,
+      warnings: ['refresh failed'],
     });
-    const onAuthRefreshed = vi.fn();
-    const ctx: RunContext = {
-      signal: new AbortController().signal,
-      variables: {},
-      onAuthRefreshed,
-    };
+    const onWarning = vi.fn();
+    const ctx: RunContext = { signal: new AbortController().signal, variables: {}, onWarning };
     await httpProtocol.runRequest(request, ctx);
+    expect(onWarning).toHaveBeenCalledWith('refresh failed');
 
-    expect(onAuthRefreshed).toHaveBeenCalledWith(refreshed);
-  });
-
-  it('does not call onAuthRefreshed when nothing was refreshed', async () => {
-    executeRequestMock.mockResolvedValue({ response: { status: 200 }, scriptResult: undefined });
-    const onAuthRefreshed = vi.fn();
-    const ctx: RunContext = {
-      signal: new AbortController().signal,
-      variables: {},
-      onAuthRefreshed,
-    };
+    executeRequestMock.mockResolvedValue({ response: { status: 200 } });
     await httpProtocol.runRequest(request, ctx);
-
-    expect(onAuthRefreshed).not.toHaveBeenCalled();
+    expect(onWarning).toHaveBeenCalledTimes(1);
   });
 });
 

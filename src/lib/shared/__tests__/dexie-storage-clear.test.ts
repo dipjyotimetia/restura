@@ -13,12 +13,16 @@ describe('clearDexieStorage', () => {
     const storeClear = vi.fn(async () => undefined);
     const secretsClear = vi.fn(async () => ({ ok: true as const }));
     const vaultClear = vi.fn(async () => ({ ok: true as const }));
+    const logClear = vi.fn(async () => undefined);
+    const deleteCopies = vi.fn(async () => undefined);
     Object.defineProperty(window, 'electron', {
       value: {
         isElectron: true,
         store: { clear: storeClear },
         secrets: { clear: secretsClear },
         vault: { clear: vaultClear },
+        log: { clear: logClear },
+        savedData: { deleteCopies },
       },
       configurable: true,
     });
@@ -29,6 +33,9 @@ describe('clearDexieStorage', () => {
     expect(storeClear).toHaveBeenCalledOnce();
     expect(secretsClear).toHaveBeenCalledOnce();
     expect(vaultClear).toHaveBeenCalledOnce();
+    // The list of every request sent, and the kept copies of the database.
+    expect(logClear).toHaveBeenCalledOnce();
+    expect(deleteCopies).toHaveBeenCalledOnce();
   });
 
   it('drops the key provider cache so post-clear writes do not use the deleted key', async () => {

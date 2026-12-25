@@ -11,7 +11,7 @@
   "lint/complexity/noImportantStyles": 6,
   "lint/correctness/noComponentHookFactories": 2,
   "lint/correctness/useExhaustiveDependencies": 23,
-  "lint/style/noNonNullAssertion": 244,
+  "lint/style/noNonNullAssertion": 229,
   "lint/suspicious/noArrayIndexKey": 44,
   "lint/suspicious/noConfusingVoidType": 7,
   "suppression:@ts-expect-error": 5,

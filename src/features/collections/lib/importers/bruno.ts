@@ -1,3 +1,4 @@
+import { dropRepeatedQuery } from '@shared/collections/query-rows';
 import { v4 as uuid } from 'uuid';
 import type {
   AuthConfig,
@@ -10,19 +11,22 @@ import type {
   RequestBody,
 } from '@/types';
 import { type BrunoLangModule, loadBrunoLang } from '../bruno-lang';
+import { brunoCollectionLayout } from './brunoLayout';
 import {
   bruAuthToInternal,
   bruHeaders,
   bruLostAuth,
   bruResponseVariables,
   bruScripts,
+  bruSettings,
   isRecord,
   unmodelled,
   warnUnmappedBruBlocks,
 } from './brunoParts';
 import { type BrunoFileReader, bruStreamRequest } from './brunoStreaming';
 import { foreignScriptWarnings } from './foreignScripts';
-import { guardLostAuth, type LostAuth, mergeInheritedHeaders } from './hoppscotch';
+import { guardLostAuth, type LostAuth } from './hoppscotch';
+import { mergeInheritedHeaders } from './inheritedHeaders';
 import { applyEnvironmentSecretPolicy, type EnvironmentImportOptions } from './postman-environment';
 import { mergeProtocolDowngrades, protocolDowngrade } from './protocolDowngrades';
 import { coerceHttpMethod, type ImportResult, type ImportWarning } from './types';
@@ -74,7 +78,17 @@ export async function importBrunoCollection(
   }
 
   // ---------- Directory mode ----------
-  const entriesByPath = new Map(source.entries.map((e) => [e.relativePath, e.content]));
+  const { entries, folder, outside } = brunoCollectionLayout(source.entries);
+  if (outside.length > 0) {
+    warnings.push(
+      unmodelled(
+        'outside-collection',
+        folder,
+        `${outside.length} request file(s) outside the collection folder were not imported (${listed(outside)})`
+      )
+    );
+  }
+  const entriesByPath = new Map(entries.map((e) => [e.relativePath, e.content]));
 
   const brunoJsonRaw = entriesByPath.get('bruno.json');
   const brunoConfig = brunoJsonRaw ? safeJsonParse(brunoJsonRaw) : null;
@@ -94,11 +108,11 @@ export async function importBrunoCollection(
     : undefined;
 
   // Build folder hierarchy from relative paths.
-  const items = buildItemsFromEntries(source.entries, lang, root?.scope ?? ROOT_SCOPE, warnings);
+  const items = buildItemsFromEntries(entries, lang, root?.scope ?? ROOT_SCOPE, warnings);
 
   // Environments — every `.bru` under `environments/`.
   const environments: Environment[] = [];
-  for (const e of source.entries) {
+  for (const e of entries) {
     if (!e.relativePath.startsWith('environments/') || !e.relativePath.endsWith('.bru')) continue;
     const envName = e.relativePath.slice('environments/'.length, -'.bru'.length);
     const parsed = lang.bruToEnvJsonV2(e.content) as Record<string, unknown>;
@@ -262,6 +276,11 @@ function substitutePathParams(
 }
 
 // ---------- Helpers ----------
+
+/** The first few names, so a long list stays readable. */
+function listed(names: readonly string[]): string {
+  return names.slice(0, 3).join(', ') + (names.length > 3 ? ', …' : '');
+}
 
 function safeJsonParse(s: string): unknown {
   try {
@@ -478,7 +497,7 @@ function bruToHttpRequest(
     }
   }
 
-  const params: KeyValue[] = [];
+  const queryRows: KeyValue[] = [];
   const pathParams = new Map<string, string>();
   if (Array.isArray(bru.params)) {
     for (const q of bru.params) {
@@ -491,11 +510,16 @@ function bruToHttpRequest(
         continue;
       }
       if (q.type !== undefined && q.type !== 'query') continue;
-      params.push({ id: uuid(), key, value, enabled: q.enabled !== false });
+      queryRows.push({ id: uuid(), key, value, enabled: q.enabled !== false });
     }
   }
-  const url = substitutePathParams(rawUrl, pathParams, name, warnings);
+  // Bruno repeats the query in the URL and in `params:query`.
+  const { url, params } = dropRepeatedQuery(
+    substitutePathParams(rawUrl, pathParams, name, warnings),
+    queryRows
+  );
   const responseVariables = bruResponseVariables(bru);
+  const settings = bruSettings(bru.settings);
   warnUnmappedBruBlocks(bru, name, warnings, true);
 
   const declaredAuthType = typeof httpMeta.auth === 'string' ? httpMeta.auth : undefined;
@@ -516,6 +540,7 @@ function bruToHttpRequest(
     auth: bruAuthToInternal(authBlocks, declaredAuthType, name, warnings),
     ...bruScripts(bru),
     ...(responseVariables.length > 0 ? { responseVariables } : {}),
+    ...(settings ? { settings } : {}),
   };
 }
 
@@ -611,7 +636,20 @@ function bruBodyToInternal(
     });
     return { type: 'form-data', formData };
   }
-  if (body.file !== undefined) return { type: 'binary' };
+  if (body.file !== undefined) {
+    const rows = Array.isArray(body.file) ? body.file.filter(isRecord) : [];
+    const path = (rows.find((row) => row.selected === true) ?? rows[0])?.filePath;
+    if (typeof path === 'string' && path !== '') {
+      warnings.push(
+        unmodelled(
+          'body-file',
+          requestName,
+          `The Bruno body file ${path} was imported without its contents; pick it again`
+        )
+      );
+    }
+    return { type: 'binary' };
+  }
   return { type: 'none' };
 }
 

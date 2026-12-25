@@ -1,11 +1,16 @@
 import {
   escapeShell,
   type GenerateOptions,
+  needsGloboff,
   proxyUrlOf,
   shellMethodWord,
   snippetProxy,
   urlWithParams,
 } from './types';
+
+/** curl reads `;` and `,` in a `-F` file name as separators unless the name is quoted. */
+const filePath = (name: string): string =>
+  /[;,"\\]/.test(name) ? `"${name.replace(/[\\"]/g, '\\$&')}"` : name;
 
 export const generateCurl = (options: GenerateOptions): string => {
   const { request, resolvedUrl, resolvedHeaders, resolvedParams, settings, formData } = options;
@@ -22,8 +27,7 @@ export const generateCurl = (options: GenerateOptions): string => {
   } catch {
     // Not a full URL yet: shown as typed.
   }
-  // curl expands `[1-3]` and `{a,b}` in a URL, so `?filter[name]=x` is an error.
-  if (/[[\]{}]/.test(target.replace(/^\w+:\/\/\[[^\]]*\]/, ''))) curl += ' --globoff';
+  if (needsGloboff(target)) curl += ' --globoff';
   curl += ` ${escapeShell(target)}`;
 
   Object.entries(resolvedHeaders).forEach(([key, value]) => {
@@ -37,7 +41,7 @@ export const generateCurl = (options: GenerateOptions): string => {
       // want that. Text fields go through `--form-string`, which is literal.
       curl +=
         field.type === 'file'
-          ? ` \\\n  -F ${escapeShell(`${field.key}=@${field.value}`)}`
+          ? ` \\\n  -F ${escapeShell(`${field.key}=@${filePath(field.value)}${field.contentType ? `;type=${field.contentType}` : ''}`)}`
           : ` \\\n  --form-string ${escapeShell(`${field.key}=${field.value}`)}`;
     }
   } else if (request.body.type !== 'none' && request.body.raw) {

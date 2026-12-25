@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import { VariableInput } from '@/components/shared/VariableInput';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Segmented } from '@/components/ui/spatial';
 import { Switch } from '@/components/ui/switch';
 import { base64ByteLength, formatBytes } from '@/features/http/lib/fileEncoding';
@@ -118,6 +119,16 @@ export default function FormDataEditor({ items, onChange, onItemPatch }: FormDat
               />
             )}
           </div>
+          {item.type === 'text' && item.contentType !== undefined && (
+            <Input
+              value={item.contentType}
+              onChange={(event) => update(item.id, { contentType: event.target.value })}
+              placeholder="Content-Type"
+              title="Content-Type sent with this field"
+              className="w-40 shrink-0 font-mono text-xs"
+              aria-label="Field Content-Type"
+            />
+          )}
           <Button
             variant="ghost"
             size="icon"
@@ -155,8 +166,11 @@ function FilePickerCell({
         onClick={() => inputRef.current?.click()}
         aria-label="Choose file"
       >
-        <Paperclip className="mr-1.5 h-3.5 w-3.5" />
-        {item.fileName ? 'Replace' : 'Choose file'}
+        <Paperclip className="h-3.5 w-3.5" />
+        {/* Only the icon next to a picked file, so its name has the room. */}
+        <span className={item.fileName ? 'sr-only' : 'ml-1.5'}>
+          {item.fileName ? 'Replace' : 'Choose file'}
+        </span>
       </Button>
       <span className="truncate text-xs font-mono text-sp-muted" title={item.fileName ?? ''}>
         {item.fileName ? `${item.fileName}${size ? ` (${size})` : ''}` : 'no file selected'}

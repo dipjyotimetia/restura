@@ -42,7 +42,10 @@ import {
 } from '@/features/graphql/lib/operationSelection';
 import { buildGraphQLRequestBody } from '@/features/graphql/lib/queryParser';
 import { describeSchemaProvenance } from '@/features/graphql/lib/schemaImport';
-import { prepareSubscriptionHandshake } from '@/features/graphql/lib/subscriptionAuth';
+import {
+  prepareSubscriptionHandshake,
+  renewSubscriptionLogin,
+} from '@/features/graphql/lib/subscriptionAuth';
 import { GraphQLSubscriptionClient } from '@/features/graphql/lib/subscriptionClient';
 import {
   appendSubscriptionLog,
@@ -61,6 +64,7 @@ import {
   useGraphQLErrorStore,
   useOnGraphQLErrorFocus,
 } from '@/features/graphql/store/useGraphQLErrorStore';
+import { failureTitle } from '@/features/http/lib/classifyRequestError';
 import type { RequestEvidence } from '@/features/http/lib/requestEvidence';
 import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
 import { unsentHeaderReason } from '@/features/http/lib/unsentHeaders';
@@ -70,6 +74,7 @@ import { useRequestRunner } from '@/features/registry/useRequestRunner';
 import { useCleartextCredentialsGuard } from '@/hooks/useCleartextCredentialsGuard';
 import { useSendShortcut } from '@/hooks/useSendShortcut';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
+import { isElectron } from '@/lib/shared/platform';
 import { useActiveRequest, useActiveTab } from '@/store/selectors';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { schemaCacheKey, useGraphQLSchemaStore } from '@/store/useGraphQLSchemaStore';
@@ -209,9 +214,10 @@ function GraphQLRequestBuilder() {
     operationName = operationState.operationName,
     variablesText = graphqlVariables
   ) => {
-    // Effective auth (inherited, {{vars}} resolved, keychain refs main-side) —
-    // see lib/subscriptionAuth.ts (#878, #882).
     let handshake: ReturnType<typeof prepareSubscriptionHandshake>;
+    const openClient = subscriptionClientRef.current;
+    const renewed = renewSubscriptionLogin(httpRequest);
+    if (renewed && !((await renewed) && subscriptionClientRef.current === openClient)) return;
     try {
       handshake = prepareSubscriptionHandshake(httpRequest);
     } catch (err) {
@@ -382,7 +388,11 @@ function GraphQLRequestBuilder() {
       useGraphQLErrorStore
         .getState()
         .publish(originTabId, query, graphqlErrors, sentQueryFromBody(sentBody));
-      if (response.status < 200 || response.status >= 300) {
+      if (response.status === 0) {
+        // The response panel explains it, unless another tab is open.
+        const isShown = useRequestStore.getState().activeTabId === originTabId;
+        if (!isShown) toast.error(`Request failed: ${failureTitle(response.body, isElectron())}`);
+      } else if (response.status < 200 || response.status >= 300) {
         toast.error(`Request failed: ${response.status}`, {
           description: response.statusText,
         });

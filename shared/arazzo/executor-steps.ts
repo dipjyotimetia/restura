@@ -1,5 +1,5 @@
 /** Pure helpers for the Arazzo executor: step kinds, outputs and action targets. */
-import { evaluateCriteria } from './criterion';
+import { type CriterionResult, evaluateCriteria } from './criterion';
 import type { ArazzoAction, ArazzoStep, ArazzoWorkflow } from './document';
 import { type ArazzoRuntimeContext, resolveArazzoValue } from './expression';
 import type { ArazzoResolvedTarget } from './sources';
@@ -32,6 +32,32 @@ export function firstMatching(
   context: ArazzoRuntimeContext
 ): ArazzoAction | undefined {
   return actions.find((action) => evaluateCriteria(action.criteria, context).passed);
+}
+
+/**
+ * A step that states no successCriteria. An HTTP step then needs a 2xx, as in OWS
+ * workflows and collection runs, unless one of its success actions asks for
+ * exactly this response. `actions` holds the effective ones: the step's, the
+ * workflow's, and those from `components`.
+ */
+export function defaultSuccess(
+  { kind }: { kind: ArazzoStepKind },
+  actions: readonly ArazzoAction[],
+  context: ArazzoRuntimeContext
+): CriterionResult {
+  const status = context.statusCode;
+  if (kind !== 'http' || status === undefined || (status >= 200 && status < 300)) {
+    return { passed: true };
+  }
+  const expected = actions.some(
+    (action) => action.criteria?.length && evaluateCriteria(action.criteria, context).passed
+  );
+  return expected
+    ? { passed: true }
+    : {
+        passed: false,
+        error: `HTTP ${status}. A step without successCriteria needs a status from 200 to 299.`,
+      };
 }
 
 export function actionTarget(

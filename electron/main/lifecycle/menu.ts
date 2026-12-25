@@ -43,6 +43,43 @@ export function createApplicationMenu(
     else send();
   };
 
+  // Undo, Redo and Select All: on Windows and Linux a click sends the key, which a
+  // focused code editor handles like any field; the role would skip its document.
+  // The key itself reaches the page before the menu.
+  const editItem = (
+    role: 'undo' | 'redo' | 'selectAll',
+    label: string,
+    keyCode: string
+  ): MenuItemConstructorOptions =>
+    isMac
+      ? { role }
+      : {
+          label,
+          accelerator: `CmdOrCtrl+${keyCode}`,
+          click: (_item, win, event) => {
+            const target = resolveTarget(mainWindow, win);
+            if (!target) return;
+            if (event.triggeredByAccelerator) {
+              target.webContents[role]();
+              return;
+            }
+            for (const type of ['keyDown', 'keyUp'] as const) {
+              target.webContents.sendInputEvent({ type, keyCode, modifiers: ['control'] });
+            }
+          },
+        };
+
+  // The role's own key is Ctrl and "+", which takes Shift on most layouts.
+  const zoomKey = (
+    role: 'resetZoom' | 'zoomIn' | 'zoomOut',
+    accelerator: string
+  ): MenuItemConstructorOptions => ({
+    role,
+    accelerator,
+    visible: false,
+    acceleratorWorksWhenHidden: true,
+  });
+
   // Reuses the same `app:check-updates` event the system tray emits; the
   // renderer (UpdateNotification.tsx) gives it transient toast feedback.
   const checkForUpdatesItem: MenuItemConstructorOptions = {
@@ -129,8 +166,8 @@ export function createApplicationMenu(
     {
       label: 'Edit',
       submenu: [
-        { role: 'undo' as const },
-        { role: 'redo' as const },
+        editItem('undo', 'Undo', 'Z'),
+        editItem('redo', 'Redo', 'Y'),
         { type: 'separator' as const },
         { role: 'cut' as const },
         { role: 'copy' as const },
@@ -144,7 +181,7 @@ export function createApplicationMenu(
           : [
               { role: 'delete' as const },
               { type: 'separator' as const },
-              { role: 'selectAll' as const },
+              editItem('selectAll', 'Select All', 'A'),
             ]),
       ],
     },
@@ -160,6 +197,10 @@ export function createApplicationMenu(
         { role: 'resetZoom' as const },
         { role: 'zoomIn' as const },
         { role: 'zoomOut' as const },
+        zoomKey('zoomIn', 'CmdOrCtrl+='),
+        zoomKey('zoomIn', 'CmdOrCtrl+numadd'),
+        zoomKey('zoomOut', 'CmdOrCtrl+numsub'),
+        zoomKey('resetZoom', 'CmdOrCtrl+num0'),
         { type: 'separator' as const },
         { role: 'togglefullscreen' as const },
       ],

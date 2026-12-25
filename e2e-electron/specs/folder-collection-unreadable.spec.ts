@@ -104,10 +104,10 @@ test.describe('folder collection with unreadable files', () => {
     _electronApp,
   }) => {
     await openFolder(_electronApp.electronApp, page, directory);
-    // Named by Restura, and in its list of managed files.
+    // From now on in Restura's list of managed files, under the name it has.
     await collectionMenu(page, 'Sync to disk');
-    const users = `team-${name.team.split(' ')[1]}/users-${name.users.split(' ')[1]}.yaml`;
-    await expect.poll(() => existsSync(file(users))).toBe(true);
+    const users = 'team/users.yml';
+    await expect.poll(() => existsSync(file('.restura-managed-files.json'))).toBe(true);
     await row(page, name.users).click();
     await expect(url(page)).toHaveValue('http://127.0.0.1:9/users');
 
@@ -129,7 +129,7 @@ test.describe('folder collection with unreadable files', () => {
     await collectionMenu(page, 'Sync to disk');
     await expect(page.getByText(`Not saved: "${name.users}"`)).toBeVisible();
     await expect
-      .poll(() => existsSync(file(`renamed-${name.orders.toLowerCase().replace(' ', '-')}.yaml`)))
+      .poll(() => existsSync(file(`renamed-${name.orders.toLowerCase().replace(' ', '-')}.yml`)))
       .toBe(true);
     expect(readFileSync(file(users), 'utf8')).toBe(broken);
 
@@ -139,7 +139,9 @@ test.describe('folder collection with unreadable files', () => {
     await page.getByRole('alertdialog').getByRole('button', { name: 'Delete' }).click();
     await collectionMenu(page, 'Sync to disk');
     await expect
-      .poll(() => existsSync(file(`renamed-${path.dirname(users)}/_folder.yaml`)))
+      .poll(() =>
+        existsSync(file(`renamed-${name.team.toLowerCase().replace(' ', '-')}/_folder.yaml`))
+      )
       .toBe(false);
     expect(readFileSync(file(users), 'utf8')).toBe(broken);
 
@@ -155,16 +157,16 @@ test.describe('folder collection with unreadable files', () => {
   }) => {
     await openFolder(_electronApp.electronApp, page, directory);
     await collectionMenu(page, 'Sync to disk');
-    const users = `team-${name.team.split(' ')[1]}/users-${name.users.split(' ')[1]}.yaml`;
-    await expect.poll(() => existsSync(file(users))).toBe(true);
+    const users = 'team/users.yml';
+    await expect.poll(() => existsSync(file('.restura-managed-files.json'))).toBe(true);
     const good = readFileSync(file(users), 'utf8');
     const merged = good.replace('/users', '/merged');
     const breakIt = async () => {
       writeFileSync(file(users), conflict(good));
       await expect(notice(page)).toContainText(users, { timeout: 10_000 });
     };
-    const keepLocal = async () => {
-      const dialog = page.getByRole('dialog', { name: 'File changed on disk' });
+    const keepLocal = async (question: string) => {
+      const dialog = page.getByRole('dialog', { name: question });
       await dialog.getByRole('button', { name: 'Keep local' }).click({ timeout: 10_000 });
       await expect(dialog).toHaveCount(0);
     };
@@ -176,9 +178,9 @@ test.describe('folder collection with unreadable files', () => {
     await page.goto('about:blank');
     writeFileSync(file(users), merged);
     await page.goto(address);
-    await keepLocal();
+    await keepLocal('Unsaved changes');
     await expect
-      .poll(() => existsSync(file(`renamed-${name.orders.toLowerCase().replace(' ', '-')}.yaml`)))
+      .poll(() => existsSync(file(`renamed-${name.orders.toLowerCase().replace(' ', '-')}.yml`)))
       .toBe(true);
     await expect(notice(page)).toHaveCount(0);
     expect(readFileSync(file(users), 'utf8')).toBe(merged);
@@ -194,7 +196,7 @@ test.describe('folder collection with unreadable files', () => {
     await collectionMenu(page, 'Sync to disk');
     await expect(page.getByText(`Not saved: "${name.users}"`)).toBeVisible();
     writeFileSync(file(users), good);
-    await keepLocal();
+    await keepLocal('File changed on disk');
     await expect.poll(() => readFileSync(file(users), 'utf8')).toContain('/merged/mine');
     await expect(notice(page)).toHaveCount(0);
   });

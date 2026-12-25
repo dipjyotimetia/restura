@@ -1,16 +1,21 @@
 import { readFile } from 'node:fs/promises';
 import { extname } from 'node:path';
+import {
+  type IterationRow,
+  parseJsonRows,
+  toIterationRow,
+  uniqueHeaders,
+} from '@shared/collection-run/data-rows';
 import { withoutBlankEdgeLines } from '@shared/collections/data-file-lines';
 import { parse as parseCsv } from 'csv-parse/sync';
 
-export type CliIterationRow = Record<string, string>;
+export type CliIterationRow = IterationRow;
 
 /**
  * Load `--data <file>` for data-driven runs. Each row becomes one iteration;
  * keys are exposed as variables (overriding env/collection variables for that
  * iteration only). Supports CSV (with a header row) and JSON arrays of
- * objects. JSON values are coerced to strings — variable substitution is
- * string-only.
+ * objects. JSON values keep their types for `pm.iterationData`; `{{name}}` is text.
  *
  * Returns an empty array when no file was provided. A file that was provided
  * but holds no rows (`[]`, a header-only CSV, a blank file) is an error: the
@@ -41,28 +46,11 @@ async function parseIterationFile(path: string): Promise<CliIterationRow[]> {
     extension === '.json' || (extension !== '.csv' && text.trimStart().startsWith('['));
 
   if (isJson) {
-    const parsed = JSON.parse(text);
-    if (!Array.isArray(parsed)) {
-      throw new Error(`--data file must be a JSON array of objects: ${path}`);
+    try {
+      return parseJsonRows(text);
+    } catch (err) {
+      throw new Error(`--data ${err instanceof Error ? err.message : String(err)}: ${path}`);
     }
-    return parsed.map((row, idx) => {
-      if (!row || typeof row !== 'object' || Array.isArray(row)) {
-        throw new Error(`--data row ${idx} must be an object`);
-      }
-      const out: CliIterationRow = {};
-      for (const [k, v] of Object.entries(row as Record<string, unknown>)) {
-        if (k === '') continue;
-        // Same coercion as the app (`coerceRow`): nested values stay JSON, so a
-        // `{{payload}}` body is not sent as "[object Object]".
-        out[k] =
-          v === null || v === undefined
-            ? ''
-            : typeof v === 'object'
-              ? JSON.stringify(v)
-              : String(v);
-      }
-      return out;
-    });
   }
 
   // CSV (default for .csv and anything that does not look like JSON)
@@ -72,8 +60,10 @@ async function parseIterationFile(path: string): Promise<CliIterationRow[]> {
     // Same shape as the app's `Papa.parse(text, { header: true, skipEmptyLines:
     // true })`: the delimiter is detected, and values are not trimmed.
     records = parseCsv(table, {
-      columns: true,
+      columns: uniqueHeaders,
       skip_empty_lines: true,
+      // An unquoted cell may hold quotes: `1,{"j":1}`.
+      relax_quotes: true,
       delimiter: detectCsvDelimiter(table),
     }) as Array<Record<string, string>>;
   } catch (err) {
@@ -81,14 +71,7 @@ async function parseIterationFile(path: string): Promise<CliIterationRow[]> {
       `--data CSV parse error (${path}): ${err instanceof Error ? err.message : String(err)}`
     );
   }
-  return records.map((row) => {
-    const out: CliIterationRow = {};
-    for (const [k, v] of Object.entries(row)) {
-      if (k === '') continue; // the app's `coerceRow` drops an unnamed column
-      out[k] = String(v ?? '');
-    }
-    return out;
-  });
+  return records.map(toIterationRow);
 }
 
 /** Candidates in papaparse's auto-detect preference order (a tie keeps the earlier one). */

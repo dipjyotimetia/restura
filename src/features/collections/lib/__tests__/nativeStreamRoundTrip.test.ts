@@ -417,7 +417,7 @@ describe('stream export edge cases', () => {
       type: 'oauth2',
       accessToken: 'a',
     });
-    expect(convertAuthToInsomnia({ type: 'digest' } as never)).toEqual({});
+    expect(convertAuthToInsomnia({ type: 'wsse' })).toEqual({});
   });
 
   it('gives a different .proto under a taken name its own file, and a no-auth WebSocket inherits', async () => {

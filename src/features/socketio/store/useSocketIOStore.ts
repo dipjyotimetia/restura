@@ -3,7 +3,12 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { addEvicted, type EvictedCounts } from '@/lib/shared/message-cap';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
-import { clearComposerDrafts } from '@/lib/shared/streaming/composerDrafts';
+import {
+  clearComposerDrafts,
+  composerRow,
+  mergeComposers,
+  persistComposers,
+} from '@/lib/shared/streaming/composerDrafts';
 import {
   type MessageAssertionConfig,
   type MessageAssertionResult,
@@ -22,6 +27,13 @@ import { type ConsoleFrame, type FrameDirection, useConsoleStore } from '@/store
 import { emitStreamEvent } from '@/store/useStreamTimelineStore';
 import type { KeyValue } from '@/types';
 import { filterSocketIOEvents } from '../lib/eventFilter';
+import {
+  DEFAULT_ACK_TIMEOUT_MS,
+  migrateConnectionOptions,
+  SOCKETIO_CONNECTION_OPTION_DEFAULTS,
+} from './socketioMigrations';
+
+export { DEFAULT_ACK_TIMEOUT_MS, migrateConnectionOptions, SOCKETIO_CONNECTION_OPTION_DEFAULTS };
 
 export type SocketIOStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
 export type SocketIOEventDirection = 'sent' | 'received' | 'system' | 'ack';
@@ -165,10 +177,7 @@ interface SocketIOState {
 
 const DEFAULT_RECONNECT_ATTEMPTS = 5;
 const DEFAULT_RECONNECT_DELAY = 1_000;
-const DEFAULT_RECONNECT_DELAY_MAX = 5_000;
-const DEFAULT_RANDOMIZATION_FACTOR = 0.5;
 const DEFAULT_HANDSHAKE_TIMEOUT = 20_000;
-export const DEFAULT_ACK_TIMEOUT_MS = 15_000;
 const MAX_EVENTS_PER_CONNECTION = 1000;
 
 /** Keep the newest {@link MAX_EVENTS_PER_CONNECTION} events, counting the evicted ones. */
@@ -193,51 +202,6 @@ export function onSocketIOEventsCleared(listener: (connectionId: string) => void
   return () => clearListeners.delete(listener);
 }
 
-/** Defaults for fields added after v2 — applied to new and migrated connections. */
-export const SOCKETIO_CONNECTION_OPTION_DEFAULTS = {
-  authMode: 'kv' as SocketIOAuthMode,
-  authJson: '{}',
-  reconnectionDelayMax: DEFAULT_RECONNECT_DELAY_MAX,
-  randomizationFactor: DEFAULT_RANDOMIZATION_FACTOR,
-  emitOptions: { volatile: false, compress: true, ackTimeoutMs: DEFAULT_ACK_TIMEOUT_MS },
-};
-
-/** v2 → v3: fill the connection options / auth mode / emit options added for #847. */
-export function migrateConnectionOptions(state: unknown): unknown {
-  if (!state || typeof state !== 'object') return state;
-  const record = state as { connections?: unknown };
-  if (!record.connections || typeof record.connections !== 'object') return state;
-  if (Array.isArray(record.connections)) return { ...record, connections: {} };
-  const d = SOCKETIO_CONNECTION_OPTION_DEFAULTS;
-  const connections = Object.fromEntries(
-    Object.entries(record.connections as Record<string, unknown>).map(([id, conn]) => {
-      if (!conn || typeof conn !== 'object') return [id, conn];
-      const c = conn as Record<string, unknown>;
-      return [
-        id,
-        {
-          ...c,
-          authMode: c.authMode === 'json' ? 'json' : d.authMode,
-          authJson: typeof c.authJson === 'string' ? c.authJson : d.authJson,
-          reconnectionDelayMax:
-            typeof c.reconnectionDelayMax === 'number'
-              ? c.reconnectionDelayMax
-              : d.reconnectionDelayMax,
-          randomizationFactor:
-            typeof c.randomizationFactor === 'number'
-              ? c.randomizationFactor
-              : d.randomizationFactor,
-          emitOptions:
-            c.emitOptions && typeof c.emitOptions === 'object'
-              ? { ...d.emitOptions, ...(c.emitOptions as object) }
-              : { ...d.emitOptions },
-        },
-      ];
-    })
-  );
-  return { ...record, connections };
-}
-
 function emptyConnection(id: string, url: string): SocketIOConnection {
   return {
     id,
@@ -253,8 +217,8 @@ function emptyConnection(id: string, url: string): SocketIOConnection {
     autoReconnect: true,
     reconnectionAttempts: DEFAULT_RECONNECT_ATTEMPTS,
     reconnectionDelay: DEFAULT_RECONNECT_DELAY,
-    reconnectionDelayMax: DEFAULT_RECONNECT_DELAY_MAX,
-    randomizationFactor: DEFAULT_RANDOMIZATION_FACTOR,
+    reconnectionDelayMax: SOCKETIO_CONNECTION_OPTION_DEFAULTS.reconnectionDelayMax,
+    randomizationFactor: SOCKETIO_CONNECTION_OPTION_DEFAULTS.randomizationFactor,
     timeout: DEFAULT_HANDSHAKE_TIMEOUT,
     forceNew: false,
     emitOptions: { ...SOCKETIO_CONNECTION_OPTION_DEFAULTS.emitOptions },
@@ -577,6 +541,7 @@ export const useSocketIOStore = create<SocketIOState>()(
         },
       ],
       onRehydrate: (state) => sanitizeAssertionConfigs(state?.connections, 'messageAssertion'),
+      merge: mergeComposers('socketio'),
       partialize: (state) => ({
         connections: Object.fromEntries(
           Object.entries(state.connections).map(([id, c]) => [
@@ -587,6 +552,7 @@ export const useSocketIOStore = create<SocketIOState>()(
               status: 'disconnected' as const,
               reconnectAttemptCount: 0,
               events: [], // Don't persist the event log
+              ...composerRow('socketio', id),
               droppedCount: undefined,
               evicted: undefined,
             },
@@ -598,3 +564,5 @@ export const useSocketIOStore = create<SocketIOState>()(
     })
   )
 );
+
+persistComposers('socketio', () => useSocketIOStore.setState({}));

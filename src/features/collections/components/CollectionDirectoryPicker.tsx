@@ -15,13 +15,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { selectCollectionDirectory } from '@/store/lib/fileCollectionShell';
+import { openFolder } from '@/store/lib/relinkFolder';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import {
   exportCollectionToFiles,
   isElectronEnvironment,
   loadCollectionFromDirectory,
-  openCollectionFromDirectory,
-  selectCollectionDirectory,
 } from '@/store/useFileCollectionStore';
 
 /** Shown when "Save as files" meets a bucket-bound collection (ADR 0047 invariant 5). */
@@ -104,7 +104,7 @@ export function CollectionDirectoryPicker({
     try {
       if (mode === 'open') {
         // Guarded: a folder already open is never raw-reloaded over memory.
-        const result = await openCollectionFromDirectory(directoryPath);
+        const result = await openFolder(directoryPath);
         if (result.success && result.collection) {
           onSuccess?.(result.collection.id);
           onOpenChange(false);

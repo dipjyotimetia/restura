@@ -17,11 +17,15 @@ test('the console Disk tab lists sends, reopens one as a draft and clears', asyn
   // The log drops query strings before anything reaches the file.
   const rows = drawer.getByRole('button', { name: `GET ${servers.http.url}/json`, exact: true });
   await expect(rows.first()).toBeVisible();
-  const before = await rows.count();
+  // The tab shows the last 50 lines, and specs before this one may have filled them.
+  await drawer.getByRole('button', { name: 'Clear disk log file' }).click();
+  await expect(drawer.getByText('Disk log is empty')).toBeVisible();
 
-  // A new send shows up without a manual reload.
+  // New sends show up without a manual reload.
   await sendButton(page).click();
-  await expect(rows).toHaveCount(before + 1);
+  await expect(rows).toHaveCount(1);
+  await sendButton(page).click();
+  await expect(rows).toHaveCount(2);
 
   await rows.first().click();
   await expect(rows.first()).toHaveAttribute('aria-pressed', 'true');

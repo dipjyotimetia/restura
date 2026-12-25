@@ -191,7 +191,7 @@ describe('generateJavaScript', () => {
       })
     );
     expect(out).toContain('form.append("n", "v");');
-    expect(out).toContain('form.append("f", fileInput.files[0], "a.pdf");');
+    expect(out).toContain('form.append("f", file1, "a.pdf");');
     expect(out).not.toContain('headers:');
   });
 });

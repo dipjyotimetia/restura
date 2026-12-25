@@ -5,6 +5,8 @@
 import type { JudgeVerdict } from '@shared/protocol/ai/judge';
 import type { QuickJSContext, QuickJSHandle, QuickJSRuntime } from 'quickjs-emscripten';
 import { getQuickJS } from 'quickjs-emscripten';
+import { dataValueText } from '../collection-run/data-rows';
+import { replaceVariableTokens } from '../variables/tokens';
 import { EvalBudget } from './eval-budget';
 import { PM_EXPECT_BOOTSTRAP } from './expect-bootstrap';
 import { RejectionTracker } from './rejection-tracker';
@@ -17,6 +19,14 @@ import {
   QUICKJS_MAX_MEMORY_BYTES,
   QUICKJS_MAX_STACK_BYTES,
 } from './sandbox-limits';
+import {
+  bindIterationData,
+  bindReplaceIn,
+  installConsole,
+  installLegacyApi,
+  installTimers,
+  ownRow,
+} from './script-executor-compat';
 import { judgeRequestInput } from './script-executor-judge';
 import {
   bindPmCookies,
@@ -82,7 +92,15 @@ class ScriptExecutor {
   /** Collection-scoped variables — separate from envVars per Postman semantics. */
   private collectionVars: Record<string, string>;
   /** Current iteration row exposed via `pm.iterationData` (empty by default). */
-  private iterationData: Record<string, string>;
+  private iterationData: Record<string, unknown>;
+  /** Wakes a sleeping `setTimeout`, by timer id. */
+  private readonly sleepers = new Map<number, () => void>();
+  /** A timer waits on the host like a bridge call does, so it gets the longer wall-clock ceiling. */
+  private usesTimers = false;
+  /** Expands `{{$guid}}` for `replaceIn`; loaded only for a script that calls it. */
+  private applyDynamics: ((text: string) => string) | undefined;
+  /** The script being evaluated, to name the part an error came from. */
+  private source = '';
   /** Host-side bridges wired in by the caller (sendRequest, cookies, vault). */
   private host: ScriptHostBridges;
   private readonly libraries: boolean;
@@ -184,7 +202,7 @@ class ScriptExecutor {
     this.environmentScope = options.environmentVars ? { ...options.environmentVars } : undefined;
     this.globalVars = { ...(options.globalVars ?? {}) };
     this.collectionVars = { ...(options.collectionVars ?? {}) };
-    this.iterationData = { ...(options.iterationData ?? {}) };
+    this.iterationData = ownRow(options.iterationData);
     this.host = options.host ?? {};
     this.libraries = options.libraries ?? true;
     this.defaultInfo = options.info ?? {};
@@ -257,7 +275,7 @@ class ScriptExecutor {
 
   /** Wall-clock ceiling; the CPU ceiling is always {@link syncCeilingMs}. */
   private executionCeilingMs(): number {
-    if (this.hasAsyncBridges()) {
+    if (this.hasAsyncBridges() || this.usesTimers) {
       return this.asyncCeilingOverrideMs ?? MAX_EXECUTION_TIME_MS_ASYNC;
     }
     return this.syncCeilingMs();
@@ -671,6 +689,11 @@ class ScriptExecutor {
       collection: { ...this.collectionVars },
       globals: { ...this.globalVars },
     };
+    this.usesTimers = false;
+    this.source = script;
+    if (/\breplaceIn\b/.test(script)) {
+      this.applyDynamics ??= (await import('../variables/dynamic')).applyDynamicVariables;
+    }
     this.libraryMsLeft = MAX_LIBRARY_LOAD_MS;
     this.loadLibrary(() => this.libraryLoader?.preload(script));
     // The rest of eval() is timed: the sentinel reset and bindings below can run
@@ -707,7 +730,10 @@ class ScriptExecutor {
         const { source, topLevelAwait } = userScriptSource(vm, trimmedScript);
         const result = vm.evalCode(source, 'user-script.js');
         if (result.error) {
-          this.addLog('error', `Script execution error: ${describeQuickJsError(vm, result.error)}`);
+          this.addLog(
+            'error',
+            `Script execution error: ${describeQuickJsError(vm, result.error, script)}`
+          );
           result.error.dispose();
         } else {
           // A top-level-await script's completion is its async wrapper; any
@@ -740,14 +766,16 @@ class ScriptExecutor {
       }
       this.budget.resume();
       if (completion && !this.evalInterrupted) {
-        const failure = completionErrorMessage(vm, completion);
+        const failure = completionErrorMessage(vm, completion, script);
         if (failure) this.addLog('error', failure);
         // Reported (or not a failure) above: never a second time below.
         this.rejections.markHandled(vm, completion.handle);
       }
       // Every other promise the script rejected and dropped.
       if (!this.evalInterrupted) {
-        for (const message of this.rejections.collect(vm, (h) => describeQuickJsError(vm, h))) {
+        for (const message of this.rejections.collect(vm, (h) =>
+          describeQuickJsError(vm, h, script)
+        )) {
           this.addLog('error', message);
         }
       }
@@ -761,7 +789,6 @@ class ScriptExecutor {
       );
       if (this.evalInterrupted) {
         this.addLog('error', `Script execution timed out after ${timeoutMs}ms`);
-        this.errors.push(`Script execution timed out after ${timeoutMs}ms`);
         // Reject + dispose any still-pending host-promise deferreds. The
         // host-side Promises they wrap are still running (we can't cancel
         // an arbitrary host promise), but their QuickJS-side deferred is
@@ -869,7 +896,9 @@ class ScriptExecutor {
       return readOwnKey(this.collectionVars, key) ?? readOwnKey(this.globalVars, key);
     }
     return (
-      readOwnKey(this.iterationData, key) ??
+      (Object.hasOwn(this.iterationData, key)
+        ? dataValueText(this.iterationData[key])
+        : undefined) ??
       readOwnKey(this.collectionVars, key) ??
       readOwnKey(this.globalVars, key)
     );
@@ -887,36 +916,10 @@ class ScriptExecutor {
     }
   ): void {
     void _context; // retained for signature compatibility; per-eval globals live in eval()
-    const fromJSValue = (handle: QuickJSHandle): unknown => {
-      return vm.dump(handle);
-    };
-
-    const consoleObj = vm.newObject();
-
-    const createConsoleMethod = (type: 'log' | 'error' | 'warn' | 'info') => {
-      return vm.newFunction(type, (...args) => {
-        const messages = args.map((arg) => this.stringify(fromJSValue(arg)));
-        this.addLog(type, messages.join(' '));
-      });
-    };
-
-    const logFn = createConsoleMethod('log');
-    const errorFn = createConsoleMethod('error');
-    const warnFn = createConsoleMethod('warn');
-    const infoFn = createConsoleMethod('info');
-
-    vm.setProp(consoleObj, 'log', logFn);
-    vm.setProp(consoleObj, 'error', errorFn);
-    vm.setProp(consoleObj, 'warn', warnFn);
-    vm.setProp(consoleObj, 'info', infoFn);
-
-    vm.setProp(vm.global, 'console', consoleObj);
-
-    logFn.dispose();
-    errorFn.dispose();
-    warnFn.dispose();
-    infoFn.dispose();
-    consoleObj.dispose();
+    this.reportSetup(
+      'console',
+      installConsole(vm, (type, text) => this.addLog(type, text))
+    );
 
     // Top-level `environment` and `globals` namespaces. Both expose the
     // same get/set/unset/has surface as their `pm.*` aliases below.
@@ -981,17 +984,15 @@ class ScriptExecutor {
       ns.dispose();
     }
 
-    // pm.iterationData — real backing map (empty for non-runner calls).
-    // Same get/set/unset/has surface as the other pm.* namespaces, plus
-    // toObject() for Postman compatibility.
-    const pmIterData = buildKvNamespace(vm, this.iterationData);
-    const pmIterToObject = vm.newFunction('toObject', () => {
-      return makeJSValue(vm, { ...this.iterationData });
+    bindIterationData(vm, pmObj, this.iterationData);
+    bindReplaceIn(vm, pmObj, {
+      variables: (text) => this.replaceIn(text, (key) => this.resolveVariable(key)),
+      environment: (text) =>
+        this.replaceIn(text, (key) => readOwnKey(this.environmentScope ?? this.envVars, key)),
+      globals: (text) => this.replaceIn(text, (key) => readOwnKey(this.globalVars, key)),
+      collectionVariables: (text) =>
+        this.replaceIn(text, (key) => readOwnKey(this.collectionVars, key)),
     });
-    vm.setProp(pmIterData, 'toObject', pmIterToObject);
-    vm.setProp(pmObj, 'iterationData', pmIterData);
-    pmIterToObject.dispose();
-    pmIterData.dispose();
 
     // pm.cookies — read/write the renderer's persistent cookie jar.
     // Per-eval `bindRequestResponse` overwrites `this.callCookieAdapter`
@@ -1066,72 +1067,45 @@ class ScriptExecutor {
       setupResult.value.dispose();
     }
 
-    // pm.execution — runner flow control. The two methods write into a
-    // sentinel global that the executor reads back into ScriptResult.execution
-    // after eval(). The collection runner (Phase C) consumes that field.
-    // We bootstrap the sentinel itself per-eval (in `eval`) so the result
-    // is scoped to the current call, not leaked across reused sessions.
-    const executionBootstrap = vm.evalCode(`
-      pm.execution = pm.execution || {};
-      pm.execution.setNextRequest = function (name) {
-        globalThis.__pm_execution_state__ = globalThis.__pm_execution_state__ || {};
-        globalThis.__pm_execution_state__.nextRequest = (name === null || name === undefined)
-          ? null
-          : String(name);
-      };
-      pm.execution.skipRequest = function () {
-        globalThis.__pm_execution_state__ = globalThis.__pm_execution_state__ || {};
-        globalThis.__pm_execution_state__.skipRequested = true;
-      };
-      // pm.visualizer.set captured per eval; surfaced on ScriptResult.visualization.
-      pm.visualizer = {
-        set: function (template, data) {
-          globalThis.__pm_visualization__ = {
-            template: String(template == null ? '' : template),
-            data: data,
-          };
-        },
-      };
+    this.reportSetup('legacy script API', installLegacyApi(vm));
+    this.reportSetup(
+      'timers',
+      installTimers(vm, {
+        sleep: (ms, id) => this.sleep(vm, ms, id),
+        wake: (id) => this.sleepers.get(id)?.(),
+        onError: (error) =>
+          this.addLog(
+            'error',
+            `Timer callback error: ${describeQuickJsError(vm, error, this.source)}`
+          ),
+      })
+    );
+  }
 
-      // Legacy \`postman.*\` API — predates the \`pm.*\` namespace. Kept for
-      // backward compatibility with older Postman scripts/collections; new
-      // scripts should use \`pm.*\` (or \`rs.*\`) directly.
-      globalThis.postman = {
-        setEnvironmentVariable: function (key, value) { pm.environment.set(key, value); },
-        getEnvironmentVariable: function (key) { return pm.environment.get(key); },
-        clearEnvironmentVariable: function (key) { pm.environment.unset(key); },
-        setGlobalVariable: function (key, value) { pm.globals.set(key, value); },
-        getGlobalVariable: function (key) { return pm.globals.get(key); },
-        clearGlobalVariable: function (key) { pm.globals.unset(key); },
-        setNextRequest: function (name) { pm.execution.setNextRequest(name); },
-      };
+  private reportSetup(what: string, error: string | undefined): void {
+    if (error !== undefined) this.addLog('error', `Failed to setup ${what}: ${error}`);
+  }
 
-      // Legacy \`tests["assertion label"] = true/false;\` object-literal style
-      // — predates \`pm.test(name, fn)\`. Every property assignment records a
-      // pass/fail test with that label, exactly like Postman's original API.
-      globalThis.tests = new Proxy({}, {
-        set: function (target, prop, value) {
-          var label = String(prop);
-          var ok = Boolean(value);
-          pm.test(label, function () {
-            if (!ok) {
-              var err = new Error('Test failed: ' + label);
-              err.name = 'AssertionError';
-              throw err;
-            }
-          });
-          target[prop] = value;
-          return true;
-        },
-      });
-    `);
-    if (executionBootstrap.error) {
-      const errorMsg = vm.dump(executionBootstrap.error);
-      this.addLog('error', `Failed to setup pm.execution: ${errorMsg}`);
-      executionBootstrap.error.dispose();
-    } else {
-      executionBootstrap.value.dispose();
-    }
+  /** A sandbox promise that resolves after `ms`, or when its timer is cleared. */
+  private sleep(vm: QuickJSContext, ms: number, id: number): QuickJSHandle {
+    this.usesTimers = true;
+    // Past the time limit nothing runs any more, so never hold a host timer for longer.
+    const delay = Math.min(Math.max(0, ms), this.executionCeilingMs() + 1000);
+    const work = () =>
+      new Promise<void>((resolve) => {
+        const timer = setTimeout(resolve, delay);
+        this.sleepers.set(id, () => {
+          clearTimeout(timer);
+          resolve();
+        });
+      }).finally(() => this.sleepers.delete(id));
+    return this.wrapAsyncHostOp(vm, work, () => vm.undefined);
+  }
+
+  /** `{{name}}` from one scope, then `{{$guid}}` and the other generated values. */
+  private replaceIn(text: string, read: (key: string) => string | undefined): string {
+    const resolved = replaceVariableTokens(text, (name, raw) => read(name) ?? raw);
+    return this.applyDynamics ? this.applyDynamics(resolved) : resolved;
   }
 
   /**
@@ -1154,27 +1128,37 @@ class ScriptExecutor {
       location?: PmExecutionLocation;
     }
   ): Promise<ScriptResult> {
+    let result: ScriptResult;
     try {
       await this.initialize();
-      return await this.eval(script, context);
+      result = await this.eval(script, context);
     } catch (error) {
-      const errorMsg = error instanceof Error ? error.message : String(error);
-      this.errors.push(errorMsg);
-      this.logs.push({
-        type: 'error',
-        message: `Sandbox initialization failed: ${errorMsg}`,
-        timestamp: Date.now(),
-      });
-      return {
-        success: false,
-        logs: this.logs,
-        errors: this.errors,
-        variables: { ...this.envVars },
-        ...(this.tests.length > 0 && { tests: this.tests }),
-      };
-    } finally {
-      this.dispose();
+      result = this.crashed(error);
     }
+    try {
+      this.dispose();
+    } catch (error) {
+      return { ...result, ...this.crashed(error) };
+    }
+    return result;
+  }
+
+  /** The sandbox itself failed. An abort's own text is a C source line that helps nobody. */
+  private crashed(error: unknown): ScriptResult {
+    const reason = error instanceof Error ? error.message : String(error);
+    this.addLog(
+      'error',
+      /^Aborted\(/.test(reason)
+        ? 'The script sandbox stopped unexpectedly, and the script with it. Very deep recursion can cause this.'
+        : `Sandbox initialization failed: ${reason}`
+    );
+    return {
+      success: false,
+      logs: this.logs,
+      errors: this.errors,
+      variables: { ...this.envVars },
+      ...(this.tests.length > 0 && { tests: this.tests }),
+    };
   }
 }
 

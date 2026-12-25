@@ -102,7 +102,7 @@ export function buildRequestEvidence(input: RequestEvidenceInput): RequestEviden
     const name = mask(key); // `?{{sasToken}}` is a row whose name is the secret
     // Under a masked name the console can't tell a credential any more.
     if (secret || name !== key) pairs.push([name, CONSOLE_REDACTED, true]);
-    else pairs.push(pair[2] ? [name, mask(pair[1]), true] : [name, mask(pair[1])]);
+    else pairs.push([name, mask(pair[1]), pair[2] ?? false]);
   });
   for (const key of Object.keys(input.params)) pairs.push([mask(key), CONSOLE_REDACTED, true]);
 

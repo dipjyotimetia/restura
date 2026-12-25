@@ -49,6 +49,7 @@ describe('capability registry shape', () => {
         "http.cookieJar.persist",
         "http.cookieJar.manage",
         "http.privateNetwork",
+        "http.redirects.otherSiteCookies",
         "http.manualRedirect",
         "http.connectionTimings",
         "http.dnsPinning",

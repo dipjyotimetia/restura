@@ -23,17 +23,17 @@ describe('parseDataFile', () => {
     ]);
   });
 
-  it('parses a JSON array of objects, coercing values to strings', () => {
+  it('parses a JSON array of objects, keeping its types for pm.iterationData', () => {
     const rows = parseDataFile('[{"id":1,"active":true},{"id":2,"active":false}]');
     expect(rows).toEqual([
-      { id: '1', active: 'true' },
-      { id: '2', active: 'false' },
+      { id: 1, active: true },
+      { id: 2, active: false },
     ]);
   });
 
-  it('stringifies nested objects in JSON rows', () => {
+  it('keeps nested objects in JSON rows', () => {
     const rows = parseDataFile('[{"meta":{"k":"v"}}]');
-    expect(rows[0]!.meta).toBe('{"k":"v"}');
+    expect(rows[0]!.meta).toEqual({ k: 'v' });
   });
 
   it('auto-detects JSON vs CSV from the leading character', () => {

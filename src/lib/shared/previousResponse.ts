@@ -1,5 +1,4 @@
 import { buildDisplayUrl } from '@/features/http/lib/urlQuery';
-import { formatJsonLossless } from '@/lib/shared/losslessJson';
 import type { ConsoleEntry } from '@/store/useConsoleStore';
 import type { HistoryItem, Response } from '@/types';
 
@@ -51,20 +50,6 @@ export function toCompareEntry(
       headers,
       ...(body !== undefined && { body }),
     },
-    response: { ...response, body: prettyForDiff(response.body) },
+    response,
   };
-}
-
-/** Bodies above this aren't reformatted (parsing would stall the dialog). */
-const DIFF_FORMAT_MAX = 1_000_000;
-
-/**
- * Pretty-print a JSON body so the line diff shows the fields that changed,
- * not one changed minified line. Non-JSON or oversized bodies pass through.
- */
-export function prettyForDiff(body: string): string {
-  if (body.length > DIFF_FORMAT_MAX) return body;
-  const trimmed = body.trimStart();
-  if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return body;
-  return formatJsonLossless(body);
 }

@@ -62,6 +62,7 @@ import {
   socketioToLogEntries,
 } from '@/features/socketio/lib/socketioLogExport';
 import { socketioManager } from '@/features/socketio/lib/socketioManager';
+import { socketIoDraftOf } from '@/features/socketio/lib/socketioPreset';
 import {
   SOCKETIO_CONNECTION_OPTION_DEFAULTS,
   type SocketIOEventFilter,
@@ -72,10 +73,7 @@ import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
 import { formatClockTime } from '@/lib/shared/console-format';
 import { filteredEmptyText } from '@/lib/shared/messageLog';
 import { modLabel } from '@/lib/shared/shortcuts';
-import {
-  getSocketIoComposerDraft,
-  setSocketIoComposerDraft,
-} from '@/lib/shared/streaming/composerDrafts';
+import { setSocketIoComposerDraft } from '@/lib/shared/streaming/composerDrafts';
 import {
   newTemplateId,
   nextTemplateName,
@@ -136,7 +134,7 @@ function SocketIOClient() {
   useComposerDraftSync(
     activeConnectionId,
     { eventName: emitEventName, args: emitArgsText, ack: requestAck },
-    getSocketIoComposerDraft,
+    socketIoDraftOf,
     setSocketIoComposerDraft,
     (draft) => {
       setEmitEventName(draft.eventName);

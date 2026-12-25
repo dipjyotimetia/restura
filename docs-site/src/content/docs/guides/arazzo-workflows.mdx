@@ -78,7 +78,7 @@ In **Workflows → Import**, pick the `.arazzo.yaml` / `.arazzo.json` file toget
 
 ## Run
 
-**Run** asks for the workflow, its inputs (JSON) and optional server overrides, one per line: `shopApi=https://staging.example.com` sets an OpenAPI base URL, `shopEvents.kafka=kafka://localhost:9092` points one AsyncAPI server at another broker.
+**Run** asks for the workflow, its inputs (JSON; one left out takes its `default`) and optional server overrides, one per line: `shopApi=https://staging.example.com` sets an OpenAPI base URL, `shopEvents.kafka=kafka://localhost:9092` points one AsyncAPI server at another broker.
 
 ```bash
 restura workflow run order.arazzo.yaml orderToShipment \
@@ -88,6 +88,8 @@ restura workflow run order.arazzo.yaml orderToShipment \
   --allow-localhost --reporter junit --output arazzo.xml
 ```
 
+A step that failed and was made up for by a retry or a `goto` counts as passed in the reports, marked **recovered from** with the reason.
+
 The CLI exits `0` when the workflow succeeds, `1` when a step fails, and `2` when the document has blocking issues or a flag is wrong.
 
 ## Supported profile
@@ -95,7 +97,8 @@ The CLI exits `0` when the workflow succeeds, `1` when a step fails, and `2` whe
 - `{{…}}` in Arazzo values is data: neither the app nor the CLI expands Restura variables or `{{$helper}}` functions inside step parameters, bodies or values taken from responses.
 - Source files a document names must sit inside the document's folder (symlinks are followed); use `--source` to point the CLI anywhere else.
 - Runtime expressions: `$inputs`, `$steps`, `$workflows`, `$sourceDescriptions`, `$statusCode`, `$request`, `$response`, `$message.header` / `$message.payload`, `$outputs`, `$url`, `$method`, embedded `{$expr}` and JSON Pointer fragments.
-- Criteria: `simple`, `regex` (length-capped; a repeated group that holds a quantifier, an alternation or a backreference is refused, since a regex cannot be interrupted) and `jsonpath` (RFC 9535 without function extensions).
+- Criteria: `simple`, `regex` (length-capped; a repeated group that holds a quantifier, an alternation or a backreference is refused, since a regex cannot be interrupted) and `jsonpath` (RFC 9535 without function extensions). Write filters without parentheses: `$.items[?@.price == 5]`. A path that older Restura versions could already read keeps its result, with a validation warning where RFC 9535 reads it another way: in a filter in parentheses, `$.items[?(@.price == 5)]`, `"5"` equals `5`, a missing member equals `null`, and `[?(@.active)]` needs a value that is not `false`, `0` or empty; `$.items.length` is the number of items.
+- An HTTP step without `successCriteria` needs a status from 200 to 299, unless one of its success actions (`onSuccess`, or the workflow's `successActions`) has criteria that match the response. Add `$statusCode == 404` as a criterion where another status is the expected one.
 - Correlation: a receive step with `correlationId` only accepts a message whose AsyncAPI correlation location holds the same value. A missing correlation location is an error, and a correlation value that resolves to nothing fails the step, so a step never takes someone else's event.
 - Actions: `end`, `goto` a step, `retry` with `retryAfter` / `retryLimit` (a `Retry-After` header wins), reusable `components`, `dependsOn`, sub-workflows up to depth 8.
 

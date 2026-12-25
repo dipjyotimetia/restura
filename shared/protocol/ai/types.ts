@@ -233,7 +233,8 @@ export type ChatStreamEvent =
   | { type: 'stop'; reason: StopReason }
   // A complete provider-signed reasoning block, to replay on the next turn.
   | { type: 'reasoning'; block: ReasoningBlock }
-  | { type: 'error'; code: ChatErrorCode; message: string }
+  /** `retryAfterMs`: how long the provider asked to wait before another call. */
+  | { type: 'error'; code: ChatErrorCode; message: string; retryAfterMs?: number }
   | { type: 'done' };
 
 export interface ChatToolCall {
@@ -259,7 +260,7 @@ export interface CompletionResult {
   text: string;
   usage?: Usage;
   toolCalls: ChatToolCall[];
-  error?: { code: ChatErrorCode; message: string };
+  error?: { code: ChatErrorCode; message: string; retryAfterMs?: number };
   /** Why the model stopped, when the provider said. */
   stopReason?: StopReason;
   /** Provider-signed reasoning blocks to replay with this turn (Anthropic). */

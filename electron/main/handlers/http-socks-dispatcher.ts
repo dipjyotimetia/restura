@@ -3,6 +3,7 @@ import * as tls from 'node:tls';
 import { Agent } from 'undici';
 import { tlsIdentity } from '../security/proxy-tunnel';
 import { tlsGroupOptions } from '../security/tls-groups';
+import { skipContinue } from './http-skip-continue';
 import { type HttpVersionPlan, h2NotNegotiatedError } from './http-version';
 
 /**
@@ -66,6 +67,7 @@ export function createTunnelDispatcher(
               cb(h2NotNegotiatedError(tlsSocket.alpnProtocol || undefined), null);
               return;
             }
+            skipContinue(tlsSocket);
             cb(null, tlsSocket);
           });
           tlsSocket.once('error', (err) => cb(err, null));
@@ -76,6 +78,7 @@ export function createTunnelDispatcher(
           const alpn = versionPlan.h2cPriorKnowledge ? 'h2' : 'http/1.1';
           Object.assign(tunnelSocket, { alpnProtocol: alpn });
           if (alpnHolder && versionPlan.h2cPriorKnowledge) alpnHolder.alpn = alpn;
+          skipContinue(tunnelSocket);
           // Hand the socket over asynchronously: undici's dispatch loop is not
           // re-entrant, so a synchronous callback (the tunnel is already open)
           // drops the resume and the HTTP/1.1 request is never written.

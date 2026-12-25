@@ -10,13 +10,15 @@ The desktop app registers the `restura://` scheme. A deep link only opens an exi
 | Link | Opens |
 |---|---|
 | `restura://import?url=<https-url>&format=<format>` | The import dialog for a remote collection or spec. |
-| `restura://environment?id=<environment-id>` | An environment. |
-| `restura://collection?id=<collection-id>` | A collection. |
+| `restura://environment?id=<environment-id>` | An environment, without making it the active one. |
+| `restura://collection?id=<collection-id>` | The sidebar, on that collection. |
 | `restura://request?id=<saved-request-id>` | A saved request. |
 | `restura://settings?section=security` | A settings section. |
 | `restura://share?origin=<https-origin>&id=<share-id>&k=<key>` | The import review for an encrypted share link. Add `a=<api-origin>` for a split app/API deployment. |
 
-URL-encode parameter values, for example `restura://import?url=https%3A%2F%2Fexample.com%2Fcollection.json&format=postman`. Opening a link while the app is running, or launching the app with one, queues it until the window is ready; a link is not lost on a renderer reload.
+URL-encode parameter values, for example `restura://import?url=https%3A%2F%2Fexample.com%2Fcollection.json&format=postman`. Opening a link while the app is running, or launching the app with one, queues it until the window is ready; a link is not lost on a renderer reload. A link that Restura cannot read says so and opens nothing.
+
+On Linux the deb and rpm packages register the scheme. An AppImage only opens links once it is integrated into your desktop, for example with AppImageLauncher.
 
 ## Import links
 

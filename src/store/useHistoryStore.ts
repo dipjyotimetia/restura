@@ -29,6 +29,7 @@ import type {
   Request,
   Response,
 } from '@/types';
+import { capHistory } from './lib/capHistory';
 import { toHistorySession } from './lib/historySession';
 import { tabScopeItemId } from './lib/tabs';
 import { useCollectionStore } from './useCollectionStore';
@@ -69,13 +70,10 @@ interface HistoryState {
   ) => Array<{ service: string; method: string; timestamp: number }>;
 }
 
-// Fallback cap for when settings have no value (e.g. pre-migration persisted
-// state). Live cap is read from useSettingsStore.settings.maxHistoryItems.
-const DEFAULT_MAX_HISTORY_ITEMS = 100;
 const DEFAULT_PAGE_SIZE = 20;
 
 /** Persisted schema version: `persist` and the newer-row guard both read it. */
-const HISTORY_STORE_VERSION = 5;
+const HISTORY_STORE_VERSION = 6;
 
 /**
  * `merge` drops per-request client-cert key material on web / self-host, but
@@ -115,8 +113,7 @@ function keepsGrpcSchema(schema: GrpcSchemaSnapshot): boolean {
 
 /**
  * The request without its gRPC schema snapshot (same object when it keeps
- * it). History is one blob rewritten on every send, so a reflection snapshot
- * (tens of KB) on each of up to 100 entries is dropped: re-opening the entry
+ * it). A reflection snapshot (tens of KB) is dropped: re-opening the entry
  * re-reflects (Discover), which writes a fresh snapshot to the tab. A small
  * upload is kept (see HISTORY_GRPC_UPLOAD_LIMIT).
  */
@@ -151,9 +148,7 @@ function hasRequest(item: unknown): item is HistoryItem {
 
 /**
  * Per-entry cap on the persisted response body (same as the console's
- * `PERSIST_BODY_LIMIT`). The whole history is one blob rewritten on every send,
- * so unbounded bodies times the entry cap would make each send rewrite
- * hundreds of MB.
+ * `PERSIST_BODY_LIMIT`), so a long history stays within reasonable memory and disk use.
  */
 export const HISTORY_BODY_LIMIT = 64 * 1024;
 
@@ -438,6 +433,9 @@ export const historyMigrationSteps: MigrationStep[] = [
       };
     },
   },
+  // v6: same entries, each in a row of its own (persistence/entryRows). The bump
+  // keeps an older build from reading the short row as an empty history and saving that.
+  passthroughStep(5, 'one-row-per-entry'),
 ];
 
 export const useHistoryStore = create<HistoryState>()(
@@ -456,7 +454,6 @@ export const useHistoryStore = create<HistoryState>()(
           if (settings.autoSaveHistory === false) {
             return state;
           }
-          const cap = Math.max(1, settings.maxHistoryItems ?? DEFAULT_MAX_HISTORY_ITEMS);
 
           const itemId = originItemId ?? scopeItemIdOf(request);
           const newItem: HistoryItem = {
@@ -476,16 +473,7 @@ export const useHistoryStore = create<HistoryState>()(
             timestamp: Date.now(),
           };
 
-          // The cap evicts the oldest entries, but never a favorite.
-          const favorites = new Set(state.favorites);
-          const history = [newItem, ...state.history].filter(
-            (item, index) => index < cap || favorites.has(item.id)
-          );
-          const kept = new Set(history.map((item) => item.id));
-          return {
-            history,
-            favorites: state.favorites.filter((id) => kept.has(id)),
-          };
+          return capHistory([newItem, ...state.history], state.favorites, settings.maxHistoryItems);
         }),
 
       removeHistoryItem: (id) =>
@@ -558,8 +546,7 @@ export const useHistoryStore = create<HistoryState>()(
       persistName: 'history-storage',
       version: HISTORY_STORE_VERSION,
       steps: historyMigrationSteps,
-      // The row holds the whole history (up to several MB), so a burst of sends
-      // becomes one write. The wrapper flushes when the page is hidden or closed.
+      // A burst of sends becomes one write. The wrapper flushes when the page is hidden or closed.
       wrapStorage: (storage) => debouncedStorage(storage, 400, 2000),
       // Runs on every rehydrate (after `migrate` when the version changed), like
       // the collection / request-tab / settings stores.

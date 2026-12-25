@@ -37,6 +37,7 @@ import {
 import type { ScriptResult } from '@/features/scripts/lib/scriptExecutor';
 import { makeRendererScriptHost } from '@/features/scripts/lib/scriptPhaseHost.renderer';
 import { injectString } from '@/features/workflows/lib/variableHelpers';
+import { refreshStreamAuth } from '@/lib/shared/connectLogin';
 import { isElectron } from '@/lib/shared/platform';
 import { withoutSecretNames } from '@/lib/shared/resolveRequestScope';
 import type { Response as ApiResponse, McpRequest, Request } from '@/types';
@@ -388,6 +389,14 @@ export async function runMcpRequest(
   try {
     const injected = injectMcpVariables(rawRequest, scriptEnvVars, ctx.secretNames) as McpRequest;
     request = resolveMcpRunAuth(injected, scriptEnvVars, ctx.secretNames);
+    request = {
+      ...request,
+      auth: await refreshStreamAuth(request.auth, {
+        requestId: request.id,
+        storedAuth: rawRequest.auth,
+        signal: ctx.signal,
+      }),
+    };
   } catch (error) {
     report();
     throw error;

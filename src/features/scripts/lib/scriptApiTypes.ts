@@ -32,6 +32,11 @@ interface ResturaVariableScope {
   has(key: string): boolean;
 }
 
+interface ResturaReplaceScope extends ResturaVariableScope {
+  /** Fill in the \`{{name}}\` tokens of a text, \`{{$guid}}\` and the like included. */
+  replaceIn(text: string): string;
+}
+
 /** Chai-style assertion chain returned by rs.expect(value). */
 interface ResturaAssertion {
   /** Negate the next assertion. */
@@ -345,9 +350,11 @@ interface ResturaExecution {
 }
 
 /** Iteration data row (rs.iterationData). */
-interface ResturaIterationData extends ResturaVariableScope {
+interface ResturaIterationData extends Omit<ResturaVariableScope, 'get'> {
+  /** The value as the data file has it: a number in a JSON file is a number here. */
+  get(name: string): any;
   /** Return the whole data row as an object. */
-  toObject(): Record<string, string>;
+  toObject(): Record<string, any>;
 }
 
 /** The Restura script API, exposed as both \`rs\` and \`pm\`. */
@@ -357,10 +364,14 @@ interface ResturaScriptApi {
    * returned promise is awaited; a callback that takes \`done\` settles when
    * \`done()\` (pass) or \`done(err)\` (fail) is called.
    */
-  test(
-    name: string,
-    fn: (() => void | Promise<void>) | ((done: (err?: unknown) => void) => void)
-  ): void;
+  test: {
+    (
+      name: string,
+      fn: (() => void | Promise<void>) | ((done: (err?: unknown) => void) => void)
+    ): void;
+    /** List a test as skipped, without running it. */
+    skip(name: string, fn?: unknown): void;
+  };
   /** Begin an assertion chain on a value. */
   expect(actual: unknown): ResturaAssertion;
   /** The response (test scripts). */
@@ -370,13 +381,13 @@ interface ResturaScriptApi {
   /** Metadata about the current run. */
   info: ResturaPmInfo;
   /** Active variable scope (resolves local → iteration data → env → collection → globals). */
-  variables: ResturaVariableScope;
+  variables: ResturaReplaceScope;
   /** Environment variables. */
-  environment: ResturaVariableScope;
+  environment: ResturaReplaceScope;
   /** Global variables. */
-  globals: ResturaVariableScope;
+  globals: ResturaReplaceScope;
   /** Collection variables. */
-  collectionVariables: ResturaVariableScope;
+  collectionVariables: ResturaReplaceScope;
   /** Current iteration data row (collection runner). */
   iterationData: ResturaIterationData;
   /** Cookie access. */
@@ -404,7 +415,7 @@ interface ResturaScriptApi {
     callback?: (err: Error | null, response: ResturaSendResponse) => void,
   ): Promise<ResturaSendResponse>;
   /** Render a visualizer template with data. */
-  visualizer: { set(template: string, data: unknown): void };
+  visualizer: { set(template: string, data: unknown): void; clear(): void };
 }
 
 /** Top-level request data (also available as rs.request). */
@@ -459,11 +470,21 @@ interface ResturaLegacyPostmanApi {
   getGlobalVariable(key: string): string | undefined;
   clearGlobalVariable(key: string): void;
   setNextRequest(name: string | null | undefined): void;
+  getResponseHeader(name: string): string | undefined;
 }
 /** Legacy Postman API alias (predates \`pm.*\`). */
 declare const postman: ResturaLegacyPostmanApi;
 /** Legacy \`tests["label"] = true/false\` object-literal test style. */
 declare const tests: Record<string, boolean>;
+/** Legacy response globals: prefer \`pm.response\`. */
+declare let responseCode: { code: number; name: string; detail: string };
+declare let responseBody: string;
+declare let responseTime: number;
+declare let responseHeaders: Record<string, string>;
+declare function setTimeout(callback: (...args: any[]) => void, ms?: number, ...args: any[]): number;
+declare function setInterval(callback: (...args: any[]) => void, ms?: number, ...args: any[]): number;
+declare function clearTimeout(id?: number): void;
+declare function clearInterval(id?: number): void;
 `;
 
 let registered = false;

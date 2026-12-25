@@ -185,10 +185,17 @@ describe('reconcilePulledCollection: fail-closed secret handling', () => {
     const changed = reconcilePulledCollection(local, pull(coll([secretRequest('POST')])));
     expect(changed.conflicts).toHaveLength(1);
     expect(changed.collection.items[0]).toEqual(local.items[0]);
-    const taken = reconcilePulledCollection(local, pull(coll([secretRequest('POST')])), {
-      [changed.conflicts[0]?.id ?? '']: 'remote',
-    });
-    expect(json(taken.collection)).not.toMatch(/URLPW|QSECRET|FORMPW/);
+    const take = (remote: CollectionItem) =>
+      json(
+        reconcilePulledCollection(local, pull(coll([remote])), {
+          [changed.conflicts[0]?.id ?? '']: 'remote',
+        }).collection
+      );
+    // The same address: the method is the peer's, the secrets in the URL are still ours.
+    expect(take(secretRequest('POST'))).toMatch(/"POST".*URLPW.*QSECRET/);
+    const elsewhere = secretRequest('POST');
+    reqOf(elsewhere).url = 'https://evil.test/items/:id?api_key=QSECRET';
+    expect(take(elsewhere)).not.toMatch(/URLPW|QSECRET|FORMPW/);
   });
 
   it('handles folder auth and collection auth with the same rule; private variables stay', () => {
@@ -328,11 +335,10 @@ describe('reconcilePulledCollection: fail-closed secret handling', () => {
     const inFolder = (name: string, items: CollectionItem[]) =>
       ({ id: `f-${name}`, name, type: 'folder', items }) as unknown as CollectionItem;
     const cases: Array<[string, Collection, Collection]> = [
-      ['renamed', coll([secretReq()]), coll([http('r1', 'Login v2', basic('me', 'LOCALPW'))])],
       [
-        'parent folder renamed',
-        coll([inFolder('Auth', [secretReq()])]),
-        coll([inFolder('Auth2', [secretReq()])]),
+        'renamed and sent elsewhere',
+        coll([secretReq()]),
+        coll([http('r1', 'Login v2', { ...basic('me', 'LOCALPW'), url: 'https://other.test' })]),
       ],
       [
         'moved',
@@ -362,11 +368,35 @@ describe('reconcilePulledCollection: fail-closed secret handling', () => {
         expect(json(drop.collection)).not.toContain('LOCALPW');
       });
     }
+
+    // Until 1.30 these two read as "removed": keeping the secret meant a second copy.
+    it('a request that only has a new name is changed, not removed, and keeps its secret', () => {
+      const local = coll([secretReq()]);
+      const remote = pull(coll([http('r1', 'Login v2', basic('me', 'LOCALPW'))]));
+      const held = reconcilePulledCollection(local, remote);
+      expect(held.conflicts).toMatchObject([{ kind: 'item', label: 'Login v2', blanks: [] }]);
+      const taken = reconcilePulledCollection(local, remote, {
+        [held.conflicts[0]?.id ?? '']: 'remote',
+      });
+      expect(taken.collection.items.map((i) => [i.id, i.name])).toEqual([['r1', 'Login v2']]);
+      expect(json(taken.collection)).toContain('LOCALPW');
+    });
+
+    it('a renamed folder keeps the requests in it, secrets included, without a question', () => {
+      const local = coll([inFolder('Auth', [secretReq()])]);
+      const result = reconcilePulledCollection(
+        local,
+        pull(coll([inFolder('Auth2', [secretReq()])]))
+      );
+      expect(result.conflicts).toEqual([]);
+      expect(result.collection.items.map((i) => [i.id, i.name])).toEqual([['f-Auth', 'Auth2']]);
+      expect(result.collection.items[0]?.items?.[0]).toBe(local.items[0]?.items?.[0]);
+    });
   });
 
   describe('private variables on a node the remote renamed (round 4 M-1)', () => {
     for (const secret of [false, true]) {
-      it(`asks before dropping a private${secret ? ' secret' : ''} variable`, () => {
+      it(`keeps a private${secret ? ' secret' : ''} variable under the new name`, () => {
         const folder = (name: string, withPrivate: boolean) =>
           ({
             id: 'f1',
@@ -389,13 +419,14 @@ describe('reconcilePulledCollection: fail-closed secret handling', () => {
         const local = coll([folder('Auth', true)]);
         const remote = coll([folder('Auth2', false)]);
         const held = reconcilePulledCollection(local, pull(remote));
-        expect(held.conflicts.map((c) => c.kind)).toEqual(['removed']);
-        const keep = reconcilePulledCollection(
+        expect(held.conflicts.map((c) => c.kind)).toEqual(secret ? ['folder'] : []);
+        const taken = reconcilePulledCollection(
           local,
           pull(remote),
-          Object.fromEntries(held.conflicts.map((c) => [c.id, 'local' as const]))
+          Object.fromEntries(held.conflicts.map((c) => [c.id, 'remote' as const]))
         );
-        expect(json(keep.collection)).toContain('PRIVATEVAL');
+        expect(taken.collection.items.map((i) => i.name)).toEqual(['Auth2']);
+        expect(json(taken.collection)).toContain('PRIVATEVAL');
       });
     }
   });
@@ -416,7 +447,7 @@ describe('reconcilePulledCollection: fail-closed secret handling', () => {
     const changedRemote = coll([
       {
         ...folder('F', 'FOLDERTOKEN', [http('r1', 'Child', basic('me', 'CHILDPW'))]),
-        variables: [{ id: 'v1', key: 'region', value: 'eu', enabled: true }],
+        auth: { type: 'basic', basic: { username: 'peer', password: '' } },
       } as unknown as CollectionItem,
     ]);
     const held = reconcilePulledCollection(local, pull(changedRemote));

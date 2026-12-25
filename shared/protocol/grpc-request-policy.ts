@@ -170,6 +170,19 @@ export const GRPC_TRANSPORT_RESERVED_HEADERS: ReadonlySet<string> = new Set([
   'connect-accept-encoding',
 ]);
 
+const TRANSPORT_OWNED = 'Restura sets this header itself for every gRPC call.';
+const UNSENT_REASONS: Readonly<Record<string, string>> = {
+  'grpc-timeout': 'The Timeout field sets the deadline.',
+  'grpc-encoding': 'Compression is set in the Settings tab.',
+};
+
+/** Why {@link sanitizeGrpcCallMetadata} leaves a metadata key out, if it does. */
+export function unsentGrpcMetadataReason(key: string): string | undefined {
+  const name = key.trim().toLowerCase();
+  if (!name || Object.keys(sanitizeGrpcCallMetadata({ [name]: '' })).length > 0) return undefined;
+  return UNSENT_REASONS[name] ?? TRANSPORT_OWNED;
+}
+
 /**
  * User call metadata for a backend that dials gRPC itself (the desktop main
  * process, which speaks all three wires): hop-by-hop / proxy headers dropped

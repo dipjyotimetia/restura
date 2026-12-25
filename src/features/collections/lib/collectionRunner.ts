@@ -1,3 +1,4 @@
+import { rowText } from '@shared/collection-run/data-rows';
 import {
   buildResponseEvidence,
   type ResponseEvidence,
@@ -15,6 +16,7 @@ import { type ContractCheck, formatViolations } from '@shared/contracts/check';
 import { withDefaultScheme } from '@shared/protocol/default-scheme';
 import { resolveVariableText } from '@shared/variables/resolver';
 import { v4 as uuidv4 } from 'uuid';
+import { withEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { checkResponseContract } from '@/features/contracts/lib/contractCheck';
 import { grpcRunOptionsFromRequest } from '@/features/grpc/lib/grpcSchemaSnapshot';
 import type { RequestEvidence } from '@/features/http/lib/requestEvidence';
@@ -32,7 +34,6 @@ import {
   type HttpRequest,
   type Request,
 } from '@/types';
-import { createRunAuthSession } from './collectionRunnerAuth';
 import type { IterationRow } from './dataLoader';
 import type { RunnableRequest } from './flattenRunnables';
 import { requestSecretNames, startRunScope, varsForRequest } from './runScope';
@@ -145,7 +146,8 @@ export interface RunProgress {
   completed: number;
   total: number;
   current?: { itemName: string; iteration: number };
-  results: CollectionRequestResult[];
+  /** The run's own list, which keeps growing: copy it to keep this state. */
+  results: readonly CollectionRequestResult[];
   done: boolean;
   /** How the run ended; only on the last (`done`) update. */
   outcome?: CollectionRunResult['outcome'];
@@ -249,7 +251,7 @@ async function runCollectionWithPool(
       completed: results.length,
       total,
       ...(current ? { current } : {}),
-      results: [...results],
+      results,
       done,
       ...(outcome ? { outcome } : {}),
     });
@@ -266,10 +268,8 @@ async function runCollectionWithPool(
   // separated scopes the protocols keep reading the merged map.
   const runEnvironment = options.environmentVars ? { ...options.environmentVars } : undefined;
 
-  const runAuth = createRunAuthSession(collection.id);
-
   const beginIteration = (iter: number, row: IterationRow): IterationHost<RunnableRequest> => {
-    const iterScope = scope.beginIteration(row);
+    const iterScope = scope.beginIteration(rowText(row));
 
     const step = async (runnable: RunnableRequest): Promise<StepOutcome> => {
       const protocolId = runnable.request.type;
@@ -326,7 +326,7 @@ async function runCollectionWithPool(
       // flattenRunnables), falling back to collection-level auth.
       // A token refreshed earlier in the run (owned or inherited) is reused.
       const inheritedAuth = runnable.inheritedAuth ?? collection.auth;
-      const authed = runAuth.authed(runnable.request, inheritedAuth);
+      const authed = withEffectiveAuth(runnable.request, inheritedAuth);
       const requestVars = varsForRequest(iterScope, runnable);
 
       let scripts: ProtocolScriptResult | undefined;
@@ -334,6 +334,7 @@ async function runCollectionWithPool(
       const outcome: Pick<RequestCompleteInfo, 'sent' | 'failure'> = {};
       const ctx = {
         signal,
+        bulk: true,
         variables: requestVars,
         secretNames: requestSecretNames(options, runnable),
         onScriptResult: (r: ProtocolScriptResult) => {
@@ -345,7 +346,6 @@ async function runCollectionWithPool(
         onTransportError: (message: string) => {
           transportError = message;
         },
-        onAuthRefreshed: runAuth.onRefreshed(runnable.request, inheritedAuth),
         protocolOptions: {
           collectionVars: { ...collectionVars },
           collectionId: collection.id, // its script permissions gate rs.vault and the jar

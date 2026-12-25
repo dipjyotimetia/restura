@@ -61,9 +61,15 @@ export function checkBrowserSocketTargetFromSettings(url: string): BrowserSocket
   return checkBrowserSocketTarget(url, { allowPrivateNetwork: allowPrivateIPs === true });
 }
 
-/** True when `url` would travel unencrypted (ws:// or http://). */
+/** True when `url` would travel unencrypted over a network: ws:// or http://, but not to this computer. */
 export function isCleartextSocketUrl(url: string): boolean {
-  return /^(ws|http):\/\//i.test(url.trim());
+  if (!/^(ws|http):\/\//i.test(url.trim())) return false;
+  try {
+    const { hostname } = new URL(url.trim());
+    return !/^(?:localhost|.+\.localhost|127(?:\.\d+){3}|\[::1\])$/i.test(hostname);
+  } catch {
+    return true;
+  }
 }
 
 const CREDENTIAL_NAME_PATTERN = /auth|token|secret|password|passwd|api[-_]?key|session|cookie/i;

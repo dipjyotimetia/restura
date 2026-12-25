@@ -77,9 +77,11 @@ describe('previewSend: URL', () => {
   });
 
   it('spells out characters that could break or reorder a card line', () => {
-    expect(preview(http({ url: 'https://api.test/\nNo scripts\u202e' })).url).toBe(
-      'https://api.test/\\u{a}No scripts\\u{202e}'
-    );
+    // A line break in the path is sent percent-encoded (`sendCard.wire.test.ts`).
+    const { savedUrl, url } = preview(http({ url: 'https://api.test/\nNo scripts\u202e' }));
+    expect(savedUrl).toBe('https://api.test/\\u{a}No scripts\\u{202e}');
+    expect(url).toBe('https://api.test/%0ANo scripts\\u{202e}');
+    expect(preview(http({ url: 'https://api\n.test/' })).url).toBe('https://api\\u{a}.test/');
   });
 });
 
@@ -143,6 +145,26 @@ describe('previewSend: body', () => {
     // A file cannot be urlencoded: the send drops it, so the card does too.
     expect(content(http({ body: { type: 'x-www-form-urlencoded', formData } }))).not.toContain(
       'receipt'
+    );
+  });
+
+  it('shows the Content-Type a form field is sent with', () => {
+    const formData = [
+      { ...row('order', '{}'), type: 'text' as const, contentType: 'application/json' },
+      { ...row('note', 'hi'), type: 'text' as const, contentType: 'text/plain\nAuth: none' },
+    ];
+    expect(content(http({ body: { type: 'form-data', formData } }))).toBe(
+      [
+        'Body (form-data):',
+        '  order: {}',
+        '    Content-Type: application/json',
+        '  note: hi',
+        '    Content-Type: text/plain\\u{a}Auth: none',
+      ].join('\n')
+    );
+    // Urlencoded fields have no type of their own.
+    expect(content(http({ body: { type: 'x-www-form-urlencoded', formData } }))).not.toContain(
+      'Content-Type'
     );
   });
 

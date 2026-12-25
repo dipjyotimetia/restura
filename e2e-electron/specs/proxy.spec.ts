@@ -1,6 +1,7 @@
 import { rmSync } from 'node:fs';
 import { createServer } from 'node:http';
 import type { Page } from '@playwright/test';
+import { startNodeGrpcServer } from '../../e2e/mocks/nodeGrpcServer';
 import { startMockWsServer } from '../../e2e/mocks/wsServer';
 import { sendButton, setUrl, switchMode } from '../../e2e/utils/selectors';
 import { bindLocalhost, closeServer } from '../../e2e/utils/serverHelpers';
@@ -154,6 +155,43 @@ test.describe('Desktop HTTP proxy', () => {
       await configureProxy(page, { ...endpoint, auth: { username: '', password: '' } });
       await configureProxy(page, { enabled: false });
       await upstream.close();
+    }
+  });
+});
+
+test.describe('Desktop gRPC through a proxy', () => {
+  test('every call gets its answer, not only the ones that come slowly', async ({
+    app: page,
+    proxyStack: { proxy },
+  }) => {
+    const server = await startNodeGrpcServer();
+    const target = new URL(server.url);
+    proxy.reset();
+    await configureProxy(page, {
+      enabled: true,
+      type: 'HTTP',
+      host: '127.0.0.1',
+      port: proxy.port,
+    });
+    try {
+      await switchMode(page, 'grpc');
+      const url = `http://upstream.localhost:${target.port}`;
+      await page.getByRole('textbox', { name: 'gRPC server URL' }).fill(url);
+      await page.getByRole('button', { name: 'Discover', exact: true }).click();
+      await expect(page.getByText('acme.orders.v1.Orders').first()).toBeVisible();
+      // The answer, trailers and end of a call arrive in one packet: only the
+      // Electron runtime lost them, so no unit test can stand in for this.
+      for (let call = 1; call <= 5; call++) {
+        const before = proxy.connectCount();
+        await page.getByRole('button', { name: 'Invoke gRPC method' }).click();
+        await expect.poll(() => proxy.connectCount()).toBeGreaterThan(before);
+        await expect(page.getByRole('button', { name: 'Invoke gRPC method' })).toBeEnabled();
+        await expect(page.getByRole('main').getByText('OK', { exact: true })).toBeVisible();
+        await expect(page.getByText('Premature close')).toHaveCount(0);
+      }
+    } finally {
+      await configureProxy(page, { enabled: false });
+      await server.close();
     }
   });
 });

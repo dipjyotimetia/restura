@@ -3,6 +3,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAiLabStore } from '../../store/useAiLabStore';
 import { useAiLabUiStore } from '../../store/useAiLabUiStore';
+import { useArenaStore } from '../../store/useArenaStore';
 import AiLabWorkspace from '../AiLabWorkspace';
 
 vi.mock('@/lib/shared/platform', () => ({ isElectron: () => true, getPlatform: () => 'darwin' }));
@@ -74,6 +75,18 @@ describe('AiLabWorkspace', () => {
     );
     expect(screen.getByText('1 run')).toBeVisible();
     expect(screen.getByRole('button', { name: 'Reports' })).toHaveTextContent('1');
+  });
+
+  it('counts an Arena run and its report once', () => {
+    useArenaStore.setState({ runs: { duel: { id: 'duel' } as never } });
+    useAiLabStore.setState({ runReports: { duel: { id: 'duel', kind: 'arena' } as never } });
+    render(
+      <MemoryRouter>
+        <AiLabWorkspace />
+      </MemoryRouter>
+    );
+    expect(screen.getByRole('button', { name: 'Reports' })).toHaveTextContent('1');
+    useArenaStore.setState({ runs: {} });
   });
 
   it('uses persistent workspace navigation and exposes readiness at a glance', () => {

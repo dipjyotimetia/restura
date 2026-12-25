@@ -16,7 +16,11 @@ import {
 import { ResponseHeadersPanel } from '@/components/shared/ResponseHeadersPanel';
 import { ResponseSkeleton } from '@/components/shared/ResponseSkeleton';
 import { ResponseStatus } from '@/components/shared/ResponseStatus';
-import { ResponseTestsPanel, testsBadge } from '@/components/shared/ResponseTestsPanel';
+import {
+  ResponseTestsPanel,
+  testsBadge,
+  testsFailed,
+} from '@/components/shared/ResponseTestsPanel';
 import { IconButton, LayoutToggleButton } from '@/components/shared/ResponseToolbarButtons';
 import {
   formatCancelElapsed,
@@ -412,7 +416,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
     {
       value: 'tests' as const,
       label: 'Tests',
-      ...(scriptBadge && { badge: scriptBadge }),
+      ...(scriptBadge && { badge: scriptBadge, badgeFailed: testsFailed(scriptResult) }),
     },
     // Contract tab — only when the request's collection has an OpenAPI spec.
     ...(contract
@@ -426,6 +430,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
                 : contract.status === 'fail'
                   ? `${contract.violations.length} failed`
                   : 'Skipped',
+            badgeFailed: contract.status === 'fail',
           } satisfies SubTab<ResponseTab>,
         ]
       : []),

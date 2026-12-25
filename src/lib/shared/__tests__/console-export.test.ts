@@ -335,11 +335,11 @@ describe('buildExportFile', () => {
     expect(() => JSON.parse(file.contents)).not.toThrow();
   });
 
-  it('builds a .sh batch with shebang + set -euo pipefail', () => {
+  it('builds a .sh batch with shebang, and goes on after a failed request', () => {
     const file = buildExportFile('curl', [makeEntry()]);
     expect(file.filename).toMatch(/\.sh$/);
     expect(file.mimeType).toBe('text/x-shellscript');
-    expect(file.contents.startsWith('#!/usr/bin/env bash\nset -euo pipefail')).toBe(true);
+    expect(file.contents.startsWith('#!/usr/bin/env bash\nset -uo pipefail\n')).toBe(true);
     expect(file.contents).toContain('curl -X GET');
   });
 

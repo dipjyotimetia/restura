@@ -1,6 +1,11 @@
 import { GrpcReflectionMetadataSchema } from '@shared/protocol/grpc-schema';
 import { RESPONSE_LIMIT_MB } from '@shared/protocol/proxy-limits';
-import { FormFieldSchema, ProxyRequestBodySchema } from '@shared/protocol/proxy-schema';
+import {
+  FormFieldSchema,
+  ProxyRequestBodySchema,
+  StoredCookieNamesSchema,
+  StoredCookiesSchema,
+} from '@shared/protocol/proxy-schema';
 import { protocolSecretValueSchema } from '@shared/protocol/secret-value-schema';
 import { httpVersionPreferenceSchema } from '@shared/schemas/app';
 import { z } from 'zod';
@@ -160,6 +165,7 @@ const AuthConfigSchema = z.object({
         .optional(),
       clientId: z.string().optional(),
       clientSecret: protocolSecretValueSchema.optional(),
+      clientAuthentication: z.enum(['body', 'basic']).optional(),
       authorizationUrl: z.string().optional(),
       tokenUrl: z.string().optional(),
       deviceAuthorizationUrl: z.string().optional(),
@@ -241,7 +247,11 @@ export const HttpRequestConfigSchema = z.object({
   followAuthHeader: z.boolean().optional(),
   stripReferer: z.boolean().optional(),
   stripOnOriginChange: z.array(z.string().max(1024)).max(256).optional(),
+  storedCookies: StoredCookiesSchema.optional(),
+  storedCookieNames: StoredCookieNamesSchema.optional(),
   encodeUrlAutomatically: z.boolean().optional(),
+  // Counted against the run budget, not the one for single sends.
+  bulk: z.boolean().optional(),
   // The user's response size limit; the maximum holds here, whatever the window sends.
   maxResponseMb: z.number().int().min(RESPONSE_LIMIT_MB.min).max(RESPONSE_LIMIT_MB.max).optional(),
   // TLS knobs (desktop-only; honoured by buildConnectOptions / createTunnelDispatcher)

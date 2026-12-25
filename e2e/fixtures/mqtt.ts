@@ -208,6 +208,15 @@ function installMqttElectronBridge(): void {
       onRequest: () => () => {},
       reply: async () => undefined,
     },
+    // SavedDataNotice checks the saved data at the root and listens for
+    // replaced files, again with a callable unsubscribe.
+    savedData: {
+      report: async () => ({ problem: null, optedOutOfErrorReports: false }),
+      resetFiles: async () => ({ folder: '', files: [] }),
+      onFileReset: () => () => {},
+      dismiss: async () => undefined,
+      restart: async () => undefined,
+    },
     on: () => () => {},
   };
 

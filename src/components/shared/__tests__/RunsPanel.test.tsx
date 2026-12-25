@@ -150,6 +150,7 @@ describe('RunsPanel', () => {
     });
     const { unmount } = render(<RunsPanel />);
     expect(screen.getByText('1 route')).toBeTruthy();
+    expect(screen.queryByText('stub')).toBeNull();
     expect(screen.getByText('/users')).toBeTruthy();
     fireEvent.click(screen.getByText('http://127.0.0.1:4010'));
     expect(writeText).toHaveBeenCalledWith('http://127.0.0.1:4010');
@@ -160,11 +161,13 @@ describe('RunsPanel', () => {
       status: { running: true, baseUrl: 'http://127.0.0.1:4010', port: 4010 },
       routes: [
         { method: 'GET', path: '/a' },
-        { method: 'POST', path: '/b' },
+        { method: 'POST', path: '/b', stub: true },
       ],
     });
     render(<RunsPanel />);
     expect(screen.getByText('2 routes')).toBeTruthy();
+    expect(screen.getByText('stub')).toBeTruthy();
+    expect(screen.getByText(/A route marked stub has no recorded response/)).toBeTruthy();
   });
 
   it('does not copy when the running server has no base URL', () => {

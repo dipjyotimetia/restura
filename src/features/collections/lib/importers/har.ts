@@ -4,6 +4,7 @@ import type { CapturedExchange } from '@shared/capture/types';
 import { MAX_HTTP_METHOD_LENGTH, normalizeHttpMethod } from '@shared/protocol/http-method';
 import { v4 as uuid } from 'uuid';
 import type { Collection, FormDataItem, HttpRequest, KeyValue } from '@/types';
+import { type MultipartTextPart, multipartFormRows, parseMultipartText } from './multipartText';
 import { coerceHttpMethod, type ImportResult, type ImportWarning } from './types';
 
 const MAX_INPUT_BYTES = 16 * 1024 * 1024;
@@ -20,6 +21,8 @@ export interface HarPreviewEntry {
   method: string;
   url: string;
   selected: boolean;
+  /** Why the entry starts out unselected. */
+  unselectedReason?: 'duplicate' | 'asset';
   stateChanging: boolean;
   /** Internal-only sanitized value; never expose raw HAR nodes to the UI. */
   request: HttpRequest;
@@ -134,8 +137,17 @@ export function parseHarImport(source: string): HarImportPreview {
     };
     const redacted = redactExchange(exchange).exchange;
     const request = toHttpRequest(redacted, rawRequest.postData, requestName, warnings);
-    const duplicateKey = `${request.method}\n${request.url}\n${bodyFingerprint(request)}`;
-    const selected = !seen.has(duplicateKey) && !isAssetRequest(request);
+    const duplicateKey = [
+      request.method,
+      request.url,
+      ...request.headers.map((h) => `${h.key.toLowerCase()}: ${h.value}`),
+      bodyFingerprint(request),
+    ].join('\n');
+    const unselectedReason = isAssetRequest(request)
+      ? ('asset' as const)
+      : seen.has(duplicateKey)
+        ? ('duplicate' as const)
+        : undefined;
     seen.add(duplicateKey);
 
     const response = isRecord(entry.response) ? entry.response : undefined;
@@ -154,7 +166,8 @@ export function parseHarImport(source: string): HarImportPreview {
       name: requestName,
       method: request.method,
       url: request.url,
-      selected,
+      selected: unselectedReason === undefined,
+      ...(unselectedReason ? { unselectedReason } : {}),
       stateChanging: !['GET', 'HEAD', 'OPTIONS'].includes(request.method),
       request,
       provenance: {
@@ -351,7 +364,9 @@ function toHttpRequest(
         ),
       };
     } else if (mimeType.includes('multipart/form-data')) {
-      body = { type: 'form-data', formData: formParts(postData, raw, requestName, warnings) };
+      const formData = multipartRows(postData, raw, requestName, warnings);
+      // Text that cannot be split goes out as captured, under its own boundary.
+      body = formData ? { type: 'form-data', formData } : { type: 'text', raw };
     } else body = { type: 'text', raw };
   }
 
@@ -371,6 +386,47 @@ function toHttpRequest(
     body,
     auth: { type: 'none' },
   };
+}
+
+function multipartRows(
+  postData: HarRecord | undefined,
+  raw: string,
+  requestName: string,
+  warnings: ImportWarning[]
+): FormDataItem[] | undefined {
+  // The captured text is what was sent; `params` stand in where there is none.
+  const parts = parseMultipartText(raw) ?? listedParts(postData, raw, requestName, warnings);
+  return (
+    parts &&
+    multipartFormRows(
+      parts.map((part) =>
+        part.fileName === undefined
+          ? { ...part, content: redactFormValue(part.name, part.content) }
+          : part
+      ),
+      (fileName) =>
+        warnings.push({
+          kind: 'har-lossy-body',
+          requestName,
+          detail: `the file "${fileName}" was captured without its contents; pick it again`,
+        })
+    )
+  );
+}
+
+function listedParts(
+  postData: HarRecord | undefined,
+  raw: string,
+  requestName: string,
+  warnings: ImportWarning[]
+): MultipartTextPart[] | undefined {
+  if (!Array.isArray(postData?.params)) return undefined;
+  return formParts(postData, raw, requestName, warnings).map((row) => ({
+    name: row.key,
+    content: row.value,
+    ...(row.type === 'file' ? { fileName: row.fileName ?? '' } : {}),
+    ...(row.contentType ? { contentType: row.contentType } : {}),
+  }));
 }
 
 function formParts(
@@ -455,7 +511,7 @@ function isAssetRequest(request: HttpRequest): boolean {
 
 function bodyFingerprint(request: HttpRequest): string {
   if ('raw' in request.body && typeof request.body.raw === 'string') return request.body.raw;
-  return JSON.stringify(request.body.formData ?? []);
+  return JSON.stringify((request.body.formData ?? []).map((row) => ({ ...row, id: '' })));
 }
 
 function requestNameFor(method: string, url: string, index: number): string {

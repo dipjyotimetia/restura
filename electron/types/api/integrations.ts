@@ -192,6 +192,10 @@ export interface ElectronGitAPI {
   ) => Promise<
     { ok: true; result: { remote: string } } | { ok: false; error: string; code?: string }
   >;
+  /** Stop a command that waits on the remote; `cancelled` is false when none is running. */
+  cancel: (
+    directoryPath: string
+  ) => Promise<{ ok: true; cancelled: boolean } | { ok: false; error: string; code?: string }>;
   /** Hash of the collection folder's files (path + content); null when too large to tell. */
   worktreeFingerprint: (
     directoryPath: string
@@ -410,6 +414,14 @@ export interface ElectronSecretsAPI {
     scope?: string;
     id?: string;
   }) => Promise<{ ok: true; id: string } | { ok: false; error: string }>;
+  /**
+   * Store new secrets in one go (importing a collection), at most
+   * `MAX_SECRETS_PER_CALL` at a time. `ids` lines up with the input; null marks
+   * one that was refused.
+   */
+  storeMany: (
+    secrets: Array<{ value: string; label?: string }>
+  ) => Promise<{ ok: true; ids: Array<string | null> } | { ok: false; error: string }>;
   delete: (id: string) => Promise<{ ok: true } | { ok: false; error: string }>;
   describe: (
     id: string

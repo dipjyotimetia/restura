@@ -274,8 +274,11 @@ export function v21Url(
   const rows = kvRows(req.params, owner, ctx);
   const encode = req.settings?.encodeUrlAutomatically !== false;
   const qs = rows
-    .filter((r) => r.disabled !== true && str(r.key) !== '')
-    .map((r) => queryPair(str(r.key), str(r.value), encode))
+    .flatMap((r, i) =>
+      r.disabled === true || str(r.key) === ''
+        ? []
+        : [queryPair(str(r.key), str(r.value), encode, req.params[i]?.nameOnly)]
+    )
     .join('&');
   const raw = qs ? `${beforeHash}${beforeHash.includes('?') ? '&' : '?'}${qs}${fragment}` : req.url;
   const variable = urlVariables(req, sidecar, owner, ctx);
@@ -287,13 +290,16 @@ export function v21Url(
   const inline: QueryRow[] =
     q === -1
       ? []
-      : parseQueryString(beforeHash.slice(q + 1)).map((p) => ({ key: p.key, value: p.value }));
+      : parseQueryString(beforeHash.slice(q + 1)).map((p) => ({
+          key: p.key,
+          value: p.nameOnly ? null : p.value,
+        }));
   const query: QueryRow[] = [
     ...inline,
-    ...rows.map((r) =>
+    ...rows.map((r, i) =>
       compact({
         key: str(r.key),
-        value: str(r.value),
+        value: req.params[i]?.nameOnly && r.value === '' ? null : str(r.value),
         disabled: r.disabled === true ? true : undefined,
         description: typeof r.description === 'string' ? r.description : undefined,
       })
@@ -445,8 +451,13 @@ export function v21Body(
         ),
       };
     case 'graphql':
-      if (b.graphqlOperationName) ctx.report.dropped('graphql-extras', owner, 'operationName');
-      return { mode: 'graphql', graphql: graphqlParts(b) };
+      return {
+        mode: 'graphql',
+        graphql: {
+          ...graphqlParts(b),
+          ...(b.graphqlOperationName ? { operationName: b.graphqlOperationName } : {}),
+        },
+      };
     case 'binary': {
       const kept = isObj(sidecar?.body) ? sidecar.body : undefined;
       const file =

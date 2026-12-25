@@ -49,10 +49,12 @@ describe('reconcilePulledCollection: more take-remote and removal paths', () => 
     const local = coll([http('r1', 'Child', basic('me', 'CHILDPW'))], root);
     const remote = coll([http('r1', 'Child', basic('me', 'CHILDPW'))], {
       name: 'Renamed',
-      auth: root.auth,
+      auth: { type: 'basic', basic: { username: 'peer', password: '' } },
     });
     const held = reconcilePulledCollection(local, pull(remote));
-    expect(held.conflicts).toEqual([{ id: 'collection', kind: 'collection', label: 'Team' }]);
+    expect(held.conflicts).toEqual([
+      { id: 'collection', kind: 'collection', label: 'Team', blanks: ['auth.bearer.token'] },
+    ]);
     expect(held.collection.name).toBe('Team');
     const taken = reconcilePulledCollection(local, pull(remote), { collection: 'remote' });
     expect(taken.conflicts).toEqual([]);
@@ -78,7 +80,7 @@ describe('reconcilePulledCollection: more take-remote and removal paths', () => 
       ...basic('me', 'LOCALPW'),
     });
     const local = coll([http('r1', 'Login', over('https://api.test/a'))]);
-    const remote = coll([http('r1', 'Login', over('https://api.test/b'))]);
+    const remote = coll([http('r1', 'Login', over('https://other.test/a'))]);
     const held = reconcilePulledCollection(local, pull(remote));
     const taken = reconcilePulledCollection(local, pull(remote), {
       [held.conflicts[0]?.id ?? '']: 'remote',
@@ -102,7 +104,8 @@ describe('reconcilePulledCollection: more take-remote and removal paths', () => 
         'Users',
         {
           auth: { type: 'bearer', bearer: { token: 'FOLDER-TOKEN' } },
-          variables: [{ id: 'v1', key: 'region', value: 'eu', enabled: true }],
+          // Could read the token: it is not handed over without the user.
+          preRequestScript: 'rs.request.url',
         },
         [http('r1', 'Get', basic('me', 'CHILDPW'))]
       ),

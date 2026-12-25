@@ -154,7 +154,7 @@ export function convertAuthBlock(raw: Raw, ownerName: string, ctx: ParseContext)
     case 'ok':
       return type === 'noauth' ? { auth: result.auth, noauth: true } : { auth: result.auth };
     case 'approximated':
-      ctx.report.unmodelled(result.construct, ownerName);
+      for (const construct of result.constructs) ctx.report.unmodelled(construct, ownerName);
       return { auth: result.auth, sidecarAuth: unmappedAuthRemainder(raw) };
     case 'unsupported':
       ctx.report.unsupportedAuth(result.authType, ownerName);
@@ -175,6 +175,11 @@ export function queryPair(key: string, value: string, encode: boolean, bareKey =
   return bareKey && value === '' ? name : `${name}=${escapeText(value)}`;
 }
 
+/** A Postman query row; `value: null` is its form of `?name` without a `=`. */
+export function queryRow(row: Raw): KeyValue {
+  return { ...keyValue(row), ...(row.value === null ? { nameOnly: true } : {}) };
+}
+
 export function parseQueryString(qs: string): KeyValue[] {
   if (!qs) return [];
   return qs
@@ -182,9 +187,9 @@ export function parseQueryString(qs: string): KeyValue[] {
     .filter((part) => part.length > 0)
     .map((part) => {
       const eq = part.indexOf('=');
-      return keyValue({
+      return queryRow({
         key: eq === -1 ? part : part.slice(0, eq),
-        value: eq === -1 ? '' : part.slice(eq + 1),
+        value: eq === -1 ? null : part.slice(eq + 1),
       });
     });
 }
@@ -204,8 +209,13 @@ export function splitUrlQuery(
   const beforeFragment = hash === -1 ? full : full.slice(0, hash);
   const q = beforeFragment.indexOf('?');
   const base = q === -1 ? beforeFragment : beforeFragment.slice(0, q);
-  const params = explicit ?? parseQueryString(q === -1 ? '' : beforeFragment.slice(q + 1));
-  return { url: base + fragment, params };
+  const inUrl = parseQueryString(q === -1 ? '' : beforeFragment.slice(q + 1));
+  // The explicit rows of a v3 file have no form for `?name`; its URL does.
+  const nameOnly = new Set(inUrl.filter((row) => row.nameOnly).map((row) => row.key));
+  const params = explicit?.map((row) =>
+    row.value === '' && nameOnly.has(row.key) ? { ...row, nameOnly: true } : row
+  );
+  return { url: base + fragment, params: params ?? inUrl };
 }
 
 export function coerceMethod(

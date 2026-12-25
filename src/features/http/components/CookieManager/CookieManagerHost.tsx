@@ -11,15 +11,13 @@ const CookieManager = lazyComponent(
 export function CookieManagerHost() {
   const [loaded, setLoaded] = useState(false);
   const [open, setOpen] = useState(false);
-  const [opener, setOpener] = useState<Element | null>(null);
   useEffect(() => {
     const show = () => {
-      setOpener(document.activeElement);
       setLoaded(true);
       setOpen(true);
     };
     window.addEventListener(OPEN_COOKIES_EVENT, show);
     return () => window.removeEventListener(OPEN_COOKIES_EVENT, show);
   }, []);
-  return loaded ? <CookieManager open={open} onOpenChange={setOpen} opener={opener} /> : null;
+  return loaded ? <CookieManager open={open} onOpenChange={setOpen} /> : null;
 }

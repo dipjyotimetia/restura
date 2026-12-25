@@ -29,6 +29,9 @@ describe('AuthTypePicker', () => {
     expect(screen.getByRole('button', { name: 'No Auth' })).toHaveAttribute('aria-pressed', 'true');
     fireEvent.click(screen.getByRole('button', { name: 'Bearer' }));
     expect(onChange).toHaveBeenCalledWith({ type: 'bearer', bearer: { token: 'kept' } });
+    // Remembered, so that a collection it is saved into later does not lend it a credential.
+    fireEvent.click(screen.getByRole('button', { name: 'No Auth' }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...auth, inherit: false });
   });
 
   const names = () => screen.getAllByRole('button').map((button) => button.textContent);

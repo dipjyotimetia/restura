@@ -64,22 +64,22 @@ describe('WorkflowCanvas', () => {
   });
 
   it.each([
-    ['Sequence', 'sequence1', { kind: 'do', children: [{ kind: 'wait' }] }, 'Sequence · 1 blocks'],
+    ['Sequence', 'sequence1', { kind: 'do', children: [{ kind: 'wait' }] }, 'Sequence · 1 block'],
     [
       'For each',
       'each1',
       { kind: 'for', for: { each: 'item', at: 'index', in: '${.value}' } },
-      'For each · ${.value}',
+      'For each · ${.value} · 1 block',
     ],
     [
       'Try / catch',
       'try1',
       { kind: 'try', catchAs: 'error', catchChildren: [{ set: { recovered: true } }] },
-      'Try / catch · 1 attempt blocks',
+      'Try / catch · 1 block',
     ],
     ['Set value', 'set1', { kind: 'set', set: { value: null } }, 'Set value · set1'],
     ['Wait', 'wait1', { kind: 'wait', wait: { milliseconds: 0 } }, 'Wait · wait1'],
-    ['Condition', 'sequence1', { kind: 'do', condition: '${.value}' }, 'Condition · 1 blocks'],
+    ['Condition', 'sequence1', { kind: 'do', condition: '${.value}' }, 'Condition · 1 block'],
   ])('adds a %s block, labels its node and selects it', (button, name, block, label) => {
     render(<Harness initial={EMPTY} />);
     add(button);
@@ -88,6 +88,41 @@ describe('WorkflowCanvas', () => {
     expect(current.blocks[0]).toMatchObject({ name, ...block });
     expect(screen.getByText(label)).toBeInTheDocument();
     expect(screen.getByLabelText('Block name')).toHaveValue(name);
+  });
+
+  it('puts requests, values and waits into the selected loop, in place of its filler', () => {
+    render(<Harness initial={EMPTY} />);
+    add('For each');
+    expect(screen.getByText(/go into/)).toHaveTextContent('go into each1, once per item');
+    add('Wait');
+    add(/^String/);
+    expect(current.blocks).toHaveLength(1);
+    expect(current.blocks[0]?.children).toMatchObject([
+      { name: 'wait1', kind: 'wait' },
+      { name: 'set1', set: { value: 'text' } },
+    ]);
+    expect(screen.getByText('For each · ${.value} · 2 blocks')).toBeInTheDocument();
+    expect(screen.getByLabelText('Block name')).toHaveValue('each1');
+
+    add('Remove wait1');
+    expect(current.blocks[0]?.children).toHaveLength(1);
+    // The last one stays: a path cannot be empty.
+    expect(screen.queryByRole('button', { name: /^Remove/ })).toBeNull();
+    // Another container goes on the path itself.
+    add('Sequence');
+    expect(current.blocks.map((block) => block.name)).toEqual(['each1', 'sequence1']);
+  });
+
+  it('fills the attempt and the recovery of a try', () => {
+    render(<Harness initial={EMPTY} />);
+    add('Try / catch');
+    add('Set value');
+    fireEvent.click(screen.getByRole('radio', { name: 'Recovery' }));
+    expect(screen.getByRole('list', { name: 'Blocks inside try1' })).toHaveTextContent('recover1');
+    add('Wait');
+    expect(current.blocks).toMatchObject([
+      { children: [{ name: 'set1' }], catchChildren: [{ name: 'wait1' }] },
+    ]);
   });
 
   it.each([
@@ -208,7 +243,7 @@ describe('WorkflowCanvas', () => {
         }}
       />
     );
-    fireEvent.click(screen.getByText('For each · Choose array'));
+    fireEvent.click(screen.getByText('For each · Choose array · 0 blocks'));
     expect(screen.getByLabelText('Array path')).toHaveValue('${.value}');
     expect(screen.getByLabelText('Item name')).toHaveValue('item');
     expect(screen.getByLabelText('Index name')).toHaveValue('');
@@ -224,8 +259,8 @@ describe('WorkflowCanvas', () => {
     expect(current.blocks[2]?.set).toEqual({ answer: null });
 
     fireEvent.click(screen.getByText('Sequence · 0 blocks'));
-    expect(screen.getByText(/contains 0 nested blocks/)).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Try / catch · 0 attempt blocks'));
+    expect(screen.getByRole('list', { name: 'Blocks inside sequence-1' })).toBeEmptyDOMElement();
+    fireEvent.click(screen.getByText('Try / catch · 0 blocks'));
     expect(screen.getByText(/only when an attempt fails/)).toBeInTheDocument();
     fireEvent.click(screen.getByText('Wait · wait-1'));
     expect(screen.getByLabelText('Wait (milliseconds)')).toHaveValue(0);
@@ -240,7 +275,7 @@ describe('WorkflowCanvas', () => {
         initial={{ blocks: [{ id: 'f', name: 'each-1', kind: 'for', position: { x: 0, y: 0 } }] }}
       />
     );
-    fireEvent.click(screen.getByText('For each · Choose array'));
+    fireEvent.click(screen.getByText('For each · Choose array · 0 blocks'));
     edit(label, value);
     expect(current.blocks[0]?.for).toEqual(loop);
   });

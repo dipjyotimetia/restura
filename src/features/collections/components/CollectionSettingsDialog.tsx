@@ -1,4 +1,7 @@
-import { hasUnsupportedPostmanAuth } from '@shared/collections/postman/auth-guard';
+import {
+  hasUnsupportedPostmanAuth,
+  unreadSettingsFile,
+} from '@shared/collections/postman/auth-guard';
 import { SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -28,7 +31,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { AuthTab } from '@/features/auth/components/AuthTab';
 import { isNoAuth } from '@/features/auth/lib/authInheritance';
-import type { UnsetAuthChoice } from '@/features/auth/lib/unsetAuthChoice';
+import { type UnsetAuthChoice, withUnsetAuth } from '@/features/auth/lib/unsetAuthChoice';
 import { loadContractSpec } from '@/features/contracts/lib/specLoader';
 import ScriptPermissionsFields from '@/features/scripts/components/ScriptPermissionsFields';
 import ScriptsEditor from '@/features/scripts/components/ScriptsEditor';
@@ -228,6 +231,7 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
   const isCollection = target.scope === 'collection';
   const source = target.scope === 'collection' ? target.collection : target.item;
   const unsupportedAuth = hasUnsupportedPostmanAuth(source);
+  const unreadFile = unreadSettingsFile(source);
   const undecided = unsupportedAuth !== undefined && auth.inherit === undefined;
   const inheritsAuth = !isCollection && auth.inherit !== false;
   // Nothing is above a collection, so its "No Auth" needs no second meaning.
@@ -295,14 +299,22 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
                   id: target.scope === 'collection' ? target.collection.id : target.item.id,
                   auth,
                 }}
-                onChange={setAuth}
+                onChange={(next) =>
+                  // Nothing is above a collection, so "No Auth" needs no mark there.
+                  setAuth(
+                    isCollection && !unsupportedAuth && next.type === 'none'
+                      ? withUnsetAuth(next, 'inherit', false)
+                      : next
+                  )
+                }
                 {...(unset && { unset })}
                 notices={
                   undecided &&
                   auth.type === 'none' && (
                     <p role="alert" className="text-xs text-warning">
-                      Restura does not support the imported auth type “{unsupportedAuth}”, so
-                      requests that inherit it are not sent. Choose what they should send instead.
+                      {unreadFile
+                        ? `${unreadFile} cannot be read, so the auth in it is not known and requests that inherit it are not sent. Fix that file.`
+                        : `Restura does not support the imported auth type “${unsupportedAuth}”, so requests that inherit it are not sent. Choose what they should send instead.`}
                     </p>
                   )
                 }

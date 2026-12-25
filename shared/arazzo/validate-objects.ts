@@ -17,6 +17,7 @@ import type {
 } from './document';
 import { errorText } from './document';
 import { expressionTypeName, isSelectorObject } from './expression';
+import { readJsonPath } from './json-path';
 import { effectiveParameters, isReusable, resolveAction, resolveParameter } from './references';
 import type { ArazzoHttpTarget } from './sources';
 
@@ -65,7 +66,8 @@ export function validateParameters(
   document: ArazzoDocument,
   entries: Array<ArazzoParameter | ArazzoReusable> | undefined,
   path: string,
-  err: (code: string, at: string, message: string) => void,
+  err: Report,
+  warn: Report,
   forWorkflow = false
 ): void {
   if (entries === undefined) return;
@@ -106,14 +108,15 @@ export function validateParameters(
     if (seen.has(key))
       err('duplicate-parameter', at, `Parameter '${parameter.name}' is listed twice.`);
     seen.add(key);
-    checkSelectorValues(parameter.value, `${at}/value`, err);
+    checkSelectorValues(parameter.value, `${at}/value`, err, warn);
   });
 }
 
 export function checkSelectorValues(
   value: unknown,
   path: string,
-  err: (code: string, at: string, message: string) => void,
+  err: Report,
+  warn: Report,
   depth = 0
 ): void {
   if (depth > 32) return;
@@ -125,14 +128,20 @@ export function checkSelectorValues(
         path,
         `Selector type '${type ?? 'unknown'}' is not supported (jsonpath, jsonpointer).`
       );
-    }
+    } else if (type === 'jsonpath') warnJsonPath(value.selector, `${path}/selector`, warn);
     return;
   }
   if (Array.isArray(value))
-    value.forEach((item, i) => checkSelectorValues(item, `${path}/${i}`, err, depth + 1));
+    value.forEach((item, i) => checkSelectorValues(item, `${path}/${i}`, err, warn, depth + 1));
   else if (isRecord(value))
     for (const [key, item] of Object.entries(value))
-      checkSelectorValues(item, `${path}/${key}`, err, depth + 1);
+      checkSelectorValues(item, `${path}/${key}`, err, warn, depth + 1);
+}
+
+/** Warns of a path that RFC 9535 refuses or reads another way. A path with `{$expr}` is not known yet. */
+function warnJsonPath(path: string, at: string, warn: Report): void {
+  const problem = path.includes('{$') ? undefined : readJsonPath(path).problem;
+  if (problem) warn('nonstandard-jsonpath', at, problem);
 }
 
 export function validateCriteria(
@@ -178,6 +187,8 @@ export function validateCriteria(
           `${at}/condition`,
           `'${criterion.condition}' uses RFC 9535 function extensions, which are not supported; the criterion always fails.`
         );
+      } else {
+        warnJsonPath(criterion.condition, `${at}/condition`, warn);
       }
     } else if (type === 'xpath') {
       err('unsupported-xpath', at, 'XPath criteria are not supported.');
@@ -267,7 +278,8 @@ export function validateActions(
 export function validateOutputs(
   outputs: Record<string, unknown> | undefined,
   path: string,
-  err: (code: string, at: string, message: string) => void
+  err: Report,
+  warn: Report
 ): void {
   if (outputs === undefined) return;
   if (!isRecord(outputs)) {
@@ -281,6 +293,6 @@ export function validateOutputs(
         `${path}/${key}`,
         `Output name '${key}' must match ^[a-zA-Z0-9.\\-_]+$.`
       );
-    checkSelectorValues(value, `${path}/${key}`, err);
+    checkSelectorValues(value, `${path}/${key}`, err, warn);
   }
 }

@@ -5,7 +5,6 @@
  * feed live messages into the panel + console Frames and hand the outbound
  * controls (send / end / cancel) to the invocation bar.
  */
-import type { DescMessage } from '@bufbuild/protobuf';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import type { StreamRunHooks } from '@/features/registry/types';
@@ -13,19 +12,24 @@ import type { RegistryRunOptions, RegistryRunResult } from '@/features/registry/
 import { mirrorStreamMessage } from '@/store/streamMirror';
 import type { GrpcRequest, GrpcResponse, Request } from '@/types';
 import { GrpcStatusCode } from '@/types';
-import { lazyGrpcInputSchema } from '../lib/grpcClient';
 import { mirrorGrpcCallToConsole } from '../lib/grpcConsoleMirror';
 
-const optionalString = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
-const stringArray = (v: unknown): string[] | undefined =>
-  Array.isArray(v) && v.every((x) => typeof x === 'string') ? (v as string[]) : undefined;
-
 export interface BuilderStreamControl {
-  sendMessage: (msg: unknown) => void;
+  id: string;
+  /**
+   * The text in the message box. It starts as the request's own message, which is
+   * what a collection run sends, and lives here so that it outlasts a tab switch.
+   */
+  draft: string;
+  /** Send typed text. Returns the keys left out as unknown; throws when nothing was sent. */
+  sendText: (text: string) => string[];
   endStream: () => void;
   cancelStream: () => void;
-  /** Input schema for 64-bit-precise parsing of typed messages (parseGrpcMessageJson). */
-  inputSchema?: () => DescMessage | undefined;
+}
+
+/** A message on one line, for the one-line box. JSON strings cannot hold a raw line break. */
+function onOneLine(message: string): string {
+  return message.trim().replace(/\s*\n\s*/g, ' ') || '{}';
 }
 
 export interface RunBuilderStreamArgs {
@@ -77,20 +81,22 @@ export async function runBuilderStream(args: RunBuilderStreamArgs): Promise<Grpc
       }
       streamFrame('system', `stream opened — ${request.methodType}`);
       args.setStreamControl({
-        sendMessage: (msg: unknown) => {
-          streamFrame('out', typeof msg === 'string' ? msg : JSON.stringify(msg, null, 2));
-          void controls.send(msg);
+        id: streamConnId,
+        draft: onOneLine(request.message),
+        sendText: (text) => {
+          const { messages, unknownFields } = controls.parse(text);
+          if (messages.length === 0) throw new Error('there is nothing to send');
+          for (const message of messages) {
+            streamFrame('out', JSON.stringify(message, null, 2));
+            void controls.send(message);
+          }
+          return unknownFields;
         },
         endStream: () => controls.closeSend(),
         cancelStream: () => {
           cancelled = true;
           controls.cancel();
         },
-        inputSchema: lazyGrpcInputSchema(request, {
-          descriptors: stringArray(args.protocolOptions.descriptors),
-          protoContent: optionalString(args.protocolOptions.protoContent),
-          protoFileName: optionalString(args.protocolOptions.protoFileName),
-        }),
       });
     },
     onMessage: (msg) => {

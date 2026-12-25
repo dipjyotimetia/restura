@@ -7,11 +7,17 @@ import {
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { onlyHandle } from '@/features/kafka/lib/kafkaSecretKeys';
 import { reapKafkaConnectionSecrets } from '@/features/kafka/lib/kafkaSecretReaper';
 import { emitKafkaTimeline, toConsoleFrame } from '@/features/kafka/lib/kafkaStreamMirror';
 import { appendToConnectionLog } from '@/lib/shared/message-cap';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
-import { clearComposerDrafts } from '@/lib/shared/streaming/composerDrafts';
+import {
+  clearComposerDrafts,
+  composerRow,
+  mergeComposers,
+  persistComposers,
+} from '@/lib/shared/streaming/composerDrafts';
 import { createConnectionListeners } from '@/lib/shared/streaming/connectionListeners';
 import {
   type MessageAssertionConfig,
@@ -596,6 +602,7 @@ export const useKafkaStore = create<KafkaState>()(
         },
       ],
       onRehydrate: (state) => sanitizeAssertionConfigs(state?.connections, 'messageAssertion'),
+      merge: mergeComposers('kafka'),
       partialize: (state) => ({
         connections: Object.fromEntries(
           Object.entries(state.connections).map(([id, conn]) => [
@@ -606,6 +613,7 @@ export const useKafkaStore = create<KafkaState>()(
               // The renderer keeps sentinels; resolution happens at IPC time.
               status: 'disconnected' as const,
               messages: [] as KafkaMessage[],
+              ...composerRow('kafka', id),
               droppedCount: undefined,
               auth: redactSecrets(conn.auth),
               registry: conn.registry ? redactRegistry(conn.registry) : undefined,
@@ -620,17 +628,7 @@ export const useKafkaStore = create<KafkaState>()(
   )
 );
 
-/** Keep only opaque handles — anything else must never reach persistence. */
-function onlyHandle(value: unknown): KafkaSecretHandle | undefined {
-  if (!value || typeof value !== 'object') return undefined;
-  const ref = value as { kind?: unknown; id?: unknown; label?: unknown };
-  if (ref.kind !== 'handle' || typeof ref.id !== 'string') return undefined;
-  return {
-    kind: 'handle',
-    id: ref.id,
-    ...(typeof ref.label === 'string' ? { label: ref.label } : {}),
-  };
-}
+persistComposers('kafka', () => useKafkaStore.setState({}));
 
 export function redactKafkaSasl(sasl: KafkaSasl): KafkaSasl {
   if (isKafkaPasswordSasl(sasl)) {

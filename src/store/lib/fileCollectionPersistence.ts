@@ -81,6 +81,7 @@ export function keepUnsavedAtLaunch(store: ConflictSink, info: FileCollectionInf
     localModified: info.lastSynced,
     externalModified: Date.now(),
     message: UNSAVED_AT_LAUNCH_MESSAGE,
+    unsavedOnly: true,
   });
   store.updateSyncState(info.collectionId, 'conflict');
   return true;

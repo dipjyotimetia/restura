@@ -32,7 +32,11 @@ vi.mock('undici', () => {
 vi.mock('../security/env-proxy', () => ({ resolveEnvProxy: () => undefined }));
 
 import { IPC } from '../../shared/channels';
-import { httpRateLimiter, registerHttpHandlerIPC } from '../handlers/http-handler';
+import {
+  httpBulkRateLimiter,
+  httpRateLimiter,
+  registerHttpHandlerIPC,
+} from '../handlers/http-handler';
 import type { LogEntry } from '../lifecycle/request-logger';
 import { setExecutionPolicy } from '../security/execution-policy';
 
@@ -123,6 +127,28 @@ describe('http-handler (registration/policy surface)', () => {
       expect(mockUndiciRequest).not.toHaveBeenCalled();
     } finally {
       httpRateLimiter.dispose(senderId);
+    }
+  });
+
+  it('counts the requests of a run apart, so they never lock out a single send', async () => {
+    const { event, senderId } = makeEvent();
+    const run = { ...validConfig, bulk: true };
+    const refused = /Rate limit exceeded/;
+    try {
+      for (let n = 0; n < 6000; n++) httpRateLimiter.check(senderId);
+      await expect(handlerFor(IPC.http.request)(event, validConfig)).rejects.toThrow(refused);
+      await expect(handlerFor(IPC.http.request)(event, run)).rejects.not.toThrow(refused);
+      expect(mockUndiciRequest).toHaveBeenCalledOnce();
+
+      httpRateLimiter.dispose(senderId);
+      while (httpBulkRateLimiter.check(senderId)) {
+        /* drain the run budget */
+      }
+      await expect(handlerFor(IPC.http.request)(event, run)).rejects.toThrow(refused);
+      await expect(handlerFor(IPC.http.request)(event, validConfig)).rejects.not.toThrow(refused);
+    } finally {
+      httpRateLimiter.dispose(senderId);
+      httpBulkRateLimiter.dispose(senderId);
     }
   });
 

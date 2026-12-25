@@ -1,7 +1,7 @@
 import { isSecretFieldName } from '../secrets/key-value-redaction';
 import { extractSetCookies } from './header-policy';
 import { MAX_PROXY_URL_LENGTH } from './proxy-limits';
-import { applyChainCookies, type RedirectCookieChain } from './set-cookie';
+import type { RedirectCookieChain } from './redirect-cookies';
 import type { Fetcher, FetcherRequest, FetcherResponse } from './types';
 import { urlForValidation, validateURL } from './url-validation';
 
@@ -146,10 +146,10 @@ export interface FollowRedirectsOptions {
    */
   hopsUsed?: number;
   /**
-   * Records every response's Set-Cookie against the URL that sent it, and sends
-   * the cookies a 3xx set on the hops after it (merged under any Cookie header
-   * that survived the origin-change strip; explicit names win). Absent → no
-   * cookie handling, as before.
+   * Records every response's Set-Cookie against the URL that sent it, and builds
+   * each later hop's Cookie header: what the user wrote (until the origin
+   * changes), the jar's cookies for that URL, and those a 3xx set on the way.
+   * Absent → no cookie handling.
    */
   cookieChain?: RedirectCookieChain;
 }
@@ -172,6 +172,7 @@ export async function followRedirects(
   let response = await fetcher(req);
   let hops = options.hopsUsed ?? 0;
   const chain = options.cookieChain;
+  let ownCookies = chain?.ownPairs(new Headers(initialReq.headers).get('cookie') ?? undefined);
   chain?.record(req.url, extractSetCookies(response.headers), Date.now());
 
   // maxRedirects: 0 means "do not follow" — return the 3xx response unfollowed
@@ -201,7 +202,10 @@ export async function followRedirects(
     while (isRedirect(response.status)) {
       const next = nextHop(req, response, hops, maxHops, stripOnOriginChange, options);
       if (!next) break;
-      if (chain) withChainCookies(next, chain);
+      if (chain) {
+        if (new URL(next.url).origin !== new URL(req.url).origin) ownCookies = undefined;
+        setCookieHeader(next, chain.headerFor(next.url, ownCookies, Date.now()));
+      }
       await discardBody(response);
       response = await fetcher(next);
       chain?.record(next.url, extractSetCookies(response.headers), Date.now());
@@ -216,19 +220,10 @@ export async function followRedirects(
   return response;
 }
 
-/**
- * Apply the chain's cookies for the hop's URL to its (already origin-stripped)
- * Cookie header: a cookie set (or deleted) by an earlier hop of this chain wins
- * over the same-named pair the request started with, as a browser would send it.
- */
-function withChainCookies(next: FetcherRequest, chain: RedirectCookieChain): void {
-  const cookies = chain.matching(next.url, Date.now());
-  const deleted = chain.deletedNames(next.url);
-  if (cookies.length === 0 && deleted.size === 0) return;
+function setCookieHeader(next: FetcherRequest, value: string): void {
   const headers = next.headers instanceof Headers ? next.headers : new Headers(next.headers);
-  const merged = applyChainCookies(headers.get('cookie') ?? undefined, cookies, deleted);
-  if (merged === '') headers.delete('cookie');
-  else headers.set('cookie', merged);
+  if (value === '') headers.delete('cookie');
+  else headers.set('cookie', value);
   next.headers = headers;
 }
 

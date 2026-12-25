@@ -7,6 +7,7 @@
  */
 import { JSONPath } from 'jsonpath-plus';
 import { isRecord, readKey } from '../object-keys';
+import { readJsonPath } from './json-path';
 
 export interface ArazzoHttpExchange {
   url?: string;
@@ -269,12 +270,25 @@ export function isSelectorObject(value: unknown): value is {
   );
 }
 
-/** Applies a JSONPath query in safe mode (no script evaluation). */
+/**
+ * Applies a JSONPath query. A path that jsonpath-plus reads goes there, in its
+ * safe mode, as in every earlier version: it takes `@.price == 5` and `.length`
+ * otherwise than RFC 9535, and saved workflows rely on that. The RFC evaluator
+ * reads the forms jsonpath-plus never matched, such as `[?@.id == 2]`, and steps
+ * in where it gives up, as on a member that only some items have.
+ */
 export function queryJsonPath(value: unknown, path: string): unknown[] {
   const json = maybeParseJson(value);
   if (json === null || typeof json !== 'object') return [];
-  const result = JSONPath({ path, json, eval: 'safe', wrap: true }) as unknown;
-  return Array.isArray(result) ? result : [];
+  const { find, rfcOnly, readsLength } = readJsonPath(path);
+  if (find && rfcOnly) return find(json);
+  try {
+    const result = JSONPath({ path, json, eval: 'safe', wrap: true }) as unknown;
+    return Array.isArray(result) ? result : [];
+  } catch (error) {
+    if (!find || readsLength) throw error;
+    return find(json);
+  }
 }
 
 /** Evaluates a Selector Object (jsonpointer, jsonpath). XPath is unsupported. */

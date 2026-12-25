@@ -734,7 +734,6 @@ describe('complex v3 folder (every item kind)', () => {
   it('v2.1 export keeps every HTTP item, reports every non-HTTP item, and re-imports', () => {
     const { out, again } = v21RoundTrip(c);
     expect(entries(out.report.entries)).toEqual([
-      'graphql-extras | Viewer',
       'non-http-request | Chat',
       'non-http-request | Consume orders',
       'non-http-request | Produce order',

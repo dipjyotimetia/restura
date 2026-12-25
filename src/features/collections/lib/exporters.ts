@@ -4,6 +4,7 @@ import {
   type PostmanV21Export,
 } from '@shared/collections/postman';
 import { redactVariableValue } from '@shared/collections/postman/text-redaction';
+import { parseJsonLossless } from '@shared/graphql/lossless-json';
 import { v4 as uuidv4 } from 'uuid';
 import { internalToOC, serializeOpenCollectionYAML } from '@/lib/opencollection';
 import type {
@@ -194,7 +195,7 @@ function graphqlEnvelope(body: HttpRequest['body']): string {
   const text = body.graphqlVariables?.trim();
   if (text) {
     try {
-      variables = JSON.parse(text);
+      variables = parseJsonLossless(text);
     } catch {
       variables = text;
     }

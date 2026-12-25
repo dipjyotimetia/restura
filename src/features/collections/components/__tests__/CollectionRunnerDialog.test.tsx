@@ -459,7 +459,7 @@ describe('CollectionRunnerDialog', () => {
     expect(screen.getByText('1 passed')).toBeTruthy();
     expect(screen.getByText('1 failed')).toBeTruthy();
     expect(screen.getByText('1 skipped')).toBeTruthy();
-    expect(screen.getByText('1/2 ✓')).toBeTruthy();
+    expect(screen.getByText('1/2 ✗')).toBeTruthy();
     expect(screen.getByText('#2')).toBeTruthy();
     expect(screen.getByText('5ms')).toBeTruthy();
     expect(screen.getByText('skip')).toBeTruthy();

@@ -24,6 +24,24 @@ export function isDirClean(
   return isCleanFileCollection(findFileCollectionByDirectory(fileCollections, directoryPath));
 }
 
+/**
+ * True while the only open question is which cloud-drive copy to keep: the app
+ * holds no edit, so another change on disk is no conflict. Answering the
+ * question reloads the folder, which brings that change in too.
+ */
+export function waitsOnCopyOnly(
+  conflicts: readonly ConflictState[],
+  info: FileCollectionInfo
+): boolean {
+  const open = conflicts.filter((conflict) => conflict.collectionId === info.collectionId);
+  return (
+    info.syncState === 'conflict' &&
+    !info.hasUnsavedChanges &&
+    open.length > 0 &&
+    open.every((conflict) => conflict.syncConflicts !== undefined)
+  );
+}
+
 interface ConflictSink {
   addConflict: (conflict: ConflictState) => void;
   updateSyncState: (collectionId: string, state: FileSyncUiState, error?: string) => void;

@@ -49,8 +49,11 @@ export const VariableInput = ({
   const internalRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   // Every scope the request resolves against (env, globals, collection,
-  // folders, script-set keys), not just the active environment.
-  const variables = useVariableDetails(variableScope);
+  // folders, script-set keys), not just the active environment. Kept once the
+  // picker was open, so it does not empty while it fades out.
+  const openedRef = useRef(false);
+  if (open) openedRef.current = true;
+  const variables = useVariableDetails(variableScope, openedRef.current);
 
   const checkVariableContext = (text: string, cursorPosition: number) => {
     const beforeCursor = text.slice(0, cursorPosition);
@@ -142,7 +145,7 @@ export const VariableInput = ({
         />
       </PopoverAnchor>
       <PopoverContent
-        className="w-[300px] p-0"
+        className="w-[380px] max-w-[calc(100vw-16px)] p-0"
         align="start"
         onOpenAutoFocus={(e) => e.preventDefault()}
       >
@@ -165,9 +168,10 @@ export const VariableInput = ({
                     onSelect={() => insertVariable(v.name)}
                     className="flex justify-between items-center"
                   >
-                    <div className="flex items-center gap-2 overflow-hidden">
+                    {/* The name keeps its width: similar names differ at the end. */}
+                    <div className="flex max-w-[75%] shrink-0 items-center gap-2">
                       <Variable className="h-3.5 w-3.5 text-primary shrink-0" />
-                      <span className="font-mono text-xs truncate">{v.name}</span>
+                      <span className="min-w-0 font-mono text-xs break-all">{v.name}</span>
                     </div>
                     <span className="flex items-center gap-1.5 ml-2 min-w-0 text-xs text-muted-foreground">
                       <span className="truncate max-w-[100px]">

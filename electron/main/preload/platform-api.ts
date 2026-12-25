@@ -15,6 +15,7 @@ type PlatformApi = Pick<
   | 'shell'
   | 'window'
   | 'quit'
+  | 'savedData'
   | 'notification'
   | 'store'
   | 'log'
@@ -83,6 +84,18 @@ export const platformApi: PlatformApi = {
         );
     },
     reply: invoke<ElectronAPI['quit']['reply']>(IPC.quit.reply),
+  },
+  savedData: {
+    report: invoke<ElectronAPI['savedData']['report']>(IPC.savedData.report),
+    dismiss: invoke<ElectronAPI['savedData']['dismiss']>(IPC.savedData.dismiss),
+    restart: invoke<ElectronAPI['savedData']['restart']>(IPC.savedData.restart),
+    deleteCopies: invoke<ElectronAPI['savedData']['deleteCopies']>(IPC.savedData.deleteCopies),
+    resetFiles: invoke<ElectronAPI['savedData']['resetFiles']>(IPC.savedData.resetFiles),
+    onFileReset: (callback: () => void): (() => void) => {
+      const listener = () => callback();
+      ipcRenderer.on(EVENT.savedDataFileReset, listener);
+      return () => ipcRenderer.removeListener(EVENT.savedDataFileReset, listener);
+    },
   },
   notification: {
     isSupported: invoke<ElectronAPI['notification']['isSupported']>(IPC.notification.isSupported),

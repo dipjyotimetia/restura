@@ -10,7 +10,9 @@
 import { useEffect } from 'react';
 import { flushDebouncedStorage } from '@/lib/shared/debouncedStorage';
 import { commitPendingDrafts } from '@/lib/shared/pendingDrafts';
+import { retryFailedWrites } from '@/lib/shared/persistence/failedWrites';
 import { whenPersistWritesSettled } from '@/lib/shared/persistence/pendingWrites';
+import { isSaveFailing } from '@/lib/shared/persistence/storageEvents';
 import { getElectronAPI } from '@/lib/shared/platform';
 import {
   discardUnsavedFileCollections,
@@ -25,8 +27,13 @@ import {
 } from '@/store/lib/unsavedEditors';
 import type { QuitReply, QuitRequest } from '../../electron/types/electron-api';
 
+const DATABASE_NAME = "Restura's database";
+
 function listUnsaved(): QuitReply['unsaved'] {
-  return [...listUnsavedEditors(), ...listUnsavedFileCollections()];
+  const database = isSaveFailing()
+    ? [{ kind: 'editor' as const, collectionId: 'db', name: DATABASE_NAME, directoryPath: '' }]
+    : [];
+  return [...database, ...listUnsavedEditors(), ...listUnsavedFileCollections()];
 }
 
 /** Run one quit request and build the reply. Never rejects. */
@@ -48,6 +55,9 @@ export async function answerQuitRequest(request: QuitRequest): Promise<QuitReply
     // then wait for the encrypted writes to land.
     await flushDebouncedStorage();
     await whenPersistWritesSettled();
+    if (!(await retryFailedWrites()) && request.phase === 'save') {
+      failures = [...(failures ?? []), { name: DATABASE_NAME, error: 'cannot be written to' }];
+    }
     return {
       requestId: request.requestId,
       ok: failures === undefined || failures.length === 0,

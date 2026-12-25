@@ -1,5 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { RunContext } from '@/features/registry/types';
+import { useConsoleStore } from '@/store/useConsoleStore';
 import type { Response as ApiResponse } from '@/types';
 import type { ArazzoDesktopTransport } from '../../lib/arazzoDesktopTransport';
 import { parseArazzoImport } from '../../lib/arazzoIO';
@@ -25,7 +27,10 @@ vi.mock('@/features/registry/registry', () => ({
   protocolRegistry: { get: () => env.protocol },
 }));
 vi.mock('@/lib/shared/capabilityHere', () => ({ hasCapability: () => env.messageSteps }));
-vi.mock('@/lib/shared/platform', () => ({ getElectronAPI: () => env.electron }));
+vi.mock('@/lib/shared/platform', async (original) => ({
+  ...(await original<typeof import('@/lib/shared/platform')>()),
+  getElectronAPI: () => env.electron,
+}));
 vi.mock('@/features/workflows/lib/arazzoDesktopTransport', () => ({
   createArazzoDesktopTransport: (...args: unknown[]) => {
     env.createTransport(...args);
@@ -100,7 +105,8 @@ describe('useArazzoWorkflowExecution', () => {
     });
     expect(runHttp).toHaveBeenCalledWith(
       expect.objectContaining({ method: 'GET', url: 'https://staging.test/ping' }),
-      expect.any(AbortSignal)
+      expect.any(AbortSignal),
+      { runId: expect.any(String), scopeName: 'ping' }
     );
     expect(result.current.result).toBe(execution);
     expect(result.current.result?.status).toBe('success');
@@ -142,9 +148,35 @@ describe('useArazzoWorkflowExecution', () => {
     expect(result.current.result).toMatchObject({ workflowId: 'pong', status: 'stopped' });
   });
 
+  it('stops the run when the dialog that shows it goes away', async () => {
+    let signal: AbortSignal | undefined;
+    const runHttp = vi.fn((_request: unknown, given: AbortSignal) => {
+      signal = given;
+      return new Promise<typeof ok>((_resolve, reject) => {
+        given.addEventListener('abort', () => reject(new Error('aborted')));
+      });
+    });
+    const { result, unmount } = renderHook(() =>
+      useArazzoWorkflowExecution(runHttp, () => undefined)
+    );
+    let run: Promise<unknown> = Promise.resolve();
+    act(() => {
+      run = result.current.run({ stored: stored(), workflowId: 'ping', inputs: {} });
+    });
+    await waitFor(() => expect(runHttp).toHaveBeenCalled());
+    unmount();
+    expect(signal?.aborted).toBe(true);
+    await expect(run).resolves.toMatchObject({ status: 'stopped' });
+  });
+
   it('sends HTTP through the registry by default and fails when the adapter is missing', async () => {
-    const runRequest = vi.fn(async () => ok);
+    const sent = { url: 'https://api.test/ping', headers: { accept: '*/*' } };
+    const runRequest = vi.fn(async (_request: unknown, ctx: RunContext) => {
+      ctx.onRequestSent?.(sent);
+      return { ...ok, statusText: 'OK', size: 4 };
+    });
     env.protocol = { runRequest };
+    useConsoleStore.setState({ entries: [] });
     const { result } = renderHook(() => useArazzoWorkflowExecution());
     await act(async () => {
       await result.current.run({ stored: stored(), workflowId: 'ping', inputs: {} });
@@ -154,6 +186,9 @@ describe('useArazzoWorkflowExecution', () => {
       expect.objectContaining({ variables: {} })
     );
     expect(result.current.result?.status).toBe('success');
+    expect(useConsoleStore.getState().entries).toEqual([
+      expect.objectContaining({ runLabel: 'ping', runId: expect.any(String) }),
+    ]);
 
     env.protocol = undefined;
     await act(async () => {

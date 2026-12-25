@@ -7,6 +7,7 @@ import type {
 import { serializeOpenCollectionMergeFile } from '@shared/opencollection/merge-file';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { gitConflictLabel } from '@/components/shared/gitConflictLabel';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/shared/utils';
 
@@ -148,11 +149,8 @@ function ConflictEditor({
       <div className="space-y-3 rounded-sp-btn border border-sp-line p-3">
         <div className="font-mono text-sp-12 text-sp-text">{detail.path}</div>
         <p className="text-sp-11-5 text-sp-muted">
-          {detail.local.present === detail.incoming.present
-            ? `This ${detail.kind} file cannot be edited safely here. Keep one complete version or delete the file.`
-            : `Deleted ${detail.local.present ? 'in the incoming version' : 'locally'} and changed ${
-                detail.local.present ? 'locally' : 'in the incoming version'
-              }. Keep the changed version or delete the file.`}
+          {deletedOnOneSide(detail) ??
+            `This ${detail.kind} file cannot be edited safely here. Keep one complete version or delete the file.`}
         </p>
         <ChoiceButtons detail={detail} busy={busy} onSubmit={onSubmit} />
       </div>
@@ -171,6 +169,15 @@ function ConflictEditor({
   }
 
   return <TextConflictEditor detail={detail} busy={busy} onSubmit={onSubmit} />;
+}
+
+/** Says who deleted the file, when one side did. */
+function deletedOnOneSide({ local, incoming }: GitMergeConflictDetail): string | null {
+  if (local.present === incoming.present) return null;
+  const [deleted, changed] = local.present
+    ? ['in the incoming version', 'locally']
+    : ['locally', 'in the incoming version'];
+  return `Deleted ${deleted} and changed ${changed}. Keep the changed version or delete the file.`;
 }
 
 function StructuredConflictEditor({
@@ -200,50 +207,53 @@ function StructuredConflictEditor({
   return (
     <div className="space-y-3">
       <div className="font-mono text-sp-12 text-sp-text">{detail.path}</div>
-      {structured.conflicts.map((conflict) => (
-        <div key={conflict.path} className="rounded-sp-btn border border-sp-line p-2.5">
-          <div className="mb-2 font-mono text-sp-11-5 text-sp-accent">{conflict.path || '/'}</div>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {(['base', 'local', 'incoming'] as const).map((choice) => {
-              const value = conflict[choice];
-              return (
-                <button
-                  key={choice}
-                  type="button"
-                  disabled={busy || !value.present}
-                  onClick={() => choose(conflict.path, choice)}
-                  aria-label={`Use ${choice} for ${conflict.path || '/'}`}
-                  className={cn(
-                    'min-w-0 rounded-sp-btn border p-2 text-left text-sp-11-5 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
-                    choices[conflict.path] === choice
-                      ? 'border-sp-accent bg-sp-accent/10'
-                      : 'border-sp-line hover:bg-sp-hover'
-                  )}
-                >
-                  <span className="block capitalize text-sp-muted">{choice}</span>
-                  <code className="mt-1 block overflow-auto whitespace-pre-wrap break-words text-sp-text">
-                    {formatValue(value)}
-                  </code>
-                </button>
-              );
-            })}
+      {structured.conflicts.map((conflict) => {
+        const label = gitConflictLabel(structured.result, conflict.path);
+        return (
+          <div key={conflict.path} className="rounded-sp-btn border border-sp-line p-2.5">
+            <div className="mb-2 font-mono text-sp-11-5 text-sp-accent">{label}</div>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {(['base', 'local', 'incoming'] as const).map((choice) => {
+                const value = conflict[choice];
+                return (
+                  <button
+                    key={choice}
+                    type="button"
+                    disabled={busy || !value.present}
+                    onClick={() => choose(conflict.path, choice)}
+                    aria-label={`Use ${choice} for ${label}`}
+                    className={cn(
+                      'min-w-0 rounded-sp-btn border p-2 text-left text-sp-11-5 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
+                      choices[conflict.path] === choice
+                        ? 'border-sp-accent bg-sp-accent/10'
+                        : 'border-sp-line hover:bg-sp-hover'
+                    )}
+                  >
+                    <span className="block capitalize text-sp-muted">{choice}</span>
+                    <code className="mt-1 block overflow-auto whitespace-pre-wrap break-words text-sp-text">
+                      {formatValue(value)}
+                    </code>
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => choose(conflict.path, 'delete')}
+              aria-label={`Remove ${label}`}
+              className={cn(
+                'mt-2 rounded-sp-btn border px-2 py-1 text-sp-11-5 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
+                choices[conflict.path] === 'delete'
+                  ? 'border-sp-accent bg-sp-accent/10'
+                  : 'border-sp-line hover:bg-sp-hover'
+              )}
+            >
+              Remove
+            </button>
           </div>
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => choose(conflict.path, 'delete')}
-            aria-label={`Remove ${conflict.path || '/'}`}
-            className={cn(
-              'mt-2 rounded-sp-btn border px-2 py-1 text-sp-11-5 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
-              choices[conflict.path] === 'delete'
-                ? 'border-sp-accent bg-sp-accent/10'
-                : 'border-sp-line hover:bg-sp-hover'
-            )}
-          >
-            Remove
-          </button>
-        </div>
-      ))}
+        );
+      })}
       <textarea
         value={content}
         onChange={(event) => setContent(event.target.value)}
@@ -285,6 +295,11 @@ function TextConflictEditor({
           present={detail.incoming.present}
         />
       </div>
+      <p className="text-sp-11-5 text-sp-muted">
+        {deletedOnOneSide(detail) ??
+          'Take one complete version, delete the file, or edit the result below.'}
+      </p>
+      <ChoiceButtons detail={detail} busy={busy} onSubmit={onSubmit} />
       <label className="block text-sp-11-5 text-sp-muted" htmlFor="git-resolved-content">
         Resolved result
       </label>

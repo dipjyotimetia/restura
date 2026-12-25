@@ -63,7 +63,7 @@ export function renderJUnitXml(result: RunResult): string {
 
   const cases = reported.requests
     .map((r) => {
-      const cls = escapeXml(r.request.type);
+      const cls = escapeXml(r.kind ?? r.request.type);
       // Disambiguate data-driven iterations — without this, N rows of the same
       // request collapse to identical classname.name and CI consumers drop all
       // but one.
@@ -97,7 +97,7 @@ export function renderJUnitXml(result: RunResult): string {
         const count = (r.assertions ?? []).length;
         return `    <testcase classname="${cls}" name="${name}" time="${time}"><skipped message="${count} pm.test(s) skipped"/></testcase>`;
       }
-      const note = grpcStreamNote(r.grpcStream);
+      const note = r.recovered ? `recovered from: ${r.recovered}` : grpcStreamNote(r.grpcStream);
       return note
         ? `    <testcase classname="${cls}" name="${name}" time="${time}"><system-out>${escapeXml(note)}</system-out></testcase>`
         : `    <testcase classname="${cls}" name="${name}" time="${time}"/>`;

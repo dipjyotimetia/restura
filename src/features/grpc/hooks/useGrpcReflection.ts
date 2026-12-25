@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef } from 'react';
 import { toast } from 'sonner';
 import { GrpcReflectionClient } from '@/features/grpc/lib/grpcReflection';
 import { validateGrpcUrl } from '@/features/grpc/lib/grpcValidation';
+import { createTabState } from '@/hooks/tabState';
+import { expiringLogin } from '@/lib/shared/connectLogin';
 import { resolveGrpcReflectionConnect } from '@/lib/shared/connectSpec';
 import type {
   GrpcRequest,
@@ -11,6 +13,26 @@ import type {
 } from '@/types';
 
 const AUTO_DISCOVER_DEBOUNCE_MS = 1500;
+
+interface TabDiscovery {
+  result: ReflectionResult | null;
+  selectedService: ReflectionServiceInfo | null;
+  selectedMethod: ReflectionMethodInfo | null;
+  showSchema: boolean;
+  /** Number of the tab's newest discovery: only that one may apply its result. */
+  run: number;
+  loading: boolean;
+}
+
+const discoveries = createTabState<TabDiscovery>({
+  result: null,
+  selectedService: null,
+  selectedMethod: null,
+  showSchema: false,
+  run: 0,
+  loading: false,
+});
+let lastRun = 0;
 
 export interface UseGrpcReflectionOptions {
   /** The gRPC server URL (raw, before env-var resolution). */
@@ -48,9 +70,9 @@ export interface UseGrpcReflectionOptions {
    */
   request?: GrpcRequest;
   /**
-   * Identity of what the discovery is for (the active tab id). A discovery
-   * that resolves after this changed is dropped, so a slow server can never
-   * write its services into the tab the user switched to.
+   * Identity of what the discovery is for (the active tab id). Results are kept
+   * per scope, and a discovery that resolves after this changed is dropped, so
+   * one tab never shows or is given another's services.
    */
   scopeKey?: string | undefined;
 }
@@ -91,8 +113,8 @@ export function requestCarriesCredentials(request: GrpcRequest | undefined): boo
 }
 
 /** Identity of one discovery attempt: the tab scope plus the raw URL. */
-function attemptKey(scope: string | undefined, rawUrl: string): string {
-  return `${scope ?? ''}\u0000${rawUrl}`;
+function attemptKey(scope: string, rawUrl: string): string {
+  return `${scope}\u0000${rawUrl}`;
 }
 
 /**
@@ -129,19 +151,23 @@ export function useGrpcReflection(options: UseGrpcReflectionOptions): UseGrpcRef
   useEffect(() => {
     requestRef.current = request;
   }, [request]);
-  // Latest scope + a per-call sequence number: only the newest discovery for
-  // the still-current scope may apply its result.
-  const scopeKeyRef = useRef(scopeKey);
+  const ownScope = useId();
+  const tabKey = scopeKey ?? ownScope;
+  // The scope on screen; none once unmounted.
+  const shownRef = useRef<string | null>(tabKey);
   useEffect(() => {
-    scopeKeyRef.current = scopeKey;
-  }, [scopeKey]);
-  const discoverSeqRef = useRef(0);
+    shownRef.current = tabKey;
+    return () => {
+      shownRef.current = null;
+    };
+  }, [tabKey]);
 
-  const [result, setResult] = useState<ReflectionResult | null>(null);
-  const [selectedService, setSelectedService] = useState<ReflectionServiceInfo | null>(null);
-  const [selectedMethod, setSelectedMethod] = useState<ReflectionMethodInfo | null>(null);
-  const [loading, setLoading] = useState(false);
-  const [showSchema, setShowSchema] = useState(false);
+  const { value: discovery, set } = discoveries.use(tabKey);
+  const patch = useCallback(
+    (next: Partial<TabDiscovery>) => set((previous) => ({ ...previous, ...next })),
+    [set]
+  );
+  const setShowSchema = useCallback((showSchema: boolean) => patch({ showSchema }), [patch]);
   // Tab scope + raw URL of the most recent discovery attempt (success or
   // failure). The auto-discover effect compares against this — not
   // result.serverUrl, which reports the resolved/normalized URL the client
@@ -153,19 +179,18 @@ export function useGrpcReflection(options: UseGrpcReflectionOptions): UseGrpcRef
 
   const selectService = useCallback(
     (service: ReflectionServiceInfo, auto = false) => {
-      setSelectedService(service);
-      setSelectedMethod(null);
+      patch({ selectedService: service, selectedMethod: null });
       onServiceSelected?.(service, auto);
     },
-    [onServiceSelected]
+    [onServiceSelected, patch]
   );
 
   const selectMethod = useCallback(
     (method: ReflectionMethodInfo, auto = false) => {
-      setSelectedMethod(method);
+      patch({ selectedMethod: method });
       onMethodSelected?.(method, auto);
     },
-    [onMethodSelected]
+    [onMethodSelected, patch]
   );
 
   const discover = useCallback(
@@ -192,25 +217,25 @@ export function useGrpcReflection(options: UseGrpcReflectionOptions): UseGrpcRef
       // still being typed would receive them. Require an explicit Discover.
       if (silent && requestCarriesCredentials(requestRef.current)) return;
 
-      const scope = scopeKeyRef.current;
-      lastAttemptedKeyRef.current = attemptKey(scope, rawUrl);
-      const seq = ++discoverSeqRef.current;
-      const isStale = () => seq !== discoverSeqRef.current || scopeKeyRef.current !== scope;
-      setLoading(true);
-      if (!silent) {
-        setResult(null);
-        setSelectedService(null);
-        setSelectedMethod(null);
-      }
+      lastAttemptedKeyRef.current = attemptKey(tabKey, rawUrl);
+      const run = ++lastRun;
+      const isNewest = () => discoveries.get(tabKey).run === run;
+      const isStale = () => !isNewest() || shownRef.current !== tabKey;
+      const setResult = (result: ReflectionResult) => patch({ result });
+      patch({
+        run,
+        loading: true,
+        ...(silent ? {} : { result: null, selectedService: null, selectedMethod: null }),
+      });
 
       try {
-        const spec = resolveGrpcReflectionConnect(
-          rawUrl,
-          // Auto-discovery is a bare URL probe; only an explicit Discover
-          // attaches the request's metadata / auth.
-          silent ? undefined : requestRef.current,
-          { inheritAuth: !silent }
-        );
+        // Auto-discovery is a bare URL probe; only an explicit Discover
+        // attaches the request's metadata / auth.
+        const sent = silent ? undefined : requestRef.current;
+        const refused = sent && (await expiringLogin({ requestId: sent.id, auth: sent.auth })?.());
+        if (isStale()) return;
+        const spec =
+          refused ?? resolveGrpcReflectionConnect(rawUrl, sent, { inheritAuth: !silent });
         if (!spec.ok) {
           setResult({
             success: false,
@@ -293,10 +318,10 @@ export function useGrpcReflection(options: UseGrpcReflectionOptions): UseGrpcRef
         }
       } finally {
         // An older call must not clear the spinner of the newer one in flight.
-        if (seq === discoverSeqRef.current) setLoading(false);
+        if (isNewest()) patch({ loading: false });
       }
     },
-    [url, selectService, selectMethod, currentServiceName, currentMethodName]
+    [url, tabKey, patch, selectService, selectMethod, currentServiceName, currentMethodName]
   );
 
   // Debounced auto-discovery on URL change. We compare against the last
@@ -310,20 +335,20 @@ export function useGrpcReflection(options: UseGrpcReflectionOptions): UseGrpcRef
     if (!valid) return;
 
     const timer = setTimeout(() => {
-      if (lastAttemptedKeyRef.current !== attemptKey(scopeKey, rawUrl)) {
+      if (lastAttemptedKeyRef.current !== attemptKey(tabKey, rawUrl)) {
         void discover(true);
       }
     }, AUTO_DISCOVER_DEBOUNCE_MS);
 
     return () => clearTimeout(timer);
-  }, [url, autoDiscover, discover, scopeKey]);
+  }, [url, autoDiscover, discover, tabKey]);
 
   return {
-    result,
-    selectedService,
-    selectedMethod,
-    loading,
-    showSchema,
+    result: discovery.result,
+    selectedService: discovery.selectedService,
+    selectedMethod: discovery.selectedMethod,
+    loading: discovery.loading,
+    showSchema: discovery.showSchema,
     setShowSchema,
     selectService,
     selectMethod,

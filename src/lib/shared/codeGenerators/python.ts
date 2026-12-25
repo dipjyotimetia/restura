@@ -1,5 +1,11 @@
 import { isKnownHttpMethod, normalizeHttpMethod } from '@shared/protocol/http-method';
-import { escapeJson, type GenerateOptions, proxyUrlOf, snippetProxy } from './types';
+import {
+  escapeJson,
+  type GenerateOptions,
+  jsonBodyExpression,
+  proxyUrlOf,
+  snippetProxy,
+} from './types';
 
 /**
  * Python double-quoted string literal. JSON string escapes (`\\` `\"` `\n`
@@ -12,7 +18,11 @@ export const generatePython = (options: GenerateOptions): string => {
   const textFields = formData?.filter((f) => f.type === 'text') ?? [];
   const fileFields = formData?.filter((f) => f.type === 'file') ?? [];
 
-  const jsonBody = !formData && request.body.type === 'json' && Boolean(request.body.raw);
+  // `requests` re-serialises parsed JSON; text that would not survive goes as it is.
+  const jsonBody =
+    !formData &&
+    request.body.type === 'json' &&
+    Boolean(request.body.raw && jsonBodyExpression(request.body.raw).object);
   let python = jsonBody ? `import json\n\nimport requests\n\n` : `import requests\n\n`;
   python += `url = "${escapeJson(resolvedUrl)}"\n\n`;
 
@@ -52,14 +62,18 @@ export const generatePython = (options: GenerateOptions): string => {
     if (fileFields.length > 0) {
       python += `files = [\n`;
       for (const f of fileFields) {
-        python += `    ("${escapeJson(f.key)}", open("${escapeJson(f.value)}", "rb")),\n`;
+        const name = `"${escapeJson(f.value)}"`;
+        const file = f.contentType
+          ? `(${name}, open(${name}, "rb"), "${escapeJson(f.contentType)}")`
+          : `open(${name}, "rb")`;
+        python += `    ("${escapeJson(f.key)}", ${file}),\n`;
       }
       python += `]\n\n`;
     }
   } else if (request.body.type !== 'none' && request.body.raw) {
     // Parse JSON at runtime: dumping it as a Python literal turns
     // `true`/`null` into NameErrors.
-    if (request.body.type === 'json') {
+    if (jsonBody) {
       python += `json_data = json.loads(${pythonString(request.body.raw)})\n\n`;
     } else {
       // `requests` can send a str body as Latin-1, which fails past é.
@@ -92,7 +106,7 @@ export const generatePython = (options: GenerateOptions): string => {
     if (textFields.length > 0 && !textOnlyMultipart) python += `,\n    data=data`;
     if (fileFields.length > 0 || textOnlyMultipart) python += `,\n    files=files`;
   } else if (request.body.type !== 'none' && request.body.raw) {
-    python += request.body.type === 'json' ? `,\n    json=json_data` : `,\n    data=data`;
+    python += jsonBody ? `,\n    json=json_data` : `,\n    data=data`;
   }
   if (proxyConfig) python += `,\n    proxies=proxies`;
   if (settings?.timeout) python += `,\n    timeout=${settings.timeout / 1000}`;

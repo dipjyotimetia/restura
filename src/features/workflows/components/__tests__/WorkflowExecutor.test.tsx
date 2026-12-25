@@ -114,6 +114,26 @@ describe('WorkflowExecutor', () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it('does not count a loop run left out by an `if` as one that ran', async () => {
+    runRequest.mockResolvedValue({ status: 200, headers: {}, body: '' });
+    const [list, each, after] = structuredClone(workflow.document.do) as Record<
+      string,
+      { do?: Array<Record<string, object>> }
+    >[];
+    const get = each?.each?.do?.[0]?.get;
+    Object.assign(get ?? {}, { if: '${.id} != 2' });
+    const document = { ...workflow.document, do: [list, each, after] };
+    render(
+      <WorkflowExecutor
+        workflow={{ ...workflow, document } as OwsStoredWorkflow}
+        open
+        onOpenChange={vi.fn()}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Run workflow' }));
+    expect(await row(PATH).findByText('success (2 of 3 runs, 1 skipped)')).toBeInTheDocument();
+  });
+
   it('says that a request its script skipped did not run', async () => {
     runRequest.mockImplementation(async (_request, ctx) => {
       ctx.onScriptResult({
@@ -177,13 +197,18 @@ describe('WorkflowExecutor', () => {
   it('shows progress while a request is still out', async () => {
     let answer: ((response: unknown) => void) | undefined;
     runRequest.mockImplementation(() => new Promise((resolve) => (answer = resolve)));
-    render(<WorkflowExecutor workflow={workflow} open onOpenChange={vi.fn()} />);
+    const onOpenChange = vi.fn();
+    render(<WorkflowExecutor workflow={workflow} open onOpenChange={onOpenChange} />);
     fireEvent.click(screen.getByRole('button', { name: 'Run workflow' }));
 
     await vi.waitFor(() => expect(row(PATH).getByText('running…')).toBeInTheDocument());
     expect(row('/do/0/list').getByText('success')).toBeInTheDocument();
     expect(row('/do/2/after').getByText('pending')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
+    // Closing must not quietly cancel what is running.
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(onOpenChange).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Stop & close' }));
+    expect(onOpenChange).toHaveBeenCalledWith(false);
     answer?.({ status: 200, headers: {}, body: '' });
     expect(await screen.findByRole('alert')).toHaveTextContent(/stopped/);
   });

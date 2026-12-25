@@ -1,6 +1,6 @@
 import { isUrlHeaderName, scanUrlCredentials } from '@shared/collections/postman/text-redaction';
 import { CREDENTIAL_HEADER_NAMES } from '@shared/protocol/credential-header-names';
-import { bodyTokenPatterns, headerDenylistRegex } from '@shared/protocol/secret-patterns';
+import { headerDenylistRegex, maskBodyTokens } from '@shared/protocol/secret-patterns';
 import { isSecretFieldName } from '@shared/secrets/key-value-redaction';
 import type { ConsoleEntry, ConsoleFrame, ConsoleNativeDraft } from '@/store/useConsoleStore';
 
@@ -31,9 +31,24 @@ export function isCredentialQueryParam(name: string): boolean {
   );
 }
 
+/** ES2025 JSON source access; TypeScript's lib does not type it yet. */
+const nativeJson = JSON as typeof JSON & {
+  rawJSON?: (text: string) => unknown;
+  isRawJSON?: (value: unknown) => boolean;
+};
+
+/** `JSON.parse` whose numbers print again as they were written: `1.0`, 20 digits. */
+function parseKeepingNumbers(text: string): unknown {
+  return JSON.parse(text, (_key, value: unknown, context?: { source?: string }) =>
+    typeof value === 'number' && context?.source && nativeJson.rawJSON
+      ? nativeJson.rawJSON(context.source)
+      : value
+  );
+}
+
 function redactJson(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(redactJson);
-  if (!value || typeof value !== 'object') return value;
+  if (!value || typeof value !== 'object' || nativeJson.isRawJSON?.(value)) return value;
   return Object.fromEntries(
     Object.entries(value).map(([key, child]) => [
       key,
@@ -153,13 +168,13 @@ export function sanitizeConsoleText(value: string): string {
       // Preserve pretty-printed protocol frames so redaction does not turn
       // readable structured evidence into a different representation.
       const indent = /\n([\t ]+)"/.exec(text)?.[1];
-      text = JSON.stringify(redactJson(JSON.parse(text)), null, indent);
+      text = JSON.stringify(redactJson(parseKeepingNumbers(text)), null, indent);
     } catch {
       // Not quite JSON (`{"limit": {{limit}}}`, a cut-off body): go by the field names.
       text = redactJsonLikeFields(text);
     }
   }
-  for (const pattern of bodyTokenPatterns()) text = text.replace(pattern, CONSOLE_REDACTED);
+  text = maskBodyTokens(text, CONSOLE_REDACTED);
   // Cookies frequently reach connection/frame diagnostics as plain key=value text.
   return text.replace(
     /\b(?:session(?:id)?|sid|csrf|xsrf|auth(?:entication)?|access_token|refresh_token)=[^\s;,&"']+/gi,

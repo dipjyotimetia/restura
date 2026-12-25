@@ -5,7 +5,7 @@ description: Send requests, open the command palette, and move between request t
 
 import { Aside } from '@astrojs/starlight/components';
 
-Press `Cmd+/` (`Ctrl+/` on Linux / Windows) anywhere in the app to open the keyboard-shortcuts reference (Settings → Shortcuts). The reference shows the keys for your platform and for the app you're using (desktop or web).
+Press `Cmd+/` (`Ctrl+/` on Linux / Windows) anywhere outside a code editor to open the keyboard-shortcuts reference (Settings → Shortcuts); inside one it comments out the line. The reference shows the keys for your platform and for the app you're using (desktop or web).
 
 ## Global
 
@@ -22,6 +22,8 @@ Press `Cmd+/` (`Ctrl+/` on Linux / Windows) anywhere in the app to open the keyb
 Below 1100 px of window width the sidebar becomes an overlay: it is hidden by default and slides over the workspace when you press `Cmd/Ctrl+B` or use the sidebar toggle (Escape or a click outside closes it). Your saved collapsed/expanded preference is not changed. Below 1280 px the request and response panes stack.
 
 `Cmd/Ctrl+Enter` works in every protocol: it sends HTTP and GraphQL requests, invokes gRPC methods, and connects MCP servers and SSE streams. In the HTTP URL bar, plain `Enter` sends too.
+
+`Cmd/Ctrl+K` also works inside a code editor. While AI Lab is open, settings open on top of it; the palette and the desktop app's **File** menu items go to the request workspace first.
 
 ## Tabs
 
@@ -50,7 +52,7 @@ Right-click a tab for Rename, Duplicate, Move left / right, Close others / tabs 
 
 ## Request builder
 
-Jump straight to a request sub-tab with **`Alt`** + a number:
+Jump straight to a request sub-tab with **`Alt`** + a number, also while typing in a field (on macOS `Option` + a number types a character there, so leave the field first):
 
 | Tab | Shortcut |
 |---|---|
@@ -67,7 +69,7 @@ The request body uses the Monaco editor, so its standard shortcuts apply, for ex
 
 ## Command palette
 
-`Cmd+K` opens a fuzzy-search command palette. It's the fastest way to reach actions that don't have a dedicated shortcut. Type part of any command, or just its initials (for example "rct" for *Reopen closed tab*), then pick from the suggestions. Examples: "send", "import", "new gRPC", "switch env", "generate code", "reopen closed tab", "toggle layout". Rows show their shortcut where one exists.
+`Cmd+K` opens a fuzzy-search command palette. It's the fastest way to reach actions that don't have a dedicated shortcut. Type part of any command, or just its initials (for example "rct" for *Reopen closed tab*), then pick from the suggestions; the group with the best match comes first. Examples: "send", "import", "new gRPC", "switch env", "generate code", "reopen closed tab", "toggle layout". Rows show their shortcut where one exists.
 
 ## Related
 

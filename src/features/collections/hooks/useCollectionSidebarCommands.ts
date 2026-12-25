@@ -4,24 +4,22 @@ import { deleteCollectionWithCleanup } from '@/features/collections/lib/deleteCo
 import { loadContractSpec } from '@/features/contracts/lib/specLoader';
 import { countCollectionInlineSecrets } from '@/lib/shared/collection-secret-redaction';
 import { getElectronAPI } from '@/lib/shared/platform';
+import { openCollectionInExplorer } from '@/store/lib/fileCollectionShell';
+import { showConflicts } from '@/store/lib/folderConflicts';
+import { relinkFolder } from '@/store/lib/relinkFolder';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
-import {
-  openCollectionInExplorer,
-  syncFileCollection,
-  useFileCollectionStore,
-} from '@/store/useFileCollectionStore';
+import { syncFileCollection, useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import { useMockStore } from '@/store/useMockStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useWorkflowStore } from '@/store/useWorkflowStore';
-import type { Collection, CollectionItem, OpenAPIDocument } from '@/types';
+import type { Collection, CollectionItem, MockRoute, OpenAPIDocument } from '@/types';
 import type { RunnerScope } from '../components/CollectionRunnerDialog';
 import type { SettingsTarget } from '../components/CollectionSettingsDialog';
 import type { ExportFormat } from '../components/SidebarCollectionsPanel';
 import { copyBrokerPresetSecrets, DUPLICATE_CREDENTIALS_FAILED } from '../lib/brokerPresets';
 import { duplicateCollection } from '../lib/itemFactory';
-import { buildMockRoutes, buildMockRoutesFromSpec, mergeMockRoutes } from '../lib/mockRoutes';
 import { isNameTaken, siblingNamesOfItem, uniqueName } from '../lib/names';
 
 /** One toast per export that lists every warning line (each names its items, #909). */
@@ -298,35 +296,46 @@ export function useCollectionSidebarCommands() {
     }
     const collection = useCollectionStore.getState().getCollectionById(collectionId);
     if (!collection) return;
+    const { buildMockRoutes, buildMockRoutesFromSpec, mergeMockRoutes } = await import(
+      '../lib/mockRoutes'
+    );
     const historyRoutes = buildMockRoutes(collection, useHistoryStore.getState().history);
-    let specRouteCount = 0;
     let routes = historyRoutes;
+    let specRoutes: MockRoute[] = [];
     if (collection.contractSpec) {
       const loaded = await loadContractSpec(collection.contractSpec);
       if (loaded.ok) {
-        routes = mergeMockRoutes(
-          historyRoutes,
-          buildMockRoutesFromSpec(loaded.spec as OpenAPIDocument)
-        );
-        specRouteCount = routes.length - historyRoutes.length;
+        specRoutes = buildMockRoutesFromSpec(loaded.spec as OpenAPIDocument);
+        routes = mergeMockRoutes(historyRoutes, specRoutes);
       } else toast.warning(`Attached OpenAPI spec failed to load: ${loaded.error}`);
     }
     if (routes.length === 0) {
       toast.warning('No HTTP requests or OpenAPI spec to mock in this collection');
       return;
     }
-    const result = await api.mock.start({ collectionId, routes });
+    const result = await api.mock.start({
+      collectionId,
+      routes: routes.map(({ stub: _stub, ...route }) => route),
+    });
     if (!result.ok) {
       toast.error(`Failed to start mock server: ${result.error}`);
       return;
     }
     mockStore.setStatus(result.status);
-    mockStore.setRoutes(routes.map((route) => ({ method: route.method, path: route.path })));
+    mockStore.setRoutes(
+      routes.map(({ method, path, stub }) => ({ method, path, ...(stub ? { stub } : {}) }))
+    );
+    const stubs = routes.filter((route) => route.stub).length;
+    const fromSpec = routes.filter((route) => specRoutes.includes(route)).length;
+    const recorded = routes.length - stubs - fromSpec;
     toast.success(`Mock server running at ${result.status.baseUrl}`, {
-      description:
-        specRouteCount > 0
-          ? `${historyRoutes.length} from history · ${specRouteCount} from spec`
-          : `${result.status.routeCount} route${result.status.routeCount === 1 ? '' : 's'} · replays recorded responses`,
+      description: [
+        `${recorded} recorded`,
+        ...(fromSpec > 0 ? [`${fromSpec} from the spec`] : []),
+        ...(stubs > 0
+          ? [`${stubs} without a recorded response, answering with a placeholder`]
+          : []),
+      ].join(' · '),
     });
   }, []);
 
@@ -370,8 +379,18 @@ export function useCollectionSidebarCommands() {
   }, []);
 
   const handleSyncCollection = useCallback(async (collectionId: string) => {
-    const result = await syncFileCollection(collectionId);
-    if (!result.success) toast.error('Collection sync failed', { description: result.error });
+    const info = useFileCollectionStore.getState().getFileInfo(collectionId);
+    if (info?.syncState === 'conflict') {
+      showConflicts(collectionId);
+      return;
+    }
+    // A folder that is back holds what others changed meanwhile: load or ask, never save over it.
+    const error = info?.folderMissing
+      ? await relinkFolder(collectionId, info.directoryPath)
+      : await syncFileCollection(collectionId).then((r) =>
+          r.success ? null : (r.error ?? 'Save failed')
+        );
+    if (error) toast.error('Collection sync failed', { description: error });
   }, []);
 
   return {

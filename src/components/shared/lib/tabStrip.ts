@@ -1,6 +1,10 @@
 import { withDefaultScheme } from '@shared/protocol/default-scheme';
+import { sourceUrlOf } from '@/components/shared/lib/openAs';
 import { requestChipProps } from '@/components/ui/spatial/RequestChip';
 import { MODE_DESCRIPTORS } from '@/features/registry/modes';
+import { useSocketIOStore } from '@/features/socketio/store/useSocketIOStore';
+import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
+import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { splitCloseAll, splitCloseOthers, splitCloseToRight } from '@/store/lib/tabPinning';
 import {
   DEFAULT_REQUEST_NAMES,
@@ -38,6 +42,15 @@ export function canMoveTab(
   return neighbour !== undefined && Boolean(neighbour.pinned) === Boolean(tabs[index]?.pinned);
 }
 
+/** `/{{id}}` and `/é` as typed, not as the escapes URL parsing makes of them. */
+function readable(path: string): string {
+  try {
+    return decodeURI(path);
+  } catch {
+    return path;
+  }
+}
+
 // When a tab still carries a default auto-assigned name ("New Request",
 // "New gRPC Request", …), several open tabs become indistinguishable — fall
 // back to the request's host+path once the user has actually pointed it
@@ -47,28 +60,40 @@ export function canMoveTab(
 //
 // Connection-mode tabs (WebSocket, Socket.IO, Kafka, MQTT) ride a default HTTP
 // placeholder request named "New Request"; title them after their mode
-// ("New WebSocket Request"), matching "New SSE Request" / "New gRPC Request".
-export function tabDisplayName(tab: Pick<RequestTab, 'request' | 'modeOverride'>): string {
+// ("New WebSocket Request"), matching "New SSE Request" / "New gRPC Request",
+// until a socket has an address of its own (kept in its protocol's store).
+export function tabDisplayName(tab: Pick<RequestTab, 'id' | 'request' | 'modeOverride'>): string {
   const { request } = tab;
   const name = request.name.trim();
   if (!name || !DEFAULT_REQUEST_NAMES.has(name)) return name || 'New Request';
   const mode = tab.modeOverride;
   if (name === 'New Request' && mode && isConnectionMode(mode)) {
-    return `New ${MODE_DESCRIPTORS[mode].label} Request`;
+    const address = mode === 'graphql' ? '' : sourceUrlOf(tab).trim();
+    return address && address !== ECHO_URLS.websocket
+      ? hostAndPath(address)
+      : `New ${MODE_DESCRIPTORS[mode].label} Request`;
   }
   const url = request.url?.trim() ?? '';
   const defaultUrl = DEFAULT_REQUEST_URLS.get(name) ?? '';
-  if (url && url !== defaultUrl) {
-    try {
-      // `localhost:3000/x` is a host and port, not a "localhost:" scheme.
-      const u = new URL(url.startsWith('{{') ? url : withDefaultScheme(url));
-      return `${u.host}${u.pathname === '/' ? '' : u.pathname}`;
-    } catch {
-      // Not parseable yet (partial input or {{var}} prefix) — show it raw.
-      return url;
-    }
+  return url && url !== defaultUrl ? hostAndPath(url) : name;
+}
+
+function hostAndPath(url: string): string {
+  try {
+    // `localhost:3000/x` is a host and port, not a "localhost:" scheme.
+    const u = new URL(url.startsWith('{{') ? url : withDefaultScheme(url));
+    return `${u.host}${u.pathname === '/' ? '' : readable(u.pathname)}`;
+  } catch {
+    // Not parseable yet (partial input or {{var}} prefix) — show it raw.
+    return url;
   }
-  return name;
+}
+
+/** Renders the caller again when a socket tab's address, and so its title, changes. */
+export function useSocketTabTitles(tabs: readonly RequestTab[]): void {
+  const addresses = () => tabs.map((tab) => (tab.modeOverride ? sourceUrlOf(tab) : '')).join('\n');
+  useWebSocketStore(addresses);
+  useSocketIOStore(addresses);
 }
 
 /** Window event asking the strip to close the active tab (with the unsaved-changes prompt). */

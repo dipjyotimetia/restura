@@ -10,22 +10,21 @@
 
 import { v4 as uuidv4 } from 'uuid';
 import { withEffectiveAuth } from '@/features/auth/lib/authInheritance';
-import { persistRefreshedSendAuth } from '@/features/auth/lib/persistInheritedAuth';
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
-import { shouldRefreshOAuth2 } from '@/features/auth/lib/tokenRefresh';
-import { executeRequest } from '@/features/http/lib/requestExecutor';
+import { executeRequest, type RequestExecutionResult } from '@/features/http/lib/requestExecutor';
 import {
   buildActiveRequestVariableResolution,
   collectionScopedResolver,
 } from '@/lib/shared/activeRequestScopes';
-import { computeLoadStats } from '@/lib/shared/loadStats';
+import { computeLoadStats, type LoadStats } from '@/lib/shared/loadStats';
 import { buildValueMap } from '@/lib/shared/variableScopes';
 import { tabScopeItemId } from '@/store/lib/tabs';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { createProtocolConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
+import { useLoadTestStore } from '@/store/useLoadTestStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
-import type { AuthConfig, HttpRequest } from '@/types';
+import type { HttpRequest } from '@/types';
 
 export interface LoadTestOptions {
   iterations: number;
@@ -59,6 +58,28 @@ export interface LoadProgress {
   total: number;
   elapsedMs: number;
   done: boolean;
+  /** Restura's own request limit is holding the run back: nothing the server did. */
+  throttled?: boolean;
+}
+
+const THROTTLE_RETRY_MS = 1000;
+
+/** Refused by Restura (desktop IPC budget, proxy budget on web); the server never saw it. */
+function refusedByOwnLimit({ transportOk, response }: RequestExecutionResult): boolean {
+  return !transportOk && (response.status === 429 || /^Rate limit exceeded/.test(response.body));
+}
+
+/** Resolves after `ms`, or as soon as the run is stopped. */
+function pause(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    signal.addEventListener('abort', finish, { once: true });
+  });
 }
 
 /**
@@ -103,56 +124,16 @@ function buildExecutorOptions(request: HttpRequest, signal: AbortSignal) {
     collectionVars: { ...collectionVars },
     // Stop must cancel requests already on the wire, not just stop launching.
     signal,
+    bulk: true,
   });
-  /** Save a refreshed token where an interactive send would (useHttpRequestPage). */
-  const persistRefreshedAuth = (refreshed: AuthConfig) =>
-    persistRefreshedSendAuth(request, inherited !== undefined, refreshed, (auth) => {
-      if (activeTab?.id) useRequestStore.getState().updateRequestForTab(activeTab.id, { auth });
-    });
-  return { effectiveRequest, build, persistRefreshedAuth };
+  return { effectiveRequest, build };
 }
 
-/**
- * One OAuth2 refresh per run, however many workers hit the expiry window: the
- * first iteration that would refresh goes alone while the others wait, and its
- * refreshed auth is what every later iteration sends. Otherwise each concurrent
- * request fires its own refresh grant, and with rotating refresh tokens all but
- * one fail and the stored refresh token is burned. A refresh that fails is not
- * retried this run: later iterations send the existing token (its expiry is
- * dropped for the run only, so the executor does not refresh again).
- */
-class SingleFlightAuth {
-  private refreshing: Promise<void> | null = null;
-  private request: HttpRequest;
-  private readonly persist: (refreshed: AuthConfig) => void;
-
-  constructor(request: HttpRequest, persist: (refreshed: AuthConfig) => void) {
-    this.request = request;
-    this.persist = persist;
-  }
-
-  /** Wait out an in-flight refresh; then claim the next one if this send would refresh. */
-  async acquire(): Promise<{ request: HttpRequest; settle?: (refreshed?: AuthConfig) => void }> {
-    while (this.refreshing) await this.refreshing;
-    const request = this.request;
-    if (!shouldRefreshOAuth2(request.auth)) return { request };
-    let release!: () => void;
-    this.refreshing = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    const settle = (refreshed?: AuthConfig) => {
-      if (refreshed) {
-        this.request = { ...this.request, auth: refreshed };
-        this.persist(refreshed);
-      } else if (this.request.auth.oauth2) {
-        const { expiresAt: _expiring, ...oauth2 } = this.request.auth.oauth2;
-        this.request = { ...this.request, auth: { ...this.request.auth, oauth2 } };
-      }
-      this.refreshing = null;
-      release();
-    };
-    return { request, settle };
-  }
+/** `request` with a login whose token the executor no longer tries to refresh. */
+function withoutRefresh(request: HttpRequest): HttpRequest {
+  if (!request.auth.oauth2) return request;
+  const { expiresAt: _expiring, ...oauth2 } = request.auth.oauth2;
+  return { ...request, auth: { ...request.auth, oauth2 } };
 }
 
 export async function runLoadTest(
@@ -163,12 +144,13 @@ export async function runLoadTest(
 ): Promise<LoadProgress> {
   // Fail fast: a Postman-guard-blocked request (#1232) throws here, before any
   // iteration, instead of being swallowed per-iteration as status-0 samples.
-  const { effectiveRequest, build, persistRefreshedAuth } = buildExecutorOptions(request, signal);
-  const auth = new SingleFlightAuth(effectiveRequest, persistRefreshedAuth);
+  const { effectiveRequest, build } = buildExecutorOptions(request, signal);
+  let sendRequest = effectiveRequest;
   const samples: LoadSample[] = [];
   const { iterations: total, concurrency } = clampLoadTestOptions(options);
   const start = performance.now();
   let launched = 0;
+  let throttledUntil = 0;
 
   const emit = (done: boolean) =>
     onProgress({
@@ -177,6 +159,7 @@ export async function runLoadTest(
       total,
       elapsedMs: performance.now() - start,
       done,
+      ...(!done && performance.now() < throttledUntil ? { throttled: true } : {}),
     });
 
   const worker = async () => {
@@ -184,25 +167,35 @@ export async function runLoadTest(
     // workers never claim the same slot.
     while (launched < total && !signal.aborted) {
       launched++;
-      const { request: sendRequest, settle } = await auth.acquire();
-      let refreshed: AuthConfig | undefined;
+      let throttled = false;
       try {
         const result = await executeRequest(build(sendRequest));
-        refreshed = result.refreshedAuth;
+        // The token refresh failed: the rest goes with the existing token, or
+        // every iteration would ask the token endpoint again.
+        if (result.warnings) sendRequest = withoutRefresh(sendRequest);
+        throttled = refusedByOwnLimit(result);
         const { response } = result;
-        samples.push({
-          timeMs: response.time,
-          status: response.status,
-          ok: response.status >= 200 && response.status < 400,
-        });
+        if (!throttled) {
+          samples.push({
+            timeMs: response.time,
+            status: response.status,
+            ok: response.status >= 200 && response.status < 400,
+          });
+        }
       } catch {
         // A request cancelled by Stop is not a failure sample.
         if (signal.aborted) break;
         samples.push({ timeMs: 0, status: 0, ok: false });
-      } finally {
-        settle?.(refreshed);
       }
+      if (!throttled) {
+        emit(false);
+        continue;
+      }
+      // Not an answer of the server: give the slot back and try again later.
+      launched--;
+      throttledUntil = performance.now() + THROTTLE_RETRY_MS;
       emit(false);
+      await pause(THROTTLE_RETRY_MS, signal);
     }
   };
 
@@ -215,7 +208,29 @@ export async function runLoadTest(
     done: true,
   };
   onProgress(final);
-  pushSummaryToConsole(request, options, final);
+  // Same samples and percentile math as the dialog's stats.
+  const ok = samples.filter((s) => s.ok);
+  const stats = computeLoadStats(
+    ok.map((s) => s.timeMs),
+    final.elapsedMs,
+    samples.length - ok.length
+  );
+  pushSummaryToConsole(request, options, final, stats);
+  // Recorded here, not by the dialog: a run it stopped on its way out counts too.
+  if (samples.length > 0) {
+    useLoadTestStore.getState().addRun({
+      id: uuidv4(),
+      method: request.method,
+      url: request.url,
+      requestName: request.name || request.url,
+      request,
+      stats,
+      ...clampLoadTestOptions(options),
+      stopped: final.completed < total,
+      rps: final.elapsedMs > 0 ? final.completed / (final.elapsedMs / 1000) : 0,
+      completedAt: Date.now(),
+    });
+  }
   return final;
 }
 
@@ -228,16 +243,10 @@ export async function runLoadTest(
 function pushSummaryToConsole(
   request: HttpRequest,
   options: LoadTestOptions,
-  final: LoadProgress
+  final: LoadProgress,
+  stats: LoadStats
 ): void {
-  const ok = final.samples.filter((s) => s.ok).length;
-  const failed = final.samples.length - ok;
-  // Same samples and percentile math as the dialog's stats.
-  const stats = computeLoadStats(
-    final.samples.filter((s) => s.ok).map((s) => s.timeMs),
-    final.elapsedMs,
-    failed
-  );
+  const { count: ok, errors: failed } = stats;
   const summary = {
     url: request.url,
     method: request.method,

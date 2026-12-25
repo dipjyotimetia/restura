@@ -32,6 +32,7 @@ import {
   type KafkaProduceDraft,
   setKafkaProduceDraft,
 } from '@/lib/shared/streaming/composerDrafts';
+import { linkedPreset } from '@/lib/shared/streaming/linkedPreset';
 import type { KafkaPresetConnection, KafkaRequest } from '@/types';
 
 const SECRET_FIELDS: readonly KafkaSecretField[] = [
@@ -101,13 +102,33 @@ function presetConnection(conn: KafkaConnection): KafkaPresetConnection {
   return out;
 }
 
+function draftFromPreset({ produce }: KafkaRequest): KafkaProduceDraft {
+  return {
+    key: produce.key,
+    keyEncoding: produce.keyEncoding,
+    value: produce.value,
+    valueEncoding: produce.valueEncoding,
+    headers: produce.headers.map((h) => ({ ...h })),
+    partition: produce.partition !== undefined ? String(produce.partition) : '',
+  };
+}
+
+/** The connection's produce draft, else that of the item its tab was opened from. */
+export function kafkaDraftOf(connectionId: string | null): KafkaProduceDraft | undefined {
+  const draft = getKafkaProduceDraft(connectionId);
+  if (draft) return draft;
+  const { connectionByTabId } = useKafkaStore.getState();
+  const saved = linkedPreset('kafka', connectionByTabId, connectionId);
+  return saved && draftFromPreset(saved);
+}
+
 /** Snapshot a live connection + its produce draft into a secret-free preset. */
 export function kafkaPresetFromConnection(
   conn: KafkaConnection,
   name: string,
   id: string = uuidv4()
 ): KafkaRequest {
-  const draft = getKafkaProduceDraft(conn.id) ?? EMPTY_DRAFT;
+  const draft = kafkaDraftOf(conn.id) ?? EMPTY_DRAFT;
   const partition = draft.partition.trim() ? Number(draft.partition) : undefined;
   return {
     id,
@@ -180,14 +201,7 @@ export function applyKafkaPreset(connectionId: string, preset: KafkaRequest): vo
     mode: preset.consume.mode,
     fromBeginning: preset.consume.mode === 'earliest',
   });
-  setKafkaProduceDraft(connectionId, {
-    key: preset.produce.key,
-    keyEncoding: preset.produce.keyEncoding,
-    value: preset.produce.value,
-    valueEncoding: preset.produce.valueEncoding,
-    headers: preset.produce.headers.map((h) => ({ ...h })),
-    partition: preset.produce.partition !== undefined ? String(preset.produce.partition) : '',
-  });
+  setKafkaProduceDraft(connectionId, draftFromPreset(preset));
 }
 
 /**

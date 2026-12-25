@@ -145,9 +145,15 @@ export function isOwsBindings(value: unknown): value is OwsBindings {
   return validateOwsBindings(value).ok;
 }
 
-/** Return only executable saved-request call paths; a binding for any other task is stale. */
-export function collectOwsCallPaths(workflow: OwsWorkflow): Set<string> {
-  const paths = new Set<string>();
+export interface OwsCallTask {
+  taskPath: string;
+  name: string;
+  method: string;
+}
+
+/** Every saved-request call of the workflow, nested ones included, in document order. */
+export function collectOwsCalls(workflow: OwsWorkflow): OwsCallTask[] {
+  const calls: OwsCallTask[] = [];
   const visit = (list: unknown, parentPath: string): void => {
     if (!Array.isArray(list)) return;
     for (const [index, entry] of list.entries()) {
@@ -155,7 +161,10 @@ export function collectOwsCallPaths(workflow: OwsWorkflow): Set<string> {
       const [name, task] = Object.entries(entry)[0] ?? [];
       if (!name || !isRecord(task)) continue;
       const taskPath = `${parentPath}/${index}/${name}`;
-      if (task.call === 'http') paths.add(taskPath);
+      if (task.call === 'http') {
+        const method = isRecord(task.with) ? task.with.method : undefined;
+        calls.push({ taskPath, name, method: typeof method === 'string' ? method : '' });
+      }
       if ('do' in task) visit(task.do, `${taskPath}/do`);
       if ('try' in task) visit(task.try, `${taskPath}/try`);
       if (isRecord(task.catch) && 'do' in task.catch) {
@@ -164,7 +173,12 @@ export function collectOwsCallPaths(workflow: OwsWorkflow): Set<string> {
     }
   };
   visit(workflow.do, '/do');
-  return paths;
+  return calls;
+}
+
+/** Return only executable saved-request call paths; a binding for any other task is stale. */
+export function collectOwsCallPaths(workflow: OwsWorkflow): Set<string> {
+  return new Set(collectOwsCalls(workflow).map((call) => call.taskPath));
 }
 
 /**

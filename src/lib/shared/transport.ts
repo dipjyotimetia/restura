@@ -61,6 +61,8 @@ export type DownloadProgress = Omit<ElectronHttpDownloadProgress, 'requestId'>;
 export interface ProxyTransportOptions {
   /** Aborts the in-flight request. For streaming, also cancels the upstream body. */
   signal?: AbortSignal;
+  /** One of many requests of a run the user started (load test, collection, workflow). */
+  bulk?: boolean;
 }
 
 /**
@@ -103,7 +105,7 @@ export async function executeProxiedRequest(
   desktop?: DesktopTransportConfig
 ): Promise<ProxyJsonResponse> {
   if (isElectron()) {
-    return executeViaElectronIpc(spec, options.signal, desktop);
+    return executeViaElectronIpc(spec, options, desktop);
   }
   // Web path: `desktop` (proxy / mTLS / CA / TLS knobs) is intentionally
   // dropped — the Worker has no per-request TLS control and cert material
@@ -121,7 +123,7 @@ export function executeProxiedDownload(
   options: ProxyTransportOptions & { onProgress: (progress: DownloadProgress) => void },
   desktop?: DesktopTransportConfig
 ): Promise<ProxyJsonResponse> {
-  return executeViaElectronIpc(spec, options.signal, desktop, options.onProgress);
+  return executeViaElectronIpc(spec, options, desktop, options.onProgress);
 }
 
 /**
@@ -255,7 +257,7 @@ function mapAxiosError(err: unknown): ProxyTransportError {
 // until the .d.ts is regenerated.
 async function executeViaElectronIpc(
   spec: ProxyRequestBody,
-  signal?: AbortSignal,
+  { signal, bulk }: ProxyTransportOptions,
   desktop?: DesktopTransportConfig,
   onDownload?: (progress: DownloadProgress) => void
 ): Promise<ProxyJsonResponse> {
@@ -286,6 +288,7 @@ async function executeViaElectronIpc(
       : undefined;
   const config: IpcConfig = {
     requestId,
+    ...(bulk ? { bulk } : {}),
     method: spec.method,
     url: spec.url,
     ...(spec.headers ? { headers: spec.headers } : {}),
@@ -316,6 +319,12 @@ async function executeViaElectronIpc(
       : {}),
     ...(spec.redirectPolicy?.stripOnOriginChange !== undefined
       ? { stripOnOriginChange: spec.redirectPolicy.stripOnOriginChange }
+      : {}),
+    ...(spec.redirectPolicy?.storedCookies
+      ? {
+          storedCookies: spec.redirectPolicy.storedCookies,
+          storedCookieNames: spec.redirectPolicy.storedCookieNames ?? [],
+        }
       : {}),
     ...(spec.encodeUrl !== undefined ? { encodeUrlAutomatically: spec.encodeUrl } : {}),
     // Desktop-only transport config (proxy / mTLS / CA / verifySsl / TLS knobs).

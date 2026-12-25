@@ -273,6 +273,11 @@ export function detectImportFormat(text: string, fileName: string): ParsedImport
   if (typeof record._postman_variable_scope === 'string' && Array.isArray(record.values)) {
     return 'postman';
   }
+  // A Postman API answer, or a data dump (the importer says how to export instead).
+  if (record.collection && typeof record.collection === 'object' && 'info' in record.collection) {
+    return 'postman';
+  }
+  if (Array.isArray(record.collections) && Array.isArray(record.environments)) return 'postman';
   // Postman v3 logical tree (single JSON / YAML file).
   if (record.$kind === 'collection') return 'postman';
   if (record._type === 'export' || Array.isArray(record.resources)) return 'insomnia';
@@ -384,6 +389,13 @@ export interface FormatMismatch {
 export function importFormatName(id: ImportType): string {
   const name = FORMATS.find((f) => f.id === id)?.name ?? id;
   return name.replace(/\s+file$/i, '');
+}
+
+/** What went wrong, with the files that source takes when this one is not even text of its kind. */
+export function importErrorText(error: unknown, format: FormatMeta | undefined): string {
+  const message = error instanceof Error ? error.message : 'Failed to import collection';
+  if (!(error instanceof SyntaxError) || !format?.accept) return message;
+  return `This is not a ${importFormatName(format.id)} file (${format.accept.replaceAll(',', ', ')}): ${message}`;
 }
 
 /** Best-effort format sniff for a picked/dropped file; undefined when unsure. */

@@ -1,10 +1,7 @@
 import { Sha256 } from '@aws-crypto/sha256-js';
 import type { AwsRequestSigner } from '@shared/protocol/ai/provider-routes';
-import {
-  isS3SigningService,
-  SIGV4_EXTRA_UNSIGNABLE_HEADERS,
-  type SigV4Signer,
-} from '@shared/protocol/auth-signer';
+import { SIGV4_EXTRA_UNSIGNABLE_HEADERS, type SigV4Signer } from '@shared/protocol/auth-signer';
+import { canonicalSigV4Uri, isS3SigningService } from '@shared/protocol/sigv4-uri';
 import { HttpRequest } from '@smithy/protocol-http';
 import { SignatureV4 } from '@smithy/signature-v4';
 
@@ -96,12 +93,13 @@ export const smithySigV4Signer: SigV4Signer = async (args, creds) => {
   // an unsigned payload rather than letting @aws-crypto choke on a non-buffer.
   if (!hashable) headers['x-amz-content-sha256'] = 'UNSIGNED-PAYLOAD';
 
+  const doubleEncodePath = creds.doubleEncodePath ?? !isS3SigningService(creds.service);
   const request = new HttpRequest({
     method: args.method,
     protocol: url.protocol,
     hostname: url.hostname,
     ...(url.port ? { port: Number(url.port) } : {}),
-    path: url.pathname,
+    path: doubleEncodePath ? url.pathname : canonicalSigV4Uri(url.pathname, false),
     query,
     headers,
     ...(hashable && args.body !== undefined ? { body: args.body } : {}),
@@ -115,7 +113,7 @@ export const smithySigV4Signer: SigV4Signer = async (args, creds) => {
     },
     creds.region,
     creds.service,
-    { uriEscapePath: creds.doubleEncodePath ?? !isS3SigningService(creds.service) }
+    { uriEscapePath: doubleEncodePath }
   );
 
   const signed = await signer.sign(request, {

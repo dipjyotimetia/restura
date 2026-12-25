@@ -24,6 +24,7 @@ import {
   mapPostmanSettings,
   type ParseContext,
   parseQueryString,
+  queryRow,
   type Raw,
   secretKeyValue,
   str,
@@ -197,7 +198,7 @@ function convertUrl(
     const structured: V21UrlObject = url;
     full = typeof structured.raw === 'string' ? structured.raw : buildUrl(structured);
     if (Array.isArray(url.query)) {
-      params = url.query.filter(isObj).map(keyValue);
+      params = url.query.filter(isObj).map(queryRow);
     }
   } else {
     full = '';
@@ -321,6 +322,9 @@ function convertBodyObject(
       } else if (isObj(variables) || Array.isArray(variables)) {
         out.graphqlVariables = JSON.stringify(variables, null, 2);
       }
+      // Which operation of the document runs; without it the first one does.
+      const operationName = str(graphql.operationName);
+      if (operationName) out.graphqlOperationName = operationName;
       return out;
     }
     case 'file':
@@ -388,7 +392,11 @@ function requestSettings(
   const rest = mapped ? mapped.rest : ppb;
   if (rest !== undefined) {
     sidecar.protocolProfileBehavior = rest;
-    ctx.report.unmodelled('protocol-profile-behavior', name);
+    ctx.report.unmodelled(
+      'protocol-profile-behavior',
+      name,
+      isObj(rest) ? Object.keys(rest).join(', ') : undefined
+    );
   }
   return mapped?.settings;
 }

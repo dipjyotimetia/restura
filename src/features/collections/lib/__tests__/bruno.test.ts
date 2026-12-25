@@ -983,7 +983,7 @@ params:path {
   it('substitutes params:path values into :name URL segments (I8)', async () => {
     const { collection, warnings } = await importBrunoCollection(workspace);
     const getPost = requestNamed(collection.items, 'Get Post');
-    expect(getPost.url).toBe('{{base}}/users/42/posts/{{postId}}?expand=author');
+    expect(getPost.url).toBe('{{base}}/users/42/posts/{{postId}}');
     expect(getPost.params.map((p) => [p.key, p.value])).toEqual([['expand', 'author']]);
 
     // An empty path value cannot be substituted: the segment stays and is reported.

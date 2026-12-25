@@ -31,25 +31,27 @@ export function loadedItemFiles(
 /** Kept in the root document's extensions, not in files of their own. */
 const IN_ROOT_DOCUMENT = new Set(['sse', 'mcp', 'kafka', 'mqtt', 'socketio']);
 
+/** The items that are written to files of their own: `internalToOC` keeps their order. */
+export function inFileItems(items: readonly CollectionItem[], atRoot: boolean): CollectionItem[] {
+  return items.filter((item) =>
+    item.type === 'request' && item.request
+      ? !IN_ROOT_DOCUMENT.has(item.request.type)
+      : item.type === 'folder' || !atRoot
+  );
+}
+
 export interface PlacedItem {
   item: CollectionItem;
   node: LayoutNode;
 }
 
-/**
- * After a save: pair each item with the file it was laid out to. `internalToOC`
- * keeps item order and leaves out only what lives in the root document.
- */
+/** After a save: pair each item with the file it was laid out to. */
 export function placeItems(
   items: readonly CollectionItem[],
   nodes: readonly LayoutNode[],
   atRoot = true
 ): PlacedItem[] {
-  const inFiles = items.filter((item) =>
-    item.type === 'request' && item.request
-      ? !IN_ROOT_DOCUMENT.has(item.request.type)
-      : item.type === 'folder' || !atRoot
-  );
+  const inFiles = inFileItems(items, atRoot);
   if (inFiles.length !== nodes.length) throw new Error('Could not tell which file each item is in');
   return inFiles.flatMap((item, index) => {
     const node = nodes[index] as LayoutNode;

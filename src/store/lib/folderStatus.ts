@@ -1,4 +1,5 @@
 /** What this window knows about a collection's folder: item files, unreadable files, held edits. */
+import { unreadSettingsFile } from '@shared/collections/postman/auth-guard';
 import type { ItemFiles } from '@shared/opencollection/item-files';
 import {
   describeUnreadable,
@@ -166,13 +167,13 @@ export function findHeldEdits(
  */
 export function folderView(
   collection: Collection,
-  status: FolderStatus = {},
+  status: FolderStatus | undefined,
   keepLocal = false
-): { itemFiles: ItemFiles; unreadable: string[] } {
-  const { itemFiles = {}, unreadableFiles = [] } = status;
+): { itemFiles: ItemFiles; unreadable: string[]; isOpen: boolean } {
+  const { itemFiles = {}, unreadableFiles = [] } = status ?? {};
   const unreadable = new Set(unreadableFiles.map(({ path }) => path));
   if (keepLocal) {
-    const edits = findHeldEdits(collection, status) ?? {};
+    const edits = findHeldEdits(collection, status ?? {}) ?? {};
     const edited = Object.keys(edits).flatMap((id) => (edits[id] && itemFiles[id]) || []);
     for (const path of [...unreadable]) {
       const isHeld = heldPaths([path]);
@@ -186,7 +187,7 @@ export function folderView(
       }
     }
   }
-  return { itemFiles, unreadable: [...unreadable] };
+  return { itemFiles, unreadable: [...unreadable], isOpen: status !== undefined };
 }
 
 const isIn = (held: string, file: string | undefined): boolean => heldPaths([held])(file ?? '');
@@ -202,6 +203,16 @@ export function findFixedUnderEdit({
       kind === 'not-loaded' &&
       Object.entries(heldEdits).some(([id, edited]) => edited && isIn(path, itemFiles[id]))
   )?.path;
+}
+
+/** Files were fixed on disk that the window has not loaded, a folder's settings included. */
+export function hasFixedFiles(collection: Collection, { unreadableFiles = [] }: FolderStatus) {
+  if (unreadableFiles.some(({ kind }) => kind === 'not-loaded')) return true;
+  const isBroken = heldPaths(unreadableFiles.map(({ path }) => path));
+  return [...itemsById(collection).values()].some((item) => {
+    const file = unreadSettingsFile(item);
+    return file !== undefined && !isBroken(file);
+  });
 }
 
 export function forgetItems(collectionId: string): void {

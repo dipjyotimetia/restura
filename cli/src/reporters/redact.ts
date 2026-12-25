@@ -66,6 +66,7 @@ export function redactRunResult(result: RunResult): ReportedRunResult {
       ...(r.errorMessage !== undefined
         ? { errorMessage: redactDiagnosticText(r.errorMessage) }
         : {}),
+      ...(r.recovered !== undefined ? { recovered: redactDiagnosticText(r.recovered) } : {}),
       ...(r.assertions
         ? {
             assertions: r.assertions.map((a) =>

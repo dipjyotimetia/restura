@@ -53,6 +53,29 @@ describe('mqttManager (Electron path)', () => {
     expect(useMqttStore.getState().connections[id]!.status).toBe('connected');
   });
 
+  it('asks for every stored subscription on a new client, but only the unconfirmed ones in a resumed session', async () => {
+    const { emit, mqtt } = installElectronMock();
+    const id = useMqttStore.getState().createConnection();
+    const row = { requestedQos: 1 as const, status: 'subscribing' as const };
+    const asked = () =>
+      (mqtt.subscribe.mock.calls as unknown as Array<[{ topicFilter: string }]>).map(
+        ([params]) => params.topicFilter
+      );
+    const connectWith = async (sessionPresent: boolean) => {
+      mqtt.subscribe.mockClear();
+      useMqttStore.getState().upsertSubscription(id, { ...row, topicFilter: 'restored' });
+      useMqttStore
+        .getState()
+        .upsertSubscription(id, { ...row, topicFilter: 'seen', status: 'subscribed' });
+      await mqttManager.connect(useMqttStore.getState().connections[id]!);
+      emit(`mqtt:connected:${id}`, { sessionPresent });
+    };
+    await connectWith(false);
+    expect(asked()).toEqual(['restored', 'seen']);
+    await connectWith(true);
+    expect(asked()).toEqual(['restored']);
+  });
+
   it('leaves the stock connection timeout unset so the main-process global policy applies', async () => {
     const { mqtt } = installElectronMock();
     const id = useMqttStore.getState().createConnection();
@@ -279,6 +302,8 @@ describe('mqttManager (Electron path)', () => {
     expect(mqtt.subscribe).toHaveBeenLastCalledWith(
       expect.objectContaining({ connectionId: id, topicFilter: 'a/#', qos: 1 })
     );
+
+    emit(`mqtt:subscribed:${id}`, { topicFilter: 'a/#', grantedQos: 1 });
 
     // A resumed session keeps its subscriptions broker-side: nothing re-issued.
     await mqttManager.disconnect(id);

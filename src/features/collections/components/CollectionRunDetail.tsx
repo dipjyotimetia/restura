@@ -87,6 +87,23 @@ function RequestRow({ r, onRerun }: { r: CollectionRequestResult; onRerun?: () =
   );
 }
 
+/** What differs between a request here and in the compared run, in words. */
+function comparisonLine(r: CollectionRequestResult, other?: CollectionRequestResult): string {
+  if (!other) return 'No matching request in comparison run.';
+  const changes: string[] = [];
+  if (other.httpStatus !== r.httpStatus) {
+    changes.push(`status ${other.httpStatus ?? 'none'} → ${r.httpStatus ?? 'none'}`);
+  }
+  if (other.status !== r.status) changes.push(`${OUTCOME[other.status]} → ${OUTCOME[r.status]}`);
+  if (other.evidence?.hash !== r.evidence?.hash) changes.push('different response body');
+  if (changes.length === 0) return 'Same status and response.';
+  const delta = (r.durationMs ?? 0) - (other.durationMs ?? 0);
+  const speed = delta === 0 ? '' : ` · ${Math.abs(delta)} ms ${delta > 0 ? 'slower' : 'faster'}`;
+  return `Changed: ${changes.join(', ')}${speed}`;
+}
+
+const OUTCOME = { success: 'passed', failed: 'failed', skipped: 'skipped' } as const;
+
 export function CollectionRunDetail({
   run,
   onClose,
@@ -109,7 +126,12 @@ export function CollectionRunDetail({
   }
   const iterations = [...byIteration.keys()].sort((a, b) => a - b);
   const showIterationHeaders = run.iterations > 1;
-  const comparisonRequests = comparisonRun?.requests ?? [];
+  // The first of a request that ran more than once in an iteration, as before.
+  const compared = new Map<string, CollectionRequestResult>();
+  for (const r of comparisonRun?.requests ?? []) {
+    const key = `${r.iteration}:${r.itemId}`;
+    if (!compared.has(key)) compared.set(key, r);
+  }
 
   return (
     <Dialog
@@ -205,7 +227,10 @@ export function CollectionRunDetail({
         </DialogHeader>
         <ScrollArea className="flex-1 border border-sp-line rounded-sp-card">
           {iterations.map((iter) => (
-            <div key={iter}>
+            <div
+              key={iter}
+              className="[contain-intrinsic-height:auto_60px] [content-visibility:auto]"
+            >
               {showIterationHeaders && (
                 <div className="sticky top-0 bg-sp-solid px-3 py-1 text-sp-11 font-mono font-semibold text-muted-foreground">
                   Iteration {iter + 1}
@@ -213,25 +238,13 @@ export function CollectionRunDetail({
               )}
               <div className="divide-y divide-border/40">
                 {byIteration.get(iter)!.map((r, i) => {
-                  const other = comparisonRequests.find(
-                    (candidate) =>
-                      candidate.itemId === r.itemId && candidate.iteration === r.iteration
-                  );
-                  const changed =
-                    other &&
-                    (other.status !== r.status ||
-                      other.httpStatus !== r.httpStatus ||
-                      other.evidence?.hash !== r.evidence?.hash);
+                  const other = compared.get(`${r.iteration}:${r.itemId}`);
                   return (
                     <div key={`${r.itemId}-${i}`}>
                       <RequestRow r={r} onRerun={onRerun ? () => onRerun([r.itemId]) : undefined} />
                       {comparisonRun && (
                         <p className="px-9 pb-2 text-sp-11 text-muted-foreground">
-                          {!other
-                            ? 'No matching request in comparison run.'
-                            : changed
-                              ? `Changed: ${other.httpStatus ?? '-'} → ${r.httpStatus ?? '-'} · ${(r.durationMs ?? 0) - (other.durationMs ?? 0)}ms latency delta`
-                              : 'No status or retained-evidence change.'}
+                          {comparisonLine(r, other)}
                         </p>
                       )}
                     </div>

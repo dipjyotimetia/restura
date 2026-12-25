@@ -58,7 +58,7 @@ describe('flattenRunnables — effective script combining', () => {
     const runnables = flattenRunnables(items, undefined, { preRequestScript: 'COLLECTION_PRE' });
     expect(runnables).toHaveLength(1);
     expect(runnables[0]!.request.preRequestScript).toBe(
-      '{\nCOLLECTION_PRE\n}\n{\nFOLDER_PRE\n}\n{\nREQUEST_PRE\n}'
+      '{ //restura-script:collection\nCOLLECTION_PRE\n}\n{ //restura-script:folder\nFOLDER_PRE\n}\n{ //restura-script:request\nREQUEST_PRE\n}'
     );
   });
 
@@ -74,7 +74,7 @@ describe('flattenRunnables — effective script combining', () => {
     ];
     const runnables = flattenRunnables(items, undefined, { testScript: 'COLLECTION_TEST' });
     expect(runnables[0]!.request.testScript).toBe(
-      '{\nCOLLECTION_TEST\n}\n{\nFOLDER_TEST\n}\n{\nREQ_TEST\n}'
+      '{ //restura-script:collection\nCOLLECTION_TEST\n}\n{ //restura-script:folder\nFOLDER_TEST\n}\n{ //restura-script:request\nREQ_TEST\n}'
     );
   });
 
@@ -107,7 +107,7 @@ describe('flattenRunnables — effective script combining', () => {
     const runnables = flattenRunnables(items, 'inner', { preRequestScript: 'COLLECTION_PRE' });
     expect(runnables).toHaveLength(1);
     expect(runnables[0]!.request.preRequestScript).toBe(
-      '{\nCOLLECTION_PRE\n}\n{\nOUTER_PRE\n}\n{\nINNER_PRE\n}\n{\nREQ_PRE\n}'
+      '{ //restura-script:collection\nCOLLECTION_PRE\n}\n{ //restura-script:folder\nOUTER_PRE\n}\n{ //restura-script:folder\nINNER_PRE\n}\n{ //restura-script:request\nREQ_PRE\n}'
     );
     expect(runnables[0]!.folderPath).toEqual(['Outer', 'Inner']);
     expect(runnables[0]!.folderVariables).toEqual([

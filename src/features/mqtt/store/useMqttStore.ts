@@ -1,11 +1,17 @@
 import { v4 as uuidv4 } from 'uuid';
+import { z } from 'zod';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { reapMqttConnectionSecrets } from '@/features/mqtt/lib/mqttSecretReaper';
 import { emitMqttTimeline, toConsoleFrame } from '@/features/mqtt/lib/mqttStreamMirror';
 import { appendToConnectionLog } from '@/lib/shared/message-cap';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
-import { clearComposerDrafts } from '@/lib/shared/streaming/composerDrafts';
+import {
+  clearComposerDrafts,
+  composerRow,
+  mergeComposers,
+  persistComposers,
+} from '@/lib/shared/streaming/composerDrafts';
 import { createConnectionListeners } from '@/lib/shared/streaming/connectionListeners';
 import {
   type MessageAssertionConfig,
@@ -89,6 +95,37 @@ export interface MqttSubscription {
   status: 'subscribing' | 'subscribed' | 'error';
   options?: MqttSubscriptionOptions;
   subscriptionIdentifier?: number;
+}
+
+const storedSubscriptionSchema = z.object({
+  topicFilter: z.string().min(1),
+  requestedQos: z.union([z.literal(0), z.literal(1), z.literal(2)]),
+  options: z
+    .object({
+      noLocal: z.boolean().optional(),
+      retainAsPublished: z.boolean().optional(),
+      retainHandling: z.union([z.literal(0), z.literal(1), z.literal(2)]).optional(),
+    })
+    .optional(),
+  subscriptionIdentifier: z.number().int().positive().optional(),
+});
+
+/** Subscriptions read back from disk; a malformed one is dropped. */
+function storedSubscriptions(value: unknown): MqttSubscription[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry): MqttSubscription[] => {
+    const parsed = storedSubscriptionSchema.safeParse(entry);
+    if (!parsed.success) return [];
+    const { options, subscriptionIdentifier, ...asked } = parsed.data;
+    return [
+      {
+        ...asked,
+        ...(options ? { options: options as MqttSubscriptionOptions } : {}),
+        ...(subscriptionIdentifier !== undefined ? { subscriptionIdentifier } : {}),
+        status: 'subscribing',
+      },
+    ];
+  });
 }
 
 export interface MqttMessage {
@@ -488,7 +525,13 @@ export const useMqttStore = create<MqttState>()(
           }),
         },
       ],
-      onRehydrate: (state) => sanitizeAssertionConfigs(state?.connections, 'messageAssertion'),
+      onRehydrate: (state) => {
+        sanitizeAssertionConfigs(state?.connections, 'messageAssertion');
+        for (const conn of Object.values(state?.connections ?? {})) {
+          conn.subscriptions = storedSubscriptions(conn.subscriptions);
+        }
+      },
+      merge: mergeComposers('mqtt'),
       partialize: (state) => ({
         connections: Object.fromEntries(
           Object.entries(state.connections).map(([id, conn]) => [
@@ -500,8 +543,15 @@ export const useMqttStore = create<MqttState>()(
               // IPC time in the main process.
               status: 'disconnected' as const,
               messages: [] as MqttMessage[],
+              ...composerRow('mqtt', id),
               droppedCount: undefined,
-              subscriptions: [] as MqttSubscription[],
+              // What the user asked for; Connect sends it to the broker again.
+              subscriptions: conn.subscriptions.map(
+                ({ grantedQos: _granted, ...asked }): MqttSubscription => ({
+                  ...asked,
+                  status: 'subscribing',
+                })
+              ),
               assignedClientId: undefined,
               serverTopicAliasMaximum: undefined,
               ...(conn.connectProperties?.authenticationData
@@ -530,3 +580,5 @@ export const useMqttStore = create<MqttState>()(
     })
   )
 );
+
+persistComposers('mqtt', () => useMqttStore.setState({}));

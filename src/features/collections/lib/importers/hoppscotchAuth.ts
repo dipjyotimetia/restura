@@ -34,6 +34,7 @@ const hoppAuth = z
         tokenEndpoint: z.string().optional(),
         clientID: z.string().optional(),
         clientSecret: z.string().optional(),
+        clientAuthentication: z.string().optional(),
         scopes: z.string().optional(),
         token: z.string().optional(),
         username: z.string().optional(),
@@ -134,6 +135,9 @@ function hoppOAuth2ToInternal(auth: z.infer<typeof hoppAuth>): NonNullable<AuthC
     ...(grant ? { grantType: grant } : {}),
     ...(clientId ? { clientId } : {}),
     ...(clientSecret ? { clientSecret } : {}),
+    ...(info.clientAuthentication === 'AS_BASIC_AUTH_HEADERS'
+      ? { clientAuthentication: 'basic' as const }
+      : {}),
     ...(authorizationUrl ? { authorizationUrl } : {}),
     ...(tokenUrl ? { tokenUrl } : {}),
     ...(scope ? { scope } : {}),

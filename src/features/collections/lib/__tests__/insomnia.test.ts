@@ -317,20 +317,20 @@ describe('importInsomniaCollection', () => {
       makeFixture([
         { _id: 'wrk_1', _type: 'workspace', name: 'WS' },
         {
-          _id: 'req_ntlm',
+          _id: 'req_hawk',
           _type: 'request',
-          name: 'NTLM call',
+          name: 'Hawk call',
           method: 'GET',
           url: 'https://example.com',
           parentId: 'wrk_1',
-          authentication: { type: 'ntlm', username: 'u', password: 'p' },
+          authentication: { type: 'hawk', id: 'u', key: 'p' },
         },
       ])
     );
 
     expect(requestOf(result.collection.items[0]).auth.type).toBe('none');
     expect(result.warnings).toEqual([
-      { kind: 'unsupported-auth', authType: 'ntlm', requestName: 'NTLM call' },
+      { kind: 'unsupported-auth', authType: 'hawk', requestName: 'Hawk call' },
     ]);
   });
 
