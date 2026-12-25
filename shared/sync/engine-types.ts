@@ -52,3 +52,15 @@ export class SyncBlobExistsError extends Error {
 export function isSyncBlobExistsError(error: unknown): error is SyncBlobExistsError {
   return error instanceof SyncBlobExistsError;
 }
+
+export type SyncIntegrityCode =
+  'manifest' | 'index-auth' | 'hash-mismatch' | 'blob-mismatch' | 'revision' | 'resolution';
+
+export class SyncIntegrityError extends Error {
+  readonly code: SyncIntegrityCode;
+  constructor(message: string, code: SyncIntegrityCode = 'manifest') {
+    super(message);
+    this.name = 'SyncIntegrityError';
+    this.code = code;
+  }
+}

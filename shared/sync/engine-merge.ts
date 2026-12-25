@@ -13,6 +13,7 @@ import { JSON_SCHEMA, load } from 'js-yaml';
 import { LAYOUT_ROOT_FILE } from '../opencollection/layout';
 import type { OpenCollection } from '../opencollection/schemas';
 import { serializeOpenCollectionYAML } from '../opencollection/serializer';
+import { alignRenames } from './engine-renames';
 import type { SyncFileConflict } from './engine-types';
 import { createStructuredMerge } from './structured-merge';
 
@@ -129,11 +130,18 @@ function serialize(doc: unknown): string {
  * remote version a conflict was raised against (see `SyncFileConflict`).
  */
 export function mergeFiles(
-  base: Files,
-  local: Files,
-  remote: Files,
+  baseFiles: Files,
+  localFiles: Files,
+  remoteFiles: Files,
   remoteSha256: (path: string) => string | null
-): { merged: Map<string, string>; conflicts: SyncFileConflict[] } {
+): {
+  merged: Map<string, string>;
+  conflicts: SyncFileConflict[];
+  /** Both sides under the paths of `merged` (renames followed). */
+  local: Files;
+  remote: Files;
+} {
+  const { base, local, remote, remotePath } = alignRenames(baseFiles, localFiles, remoteFiles);
   const merged = new Map<string, string>();
   const conflicts: SyncFileConflict[] = [];
   const positions = mergePositions(base, local, remote);
@@ -149,7 +157,7 @@ export function mergeFiles(
       ...(b !== undefined ? { base: b } : {}),
       ...(l !== undefined ? { local: l } : {}),
       ...(r !== undefined ? { remote: r } : {}),
-      remoteSha256: remoteSha256(path),
+      remoteSha256: remoteSha256(remotePath(path)),
       localSha256: null,
     });
     let result: string | undefined;
@@ -174,5 +182,21 @@ export function mergeFiles(
     const moved = seq !== undefined && seqOf(result) !== seq;
     merged.set(path, moved ? serialize(withSeq(parseYaml(result), seq)) : result);
   }
-  return { merged, conflicts };
+  return { merged, conflicts, local, remote };
+}
+
+/**
+ * One device deleted a folder in which the other added or changed a request:
+ * the request stays, and so must the folder's own file. Without it the folder
+ * is named after its directory and its auth, variables and scripts are gone.
+ */
+export function keepFolderFiles(merged: Map<string, string>, sides: readonly Files[]): void {
+  for (const path of [...merged.keys()]) {
+    for (let end = path.lastIndexOf('/'); end > 0; end = path.lastIndexOf('/', end - 1)) {
+      const file = path.slice(0, end) + FOLDER_META;
+      if (merged.has(file)) continue;
+      const kept = sides.map((side) => side.get(file)).find((text) => text !== undefined);
+      if (kept !== undefined) merged.set(file, kept);
+    }
+  }
 }

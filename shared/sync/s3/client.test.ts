@@ -11,6 +11,7 @@ import {
   type S3Location,
   type S3Transport,
   type S3WireRequest,
+  s3ErrorFor,
 } from './client';
 import { createWorkerS3Transport } from './wire';
 
@@ -138,6 +139,15 @@ describe('S3 client over the signing transport', () => {
       `"The bucket refused access (403 SignatureDoesNotMatch). Check the credentials and bucket policy."`
     );
     expect(String((err as S3Error).message)).not.toMatch(/SECRET|my-bucket|amazonaws/);
+  });
+
+  it.each([
+    [403, 'RequestTimeTooSkewed', /the clock is wrong .* Set the date and time/],
+    [400, 'ExpiredToken', /credentials for this bucket have expired .* Enter new ones/],
+    [400, 'Weird', /The bucket request failed \(400 Weird\)/],
+  ])('says what to do about %s %s', (status, code, message) => {
+    const body = new TextEncoder().encode(`<Error><Code>${code}</Code></Error>`);
+    expect(s3ErrorFor(status, body).message).toMatch(message);
   });
 
   it('refuses objects over the size cap', async () => {
