@@ -1,5 +1,7 @@
 import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
+import { refreshTabsAtLaunch } from '@/store/lib/refreshTabsAtLaunch';
+import { useCollectionStore } from '@/store/useCollectionStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { McpRequest } from '@/types';
 import { useMcpStore } from '../../store/useMcpStore';
@@ -25,6 +27,13 @@ const open = (...requests: Array<{ id: string }>) =>
   });
 const requestOf = (tabId: string) =>
   useRequestStore.getState().tabs.find((tab) => tab.id === tabId)?.request as McpRequest;
+const keepRootsOnConnection = (savedFor = URL) => {
+  const id = useMcpStore.getState().createConnection(savedFor);
+  const record = useMcpStore.getState().connections[id];
+  if (!record) throw new Error('no connection');
+  useMcpStore.setState({ connections: { [id]: { ...record, roots: ROOTS } } });
+  return id;
+};
 const render = () => renderHook(() => useMcpTabConnection()).result;
 
 beforeEach(() =>
@@ -68,17 +77,35 @@ describe('useMcpTabConnection', () => {
     ['the server they were set for', URL, ROOTS],
     ['no other server', 'https://elsewhere.example.com', undefined],
   ])('moves folders kept by an older version to %s', (_name, savedFor, roots) => {
-    const store = useMcpStore.getState();
-    const id = store.createConnection(savedFor);
-    const { connections } = useMcpStore.getState();
-    const record = connections[id];
-    if (!record) throw new Error('no connection');
-    useMcpStore.setState({ connections: { [id]: { ...record, roots: ROOTS } } });
+    const id = keepRootsOnConnection(savedFor);
     open(request('a'));
     const result = render();
     expect(result.current.active?.id).toBe(id);
     expect(result.current.active).not.toHaveProperty('roots');
     expect(requestOf('tab-a').roots).toEqual(roots);
     expect(useRequestStore.getState().tabs[0]?.isDirty).toBe(false);
+  });
+
+  it('keeps moved folders in the tab of a saved request over the next launch', () => {
+    keepRootsOnConnection();
+    const saved = request('a');
+    useCollectionStore.setState({
+      collections: [
+        {
+          id: 'c',
+          name: 'API',
+          items: [{ id: 'a', name: 'a', type: 'request', request: saved }],
+        },
+      ],
+    });
+    open(saved);
+    useRequestStore.setState(({ tabs }) => ({
+      tabs: tabs.map((tab) => ({ ...tab, savedRequestId: 'a' })),
+    }));
+    render();
+    act(() => void refreshTabsAtLaunch());
+    expect(requestOf('tab-a').roots).toEqual(ROOTS);
+    // The folders are not in the saved request yet, and the tab says so.
+    expect(useRequestStore.getState().tabs[0]?.isDirty).toBe(true);
   });
 });

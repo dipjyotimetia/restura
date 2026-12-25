@@ -47,7 +47,11 @@ export function useMcpTabConnection(): McpTabConnection {
     const legacyRoots = takeLegacyRoots(connectionId);
     const { updateRequestForTab } = useRequestStore.getState();
     if (legacyRoots?.length && connection.url === url) {
-      updateRequestForTab(activeTabId, { roots: legacyRoots }, { keepClean: true });
+      // A tab without edits is reloaded from its saved request at the next launch,
+      // which does not hold these folders: there they are an unsaved change.
+      const tab = useRequestStore.getState().tabs.find(({ id }) => id === activeTabId);
+      const keepClean = tab?.savedRequestId === undefined;
+      updateRequestForTab(activeTabId, { roots: legacyRoots }, { keepClean });
     }
     if (connection.url !== url) setUrl(connectionId, url);
     if (transport !== undefined && connection.transport !== transport) {
