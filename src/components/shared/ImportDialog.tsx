@@ -44,7 +44,6 @@ import { uniqueName } from '@/features/collections/lib/names';
 import { openShareLink } from '@/features/share/lib/shareClient';
 import { useResettableTimeout } from '@/hooks/useResettableTimeout';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
-import { refusedSecretsMessage } from '@/lib/shared/secretBatch';
 import { convertCollectionSecretsToHandles } from '@/lib/shared/secretRef-migrations';
 import { assertValidEnvironments } from '@/lib/shared/store-validators';
 import { cn } from '@/lib/shared/utils';
@@ -241,10 +240,10 @@ export default function ImportDialog({
   // Only the desktop app shows the checkbox; elsewhere this returns its input.
   const withStoredSecrets = async (collection: Collection) =>
     storeSecretsAsHandles
-      ? convertCollectionSecretsToHandles(collection, (count) =>
+      ? convertCollectionSecretsToHandles(collection, (description) =>
           toast.warning(`"${collection.name}" was imported`, {
             duration: Infinity,
-            description: refusedSecretsMessage(count),
+            description,
           })
         )
       : collection;

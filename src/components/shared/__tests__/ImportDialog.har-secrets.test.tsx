@@ -9,7 +9,7 @@ vi.mock('@/lib/shared/platform', async (importOriginal) => ({
   isElectron: () => true,
 }));
 const convert = vi.hoisted(() =>
-  vi.fn(async (collection: Collection, _onRefused?: (count: number) => void) => ({
+  vi.fn(async (collection: Collection, _onRefused?: (message: string) => void) => ({
     ...collection,
     description: 'converted',
   }))
@@ -83,13 +83,13 @@ describe('ImportDialog HAR import with keychain storage', () => {
 
   it('says how many secrets the keychain did not take', async () => {
     convert.mockImplementationOnce(async (collection, onRefused) => {
-      onRefused?.(1351);
+      onRefused?.('1351 secrets stayed');
       return { ...collection, description: 'converted' };
     });
     await importHar(true);
     expect(toast.warning).toHaveBeenCalledWith(
       expect.stringMatching(/was imported$/),
-      expect.objectContaining({ description: expect.stringMatching(/^1351 secrets could not/) })
+      expect.objectContaining({ description: '1351 secrets stayed' })
     );
   });
 

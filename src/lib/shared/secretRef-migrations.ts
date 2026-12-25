@@ -16,7 +16,7 @@ import { coerceToInlineSecret, isInlineSecretRef } from '@shared/secrets/secret-
 import type { AuthConfig, Collection, CollectionItem, HttpRequest, Request } from '@/types';
 import { SECRET_FIELDS_BY_AUTH_BLOCK } from './auth-secret-fields';
 import { getElectronAPI, isElectron } from './platform';
-import { createSecretBatcher, type SecretsStore } from './secretBatch';
+import { createSecretBatcher, refusedSecretsMessage, type SecretsStore } from './secretBatch';
 
 type SecretBlock = keyof typeof SECRET_FIELDS_BY_AUTH_BLOCK;
 
@@ -268,14 +268,14 @@ function ancestorForChildren(
  */
 export async function convertCollectionSecretsToHandles(
   collection: Collection,
-  /** Told how many secrets the keychain store refused; those stay in the collection. */
-  onRefused?: (count: number) => void
+  /** Gets a message for the user when the keychain store refused some; those stay in place. */
+  onRefused?: (message: string) => void
 ): Promise<Collection> {
   if (!isElectron()) return collection;
   const batcher = desktopSecretBatcher();
   const converted = await convertCollection(collection, batcher?.store);
   const refused = batcher?.refused() ?? 0;
-  if (refused > 0) onRefused?.(refused);
+  if (refused > 0) onRefused?.(refusedSecretsMessage(refused));
   return converted;
 }
 

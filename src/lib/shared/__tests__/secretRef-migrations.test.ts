@@ -413,7 +413,7 @@ describe('convertCollectionSecretsToHandles — secrets the keychain refuses', (
     const { converted, onRefused } = await convert(async ({ value }) =>
       value === 'no' ? { ok: false, error: 'locked' } : { ok: true, id: 'h' }
     );
-    expect(onRefused.mock.calls).toEqual([[1]]);
+    expect(onRefused.mock.calls).toEqual([[expect.stringMatching(/^1 secret could not/)]]);
     expect(converted.auth?.bearer?.token).toMatchObject({ kind: 'handle', id: 'h' });
     expect(converted.items?.[0]?.auth?.bearer?.token).toBe('no');
   });
