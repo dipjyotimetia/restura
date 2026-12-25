@@ -34,7 +34,7 @@ interface Saved {
   /** The store's row exactly as stored; a different one means someone else wrote. */
   main: string;
   /** Row id of each stored entry. */
-  ids: Map<unknown, string>;
+  ids: Map<object, string>;
   /** Entry rows no list refers to may exist (after a restore or a broken-off write). */
   sweep: boolean;
 }
@@ -42,7 +42,7 @@ interface Saved {
 export interface EntryRowsPlan {
   /** JSON of the store's own row. */
   json: string;
-  ids: Map<unknown, string>;
+  ids: Map<object, string>;
 }
 
 const entryPrefix = (name: string) => `${name}#`;
@@ -50,6 +50,14 @@ const entryPrefix = (name: string) => `${name}#`;
 export function createEntryRows(field: string, getTable: () => unknown) {
   const table = () => getTable() as RowTable;
   const saved = new Map<string, Saved>();
+  /** Row id per entry for the session, so a write that is tried again fills the same rows. */
+  const rowIds = new WeakMap<object, string>();
+
+  const rowIdOf = (name: string, entry: object): string => {
+    const id = rowIds.get(entry) ?? `${entryPrefix(name)}${uuidv4()}`;
+    rowIds.set(entry, id);
+    return id;
+  };
 
   /** Entry rows of `name` that `keep` does not mention. */
   const strayRows = async (name: string, keep: ReadonlySet<string>): Promise<string[]> => {
@@ -65,14 +73,9 @@ export function createEntryRows(field: string, getTable: () => unknown) {
     /** Split `value` into the store's row and its entries. Touches nothing on disk. */
     plan(name: string, value: StorageValue<unknown>): EntryRowsPlan {
       const state = value.state as Record<string, unknown>;
-      const entries = Array.isArray(state[field]) ? (state[field] as unknown[]) : [];
-      const known = saved.get(name)?.ids;
-      const ids = new Map<unknown, string>();
-      const rows = entries.map((entry) => {
-        const id = ids.get(entry) ?? known?.get(entry) ?? `${entryPrefix(name)}${uuidv4()}`;
-        ids.set(entry, id);
-        return id;
-      });
+      const entries = Array.isArray(state[field]) ? (state[field] as object[]) : [];
+      const ids = new Map(entries.map((entry) => [entry, rowIdOf(name, entry)]));
+      const rows = entries.map((entry) => ids.get(entry));
       return { json: JSON.stringify({ ...value, state: { ...state, [field]: [] }, rows }), ids };
     },
 
@@ -91,6 +94,13 @@ export function createEntryRows(field: string, getTable: () => unknown) {
       const base = saved.get(name);
       const trusted = base !== undefined && (await table().get(name))?.encryptedData === base.main;
       const fresh = [...plan.ids].filter(([entry]) => !trusted || !base.ids.has(entry));
+      const keep = new Set(plan.ids.values());
+      if (trusted && base.sweep) {
+        // First, so that attempts broken off before do not add up on a full disk.
+        const listed = new Set([...keep, ...base.ids.values()]);
+        await table().bulkDelete(await strayRows(name, listed));
+        base.sweep = false;
+      }
       let last: Row[] = [];
       for (let i = 0; i < fresh.length; i += CHUNK) {
         const chunk = await Promise.all(
@@ -108,11 +118,11 @@ export function createEntryRows(field: string, getTable: () => unknown) {
       }
       if (!mayWrite()) return false;
 
-      const keep = new Set(plan.ids.values());
       await table().db.transaction('rw', table(), async () => {
         await table().bulkPut([...last, createStorageRecord(name, main)]);
-        const gone = trusted ? [...base.ids.values()].filter((id) => !keep.has(id)) : [];
-        if (!trusted || base.sweep) gone.push(...(await strayRows(name, keep)));
+        const gone = trusted
+          ? [...base.ids.values()].filter((id) => !keep.has(id))
+          : await strayRows(name, keep);
         if (gone.length > 0) await table().bulkDelete(gone);
       });
       saved.set(name, { main, ids: plan.ids, sweep: false });
@@ -133,12 +143,12 @@ export function createEntryRows(field: string, getTable: () => unknown) {
     ): Promise<{ value: StorageValue<unknown>; unreadable: number }> {
       const { rows, ...value } = blob as Blob;
       if (!Array.isArray(rows)) {
-        if (remember) saved.delete(name);
+        if (remember) saved.set(name, { main, ids: new Map(), sweep: true });
         return { value: blob, unreadable: 0 };
       }
       const wanted = rows.filter((id): id is string => typeof id === 'string');
       const entries: unknown[] = [];
-      const ids = new Map<unknown, string>();
+      const ids = new Map<object, string>();
       let unreadable = 0;
       for (let i = 0; i < wanted.length; i += CHUNK) {
         const found = await table().bulkGet(wanted.slice(i, i + CHUNK));
@@ -149,10 +159,14 @@ export function createEntryRows(field: string, getTable: () => unknown) {
             try {
               const json = await open(row.encryptedData);
               suffix = UNPARSEABLE_SUFFIX;
-              return { id: row.id, entry: JSON.parse(json) as unknown };
+              const entry: unknown = JSON.parse(json);
+              if (typeof entry !== 'object' || entry === null) throw new Error('not an entry');
+              return { id: row.id, entry };
             } catch {
               unreadable++;
-              if (remember) await quarantineRow(table(), row.id, suffix, row.encryptedData);
+              // The row is the only copy: fail the read, which blocks writes to this store.
+              if (remember && !(await quarantineRow(table(), row.id, suffix, row.encryptedData)))
+                throw new Error(`Could not set aside unreadable entry ${row.id}`);
               return undefined;
             }
           })
@@ -161,6 +175,7 @@ export function createEntryRows(field: string, getTable: () => unknown) {
           if (!row) continue;
           entries.push(row.entry);
           ids.set(row.entry, row.id);
+          rowIds.set(row.entry, row.id);
         }
       }
       if (remember) saved.set(name, { main, ids, sweep: true });

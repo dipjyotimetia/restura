@@ -201,6 +201,55 @@ describe('one row per history entry', () => {
     expect(await entryRowCount()).toBe(1);
   });
 
+  it('a first split broken off half way keeps the old row, and tries do not pile up', async () => {
+    const many = Array.from({ length: 60 }, (_, i) => entry(i));
+    const oldRow = JSON.stringify(value(many, 5));
+    await db.history.put({
+      id: NAME,
+      timestamp: 0,
+      method: '',
+      url: '',
+      encryptedData: oldRow,
+    });
+    for (let start = 0; start < 3; start++) {
+      __resetDexieStorageStateForTests();
+      const storage = open();
+      const loaded = (await storage.getItem(NAME)) as Value;
+      expect(historyOf(loaded)).toHaveLength(60);
+      // Two of three groups land, then the disk is full; twice per start.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        const bulkPut = db.history.bulkPut.bind(db.history);
+        const put = vi.spyOn(db.history, 'bulkPut');
+        put.mockImplementationOnce(bulkPut as never);
+        put.mockImplementationOnce(bulkPut as never);
+        put.mockRejectedValueOnce(new DOMException('full', 'QuotaExceededError'));
+        await storage.setItem(NAME, { ...loaded, version: 6 });
+        put.mockRestore();
+      }
+      expect((await db.history.get(NAME))?.encryptedData).toBe(oldRow);
+      expect(await entryRowCount()).toBe(50);
+    }
+    __resetDexieStorageStateForTests();
+    const storage = open();
+    const loaded = (await storage.getItem(NAME)) as Value;
+    await storage.setItem(NAME, { ...loaded, version: 6 });
+    expect(await entryRowCount()).toBe(60);
+    expect(historyOf(await open().getItem(NAME))).toEqual(many.map((e) => e.id));
+  });
+
+  it('blocks writes when an unreadable entry cannot be set aside', async () => {
+    await open().setItem(NAME, value([entry(1), entry(2)]));
+    const broken = (await rowIds()).find((id) => id.startsWith(`${NAME}#`)) as string;
+    await db.history.update(broken, { encryptedData: 'null' });
+    vi.spyOn(db.history, 'put').mockRejectedValue(new Error('disk'));
+    const storage = open();
+    expect(await storage.getItem(NAME)).toBeNull();
+    vi.mocked(db.history.put).mockRestore();
+    await storage.setItem(NAME, value([entry(3)]));
+    expect((await db.history.get(broken))?.encryptedData).toBe('null');
+    expect(await entryRowCount()).toBe(2);
+  });
+
   it('a backup counts, restores and sweeps the entries', async () => {
     await open().setItem(NAME, value([entry(1), entry(2)]));
     const backup = await exportDexieData();
