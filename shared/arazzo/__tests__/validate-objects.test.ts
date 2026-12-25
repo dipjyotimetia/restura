@@ -84,8 +84,8 @@ describe('checkDeclaredParameters', () => {
 describe('validateParameters', () => {
   it('ignores an absent list and rejects a non-list', () => {
     const c = collect();
-    validateParameters(document, undefined, '/p', c.err);
-    validateParameters(document, 'nope' as never, '/p', c.err);
+    validateParameters(document, undefined, '/p', c.err, c.warn);
+    validateParameters(document, 'nope' as never, '/p', c.err, c.warn);
     expect(c.codes()).toEqual(['error:invalid-parameters:/p']);
   });
 
@@ -95,7 +95,8 @@ describe('validateParameters', () => {
       document,
       [{ reference: '$components.parameters.missing' }, null as never],
       '/p',
-      c.err
+      c.err,
+      c.warn
     );
     expect(c.issues.map((issue) => issue.message)).toEqual([
       "Reference '$components.parameters.missing' does not resolve to a component parameter.",
@@ -118,7 +119,8 @@ describe('validateParameters', () => {
         { reference: '$components.parameters.apiKey', value: 'override' },
       ],
       '/p',
-      c.err
+      c.err,
+      c.warn
     );
     expect(c.codes()).toEqual([
       'error:invalid-parameter:/p/0',
@@ -138,6 +140,7 @@ describe('validateParameters', () => {
       ],
       '/w',
       c.err,
+      c.warn,
       true
     );
     expect(c.codes()).toEqual(['error:duplicate-parameter:/w/1']);
@@ -155,7 +158,8 @@ describe('validateParameters', () => {
         },
       ],
       '/p',
-      c.err
+      c.err,
+      c.warn
     );
     expect(c.codes()).toEqual(['error:unsupported-selector:/p/0/value']);
   });
@@ -169,11 +173,16 @@ describe('checkSelectorValues', () => {
         list: [{ context: '$response.body', selector: '/a', type: { version: 'x' } }],
         ok: { context: '$response.body', selector: '$.a', type: 'jsonpath' },
         ptr: { context: '$response.body', selector: '/a', type: { type: 'jsonpointer' } },
+        count: { context: '$response.body', selector: '$.a.length', type: 'jsonpath' },
       },
       '/v',
-      c.err
+      c.err,
+      c.warn
     );
-    expect(c.codes()).toEqual(['error:unsupported-selector:/v/list/0']);
+    expect(c.codes()).toEqual([
+      'error:unsupported-selector:/v/list/0',
+      'warning:nonstandard-jsonpath:/v/count/selector',
+    ]);
     expect(c.issues[0]?.message).toBe(
       "Selector type 'unknown' is not supported (jsonpath, jsonpointer)."
     );
@@ -183,11 +192,11 @@ describe('checkSelectorValues', () => {
     let deep: unknown = { context: '$response.body', selector: '/a', type: 'xpath' };
     for (let i = 0; i < 40; i += 1) deep = [deep];
     const c = collect();
-    checkSelectorValues(deep, '/v', c.err);
+    checkSelectorValues(deep, '/v', c.err, c.warn);
     expect(c.issues).toEqual([]);
     let shallow: unknown = { context: '$response.body', selector: '/a', type: 'xpath' };
     for (let i = 0; i < 5; i += 1) shallow = [shallow];
-    checkSelectorValues(shallow, '/v', c.err);
+    checkSelectorValues(shallow, '/v', c.err, c.warn);
     expect(c.codes()).toEqual(['error:unsupported-selector:/v/0/0/0/0/0']);
   });
 });
@@ -221,6 +230,7 @@ describe('validateCriteria', () => {
         { context: '$response.body', condition: '$.items[?@.id == 2]', type: 'jsonpath' },
         { context: '$response.body', condition: '$[(@.length-1)]', type: 'jsonpath' },
         { context: '$response.body', condition: '$.{$inputs.key}', type: 'jsonpath' },
+        { context: '$response.body', condition: '$.items[?(@.id == 2)]', type: 'jsonpath' },
       ],
       '/c',
       c.err,
@@ -234,6 +244,7 @@ describe('validateCriteria', () => {
       'error:unsupported-xpath:/c/7',
       'error:unsupported-criterion-type:/c/8',
       'warning:nonstandard-jsonpath:/c/10/condition',
+      'warning:nonstandard-jsonpath:/c/12/condition',
     ]);
     expect(c.issues[0]?.message).toBe(
       "Condition '$statusCode ==' does not parse: Condition ends unexpectedly."
@@ -329,8 +340,8 @@ describe('validateActions', () => {
 describe('validateOutputs', () => {
   it('ignores absent outputs and rejects a non-map', () => {
     const c = collect();
-    validateOutputs(undefined, '/o', c.err);
-    validateOutputs(['a'] as never, '/o', c.err);
+    validateOutputs(undefined, '/o', c.err, c.warn);
+    validateOutputs(['a'] as never, '/o', c.err, c.warn);
     expect(c.codes()).toEqual(['error:invalid-outputs:/o']);
   });
 
@@ -343,7 +354,8 @@ describe('validateOutputs', () => {
         sel: { context: '$response.body', selector: '/a', type: 'xpath' },
       },
       '/o',
-      c.err
+      c.err,
+      c.warn
     );
     expect(c.codes()).toEqual([
       'error:invalid-output-name:/o/bad name',

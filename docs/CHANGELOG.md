@@ -276,8 +276,9 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   Condition or Sequence, and the inspector shows what runs inside.
 - **Arazzo.** An HTTP step without `successCriteria` fails on a status outside
   200 to 299 instead of passing on a 500, JSONPath criteria written as in RFC
-  9535 match, closing the run dialog no longer leaves the run going unseen, and
-  CLI reports count a recovered step as passed.
+  9535 match (paths that worked before keep their result, with a warning where
+  the RFC reads them another way), closing the run dialog no longer leaves the
+  run going unseen, and CLI reports count a recovered step as passed.
 - **Load tests** no longer count Restura's own request limit as server errors or
   block the next Send, and ask before closing throws a run away.
 - **Collection runs.** `{{$guid}}` and the other dynamic variables are filled in,
