@@ -447,7 +447,8 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   Sentry SDK added `sentry-trace` and `baggage` to every request you sent.
 - **Damaged or unreadable saved data is announced** (desktop). Restura used to
   start empty without a word. It now says so, keeps the damaged files, and can
-  restore the copy it makes at every start.
+  restore the copy it makes at every start. The offer returns at every start until
+  you restore the copy or continue without it.
 - **Changes that cannot be saved are announced**, for example on a full disk,
   and are saved by themselves once there is room. Quitting before that asks first.
 - **A damaged keychain-secrets or vault file** is named when it is replaced by an
@@ -465,7 +466,7 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   used to answer "You're up to date".
 - **Privacy.** Clear all data and Secure delete also remove the request log, lowering
   **Max history items** deletes the entries over it within seconds, and Reset to
-  defaults no longer turns crash reports back on.
+  defaults no longer turns crash reports back on or changes that number.
 - After a crash right after Ctrl+S, the open tab shows the saved request.
 - **Imports send what the other tool sends.** Bruno queries go out once instead
   of twice, and a zip with a top folder keeps its collection settings. HAR
