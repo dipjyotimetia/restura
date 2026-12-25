@@ -7,7 +7,7 @@ import { expect, test } from '../fixtures/electronApp';
  */
 test.describe('Desktop-only protocol surfaces', () => {
   test('MQTT and Kafka modes are offered in the new-request menu', async ({ app: page }) => {
-    await page.getByRole('button', { name: 'Choose request protocol', exact: true }).click();
+    await page.getByRole('button', { name: 'New request', exact: true }).click();
     // Each menu item embeds a ProtoChip whose label ("MQTT"/"Kafka") prefixes the
     // accessible name. Match on the descriptive label as a substring rather than exact.
     await expect(page.getByRole('menuitem', { name: 'MQTT', exact: true })).toBeVisible();

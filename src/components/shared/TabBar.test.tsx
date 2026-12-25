@@ -40,7 +40,7 @@ describe('TabBar', () => {
   it('renders the new-tab button when no tabs are open', () => {
     render(<TabBar />);
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
-    expect(screen.getByRole('button', { name: 'Choose request protocol' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'New request' })).toBeInTheDocument();
   });
 
   it('labels a saved GraphQL request tab GQL, not HTTP', () => {
@@ -63,7 +63,7 @@ describe('TabBar', () => {
     const user = userEvent.setup();
     render(<TabBar />);
 
-    await user.click(screen.getByRole('button', { name: 'Choose request protocol' }));
+    await user.click(screen.getByRole('button', { name: 'New request' }));
 
     expect(screen.getByRole('menuitem', { name: 'Kafka' })).toBeInTheDocument();
   });
@@ -71,7 +71,7 @@ describe('TabBar', () => {
   it('lists the new-request menu in a fixed order with fixed labels', async () => {
     const user = userEvent.setup();
     render(<TabBar />);
-    await user.click(screen.getByRole('button', { name: 'Choose request protocol' }));
+    await user.click(screen.getByRole('button', { name: 'New request' }));
     expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toMatchInlineSnapshot(`
       [
         "HTTP",
@@ -92,7 +92,7 @@ describe('TabBar', () => {
     const user = userEvent.setup();
     render(<TabBar />);
 
-    await user.click(screen.getByRole('button', { name: 'Choose request protocol' }));
+    await user.click(screen.getByRole('button', { name: 'New request' }));
 
     for (const name of ['Kafka', 'MQTT']) {
       const item = screen.getByRole('menuitem', { name });

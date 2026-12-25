@@ -8,7 +8,7 @@ import {
   Settings,
   Sparkles,
 } from 'lucide-react';
-import type { ReactElement, ReactNode } from 'react';
+import { type ReactElement, type ReactNode, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { EnvironmentQuickSwitch } from '@/components/shared/EnvironmentQuickSwitch';
 import { Floater, Kbd } from '@/components/ui/spatial';
@@ -253,6 +253,11 @@ interface ShortcutTooltipProps {
   /** Registry id from `lib/shared/shortcuts`; its key caps render as `Kbd`. */
   shortcutId?: string;
   side?: 'top' | 'bottom' | 'left' | 'right';
+  /**
+   * Keeps the tooltip closed, e.g. while the control's own menu is open: Radix
+   * menu triggers prevent the press that would otherwise dismiss it.
+   */
+  suppressed?: boolean;
   children: ReactElement;
 }
 
@@ -264,12 +269,15 @@ export function ShortcutTooltip({
   label,
   shortcutId,
   side = 'bottom',
+  suppressed = false,
   children,
 }: ShortcutTooltipProps) {
+  const [open, setOpen] = useState(false);
+  if (suppressed && open) setOpen(false);
   const keys = shortcutId ? shortcutKeys(shortcutId) : undefined;
   return (
     <TooltipProvider delayDuration={300}>
-      <Tooltip>
+      <Tooltip open={open && !suppressed} onOpenChange={setOpen}>
         <TooltipTrigger asChild>{children}</TooltipTrigger>
         <TooltipContent side={side} className="flex items-center gap-2">
           <span>{label}</span>

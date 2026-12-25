@@ -141,6 +141,7 @@ interface ProtocolPickerProps {
   exclude?: readonly RequestMode[];
   align?: 'start' | 'center' | 'end';
   sideOffset?: number;
+  onOpenChange?: (open: boolean) => void;
 }
 
 /** Dropdown of every protocol, opened from `trigger`. */
@@ -150,11 +151,12 @@ export function ProtocolPicker({
   exclude,
   align = 'start',
   sideOffset = 6,
+  onOpenChange,
 }: ProtocolPickerProps) {
   // Picking opens a tab that takes focus; only a dismissed menu gives it back.
   const picked = useRef(false);
   return (
-    <DropdownMenu>
+    <DropdownMenu {...(onOpenChange ? { onOpenChange } : {})}>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       <DropdownMenuContent
         align={align}

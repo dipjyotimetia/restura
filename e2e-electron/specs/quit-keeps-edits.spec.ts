@@ -41,7 +41,7 @@ test('a parameter still in the new row is kept by quit, a tab switch and Ctrl+S'
   await page.getByRole('textbox', { name: 'New entry key' }).click();
   await page.keyboard.type('first');
 
-  await page.getByRole('button', { name: 'New HTTP request' }).focus();
+  await page.getByRole('button', { name: 'New request', exact: true }).focus();
   await expect(rowKeys()).toHaveCount(1);
   await page.getByRole('textbox', { name: 'New entry key' }).click();
   await page.keyboard.type('second');

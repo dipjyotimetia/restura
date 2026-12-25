@@ -25,27 +25,39 @@ const makeHttp = (name: string): HttpRequest => ({
 
 const tabNames = () => useRequestStore.getState().tabs.map((t) => t.request.name);
 
-describe('TabBar new-request split button', () => {
+describe('TabBar new-request button', () => {
   beforeEach(() => {
     platform.electron = true;
     useRequestStore.setState({ tabs: [], activeTabId: null, isLoading: false });
   });
 
-  it('opens an HTTP request straight from the main part', async () => {
+  it('asks for the protocol instead of opening an HTTP request', async () => {
     const user = userEvent.setup();
     render(<TabBar />);
-    await user.click(screen.getByRole('button', { name: 'New HTTP request' }));
-    const tabs = useRequestStore.getState().tabs;
-    expect(tabs).toHaveLength(1);
-    expect(tabs[0]?.request.type).toBe('http');
-    expect(screen.queryByRole('menu')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'New request' }));
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(useRequestStore.getState().tabs).toHaveLength(0);
+    await user.click(screen.getByRole('menuitem', { name: 'gRPC' }));
+    expect(useRequestStore.getState().tabs.map((t) => t.request.type)).toEqual(['grpc']);
   });
 
-  it('opens the protocol picker from the caret', async () => {
+  it('drops its tooltip while the picker is open', async () => {
+    const user = userEvent.setup();
+    render(<TabBar />);
+    const plus = screen.getByRole('button', { name: 'New request' });
+    await user.hover(plus);
+    expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+    // Press only: in a browser the open menu blocks the click that would follow.
+    await user.pointer({ keys: '[MouseLeft>]', target: plus });
+    expect(screen.getByRole('menu')).toBeInTheDocument();
+    expect(screen.queryByRole('tooltip', { hidden: true })).toBeNull();
+  });
+
+  it('lists every protocol in order', async () => {
     const user = userEvent.setup();
     const onChangeMode = vi.fn();
     render(<TabBar onChangeMode={onChangeMode} />);
-    await user.click(screen.getByRole('button', { name: 'Choose request protocol' }));
+    await user.click(screen.getByRole('button', { name: 'New request' }));
     expect(
       screen.getAllByRole('menuitem').map((el) => el.getAttribute('aria-label'))
     ).toMatchInlineSnapshot(`

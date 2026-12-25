@@ -8,15 +8,16 @@ export const modes = {
   socketio: 'Socket.IO',
   sse: 'SSE',
   mcp: 'MCP',
-  // Desktop-only: only present in the menu when isElectron() is true (e.g. the
-  // mocked-Electron MQTT e2e). On the web build the item is gated off.
+  // Desktop-only: enabled when isElectron() is true (the desktop suite and the
+  // mocked-Electron MQTT e2e). On the web build the items are gated off.
   mqtt: 'MQTT',
+  kafka: 'Kafka',
 } as const;
 
 export type Mode = keyof typeof modes;
 
 export async function switchMode(page: Page, mode: Mode): Promise<void> {
-  await page.getByRole('button', { name: 'Choose request protocol', exact: true }).click();
+  await page.getByRole('button', { name: 'New request', exact: true }).click();
   // Menu items carry the protocol's full name as their accessible name (the
   // decorative chip and Desktop-only badge are excluded), so match exactly.
   await page.getByRole('menuitem', { name: modes[mode], exact: true }).click();

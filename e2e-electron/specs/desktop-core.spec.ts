@@ -9,7 +9,6 @@ import { expect, test } from '../fixtures/servers';
  * contextBridge, npm undici's own classes, and Electron's navigation events.
  */
 async function openSse(page: Page, url: string): Promise<void> {
-  await page.getByRole('button', { name: 'New HTTP request' }).click();
   await switchMode(page, 'sse');
   await page.getByPlaceholder('https://echo.restura.dev/sse').fill(url);
   await page.getByRole('button', { name: 'Start SSE stream' }).click();
@@ -44,7 +43,7 @@ test.describe('Desktop core', () => {
   });
 
   test('a raw deflate body is decoded', async ({ app: page, servers }) => {
-    await page.getByRole('button', { name: 'New HTTP request' }).click();
+    await switchMode(page, 'http');
     await setUrl(page, `${servers.http.url}/deflate-raw`);
     await sendButton(page).click();
     await expect(page.getByText('"deflated"').first()).toBeVisible();
@@ -53,7 +52,7 @@ test.describe('Desktop core', () => {
   test('a refused connection is explained without Electron or proxy wording', async ({
     app: page,
   }) => {
-    await page.getByRole('button', { name: 'New HTTP request' }).click();
+    await switchMode(page, 'http');
     await setUrl(page, 'http://127.0.0.1:1/');
     await sendButton(page).click();
     // The visible panel, not the screen reader announcement that says the same.

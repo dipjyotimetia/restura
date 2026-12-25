@@ -17,7 +17,7 @@ test.describe('Phone layout', () => {
     ['MCP', 'Connect'],
   ] as const) {
     test(`${protocol}: the address and ${action} fit the screen`, async ({ app: page }) => {
-      await page.getByRole('button', { name: 'Choose request protocol' }).tap();
+      await page.getByRole('button', { name: 'New request', exact: true }).tap();
       await page.getByRole('menuitem', { name: protocol, exact: true }).tap();
 
       const bar = page.locator('.sp-target-bar:visible');

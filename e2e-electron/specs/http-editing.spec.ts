@@ -5,6 +5,7 @@ import {
   sendButton,
   settingsTab,
   setUrl,
+  switchMode,
 } from '../../e2e/utils/selectors';
 import { expect, test } from '../fixtures/servers';
 
@@ -14,7 +15,7 @@ import { expect, test } from '../fixtures/servers';
  * event, which hid every one of these bugs.
  */
 async function newHttpTab(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'New HTTP request', exact: true }).click();
+  await switchMode(page, 'http');
   await expect(sendButton(page)).toBeVisible();
 }
 

@@ -17,7 +17,7 @@ webTest.describe('MQTT — web build gating', () => {
   webTest(
     'is shown in the web new-request menu only as a disabled desktop-only entry',
     async ({ app: page }) => {
-      await page.getByRole('button', { name: 'Choose request protocol', exact: true }).click();
+      await page.getByRole('button', { name: 'New request', exact: true }).click();
       // The accessible name also carries the "Desktop only" badge, so anchor
       // on the full protocol name at the start rather than an exact match.
       for (const name of [/^MQTT\b/, /^Kafka\b/]) {
