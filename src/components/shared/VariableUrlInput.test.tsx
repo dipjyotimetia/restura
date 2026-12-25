@@ -83,22 +83,25 @@ describe('VariableUrlInput', () => {
     it('is selected by the first click, so a paste replaces it', async () => {
       render(<Harness initial={ECHO_URLS.http} />);
       await userEvent.click(field());
-      expect(selected(field())).toBe(ECHO_URLS.http);
+      await waitFor(() => expect(selected(field())).toBe(ECHO_URLS.http));
       await userEvent.paste('http://127.0.0.1:9766/echo');
       expect(field()).toHaveValue('http://127.0.0.1:9766/echo');
     });
 
-    it('keeps the caret of a second click and of a right click with a selection', () => {
+    it('is selected by a right click, not by a second click or a drag', async () => {
       render(<Harness initial={ECHO_URLS.http} />);
       field().focus();
       field().setSelectionRange(3, 3);
       fireEvent.mouseDown(field());
       fireEvent.mouseUp(field());
-      expect(selected(field())).toBe('');
       field().blur();
+      fireEvent.mouseDown(field(), { clientX: 10 });
+      fireEvent.mouseUp(field(), { clientX: 60 });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(selected(field())).toBe('');
       fireEvent.mouseDown(field(), { button: 2 });
       fireEvent.contextMenu(field());
-      expect(selected(field())).toBe(ECHO_URLS.http);
+      await waitFor(() => expect(selected(field())).toBe(ECHO_URLS.http));
     });
 
     it('leaves a URL of the user alone', async () => {

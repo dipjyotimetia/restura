@@ -63,10 +63,13 @@ export function VariableUrlInput({
 
   // The first click into a new tab's example URL selects it, as in a browser's
   // address bar, so a pasted URL replaces it instead of landing inside.
-  const firstClick = useRef(false);
-  const selectExample = (input: HTMLInputElement) => {
-    if (firstClick.current && input.selectionStart === input.selectionEnd) input.select();
-    firstClick.current = false;
+  const firstClickAt = useRef<number | null>(null);
+  const selectExample = (input: HTMLInputElement, x: number | null) => {
+    const from = firstClickAt.current;
+    firstClickAt.current = null;
+    if (from === null) return;
+    // Dragging selects a part of it. The browser still places its caret after this.
+    if (x === null || Math.abs(x - from) < 4) setTimeout(() => input.select(), 0);
   };
 
   const pasteOneLine = (event: React.ClipboardEvent<HTMLInputElement>) => {
@@ -102,16 +105,16 @@ export function VariableUrlInput({
         onScroll={syncScroll}
         onPaste={pasteOneLine}
         onMouseDown={(event) => {
-          firstClick.current =
-            event.currentTarget !== document.activeElement && EXAMPLE_URLS.has(value);
+          const example = event.currentTarget !== document.activeElement && EXAMPLE_URLS.has(value);
+          firstClickAt.current = example ? event.clientX : null;
           onMouseDown?.(event);
         }}
         onMouseUp={(event) => {
-          selectExample(event.currentTarget);
+          selectExample(event.currentTarget, event.clientX);
           onMouseUp?.(event);
         }}
         onContextMenu={(event) => {
-          selectExample(event.currentTarget);
+          selectExample(event.currentTarget, null);
           onContextMenu?.(event);
         }}
         value={value}
