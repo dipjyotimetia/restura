@@ -8,8 +8,8 @@ import { CoalescingBuffer } from '@/lib/shared/streaming/coalescingBuffer';
 import {
   clearComposerDrafts,
   composerRow,
+  mergeComposers,
   persistComposers,
-  restoreComposers,
 } from '@/lib/shared/streaming/composerDrafts';
 import {
   coerceAssertionConfig,
@@ -513,10 +513,7 @@ export const useWebSocketStore = create<WebSocketState>()(
           }),
         },
       ],
-      merge: (row, current) => ({
-        ...current,
-        ...restoreComposers('websocket', row as Partial<typeof current> | undefined),
-      }),
+      merge: mergeComposers('websocket'),
       partialize: (state) => ({
         // Don't persist messages or connection status to avoid stale data
         connections: Object.fromEntries(

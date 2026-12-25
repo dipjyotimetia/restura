@@ -58,7 +58,9 @@ describe('mqttManager (Electron path)', () => {
     const id = useMqttStore.getState().createConnection();
     const row = { requestedQos: 1 as const, status: 'subscribing' as const };
     const asked = () =>
-      mqtt.subscribe.mock.calls.map(([params]) => (params as { topicFilter: string }).topicFilter);
+      (mqtt.subscribe.mock.calls as unknown as Array<[{ topicFilter: string }]>).map(
+        ([params]) => params.topicFilter
+      );
     const connectWith = async (sessionPresent: boolean) => {
       mqtt.subscribe.mockClear();
       useMqttStore.getState().upsertSubscription(id, { ...row, topicFilter: 'restored' });

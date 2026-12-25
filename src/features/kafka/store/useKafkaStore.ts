@@ -7,6 +7,7 @@ import {
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { onlyHandle } from '@/features/kafka/lib/kafkaSecretKeys';
 import { reapKafkaConnectionSecrets } from '@/features/kafka/lib/kafkaSecretReaper';
 import { emitKafkaTimeline, toConsoleFrame } from '@/features/kafka/lib/kafkaStreamMirror';
 import { appendToConnectionLog } from '@/lib/shared/message-cap';
@@ -14,8 +15,8 @@ import { createPersistedStore } from '@/lib/shared/persistence/createPersistedSt
 import {
   clearComposerDrafts,
   composerRow,
+  mergeComposers,
   persistComposers,
-  restoreComposers,
 } from '@/lib/shared/streaming/composerDrafts';
 import { createConnectionListeners } from '@/lib/shared/streaming/connectionListeners';
 import {
@@ -601,10 +602,7 @@ export const useKafkaStore = create<KafkaState>()(
         },
       ],
       onRehydrate: (state) => sanitizeAssertionConfigs(state?.connections, 'messageAssertion'),
-      merge: (row, current) => ({
-        ...current,
-        ...restoreComposers('kafka', row as Partial<typeof current> | undefined),
-      }),
+      merge: mergeComposers('kafka'),
       partialize: (state) => ({
         connections: Object.fromEntries(
           Object.entries(state.connections).map(([id, conn]) => [
@@ -631,18 +629,6 @@ export const useKafkaStore = create<KafkaState>()(
 );
 
 persistComposers('kafka', () => useKafkaStore.setState({}));
-
-/** Keep only opaque handles — anything else must never reach persistence. */
-function onlyHandle(value: unknown): KafkaSecretHandle | undefined {
-  if (!value || typeof value !== 'object') return undefined;
-  const ref = value as { kind?: unknown; id?: unknown; label?: unknown };
-  if (ref.kind !== 'handle' || typeof ref.id !== 'string') return undefined;
-  return {
-    kind: 'handle',
-    id: ref.id,
-    ...(typeof ref.label === 'string' ? { label: ref.label } : {}),
-  };
-}
 
 export function redactKafkaSasl(sasl: KafkaSasl): KafkaSasl {
   if (isKafkaPasswordSasl(sasl)) {

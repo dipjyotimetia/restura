@@ -140,9 +140,16 @@ export function composerRow(protocol: ComposerProtocol, connectionId: string) {
   return composer ? { composer } : {};
 }
 
+/** A store's `merge`: its persisted row over the defaults, drafts taken out. */
+export const mergeComposers =
+  (protocol: ComposerProtocol) =>
+  <S extends object>(row: unknown, current: S): S => ({
+    ...current,
+    ...restoreComposers(protocol, row as Partial<S> | undefined),
+  });
+
 /**
- * Take the drafts out of a persisted `{ connections }` row, for the store's
- * `merge`. A malformed one is dropped, and one already typed here is kept.
+ * Take the drafts out of a persisted `{ connections }` row. A malformed one is dropped, and one already typed here is kept.
  */
 export function restoreComposers<S>(protocol: ComposerProtocol, persisted: S): S {
   const connections = (persisted as { connections?: unknown } | undefined)?.connections;

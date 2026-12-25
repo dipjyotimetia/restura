@@ -9,8 +9,8 @@ import { createPersistedStore } from '@/lib/shared/persistence/createPersistedSt
 import {
   clearComposerDrafts,
   composerRow,
+  mergeComposers,
   persistComposers,
-  restoreComposers,
 } from '@/lib/shared/streaming/composerDrafts';
 import { createConnectionListeners } from '@/lib/shared/streaming/connectionListeners';
 import {
@@ -531,10 +531,7 @@ export const useMqttStore = create<MqttState>()(
           conn.subscriptions = storedSubscriptions(conn.subscriptions);
         }
       },
-      merge: (row, current) => ({
-        ...current,
-        ...restoreComposers('mqtt', row as Partial<typeof current> | undefined),
-      }),
+      merge: mergeComposers('mqtt'),
       partialize: (state) => ({
         connections: Object.fromEntries(
           Object.entries(state.connections).map(([id, conn]) => [
