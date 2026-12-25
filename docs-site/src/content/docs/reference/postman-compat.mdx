@@ -18,7 +18,7 @@ Looking for collection import/export (Postman v2.x and v3 files)? See [Import & 
 | `pm.environment` / `pm.collectionVariables` / `pm.globals` / `pm.variables` | Full `get`/`set`/`unset`/`has`. `pm.environment` writes from pre-request and test scripts are saved to the active environment (a collection run saves to the run's environment; the CLI keeps them for the run only); a desktop secret-handle variable is never overwritten. A collection's script writing to a shared (global) environment is held until you approve it once for that collection. On a single Send, in a collection run and in the CLI (the `--env` file plus `--env-var` overrides), `pm.environment.get`/`has` read the environment's own values only, as in Postman. A pre-request `pm.globals.set` also applies to the request being sent unless a higher-precedence scope defines the key. `pm.variables` writes last for the request (and the run). `pm.collectionVariables` reads/writes the request's actual owning collection and persists mutations back to it. Writes made before a script error are kept. |
 | `pm.test(name, fn)` | Test assertions with named scope. Sync or `async`: a returned promise is awaited, and a rejection (or a promise that never settles) fails the test. `pm.test(name)` with no callback is reported as skipped. |
 | `pm.expect(value)` | `chai`-style assertions: `.to.equal`, `.to.be.a`, `.to.include`, `.to.have.property`, etc. |
-| `pm.iterationData` | Data-driven runs (CSV / JSON rows) — `.get`/`.set`/`.has`/`.toObject()` reflect the actual current row during a collection run (single-send: empty). |
+| `pm.iterationData` | Data-driven runs (CSV / JSON rows) — `.get`/`.set`/`.has`/`.toObject()` reflect the actual current row during a collection run (single-send: empty). Values from a JSON file keep their type; `{{name}}` is text. |
 | `pm.info` | `.requestName`, `.requestId`, `.iteration`, `.iterationCount`, `.eventName` (`'prerequest'` / `'test'`) — populated from the real request during a send or collection run. |
 | `pm.execution.location` | `.collectionName`, `.currentRequestName`, `.folderPath` — always a real object (never `undefined`), populated during collection/folder runs. |
 | `pm.cookies` | Cookie jar lookup, plus `.jar()` for get/getAll/set/unset/clear; each also accepts Postman's `(error, result)` callback. |
@@ -27,7 +27,11 @@ Looking for collection import/export (Postman v2.x and v3 files)? See [Import & 
 | `pm.visualizer.set(template, data)` | Custom HTML response visualizations. |
 | `pm.vault` | Encrypted secret vault (`await pm.vault.get(...)`). Restura-native. Desktop only. |
 | `require(name)` | Bundled library set: `ajv`, `buffer`, `chai`, `cheerio`, `crypto-js`, `csv-parse/sync`, `lodash`, `moment`, `postman-collection`, `tv4`, `uuid`, `xml2js`. |
-| `console.log/warn/error` | Output to the script panel. |
+| `pm.test.skip(name, fn)` | Reported as skipped. |
+| `pm.variables.replaceIn(text)` | Fills in `{{name}}` and dynamic variables. Also on `pm.environment`, `pm.globals` and `pm.collectionVariables`. |
+| `console.*` | Output to the script panel: `log`, `info`, `warn`, `error`, `debug`, `table`, `dir`, `trace`, `group`, `assert`, `count`, `time`. `clear` does nothing. |
+| `setTimeout`, `setInterval`, `setImmediate` | The script waits for them, inside its time limit. |
+| `responseBody`, `responseCode`, `responseTime`, `responseHeaders` | Legacy globals with the same values as `pm.response`. |
 | `postman.setEnvironmentVariable` / `getEnvironmentVariable` / `clearEnvironmentVariable` | Legacy pre-`pm` API — aliases for `pm.environment.*`. |
 | `postman.setGlobalVariable` / `getGlobalVariable` / `clearGlobalVariable` | Legacy aliases for `pm.globals.*`. |
 | `postman.setNextRequest(name)` | Legacy alias for `pm.execution.setNextRequest(name)`. |

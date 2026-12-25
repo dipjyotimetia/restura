@@ -19,7 +19,9 @@ To check how one endpoint holds up under load, run it through the built-in load 
 
 Press **Stop** to end a run early; it is then marked **stopped** rather than done.
 
-Results land in the **Runs** panel, where each run is recorded so you can compare and re-run. Re-running goes back to the request's tab (or opens the request as it was, if you have changed or closed it since) with the same total and concurrency filled in. Export the recorded load runs as JSON or CSV (name, method, URL, completion time, req/s, the latency stats, the numbers you set, and whether you stopped it early). The request itself (headers, auth, and body) is left out, because it can carry credentials.
+Closing the dialog during a run asks first; **Stop & close** ends the run and keeps what it measured.
+
+Results land in the **Runs** panel, where each run is recorded so you can compare and re-run. They are kept until you quit Restura, because a run holds its request with its credentials; export them to keep them longer. Re-running goes back to the request's tab (or opens the request as it was, if you have changed or closed it since) with the same total and concurrency filled in. Export the recorded load runs as JSON or CSV (name, method, URL, completion time, req/s, the latency stats, the numbers you set, and whether you stopped it early). The request itself (headers, auth, and body) is left out, because it can carry credentials.
 
 ## What you get back
 
@@ -32,7 +34,7 @@ Results land in the **Runs** panel, where each run is recorded so you can compar
 Each iteration is recorded as a sample with its status code and outcome, so failures show up in the success rate rather than skewing the latency numbers silently.
 
 <Aside type="caution" title="Web concurrency is capped">
-On the web build the browser limits concurrent connections per origin (~6), so the effective concurrency is lower than the number you set. The Worker proxy also rate-limits to about 100 requests per minute. For higher-concurrency runs use the [desktop app](/overview/install/), which is bounded only by its IPC rate budget; results above either budget include self-inflicted throttling. See the [capability matrix](/reference/capability-matrix/).
+On the web build the browser limits concurrent connections per origin (~6), so the effective concurrency is lower than the number you set. The Worker proxy also rate-limits to about 100 requests per minute. For higher-concurrency runs use the [desktop app](/overview/install/), which sends up to 10,000 requests a second. When Restura's own limit is reached, the run waits and says so; those requests are sent again later and never counted as errors. See the [capability matrix](/reference/capability-matrix/).
 </Aside>
 
 ## When to reach for the CLI instead

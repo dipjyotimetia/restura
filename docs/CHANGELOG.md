@@ -163,6 +163,39 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Fixed
 
+- **Workflows are honest about failures.** A failed `pm.test` or a script that
+  throws now fails the workflow step, in the app and in `restura workflow run`
+  (which now runs scripts and response variables), with the test's name in the
+  error; `try` / `catch` can handle it. Workflows that passed over failing tests
+  before now fail. A step's own time limit can be caught too, all bindings are
+  checked before the first request, `${.list.body.items[0].id}` works, requests
+  appear in the Console, and the CLI prints the workflow's output.
+- **Workflow graph.** Requests, values and waits can be put into a For each, Try,
+  Condition or Sequence, and the inspector shows what runs inside.
+- **Arazzo.** An HTTP step without `successCriteria` fails on a status outside
+  200 to 299 instead of passing on a 500, JSONPath criteria written as in RFC
+  9535 match, closing the run dialog no longer leaves the run going unseen, and
+  CLI reports count a recovered step as passed.
+- **Load tests** no longer count Restura's own request limit as server errors or
+  block the next Send, and ask before closing throws a run away.
+- **Collection runs.** `{{$guid}}` and the other dynamic variables are filled in,
+  `pm.iterationData.get` keeps the types of a JSON data file, a run of thousands
+  of requests no longer slows down the window, exported JUnit and HTML name the
+  iteration and the failed test, and the same CSV gives the same rows in the app
+  and the CLI. A line break in a variable is sent as `%0A` in a URL.
+- **Scripts.** `setTimeout`, `console.debug` and friends, `pm.test.skip`,
+  `replaceIn` and the old `responseCode` globals work, `console.log` shows `NaN`,
+  `Map` and `Set`, endless recursion is a readable error, and error lines count
+  from the script they are in.
+- **`restura run` reports** name the failed tests in the live and HTML output,
+  show skipped requests as skipped, and give a request without a response the
+  status 0 instead of 502 or 504.
+- **AI.** More than six models in the Playground wait their turn, a base URL may
+  end in `/v1`, evals wait as long as `Retry-After` asks, the agent suite builder
+  sets the task and the model, Arena no longer ranks a model that never answered,
+  redaction keeps JSON valid, and a stopped chat reply says so.
+- **Mock server** says which routes only answer with a placeholder, and answers
+  `HEAD`.
 - **"No Auth" stays "No Auth" in files.** A request imported from Postman with
   an explicit "No Auth" lost that when its collection was saved to a folder,
   exported as OpenCollection or synced, and after a reload it sent the

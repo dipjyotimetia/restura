@@ -79,7 +79,7 @@ Test scripts get the response body as text everywhere (`response.body`, `pm.resp
 | `pm.environment.get/set/unset/has`         | ✅ — writes from pre-request and test scripts are saved to the active environment (on single Send, and in a collection run to the run's environment). On single Send, in collection runs and in the CLI (the `--env` file plus `--env-var` overrides), `get`/`has` read the environment's own values only, as in Postman; `pm.variables` gives the merged view ⁴ |
 | `pm.collectionVariables.get/set/unset/has` | ✅ — reads/writes the request's owning collection and persists mutations back to it              |
 | `pm.globals.get/set`                       | ✅ — a pre-request `set` also applies to the request being sent, unless a higher-precedence scope (environment, collection/folder, iteration data, a local write) defines the key |
-| `pm.iterationData.get/set/has/toObject`    | ✅ — reflects the current CSV/JSON row during a data-driven collection run (empty on single send) |
+| `pm.iterationData.get/set/has/toObject`    | ✅ — reflects the current CSV/JSON row during a data-driven collection run (empty on single send). Values from a JSON file keep their type; `{{name}}` is text |
 
 ⁴ A variable stored as a desktop secret handle is never overwritten or removed by a script (the app says which keys it skipped). A script from a collection writes without asking only to an environment scoped to that collection (or when the request is not in any collection). Writes from a collection's script to a shared (global) environment are held and Restura asks once per collection and environment: **Save** stores them and later writes from that collection, **Don't save** keeps them for that request or run only — so an imported collection cannot silently redirect your other requests (and the secrets they send). With no environment selected, writes last only for the request or run. The CLI has no environment file to write back: `pm.environment` writes carry through the run only.
 
@@ -107,6 +107,11 @@ A script that throws keeps the variable writes it made before the error, and the
 | `pm.visualizer.set(template, data)`             | ✅ — rendered in a sandboxed iframe tab                                                                                                            |
 | `pm.vault`                                      | ✅ desktop only (`await pm.vault.get(...)`)                                                                                                        |
 | `require(name)`                                 | ✅ bundled set: `ajv`, `buffer`, `chai`, `cheerio`, `crypto-js`, `csv-parse/sync`, `lodash`, `moment`, `postman-collection`, `tv4`, `uuid`, `xml2js`          |
+| `pm.test.skip(name, fn)`                        | ✅ — reported as skipped |
+| `scope.replaceIn(text)` (`pm.variables`, `environment`, `globals`, `collectionVariables`) | ✅ — fills in `{{name}}` and dynamic variables |
+| `console.*`                                     | ✅ — `log`, `info`, `warn`, `error`, `debug`, `table`, `dir`, `trace`, `group`, `assert`, `count`, `time`; `clear` does nothing |
+| `setTimeout`, `setInterval`, `setImmediate`     | ✅ — the script waits for them, inside its time limit |
+| Legacy `responseBody`, `responseCode`, `responseTime`, `responseHeaders` | ✅ — the same values as `pm.response` |
 | Legacy `postman.*` and `tests["label"] = bool`  | ✅ — aliases for `pm.environment.*`, `pm.globals.*`, `pm.execution.setNextRequest`, and `pm.test`                                                   |
 
 ### Utilities
