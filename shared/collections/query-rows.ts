@@ -43,13 +43,19 @@ export function dropRepeatedQuery(
         text,
         key: decode(eq === -1 ? text : text.slice(0, eq)),
         value: eq === -1 ? '' : text.slice(eq + 1),
+        nameOnly: eq === -1,
       };
     });
-  const afterExact = pairs.filter(({ key, value }) => {
+  const afterExact = pairs.filter(({ key, value, nameOnly }) => {
     const row = claim((r) => decode(r.key) === key && decode(r.value) === decode(value));
     if (row === undefined) return true;
     // Same value, but `%2B` in the URL and `+` in the row are different on the wire.
-    params[row] = { ...(params[row] as KeyValue), value: wireValue(value) };
+    // `nameOnly` keeps `?wsdl` from going out as `?wsdl=`.
+    params[row] = {
+      ...(params[row] as KeyValue),
+      value: wireValue(value),
+      ...(nameOnly ? { nameOnly } : {}),
+    };
     return false;
   });
   const left = afterExact.filter(({ key }) => claim((r) => decode(r.key) === key) === undefined);

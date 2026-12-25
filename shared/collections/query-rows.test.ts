@@ -53,4 +53,10 @@ describe('dropRepeatedQuery', () => {
       '%E2%82=x',
     ]);
   });
+
+  it('marks a name written without `=`, so `?wsdl` stays a flag', () => {
+    const { params } = dropRepeatedQuery('http://h/u?wsdl&a=', [row('wsdl', ''), row('a', '')]);
+    expect(params[0]).toHaveProperty('nameOnly', true);
+    expect(params[1]).not.toHaveProperty('nameOnly');
+  });
 });
