@@ -48,6 +48,11 @@ async function workflowsOf(page: Page, collection: string): Promise<Locator> {
     .locator('xpath=ancestor::*[.//button[@title="New workflow"]][1]');
 }
 
+// The window is shared: leave it on the tab the other specs expect.
+test.afterEach(async ({ app: page }) => {
+  await page.getByRole('tab', { name: 'Collections', exact: true }).click();
+});
+
 test('a load test above the request limit reports no errors, and the next Send works', async ({
   app: page,
   servers,

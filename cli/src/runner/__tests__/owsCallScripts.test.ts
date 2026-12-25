@@ -128,12 +128,11 @@ describe('scripts of a workflow call in the CLI', () => {
           {
             id: 'v',
             name: 'token',
-            source: 'body',
-            expression: '$.token',
-            scope: 'session',
+            expression: 'res.body.token',
+            scope: 'runtime',
             enabled: true,
           },
-        ] as unknown as HttpRequest['responseVariables'],
+        ],
       }),
       {},
       async () => ok
