@@ -218,8 +218,7 @@ function GraphQLRequestBuilder() {
     let handshake: ReturnType<typeof prepareSubscriptionHandshake>;
     const openClient = subscriptionClientRef.current;
     const renewed = renewSubscriptionLogin(httpRequest);
-    if (renewed && !(await renewed)) return;
-    if (subscriptionClientRef.current !== openClient) return;
+    if (renewed && !((await renewed) && subscriptionClientRef.current === openClient)) return;
     try {
       handshake = prepareSubscriptionHandshake(httpRequest);
     } catch (err) {
@@ -392,9 +391,8 @@ function GraphQLRequestBuilder() {
         .publish(originTabId, query, graphqlErrors, sentQueryFromBody(sentBody));
       if (response.status === 0) {
         // The response panel explains it, unless another tab is open.
-        if (useRequestStore.getState().activeTabId !== originTabId) {
-          toast.error(`Request failed: ${failureTitle(response.body, isElectron())}`);
-        }
+        const isShown = useRequestStore.getState().activeTabId === originTabId;
+        if (!isShown) toast.error(`Request failed: ${failureTitle(response.body, isElectron())}`);
       } else if (response.status < 200 || response.status >= 300) {
         toast.error(`Request failed: ${response.status}`, {
           description: response.statusText,
