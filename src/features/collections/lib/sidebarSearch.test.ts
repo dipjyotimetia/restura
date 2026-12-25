@@ -179,3 +179,20 @@ describe('history buckets', () => {
     ]);
   });
 });
+
+describe('historyTarget of a URL with params', () => {
+  it('shows the query, so sends that differ in it can be told apart and found', () => {
+    const entry = (value: string) =>
+      ({
+        request: {
+          ...http('r', 'https://x.dev/echo'),
+          params: [{ id: 'p', key: 'i', value, enabled: true }],
+        },
+      }) as HistoryItem;
+    expect(historyTarget(entry('5'))).toBe('https://x.dev/echo?i=5');
+    expect(historyItemMatches(entry('5'), 'i=5')).toBe(true);
+    expect(historyTarget({ ...entry('5'), resolvedUrl: 'https://x.dev/echo?i=6' })).toBe(
+      'https://x.dev/echo?i=6'
+    );
+  });
+});
