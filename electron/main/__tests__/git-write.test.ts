@@ -146,7 +146,9 @@ describe.skipIf(!gitAvailable)('git write operations (temp repo)', () => {
   });
 
   it('rejects invalid branch names', async () => {
-    await expect(gitCreateBranch(dir, 'bad name with spaces')).rejects.toThrow(/invalid ref/i);
+    await expect(gitCreateBranch(dir, 'bad name with spaces')).rejects.toThrow(
+      /not a valid branch name/
+    );
   });
 
   it('classifies a real remote-tracking branch as remote, drops origin/HEAD', async () => {
