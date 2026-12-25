@@ -66,7 +66,11 @@ const SseEventRow = memo(function SseEventRow({ item: entry }: LogRowProps<SseLo
         {!system && entry.lastEventId && <>id={entry.lastEventId}</>}
       </span>
       <span
-        className={cn('truncate text-sp-12', system ? 'text-sp-muted' : 'text-sp-text')}
+        className={cn(
+          'min-w-0 text-sp-12',
+          // Why a stream ended is there to be read; there are few of these rows.
+          system ? 'text-sp-muted [overflow-wrap:anywhere]' : 'truncate text-sp-text'
+        )}
         title={text}
       >
         {text}

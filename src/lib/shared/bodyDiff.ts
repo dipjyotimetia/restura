@@ -11,7 +11,12 @@ const looksLikeJson = (body: string) => /^\s*[{[]/.test(body);
  * not one changed minified line. Non-JSON or oversized bodies pass through.
  */
 export function prettyForDiff(body: string): string {
-  return body.length > FORMAT_MAX || !looksLikeJson(body) ? body : formatJsonLossless(body);
+  if (body.length > FORMAT_MAX || !looksLikeJson(body)) return body;
+  const kept = keptPart(body);
+  // Cut JSON does not parse, so it is only indented.
+  return kept === undefined
+    ? formatJsonLossless(body)
+    : `${indentCutJson(kept)}${body.slice(kept.length)}`;
 }
 
 /** A stored body cut short (`truncateForPersist`), without its marker. */
@@ -34,7 +39,6 @@ export function diffBodies(left: string, right: string): LineDiff & { comparedCh
     (keptLeft ?? left).slice(0, comparedChars),
     (keptRight ?? right).slice(0, comparedChars),
   ];
-  // Cut JSON does not parse, so both are only indented.
   const json = looksLikeJson(a) && looksLikeJson(b);
   return {
     ...(json ? diffLines(indentCutJson(a), indentCutJson(b)) : diffLines(a, b)),

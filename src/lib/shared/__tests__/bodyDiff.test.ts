@@ -17,6 +17,9 @@ describe('prettyForDiff', () => {
     expect(prettyForDiff('  [1]')).toBe('[\n  1\n]');
     expect(prettyForDiff('plain text')).toBe('plain text');
     expect(prettyForDiff('{broken')).toBe('{broken');
+    expect(prettyForDiff(truncateForPersist('{"a":[1,2]}', 7))).toBe(
+      '{\n  "a": [\n    1…[truncated 4 chars]'
+    );
     const huge = `[${'1,'.repeat(600_000)}1]`;
     expect(prettyForDiff(huge)).toBe(huge);
   });
