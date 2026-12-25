@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HttpRequest } from '@/types';
 import type { LoadProgress } from '../../lib/loadTestRunner';
@@ -30,6 +30,8 @@ const request: HttpRequest = {
   auth: { type: 'none' },
 };
 
+const failures = () => screen.getByText(/^Failed/).nextElementSibling;
+
 const sample = (timeMs: number, ok = true) => ({ timeMs, status: ok ? 200 : 500, ok });
 
 describe('LoadTestDialog progress', () => {
@@ -52,12 +54,16 @@ describe('LoadTestDialog progress', () => {
 
   it('warns about browser connection limits on web only', () => {
     const { unmount } = render(<LoadTestDialog request={request} open onClose={vi.fn()} />);
-    expect(screen.getByText(/Browsers cap concurrent connections/)).toBeTruthy();
-    expect(screen.getByText('POST https://example.com/ping')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'About Concurrency' }));
+    expect(screen.getAllByText(/Browsers allow about 6 per server/).length).toBeGreaterThan(0);
+    expect(screen.getByText('POST')).toBeTruthy();
+    expect(screen.getByText('https://example.com/ping')).toBeTruthy();
     unmount();
     platform.electron = true;
     render(<LoadTestDialog request={request} open onClose={vi.fn()} />);
-    expect(screen.queryByText(/Browsers cap concurrent connections/)).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'About Concurrency' }));
+    expect(screen.getAllByText(/run at the same time/).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/Browsers allow/)).toBeNull();
   });
 
   it('floors invalid input to 1 and clears the cap notice once back in range', () => {
@@ -65,16 +71,12 @@ describe('LoadTestDialog progress', () => {
     const total = screen.getByRole('spinbutton', { name: 'Total requests' }) as HTMLInputElement;
     const concurrency = screen.getByRole('spinbutton', { name: 'Concurrency' }) as HTMLInputElement;
     fireEvent.change(total, { target: { value: '999999' } });
-    expect(total.getAttribute('aria-describedby')).toBe(
-      'load-test-iterations-help load-test-iterations-cap'
-    );
+    expect(total).toHaveAccessibleDescription('Capped at 100,000 requests.');
     expect(screen.getByRole('status')).toBeTruthy();
     fireEvent.change(total, { target: { value: '0' } });
     fireEvent.blur(total);
     expect(total.value).toBe('1');
-    expect(total.getAttribute('aria-describedby')).toBe('load-test-iterations-help');
-    expect(total).toHaveAccessibleDescription('How many requests to send in total.');
-    expect(concurrency).toHaveAccessibleDescription('How many requests run at the same time.');
+    expect(total).not.toHaveAttribute('aria-describedby');
     expect(screen.queryByRole('status')).toBeNull();
     fireEvent.change(concurrency, { target: { value: '-4' } });
     fireEvent.blur(concurrency);
@@ -95,11 +97,11 @@ describe('LoadTestDialog progress', () => {
     ).toBe(true);
     fireEvent.click(screen.getByRole('button', { name: /Stop/ }));
     expect(hook.stop).toHaveBeenCalled();
-    expect(screen.getByText('0 / 10 · 0%')).toBeTruthy();
+    expect(screen.getByText('0 of 10 requests')).toBeTruthy();
     expect(screen.getByText('0.0')).toBeTruthy();
   });
 
-  it('renders stats, percentile bars and errors', () => {
+  it('renders throughput, latency and failures', () => {
     hook.progress = {
       samples: [sample(10), sample(20), sample(30), sample(40), sample(5, false)],
       completed: 5,
@@ -108,14 +110,24 @@ describe('LoadTestDialog progress', () => {
       done: true,
     };
     render(<LoadTestDialog request={request} open onClose={vi.fn()} />);
-    expect(screen.getByText('5 / 5 · 100% · done')).toBeTruthy();
+    expect(screen.getByText('5 of 5 requests')).toBeTruthy();
+    expect(screen.getByText('Done')).toBeTruthy();
     expect(screen.getByText('2.5')).toBeTruthy();
     expect(screen.getByText('Req/s')).toBeTruthy();
-    for (const label of ['p50', 'p90', 'p95', 'p99']) expect(screen.getByText(label)).toBeTruthy();
-    expect(screen.getByText('1 error (non-2xx/3xx or failed)')).toBeTruthy();
+    const latency = screen.getByRole('table', { name: 'Latency (ms)' });
+    expect(
+      within(latency)
+        .getAllByRole('columnheader')
+        .map((cell) => cell.textContent)
+    ).toEqual(['Min', 'Mean', 'p50', 'p90', 'p95', 'p99', 'Max']);
+    const cells = within(latency)
+      .getAllByRole('cell')
+      .map((cell) => cell.textContent);
+    expect([cells[0], cells[1], cells[6]]).toEqual(['10', '25', '40']);
+    expect(failures()).toHaveTextContent('1');
   });
 
-  it('pluralises errors', () => {
+  it('counts failures and says when a run was stopped', () => {
     hook.progress = {
       samples: [sample(1, false), sample(2, false)],
       completed: 2,
@@ -124,8 +136,9 @@ describe('LoadTestDialog progress', () => {
       done: true,
     };
     render(<LoadTestDialog request={{ ...request, name: '' }} open onClose={vi.fn()} />);
-    expect(screen.getByText('2 errors (non-2xx/3xx or failed)')).toBeTruthy();
-    expect(screen.getByText('2 / 4 · 50% · stopped')).toBeTruthy();
+    expect(failures()).toHaveTextContent('2');
+    expect(screen.getByText('2 of 4 requests')).toBeTruthy();
+    expect(screen.getByText('Stopped')).toBeTruthy();
   });
 
   it('measures no latency when nothing succeeded', () => {
@@ -137,8 +150,7 @@ describe('LoadTestDialog progress', () => {
       done: true,
     };
     render(<LoadTestDialog request={request} open onClose={vi.fn()} />);
-    expect(screen.getAllByText('–')).toHaveLength(3);
-    expect(screen.queryByText('p50')).toBeNull();
+    expect(screen.getAllByRole('cell').map((cell) => cell.textContent)).toEqual(Array(7).fill('–'));
   });
 
   it('can be cleared and retyped without the minimum getting in the way', () => {
@@ -177,13 +189,14 @@ describe('LoadTestDialog progress', () => {
     };
     render(<LoadTestDialog request={request} open onClose={vi.fn()} />);
     expect(screen.getByRole('status').textContent).toMatch(/own request limit is reached/);
-    expect(screen.queryByText(/non-2xx/)).toBeNull();
+    expect(screen.queryByText(/^Failed/)).toBeNull();
   });
 
   it('asks before a close stops the run', () => {
     hook.running = true;
     const onClose = vi.fn();
     const { rerender } = render(<LoadTestDialog request={request} open onClose={onClose} />);
+    act(() => screen.getByRole('button', { name: 'Stop' }).focus());
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(onClose).not.toHaveBeenCalled();
     expect(hook.stop).not.toHaveBeenCalled();
