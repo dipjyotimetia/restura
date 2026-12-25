@@ -1,4 +1,5 @@
 import { Admin } from '@platformatic/kafka';
+import { switchMode } from '../../e2e/utils/selectors';
 import { dockerAvailable, expect, test } from '../fixtures/brokers';
 import { pickOption } from '../fixtures/select';
 
@@ -56,8 +57,7 @@ describeOrSkip('Desktop Kafka Schema Registry (live Redpanda)', () => {
     });
     const { id: jsonSchemaId } = (await jsonRegistered.json()) as { id: number };
 
-    await page.getByRole('button', { name: 'Choose request protocol', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Kafka', exact: true }).click();
+    await switchMode(page, 'kafka');
 
     // Enable the registry on the connection, then connect.
     await page.getByRole('tab', { name: 'Connection' }).click();

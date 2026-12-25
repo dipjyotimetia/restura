@@ -8,9 +8,10 @@ export const modes = {
   socketio: 'Socket.IO',
   sse: 'SSE',
   mcp: 'MCP',
-  // Desktop-only: only present in the menu when isElectron() is true (e.g. the
-  // mocked-Electron MQTT e2e). On the web build the item is gated off.
+  // Desktop-only: enabled when isElectron() is true (the desktop suite and the
+  // mocked-Electron MQTT e2e). On the web build the items are gated off.
   mqtt: 'MQTT',
+  kafka: 'Kafka',
 } as const;
 
 export type Mode = keyof typeof modes;

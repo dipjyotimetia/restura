@@ -1,5 +1,5 @@
 import type { ElectronApplication, Page } from '@playwright/test';
-import { bodyTab, sendButton, setUrl } from '../../e2e/utils/selectors';
+import { bodyTab, sendButton, setUrl, switchMode } from '../../e2e/utils/selectors';
 import { expect, test } from '../fixtures/servers';
 
 /** Dialogs, menus and keys as the desktop window handles them. */
@@ -8,7 +8,7 @@ const urlField = (page: Page) => page.getByRole('textbox', { name: 'Request URL'
 const palette = (page: Page) => page.getByRole('dialog', { name: 'Command palette' });
 
 async function newHttpTab(page: Page): Promise<void> {
-  await page.getByRole('button', { name: 'New HTTP request', exact: true }).click();
+  await switchMode(page, 'http');
   await expect(sendButton(page)).toBeVisible();
 }
 
