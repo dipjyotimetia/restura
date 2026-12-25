@@ -54,6 +54,10 @@ export function localSecretsMessage(origin: DiskChangeOrigin, folderSync: boolea
 
 const DIRTY_CONFLICT_MESSAGE =
   'Files changed externally while this collection has unsaved local changes';
+/** Also what an unanswered question about edits from before a restart becomes. */
+const UNSAVED_AND_CHANGED_MESSAGE =
+  'This collection has changes that are not saved to its folder, and the files there changed ' +
+  'too. Keep local saves your version over them; Load external replaces it with the files on disk.';
 const GIT_DIRTY_CONFLICT_MESSAGE =
   'Git changed the files on disk while this collection has unsaved local changes. Keep local ' +
   'keeps your unsaved version in the app: saving it overwrites what git brought in, and your ' +
@@ -268,6 +272,9 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     const gitOpen = fileStore.conflicts.some(
       (c) => c.collectionId === info.collectionId && !c.syncConflicts && c.origin === 'git'
     );
+    const wasUnsavedOnly = fileStore.conflicts.some(
+      (c) => c.collectionId === info.collectionId && c.unsavedOnly
+    );
     const effective: DiskChangeOrigin =
       gitOpen || isGitOpActive(info.directoryPath) ? 'git' : origin;
     fileStore.addConflict({
@@ -280,7 +287,9 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
         ? localSecretsMessage(effective, isFolderSyncActive())
         : effective === 'git'
           ? GIT_DIRTY_CONFLICT_MESSAGE
-          : DIRTY_CONFLICT_MESSAGE,
+          : wasUnsavedOnly
+            ? UNSAVED_AND_CHANGED_MESSAGE
+            : DIRTY_CONFLICT_MESSAGE,
       ...(effective === 'git' ? { origin: effective } : {}),
       ...(unsavedSecrets ? { unsavedSecrets } : {}),
     });

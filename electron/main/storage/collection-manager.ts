@@ -30,6 +30,7 @@ import {
   NoInputSchema,
 } from '../ipc/ipc-validators';
 import { debounce } from '../util/debounce';
+import { type FolderProblem, folderProblem, saveErrorText } from './collection-folder-access';
 import {
   beforeCollectionSave,
   bindFolderSyncHost,
@@ -50,7 +51,6 @@ import {
   planCollectionSave,
   toPosix,
 } from './collection-unreadable';
-import { type FolderProblem, folderProblem, saveErrorText } from './collection-folder-access';
 import { getAllowedRootForPath, grantCollectionRoot } from './file-operations';
 import {
   describeSaveRedactions,

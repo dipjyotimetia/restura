@@ -5,6 +5,7 @@ import {
   syncFileCollection,
   useFileCollectionStore,
 } from '../useFileCollectionStore';
+import { RESOLVE_CONFLICT_FIRST } from './conflictState';
 
 export function fileCollectionName(info: FileCollectionInfo): string {
   const collection = useCollectionStore.getState().getCollectionById(info.collectionId);
@@ -18,7 +19,7 @@ export function fileCollectionName(info: FileCollectionInfo): string {
  */
 export async function saveFileCollection(info: FileCollectionInfo): Promise<string | null> {
   if (info.syncState === 'conflict') {
-    return 'The files changed on disk; resolve the conflict in Restura first';
+    return RESOLVE_CONFLICT_FIRST;
   }
   try {
     const result = await syncFileCollection(info.collectionId);

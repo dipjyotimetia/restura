@@ -25,7 +25,7 @@ import type { LoadCollectionDirectoryOptions } from '@shared/opencollection/node
 import { createLogger } from '@shared/runtime/logger';
 import { classifySyncPath, type SyncProvider } from '@shared/sync/conflict-copies';
 import type { Collection } from '@shared/types';
-import { app, ipcMain, type WebContents } from 'electron';
+import { ipcMain, type WebContents } from 'electron';
 import { z } from 'zod';
 import { EVENT, IPC } from '../../shared/channels';
 import { createValidatedEventHandler, FilePathSchema } from '../ipc/ipc-validators';
@@ -48,7 +48,13 @@ import {
   waitForStableFile,
 } from './folder-sync-fs';
 import { createExternalMerger, type FileSnapshot } from './folder-sync-merge';
-import { createSyncBaseStore, type SyncBaseStore, sha256Hex } from './sync-base-store';
+import {
+  MergeExternalSchema,
+  ResolveSyncConflictSchema,
+  SetFolderSyncSchema,
+} from './folder-sync-schemas';
+import { closeSnapshotStores, getBaseStore, getSavedStore } from './folder-sync-stores';
+import { sha256Hex } from './sync-base-store';
 
 export type { MergeExternalResult } from './folder-sync-merge';
 
@@ -82,29 +88,6 @@ let host: FolderSyncHost;
 export function bindFolderSyncHost(next: FolderSyncHost): void {
   host = next;
 }
-
-export const SetFolderSyncSchema = z.tuple([FilePathSchema, z.boolean(), z.boolean().optional()]);
-export const ResolveSyncConflictSchema = z.tuple([
-  FilePathSchema,
-  z.discriminatedUnion('kind', [
-    z.object({
-      conflictId: z.string().min(1).max(128),
-      kind: z.literal('content'),
-      content: z.string().max(5_000_000),
-    }),
-    z.object({
-      conflictId: z.string().min(1).max(128),
-      kind: z.literal('choice'),
-      choice: z.enum(['base', 'local', 'incoming', 'delete']),
-    }),
-    z.object({ conflictId: z.string().min(1).max(128), kind: z.literal('keep-both') }),
-  ]),
-]);
-const MergeExternalSchema = z.tuple([
-  z.object({ id: z.string(), name: z.string(), items: z.array(z.unknown()) }).passthrough(),
-  FilePathSchema,
-  z.record(z.string().max(256), z.string().max(4096)).optional(),
-]);
 
 type SyncResolution = GitConflictResolution | { conflictId: string; kind: 'keep-both' };
 
@@ -174,24 +157,14 @@ const folderSyncDirs = new Set<string>();
  * which a save must not advance. In memory; falls back to the sync base.
  */
 const selfSnapshots = new Map<string, Map<string, FileSnapshot | null>>();
-/** Own snapshot (null: we know it is gone), else the sync base. */
+/** Own snapshot (null: we know it is gone), also of the last session, else the sync base. */
 async function knownSnapshot(dirKey: string, rel: string): Promise<FileSnapshot | undefined> {
   const own = selfSnapshots.get(dirKey);
   if (own?.has(rel)) return own.get(rel) ?? undefined;
-  return getBaseStore().get(dirKey, rel);
+  return (await getSavedStore().get(dirKey, rel)) ?? getBaseStore().get(dirKey, rel);
 }
 /** Files the last gated load read as collection content, per directory. */
 const loadedWithGate = new Map<string, Set<string>>();
-let baseStore: SyncBaseStore | null = null;
-
-function getBaseStore(): SyncBaseStore {
-  baseStore ??= createSyncBaseStore({
-    // userData, never the synced folder: snapshots must not sync themselves.
-    rootDir: path.join(app.getPath('userData'), 'sync-base'),
-    parse: parseSyncDocument,
-  });
-  return baseStore;
-}
 
 interface PendingSyncConflict {
   dirKey: string;
@@ -213,6 +186,7 @@ export async function forgetFolderSyncBase(dirKey: string): Promise<void> {
   loadedWithGate.delete(dirKey);
   selfSnapshots.delete(dirKey);
   externalMerger.forget(dirKey);
+  await getSavedStore().forget(dirKey);
   await getBaseStore().forget(dirKey);
 }
 
@@ -235,7 +209,7 @@ export function clearFolderSync(): void {
   loadedWithGate.clear();
   selfSnapshots.clear();
   externalMerger.clear();
-  baseStore = null;
+  closeSnapshotStores();
 }
 
 function toRelative(directoryPath: string, filePath: string): string {
@@ -331,6 +305,7 @@ export async function onCollectionLoaded(
   const files = await withRootFile(directoryPath, managedFiles);
   selfSnapshots.delete(dirKey);
   await recordSelf(directoryPath, files);
+  await getSavedStore().forget(dirKey);
   await recordBase(directoryPath, files);
 }
 
@@ -390,15 +365,22 @@ export async function onCollectionSaved(
   if (!folderSyncDirs.has(host.watcherKey(directoryPath))) return;
   const files = await withRootFile(directoryPath, Object.keys(fingerprints));
   await recordSelf(directoryPath, files, removed, fingerprints);
+  const own = selfSnapshots.get(host.watcherKey(directoryPath));
+  const isOwn = (file: string) => own?.get(file)?.sha256 === fingerprints[file];
+  await recordBase(directoryPath, files.filter(isOwn), getSavedStore());
 }
 
-async function recordBase(directoryPath: string, relativePaths: string[]): Promise<void> {
+async function recordBase(
+  directoryPath: string,
+  relativePaths: string[],
+  store = getBaseStore()
+): Promise<void> {
   const files: Record<string, string | null> = {};
   for (const relativePath of relativePaths) {
     files[relativePath] = await readOrNull(path.join(directoryPath, relativePath));
   }
   try {
-    await getBaseStore().record(host.watcherKey(directoryPath), files);
+    await store.record(host.watcherKey(directoryPath), files);
   } catch (error) {
     log.warn('folder sync: base snapshot not recorded', {
       error: error instanceof Error ? error.message : String(error),
@@ -625,6 +607,17 @@ async function scanForConflictCopies(dirKey: string, directoryPath: string): Pro
   return found;
 }
 
+async function reportChange(
+  dirKey: string,
+  type: 'added' | 'modified' | 'deleted',
+  filePath: string,
+  directoryPath: string
+): Promise<void> {
+  const stat = await fsp.stat(filePath).catch(() => null);
+  const lastModified = stat ? { lastModified: stat.mtimeMs } : {};
+  host.sendFileChange(dirKey, { type, filePath, directoryPath, ...lastModified });
+}
+
 export async function setFolderSync(
   directoryPath: string,
   enabled: boolean,
@@ -665,13 +658,13 @@ export async function setFolderSync(
           // the renderer never had it, so it cannot be a local delete. Added on disk.
           const owned = managed.includes(relativePath) || loaded.includes(relativePath);
           if (owned) missing.push(relativePath);
-          else host.sendFileChange(dirKey, { type: 'added', filePath, directoryPath });
+          else await reportChange(dirKey, 'added', filePath, directoryPath);
           continue;
         }
         const disk = await readOrNull(filePath);
         if (disk === null || sha256Hex(disk) !== known.sha256) {
           const type = disk === null ? 'deleted' : 'modified';
-          host.sendFileChange(dirKey, { type, filePath, directoryPath });
+          await reportChange(dirKey, type, filePath, directoryPath);
         }
       }
       await recordBase(directoryPath, missing);

@@ -5,7 +5,6 @@
  * Works alongside useCollectionStore to sync changes to the file system.
  */
 
-import type { GitMergeConflictDetail } from '@shared/git-types';
 import { SyncChannelInUseError } from '@shared/sync/types';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
@@ -20,6 +19,7 @@ import {
 } from './fileReloadGuard';
 import { adoptReloadedCollection } from './lib/adoptReloadedCollection';
 import { whenCollectionSyncGateReady } from './lib/collectionSyncGate';
+import { type ConflictState, RESOLVE_CONFLICT_FIRST } from './lib/conflictState';
 import { fileCollectionPersistOptions, keepUnsavedAtLaunch } from './lib/fileCollectionPersistence';
 import {
   type FolderStatus,
@@ -27,6 +27,7 @@ import {
   findHeldEdits,
   folderView,
   forgetItems,
+  hasFixedFiles,
   noteLoadedItems,
   noteSavedItems,
   notifyHeldEdits,
@@ -56,27 +57,8 @@ import { useWorkflowStore } from './useWorkflowStore';
 // shared/collections/legacy-file-schema.ts, which tracks git file states like 'new'/'deleted').
 export type FileSyncUiState = 'synced' | 'modified' | 'conflict' | 'loading' | 'error';
 
-// Conflict information
-export interface ConflictState {
-  collectionId: string;
-  itemId?: string;
-  itemName: string;
-  filePath: string;
-  localModified: number;
-  externalModified: number;
-  message?: string;
-  /**
-   * Folder sync (ADR 0047): per-file structured conflicts from a cloud-drive
-   * conflict copy or a diverged external edit, resolved with the 3-way merge UI.
-   */
-  syncConflicts?: GitMergeConflictDetail[];
-  /** Folder sync: not auto-merged because unsaved secrets exist only in memory. */
-  unsavedSecrets?: boolean;
-  /** 'git': an in-app git operation already changed the files on disk. */
-  origin?: 'external' | 'git';
-}
-
 export { FOLDER_SYNC_CONFLICT_ID } from './lib/folderSyncActions';
+export type { ConflictState };
 
 // File collection metadata
 export interface FileCollectionInfo extends FolderStatus {
@@ -88,18 +70,17 @@ export interface FileCollectionInfo extends FolderStatus {
   error?: string;
   /** In-memory edits not on disk that `syncState` can't show (an `error` after a failed save or edit). */
   hasUnsavedChanges?: boolean;
+  /** The folder is not there: moved, deleted, or on a drive that is not connected. */
+  folderMissing?: boolean;
   /** Main could not turn folder sync on; only a successful enable clears it. */
   folderSyncError?: string;
 }
 
 interface FileCollectionState {
-  // Map of collection ID to file info
   fileCollections: Record<string, FileCollectionInfo>;
 
-  // Active conflicts that need resolution
   conflicts: ConflictState[];
 
-  // Default directory for new file collections
   defaultDirectory: string | null;
 
   // Actions
@@ -111,6 +92,7 @@ interface FileCollectionState {
   markUnsavedChanges: (collectionId: string) => void;
   setFolderSyncError: (collectionId: string, error: string | undefined) => void;
   setFolderStatus: (collectionId: string, status: FolderStatus) => void;
+  markFolderMissing: (collectionId: string) => void;
   addConflict: (conflict: ConflictState) => void;
   removeConflict: (collectionId: string, itemId?: string) => void;
   clearConflicts: (collectionId: string) => void;
@@ -238,6 +220,26 @@ export const useFileCollectionStore = create<FileCollectionState>()(
           return { fileCollections: { ...state.fileCollections, [collectionId]: next } };
         }),
 
+      // No question about versions can be answered now: finding the folder comes first.
+      markFolderMissing: (collectionId) =>
+        set((state) => {
+          const existing = state.fileCollections[collectionId];
+          if (!existing) return state;
+          const isUnsaved = !isCleanFileCollection(existing);
+          const next: FileCollectionInfo = {
+            ...existing,
+            folderMissing: true,
+            isWatching: false,
+            syncState: 'error',
+            error: 'The folder is missing',
+            ...(isUnsaved && { hasUnsavedChanges: true }),
+          };
+          return {
+            conflicts: state.conflicts.filter((c) => c.collectionId !== collectionId),
+            fileCollections: { ...state.fileCollections, [collectionId]: next },
+          };
+        }),
+
       addConflict: (conflict) =>
         set((state) => ({
           conflicts: [
@@ -286,8 +288,11 @@ async function watchFolder(
   collectionId: string,
   directoryPath: string
 ): Promise<boolean> {
-  const watching = (await electron.watchDirectory(directoryPath))?.success !== false;
-  useFileCollectionStore.getState().setWatching(collectionId, watching);
+  const result = await electron.watchDirectory(directoryPath);
+  const watching = result?.success !== false;
+  const fileStore = useFileCollectionStore.getState();
+  if (result?.missing) fileStore.markFolderMissing(collectionId);
+  else fileStore.setWatching(collectionId, watching);
   return watching;
 }
 
@@ -297,7 +302,7 @@ async function watchFolder(
  * `restoreFileCollectionWatchers`), so `isWatching` tracks whether the watch
  * actually took. Rejects only if the IPC invoke itself fails.
  */
-async function startWatching(collectionId: string, directoryPath: string): Promise<void> {
+export async function startWatching(collectionId: string, directoryPath: string): Promise<void> {
   const electron = getElectronCollections();
   if (!electron || !(await watchFolder(electron, collectionId, directoryPath))) return;
   // The opt-in lives in settings: never decide from the pre-hydration default.
@@ -430,6 +435,9 @@ export async function loadCollectionFromDirectory(directoryPath: string): Promis
   const open = Object.values(useFileCollectionStore.getState().fileCollections).find(
     (info) => info.directoryPath === directoryPath
   );
+  if (open && result.missing) {
+    useFileCollectionStore.getState().markFolderMissing(open.collectionId);
+  }
   if (open && result.unreadableFiles) {
     const unreadableFiles = withUnreadable(open.unreadableFiles, result.unreadableFiles);
     useFileCollectionStore.getState().setFolderStatus(open.collectionId, { unreadableFiles });
@@ -485,7 +493,8 @@ export async function saveCollectionToDirectory(
       const fixed = findFixedUnderEdit(saved);
       if (fixed) raiseDirtyConflict(saved, false, `${directoryPath}/${fixed}`);
     }
-  } else saveFailed(collection.id, result.error ?? 'Save failed');
+  } else if (result.missing) fileStore.markFolderMissing(collection.id);
+  else saveFailed(collection.id, result.error ?? 'Save failed');
 
   return result;
 }
@@ -534,6 +543,10 @@ async function saveCurrentState(collectionId: string, keepLocal: boolean): Promi
   if (!fileInfo) {
     return { success: false, error: 'Not a file collection' };
   }
+  // Only an answer to the question on screen may replace what is on disk.
+  if (fileInfo.syncState === 'conflict' && !keepLocal) {
+    return { success: false, error: RESOLVE_CONFLICT_FIRST };
+  }
 
   const collection = useCollectionStore.getState().getCollectionById(collectionId);
   if (!collection) {
@@ -556,7 +569,7 @@ async function loadFixedFiles(collectionId: string): Promise<void> {
   const info = useFileCollectionStore.getState().getFileInfo(collectionId);
   const collection = useCollectionStore.getState().getCollectionById(collectionId);
   if (!info || !collection || !isCleanFileCollection(info)) return;
-  if (!info.unreadableFiles?.some(({ kind }) => kind === 'not-loaded')) return;
+  if (!hasFixedFiles(collection, info)) return;
   // A reload would drop secret values that only this window has: the notice offers it instead.
   if (!hasLocalOnlySecrets(collection)) await loadCollectionFromDirectory(info.directoryPath);
 }
@@ -617,7 +630,8 @@ export async function restoreFileCollectionWatchers(): Promise<void> {
   // A collection that failed to reload must not claim "synced"; a conflict says more, keep it.
   const markFailed = (collectionId: string, message: string) => {
     const store = useFileCollectionStore.getState();
-    if (store.fileCollections[collectionId]?.syncState === 'conflict') return;
+    const info = store.fileCollections[collectionId];
+    if (info?.syncState === 'conflict' || info?.folderMissing) return;
     store.updateSyncState(collectionId, 'error', message);
   };
   await Promise.all(
@@ -698,7 +712,12 @@ export function initFileCollectionWatcher(): void {
       (info) => event.directoryPath === info.directoryPath
     );
 
-    if (!fileInfo || waitsOnCopyOnly(fileStore.conflicts, fileInfo)) return;
+    if (!fileInfo || fileInfo.folderMissing) return;
+    if (event.type === 'deleted' && event.filePath === fileInfo.directoryPath) {
+      fileStore.markFolderMissing(fileInfo.collectionId);
+      return;
+    }
+    if (waitsOnCopyOnly(fileStore.conflicts, fileInfo)) return;
 
     // Unsaved edits (incl. an existing conflict) raise a conflict; only a
     // collection that mirrors disk may be reloaded in place.
@@ -734,7 +753,8 @@ export function initFileCollectionWatcher(): void {
     const scheduleReload = () =>
       reloadUnlessLocalSecrets(fileInfo, event.filePath)
         .then((result) => {
-          if (!result.success) {
+          const info = useFileCollectionStore.getState().getFileInfo(fileInfo.collectionId);
+          if (!result.success && !info?.folderMissing) {
             fileStore.updateSyncState(fileInfo.collectionId, 'error', result.error);
           }
         })
