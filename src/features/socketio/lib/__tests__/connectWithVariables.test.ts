@@ -109,6 +109,12 @@ describe('connectWithVariables', () => {
     expect(logged()).toEqual(['Unresolved variables sent literally: {{api}}']);
   });
 
+  it('says when a whole number in the JSON auth goes out rounded', () => {
+    set({ url: 'https://h', authMode: 'json', authJson: '{"id":9007199254740993}' });
+    connectWithVariables(id, scope, false);
+    expect(logged()).toEqual([expect.stringContaining('9007199254740993 is too large')]);
+  });
+
   it('defers a desktop secret inside a JSON auth string', () => {
     set({ url: 'https://{{host}}', authMode: 'json', authJson: '{"t":"{{api}}","u":"{{user}}"}' });
     expect(connectWithVariables(id, scope, true)).toEqual({ ok: true });

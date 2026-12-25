@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { roundedNumberNote } from '../mcpNumberPrecision';
+import { roundedNumberNote } from '../numberPrecision';
 
 describe('roundedNumberNote', () => {
   it('names a whole number that cannot be sent exactly and what goes out', () => {

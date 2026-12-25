@@ -17,6 +17,7 @@ import {
   type SocketIOEmitOptions,
   useSocketIOStore,
 } from '@/features/socketio/store/useSocketIOStore';
+import { roundedNumberNote } from '@/lib/shared/numberPrecision';
 import {
   formatUnresolvedWarning,
   getActiveStreamingVariableScope,
@@ -56,6 +57,8 @@ type ResolvedArgs =
       /** Masked copy for the log, set only when a secret was substituted. */
       displayArgs?: unknown[];
       unresolved: string[];
+      /** Set when a whole number is too large for JavaScript and goes out rounded. */
+      rounded: string | null;
       usedSecret: boolean;
       /** Secret-handle names left as tokens for main (desktop, #890). */
       secretRefs: string[];
@@ -103,6 +106,7 @@ function resolveArgsText(
     args: wire,
     ...(displayArgs ? { displayArgs } : {}),
     unresolved: args.unresolved,
+    rounded: roundedNumberNote(args.display),
     usedSecret: args.usedSecret,
     secretRefs: args.secretRefs,
   };
@@ -128,14 +132,18 @@ function secretVariablesFor(
   return names.length > 0 ? pickSecretVariables(scope, names) : undefined;
 }
 
-function warnUnresolved(connectionId: string, unresolved: string[]): void {
+/** Log what the sent message differs in from the typed one. */
+function warnAbout(connectionId: string, unresolved: string[], rounded: string | null): void {
   const unique = [...new Set(unresolved)];
-  if (unique.length === 0) return;
-  useSocketIOStore.getState().addEvent(connectionId, {
-    direction: 'system',
-    eventName: '<system>',
-    args: [formatUnresolvedWarning(unique)],
-  });
+  const notes = [unique.length > 0 ? formatUnresolvedWarning(unique) : null, rounded];
+  for (const note of notes) {
+    if (!note) continue;
+    useSocketIOStore.getState().addEvent(connectionId, {
+      direction: 'system',
+      eventName: '<system>',
+      args: [note],
+    });
+  }
 }
 
 export function emitWithVariables(
@@ -149,7 +157,7 @@ export function emitWithVariables(
   const args = resolveArgsText(input.args, scope, deferSecrets);
   if (!args.ok) return args;
 
-  warnUnresolved(connectionId, [...name.unresolved, ...args.unresolved]);
+  warnAbout(connectionId, [...name.unresolved, ...args.unresolved], args.rounded);
 
   let display: { eventName: string; args: unknown[] } | undefined;
   if (name.usedSecret || args.usedSecret) {
@@ -190,7 +198,7 @@ export function replyAckWithVariables(
     socketioManager.resolvesSecretsInMain(connectionId)
   );
   if (!args.ok) return args;
-  warnUnresolved(connectionId, args.unresolved);
+  warnAbout(connectionId, args.unresolved, args.rounded);
   const display = args.displayArgs ? { args: args.displayArgs } : undefined;
   const secretVariables = secretVariablesFor(scope, args.secretRefs);
   if (secretVariables) {

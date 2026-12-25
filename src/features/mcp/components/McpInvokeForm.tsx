@@ -34,8 +34,8 @@ import {
   withUndeclaredArguments,
 } from '@/features/mcp/lib/mcpArgumentVariables';
 import { generateMcpTemplate } from '@/features/mcp/lib/mcpClient';
-import { roundedNumberNote } from '@/features/mcp/lib/mcpNumberPrecision';
 import { resolveMcpSchema } from '@/features/mcp/lib/mcpSchemaRefs';
+import { roundedNumberNote } from '@/lib/shared/numberPrecision';
 import type { McpJsonSchema, McpPromptDescriptor, McpToolDescriptor } from '@/types';
 
 export type McpInvokeTab = 'tools' | 'resources' | 'templates' | 'prompts' | 'log' | 'events';

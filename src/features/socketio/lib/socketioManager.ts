@@ -1,5 +1,5 @@
 import type { SecretValue } from '@shared/secrets/secret-ref';
-import { socketIoConnectErrorMessage } from '@shared/socketio-connect-error';
+import { socketIoConnectErrorMessage, socketIoRefusalData } from '@shared/socketio-connect-error';
 import { SOCKETIO_RESERVED_EVENTS, socketioChannels } from '@shared/socketio-constants';
 import { encodeBinaryArgs, prepareIncomingArgs } from '@shared/socketio-payload';
 import { io as ioClient, type Socket } from 'socket.io-client';
@@ -477,7 +477,11 @@ class SocketIOManager {
       lifecycle.closed(reason, socketWillRetry(socket))
     );
     socket.on('connect_error', (err: Error) =>
-      lifecycle.connectError(socketIoConnectErrorMessage(err), socketWillRetry(socket))
+      lifecycle.connectError(
+        socketIoConnectErrorMessage(err),
+        socketWillRetry(socket),
+        socketIoRefusalData(err)
+      )
     );
     socket.io.on('reconnect_attempt', (attempt: number) => lifecycle.reconnectAttempt(attempt));
     socket.io.on('reconnect', (attempt: number) => lifecycle.reconnected({ attempt }));
@@ -529,9 +533,15 @@ class SocketIOManager {
         lifecycle.closed(data?.reason ?? 'unknown', data?.willReconnect === true);
       },
       error: (payload) => {
-        const data = payload as { message?: string; willRetry?: boolean } | undefined;
+        const data = payload as
+          | { message?: string; willRetry?: boolean; data?: unknown }
+          | undefined;
         // Only main saying no retry follows (middleware refusal, reconnection off) ends it.
-        lifecycle.connectError(data?.message ?? 'unknown error', data?.willRetry !== false);
+        lifecycle.connectError(
+          data?.message ?? 'unknown error',
+          data?.willRetry !== false,
+          data?.data
+        );
       },
       reconnectAttempt: (payload) =>
         lifecycle.reconnectAttempt((payload as { attempt?: number } | undefined)?.attempt),
@@ -632,8 +642,8 @@ class SocketIOManager {
         store().updateConnectionStatus(connectionId, willRetry ? 'reconnecting' : 'disconnected');
         log('disconnect', [reason]);
       },
-      connectError: (message: string, willRetry: boolean) => {
-        log('connect_error', [message]);
+      connectError: (message: string, willRetry: boolean, data?: unknown) => {
+        log('connect_error', data === undefined ? [message] : [message, data]);
         if (!willRetry) store().updateConnectionStatus(connectionId, 'disconnected');
       },
       reconnectAttempt: (attempt: number | undefined) => {
