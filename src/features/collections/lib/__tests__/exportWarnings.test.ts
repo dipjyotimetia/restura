@@ -77,6 +77,7 @@ describe('getCollectionExportWarnings', () => {
       id: 'c',
       name: 'C',
       items: [
+        http('Wsse', { auth: { type: 'wsse' } }),
         http('Digest', { auth: { type: 'digest' } }),
         http('Basic', { auth: { type: 'basic' } }),
         http('Pre', { preRequestScript: 'console.log(1)' }),
@@ -84,7 +85,7 @@ describe('getCollectionExportWarnings', () => {
       ],
     };
     expect(getCollectionExportWarnings(collection, 'insomnia')).toEqual([
-      'Insomnia export omits Digest auth (exported without authentication): "Digest"',
+      'Insomnia export omits WSSE auth (exported without authentication): "Wsse"',
       'Insomnia export omits request scripts: "Pre", "Test"',
     ]);
     expect(getCollectionExportWarnings(collection, 'opencollection')).toEqual([]);

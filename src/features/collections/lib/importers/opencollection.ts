@@ -13,7 +13,7 @@ import {
 import { formatZodIssues } from '@/lib/shared/validations';
 import type { Collection, CollectionItem, Environment, KeyValue } from '@/types';
 import { withoutEnvironmentParentCycles } from './environmentTree';
-import { mergeInheritedHeaders } from './hoppscotch';
+import { applyFolderHeaders } from './inheritedHeaders';
 import type { ImportResult, ImportWarning } from './types';
 
 /**
@@ -34,7 +34,7 @@ export function importOpenCollection(data: unknown): ImportResult {
   }
   const oc = result.data;
   const collection = ocToInternal(oc);
-  applyDefaultHeaders(collection, collection.items, []);
+  applyFolderHeaders(collection.items, defaultHeaders(collection), defaultHeaders);
   const environments = extractAdditionalEnvironments(oc, collection.id);
   applyPrivateVariables(collection, environments, oc);
 
@@ -58,28 +58,10 @@ export function importOpenCollection(data: unknown): ImportResult {
   return { collection, environments, warnings };
 }
 
-/**
- * Headers in a collection's or folder's `request` defaults (Bruno writes them) go
- * out with every HTTP request below. Restura has no folder headers, so they are
- * put on the requests, as the `.bru` importer does.
- */
-function applyDefaultHeaders(
-  node: Collection | CollectionItem,
-  items: CollectionItem[],
-  parent: KeyValue[]
-): void {
+/** Headers in a collection's or folder's `request` defaults, where Bruno writes them. */
+function defaultHeaders(node: Collection | CollectionItem): KeyValue[] {
   const { _oc } = node as { _oc?: { request?: { headers?: unknown } | null } };
-  const defaults = _oc?.request;
-  const headers = mergeInheritedHeaders(
-    parent,
-    kvListToInternal(defaults?.headers).filter((h) => h.enabled)
-  );
-  for (const item of items) {
-    if (item.items) applyDefaultHeaders(item, item.items, headers);
-    if (headers.length > 0 && item.request?.type === 'http') {
-      item.request.headers = mergeInheritedHeaders(headers, item.request.headers);
-    }
-  }
+  return kvListToInternal(_oc?.request?.headers).filter((h) => h.enabled);
 }
 
 /**

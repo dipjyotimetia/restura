@@ -1,7 +1,9 @@
 import { isConfiguredAuth } from '@shared/auth/inheritance';
+import { parseJsonLossless } from '@shared/graphql/lossless-json';
 import { v4 as uuidv4 } from 'uuid';
 import { migrateScriptPmToRs } from '@/features/scripts/lib/scriptMigrations';
 import { assertBoundedDocument } from '@/lib/opencollection';
+import { LosslessNumber } from '@/lib/shared/losslessJson';
 import type {
   AuthConfig,
   Collection,
@@ -18,6 +20,7 @@ import type {
 } from '@/types';
 import { foreignScriptWarnings } from './foreignScripts';
 import { guardLostAuth, type LostAuth } from './hoppscotch';
+import { applyFolderHeaders } from './inheritedHeaders';
 import { convertInsomniaAuth } from './insomniaAuth';
 import {
   convertInsomniaGrpc,
@@ -104,6 +107,16 @@ function importInsomniaV4(
   const environments = resources.filter((r) => r._type === 'environment');
 
   const workspace = workspaces[0];
+  if (workspaces.length > 1) {
+    warnings.push({
+      kind: 'unmodelled-construct',
+      construct: 'insomnia-workspaces',
+      requestName: workspace?.name || 'Imported Collection',
+      detail: `The file holds ${workspaces.length} collections (${workspaces
+        .map((w) => w.name || 'unnamed')
+        .join(', ')}); all their requests were imported into this one`,
+    });
+  }
 
   // Identify the base environment: parentId matches the workspace, or absent.
   // Everything else (sub-environments, per-folder envs, etc.) becomes standalone.
@@ -130,6 +143,7 @@ function importInsomniaV4(
   // so importing the same export twice never yields colliding item ids.
   const folderMap = new Map<string, CollectionItem>();
   const folderParent = new Map<string, string | undefined>();
+  const folderHeaders = new Map<CollectionItem, KeyValue[]>();
   folders.forEach((folder) => {
     const item: CollectionItem = {
       id: uuidv4(),
@@ -139,6 +153,7 @@ function importInsomniaV4(
       ...convertFolderDefaults(folder, warnings),
     };
     folderMap.set(folder._id, item);
+    folderHeaders.set(item, convertFolderHeaders(folder));
     folderParent.set(folder._id, folder.parentId);
   });
 
@@ -235,6 +250,7 @@ function importInsomniaV4(
     if (!item) return;
     guardLostAuth(item, requestLost[index], 'Insomnia', nearestAuthedAncestor(req.parentId));
   });
+  applyFolderHeaders(collection.items, [], (folder) => folderHeaders.get(folder) ?? []);
 
   warnings.push(...foreignScriptWarnings('Insomnia', collection));
   return {
@@ -255,7 +271,11 @@ function sortBySortKey<T>(items: T[], keyOf: (item: T) => unknown): T[] {
 }
 
 function importInsomniaV5(doc: InsomniaV5Document, warnings: ImportWarning[]): ImportResult {
-  const items = inV5Order(doc.collection ?? []).map((node) => mapV5Item(node, warnings, undefined));
+  const folderHeaders = new Map<CollectionItem, KeyValue[]>();
+  const items = inV5Order(doc.collection ?? []).map((node) =>
+    mapV5Item(node, warnings, undefined, folderHeaders)
+  );
+  applyFolderHeaders(items, [], (folder) => folderHeaders.get(folder) ?? []);
 
   const collection: Collection = {
     id: uuidv4(),
@@ -300,7 +320,9 @@ function mapV5Item(
   node: InsomniaV5Item,
   warnings: ImportWarning[],
   /** Nearest ancestor folder with a configured auth (see the v4 guard pass). */
-  authSource: string | undefined
+  authSource: string | undefined,
+  /** Filled with each folder's own headers. */
+  folderHeaders: Map<CollectionItem, KeyValue[]>
 ): CollectionItem {
   // A node with a `children` array is a folder; anything else is a request.
   if (Array.isArray(node.children)) {
@@ -311,9 +333,12 @@ function mapV5Item(
       id: uuidv4(),
       name,
       type: 'folder',
-      items: inV5Order(node.children).map((child) => mapV5Item(child, warnings, childSource)),
+      items: inV5Order(node.children).map((child) =>
+        mapV5Item(child, warnings, childSource, folderHeaders)
+      ),
       ...defaults,
     };
+    folderHeaders.set(folder, convertFolderHeaders(node));
     const lost = insomniaLostAuth(node.authentication, folder.auth);
     return guardLostAuth(folder, lost, 'Insomnia', authSource);
   }
@@ -395,6 +420,8 @@ interface InsomniaRequestLike {
   afterResponseScript?: string;
   // v5 scripts
   scripts?: { preRequest?: string; afterResponse?: string };
+  settingFollowRedirects?: unknown;
+  settings?: { followRedirects?: unknown };
 }
 
 type FolderDefaults = Pick<
@@ -432,6 +459,15 @@ function convertFolderDefaults(
   return defaults;
 }
 
+const convertFolderHeaders = (source: Pick<InsomniaRequestLike, 'headers'>): KeyValue[] =>
+  convertInsomniaRows(translateQuietly(source.headers ?? []));
+
+/** v4 `settingFollowRedirects` / v5 `settings.followRedirects`: `global`, `on` or `off`. */
+function followRedirects(source: InsomniaRequestLike): boolean | undefined {
+  const value = source.settings?.followRedirects ?? source.settingFollowRedirects;
+  return value === 'on' ? true : value === 'off' ? false : undefined;
+}
+
 /**
  * Pre-request / after-response scripts migrated from Postman's `pm.*` to the
  * native `rs.*` namespace. v4 stores `preRequestScript`/`afterResponseScript`;
@@ -461,7 +497,12 @@ function insomniaScripts(
 function objectToKeyValues(data: Record<string, unknown>, prefix = ''): KeyValue[] {
   return Object.entries(data).flatMap(([key, value]): KeyValue[] => {
     const path = `${prefix}${key}`;
-    if (value && typeof value === 'object' && !Array.isArray(value))
+    if (
+      value &&
+      typeof value === 'object' &&
+      !Array.isArray(value) &&
+      !(value instanceof LosslessNumber)
+    )
       return objectToKeyValues(value as Record<string, unknown>, `${path}.`);
     return [
       {
@@ -505,6 +546,9 @@ function convertRequest(source: InsomniaRequestLike, warnings: ImportWarning[]):
     httpRequest.pathVariables = convertInsomniaRows(raw.pathParameters);
   }
 
+  const follows = followRedirects(raw);
+  if (follows !== undefined) httpRequest.settings = { followRedirects: follows };
+
   // Scripts: Insomnia uses Postman's pm.* namespace; normalize to native rs.*.
   const { preRequest, afterResponse } = insomniaScripts(raw);
   if (preRequest) httpRequest.preRequestScript = preRequest;
@@ -539,7 +583,8 @@ function convertInsomniaBodyParam(param: InsomniaBodyParam, multipart: boolean):
       ...base,
       value: '',
       type: 'file',
-      ...(param.fileName ? { fileName: param.fileName } : {}),
+      // Insomnia keeps the whole local path; only its last part is the file's name.
+      ...(param.fileName ? { fileName: param.fileName.split(/[\\/]/).pop() ?? '' } : {}),
     };
   }
   return { ...base, value: param.value, type: 'text' };
@@ -571,6 +616,15 @@ function convertInsomniaBody(
   if ((bodyType === 'form-data' || bodyType === 'x-www-form-urlencoded') && body.params) {
     const multipart = bodyType === 'form-data';
     const formData = body.params.map((param) => convertInsomniaBodyParam(param, multipart));
+    for (const { type, name, fileName } of multipart ? body.params : []) {
+      if (type === 'file' && fileName) {
+        warnings.push({
+          kind: 'unresolved-file',
+          option: `${requestName}: ${name}`,
+          path: fileName,
+        });
+      }
+    }
     return { type: bodyType, formData };
   }
 
@@ -592,7 +646,7 @@ function convertInsomniaBody(
 function convertInsomniaGraphqlBody(text: string | undefined): HttpRequest['body'] {
   let envelope: unknown;
   try {
-    envelope = JSON.parse(text ?? '');
+    envelope = parseJsonLossless(text ?? '');
   } catch {
     return { type: 'graphql', raw: text ?? '' };
   }

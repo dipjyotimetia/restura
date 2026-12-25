@@ -1,3 +1,4 @@
+import { LosslessNumber } from '@/lib/shared/losslessJson';
 import type { ImportWarning } from './types';
 
 /**
@@ -35,7 +36,7 @@ function translateDeep<T>(value: T, onString: (text: string) => void): T {
     return translated as T;
   }
   if (Array.isArray(value)) return value.map((entry) => translateDeep(entry, onString)) as T;
-  if (value && typeof value === 'object') {
+  if (value && typeof value === 'object' && !(value instanceof LosslessNumber)) {
     return Object.fromEntries(
       Object.entries(value).map(([key, entry]) => [key, translateDeep(entry, onString)])
     ) as T;

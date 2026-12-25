@@ -133,7 +133,7 @@ describe('Insomnia export of field-based bodies', () => {
   });
 
   it('warns when an auth type Insomnia export cannot carry is dropped', () => {
-    const dropped: AuthConfig[] = [
+    const kept: AuthConfig[] = [
       { type: 'digest', digest: { username: 'u', password: 'p' } },
       { type: 'oauth1', oauth1: { consumerKey: 'k', consumerSecret: 's' } },
       { type: 'ntlm', ntlm: { username: 'u', password: 'p' } },
@@ -141,11 +141,11 @@ describe('Insomnia export of field-based bodies', () => {
         type: 'aws-signature',
         awsSignature: { accessKey: 'a', secretKey: 's', region: 'r', service: 's3' },
       },
-      { type: 'wsse', wsse: { username: 'u', password: 'p' } },
     ];
-    for (const auth of dropped) {
+    const wsse: AuthConfig = { type: 'wsse', wsse: { username: 'u', password: 'p' } };
+    for (const auth of [...kept, wsse]) {
       const warnings = getCollectionExportWarnings(collectionWith({ auth }), 'insomnia');
-      expect(warnings.some((w) => /Insomnia export omits .* auth/.test(w))).toBe(true);
+      expect(warnings.some((w) => /Insomnia export omits .* auth/.test(w))).toBe(auth === wsse);
     }
     expect(
       getCollectionExportWarnings(

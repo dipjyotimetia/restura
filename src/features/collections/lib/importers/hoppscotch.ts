@@ -16,6 +16,7 @@ import type {
 } from '@/types';
 import { foreignScriptWarnings } from './foreignScripts';
 import { hoppAuthToInternal } from './hoppscotchAuth';
+import { mergeInheritedHeaders } from './inheritedHeaders';
 import {
   applyEnvironmentSecretPolicy,
   type EnvironmentImportOptions,
@@ -341,22 +342,6 @@ function childScope(
 }
 
 /**
- * Hoppscotch and Bruno send a collection/folder's headers with every
- * descendant request, and the closest scope wins per (case-insensitive) key.
- * Restura has no folder-level headers, so importers materialise the effective
- * inherited set on each request (fresh ids), ahead of the request's own.
- */
-export function mergeInheritedHeaders(inherited: KeyValue[], own: KeyValue[]): KeyValue[] {
-  const ownKeys = new Set(own.map((h) => h.key.toLowerCase()));
-  return [
-    ...inherited
-      .filter((h) => !ownKeys.has(h.key.toLowerCase()))
-      .map((h) => ({ ...h, id: uuid() })),
-    ...own,
-  ];
-}
-
-/**
  * An unsupported auth type (imported as `none`, already reported as
  * `unsupported-auth`) below an authenticated ancestor would inherit that
  * ancestor's credential instead. Record the source TYPE NAME only — never a
@@ -476,15 +461,21 @@ function requestToInternal(
       detail: `Hoppscotch request variables were not imported: ${requestVariables.join(', ')}; add them to the folder or an environment`,
     });
   }
+  const body = hoppBodyToInternal(rq.body, rq.name, warnings);
+  const headers = mergeInheritedHeaders(scope.headers, (rq.headers ?? []).map(toKv));
+  const contentType = bodyContentType(rq.body, body.type);
+  if (contentType && !headers.some((h) => h.enabled && h.key.toLowerCase() === 'content-type')) {
+    headers.push({ id: uuid(), key: 'Content-Type', value: contentType, enabled: true });
+  }
   return {
     id: uuid(),
     name: rq.name,
     type: 'http',
     method: coerceHttpMethod(rq.method, rq.name, warnings),
     url,
-    headers: mergeInheritedHeaders(scope.headers, (rq.headers ?? []).map(toKv)),
+    headers,
     params: (rq.params ?? []).map(toKv),
-    body: hoppBodyToInternal(rq.body, rq.name, warnings),
+    body,
     // `inherit` maps to 'none', which Restura resolves to the nearest
     // configured ancestor auth (shared/auth/inheritance.ts).
     auth,
@@ -549,6 +540,19 @@ function parseRawKeyValues(text: string): z.infer<typeof hoppFormEntry>[] {
         active,
       };
     });
+}
+
+const DEFAULT_CONTENT_TYPE: Partial<Record<RequestBody['type'], string>> = {
+  json: 'application/json',
+  xml: 'application/xml',
+  text: 'text/plain',
+};
+
+/** The Content-Type Hoppscotch takes from its body picker, where Restura's body type says another. */
+function bodyContentType(rawBody: unknown, type: RequestBody['type']): string | undefined {
+  const implied = DEFAULT_CONTENT_TYPE[type];
+  const picked = hoppBody.safeParse(rawBody).data?.contentType;
+  return implied && picked && picked.toLowerCase() !== implied ? picked : undefined;
 }
 
 function hoppBodyToInternal(

@@ -25,7 +25,8 @@ import {
 } from './brunoParts';
 import { type BrunoFileReader, bruStreamRequest } from './brunoStreaming';
 import { foreignScriptWarnings } from './foreignScripts';
-import { guardLostAuth, type LostAuth, mergeInheritedHeaders } from './hoppscotch';
+import { guardLostAuth, type LostAuth } from './hoppscotch';
+import { mergeInheritedHeaders } from './inheritedHeaders';
 import { applyEnvironmentSecretPolicy, type EnvironmentImportOptions } from './postman-environment';
 import { mergeProtocolDowngrades, protocolDowngrade } from './protocolDowngrades';
 import { coerceHttpMethod, type ImportResult, type ImportWarning } from './types';
