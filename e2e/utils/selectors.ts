@@ -16,7 +16,7 @@ export const modes = {
 export type Mode = keyof typeof modes;
 
 export async function switchMode(page: Page, mode: Mode): Promise<void> {
-  await page.getByRole('button', { name: 'Choose request protocol', exact: true }).click();
+  await page.getByRole('button', { name: 'New request', exact: true }).click();
   // Menu items carry the protocol's full name as their accessible name (the
   // decorative chip and Desktop-only badge are excluded), so match exactly.
   await page.getByRole('menuitem', { name: modes[mode], exact: true }).click();

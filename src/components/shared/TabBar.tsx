@@ -124,6 +124,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
     if (opened && opened !== before) seedUrl(opened, mode, url);
   };
 
+  const [newMenuOpen, setNewMenuOpen] = useState(false);
   const [draggingId, setDraggingId] = useState<string | null>(null);
   const [renamingTabId, setRenamingTabId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
@@ -585,44 +586,34 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
             })}
           </div>
 
-          {/* Split button: the main part opens HTTP at once (like the
-              shortcut); the caret opens the protocol picker. */}
-          <div className="ml-0.5 inline-flex shrink-0 items-center rounded-sp-btn">
-            <ShortcutTooltip label="New HTTP request" shortcutId="new-tab">
-              <button
-                type="button"
-                aria-label="New HTTP request"
-                onClick={() => handleNewTab('http')}
-                className={cn(
-                  'inline-flex h-7 items-center justify-center gap-1 rounded-l-sp-btn pl-2 pr-1.5',
-                  'text-sp-muted hover:bg-sp-hover hover:text-sp-text transition-colors',
-                  'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
-                )}
-              >
-                <Plus className="size-3.5" aria-hidden="true" />
-              </button>
-            </ShortcutTooltip>
-            {/* sideOffset clears the floater's bottom edge so the menu never
-                overlaps the strip. */}
-            <ProtocolPicker
-              onSelect={handleNewTab}
-              sideOffset={10}
-              trigger={
-                <button
-                  type="button"
-                  aria-label="Choose request protocol"
-                  className={cn(
-                    'inline-flex h-7 items-center justify-center rounded-r-sp-btn px-1',
-                    'border-l border-sp-line text-sp-muted',
-                    'hover:bg-sp-hover hover:text-sp-text transition-colors',
-                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
-                  )}
-                >
-                  <ChevronDown className="size-3" aria-hidden="true" />
-                </button>
-              }
-            />
-          </div>
+          {/* Opens the protocol picker; the new-tab shortcut goes straight to
+              HTTP. The span carries the tooltip, so its data-state can't
+              overwrite the menu trigger's. sideOffset clears the floater's
+              bottom edge so the menu never overlaps the strip. */}
+          <ShortcutTooltip label="New request" shortcutId="new-tab" suppressed={newMenuOpen}>
+            <span className="ml-0.5 inline-flex shrink-0">
+              <ProtocolPicker
+                onSelect={handleNewTab}
+                onOpenChange={setNewMenuOpen}
+                sideOffset={10}
+                trigger={
+                  <button
+                    type="button"
+                    aria-label="New request"
+                    className={cn(
+                      'inline-flex h-7 items-center justify-center gap-1 rounded-sp-btn px-2',
+                      'text-sp-muted hover:bg-sp-hover hover:text-sp-text transition-colors',
+                      'data-[state=open]:bg-sp-hover data-[state=open]:text-sp-text',
+                      'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
+                    )}
+                  >
+                    <Plus className="size-3.5" aria-hidden="true" />
+                    <ChevronDown className="size-3" aria-hidden="true" />
+                  </button>
+                }
+              />
+            </span>
+          </ShortcutTooltip>
         </Floater>
 
         {isOverflowing && tabs.length > 1 && (

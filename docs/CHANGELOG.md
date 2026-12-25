@@ -105,6 +105,9 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Changed
 
+- **The + in the tab strip asks which protocol to open.** It used to open HTTP at
+  once, with the other protocols behind a small arrow beside it. The New request
+  shortcut (`Cmd/Ctrl+N` on desktop, `Alt+N` on the web) still opens HTTP directly.
 - **Glass design across the app.** Panes, tabs, fields, menus, dialogs, Settings
   and AI Lab now share one translucent glass style in the light and dark themes,
   over the same blue gradient as restura.dev. Panes turn solid when the system

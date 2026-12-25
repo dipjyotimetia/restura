@@ -141,8 +141,9 @@ describe('TabStrip', () => {
     render(<TabStrip />);
     // The plus button is rendered after the tabs as an icon button.
     // Match by accessible name "New tab" or similar.
-    const triggers = screen.queryAllByRole('button');
-    // At minimum we expect the tab button plus the new-tab dropdown trigger.
-    expect(triggers.length).toBeGreaterThan(1);
+    expect(screen.getByRole('button', { name: 'New request' })).toHaveAttribute(
+      'aria-haspopup',
+      'menu'
+    );
   });
 });
