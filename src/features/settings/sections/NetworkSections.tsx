@@ -275,7 +275,7 @@ export function RequestsSection() {
         />
         <FieldRow
           label="Max history items"
-          hint="Older entries are evicted once this cap is reached."
+          hint="The oldest entries over this number are deleted. Favorites are kept."
           control={
             <Stepper
               value={settings.maxHistoryItems ?? 100}
