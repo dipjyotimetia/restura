@@ -12,8 +12,8 @@ import {
 } from '@/lib/opencollection';
 import { formatZodIssues } from '@/lib/shared/validations';
 import type { Collection, CollectionItem, Environment, KeyValue } from '@/types';
-import { mergeInheritedHeaders } from './hoppscotch';
 import { withoutEnvironmentParentCycles } from './environmentTree';
+import { mergeInheritedHeaders } from './hoppscotch';
 import type { ImportResult, ImportWarning } from './types';
 
 /**

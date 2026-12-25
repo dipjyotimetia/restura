@@ -98,6 +98,13 @@ export function HarImportReview({
               <span className="min-w-0 text-sp-12 text-sp-text">
                 <span className="font-mono font-medium">{entry.name}</span>
                 <span className="ml-2 break-all text-sp-muted">{entry.url}</span>
+                {entry.unselectedReason && (
+                  <span className="ml-2 text-sp-muted">
+                    {entry.unselectedReason === 'duplicate'
+                      ? 'Not ticked: same as an earlier request'
+                      : 'Not ticked: page asset'}
+                  </span>
+                )}
                 {entry.stateChanging && <span className="ml-2 text-warning">State-changing</span>}
               </span>
             </label>

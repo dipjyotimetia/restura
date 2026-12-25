@@ -1,9 +1,11 @@
 import { bodyFromBase64 } from '@shared/capture/cdp-normalizer';
 import { redactExchange } from '@shared/capture/secret-extractor';
 import type { CapturedExchange } from '@shared/capture/types';
+import { bytesToBase64 } from '@shared/protocol/base64';
 import { MAX_HTTP_METHOD_LENGTH, normalizeHttpMethod } from '@shared/protocol/http-method';
 import { v4 as uuid } from 'uuid';
 import type { Collection, FormDataItem, HttpRequest, KeyValue } from '@/types';
+import { parseMultipartText } from './multipartText';
 import { coerceHttpMethod, type ImportResult, type ImportWarning } from './types';
 
 const MAX_INPUT_BYTES = 16 * 1024 * 1024;
@@ -20,6 +22,8 @@ export interface HarPreviewEntry {
   method: string;
   url: string;
   selected: boolean;
+  /** Why the entry starts out unselected. */
+  unselectedReason?: 'duplicate' | 'asset';
   stateChanging: boolean;
   /** Internal-only sanitized value; never expose raw HAR nodes to the UI. */
   request: HttpRequest;
@@ -134,8 +138,17 @@ export function parseHarImport(source: string): HarImportPreview {
     };
     const redacted = redactExchange(exchange).exchange;
     const request = toHttpRequest(redacted, rawRequest.postData, requestName, warnings);
-    const duplicateKey = `${request.method}\n${request.url}\n${bodyFingerprint(request)}`;
-    const selected = !seen.has(duplicateKey) && !isAssetRequest(request);
+    const duplicateKey = [
+      request.method,
+      request.url,
+      ...request.headers.map((h) => `${h.key.toLowerCase()}: ${h.value}`),
+      bodyFingerprint(request),
+    ].join('\n');
+    const unselectedReason = isAssetRequest(request)
+      ? ('asset' as const)
+      : seen.has(duplicateKey)
+        ? ('duplicate' as const)
+        : undefined;
     seen.add(duplicateKey);
 
     const response = isRecord(entry.response) ? entry.response : undefined;
@@ -154,7 +167,8 @@ export function parseHarImport(source: string): HarImportPreview {
       name: requestName,
       method: request.method,
       url: request.url,
-      selected,
+      selected: unselectedReason === undefined,
+      ...(unselectedReason ? { unselectedReason } : {}),
       stateChanging: !['GET', 'HEAD', 'OPTIONS'].includes(request.method),
       request,
       provenance: {
@@ -351,7 +365,9 @@ function toHttpRequest(
         ),
       };
     } else if (mimeType.includes('multipart/form-data')) {
-      body = { type: 'form-data', formData: formParts(postData, raw, requestName, warnings) };
+      const formData = multipartRows(postData, raw, requestName, warnings);
+      // Text that cannot be split goes out as captured, under its own boundary.
+      body = formData ? { type: 'form-data', formData } : { type: 'text', raw };
     } else body = { type: 'text', raw };
   }
 
@@ -371,6 +387,46 @@ function toHttpRequest(
     body,
     auth: { type: 'none' },
   };
+}
+
+function multipartRows(
+  postData: HarRecord | undefined,
+  raw: string,
+  requestName: string,
+  warnings: ImportWarning[]
+): FormDataItem[] | undefined {
+  // The captured text is what was sent; `params` stand in where there is none.
+  const parts = parseMultipartText(raw);
+  const rows = parts
+    ? parts.map((part) => ({
+        id: uuid(),
+        key: part.name,
+        value:
+          part.fileName === undefined ? redactFormValue(part.name, part.content) : part.content,
+        enabled: true,
+        type: part.fileName === undefined ? ('text' as const) : ('file' as const),
+        ...(part.fileName === undefined ? {} : { fileName: part.fileName }),
+        ...(part.contentType ? { contentType: part.contentType } : {}),
+      }))
+    : Array.isArray(postData?.params)
+      ? formParts(postData, raw, requestName, warnings)
+      : undefined;
+  return rows?.map((row) => {
+    if (row.type !== 'file') return row;
+    // Chrome leaves file bytes out of the text, and other bytes than text are damaged in it.
+    const captured = row.value !== '' && !row.value.includes('\uFFFD');
+    if (!captured && row.fileName) {
+      warnings.push({
+        kind: 'har-lossy-body',
+        requestName,
+        detail: `the file "${row.fileName}" was captured without its contents; pick it again`,
+      });
+    }
+    return {
+      ...row,
+      value: captured ? bytesToBase64(new TextEncoder().encode(row.value)) : '',
+    };
+  });
 }
 
 function formParts(
@@ -455,7 +511,7 @@ function isAssetRequest(request: HttpRequest): boolean {
 
 function bodyFingerprint(request: HttpRequest): string {
   if ('raw' in request.body && typeof request.body.raw === 'string') return request.body.raw;
-  return JSON.stringify(request.body.formData ?? []);
+  return JSON.stringify((request.body.formData ?? []).map((row) => ({ ...row, id: '' })));
 }
 
 function requestNameFor(method: string, url: string, index: number): string {
