@@ -56,6 +56,11 @@ export function trackHydrationRead(key: string, pending: Promise<unknown>): void
   hydration.set(key, entry);
 }
 
+/** Settles once every hydration read started so far has finished. Never rejects. */
+export async function whenHydrationReadsSettled(): Promise<void> {
+  await Promise.all([...hydration.values()].map((entry) => entry.done));
+}
+
 export function captureWriteGate(key: string): WriteGate {
   const current = hydration.get(key);
   return {

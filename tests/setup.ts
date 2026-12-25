@@ -41,7 +41,6 @@ vi.mock('@/lib/shared/dexie-storage', () => {
       globals: f,
       shareLinks: f,
     },
-    checkDexieStorageHealth: async () => ({ available: false, healthy: false }),
     clearDexieStorage: async () => undefined,
     getDexieStorageStats: async () => ({
       totalRecords: 0,

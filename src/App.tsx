@@ -1,7 +1,7 @@
 import { useTheme } from 'next-themes';
 import { type CSSProperties, useEffect } from 'react';
 import { createHashRouter, RouterProvider } from 'react-router-dom';
-import { Toaster, toast } from 'sonner';
+import { Toaster } from 'sonner';
 import { AccentProvider } from '@/components/providers/AccentProvider';
 import { PlatformProvider } from '@/components/providers/PlatformProvider';
 import { ThemeProvider } from '@/components/providers/ThemeProvider';
@@ -10,6 +10,7 @@ import { CaptureImportListener } from '@/components/shared/CaptureImportListener
 import { DeepLinkCoordinator } from '@/components/shared/DeepLinkCoordinator';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { RouteErrorBoundary } from '@/components/shared/RouteErrorBoundary';
+import { SavedDataNotice } from '@/components/shared/SavedDataNotice';
 import { StorageKeyUnavailableNotice } from '@/components/shared/StorageKeyUnavailableNotice';
 import { AppFrame } from '@/components/ui/app-frame';
 import { MotionProvider } from '@/components/ui/motion';
@@ -19,6 +20,8 @@ import { lazyComponent } from '@/lib/shared/lazyComponent';
 import Home from '@/routes/index';
 import NotFound from '@/routes/not-found';
 import { startCollectionSyncGateSync } from '@/store/lib/collectionSyncGate';
+import { trimHistoryWhenCapIsLowered } from '@/store/lib/historyCap';
+import { refreshTabsAtLaunch } from '@/store/lib/refreshTabsAtLaunch';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import {
   applyFolderSyncSetting,
@@ -121,16 +124,8 @@ function ThemedToaster() {
 export default function App() {
   // Desktop: answer main's flush / unsaved-folder-collections check before quit.
   useQuitHandshake();
-
-  useEffect(() => {
-    const handler = () => {
-      toast.error('Storage full', {
-        description: 'Browser storage is full. Delete history or collections to free space.',
-      });
-    };
-    window.addEventListener('restura:storage-quota-exceeded', handler);
-    return () => window.removeEventListener('restura:storage-quota-exceeded', handler);
-  }, []);
+  useEffect(() => trimHistoryWhenCapIsLowered(), []);
+  useEffect(() => refreshTabsAtLaunch(), []);
 
   // Desktop only: re-establish file-collection watchers on launch. The main
   // process keeps the git allowlist as its set of live watchers (in-memory, lost
@@ -193,6 +188,7 @@ export default function App() {
               <AriaLiveAnnouncerProvider>
                 <PlatformProvider>
                   <StorageKeyUnavailableNotice />
+                  <SavedDataNotice />
                   <CaptureImportListener />
                   <SyncBootstrap />
                   {isElectronEnvironment() && <McpControlBridge />}

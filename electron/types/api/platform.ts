@@ -145,6 +145,40 @@ export interface ElectronWindowAPI {
   openNew: () => Promise<void>;
 }
 
+/** What the renderer found when it opened its database. */
+export type SavedDataReport = { status: 'open'; rows: number } | { status: 'unopenable' };
+
+export interface SavedDataProblem {
+  /**
+   * `unopenable`: the database is there but cannot be opened. `lost`: it held
+   * data before and is empty now; the damaged files were moved to `folder`.
+   */
+  kind: 'unopenable' | 'lost';
+  folder: string;
+  /** When the copy that can be restored was made; absent when there is none. */
+  copyMadeAt?: string;
+}
+
+/** An encrypted store file that could not be read and was replaced by an empty one. */
+export interface SavedDataResetFile {
+  store: string;
+  keptAs: string;
+}
+
+export interface ElectronSavedDataAPI {
+  /** Tell main what was found; answers with the problem to show, if any. */
+  report: (
+    report: SavedDataReport
+  ) => Promise<{ problem: SavedDataProblem | null; optedOutOfErrorReports: boolean }>;
+  dismiss: () => Promise<void>;
+  /** Restart the app with the good copy, or with an empty database. Keeps the damaged one. */
+  restart: (choice: 'restore' | 'start-empty') => Promise<void>;
+  /** Delete every kept copy (part of "Clear all data"). */
+  deleteCopies: () => Promise<void>;
+  resetFiles: () => Promise<{ folder: string; files: SavedDataResetFile[] }>;
+  onFileReset: (callback: () => void) => () => void;
+}
+
 /**
  * Quit handshake (main → renderer → main). Before the app quits or the last
  * window closes, main asks each window to flush persistence and report its

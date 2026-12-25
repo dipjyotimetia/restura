@@ -12,9 +12,16 @@ export const STORAGE_PEER_CHANGED_EVENT = 'restura:storage-peer-changed';
 /** The IndexedDB connection was closed (schema upgrade in another tab); writes would fail. */
 export const STORAGE_DB_CLOSED_EVENT = 'restura:storage-db-closed';
 
+/** A saved row could not be read (not a key problem), so its store started empty. */
+export const STORAGE_READ_FAILED_EVENT = 'restura:storage-read-failed';
+/** Writes started or stopped failing; see {@link isSaveFailing}. */
+export const STORAGE_SAVE_STATE_EVENT = 'restura:storage-save-state';
+
 const quarantined = new Set<string>();
 const peerChanged = new Set<string>();
 let dbClosed = false;
+let readFailure = false;
+let saveFailing = false;
 
 function emit(type: string, detail?: unknown): void {
   if (typeof window === 'undefined') return;
@@ -36,13 +43,29 @@ export function signalDbClosed(): void {
   emit(STORAGE_DB_CLOSED_EVENT);
 }
 
+export function signalReadFailed(): void {
+  readFailure = true;
+  emit(STORAGE_READ_FAILED_EVENT);
+}
+
+/** Announces changes only, so a long outage is one notice. */
+export function signalSaveState(failing: boolean): void {
+  if (failing === saveFailing) return;
+  saveFailing = failing;
+  emit(STORAGE_SAVE_STATE_EVENT);
+}
+
 export const getQuarantinedStores = (): string[] => [...quarantined];
 export const hasPeerChanged = (): boolean => peerChanged.size > 0;
 export const isDbClosed = (): boolean => dbClosed;
+export const hasReadFailure = (): boolean => readFailure;
+export const isSaveFailing = (): boolean => saveFailing;
 
 /** Test-only. */
 export function __resetStorageEventsForTests(): void {
   quarantined.clear();
   peerChanged.clear();
   dbClosed = false;
+  readFailure = false;
+  saveFailing = false;
 }

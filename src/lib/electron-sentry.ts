@@ -21,6 +21,7 @@
  */
 
 import { createLogger } from '@shared/runtime/logger';
+import { checkSavedData } from '@/lib/shared/persistence/savedDataCheck';
 import { isElectron } from '@/lib/shared/platform';
 import { useSettingsStore } from '@/store/useSettingsStore';
 
@@ -49,6 +50,7 @@ function subscribeConsent(): void {
   consentSubscribed = true;
   const { persist } = useSettingsStore;
   let last: boolean | undefined;
+  let loaded = false;
   const push = (next: boolean): void => {
     if (next === last) return;
     last = next;
@@ -56,10 +58,32 @@ function subscribeConsent(): void {
   };
   useSettingsStore.subscribe((state) => {
     const next = state.settings.telemetry?.errorsEnabled === true;
-    if (!next || persist.hasHydrated()) push(next);
+    if (!next || loaded) push(next);
   });
-  if (persist.hasHydrated()) push(readConsent());
-  else persist.onFinishHydration(() => push(readConsent()));
+  const afterLoad = async () => {
+    if (readConsent()) await keepEarlierOptOut();
+    loaded = true;
+    push(readConsent());
+  };
+  if (persist.hasHydrated()) void afterLoad();
+  else persist.onFinishHydration(() => void afterLoad());
+}
+
+/**
+ * Settings that were lost or cannot be read come back as defaults, which send
+ * reports. Main remembers an earlier opt-out: it still holds.
+ */
+async function keepEarlierOptOut(): Promise<void> {
+  try {
+    const { problem, optedOutOfErrorReports } = await checkSavedData();
+    if (!problem || !optedOutOfErrorReports) return;
+    const { settings, updateSettings } = useSettingsStore.getState();
+    updateSettings({ telemetry: { ...settings.telemetry, errorsEnabled: false } });
+  } catch (error) {
+    log.warn('could not check the saved settings', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+  }
 }
 
 export async function initElectronSentry(): Promise<void> {
