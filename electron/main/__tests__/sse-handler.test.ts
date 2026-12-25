@@ -9,7 +9,8 @@ const mockStreaming = vi.hoisted(() => vi.fn());
 
 vi.mock('electron', () => ({ ipcMain: { handle: mockHandle } }));
 vi.mock('../ipc/ipc-utils', () => ({ emitTo: mockEmitTo }));
-vi.mock('../ipc/ipc-rate-limiter', () => ({
+vi.mock('../ipc/ipc-rate-limiter', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
   createKeyedRateLimiter: () => ({ check: () => true }),
 }));
 vi.mock('../security/safe-connect', () => ({
@@ -472,15 +473,52 @@ describe('sse-handler close payload (#848 reconnect)', () => {
   });
 
   it.each([
-    ['204', 204, 'text/event-stream'],
-    ['a wrong content type', 200, 'application/json'],
-  ])('marks the close fatal after %s', async (_label, status, contentType) => {
+    ['204', 204, 'text/event-stream', 'stream ended'],
+    ['a wrong content type', 200, 'application/json', 'stream ended'],
+  ])('marks the close fatal after %s', async (_label, status, contentType, reason) => {
     const payload = await closePayloadFor(`f${status}`, {
       status,
       headers: { 'Content-Type': contentType },
       body: 'data: a\n\n',
     });
-    expect(payload).toMatchObject({ reason: 'stream ended', fatal: true });
+    expect(payload).toMatchObject({ reason, fatal: true });
+  });
+
+  it('says that a connection was cut off, not "terminated"', async () => {
+    const cut = (reason: unknown) => {
+      let sent = false;
+      return new ReadableStream<Uint8Array>({
+        pull(controller) {
+          if (sent) controller.error(reason);
+          else controller.enqueue(new TextEncoder().encode('data: a\n\n'));
+          sent = true;
+        },
+      });
+    };
+    for (const [id, reason, text] of [
+      [
+        'c1',
+        new TypeError('terminated'),
+        'The connection broke off before the server ended the stream',
+      ],
+      ['c2', new Error('other'), 'other'],
+      ['c3', 'odd', 'Stream read error'],
+    ] as const) {
+      mockStreaming.mockResolvedValue({
+        ok: true,
+        response: {
+          status: 200,
+          statusText: 'OK',
+          headers: { 'content-type': 'text/event-stream' },
+          body: cut(reason),
+        },
+      });
+      const { event } = makeEvent(7);
+      await handlerFor('sse:connect')(event, { connectionId: id, url: 'https://example.com/s' });
+      await flush();
+      const error = mockEmitTo.mock.calls.find((c) => c[1] === `sse:error:${id}`)?.[2];
+      expect(error).toEqual({ message: text });
+    }
   });
 
   it('says what an answer without events was, and puts a broken-off stream in words', async () => {

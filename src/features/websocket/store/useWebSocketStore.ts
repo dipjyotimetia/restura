@@ -5,7 +5,12 @@ import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { addEvicted, type EvictedCounts } from '@/lib/shared/message-cap';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { CoalescingBuffer } from '@/lib/shared/streaming/coalescingBuffer';
-import { clearComposerDrafts } from '@/lib/shared/streaming/composerDrafts';
+import {
+  clearComposerDrafts,
+  composerRow,
+  mergeComposers,
+  persistComposers,
+} from '@/lib/shared/streaming/composerDrafts';
 import {
   coerceAssertionConfig,
   type MessageAssertionConfig,
@@ -508,6 +513,7 @@ export const useWebSocketStore = create<WebSocketState>()(
           }),
         },
       ],
+      merge: mergeComposers('websocket'),
       partialize: (state) => ({
         // Don't persist messages or connection status to avoid stale data
         connections: Object.fromEntries(
@@ -523,6 +529,7 @@ export const useWebSocketStore = create<WebSocketState>()(
               reconnectAttempts: 0,
               negotiated: undefined, // runtime-only (#923)
               lastPingRttMs: undefined, // runtime-only (#919)
+              ...composerRow('websocket', id),
             },
           ])
         ),
@@ -532,3 +539,5 @@ export const useWebSocketStore = create<WebSocketState>()(
     })
   )
 );
+
+persistComposers('websocket', () => useWebSocketStore.setState({}));

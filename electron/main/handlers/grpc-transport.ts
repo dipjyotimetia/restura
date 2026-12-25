@@ -11,7 +11,12 @@ import {
 } from '@connectrpc/connect-node';
 import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
 import { policyConnectOptions } from '../security/policy-transport';
-import { lazyProxyStream, type ProxyEndpoint, tlsIdentity } from '../security/proxy-tunnel';
+import {
+  connectThroughProxy,
+  type ProxyEndpoint,
+  proxiedCreateConnection,
+  tlsIdentity,
+} from '../security/proxy-tunnel';
 import type { GrpcTlsConfig } from './grpc-credentials';
 import {
   describeCallError,
@@ -21,7 +26,8 @@ import {
   prefersHttp1,
   resetHttpVersionsForTests,
 } from './grpc-http-version';
-import { type LeadingHeadersSink, ReportingSessionManager } from './grpc-leading-headers';
+import type { LeadingHeadersSink } from './grpc-leading-headers';
+import { GrpcSessionManager } from './grpc-session-manager';
 import { explicitHost } from './grpc-sigv4-interceptor';
 import { pinnedTransportPlan, type WireProtocolArgs } from './grpc-wire-protocol';
 
@@ -113,16 +119,17 @@ export function buildNodeTransportBase(
   // literal as SNI; for one, Node checks the cert against the host itself.
   const { servername } = tlsIdentity(host);
   const { proxy } = dial;
+  const target = { host, port: dial.port, secure: useTls };
+  // HTTP/2 gets its tunnel from the session manager, HTTP/1.1 from `createConnection`.
+  const openSocket = proxy
+    ? () => connectThroughProxy(proxy, target, { ...tlsOptions, ALPNProtocols: ['h2'] })
+    : undefined;
   const nodeOptions: Record<string, unknown> = proxy
     ? {
-        // `http2.connect` passes the URL first and `http(s).request` its options;
-        // that tells the HTTP/2 transports from the HTTP/1.1 gRPC-Web one.
-        createConnection: (first: unknown) =>
-          lazyProxyStream(
-            proxy,
-            { host, port: dial.port, secure: useTls },
-            { ...tlsOptions, ALPNProtocols: [first instanceof URL ? 'h2' : 'http/1.1'] }
-          ),
+        createConnection: proxiedCreateConnection(proxy, target, {
+          ...tlsOptions,
+          ALPNProtocols: ['http/1.1'],
+        }),
       }
     : {
         lookup: pinnedLookup(dial),
@@ -141,10 +148,10 @@ export function buildNodeTransportBase(
     ...(interceptors?.length
       ? { interceptors: httpVersion === '1.1' ? [explicitHost, ...interceptors] : interceptors }
       : {}),
-    ...(onLeadingHeaders
+    ...(onLeadingHeaders || openSocket
       ? {
-          sessionManager: new ReportingSessionManager(
-            onLeadingHeaders,
+          sessionManager: new GrpcSessionManager(
+            { onLeadingHeaders, openSocket },
             baseUrl,
             { idleConnectionTimeoutMs: IDLE_CONNECTION_TIMEOUT_MS },
             nodeOptions

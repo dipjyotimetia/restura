@@ -352,9 +352,8 @@ export function proxiedUndiciConnector(
 
 /**
  * A tunnel as a plain stream. The dial starts at once, and reads and writes wait
- * for it: `http2.connect` and mqtt.js need a stream synchronously. It reports its
- * dial as a `net.Socket` does, because connect-node's HTTP/1.1 client holds the
- * request body back until the socket is open.
+ * for it: mqtt.js needs a stream synchronously. Never run `http2` over it: in
+ * Electron the end of a fast answer is lost ("Premature close").
  */
 class TunnelStream extends Duplex {
   #socket: net.Socket | undefined;
@@ -375,15 +374,10 @@ class TunnelStream extends Duplex {
         open(abort.signal).then((socket) => {
           this.#attach(socket, layered);
           callback();
-          this.emit('connect');
         }, callback);
       },
     });
     this.#abort = abort;
-  }
-
-  get readyState(): net.SocketReadyState {
-    return this.#socket ? 'open' : 'opening';
   }
 
   #attach(socket: net.Socket, layered: boolean): void {

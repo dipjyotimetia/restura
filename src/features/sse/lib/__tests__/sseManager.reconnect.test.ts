@@ -352,13 +352,19 @@ describe('sseManager auto-reconnect (Electron)', () => {
   });
 
   it('says a refusal once', async () => {
-    connect.mockResolvedValue({ success: false, error: 'HTTP 401 Unauthorized', status: 401 });
+    connect.mockResolvedValue({
+      success: false,
+      error: 'HTTP 401 Unauthorized',
+      status: 401,
+      statusText: 'Unauthorized',
+      body: '{"error":"no"}',
+    });
     sseManager.connect(id, URL_);
     emit('sse:error', { message: 'HTTP 401 Unauthorized\n{"error":"no"}' });
     emit('sse:close', { reason: 'HTTP 401', fatal: true });
     await vi.advanceTimersByTimeAsync(0);
     const said = messages(id).filter((message) => message.includes('401'));
-    expect(said).toEqual(['Error: HTTP 401 Unauthorized\n{"error":"no"}']);
+    expect(said).toEqual(['HTTP 401 Unauthorized\n{"error":"no"}']);
     expect(messages(id)).toContain('Not connected');
   });
 

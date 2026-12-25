@@ -72,7 +72,7 @@ interface AttemptEnd {
   waitMs?: number;
 }
 
-/** A reconnect over the app's own limit of 20 connects a minute. */
+/** A reconnect over the app's own limit of connects a minute. */
 const RATE_LIMITED: AttemptEnd = {
   message: 'Waiting 10 s: too many connections were opened in the last minute',
   fatal: false,
@@ -532,6 +532,9 @@ class SseManager {
       this.endAttempt(connectionId, attempt, end);
     };
 
+    // An attempt that fails before it opens is reported by the connect reply,
+    // which has the answer's status and body; its events would only repeat it.
+    let opened = false;
     const session = openStreamSession(
       createSseDesktopAdapter(api.sse, {
         connectionId,
@@ -542,17 +545,19 @@ class SseManager {
       {
         listeners: {
           open: () => {
+            opened = true;
             this.onOpened(connectionId, attempt);
           },
           event: (payload) => {
             this.onEvent(connectionId, attempt, payload as ParsedSseEvent);
           },
           error: (payload) => {
-            if (!this.isCurrent(connectionId, attempt)) return;
+            if (!opened || !this.isCurrent(connectionId, attempt)) return;
             const err = payload as { message: string };
             useSseStore.getState().appendSystem(connectionId, `Error: ${err.message}`);
           },
           close: (payload) => {
+            if (!opened) return;
             const ev = payload as Partial<SseClosePayload>;
             this.syncStreamState(connectionId, attempt, ev.lastEventId, ev.retry);
             finish({
@@ -567,10 +572,8 @@ class SseManager {
       }
     );
 
-    // Main emits `sse:close` before replying for failures it reports both ways,
-    // so a failed reply only lands here when nothing else ended the attempt
-    // (policy / rate-limit / SSRF rejections, DNS failures). On the first
-    // attempt none of these is retried. On an automatic reconnect the stream
+    // On the first attempt a failed connect (refused, rejected by a policy, DNS)
+    // is not retried. On an automatic reconnect the stream
     // already worked in this session, so treat it as a network error (WHATWG
     // §9.2.3) and keep retrying within the attempt cap — e.g. a DNS lookup
     // that fails while a laptop wakes — matching web SSE and desktop WebSocket.
@@ -580,8 +583,13 @@ class SseManager {
       .then((res) => {
         if (!res.success) {
           const limited = isReconnect && /^Rate limit exceeded/.test(res.error ?? '');
-          const message = `Failed to connect: ${res.error ?? 'unknown error'}`;
-          finish(limited ? RATE_LIMITED : { message, fatal: !isReconnect });
+          const message =
+            res.status === undefined
+              ? `Failed to connect: ${res.error ?? 'unknown error'}`
+              : sseRefusalMessage(res.status, res.statusText ?? '', res.body);
+          // An HTTP answer that is no stream fails the connection for good (§9.2.3).
+          const fatal = !isReconnect || res.status !== undefined;
+          finish(limited ? RATE_LIMITED : { message, fatal });
         }
       })
       .catch((err: unknown) => {

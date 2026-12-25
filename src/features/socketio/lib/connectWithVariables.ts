@@ -19,6 +19,7 @@ import { parseAuthJson } from '@/features/socketio/lib/socketioAuth';
 import { socketioManager } from '@/features/socketio/lib/socketioManager';
 import { useSocketIOStore } from '@/features/socketio/store/useSocketIOStore';
 import { hasCapability } from '@/lib/shared/capabilityHere';
+import { roundedNumberNote } from '@/lib/shared/numberPrecision';
 import {
   formatUnresolvedWarning,
   getActiveStreamingVariableScope,
@@ -83,6 +84,7 @@ export function connectWithVariables(
   const path = resolve(connection.path ?? '');
 
   let auth: Record<string, unknown>;
+  let rounded: string | null = null;
   if (connection.authMode === 'json') {
     // JSON-aware: a value inside a string literal is escaped, never injected as structure.
     const text = resolve(connection.authJson ?? '', { json: true });
@@ -97,6 +99,7 @@ export function connectWithVariables(
       return fail(`Invalid auth JSON: ${shown.ok ? 'Invalid JSON' : shown.error}${hint}`);
     }
     auth = parsed.auth;
+    rounded = roundedNumberNote(text.display);
     if (text.secretRefs.length > 0) refusal ??= parsedSecretTokenRefusal(auth, text.wire, scope);
   } else {
     auth = resolvePairs(connection.auth, resolve);
@@ -108,12 +111,9 @@ export function connectWithVariables(
   if (refusal) return fail(refusal);
 
   const unique = [...new Set(unresolved)];
-  if (unique.length > 0) {
-    store.addEvent(connectionId, {
-      direction: 'system',
-      eventName: '<system>',
-      args: [formatUnresolvedWarning(unique)],
-    });
+  for (const note of [unique.length > 0 ? formatUnresolvedWarning(unique) : null, rounded]) {
+    if (!note) continue;
+    store.addEvent(connectionId, { direction: 'system', eventName: '<system>', args: [note] });
   }
 
   socketioManager.connect(connectionId, {

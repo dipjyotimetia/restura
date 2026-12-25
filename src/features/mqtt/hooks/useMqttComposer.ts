@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { mqttSecretKey } from '@/features/mqtt/lib/mqttManager';
+import { mqttDraftOf } from '@/features/mqtt/lib/mqttPreset';
 import type { MqttQoS } from '@/features/mqtt/store/useMqttStore';
 import {
   clearPendingSecrets,
-  getMqttComposerDraft,
   setMqttComposerDraft,
   setPendingSecret,
 } from '@/lib/shared/streaming/composerDrafts';
@@ -12,7 +12,7 @@ import {
  * Publish / subscribe composer and credential drafts for the active MQTT
  * connection (#984).
  *
- * - On a connection switch the composer is seeded from the in-memory draft
+ * - On a connection switch the composer is seeded from its draft
  *   (an opened collection preset writes one before the panel mounts) and the
  *   credential drafts are cleared.
  * - Edits are mirrored back (composer → draft map, typed credentials →
@@ -34,7 +34,7 @@ export function useMqttComposer(connectionId: string | null) {
   useEffect(() => {
     setPasswordDraft('');
     setPassphraseDraft('');
-    const seed = getMqttComposerDraft(connectionId);
+    const seed = mqttDraftOf(connectionId);
     setPubTopic(seed?.pubTopic ?? '');
     setPubPayload(seed?.pubPayload ?? '');
     setPubQos(seed?.pubQos ?? 0);

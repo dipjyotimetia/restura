@@ -236,3 +236,16 @@ export function validateGrpcMessage(message: string): GrpcFieldValidation {
 
   return { valid: true };
 }
+
+/** Drop errors whose field has since been given a valid value elsewhere (reload, sync, discard). */
+export function currentValidation(
+  state: GrpcValidationState,
+  request: Record<keyof GrpcValidationState, string>
+): GrpcValidationState {
+  return {
+    url: state.url.valid ? state.url : validateGrpcUrl(request.url),
+    service: state.service.valid ? state.service : validateServiceField(request.service),
+    method: state.method.valid ? state.method : validateMethodField(request.method),
+    message: state.message.valid ? state.message : validateGrpcMessage(request.message),
+  };
+}

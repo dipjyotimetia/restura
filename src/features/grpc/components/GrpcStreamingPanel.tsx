@@ -1,4 +1,3 @@
-import { parseGrpcMessageJson } from '@shared/protocol/grpc-json';
 import { ArrowDown, ArrowUp, Play, Send, Square, StopCircle } from 'lucide-react';
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
@@ -23,10 +22,11 @@ import {
 import { mirrorStreamMessage } from '@/store/streamMirror';
 import type { GrpcRequest, GrpcStatusCode } from '@/types';
 import { GrpcStatusCodeName } from '@/types';
-import { createErrorResponse, lazyGrpcInputSchema } from '../lib/grpcClient';
+import { createErrorResponse } from '../lib/grpcClient';
 import { mirrorGrpcCallToConsole } from '../lib/grpcConsoleMirror';
 import { grpcDeadlineMs } from '../lib/grpcDeadline';
 import { type GrpcStreamingHandle, startGrpcStream } from '../lib/grpcStreamingClient';
+import { parseStreamInput } from '../lib/grpcStreamRun';
 import { StreamDroppedNotice } from './GrpcStreamingControls';
 
 export interface GrpcStreamingPanelProps {
@@ -163,6 +163,8 @@ export function GrpcStreamingPanel({
     setError(null);
     setDraftError(null);
     setSendEnded(false);
+    // The request's own message is what a collection run would send first.
+    setOutboundDraft((draft) => (draft.trim() === '{}' ? request.message.trim() || '{}' : draft));
     setStatus('streaming');
     handleRef.current = null;
     const run = { cancelled: false };
@@ -248,20 +250,25 @@ export function GrpcStreamingPanel({
   };
 
   const send = () => {
-    let parsed: unknown;
     try {
-      parsed = parseGrpcMessageJson(
+      const { messages, unknownFields } = parseStreamInput(
         outboundDraft,
-        lazyGrpcInputSchema(request, { descriptors, protoContent, protoFileName })
+        createActiveRequestTextResolver('gRPC stream'),
+        { request, descriptors, protoContent, protoFileName }
       );
-      setDraftError(null);
+      for (const message of messages) {
+        void handleRef.current?.send(message);
+        pushFrame('out', message);
+        streamFrame('out', JSON.stringify(message, null, 2));
+      }
+      setDraftError(
+        unknownFields.length > 0
+          ? `Sent without ${unknownFields.join(', ')}: not in the schema`
+          : null
+      );
     } catch (err) {
-      setDraftError(`Invalid JSON — fix before sending: ${errorMessage(err)}`);
-      return;
+      setDraftError(`Message not sent: ${errorMessage(err)}`);
     }
-    handleRef.current?.send(parsed);
-    pushFrame('out', parsed);
-    streamFrame('out', JSON.stringify(parsed, null, 2));
   };
 
   const end = () => {

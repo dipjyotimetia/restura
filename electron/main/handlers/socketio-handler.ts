@@ -3,7 +3,7 @@ import { Agent as HttpAgent } from 'node:http';
 import { Agent as HttpsAgent } from 'node:https';
 import type { ProtocolSecretValue as SecretVariable } from '@shared/protocol/types';
 import { createLogger } from '@shared/runtime/logger';
-import { socketIoConnectErrorMessage } from '@shared/socketio-connect-error';
+import { socketIoConnectErrorMessage, socketIoRefusalData } from '@shared/socketio-connect-error';
 import { SOCKETIO_RESERVED_EVENTS, socketioChannels } from '@shared/socketio-constants';
 import { prepareIncomingArgs, SOCKETIO_MAX_INCOMING_BYTES } from '@shared/socketio-payload';
 import { socketIoConnectUrl } from '@shared/socketio-url';
@@ -11,7 +11,7 @@ import { ipcMain } from 'electron';
 import type * as SocketIoClient from 'socket.io-client';
 import type { Socket } from 'socket.io-client';
 import { IPC } from '../../shared/channels';
-import { createKeyedRateLimiter } from '../ipc/ipc-rate-limiter';
+import { createKeyedRateLimiter, STREAM_CONNECTS_PER_MINUTE } from '../ipc/ipc-rate-limiter';
 import { emitTo } from '../ipc/ipc-utils';
 import {
   assertTrustedSender,
@@ -48,7 +48,7 @@ import { substituteSocketIoConnect } from './socketio-secret-vars';
 
 const log = createLogger('socketio');
 
-export const socketIoRateLimiter = createKeyedRateLimiter(20, 60_000);
+export const socketIoRateLimiter = createKeyedRateLimiter(STREAM_CONNECTS_PER_MINUTE, 60_000);
 
 // socket.io-client is loaded lazily on first connect so it doesn't evaluate at
 // app boot (the static import ran before app.whenReady via main.ts). The connect
@@ -358,9 +358,11 @@ export function registerSocketIoHandlerIPC(): void {
           // False for a middleware refusal (the socket deactivates) or with
           // reconnection off: the renderer must stop showing "connecting".
           const willRetry = socket.active && socket.io.reconnection();
+          const data = socketIoRefusalData(err);
           emitTo(webContentsId, socketioChannels.error(connectionId), {
             message: redact(socketIoConnectErrorMessage(err)),
             willRetry,
+            ...(data === undefined ? {} : { data: redactDeep(data, redact) }),
           });
           // Nothing will retry: release the entry (and its socket + pinned
           // agent) so it stops counting against the connection cap.

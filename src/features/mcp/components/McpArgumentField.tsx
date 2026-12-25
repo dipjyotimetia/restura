@@ -2,7 +2,7 @@ import { CodeEditorFrame, TextField } from '@/components/ui/spatial';
 import { Switch } from '@/components/ui/switch';
 import { useMcpCompletionField } from '@/features/mcp/components/McpCompletionSuggestions';
 import type { McpCompleteFn } from '@/features/mcp/hooks/useMcpCompletion';
-import { roundedNumberNote } from '@/features/mcp/lib/mcpNumberPrecision';
+import { roundedNumberNote } from '@/lib/shared/numberPrecision';
 
 export interface McpArgumentField {
   name: string;

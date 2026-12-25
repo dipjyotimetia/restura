@@ -1,5 +1,6 @@
 import { messageWithRootCause } from '@shared/protocol/error-chain';
 import { isMcpOAuthFlow } from '@shared/protocol/mcp-auth';
+import { mcpConnectErrorMessage } from '@shared/protocol/mcp-connect-error';
 import { createLogger } from '@shared/runtime/logger';
 import { type IpcMainInvokeEvent, ipcMain } from 'electron';
 import { z } from 'zod';
@@ -386,7 +387,7 @@ export function registerMcpHandlerIPC(): void {
           void session.client?.close().catch(() => {});
         }
         oauth?.dispose();
-        const message = redact(messageWithRootCause(err));
+        const message = redact(mcpConnectErrorMessage(err));
         log.warn('connect failed', { connectionId: config.connectionId, error: message });
         return {
           success: false,

@@ -8,7 +8,7 @@ import { createLogger } from '@shared/runtime/logger';
 import { ipcMain } from 'electron';
 import { EVENT_PREFIX, IPC } from '../../shared/channels';
 import type { SseClosePayload, SseConnectResult } from '../../types/api/protocols';
-import { createKeyedRateLimiter } from '../ipc/ipc-rate-limiter';
+import { createKeyedRateLimiter, STREAM_CONNECTS_PER_MINUTE } from '../ipc/ipc-rate-limiter';
 import {
   assertTrustedSender,
   createValidatedEventHandler,
@@ -36,7 +36,7 @@ import { type ParsedSseEvent, SseParser } from './sse-parser';
 
 const log = createLogger('sse');
 
-export const sseRateLimiter = createKeyedRateLimiter(20, 60_000);
+export const sseRateLimiter = createKeyedRateLimiter(STREAM_CONNECTS_PER_MINUTE, 60_000);
 const MAX_CONCURRENT_SSE_CONNECTIONS = 50;
 /**
  * Longest wait for a non-2xx answer's body before the connect result returns

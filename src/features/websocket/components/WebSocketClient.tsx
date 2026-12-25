@@ -64,6 +64,7 @@ import {
   type WebSocketSendFormat,
 } from '@/features/websocket/lib/sendComposedMessage';
 import { websocketManager } from '@/features/websocket/lib/websocketManager';
+import { webSocketDraftOf } from '@/features/websocket/lib/websocketPreset';
 import type { WsCloseOptions } from '@/features/websocket/lib/wsControlFrames';
 import { wsExportName, wsToLogEntries } from '@/features/websocket/lib/wsLogExport';
 import type { WebSocketMessageType } from '@/features/websocket/store/useWebSocketStore';
@@ -74,10 +75,7 @@ import { formatClockTime } from '@/lib/shared/console-format';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { filteredEmptyText } from '@/lib/shared/messageLog';
 import { modLabel } from '@/lib/shared/shortcuts';
-import {
-  getWebSocketComposerDraft,
-  setWebSocketComposerDraft,
-} from '@/lib/shared/streaming/composerDrafts';
+import { setWebSocketComposerDraft } from '@/lib/shared/streaming/composerDrafts';
 import {
   newTemplateId,
   nextTemplateName,
@@ -127,7 +125,7 @@ function WebSocketClient() {
   useComposerDraftSync(
     activeConnectionId,
     { body: message, format: sendFormatToTemplateFormat(sendFormat) },
-    getWebSocketComposerDraft,
+    webSocketDraftOf,
     setWebSocketComposerDraft,
     (draft) => {
       setMessage(draft.body);

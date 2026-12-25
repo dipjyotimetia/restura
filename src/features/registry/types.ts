@@ -69,8 +69,17 @@ export interface RunContext {
   stream?: StreamRunHooks;
 }
 
+/** Typed text turned into outbound messages (a JSON array is one per element). */
+export interface StreamRunInput {
+  messages: unknown[];
+  /** Keys the schema does not have; they are left out when sent. */
+  unknownFields: string[];
+}
+
 /** Controls handed to `StreamRunHooks.onOpen` once the stream is open. */
 export interface StreamRunControls {
+  /** Read typed text as this run would: its variables filled in. Throws when it cannot be sent. */
+  parse(text: string): StreamRunInput;
   /** Send one outbound message (client / bidi streams). */
   send(message: unknown): Promise<void>;
   /** Half-close the outbound side. */

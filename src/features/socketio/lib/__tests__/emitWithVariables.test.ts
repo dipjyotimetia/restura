@@ -46,6 +46,16 @@ describe('emitWithVariables', () => {
     expect(emit).toHaveBeenCalledWith(id, 'join', [{ room: 'lobby' }, 7], true, undefined, {});
   });
 
+  it('says when a whole number goes out rounded', () => {
+    emitWithVariables(id, { eventName: 'e', args: '[{"id":9007199254740993}]', ack: false }, scope);
+    expect(events().at(-1)).toMatchObject({
+      direction: 'system',
+      args: [expect.stringContaining('it goes out as 9007199254740992')],
+    });
+    emitWithVariables(id, { eventName: 'e', args: '["9007199254740993"]', ack: false }, scope);
+    expect(events()).toHaveLength(1);
+  });
+
   it('defaults a blank event name to "message"', () => {
     emitWithVariables(id, { eventName: ' ', args: '', ack: false }, scope);
     expect(emit).toHaveBeenCalledWith(id, 'message', [], false, undefined, {});

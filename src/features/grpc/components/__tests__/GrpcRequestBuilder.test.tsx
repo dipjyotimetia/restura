@@ -84,6 +84,7 @@ vi.mock('sonner', () => ({
   },
 }));
 
+import type { StreamRunHooks } from '@/features/registry/types';
 import { useRequestStore } from '@/store/useRequestStore';
 import GrpcRequestBuilder from '../GrpcRequestBuilder';
 
@@ -285,7 +286,7 @@ describe('GrpcRequestBuilder request completion routing', () => {
     });
 
     // The first run's late completion leaves the live second stream intact.
-    expect(useRequestStore.getState().tabs[0]?.response).toBeUndefined();
+    expect(useRequestStore.getState().tabs[0]?.response).toBeNull();
     expect(useRequestStore.getState().isLoading).toBe(true);
     fireEvent.click(cancelButton());
     expect(cancels[1]).toHaveBeenCalled();
@@ -296,6 +297,57 @@ describe('GrpcRequestBuilder request completion routing', () => {
     });
     await waitFor(() => expect(useRequestStore.getState().tabs[0]?.response).toEqual(fresh));
   });
+  it('a stream goes on while a tab of another protocol hides the builder', async () => {
+    useRequestStore.setState({
+      tabs: [
+        {
+          id: 'tab-hidden',
+          request: {
+            ...makeRequest('request-hidden', 'Hidden'),
+            methodType: 'bidirectional-streaming',
+          },
+          isDirty: false,
+        },
+      ],
+      activeTabId: 'tab-hidden',
+    });
+    const controls = { parse: vi.fn(), send: vi.fn(), closeSend: vi.fn(), cancel: vi.fn() };
+    let hooks: StreamRunHooks | undefined;
+    let settle: (r: { response: GrpcResponse; durationMs: number }) => void = () => {};
+    runnerMocks.run.mockImplementation(
+      (_req: GrpcRequest, _protocol: string, options: { stream?: StreamRunHooks }) =>
+        new Promise((resolve) => {
+          hooks = options.stream;
+          options.stream?.onOpen?.(controls);
+          settle = resolve;
+        })
+    );
+    const { unmount } = render(<GrpcRequestBuilder />);
+    fireEvent.click(screen.getByRole('button', { name: 'Invoke gRPC method' }));
+    await waitFor(() => expect(hooks).toBeDefined());
+    act(() => hooks?.onMessage?.({ n: 1 }));
+    unmount();
+    expect(controls.cancel).not.toHaveBeenCalled();
+    act(() => hooks?.onMessage?.({ n: 2 }));
+
+    // Back on the tab: the log has both messages, and the buttons still drive the stream.
+    render(<GrpcRequestBuilder />);
+    expect(screen.getByRole('tab', { name: /^Stream/ })).toHaveTextContent('2');
+    fireEvent.click(screen.getByRole('button', { name: 'End' }));
+    expect(controls.closeSend).toHaveBeenCalled();
+    fireEvent.click(screen.getAllByRole('button', { name: /Cancel/ }).at(-1) as Element);
+    expect(controls.cancel).toHaveBeenCalledOnce();
+    await act(async () =>
+      settle({
+        response: { ...makeResponse('request-hidden'), grpcStatus: GrpcStatusCode.CANCELLED },
+        durationMs: 1,
+      })
+    );
+    expect(useRequestStore.getState().tabs[0]?.response).toMatchObject({
+      grpcStatus: GrpcStatusCode.CANCELLED,
+    });
+  });
+
   it("keeps two tabs' streams independent: B's send, cancel and A's end touch only their own tab", async () => {
     const streamTab = (tabId: string, requestId: string) => ({
       id: tabId,

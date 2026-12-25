@@ -26,6 +26,7 @@ import {
 import { type GrpcTlsConfig, grpcTlsConfig, resolveGrpcExecutionPolicy } from './grpc-credentials';
 import { mergeMainSideAuth } from './grpc-metadata';
 import {
+  callFailureText,
   estimateSize,
   reportInvalidStreamStart,
   SAFE_GRPC_ID_RE,
@@ -357,8 +358,8 @@ async function makeGrpcRequest(
         trailers: r.trailers,
         ...(r.message !== undefined ? { message: r.message } : {}),
       };
-      if (r.error) out.error = sanitizeErrorMessage(r.error);
-      if (r.details) out.details = sanitizeErrorMessage(r.details);
+      if (r.error) out.error = callFailureText(r.error);
+      if (r.details) out.details = callFailureText(r.details);
       if (r.statusDetails) out.statusDetails = r.statusDetails;
       return out;
     }
@@ -371,7 +372,7 @@ async function makeGrpcRequest(
         trailers: r.trailers,
         messages: r.messages,
       };
-      if (r.error) out.error = sanitizeErrorMessage(r.error);
+      if (r.error) out.error = callFailureText(r.error);
       if (r.statusDetails) out.statusDetails = r.statusDetails;
       return out;
     }
@@ -430,7 +431,7 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
               status: result.status,
               durationMs: Date.now() - startTime,
               protocol: 'grpc',
-              error: result.error,
+              error: result.error && sanitizeErrorMessage(result.error),
             });
           }
           return result;
@@ -603,7 +604,7 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
             } else {
               safeSend(eventChannel(EVENT_PREFIX.grpc.error, requestId), {
                 status: code,
-                details: sanitizeErrorMessage(details),
+                details: callFailureText(details),
                 headers: capturedHeaders,
                 trailers: capturedTrailers,
                 ...(statusDetails ? { statusDetails } : {}),

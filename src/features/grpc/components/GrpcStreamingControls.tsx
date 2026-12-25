@@ -1,7 +1,5 @@
 'use client';
 
-import type { DescMessage } from '@bufbuild/protobuf';
-import { parseGrpcMessageJson } from '@shared/protocol/grpc-json';
 import { memo, useId, useMemo, useRef, useState } from 'react';
 import { type LogRowProps, LogRows } from '@/components/shared/messageLog/LogRows';
 import {
@@ -16,22 +14,99 @@ import {
   type LogDirection,
   type LogEntry,
 } from '@/lib/shared/messageLog';
+import { cn } from '@/lib/shared/utils';
 import type { GrpcMethodType } from '@/types';
-
-interface StreamControl {
-  sendMessage: (msg: unknown) => void;
-  endStream: () => void;
-  cancelStream: () => void;
-  /** Input schema for 64-bit-precise parsing of typed messages (parseGrpcMessageJson). */
-  inputSchema?: () => DescMessage | undefined;
-}
+import type { BuilderStreamControl } from './runBuilderStream';
 
 interface GrpcStreamingControlsProps {
-  streamControl: StreamControl | null;
+  streamControl: BuilderStreamControl | null;
   methodType: GrpcMethodType;
   onCancel: () => void;
   /** Render the Cancel button. Off where the target bar's PrimaryAction already cancels. */
   showCancel?: boolean;
+}
+
+/** The box beside Invoke that sends into an open client or bidirectional stream. */
+function StreamMessageBox({ control }: { control: BuilderStreamControl }) {
+  const [text, setText] = useState(control.draft);
+  const [notice, setNotice] = useState<{ text: string; failed: boolean } | null>(null);
+  const noticeId = useId();
+  const failed = notice?.failed === true;
+
+  const handleSend = () => {
+    try {
+      const left = control.sendText(text);
+      setNotice(
+        left.length > 0
+          ? { text: `Sent without ${left.join(', ')}: not in the schema`, failed: false }
+          : null
+      );
+    } catch (err) {
+      const detail = err instanceof Error ? err.message : String(err);
+      setNotice({ text: `Message not sent: ${detail}`, failed: true });
+    }
+  };
+
+  return (
+    <div className="flex items-center gap-1">
+      <Textarea
+        value={text}
+        onChange={(e) => {
+          control.draft = e.target.value;
+          setText(e.target.value);
+          setNotice(null);
+        }}
+        placeholder="{}"
+        onKeyDown={(e) => {
+          // Cmd/Ctrl+Enter sends this message instead of re-invoking.
+          if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+            e.preventDefault();
+            handleSend();
+          }
+        }}
+        className={cn(
+          'h-7 w-[320px] min-w-[180px] resize-none font-mono text-xs py-1',
+          failed && 'border-destructive'
+        )}
+        rows={1}
+        aria-label="Stream message JSON"
+        aria-invalid={failed ? true : undefined}
+        aria-describedby={notice ? noticeId : undefined}
+        title="JSON message to send (Cmd/Ctrl+Enter)"
+      />
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={handleSend}
+        className="h-7 shrink-0 font-mono text-xs"
+        title="Send message to stream"
+      >
+        Send
+      </Button>
+      <Button
+        variant="outline"
+        size="sm"
+        onClick={() => control.endStream()}
+        className="h-7 shrink-0 font-mono text-xs"
+        title="End client stream (sends EOF)"
+      >
+        End
+      </Button>
+      {notice && (
+        <span
+          id={noticeId}
+          role={failed ? 'alert' : 'status'}
+          className={cn(
+            'text-sp-11 font-mono max-w-[320px] truncate',
+            failed ? 'text-destructive' : 'text-warning'
+          )}
+          title={notice.text}
+        >
+          {notice.text}
+        </span>
+      )}
+    </div>
+  );
 }
 
 export default function GrpcStreamingControls({
@@ -40,85 +115,14 @@ export default function GrpcStreamingControls({
   onCancel,
   showCancel = true,
 }: GrpcStreamingControlsProps) {
-  const [messageInput, setMessageInput] = useState('{}');
-  const [sendError, setSendError] = useState<string | null>(null);
-  const errorId = useId();
-
   if (!streamControl) return null;
 
   const canSendMessages =
     methodType === 'client-streaming' || methodType === 'bidirectional-streaming';
 
-  const handleSend = () => {
-    setSendError(null);
-    try {
-      const parsed = parseGrpcMessageJson(messageInput, streamControl.inputSchema);
-      streamControl.sendMessage(parsed);
-    } catch (err) {
-      const detail = err instanceof Error ? err.message : String(err);
-      setSendError(`Invalid JSON — message not sent: ${detail}`);
-    }
-  };
-
-  const handleEnd = () => {
-    streamControl.endStream();
-  };
-
   return (
     <div className="flex items-center gap-2">
-      {canSendMessages && (
-        <div className="flex items-center gap-1">
-          <Textarea
-            value={messageInput}
-            onChange={(e) => {
-              setMessageInput(e.target.value);
-              setSendError(null);
-            }}
-            placeholder="{}"
-            onKeyDown={(e) => {
-              // Cmd/Ctrl+Enter sends this message instead of re-invoking.
-              if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
-                e.preventDefault();
-                handleSend();
-              }
-            }}
-            className={`h-7 min-w-[180px] max-w-[260px] resize-none font-mono text-xs py-1 ${sendError ? 'border-destructive' : ''}`}
-            rows={1}
-            aria-label="Stream message JSON"
-            aria-invalid={sendError ? true : undefined}
-            aria-describedby={sendError ? errorId : undefined}
-            title="JSON message to send (Cmd/Ctrl+Enter)"
-          />
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleSend}
-            className="h-7 shrink-0 font-mono text-xs"
-            title="Send message to stream"
-          >
-            Send
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleEnd}
-            className="h-7 shrink-0 font-mono text-xs"
-            title="End client stream (sends EOF)"
-          >
-            End
-          </Button>
-          {sendError && (
-            <span
-              id={errorId}
-              role="alert"
-              className="text-sp-11 font-mono text-destructive max-w-[260px] truncate"
-              title={sendError}
-            >
-              {sendError}
-            </span>
-          )}
-        </div>
-      )}
+      {canSendMessages && <StreamMessageBox key={streamControl.id} control={streamControl} />}
       {showCancel && (
         <Button
           variant="destructive"

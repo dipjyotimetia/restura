@@ -14,11 +14,22 @@ import {
 import {
   getWebSocketComposerDraft,
   setWebSocketComposerDraft,
+  type WebSocketComposerDraft,
 } from '@/lib/shared/streaming/composerDrafts';
+import { linkedPreset } from '@/lib/shared/streaming/linkedPreset';
 import { newTemplateId } from '@/lib/shared/streaming/messageTemplates';
 import type { WebSocketPresetOptions, WebSocketRequest } from '@/types';
 
 const copyRows = (rows: WebSocketConnection['headers']) => rows.map((r) => ({ ...r }));
+
+/** The connection's composer draft, else the message of the item its tab was opened from. */
+export function webSocketDraftOf(connectionId: string | null): WebSocketComposerDraft | undefined {
+  const { connectionByTabId } = useWebSocketStore.getState();
+  return (
+    getWebSocketComposerDraft(connectionId) ??
+    linkedPreset('websocket', connectionByTabId, connectionId)?.message
+  );
+}
 
 /** Snapshot a live connection + its composer draft into a collection item. */
 export function webSocketPresetFromConnection(
@@ -26,7 +37,7 @@ export function webSocketPresetFromConnection(
   name: string,
   id: string = uuidv4()
 ): WebSocketRequest {
-  const draft = getWebSocketComposerDraft(conn.id);
+  const draft = webSocketDraftOf(conn.id);
   const options: WebSocketPresetOptions = {
     autoReconnect: conn.autoReconnect,
     maxReconnectAttempts: conn.maxReconnectAttempts,

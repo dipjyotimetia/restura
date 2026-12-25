@@ -236,6 +236,18 @@ describe('gRPC streaming through the protocol runner (#917)', () => {
     expect(stream.sent).toEqual([{ manual: true }]);
   });
 
+  it('fills in dynamic variables, in what is typed into the open stream too', async () => {
+    nextStream = () => fakeStream([], okFinal, { waitForClose: true });
+    let typed: unknown;
+    const onOpen = (controls: StreamRunControls) => {
+      typed = controls.parse('{"name":"n{{$randomInt}} {{tenant}}"}').messages[0];
+      controls.closeSend();
+    };
+    await run(grpcReq({ methodType: 'bidirectional-streaming' }), { stream: { onOpen } });
+    expect(typed).toEqual({ name: expect.stringMatching(/^n\d+ \S+$/) });
+    expect(JSON.stringify(typed)).not.toContain('{{');
+  });
+
   it('surfaces a non-OK final status to the response and the test script', async () => {
     nextStream = () =>
       fakeStream(

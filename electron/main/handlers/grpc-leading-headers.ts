@@ -1,40 +1,7 @@
 // Leading headers of a failed gRPC call. connect only reports them for a call that
 // succeeds: an error carries one `metadata` bag with trailers and headers mixed, so
-// a failed call showed its leading metadata as trailers.
-import type { IncomingHttpHeaders } from 'node:http2';
-import { Http2SessionManager } from '@connectrpc/connect-node';
-
+// a failed call showed its leading metadata as trailers. `GrpcSessionManager` reports them.
 export type LeadingHeadersSink = (headers: Record<string, string>) => void;
-
-function toRecord(headers: IncomingHttpHeaders): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const [name, value] of Object.entries(headers)) {
-    if (value === undefined || name.startsWith(':')) continue;
-    out[name] = Array.isArray(value) ? value.join(', ') : String(value);
-  }
-  return out;
-}
-
-/** connect-node's own session manager, plus a report of each response's header block. */
-export class ReportingSessionManager extends Http2SessionManager {
-  private readonly onLeadingHeaders: LeadingHeadersSink;
-
-  constructor(
-    onLeadingHeaders: LeadingHeadersSink,
-    ...args: ConstructorParameters<typeof Http2SessionManager>
-  ) {
-    super(...args);
-    this.onLeadingHeaders = onLeadingHeaders;
-  }
-
-  override async request(
-    ...args: Parameters<Http2SessionManager['request']>
-  ): ReturnType<Http2SessionManager['request']> {
-    const stream = await super.request(...args);
-    stream.once('response', (headers) => this.onLeadingHeaders(toRecord(headers)));
-    return stream;
-  }
-}
 
 /**
  * Split a failed call's metadata back into headers and trailers, given the

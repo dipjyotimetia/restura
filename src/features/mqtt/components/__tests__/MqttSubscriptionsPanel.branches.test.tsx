@@ -40,7 +40,7 @@ describe('MqttSubscriptionsPanel branches', () => {
     expect((screen.getByRole('button', { name: 'Subscribe' }) as HTMLButtonElement).disabled).toBe(
       true
     );
-    expect(screen.getByText('No active subscriptions.')).toBeTruthy();
+    expect(screen.getByText('No subscriptions.')).toBeTruthy();
   });
 
   it('disables Subscribe for a blank topic and forwards topic and qos edits', () => {

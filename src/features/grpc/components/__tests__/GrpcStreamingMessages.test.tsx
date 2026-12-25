@@ -68,33 +68,55 @@ describe('GrpcStreamingMessages', () => {
 });
 
 describe('GrpcStreamingControls', () => {
-  const control = () => ({ sendMessage: vi.fn(), endStream: vi.fn(), cancelStream: vi.fn() });
-
-  it('shows the JSON parser error as text, wired to the input', () => {
+  const control = (sendText: (text: string) => string[] = () => []) => ({
+    id: 'grpc-1',
+    draft: '{ "n": 1 }',
+    sendText: vi.fn(sendText),
+    endStream: vi.fn(),
+    cancelStream: vi.fn(),
+  });
+  const show = (c: ReturnType<typeof control>) =>
     render(
       <GrpcStreamingControls
-        streamControl={control()}
+        streamControl={c}
         methodType="bidirectional-streaming"
         onCancel={vi.fn()}
       />
     );
-    const box = screen.getByRole('textbox', { name: 'Stream message JSON' });
-    fireEvent.change(box, { target: { value: '{ bad' } });
+  const box = () => screen.getByRole('textbox', { name: 'Stream message JSON' });
+
+  it('says why a message was not sent, wired to the input', () => {
+    show(
+      control(() => {
+        throw new Error('Invalid JSON');
+      })
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     const alert = screen.getByRole('alert');
-    expect(alert.textContent).toMatch(/^Invalid JSON — message not sent: .+/);
-    expect(box.getAttribute('aria-invalid')).toBe('true');
-    expect(box.getAttribute('aria-describedby')).toBe(alert.id);
+    expect(alert).toHaveTextContent('Message not sent: Invalid JSON');
+    expect(box()).toHaveAttribute('aria-invalid', 'true');
+    expect(box()).toHaveAttribute('aria-describedby', alert.id);
+    fireEvent.change(box(), { target: { value: '{}' } });
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
-  it('Cmd/Ctrl+Enter in the message box sends it', () => {
+  it('names the keys that a sent message went without', () => {
+    show(control(() => ['txt']));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Sent without txt: not in the schema');
+    expect(box()).not.toHaveAttribute('aria-invalid');
+  });
+
+  it("starts with the request's message, and keeps what is typed across a remount", () => {
     const c = control();
-    render(
-      <GrpcStreamingControls streamControl={c} methodType="client-streaming" onCancel={vi.fn()} />
-    );
-    const box = screen.getByRole('textbox', { name: 'Stream message JSON' });
-    fireEvent.change(box, { target: { value: '{"a":1}' } });
-    fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
-    expect(c.sendMessage).toHaveBeenCalledWith({ a: 1 });
+    const { unmount } = show(c);
+    expect(box()).toHaveValue('{ "n": 1 }');
+    fireEvent.change(box(), { target: { value: '{"n":2}' } });
+    unmount();
+    show(c);
+    fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true });
+    expect(c.sendText).toHaveBeenCalledWith('{"n":2}');
+    fireEvent.click(screen.getByRole('button', { name: 'End' }));
+    expect(c.endStream).toHaveBeenCalledOnce();
   });
 });

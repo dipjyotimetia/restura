@@ -1,3 +1,4 @@
+import { isLoopbackAddress } from '@shared/protocol/url-validation';
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
 import {
   CLEARTEXT_CREDENTIALS_CONFIRM,
@@ -8,9 +9,19 @@ import {
 
 type GuardSources = CredentialSources & { force?: boolean };
 
+/** This computer: nobody on a network path can read what goes there. */
+function staysOnThisComputer(url: string): boolean {
+  try {
+    const { hostname } = new URL(url.trim());
+    return isLoopbackAddress(hostname) || hostname.endsWith('.localhost');
+  } catch {
+    return false;
+  }
+}
+
 /** True when connecting to `url` would send credentials unencrypted (ws:// / http://). */
 export function needsCleartextConfirm(url: string, sources: GuardSources): boolean {
-  if (!isCleartextSocketUrl(url)) return false;
+  if (!isCleartextSocketUrl(url) || staysOnThisComputer(url)) return false;
   return sources.force === true || carriesCredentials({ url, ...sources });
 }
 

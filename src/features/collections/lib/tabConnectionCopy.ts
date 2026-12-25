@@ -11,6 +11,7 @@
 
 import { isExternalSecretRef, isSecretHandle } from '@shared/secrets/secret-ref';
 import { toast } from 'sonner';
+import { kafkaDraftOf } from '@/features/kafka/lib/kafkaPreset';
 import {
   isKafkaPasswordSasl,
   isKafkaStaticOAuthSasl,
@@ -18,20 +19,19 @@ import {
   type KafkaSasl,
   useKafkaStore,
 } from '@/features/kafka/store/useKafkaStore';
+import { mqttDraftOf } from '@/features/mqtt/lib/mqttPreset';
 import { type MqttConnection, useMqttStore } from '@/features/mqtt/store/useMqttStore';
+import { socketIoDraftOf } from '@/features/socketio/lib/socketioPreset';
 import {
   type SocketIOConnection,
   useSocketIOStore,
 } from '@/features/socketio/store/useSocketIOStore';
+import { webSocketDraftOf } from '@/features/websocket/lib/websocketPreset';
 import {
   useWebSocketStore,
   type WebSocketConnection,
 } from '@/features/websocket/store/useWebSocketStore';
 import {
-  getKafkaProduceDraft,
-  getMqttComposerDraft,
-  getSocketIoComposerDraft,
-  getWebSocketComposerDraft,
   setKafkaProduceDraft,
   setMqttComposerDraft,
   setSocketIoComposerDraft,
@@ -85,7 +85,7 @@ const ownId = (value: string, sourceId: string, freshValue: string): string =>
   value === `restura-${sourceId.slice(0, 8)}` ? freshValue : value;
 
 function captureWebSocket(conn: WebSocketConnection): RestoreTabConnection {
-  const draft = getWebSocketComposerDraft(conn.id);
+  const draft = webSocketDraftOf(conn.id);
   const {
     id: _id,
     createdAt: _createdAt,
@@ -105,7 +105,7 @@ function captureWebSocket(conn: WebSocketConnection): RestoreTabConnection {
 }
 
 function captureSocketIo(conn: SocketIOConnection): RestoreTabConnection {
-  const draft = getSocketIoComposerDraft(conn.id);
+  const draft = socketIoDraftOf(conn.id);
   const {
     id: _id,
     createdAt: _createdAt,
@@ -137,7 +137,7 @@ function withoutSaslSecrets(sasl: KafkaSasl): KafkaSasl {
 }
 
 function captureKafka(conn: KafkaConnection): RestoreTabConnection {
-  const draft = getKafkaProduceDraft(conn.id);
+  const draft = kafkaDraftOf(conn.id);
   const {
     id: sourceId,
     createdAt: _createdAt,
@@ -194,7 +194,7 @@ function captureKafka(conn: KafkaConnection): RestoreTabConnection {
 }
 
 function captureMqtt(conn: MqttConnection): RestoreTabConnection {
-  const draft = getMqttComposerDraft(conn.id);
+  const draft = mqttDraftOf(conn.id);
   const {
     id: sourceId,
     createdAt: _createdAt,

@@ -18,6 +18,13 @@ export interface KeyedRateLimiter {
   size(): number;
 }
 
+/**
+ * Connects per window for the socket protocols (WebSocket, Socket.IO, SSE, MQTT).
+ * It only backstops a runaway loop, like the HTTP budget: automatic reconnects
+ * count too, and an SSE server may ask for one several times a second.
+ */
+export const STREAM_CONNECTS_PER_MINUTE = 600;
+
 export function createKeyedRateLimiter(maxRequests: number, windowMs: number): KeyedRateLimiter {
   const buckets = new Map<number | string, number[]>();
 

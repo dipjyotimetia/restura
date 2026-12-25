@@ -1,3 +1,4 @@
+import { ConnectError } from '@connectrpc/connect';
 import { dropReservedReflectionMetadata } from '@shared/protocol/grpc-reflection-proxy';
 import { sanitizeRequestHeaders } from '@shared/protocol/header-policy';
 import { ipcMain } from 'electron';
@@ -10,8 +11,8 @@ import {
 import { materializeExternalProtocolAuth } from '../security/external-secret-materializer';
 import { executeConnectReflection, resolveGrpcDialAddress } from './grpc-connect';
 import { grpcTlsConfig, resolveGrpcReflectionExecutionPolicy } from './grpc-credentials';
-import { sanitizeErrorMessage } from './grpc-handler';
 import { mergeMainSideAuth } from './grpc-metadata';
+import { callFailureText, sanitizeErrorMessage } from './grpc-response-utils';
 import { grpcSigV4Interceptors } from './grpc-sigv4-interceptor';
 
 /** The subset of ServerReflectionResponse the renderer consumes. */
@@ -90,7 +91,11 @@ async function sendReflectionRequest(config: ReflectionIpcConfig): Promise<RawRe
       timeoutMs: timeout,
     });
   } catch (err) {
-    throw new Error(sanitizeErrorMessage(err instanceof Error ? err.message : String(err)));
+    throw new Error(
+      err instanceof ConnectError
+        ? callFailureText(err.message)
+        : sanitizeErrorMessage(err instanceof Error ? err.message : String(err))
+    );
   }
 }
 
