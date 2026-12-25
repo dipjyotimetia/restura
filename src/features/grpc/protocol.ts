@@ -48,6 +48,7 @@ import {
 } from '@/features/scripts/lib/pmRunContextOptions';
 import type { ScriptResult } from '@/features/scripts/lib/scriptExecutor';
 import { makeRendererScriptHost } from '@/features/scripts/lib/scriptPhaseHost.renderer';
+import { applyDynamicVariables } from '@/lib/shared/dynamicVariables';
 import { escapeRegExp } from '@/lib/shared/escapeRegExp';
 import { isElectron } from '@/lib/shared/platform';
 import { resolveMapText } from '@/lib/shared/resolveRequestScope';
@@ -66,6 +67,11 @@ function defaultResolveVariables(text: string, vars: Record<string, string>): st
     result = result.replace(new RegExp(`{{${escapeRegExp(key)}}}`, 'g'), () => value);
   }
   return result;
+}
+
+/** What a sent field resolves with: the scope's variables, then `{{$randomInt}}` and the like. */
+function resolveSentText(text: string, vars: Record<string, string>): string {
+  return applyDynamicVariables(defaultResolveVariables(text, vars));
 }
 
 interface GrpcProtocolOptions extends PmRunContextOptions {
@@ -312,7 +318,7 @@ async function runGrpcRequest(
   let response: GrpcResponse;
   let streamMessages: unknown[] | undefined;
   const resolve = (text: string) =>
-    resolveMapText(text, scriptEnvVars, ctx.secretNames, defaultResolveVariables);
+    resolveMapText(text, scriptEnvVars, ctx.secretNames, resolveSentText);
   // The unary request as sent: service / method may be templated like the
   // URL (`{{service}}`), and auth fields resolve `{{vars}}` with the same
   // scope as the URL / metadata (secret-variable tokens and keychain handles
