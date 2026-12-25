@@ -62,8 +62,9 @@ const row = (page: Page, name: string) => page.getByRole('treeitem', { name });
 
 async function addCollection(page: Page, name: string): Promise<void> {
   await page.getByRole('button', { name: 'New collection', exact: true }).click();
-  await page.keyboard.type(name);
-  await page.keyboard.press('Enter');
+  const rename = page.getByRole('textbox', { name: 'Rename collection' });
+  await rename.fill(name);
+  await rename.press('Enter');
   await expect(row(page, name)).toBeVisible();
 }
 

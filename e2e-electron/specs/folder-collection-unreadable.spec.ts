@@ -24,6 +24,28 @@ async function openFolder(electronApp: ElectronApplication, page: Page, director
   await expect(page.getByRole('dialog')).toHaveCount(0);
 }
 
+/**
+ * Close the window as far as its "Save changes?" question, and answer Cancel. The app asks only
+ * once its database writes have landed; leaving the page without this can drop the last edit.
+ */
+async function closeUntilAsked(electronApp: ElectronApplication) {
+  await electronApp.evaluate(async ({ BrowserWindow, dialog }) => {
+    const { showMessageBox } = dialog;
+    try {
+      await new Promise<void>((resolve) => {
+        dialog.showMessageBox = async (...args: unknown[]) => {
+          const { buttons = [] } = args.at(-1) as Electron.MessageBoxOptions;
+          resolve();
+          return { response: buttons.indexOf('Cancel'), checkboxChecked: false };
+        };
+        BrowserWindow.getAllWindows()[0]?.close();
+      });
+    } finally {
+      dialog.showMessageBox = showMessageBox;
+    }
+  });
+}
+
 test.describe('folder collection with unreadable files', () => {
   let directory: string;
   /** Unique per test: the window (and its sidebar) is shared by the worker. */
@@ -174,6 +196,7 @@ test.describe('folder collection with unreadable files', () => {
     // Only another request was edited, and the file is fixed while the app is closed.
     await breakIt();
     await rename(page, name.orders, `Renamed ${name.orders}`);
+    await closeUntilAsked(_electronApp.electronApp);
     const address = page.url();
     await page.goto('about:blank');
     writeFileSync(file(users), merged);
