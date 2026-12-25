@@ -6,6 +6,7 @@ import {
   resolveAction,
   resolveInputsSchema,
   resolveParameter,
+  withInputDefaults,
 } from '../references';
 
 function documentWith(components: ArazzoDocument['components']): ArazzoDocument {
@@ -155,5 +156,33 @@ describe('resolveInputsSchema', () => {
     }
     expect(depth).toBe(40);
     expect(node).toEqual({ leaf: true });
+  });
+});
+
+describe('withInputDefaults', () => {
+  const schema = {
+    allOf: [{ properties: { part: { default: null } } }],
+    properties: {
+      tag: { default: 'a b' },
+      list: { default: ['x'] },
+      plain: { type: 'string' },
+      nested: { properties: { size: { default: 5 } }, default: { all: true } },
+    },
+  };
+
+  it('fills in what was not given, at any depth', () => {
+    expect(withInputDefaults(schema, { list: undefined, nested: { a: 1 } })).toEqual({
+      tag: 'a b',
+      list: ['x'],
+      nested: { a: 1, size: 5 },
+      part: null,
+    });
+    expect(withInputDefaults(schema, {}).nested).toEqual({ all: true });
+  });
+
+  it('keeps what was given, and copies a default', () => {
+    expect(withInputDefaults(schema, { tag: '', part: 1 })).toMatchObject({ tag: '', part: 1 });
+    expect(withInputDefaults(schema, {}).list).not.toBe(schema.properties.list.default);
+    expect(withInputDefaults(true, { a: 1 })).toEqual({ a: 1 });
   });
 });
