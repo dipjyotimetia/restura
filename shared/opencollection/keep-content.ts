@@ -4,6 +4,7 @@
  * rewritten, and an edit in the app keeps the keys that Restura does not model.
  */
 import { JSON_SCHEMA, load } from 'js-yaml';
+import { unreadSettingsFile } from '../collections/postman/auth-guard';
 import { isRecord } from '../object-keys';
 import { redactOcBag } from '../secrets/collection-redaction';
 import type { Collection, CollectionItem } from '../types';
@@ -118,10 +119,15 @@ export function settleFiles({
   root,
 }: SettleInput): Map<string, SettledFile> {
   const settled = new Map<string, SettledFile>();
-  const settle = (path: string, onDisk: Document, rewritten: () => unknown, isEdited: boolean) => {
+  const settle = (
+    path: string,
+    onDisk: Document,
+    rewritten: () => unknown,
+    { isEdited = false, isUnread = false } = {}
+  ) => {
     const document = layout.documents[path];
     if (!document) return;
-    const versions = [document, withSecrets.documents[path]];
+    const versions = isUnread ? [onDisk] : [document, withSecrets.documents[path]];
     const matches = (disk: unknown) => versions.some((version) => isSameContent(version, disk));
     if (matches(onDisk) || matches(rewritten())) {
       settled.set(path, { document: withSeqOf(document, onDisk), unchanged: true });
@@ -135,9 +141,12 @@ export function settleFiles({
     if (!onDisk) continue;
     // An item keeps its verbatim copy until it is edited; a folder's is always merged in.
     const isEdited = !node.children && !('_oc' in item);
-    settle(node.path, onDisk, () => (node.children ? onDisk : asResturaWritesIt(onDisk)), isEdited);
+    // Settings that the window could not read, and that were fixed since: not its to replace.
+    const isUnread = unreadSettingsFile(item) !== undefined;
+    const rewritten = () => (node.children ? onDisk : asResturaWritesIt(onDisk));
+    settle(node.path, onDisk, rewritten, { isEdited, isUnread });
   }
-  if (root) settle(root.path, root.document, () => root.rewritten, false);
+  if (root) settle(root.path, root.document, () => root.rewritten);
   return settled;
 }
 

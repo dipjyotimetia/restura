@@ -3,6 +3,7 @@
  * (`01-login.yaml`, Bruno's `Get Users.yml`), so an item stays in its file until
  * it is renamed in the app.
  */
+import { unreadSettingsFile } from '../collections/postman/auth-guard';
 import { isRecord } from '../object-keys';
 import type { CollectionItem } from '../types';
 import { type ItemFiles, inFileItems } from './item-files';
@@ -73,8 +74,13 @@ export function sourceTree(
   files: ReadonlyMap<string, SourceFile>,
   atRoot = true
 ): SourceNode[] {
+  const fileOf = (item: CollectionItem): SourceFile | undefined => {
+    const file = files.get(itemFiles[item.id] ?? '');
+    // The app calls a folder by its directory while its settings cannot be read.
+    return file && unreadSettingsFile(item) ? { ...file, name: item.name } : file;
+  };
   return inFileItems(items, atRoot).map((item) => ({
-    file: files.get(itemFiles[item.id] ?? ''),
+    file: fileOf(item),
     children: item.type === 'folder' ? sourceTree(item.items ?? [], itemFiles, files, false) : [],
   }));
 }

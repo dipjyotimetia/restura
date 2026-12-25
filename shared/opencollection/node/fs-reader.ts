@@ -3,6 +3,7 @@ import { lstat, readdir, readFile } from 'node:fs/promises';
 import { basename, join, relative, sep } from 'node:path';
 import { JSON_SCHEMA, load, type YAMLException } from 'js-yaml';
 import type { z } from 'zod';
+import { unknownAuthType } from '../../collections/postman/auth-guard';
 import { isRecord } from '../../object-keys';
 import type { OpenCollection } from '../schemas';
 import {
@@ -287,7 +288,11 @@ async function readFolder(dir: string, walk: Walk): Promise<object | null> {
     hasMeta = true;
   } catch (error) {
     // Missing is fine: the folder is then named after its directory.
-    if (error instanceof UnreadableFileError) walk.unreadableFiles.push(error.file);
+    if (error instanceof UnreadableFileError) {
+      walk.unreadableFiles.push(error.file);
+      // It may have an auth of its own: nothing in it may take one from further up.
+      meta = { ...meta, request: { auth: { type: 'none', unsupported: unknownAuthType(path) } } };
+    }
   }
   const items = await readItems(dir, walk);
   if (!hasMeta && items.length === 0) return null;

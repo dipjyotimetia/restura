@@ -2,6 +2,7 @@
 import * as fsp from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { postmanBlockedReasonFor } from '@shared/collections/postman/auth-guard';
 import { addItem, moveItem, updateItem } from '@shared/collections/tree-edit';
 import type { UnreadableFile } from '@shared/opencollection/unreadable-files';
 import type { Collection, CollectionItem } from '@shared/types';
@@ -412,6 +413,37 @@ describe('a folder collection with files that cannot be read', () => {
         unreadable: ['opencollection.yml'],
       })
     ).toMatchObject({ success: true, unreadableFiles: [] });
+  });
+
+  it('lends no credential to requests under settings it could not read, or replaces them', async () => {
+    await write('opencollection.yml', `${ROOT}request:\n  auth: { type: bearer, token: ROOT }\n`);
+    const settings =
+      'info:\n  name: People\n  seq: 3\nrequest:\n  auth: { type: basic, username: ann }\n';
+    await write('users/_folder.yaml', `<<<<<<< HEAD\n${settings}`);
+    const loaded = await load();
+    const collection = loaded.collection!;
+    const users = find(collection.items, 'Users');
+    const requestId = users.request!.id;
+    expect(postmanBlockedReasonFor(collection, requestId, 'Restura')).toBe(
+      'not sent: users/_folder.yaml cannot be read, so the auth of the folder "users" is not known; ' +
+        'Restura will not send another credential in its place. Fix the file, or choose an auth or ' +
+        '"No Auth" for the request.'
+    );
+    // The choice is the user's, and requests outside the folder go out as before.
+    const own = { type: 'none' as const, inherit: false };
+    expect(postmanBlockedReasonFor(collection, requestId, 'Restura', own)).toBeUndefined();
+    const orders = find(collection.items, 'Orders').request!.id;
+    expect(postmanBlockedReasonFor(collection, orders, 'Restura')).toBeUndefined();
+
+    // Fixed since. "Keep local" is about the request that was edited, not about the settings.
+    await write('users/_folder.yaml', settings);
+    const edited = updateItem(collection, users.id, {
+      request: { ...users.request!, url: 'https://edited.test' } as typeof users.request,
+    });
+    const saved = await save(edited, { itemFiles: loaded.itemFiles!, unreadable: [] });
+    expect(saved).toMatchObject({ success: true, heldItems: [] });
+    expect(await read('users/_folder.yaml')).toBe(settings);
+    expect(await read('users/get.yml')).toContain('https://edited.test');
   });
 
   it('protects files in a sub-folder that was closed and can be listed again', async () => {
