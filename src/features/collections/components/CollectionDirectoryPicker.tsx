@@ -15,13 +15,13 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { selectCollectionDirectory } from '@/store/lib/fileCollectionShell';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import {
   exportCollectionToFiles,
   isElectronEnvironment,
   loadCollectionFromDirectory,
   openCollectionFromDirectory,
-  selectCollectionDirectory,
 } from '@/store/useFileCollectionStore';
 
 /** Shown when "Save as files" meets a bucket-bound collection (ADR 0047 invariant 5). */
