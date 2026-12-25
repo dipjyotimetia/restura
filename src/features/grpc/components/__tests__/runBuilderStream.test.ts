@@ -74,6 +74,8 @@ function baseArgs(run: RunFn, request = grpcRequest()) {
   };
 }
 
+const parse = (text: string) => ({ messages: JSON.parse(text) as unknown[], unknownFields: ['x'] });
+
 const systemFrames = () =>
   useConsoleStore
     .getState()
@@ -88,7 +90,7 @@ beforeEach(() => {
 describe('runBuilderStream', () => {
   it('does not start the next retry after a cancel during the wait', async () => {
     const run = vi.fn<RunFn>(async (_req, _id, options) => {
-      options?.stream?.onOpen?.({ send: vi.fn(), closeSend: vi.fn(), cancel: vi.fn() });
+      options?.stream?.onOpen?.({ parse, send: vi.fn(), closeSend: vi.fn(), cancel: vi.fn() });
       return result(response(GrpcStatusCode.UNAVAILABLE, 'down'));
     });
     const args = { ...baseArgs(run), retryMaxAttempts: 3, retryDelayMs: 20 };
@@ -100,11 +102,11 @@ describe('runBuilderStream', () => {
   });
 
   it('cancels a retry that opens after the cancel', async () => {
-    const second = { send: vi.fn(), closeSend: vi.fn(), cancel: vi.fn() };
+    const second = { parse, send: vi.fn(), closeSend: vi.fn(), cancel: vi.fn() };
     let openSecond: () => void = () => {};
     const run = vi.fn<RunFn>(async (_req, _id, options) => {
       if (run.mock.calls.length === 1) {
-        options?.stream?.onOpen?.({ send: vi.fn(), closeSend: vi.fn(), cancel: vi.fn() });
+        options?.stream?.onOpen?.({ parse, send: vi.fn(), closeSend: vi.fn(), cancel: vi.fn() });
         return result(response(GrpcStatusCode.UNAVAILABLE, 'down'));
       }
       await new Promise<void>((resolve) => {
@@ -126,6 +128,7 @@ describe('runBuilderStream', () => {
 
   it('wires live messages and outbound controls, then records an OK stream', async () => {
     const controls: StreamRunControls = {
+      parse,
       send: vi.fn(async () => undefined),
       closeSend: vi.fn(),
       cancel: vi.fn(),
@@ -154,7 +157,13 @@ describe('runBuilderStream', () => {
         },
       });
     });
-    const args = baseArgs(run, grpcRequest({ methodType: 'bidirectional-streaming' }));
+    const args = baseArgs(
+      run,
+      grpcRequest({
+        methodType: 'bidirectional-streaming',
+        message: '{\n  "topic": "a"\n}',
+      })
+    );
 
     const res = await runBuilderStream(args);
 
@@ -166,8 +175,9 @@ describe('runBuilderStream', () => {
     expect(args.onMessage).toHaveBeenCalledWith(JSON.stringify({ n: 1 }, null, 2));
 
     const control = args.setStreamControl.mock.calls[0]?.[0] as BuilderStreamControl;
-    control.sendMessage({ q: 2 });
-    control.sendMessage('raw text');
+    expect(control.draft).toBe('{ "topic": "a" }');
+    expect(control.sendText('[{"q":2},{"q":3}]')).toEqual(['x']);
+    expect(() => control.sendText('[]')).toThrow('there is nothing to send');
     control.endStream();
     control.cancelStream();
     expect(controls.send).toHaveBeenCalledWith({ q: 2 });
@@ -177,7 +187,7 @@ describe('runBuilderStream', () => {
     const frames = useConsoleStore.getState().frames;
     expect(frames.filter((f) => f.direction === 'out').map((f) => f.payload)).toEqual([
       JSON.stringify({ q: 2 }, null, 2),
-      'raw text',
+      JSON.stringify({ q: 3 }, null, 2),
     ]);
     expect(frames.find((f) => f.direction === 'in')?.bytes).toBeGreaterThan(0);
     expect(systemFrames()).toEqual([
@@ -191,7 +201,7 @@ describe('runBuilderStream', () => {
     expect(entry?.request).toMatchObject({
       method: 'feed.v1.Feed/Watch',
       headers: { 'x-tenant': 'acme' },
-      body: '{"topic":"a"}',
+      body: '{\n  "topic": "a"\n}',
     });
     expect(entry?.scriptLogs?.map((l) => l.message)).toEqual(['pre']);
     expect(entry?.tests).toEqual([

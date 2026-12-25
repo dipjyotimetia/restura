@@ -447,6 +447,54 @@ describe('useGrpcReflection stale results', () => {
     expect(result.current.loading).toBe(false);
   });
 
+  it("shows each tab only its own discovery, and keeps it while the hook's owner is gone", async () => {
+    discoverMock.mockResolvedValueOnce({
+      success: false,
+      services: [],
+      error: 'DNS lookup failed',
+      serverUrl: 'x',
+      timestamp: 1,
+    });
+    const props = (scopeKey: string) => ({ initialProps: { scopeKey } });
+    const hook = ({ scopeKey }: { scopeKey: string }) =>
+      useGrpcReflection({ ...baseOptions, scopeKey });
+    const { result, rerender, unmount } = renderHook(hook, props('own-b'));
+    await act(async () => result.current.discover(true));
+    act(() => result.current.setShowSchema(true));
+    expect(result.current.result?.error).toBe('DNS lookup failed');
+
+    rerender({ scopeKey: 'own-a' });
+    expect(result.current).toMatchObject({ result: null, showSchema: false, loading: false });
+    useRequestStore.setState({
+      tabs: [{ id: 'own-b', request: {} as GrpcRequest, isDirty: false }],
+    });
+    unmount();
+
+    const again = renderHook(hook, props('own-b'));
+    expect(again.result.current.result?.error).toBe('DNS lookup failed');
+    expect(again.result.current.showSchema).toBe(true);
+  });
+
+  it('drops a discovery that resolves after its owner is gone, and stops the spinner', async () => {
+    const pending = deferred<ReflectionResult>();
+    discoverMock.mockReturnValueOnce(pending.promise);
+    const onServiceSelected = vi.fn();
+    const options = { ...baseOptions, scopeKey: 'gone', onServiceSelected };
+    const { result, unmount } = renderHook(() => useGrpcReflection(options));
+    let run: Promise<void> = Promise.resolve();
+    act(() => {
+      run = result.current.discover(true);
+    });
+    unmount();
+    await act(async () => {
+      pending.resolve(buildSuccessResult());
+      await run;
+    });
+    expect(onServiceSelected).not.toHaveBeenCalled();
+    const again = renderHook(() => useGrpcReflection(options));
+    expect(again.result.current).toMatchObject({ result: null, loading: false });
+  });
+
   it('re-discovers for the now-active tab when a same-URL discovery was dropped as stale', async () => {
     vi.useFakeTimers();
     const pending = deferred<ReflectionResult>();

@@ -10,13 +10,23 @@
  * needs.
  */
 import { parseGrpcMessageJson } from '@shared/protocol/grpc-json';
+import {
+  findUnknownJsonFields,
+  GrpcUnknownFieldsError,
+} from '@shared/protocol/grpc-unknown-fields';
 import { StreamMessageBuffer, utf8Bytes } from '@shared/protocol/stream-retention';
 import { v4 as uuidv4 } from 'uuid';
-import type { StreamRunHooks } from '@/features/registry/types';
+import type { StreamRunHooks, StreamRunInput } from '@/features/registry/types';
 import type { GrpcRequest, GrpcResponse, GrpcStatusCode } from '@/types';
 import { GrpcStatusCodeName } from '@/types';
 import { type GrpcInputSchemaSource, lazyGrpcInputSchema } from './grpcClient';
+import { substituteJsonMessage } from './grpcMessageVars';
 import { type GrpcStreamFinal, startGrpcStream } from './grpcStreamingClient';
+import {
+  grpcUnknownFieldsMode,
+  resolveInputMessage,
+  schemaSourceFromSnapshot,
+} from './unknownFields';
 
 export interface GrpcStreamRunArgs {
   request: GrpcRequest;
@@ -50,10 +60,11 @@ export function outboundMessages(
   schema?: { request: Pick<GrpcRequest, 'service' | 'method' | 'schema'> } & GrpcInputSchemaSource
 ): unknown[] {
   if (!message.trim()) return [];
+  const text = substituteJsonMessage(message, resolve);
   let parsed: unknown;
   try {
     parsed = parseGrpcMessageJson(
-      resolve(message),
+      text,
       schema ? lazyGrpcInputSchema(schema.request, schema) : undefined
     );
   } catch (err) {
@@ -62,6 +73,32 @@ export function outboundMessages(
     );
   }
   return Array.isArray(parsed) ? parsed : [parsed];
+}
+
+/**
+ * Text typed into a stream's message box, ready to send: variables filled in as
+ * in the Message editor, and its keys held to the unknown-field setting.
+ */
+export function parseStreamInput(
+  text: string,
+  resolve: (t: string) => string,
+  schema: { request: Pick<GrpcRequest, 'service' | 'method' | 'schema'> } & GrpcInputSchemaSource
+): StreamRunInput {
+  const messages = outboundMessages(text, resolve, schema);
+  const { request } = schema;
+  const called = { service: resolve(request.service), method: resolve(request.method) };
+  const saved = schemaSourceFromSnapshot(request.schema);
+  const input = resolveInputMessage(
+    called,
+    schema.descriptors?.length || schema.protoContent ? schema : saved
+  );
+  const mode = grpcUnknownFieldsMode();
+  if (!input || mode === 'off') return { messages, unknownFields: [] };
+  const unknown = messages.flatMap((message) => findUnknownJsonFields(input, message));
+  if (unknown.length > 0 && mode === 'block') {
+    throw new Error(new GrpcUnknownFieldsError(unknown, input.name).rawMessage);
+  }
+  return { messages, unknownFields: unknown.map((field) => field.path) };
 }
 
 export async function runGrpcStreamCall(args: GrpcStreamRunArgs): Promise<GrpcStreamRunResult> {
@@ -101,6 +138,7 @@ export async function runGrpcStreamCall(args: GrpcStreamRunArgs): Promise<GrpcSt
   try {
     if (interactive) {
       hooks?.onOpen?.({
+        parse: (text) => parseStreamInput(text, args.resolveVariables, args),
         send: (m) => handle.send(m),
         closeSend: () => handle.closeSend(),
         cancel: () => handle.cancel(),

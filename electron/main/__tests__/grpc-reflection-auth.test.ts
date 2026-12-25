@@ -4,6 +4,7 @@
  * SecretRef-handle auth main-side (the renderer never sees the plaintext).
  */
 import './setup';
+import { Code, ConnectError } from '@connectrpc/connect';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockExecuteConnectReflection = vi.hoisted(() => vi.fn());
@@ -154,6 +155,12 @@ describe('desktop reflection metadata / auth (#887)', () => {
     const err = await reflectHandler()(trustedEvent, base).catch((e: Error) => e);
     expect((err as Error).message).not.toContain('/Users/me');
     expect((err as Error).message).not.toContain('at foo');
+  });
+
+  it("keeps the server's own words whole", async () => {
+    const text = 'no schema at this address';
+    mockExecuteConnectReflection.mockRejectedValueOnce(new ConnectError(text, Code.NotFound));
+    await expect(reflectHandler()(trustedEvent, base)).rejects.toThrow(text);
   });
 
   it('sanitizes the auth setup failure message', async () => {

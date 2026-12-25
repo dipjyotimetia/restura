@@ -207,7 +207,13 @@ describe('GrpcInvocationBar', () => {
         url="grpc://x:1"
         isLoading
         isFormValid
-        streamControl={{ sendMessage: vi.fn(), endStream: vi.fn(), cancelStream: vi.fn() }}
+        streamControl={{
+          id: 'c1',
+          draft: '{}',
+          sendText: vi.fn(),
+          endStream: vi.fn(),
+          cancelStream: vi.fn(),
+        }}
         isUrlValid
         onMethodTypeChange={vi.fn()}
         onUrlChange={vi.fn()}

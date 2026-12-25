@@ -39,24 +39,30 @@ export function estimateSize(obj: unknown): number {
   }
 }
 
-// Sanitize error messages to remove internal details
+/**
+ * Why a call failed, whole: mostly the server's own status message, which may
+ * say anything ("no courier at this address"). Only Node's advice for its own
+ * command line goes; in the app a CA belongs in Settings → Certificates.
+ */
+export function callFailureText(message: string): string {
+  return message.replace(
+    /;? if the root CA is installed locally, try running Node.*?--use-system-ca/i,
+    ''
+  );
+}
+
+/** The app's own errors, and any text bound for the log: without internal details. */
 export function sanitizeErrorMessage(message: string | undefined): string {
   if (!message) return 'Unknown error';
 
   // Remove file paths
-  let sanitized = message.replace(/\/[^\s]+\.(ts|js|proto)/g, '[file]');
+  let sanitized = callFailureText(message).replace(/\/[^\s]+\.(ts|js|proto)/g, '[file]');
 
   // Remove stack traces
-  sanitized = sanitized.replace(/\s+at\s+.+/g, '');
+  sanitized = sanitized.replace(/\n\s*at\s.+/g, '');
 
   // Remove internal error codes/references
   sanitized = sanitized.replace(/\[internal:[^\]]+\]/gi, '');
-
-  // Node's advice for its own command line; in the app the CA goes in Settings → Certificates.
-  sanitized = sanitized.replace(
-    /;? if the root CA is installed locally, try running Node.*?--use-system-ca/i,
-    ''
-  );
 
   // Truncate very long messages
   if (sanitized.length > 500) {

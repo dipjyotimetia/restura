@@ -10,6 +10,7 @@ import {
   isBase64MetadataValue,
   normalizeBinaryMetadata,
   sanitizeGrpcCallMetadata,
+  unsentGrpcMetadataReason,
 } from '../grpc-request-policy';
 import { GRPC_WEB_RESERVED_REQUEST_HEADERS } from '../grpc-web-proxy';
 import { MAX_GRPC_METADATA_BYTES } from '../header-policy';
@@ -180,5 +181,17 @@ describe('sanitizeGrpcCallMetadata (desktop parity with the relays)', () => {
       })
     ).toEqual({ authorization: 'Bearer kept', 'x-trace-bin': 'AAE=' });
     expect(sanitizeGrpcCallMetadata(undefined)).toEqual({});
+  });
+});
+
+describe('unsentGrpcMetadataReason', () => {
+  it('says why a row is left out, for exactly the keys the send drops', () => {
+    for (const key of [...GRPC_TRANSPORT_RESERVED_HEADERS, 'Host', ' TE ']) {
+      expect(unsentGrpcMetadataReason(key), key).toBeTruthy();
+    }
+    expect(unsentGrpcMetadataReason('grpc-timeout')).toContain('Timeout field');
+    for (const key of ['', 'authorization', 'x-id', 'trace-bin']) {
+      expect(unsentGrpcMetadataReason(key), key).toBeUndefined();
+    }
   });
 });
