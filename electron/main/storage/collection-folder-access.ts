@@ -20,7 +20,7 @@ function isGone(error: unknown): boolean {
 
 export async function folderProblem(
   directoryPath: string,
-  { mayCreate = false } = {}
+  { mayCreate = false, hadFiles = false } = {}
 ): Promise<FolderProblem | undefined> {
   // Only for a folder it may use does the answer depend on whether it exists.
   if (!getAllowedRootForPath(directoryPath)) return { error: NOT_ALLOWED };
@@ -31,7 +31,15 @@ export async function folderProblem(
       error: `The folder ${directoryPath} is missing. It was moved, renamed or deleted, or its drive is not connected.`,
     };
   }
-  return (await isPathRealSafe(directoryPath)) ? undefined : { error: NOT_ALLOWED };
+  if (!(await isPathRealSafe(directoryPath))) return { error: NOT_ALLOWED };
+  // What is left where a drive or a share was connected. Files put there would be
+  // hidden as soon as it is back.
+  const isEmpty = hadFiles && (await fsp.readdir(directoryPath)).length === 0;
+  if (!isEmpty) return undefined;
+  return {
+    missing: true,
+    error: `The folder ${directoryPath} is empty now. Its files were moved or deleted, or its drive is not connected.`,
+  };
 }
 
 const WRITE_ERRORS: Record<string, string> = {

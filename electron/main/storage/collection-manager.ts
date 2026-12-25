@@ -218,7 +218,8 @@ async function loadCollectionFromDirectory(directoryPath: string): Promise<
       collection?: unknown;
     }
 > {
-  const problem = await folderProblem(directoryPath);
+  const hadFiles = loadedManagedFiles.has(watcherKey(directoryPath));
+  const problem = await folderProblem(directoryPath, { hadFiles });
   if (problem) return { success: false, ...problem };
 
   if (await hasRootDocument(directoryPath)) {
@@ -266,7 +267,10 @@ async function saveCollectionToDirectory(
 > {
   const dirKey = watcherKey(directoryPath);
   try {
-    const problem = await folderProblem(directoryPath, { mayCreate: !view?.isOpen });
+    const problem = await folderProblem(directoryPath, {
+      mayCreate: !view?.isOpen,
+      hadFiles: view?.isOpen,
+    });
     if (problem) return { success: false, ...problem };
 
     const knownFiles =

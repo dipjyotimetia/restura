@@ -50,6 +50,16 @@ describe('folderProblem', () => {
     expect(await folderProblem(drive)).toMatchObject({ missing: true });
   });
 
+  it('does not take the empty place where a drive was connected for the collection', async () => {
+    const shop = path.join(h.home, 'shop');
+    expect(await folderProblem(shop, { hadFiles: true })).toMatchObject({
+      missing: true,
+      error: expect.stringContaining('is empty now'),
+    });
+    await fsp.writeFile(path.join(shop, 'opencollection.yml'), '');
+    expect(await folderProblem(shop, { hadFiles: true })).toBeUndefined();
+  });
+
   it('refuses a link that leads out of the allowed folders', async () => {
     await fsp.symlink(base, path.join(h.home, 'link'));
     const problem = await folderProblem(path.join(h.home, 'link'));
