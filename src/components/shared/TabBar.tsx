@@ -404,7 +404,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                           {tab.isDirty && !tab.savedRequestId && (
                             <span
                               aria-hidden="true"
-                              className="block size-[5px] rounded-full sp-accent-glow shrink-0"
+                              className="block size-[5px] rounded-full bg-sp-accent-fill shrink-0"
                               style={{ background: 'var(--sp-accent)' }}
                             />
                           )}
@@ -440,7 +440,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                         >
                           <span
                             aria-hidden="true"
-                            className="block size-[5px] rounded-full sp-accent-glow"
+                            className="block size-[5px] rounded-full bg-sp-accent-fill"
                             style={{ background: 'var(--sp-accent)' }}
                           />
                         </button>

@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertTriangle, Clock, FileText } from 'lucide-react';
+import { Clock, FileText } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { GitMergeResolver } from '@/components/shared/GitMergeResolver';
@@ -38,7 +38,7 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
     return (
       <Dialog open onOpenChange={(open) => !open && onClose()}>
         <DialogContent className="sm:max-w-[960px]">
-          <DialogHeader icon={AlertTriangle} tone="warning">
+          <DialogHeader>
             <DialogTitle>Synced folder conflict</DialogTitle>
             <DialogDescription>{conflict.message}</DialogDescription>
           </DialogHeader>
@@ -142,7 +142,7 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
   return (
     <Dialog open={!!conflict} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-[425px]">
-        <DialogHeader icon={AlertTriangle} tone="warning">
+        <DialogHeader>
           <DialogTitle>
             {conflict.unsavedOnly ? 'Unsaved changes' : 'File changed on disk'}
           </DialogTitle>

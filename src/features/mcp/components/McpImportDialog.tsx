@@ -225,7 +225,7 @@ export function McpImportDialog() {
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-2xl">
-        <DialogHeader icon={Import}>
+        <DialogHeader>
           <DialogTitle>Import MCP servers</DialogTitle>
           <DialogDescription>
             Reads mcp.json from Claude Desktop, Cursor or VS Code. Nothing is created until you

@@ -4,7 +4,7 @@ import {
   conformanceReportToMarkdown,
 } from '@shared/protocol/mcp-conformance-report';
 import { isDestructiveTool, mcpToolDisplayName } from '@shared/protocol/mcp-tool-descriptor';
-import { Download, FlaskConical } from 'lucide-react';
+import { Download } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -206,7 +206,7 @@ export function McpConformanceDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl max-h-[85vh] overflow-auto">
-        <DialogHeader icon={FlaskConical}>
+        <DialogHeader>
           <DialogTitle>MCP conformance report</DialogTitle>
           <DialogDescription>
             Connects in the legacy (initialize) and modern (2026-07-28) protocol eras, checks

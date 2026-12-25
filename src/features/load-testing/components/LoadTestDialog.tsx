@@ -1,4 +1,4 @@
-import { Gauge, Play, Square } from 'lucide-react';
+import { Play, Square } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useStopToClose } from '@/components/shared/useStopToClose';
 import { Button } from '@/components/ui/button';
@@ -105,7 +105,7 @@ export function LoadTestDialog({ request, open, onClose, setup }: LoadTestDialog
   return (
     <Dialog open={open} onOpenChange={(o) => !o && requestClose()}>
       <DialogContent className="max-w-xl">
-        <DialogHeader icon={Gauge}>
+        <DialogHeader>
           <DialogTitle>Load test</DialogTitle>
           <DialogDescription className="text-sp-12 text-sp-dim">
             {request ? `${request.method} ${request.url}` : 'No request'}

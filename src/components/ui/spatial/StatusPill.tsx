@@ -12,7 +12,7 @@ function toneFor(status: number, failed: boolean): StatusTone {
   return 'neutral';
 }
 
-// Flat tint, no halo: colour carries the status, the shape stays quiet.
+// Flat tint: colour carries the status, the shape stays quiet.
 function pickColor(tone: StatusTone): { color: string; bg: string } {
   if (tone === 'success') {
     return {
@@ -41,8 +41,6 @@ function pickColor(tone: StatusTone): { color: string; bg: string } {
 export interface StatusPillProps extends React.HTMLAttributes<HTMLSpanElement> {
   status: number;
   text?: string;
-  /** @deprecated Ignored: status pills no longer cast a glow. Kept for API stability. */
-  showGlow?: boolean;
   /**
    * For a request that got no HTTP response (status 0): the classified failure
    * ("Connection refused"). Shown in the danger tone in place of a bare "0".
@@ -54,7 +52,6 @@ export interface StatusPillProps extends React.HTMLAttributes<HTMLSpanElement> {
 export function StatusPill({
   status,
   text,
-  showGlow: _showGlow,
   failureLabel,
   className,
   style,
@@ -79,7 +76,6 @@ export function StatusPill({
       }}
       {...props}
     >
-      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
       {failed ? (
         <span className="font-sans">{failureLabel}</span>
       ) : (

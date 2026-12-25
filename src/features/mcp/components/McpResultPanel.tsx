@@ -1,6 +1,5 @@
 import { validateToolOutput } from '@shared/protocol/mcp-output-schema';
 import { classifyMcpOutcome, type McpOutcomeKind } from '@shared/protocol/mcp-result';
-import { Wrench } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { JsonBodyView } from '@/components/shared/JsonBodyView';
 import { useShowResponsePane } from '@/components/shared/PaneSwitch';
@@ -163,12 +162,7 @@ export default function McpResultPanel() {
   });
 
   if (!entry) {
-    return (
-      <ResponseEmptyState
-        icon={<Wrench className="h-4 w-4 text-sp-muted" aria-hidden="true" />}
-        message="Call a tool to see the result"
-      />
-    );
+    return <ResponseEmptyState message="Call a tool to see the result" />;
   }
 
   return (

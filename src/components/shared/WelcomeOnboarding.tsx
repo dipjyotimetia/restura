@@ -6,7 +6,6 @@ import {
   Globe,
   Keyboard,
   Network,
-  Rocket,
   Send,
   ShieldCheck,
   Sparkles,
@@ -187,7 +186,7 @@ export default function WelcomeOnboarding({
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-md">
-        <DialogHeader icon={Rocket}>
+        <DialogHeader>
           <DialogTitle>Welcome to Restura</DialogTitle>
           <DialogDescription>
             Your modern API testing companion. Let&apos;s get you started.

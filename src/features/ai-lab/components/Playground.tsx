@@ -510,7 +510,7 @@ export function Playground() {
 
       <Dialog open={saveOpen} onOpenChange={setSaveOpen}>
         <DialogContent className="max-w-md">
-          <DialogHeader icon={Save}>
+          <DialogHeader>
             <DialogTitle>Save outputs as dataset</DialogTitle>
             <DialogDescription>
               The current variables plus each finished model output become cases (output as the

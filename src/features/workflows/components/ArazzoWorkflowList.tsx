@@ -81,7 +81,7 @@ function IssuesDialog({ stored, onClose }: { stored: ArazzoStoredDocument; onClo
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-2xl">
-        <DialogHeader icon={ListChecks}>
+        <DialogHeader>
           <DialogTitle>Validation: {stored.document.info?.title ?? stored.fileName}</DialogTitle>
           <DialogDescription>
             Errors stop the workflow that has them; warnings never block a run.
@@ -152,7 +152,7 @@ function RunDialog({ stored, onClose }: { stored: ArazzoStoredDocument; onClose:
   return (
     <Dialog open onOpenChange={(open) => !open && requestClose()}>
       <DialogContent className="max-w-2xl">
-        <DialogHeader icon={Play}>
+        <DialogHeader>
           <DialogTitle>Run Arazzo workflow</DialogTitle>
           <DialogDescription>
             {hasCapability('workflows.arazzoMessageSteps')

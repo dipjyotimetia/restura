@@ -198,7 +198,7 @@ export function ImportFromHistoryDialog({
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-2xl">
-        <DialogHeader icon={Import}>
+        <DialogHeader>
           <DialogTitle>Import dataset from history</DialogTitle>
           <DialogDescription>
             Build cases from saved requests. Each request&apos;s method/url/headers/body become case

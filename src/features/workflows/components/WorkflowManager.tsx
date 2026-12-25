@@ -292,7 +292,7 @@ export function WorkflowManager({
       <ArazzoWorkflowList collectionId={collectionId} />
       <Dialog open={showNewDialog} onOpenChange={setShowNewDialog}>
         <DialogContent>
-          <DialogHeader icon={Workflow}>
+          <DialogHeader>
             <DialogTitle>Create workflow</DialogTitle>
           </DialogHeader>
           <Input

@@ -115,7 +115,7 @@ export function RedteamGenDialog({ onCreated }: { onCreated?: (datasetId: string
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-2xl">
-        <DialogHeader icon={ShieldAlert}>
+        <DialogHeader>
           <DialogTitle>Generate adversarial dataset</DialogTitle>
           <DialogDescription>
             A model generates jailbreak / prompt-injection / boundary cases to probe a prompt&apos;s

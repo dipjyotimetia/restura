@@ -143,7 +143,7 @@ export function EnvDetailHeader({
       {isActive && (
         <span
           className="inline-flex items-center px-2 h-5 rounded-sp-pill text-sp-11 font-semibold text-sp-accent border border-sp-line"
-          style={{ background: 'var(--sp-accent-glow-33)' }}
+          style={{ background: 'var(--sp-accent-tint-33)' }}
         >
           Active
         </span>

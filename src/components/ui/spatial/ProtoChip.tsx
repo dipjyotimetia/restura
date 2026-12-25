@@ -18,8 +18,8 @@ export type ProtocolName =
 
 // Each protocol maps to a Spatial Depth color token (defined in globals.css
 // @theme). Single source of truth — the chip never hardcodes a color.
-// The glyph is a second, colour-independent cue (WCAG 1.4.1) so protocols stay
-// distinguishable for colour-blind users and in greyscale.
+// The label is the colour-independent cue (WCAG 1.4.1); the glyph is for menus
+// (ProtoGlyph) that already spell the protocol out.
 const protoStyles: Record<ProtocolName, { token: string; label: string; icon: LucideIcon }> = {
   HTTP: { token: '--color-proto-http', label: 'HTTP', icon: Globe },
   GRPC: { token: '--color-proto-grpc', label: 'gRPC', icon: Server },
@@ -54,63 +54,32 @@ export function normalizeProtocol(p: string): ProtocolName {
 
 export interface ProtoChipProps extends Omit<React.HTMLAttributes<HTMLSpanElement>, 'children'> {
   protocol: string;
-  /** Show the protocol glyph before the label. Defaults to true. */
-  icon?: boolean;
-  /**
-   * `sm` (lists): coloured text only, in the same fixed column as the `sm`
-   * MethodChip, so names line up in a mixed list. The label carries the meaning.
-   */
+  /** `sm` (lists) keeps the fixed column of the `sm` MethodChip, so names line up in a mixed list. */
   size?: 'sm' | 'md';
   ref?: React.Ref<HTMLSpanElement>;
 }
 
+/** The protocol's short name in its colour. The name carries the meaning; there is no fill or glyph to repeat it. */
 export function ProtoChip({
   protocol,
-  icon = true,
   size = 'md',
   className,
   style,
   ref,
   ...props
 }: ProtoChipProps) {
-  const key = normalizeProtocol(protocol);
-  const { token, label, icon: Glyph } = protoStyles[key];
-  if (size === 'sm') {
-    return (
-      <span
-        ref={ref}
-        className={cn(
-          'inline-flex h-5 min-w-9 items-center font-mono font-bold uppercase text-sp-10',
-          className
-        )}
-        style={{ color: `var(${token})`, ...style }}
-        {...props}
-      >
-        {label}
-      </span>
-    );
-  }
-  // Neutral chip: the protocol colour lives on the glyph only, so a row of
-  // mixed protocols reads as one quiet list instead of nine competing fills.
+  const { token, label } = protoStyles[normalizeProtocol(protocol)];
   return (
     <span
       ref={ref}
       className={cn(
-        'inline-flex items-center gap-1 h-5 px-1.5 font-mono font-medium uppercase text-sp-10 rounded-sp-chip',
-        'bg-sp-hover text-sp-muted',
+        'inline-flex h-5 items-center font-mono font-bold text-sp-10',
+        size === 'sm' && 'min-w-9',
         className
       )}
-      {...(style ? { style } : {})}
+      style={{ color: `var(${token})`, ...style }}
       {...props}
     >
-      {icon && (
-        <Glyph
-          aria-hidden="true"
-          className="size-2.5 shrink-0"
-          strokeWidth={2.5}
-          style={{ color: `var(${token})` }}
-        />
-      )}
       {label}
     </span>
   );

@@ -4,16 +4,25 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * The panes are translucent, so what sits behind them is part of the text's
- * background. This composites pane + tint over the worst pixel of each backdrop
- * picture (darkest in light mode, brightest in dark mode) and checks WCAG 1.4.3
- * there. If you regenerate src/assets/glass-app-*.webp, update WORST.
+ * background. This composites pane + tint over the flat canvas (--sp-bg) and
+ * checks WCAG 1.4.3 there.
  */
 const css = readFileSync(resolve(__dirname, 'globals.css'), 'utf8');
 
 type Rgb = readonly [number, number, number];
 type Theme = 'light' | 'dark';
 
-const WORST: Record<Theme, Rgb> = { light: [204, 216, 251], dark: [16, 34, 80] };
+/** --sp-bg, read from the stylesheet so the test follows the token. */
+const CANVAS = (() => {
+  const m = /--sp-bg: light-dark\(#([0-9a-f]{6}), #([0-9a-f]{6})\);/.exec(css);
+  if (!m) throw new Error('--sp-bg is not a light-dark() pair of hex colours');
+  const rgb = (hex: string): Rgb => [
+    Number.parseInt(hex.slice(0, 2), 16),
+    Number.parseInt(hex.slice(2, 4), 16),
+    Number.parseInt(hex.slice(4, 6), 16),
+  ];
+  return { light: rgb(m[1] as string), dark: rgb(m[2] as string) } satisfies Record<Theme, Rgb>;
+})();
 /** --sp-text in sRGB: oklch(18.9% .028 268) and oklch(95.8% .011 270). */
 const TEXT: Record<Theme, Rgb> = { light: [14, 19, 32], dark: [238, 241, 249] };
 
@@ -52,7 +61,7 @@ describe.each(['light', 'dark'] as const)('glass panes, %s theme', (theme) => {
     const t = tint(name, theme);
     return over(t.rgb, t.alpha, bg);
   };
-  const pane = layer('--sp-pane', WORST[theme]);
+  const pane = layer('--sp-pane', CANVAS[theme]);
   const surfaces: Array<[string, Rgb]> = [
     ['pane', pane],
     ['raised card', layer('--sp-surface', pane)],
@@ -74,7 +83,7 @@ describe.each(['light', 'dark'] as const)('glass panes, %s theme', (theme) => {
   });
 
   it('muted text reaches 4.5:1 on the bare canvas (top bar, status bar)', () => {
-    const bg = WORST[theme];
+    const bg = CANVAS[theme];
     expect(
       ratio(over(TEXT[theme], textAlpha('--sp-text-muted', theme), bg), bg)
     ).toBeGreaterThanOrEqual(4.5);

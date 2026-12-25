@@ -1,7 +1,7 @@
 'use client';
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { type LucideIcon, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import type { ComponentProps, HTMLAttributes } from 'react';
 
 import { cn } from '@/lib/shared/utils';
@@ -54,51 +54,9 @@ export const DialogContent = ({
   </DialogPortal>
 );
 
-/** Icon colour per tone. The tile behind the icon is a flat surface step in
- *  every tone; warning/danger keep their icon colour so severity still reads. */
-const DIALOG_HEADER_TONES = {
-  accent: { icon: 'text-sp-accent' },
-  warning: { icon: 'text-warning' },
-  danger: { icon: 'text-danger' },
-} as const;
-
-interface DialogHeaderProps extends HTMLAttributes<HTMLDivElement> {
-  /** When set, renders the icon-badge header (flat surface tile
-   *  + title/description column) used by the Settings / Environments / Import
-   *  hubs. Omit for a plain left-aligned title block. */
-  icon?: LucideIcon;
-  /** Badge tint. Default 'accent' (blue). Use 'warning'/'danger' on caution or
-   *  destructive dialogs so the unified chrome keeps severity legible. */
-  tone?: keyof typeof DIALOG_HEADER_TONES;
-}
-
-export const DialogHeader = ({
-  className,
-  icon: Icon,
-  tone = 'accent',
-  children,
-  ...props
-}: DialogHeaderProps) => {
-  if (Icon) {
-    const { icon } = DIALOG_HEADER_TONES[tone];
-    return (
-      <div className={cn('flex items-start gap-3 text-left', className)} {...props}>
-        <div
-          aria-hidden="true"
-          className="flex size-8 shrink-0 items-center justify-center rounded-sp-btn border border-sp-line bg-sp-surface-lo"
-        >
-          <Icon size={16} className={icon} />
-        </div>
-        <div className="flex min-w-0 flex-col gap-0.5 leading-tight">{children}</div>
-      </div>
-    );
-  }
-  return (
-    <div className={cn('flex flex-col space-y-1.5 text-left', className)} {...props}>
-      {children}
-    </div>
-  );
-};
+export const DialogHeader = ({ className, ...props }: HTMLAttributes<HTMLDivElement>) => (
+  <div className={cn('flex flex-col space-y-1.5 text-left', className)} {...props} />
+);
 
 export const DialogFooter = ({ className, ...props }: HTMLAttributes<HTMLDivElement>) => (
   <div

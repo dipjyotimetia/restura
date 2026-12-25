@@ -82,7 +82,7 @@ function EnvRow({ env, isSubEnvironment, isSelected, isActive, onSelect, onDelet
             {isActive && (
               <span
                 className="inline-flex items-center px-1.5 h-4 rounded-sp-chip text-[10px] font-semibold text-sp-accent"
-                style={{ background: 'var(--sp-accent-glow-33)' }}
+                style={{ background: 'var(--sp-accent-tint-33)' }}
               >
                 Active
               </span>

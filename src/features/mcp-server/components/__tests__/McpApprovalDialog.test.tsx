@@ -52,7 +52,7 @@ describe('McpApprovalDialog — execute-tier redaction copy', () => {
     queueExecute();
     const warning = screen.getByTestId('mcp-approval-unredacted-warning');
     expect(warning).toHaveTextContent(
-      'Responses are sent to the agent unredacted — tokens and credentials may be exposed'
+      'Responses are sent to the agent unredacted. Tokens and credentials may be exposed'
     );
     expect(warning).toHaveAttribute('role', 'alert');
     expect(screen.getByTestId('mcp-approval-dialog')).not.toHaveTextContent(

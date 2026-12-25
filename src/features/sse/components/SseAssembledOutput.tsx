@@ -57,7 +57,7 @@ export function SseAssembledOutput({
               style={{
                 width: 8,
                 height: '1em',
-                background: 'var(--sp-accent-glow-33)',
+                background: 'var(--sp-accent-tint-33)',
                 borderRight: '2px solid var(--sp-accent)',
                 animation: 'sp-blink 1s steps(2, start) infinite',
               }}

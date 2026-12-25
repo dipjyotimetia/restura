@@ -2,7 +2,6 @@ import {
   hasUnsupportedPostmanAuth,
   unreadSettingsFile,
 } from '@shared/collections/postman/auth-guard';
-import { SlidersHorizontal } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
@@ -256,7 +255,7 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
   return (
     <Dialog open onOpenChange={(open) => !open && requestClose()}>
       <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col">
-        <DialogHeader icon={SlidersHorizontal}>
+        <DialogHeader>
           <DialogTitle>
             {isCollection ? 'Collection settings' : 'Folder settings'} — {name}
           </DialogTitle>

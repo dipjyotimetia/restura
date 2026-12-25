@@ -18,6 +18,8 @@ export type { CountToggleProps } from './CountToggle';
 export { CountToggle } from './CountToggle';
 export type { FloaterElevation, FloaterProps, FloaterRadius } from './Floater';
 export { Floater } from './Floater';
+export type { HelpTipProps } from './HelpTip';
+export { HelpTip } from './HelpTip';
 export type { KbdProps } from './Kbd';
 export { Kbd } from './Kbd';
 export type { MethodBadge, MethodChipProps } from './MethodChip';

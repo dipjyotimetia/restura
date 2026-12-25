@@ -141,7 +141,7 @@
 .workflow-canvas__surface .react-flow__node:focus-visible {
   border-color: var(--sp-accent);
   box-shadow:
-    0 0 0 3px var(--sp-accent-glow-26),
+    0 0 0 3px var(--sp-accent-tint-26),
     var(--shadow-elevation-2);
 }
 

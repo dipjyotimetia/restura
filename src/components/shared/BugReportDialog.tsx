@@ -1,4 +1,4 @@
-import { Bug, ClipboardCheck, ShieldAlert } from 'lucide-react';
+import { ClipboardCheck, ShieldAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -97,7 +97,7 @@ export function BugReportDialog({
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex max-w-2xl flex-col overflow-hidden max-sm:p-4">
-        <DialogHeader icon={Bug} tone="warning">
+        <DialogHeader>
           <DialogTitle>Report a bug</DialogTitle>
           <DialogDescription>
             Review what will be shared before Restura opens a GitHub issue draft.

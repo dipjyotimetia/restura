@@ -178,7 +178,7 @@ export function SubTabBar<T extends string>({
                   className={cn(
                     'inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-sp-chip text-sp-10 font-mono font-bold tabular-nums transition-colors',
                     selected
-                      ? 'bg-[var(--sp-accent-glow-33)]'
+                      ? 'bg-[var(--sp-accent-tint-33)]'
                       : 'bg-sp-surface-lo text-sp-dim group-hover:text-sp-muted'
                   )}
                   style={selected ? { color: onTintText('var(--sp-accent-ink)') } : undefined}
@@ -194,7 +194,7 @@ export function SubTabBar<T extends string>({
                     t.badgeFailed
                       ? 'bg-danger/15 text-danger'
                       : selected
-                        ? 'bg-[var(--sp-accent-glow-15)]'
+                        ? 'bg-[var(--sp-accent-tint-15)]'
                         : 'bg-sp-surface-lo text-sp-dim group-hover:text-sp-muted'
                   )}
                   style={

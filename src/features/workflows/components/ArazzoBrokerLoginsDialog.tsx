@@ -2,7 +2,6 @@
 
 import { type ArazzoBrokerServer, listBrokerServers } from '@shared/arazzo/broker-login';
 import { errorText } from '@shared/arazzo/document';
-import { KeyRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -83,7 +82,7 @@ export function ArazzoBrokerLoginsDialog({
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-w-2xl">
-        <DialogHeader icon={KeyRound}>
+        <DialogHeader>
           <DialogTitle>Broker logins</DialogTitle>
           <DialogDescription>
             Kafka and MQTT logins for this document's brokers. Passwords, tokens and key passphrases

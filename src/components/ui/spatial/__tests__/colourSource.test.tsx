@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import * as consoleFormat from '@/lib/shared/console-format';
 import * as constants from '@/lib/shared/constants';
 import { MethodChip } from '../MethodChip';
-import { ProtoChip } from '../ProtoChip';
+import { ProtoGlyph } from '../ProtoChip';
 
 /**
  * Method and protocol colours have one source of truth: the `--color-method-*`
@@ -68,22 +68,12 @@ describe('method / protocol colour source of truth', () => {
   });
 });
 
-describe('ProtoChip glyph', () => {
-  it('shows an aria-hidden protocol glyph by default', () => {
-    const { container } = render(<ProtoChip protocol="kafka" />);
-    const chip = container.firstElementChild as HTMLElement;
-    const svg = chip.querySelector('svg');
-    expect(svg).not.toBeNull();
-    expect(svg?.getAttribute('aria-hidden')).toBe('true');
-    expect(chip.textContent).toBe('Kafka');
-    // Neutral chip: the protocol colour rides the glyph only, never a fill.
-    expect((svg as SVGElement | null)?.style.color).toBe('var(--color-proto-kafka)');
-    expect(chip.style.background).toBe('');
-  });
-
-  it('omits the glyph when icon is false', () => {
-    const { container } = render(<ProtoChip protocol="socketio" icon={false} />);
-    expect(container.querySelector('svg')).toBeNull();
+describe('ProtoGlyph', () => {
+  it('is hidden from screen readers and takes the protocol colour', () => {
+    const { container } = render(<ProtoGlyph protocol="kafka" />);
+    const svg = container.querySelector('svg') as SVGElement;
+    expect(svg.getAttribute('aria-hidden')).toBe('true');
+    expect(svg.style.color).toBe('var(--color-proto-kafka)');
   });
 
   it('gives each protocol a different glyph', () => {
@@ -99,7 +89,7 @@ describe('ProtoChip glyph', () => {
       'socketio',
     ];
     const glyphs = protocols.map((p) => {
-      const { container, unmount } = render(<ProtoChip protocol={p} />);
+      const { container, unmount } = render(<ProtoGlyph protocol={p} />);
       const cls = container.querySelector('svg')?.getAttribute('class') ?? '';
       unmount();
       return cls.split(/\s+/).find((c) => c.startsWith('lucide-') && c !== 'lucide-icon');

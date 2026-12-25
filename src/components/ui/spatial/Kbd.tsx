@@ -13,7 +13,7 @@ export const Kbd = ({ className, size = 'sm', children, ...props }: KbdProps) =>
   return (
     <kbd
       className={cn(
-        'inline-flex select-none items-center justify-center font-mono font-medium uppercase tabular-nums',
+        'inline-flex select-none items-center justify-center font-mono font-medium tabular-nums',
         'border border-sp-line bg-sp-surface-lo text-sp-muted',
         // Touch screens have no shortcuts to show.
         'pointer-coarse:hidden',

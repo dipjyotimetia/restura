@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertCircle, FileUp, Upload } from 'lucide-react';
+import { AlertCircle, Upload } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -75,7 +75,7 @@ export function LoadSchemaDialog({ open, onOpenChange, onLoad }: LoadSchemaDialo
       }}
     >
       <DialogContent className="max-w-2xl">
-        <DialogHeader icon={FileUp}>
+        <DialogHeader>
           <DialogTitle>Load GraphQL schema</DialogTitle>
           <DialogDescription>
             For endpoints with introspection disabled. Choose a .graphql / .graphqls SDL file or an

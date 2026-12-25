@@ -1,4 +1,4 @@
-import { Bot, ClipboardList, ShieldAlert } from 'lucide-react';
+import { ShieldAlert } from 'lucide-react';
 import { useRef } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import {
@@ -79,7 +79,7 @@ export function McpClientRequestDialog({
           contentRef.current?.querySelector<HTMLElement>('[data-mcp-autofocus]')?.focus();
         }}
       >
-        <DialogHeader icon={isElicitation ? ClipboardList : Bot} tone="warning">
+        <DialogHeader>
           <DialogTitle>
             {isElicitation ? 'MCP server requests input' : 'MCP server requests a model response'}
           </DialogTitle>

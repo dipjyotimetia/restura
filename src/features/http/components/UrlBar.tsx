@@ -139,7 +139,7 @@ export function UrlBar({
               type="button"
               aria-label={`HTTP method: ${method}`}
               onKeyDown={leaveSendShortcut}
-              className="focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sp-accent-glow-33)] rounded-sp-btn shrink-0"
+              className="focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sp-accent-tint-33)] rounded-sp-btn shrink-0"
             >
               <MethodChip method={method} hasPicker />
             </button>

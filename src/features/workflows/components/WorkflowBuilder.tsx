@@ -2,7 +2,7 @@
 
 import { isOwsBindings } from '@shared/ows/bindings';
 import { parseOwsWorkflowJson } from '@shared/ows/workflow-profile';
-import { Check, Maximize2, Minimize2, Play, Redo2, Undo2, Workflow } from 'lucide-react';
+import { Check, Maximize2, Minimize2, Play, Redo2, Undo2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Button } from '@/components/ui/button';
@@ -190,7 +190,7 @@ export function WorkflowBuilder({
           }
         }}
       >
-        <DialogHeader icon={Workflow}>
+        <DialogHeader>
           <DialogTitle>Workflow: {workflow.document.document.name}</DialogTitle>
         </DialogHeader>
         <Tabs value={activeTab} onValueChange={changeTab} className="min-h-0 flex-1 flex flex-col">

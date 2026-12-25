@@ -38,7 +38,7 @@ export function mcpNumberRangeError(field: McpArgumentField, value: unknown): st
 }
 
 const SELECT_CLASS =
-  'h-8 w-full rounded-sp-btn border border-sp-line bg-sp-field px-2 font-mono text-sp-12 text-sp-text outline-none focus-visible:ring-2 focus-visible:ring-[var(--sp-accent-glow-33)]';
+  'h-8 w-full rounded-sp-btn border border-sp-line bg-sp-field px-2 font-mono text-sp-12 text-sp-text outline-none focus-visible:ring-2 focus-visible:ring-[var(--sp-accent-tint-33)]';
 
 interface McpArgumentFieldProps {
   field: McpArgumentField;

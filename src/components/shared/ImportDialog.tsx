@@ -719,7 +719,7 @@ export default function ImportDialog({
                         aria-hidden="true"
                         className="flex items-center justify-center size-4 rounded-full shrink-0 mt-0.5"
                         style={{
-                          background: 'var(--sp-accent-glow-33)',
+                          background: 'var(--sp-accent-tint-33)',
                           color: 'var(--sp-accent)',
                         }}
                       >

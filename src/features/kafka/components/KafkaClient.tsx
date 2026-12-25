@@ -465,10 +465,7 @@ export function KafkaClient() {
       <DeleteDialog />
       {!connection ? (
         <div className="flex flex-1 min-h-0">
-          <ResponseEmptyState
-            icon={<Plug className="h-4 w-4" aria-hidden="true" />}
-            message="No Kafka connection. Open a new Kafka tab to start sending and receiving messages."
-          />
+          <ResponseEmptyState message="No Kafka connection. Open a new Kafka tab to start sending and receiving messages." />
         </div>
       ) : (
         <Tabs

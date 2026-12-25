@@ -38,7 +38,7 @@ export function AiActionsMenu({ className }: Props) {
           className={cn(
             'inline-flex items-center justify-center h-7 w-7 rounded-sp-btn text-sp-dim',
             'hover:text-sp-accent hover:bg-sp-hover transition-colors',
-            'focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sp-accent-glow-33)]',
+            'focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sp-accent-tint-33)]',
             className
           )}
         >

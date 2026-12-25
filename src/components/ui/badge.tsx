@@ -20,16 +20,16 @@ const badgeVariants = cva(
         success: 'border-transparent bg-success/15 text-success hover:bg-success/25',
         warning: 'border-transparent bg-warning/15 text-warning hover:bg-warning/25',
         info: 'border-transparent bg-info/15 text-info hover:bg-info/25',
-        get: 'border-transparent bg-method-get/15 text-method-get font-mono text-[10px] font-bold uppercase',
-        post: 'border-transparent bg-method-post/15 text-method-post font-mono text-[10px] font-bold uppercase',
-        put: 'border-transparent bg-method-put/15 text-method-put font-mono text-[10px] font-bold uppercase',
+        get: 'border-transparent bg-method-get/15 text-method-get font-mono text-[10px] font-bold',
+        post: 'border-transparent bg-method-post/15 text-method-post font-mono text-[10px] font-bold',
+        put: 'border-transparent bg-method-put/15 text-method-put font-mono text-[10px] font-bold',
         delete:
-          'border-transparent bg-method-delete/15 text-method-delete font-mono text-[10px] font-bold uppercase',
+          'border-transparent bg-method-delete/15 text-method-delete font-mono text-[10px] font-bold',
         patch:
-          'border-transparent bg-method-patch/15 text-method-patch font-mono text-[10px] font-bold uppercase',
+          'border-transparent bg-method-patch/15 text-method-patch font-mono text-[10px] font-bold',
         options:
-          'border-transparent bg-method-options/15 text-method-options font-mono text-[10px] font-bold uppercase',
-        head: 'border-transparent bg-method-head/15 text-method-head font-mono text-[10px] font-bold uppercase',
+          'border-transparent bg-method-options/15 text-method-options font-mono text-[10px] font-bold',
+        head: 'border-transparent bg-method-head/15 text-method-head font-mono text-[10px] font-bold',
         mono: 'border border-sp-line bg-sp-surface-hi text-foreground font-mono text-[10px]',
       },
     },

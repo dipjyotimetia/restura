@@ -236,7 +236,6 @@
   /* Animations + keyframes (emitted on use) */
   --animate-accordion-down: accordion-down 0.2s ease-out;
   --animate-accordion-up: accordion-up 0.2s ease-out;
-  --animate-shimmer: shimmer 2s infinite;
   --animate-scale-in: scale-in 0.2s ease-out;
   --animate-sp-blink: sp-blink 1s steps(2, start) infinite;
   --animate-sp-slide-in-right: sp-slide-in-right 0.25s cubic-bezier(0.2, 0.7, 0.3, 1);
@@ -258,14 +257,6 @@
     }
     to {
       opacity: 0;
-    }
-  }
-  @keyframes shimmer {
-    0% {
-      transform: translateX(-100%);
-    }
-    100% {
-      transform: translateX(100%);
     }
   }
   @keyframes scale-in {
@@ -350,12 +341,12 @@
     /* rounded-md 8px controls, rounded-lg 10px cards. */
     --radius: 0.625rem;
 
-    /* Glass. A fixed blue gradient (glass-app-*.webp) sits behind the
-       window. Panes are near-opaque tints over it, so they cost no live blur;
-       only overlays (menus, dialogs, drawers) blur what is really behind them.
-       Keep both at 0.94 or more: below that the gradient tints the content and
-       overlays show smears of the controls under them (glassContrast.test.ts).
-         --sp-bg       the canvas under the picture
+    /* Glass. One flat colour sits behind the window. Panes are near-opaque
+       tints over it, so they cost no live blur; only overlays (menus, dialogs,
+       drawers) blur what is really behind them. Keep both at 0.94 or more:
+       below that overlays show smears of the controls under them
+       (glassContrast.test.ts).
+         --sp-bg       the flat canvas
          --sp-pane     a floating pane on the canvas
          --sp-surface  raised step inside a pane (cards, selected rows)
          --sp-surface-hi / -lo   a stronger step / a recessed well
@@ -378,11 +369,9 @@
       0 1px 2px light-dark(rgb(24 44 104 / 0.05), rgb(0 0 0 / 0.25)),
       0 10px 28px -10px light-dark(rgb(24 44 104 / 0.18), rgb(0 0 0 / 0.55));
     --sp-overlay-filter: blur(22px) saturate(1.5);
-    --sp-backdrop: url("../assets/glass-app-light.webp");
     --sp-text: light-dark(oklch(18.9% 0.028 268), oklch(95.8% 0.011 270));
     --sp-text-muted: light-dark(oklch(18.9% 0.028 268 / 0.72), oklch(95.8% 0.011 270 / 0.72));
-    /* dim still clears 4.5:1 on a pane over the brightest part of the gradient
-       (glassContrast.test.ts) */
+    /* dim still clears 4.5:1 on a pane over the canvas (glassContrast.test.ts) */
     --sp-text-dim: light-dark(oklch(18.9% 0.028 268 / 0.66), oklch(95.8% 0.011 270 / 0.62));
     --sp-line: light-dark(rgb(28 52 120 / 0.13), rgb(170 192 255 / 0.11));
     --sp-line-strong: light-dark(rgb(28 52 120 / 0.24), rgb(170 192 255 / 0.2));
@@ -401,19 +390,16 @@
     --sp-accent-ink: var(--sp-accent);
     --sp-accent-fill: var(--sp-accent);
 
-    /* accent glow ladder — derived so a runtime --sp-accent override cascades.
+    /* accent tint ladder — derived so a runtime --sp-accent override cascades.
        AccentProvider still writes tuned per-theme alphas over these at runtime. */
-    --sp-accent-glow-88: color-mix(in oklch, var(--sp-accent) 53%, transparent);
-    --sp-accent-glow-55: color-mix(in oklch, var(--sp-accent) 33%, transparent);
-    --sp-accent-glow-33: color-mix(in oklch, var(--sp-accent) 20%, transparent);
-    --sp-accent-glow-26: color-mix(in oklch, var(--sp-accent) 15%, transparent);
-    --sp-accent-glow-15: color-mix(in oklch, var(--sp-accent) 8%, transparent);
+    --sp-accent-tint-33: color-mix(in oklch, var(--sp-accent) 20%, transparent);
+    --sp-accent-tint-26: color-mix(in oklch, var(--sp-accent) 15%, transparent);
+    --sp-accent-tint-15: color-mix(in oklch, var(--sp-accent) 8%, transparent);
   }
 
   .dark {
     /* Drives light-dark() to its dark branch (paired with :root color-scheme). */
     color-scheme: dark;
-    --sp-backdrop: url("../assets/glass-app-dark.webp");
   }
 
   @supports (color: oklch(from red l c h)) {
@@ -435,7 +421,7 @@
     border-color: var(--sp-line);
   }
   body {
-    background: var(--sp-bg) var(--sp-backdrop) center / cover no-repeat;
+    background: var(--sp-bg);
     color: var(--sp-text);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
@@ -573,25 +559,15 @@
     animation-duration: 0.01ms;
   }
 
-  /* Selection/state marks: a hairline accent ring. No blur halo. */
-  .sp-accent-glow {
-    box-shadow: 0 0 0 1px var(--sp-accent-glow-88);
-  }
+  /* Selection/state marks: a hairline accent ring. */
   .sp-accent-ring {
-    box-shadow: 0 0 0 1px var(--sp-accent-glow-33);
+    box-shadow: 0 0 0 1px var(--sp-accent-tint-33);
   }
 
   /* Primary action CTA fill — the canonical Send/Invoke/Connect/Stream button.
      Used by the Button `cta` variant so every protocol's primary action matches. */
   .sp-cta {
     background: var(--sp-accent-fill);
-    /* Shades darker towards the bottom, never lighter, so the white label
-       keeps its contrast. */
-    background-image: linear-gradient(rgb(0 0 0 / 0), rgb(0 0 0 / 0.14));
-    box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.32),
-      0 1px 2px rgb(0 0 0 / 0.18),
-      0 6px 16px -6px var(--sp-accent-glow-88);
   }
 
   /* Variable highlight ({{varName}}) used across inputs/editors */
@@ -743,12 +719,6 @@ button:not(:disabled):active,
 }
 
 @media (prefers-reduced-motion: reduce) {
-  /* .animate-shimmer is the Tailwind-generated utility from the @theme
-     --animate-shimmer token (Skeleton uses before:animate-shimmer) — not dead
-     code; keep this override so reduced-motion users don't get the shimmer. */
-  .animate-shimmer {
-    animation: none !important;
-  }
   * {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
@@ -794,7 +764,6 @@ button:not(:disabled):active,
     --sp-pane: var(--sp-solid);
     --sp-overlay: var(--sp-solid);
     --sp-overlay-filter: none;
-    --sp-backdrop: none;
   }
 }
 
@@ -864,7 +833,7 @@ button:not(:disabled):active,
 }
 
 ::selection {
-  background-color: var(--sp-accent-glow-26);
+  background-color: var(--sp-accent-tint-26);
   color: var(--sp-text);
 }
 

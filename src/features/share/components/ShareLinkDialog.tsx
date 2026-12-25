@@ -7,7 +7,7 @@ import {
 } from '@shared/share';
 import { prepareCollectionForSync } from '@shared/sync/prepare-collection';
 import type { Collection } from '@shared/types';
-import { Check, Copy, Link2, Lock } from 'lucide-react';
+import { Check, Copy, Link2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
@@ -164,7 +164,7 @@ export function ShareLinkDialog({ collection, onClose }: Props) {
   return (
     <Dialog open={collection !== null} onOpenChange={(open) => !open && close()}>
       <DialogContent className="max-w-lg">
-        <DialogHeader icon={Lock}>
+        <DialogHeader>
           <DialogTitle>Share “{collection?.name}”</DialogTitle>
           <DialogDescription>End-to-end encrypted. Read this before sharing.</DialogDescription>
         </DialogHeader>

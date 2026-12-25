@@ -1,5 +1,4 @@
 import { grpcStatusToHttpStatus } from '@shared/protocol/grpc-status';
-import { Radio } from 'lucide-react';
 import { Fragment, useMemo, useState } from 'react';
 import { JsonBodyView } from '@/components/shared/JsonBodyView';
 import { ResponseEmptyState } from '@/components/shared/ResponseEmptyState';
@@ -56,18 +55,13 @@ export function GrpcResponsePanel() {
         elevation="float-lg"
         className="h-full flex items-center justify-center relative z-20"
       >
-        <p className="text-sp-12 text-sp-muted font-mono animate-pulse">Waiting for response…</p>
+        <p className="text-sp-12 text-sp-muted">Waiting for response…</p>
       </Floater>
     );
   }
 
   if (!response) {
-    return (
-      <ResponseEmptyState
-        icon={<Radio className="h-4 w-4 text-sp-muted" />}
-        message="Invoke a method to see the response"
-      />
-    );
+    return <ResponseEmptyState message="Invoke a method to see the response" />;
   }
 
   const trailers = response.trailers ?? {};

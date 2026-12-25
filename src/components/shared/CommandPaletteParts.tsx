@@ -276,7 +276,7 @@ export const PaletteRow = memo(function PaletteRow({
               fontSize: 9,
               fontWeight: 700,
               letterSpacing: '0.06em',
-              background: 'var(--sp-accent-glow-15)',
+              background: 'var(--sp-accent-tint-15)',
               color: 'var(--sp-accent)',
             }}
           >

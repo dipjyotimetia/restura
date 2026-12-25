@@ -5,7 +5,7 @@
  * Approve button is not the initially focused control.
  */
 
-import { AlertTriangle, Bot, Send, ShieldAlert, Trash2 } from 'lucide-react';
+import { AlertTriangle, ShieldAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -20,16 +20,11 @@ import { useMcpServerSettings } from '../lib/settings';
 import { settleApproval, useMcpServerRuntimeStore } from '../store/useMcpServerRuntimeStore';
 
 const TIER_COPY = {
-  edit: {
-    verb: 'Apply',
-    label: 'wants to change your workspace',
-    tone: 'accent' as const,
-    icon: Bot,
-  },
-  destructive: { verb: 'Delete', label: 'wants to delete', tone: 'danger' as const, icon: Trash2 },
-  execute: { verb: 'Send', label: 'wants to send a request', tone: 'warning' as const, icon: Send },
-  read: { verb: 'Allow', label: 'wants to read', tone: 'accent' as const, icon: Bot },
-  ui: { verb: 'Allow', label: 'wants to open a tab', tone: 'accent' as const, icon: Bot },
+  edit: { verb: 'Apply', label: 'wants to change your collections and environments' },
+  destructive: { verb: 'Delete', label: 'wants to delete' },
+  execute: { verb: 'Send', label: 'wants to send a request' },
+  read: { verb: 'Allow', label: 'wants to read' },
+  ui: { verb: 'Allow', label: 'wants to open a tab' },
 };
 
 /**
@@ -72,7 +67,7 @@ export function McpApprovalDialog() {
           (document.querySelector('[data-mcp-approval-deny]') as HTMLButtonElement | null)?.focus();
         }}
       >
-        <DialogHeader icon={copy.icon} tone={copy.tone}>
+        <DialogHeader>
           <DialogTitle>{current.title}</DialogTitle>
           <DialogDescription>
             {who} {copy.label} via the Restura MCP server.
@@ -113,7 +108,7 @@ export function McpApprovalDialog() {
           >
             <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span>
-              Responses are sent to the agent unredacted — tokens and credentials may be exposed.
+              Responses are sent to the agent unredacted. Tokens and credentials may be exposed.
               Turn on response redaction in Settings → MCP Server to hide them.
             </span>
           </div>

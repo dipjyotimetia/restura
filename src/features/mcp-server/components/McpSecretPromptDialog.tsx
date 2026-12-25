@@ -5,7 +5,6 @@
  * untrusted text.
  */
 
-import { KeyRound } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -37,7 +36,7 @@ function SecretPrompt({ prompt: current }: { prompt: PendingSecretPrompt }) {
   return (
     <Dialog open onOpenChange={(open) => !open && decline()}>
       <DialogContent className="max-w-md" data-testid="mcp-secret-dialog">
-        <DialogHeader icon={KeyRound} tone="warning">
+        <DialogHeader>
           <DialogTitle>Set secret “{current.key}”</DialogTitle>
           <DialogDescription>
             {current.client ?? 'An MCP agent'} needs a secret in environment “

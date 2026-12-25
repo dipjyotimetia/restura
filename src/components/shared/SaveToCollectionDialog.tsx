@@ -1,5 +1,4 @@
 import { carryGuardMarkers } from '@shared/collections/tree-edit';
-import { FolderPlus } from 'lucide-react';
 import { useEffect, useEffectEvent, useId, useState } from 'react';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
@@ -201,7 +200,7 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm">
-        <DialogHeader icon={FolderPlus}>
+        <DialogHeader>
           <DialogTitle>Save to collection</DialogTitle>
         </DialogHeader>
 
