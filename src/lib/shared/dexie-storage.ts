@@ -16,6 +16,7 @@ import {
   previewBackup,
   serializeBackup,
 } from './persistence/backup';
+import { createEntryRows } from './persistence/entryRows';
 import {
   captureWriteGate,
   hydrationAllows,
@@ -32,6 +33,13 @@ import {
   resetCachedEncryptionKey,
   signalKeyUnavailable,
 } from './persistence/storageKey';
+import {
+  createStorageRecord,
+  isQuarantineRow,
+  QUARANTINE_SUFFIX,
+  quarantineRow,
+  UNPARSEABLE_SUFFIX,
+} from './persistence/storageRecord';
 import { createUnchangedWrites } from './persistence/unchangedWrites';
 import { getPersistedStoreVersions } from './persistence/versionRegistry';
 import {
@@ -46,14 +54,6 @@ import {
   serializedWrite,
 } from './persistence/writeCoordination';
 import { getElectronAPI, isElectron } from './platform';
-
-// Suffix for the backup key holding an undecryptable row's original ciphertext.
-// Quarantining (vs. deleting) keeps the data recoverable if the key is later
-// fixed; getItem never reads this key, so it doesn't reintroduce the error loop.
-const QUARANTINE_SUFFIX = '__undecryptable';
-// Same idea for a row that decrypted (or was plaintext) but is not valid JSON.
-// The backup holds the row exactly as stored (still ciphertext when encrypted).
-const UNPARSEABLE_SUFFIX = '__unparseable';
 
 /**
  * Every persisted table. Each gets an encrypted adapter in `dexieStorageAdapters`
@@ -98,6 +98,8 @@ export interface DexieStorageConfig {
   tableName: StorageTableName;
   /** Whether to encrypt the stored data */
   encrypt?: boolean;
+  /** List in the state that gets one row per entry (see persistence/entryRows). */
+  entryList?: string;
 }
 
 /** Test-only: forget all coordination state. */
@@ -126,28 +128,6 @@ export {
  */
 function getTable(tableName: StorageTableName) {
   return db[tableName];
-}
-
-/**
- * Create a record with all required fields for any table
- */
-function createStorageRecord(id: string, encryptedData: string) {
-  return {
-    id,
-    name: id,
-    updatedAt: Date.now(),
-    encryptedData,
-    // Additional fields with defaults for tables that need them
-    timestamp: Date.now(),
-    method: '',
-    url: '',
-    domain: '',
-    path: '',
-    workflowId: '',
-    status: 'pending' as const,
-    directoryPath: '',
-    lastSynced: Date.now(),
-  };
 }
 
 /**
@@ -201,36 +181,15 @@ export async function getDexieStorageItemStrict<T>(
 const readFailed = new Set<string>();
 
 /**
- * Move a row the store cannot load to a backup key and free the live row, so
- * the store hydrates to defaults without the next write destroying the data.
- * Never overwrites an existing backup: the first keeps the plain name, later
- * ones are timestamped. Returns false if the backup could not be made.
- */
-async function quarantineRow(
-  tableName: StorageTableName,
-  name: string,
-  suffix: string,
-  raw: string
-): Promise<boolean> {
-  try {
-    const table = getTable(tableName);
-    const baseKey = `${name}${suffix}`;
-    const backupKey = (await table.get(baseKey)) ? `${baseKey}.${Date.now()}` : baseKey;
-    await table.put(createStorageRecord(backupKey, raw));
-    await table.delete(name);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-/**
  * Create a Dexie storage adapter for Zustand persist middleware
  * Stores data in IndexedDB, encrypting only when the active KeyProvider does.
  */
 export function createDexieStorage<T = unknown>(config: DexieStorageConfig): PersistStorage<T> {
-  const { tableName, encrypt = true } = config;
+  const { tableName, encrypt = true, entryList } = config;
   const failKey = (name: string) => `${tableName}/${name}`;
+  const entryRows = entryList ? createEntryRows(entryList, () => getTable(tableName)) : undefined;
+  const openText = async (stored: string): Promise<string> =>
+    encrypt && isEncrypted(stored) ? decryptValue(stored, await getEncryptionKey()) : stored;
 
   const read = async (name: string): Promise<StorageValue<T> | null> => {
     if (typeof window === 'undefined') return null;
@@ -269,7 +228,7 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
           // `jsonString` still holds the original ciphertext (the failed
           // assignment above never completed). If the backup can't be made,
           // the live row is the only copy: block writes to it like a failed read.
-          if (!(await quarantineRow(tableName, name, QUARANTINE_SUFFIX, jsonString))) {
+          if (!(await quarantineRow(getTable(tableName), name, QUARANTINE_SUFFIX, jsonString))) {
             readFailed.add(failKey(name));
           }
           // The store is about to hydrate empty: tell the user why.
@@ -295,13 +254,29 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
         );
         // Back up the row as stored (ciphertext when encrypted), never the
         // decrypted text: the backup must not be less protected than the row.
-        if (!(await quarantineRow(tableName, name, UNPARSEABLE_SUFFIX, record.encryptedData))) {
+        if (
+          !(await quarantineRow(
+            getTable(tableName),
+            name,
+            UNPARSEABLE_SUFFIX,
+            record.encryptedData
+          ))
+        ) {
           readFailed.add(failKey(name));
         }
         signalQuarantine(name);
         return null;
       }
-      return parsed as StorageValue<T>;
+      if (!entryRows) return parsed as StorageValue<T>;
+      const { value, unreadable } = await entryRows.load(
+        name,
+        parsed as StorageValue<unknown>,
+        record.encryptedData,
+        openText,
+        true
+      );
+      if (unreadable > 0) signalQuarantine(name);
+      return value as StorageValue<T>;
     } catch (error) {
       readFailed.add(failKey(name));
       signalKeyUnavailable(error);
@@ -329,11 +304,10 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
         | { encryptedData?: string }
         | undefined;
       if (!record?.encryptedData) return null;
-      let jsonString = record.encryptedData;
-      if (encrypt && isEncrypted(jsonString)) {
-        jsonString = await decryptValue(jsonString, await getEncryptionKey());
-      }
-      return JSON.parse(jsonString) as StorageValue<T>;
+      const parsed = JSON.parse(await openText(record.encryptedData)) as StorageValue<T>;
+      if (!entryRows) return parsed;
+      const loaded = await entryRows.load(name, parsed, record.encryptedData, openText, false);
+      return loaded.value as StorageValue<T>;
     } catch {
       return null;
     }
@@ -347,29 +321,28 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
     generation: number
   ): Promise<void> => {
     try {
-      const jsonString = JSON.stringify(value);
+      const plan = entryRows?.plan(name, value);
+      const jsonString = plan ? plan.json : JSON.stringify(value);
       if (await unchanged.alreadyStored(name, jsonString)) return;
-      let dataToStore = jsonString;
 
       // Encrypt only if configured AND the active provider actually encrypts
       // (PlaintextKeyProvider does not). getItem tolerates plaintext rows: it
       // gates decryption on the "ENC:" prefix (encryption.ts isEncrypted()).
-      const provider = activeKeyProvider();
-      if (encrypt && provider?.isEncrypted() !== false) {
-        const encryptionKey = await getEncryptionKey();
-        dataToStore = await encryptValue(jsonString, encryptionKey);
-      }
+      const encrypts = encrypt && activeKeyProvider()?.isEncrypted() !== false;
+      const seal = async (json: string): Promise<string> =>
+        encrypts ? encryptValue(json, await getEncryptionKey()) : json;
+      const dataToStore = await seal(jsonString);
 
       // A freeze or peer change can land while we were encrypting.
-      if (
-        isPersistenceFrozen() ||
-        isPeerStale(failKey(name)) ||
-        rowWriteBlockReason(failKey(name)) !== undefined ||
-        supersededByPeer(name, generation)
-      ) {
-        return;
-      }
-      await getTable(tableName).put(createStorageRecord(name, dataToStore));
+      const mayWrite = () =>
+        !isPersistenceFrozen() &&
+        !isPeerStale(failKey(name)) &&
+        rowWriteBlockReason(failKey(name)) === undefined &&
+        !supersededByPeer(name, generation);
+      if (!mayWrite()) return;
+      if (!(entryRows && plan)) {
+        await getTable(tableName).put(createStorageRecord(name, dataToStore));
+      } else if (!(await entryRows.commit(name, plan, dataToStore, seal, mayWrite))) return;
       unchanged.remember(name, jsonString, dataToStore);
       broadcastWrite(tableName, name, echo);
     } catch (error) {
@@ -408,6 +381,7 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
         return;
       }
       await getTable(tableName).delete(name);
+      await entryRows?.clear(name);
       broadcastWrite(tableName, name, echo);
     } catch (error) {
       console.error(`Failed to remove item ${name} from Dexie:`, error);
@@ -495,7 +469,12 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
 export const dexieStorageAdapters = Object.fromEntries(
   STORAGE_TABLES.map((tableName) => [
     tableName,
-    () => createDexieStorage({ tableName, encrypt: true }),
+    () =>
+      createDexieStorage({
+        tableName,
+        encrypt: true,
+        ...(tableName === 'history' && { entryList: 'history' }),
+      }),
   ])
 ) as Record<StorageTableName, () => PersistStorage<unknown>>;
 
@@ -594,9 +573,6 @@ export async function getDexieStorageStats(): Promise<{
     formattedSize: formatBytes(stats.estimatedSize),
   };
 }
-
-const isQuarantineRow = (id: unknown): boolean =>
-  typeof id === 'string' && (id.includes(QUARANTINE_SUFFIX) || id.includes(UNPARSEABLE_SUFFIX));
 
 /**
  * Export all data for backup. Encrypted rows are decrypted with the current
