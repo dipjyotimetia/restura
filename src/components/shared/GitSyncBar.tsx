@@ -68,6 +68,10 @@ export function GitSyncBar({
       const res = await sync(
         Object.fromEntries(Object.entries(options).filter(([, v]) => v !== undefined))
       );
+      if (!res.ok && res.code === 'cancelled') {
+        toast.info('Sync cancelled. Nothing you changed was lost.');
+        return;
+      }
       if (!res.ok) {
         toast.error(`Sync failed: ${res.error}`);
         return;
