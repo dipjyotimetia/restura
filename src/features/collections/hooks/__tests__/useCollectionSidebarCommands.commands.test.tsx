@@ -807,6 +807,21 @@ describe('useCollectionSidebarCommands', () => {
       expect(result.current.gitTarget).toMatchObject({ directoryPath: '/repo' });
     });
 
+    it('Sync to disk asks an open question again instead of saving over the files', async () => {
+      const { result } = setup();
+      useFileCollectionStore.setState({
+        fileCollections: { c1: { directoryPath: '/repo', syncState: 'conflict' } } as never,
+        conflicts: [{ collectionId: 'c1', hidden: true }] as never,
+      });
+      m.syncFileCollection.mockClear();
+      await act(() => result.current.handleSyncCollection('c1'));
+      expect(m.syncFileCollection).not.toHaveBeenCalled();
+      expect(useFileCollectionStore.getState().conflicts).toEqual([
+        { collectionId: 'c1', hidden: false },
+      ]);
+      useFileCollectionStore.setState({ fileCollections: {}, conflicts: [] });
+    });
+
     it('toasts a sync failure only on failure', async () => {
       m.syncFileCollection.mockResolvedValueOnce({ success: true });
       const { result } = setup();

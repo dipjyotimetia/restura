@@ -31,7 +31,7 @@ describe('McpAuthPanel (#896)', () => {
       apiKey: { key: 'X-API-Key', value: '', in: 'header' },
     });
     fireEvent.click(screen.getByRole('radio', { name: 'None' }));
-    expect(onChange).toHaveBeenLastCalledWith({ type: 'none' });
+    expect(onChange).toHaveBeenLastCalledWith({ type: 'none', inherit: false });
   });
 
   it('edits a bearer token through the shared SecretInput', () => {
@@ -309,6 +309,6 @@ describe('McpConnectionPanel auth section', () => {
     fireEvent.click(toggle);
     expect(screen.getByTestId('mcp-auth-panel')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('radio', { name: 'None' }));
-    expect(onAuthChange).toHaveBeenCalledWith({ type: 'none' });
+    expect(onAuthChange).toHaveBeenCalledWith({ type: 'none', inherit: false });
   });
 });

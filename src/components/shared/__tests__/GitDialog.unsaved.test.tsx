@@ -104,6 +104,22 @@ describe('GitDialog with edits that are not in the folder', () => {
     expect(git.sync).not.toHaveBeenCalled();
   });
 
+  it('leads back to a conflict whose dialog was closed', () => {
+    const question = {
+      collectionId: 'c1',
+      itemName: 'health.yaml',
+      filePath: '/tmp/users/health.yaml',
+      localModified: 1,
+      externalModified: 2,
+      hidden: true,
+    };
+    useFileCollectionStore.getState().addConflict(question);
+    state('conflict');
+    open();
+    fireEvent.click(screen.getByRole('button', { name: 'Resolve…' }));
+    expect(useFileCollectionStore.getState().conflicts).toEqual([{ ...question, hidden: false }]);
+  });
+
   it('Continue sync never saves over a resolved merge', async () => {
     state('modified');
     git.mergeState = {
