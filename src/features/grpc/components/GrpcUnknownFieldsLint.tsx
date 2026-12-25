@@ -1,5 +1,4 @@
 import { findUnknownJsonFields } from '@shared/protocol/grpc-unknown-fields';
-import { AlertTriangle, Ban } from 'lucide-react';
 import { useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -9,6 +8,7 @@ import {
   resolveInputMessage,
   schemaSourceFromSnapshot,
 } from '@/features/grpc/lib/unknownFields';
+import { cn } from '@/lib/shared/utils';
 import { useActiveRequest } from '@/store/selectors';
 import { useSettingsStore } from '@/store/useSettingsStore';
 
@@ -48,49 +48,46 @@ export function GrpcUnknownFieldsLint({ onMessageChange }: GrpcUnknownFieldsLint
 
   if (!input || unknown.length === 0) return null;
   const blocking = mode === 'block';
-  const Icon = blocking ? Ban : AlertTriangle;
 
   return (
     <div
       role="status"
       aria-label="Unknown request fields"
-      className="mb-2 rounded-sp-card border px-3 py-2 text-sp-11 font-mono flex flex-col gap-1.5"
-      style={{
-        color: blocking ? 'var(--color-danger)' : 'var(--color-warning)',
-        borderColor: blocking ? 'var(--color-danger)' : 'var(--color-warning)',
-      }}
+      className={cn(
+        'flex shrink-0 flex-col gap-1 px-3 py-1.5 text-sp-12 text-sp-text',
+        blocking ? 'bg-danger/10' : 'bg-warning/10'
+      )}
     >
       <div className="flex items-center gap-1.5">
-        <Icon className="h-3.5 w-3.5 shrink-0" />
         <span className="flex-1">
           {unknown.length === 1 ? 'Unknown field' : `${unknown.length} unknown fields`} for{' '}
-          {input.name} —{' '}
-          {blocking ? 'sending is blocked until fixed.' : 'they will be dropped when sent.'}
+          {input.name}.{' '}
+          {blocking
+            ? 'Sending is blocked until you fix this.'
+            : 'Unknown fields are dropped when sent.'}
         </span>
         <Button
           variant="ghost"
           size="sm"
-          className="h-6 px-2 text-sp-11"
           onClick={() => onMessageChange(removeJsonKeys(message, unknown))}
         >
-          Remove {unknown.length === 1 ? 'it' : 'all'}
+          Remove {unknown.length === 1 ? 'field' : 'fields'}
         </Button>
       </div>
-      <ul className="flex flex-col gap-1 pl-5">
+      <ul className="flex flex-col gap-1">
         {unknown.map((field) => (
           <li key={field.path} className="flex items-center gap-2">
-            <code className="text-sp-text">{field.path}</code>
+            <code className="font-mono text-sp-11-5">{field.path}</code>
             {field.suggestion && (
               <Button
                 variant="outline"
                 size="sm"
-                className="h-6 px-2 text-sp-11"
                 aria-label={`Rename ${field.path} to ${field.suggestion}`}
                 onClick={() =>
                   onMessageChange(renameJsonKey(message, field, field.suggestion as string))
                 }
               >
-                Rename to “{field.suggestion}”
+                Rename to {field.suggestion}
               </Button>
             )}
           </li>

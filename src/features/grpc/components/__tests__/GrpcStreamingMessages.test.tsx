@@ -12,7 +12,6 @@ describe('GrpcStreamingMessages', () => {
   it('says how many messages were dropped and keeps absolute numbering', () => {
     render(<GrpcStreamingMessages messages={['{"n":4}', '{"n":5}']} dropped={3} />);
     expect(screen.getByRole('status').textContent).toMatch(/3 messages dropped/);
-    expect(screen.getByText('Streaming messages received: 5')).toBeTruthy();
     expect(screen.getByText('Message 4')).toBeTruthy();
     expect(screen.getByText('Message 5')).toBeTruthy();
   });
@@ -34,7 +33,6 @@ describe('GrpcStreamingMessages', () => {
     expect(screen.getByText('Message 2')).toBeTruthy();
     expect(screen.getByText('Message 4')).toBeTruthy();
     expect(screen.queryByText('Message 3')).toBeNull();
-    expect(screen.getByText('Streaming messages received: 4')).toBeTruthy();
   });
 
   it('has the shared log tools: search, clear, freeze', () => {
@@ -76,13 +74,7 @@ describe('GrpcStreamingControls', () => {
     cancelStream: vi.fn(),
   });
   const show = (c: ReturnType<typeof control>) =>
-    render(
-      <GrpcStreamingControls
-        streamControl={c}
-        methodType="bidirectional-streaming"
-        onCancel={vi.fn()}
-      />
-    );
+    render(<GrpcStreamingControls streamControl={c} />);
   const box = () => screen.getByRole('textbox', { name: 'Stream message JSON' });
 
   it('says why a message was not sent, wired to the input', () => {
@@ -91,7 +83,7 @@ describe('GrpcStreamingControls', () => {
         throw new Error('Invalid JSON');
       })
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     const alert = screen.getByRole('alert');
     expect(alert).toHaveTextContent('Message not sent: Invalid JSON');
     expect(box()).toHaveAttribute('aria-invalid', 'true');
@@ -102,7 +94,7 @@ describe('GrpcStreamingControls', () => {
 
   it('names the keys that a sent message went without', () => {
     show(control(() => ['txt']));
-    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
     expect(screen.getByRole('status')).toHaveTextContent('Sent without txt: not in the schema');
     expect(box()).not.toHaveAttribute('aria-invalid');
   });
@@ -116,7 +108,7 @@ describe('GrpcStreamingControls', () => {
     show(c);
     fireEvent.keyDown(box(), { key: 'Enter', ctrlKey: true });
     expect(c.sendText).toHaveBeenCalledWith('{"n":2}');
-    fireEvent.click(screen.getByRole('button', { name: 'End' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Finish sending' }));
     expect(c.endStream).toHaveBeenCalledOnce();
   });
 });

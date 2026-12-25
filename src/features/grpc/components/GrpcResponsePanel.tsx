@@ -29,8 +29,8 @@ type GrpcResponseTab = 'body' | 'metadata' | 'trailers' | 'details';
 
 /**
  * Spatial Depth response panel for gRPC. Mirrors the HTTP ResponseViewer's
- * anatomy — status row (pill + time/size stats), SubTabBar (Body | Trailers),
- * tab panels — so switching protocols doesn't reshuffle the response side.
+ * anatomy (status row, SubTabBar, tab panels), so switching protocols doesn't
+ * reshuffle the response side.
  */
 export function GrpcResponsePanel() {
   // Self-sufficient peer of ResponseViewer: read the active response from the
@@ -78,9 +78,6 @@ export function GrpcResponsePanel() {
     grpcStatus == null ? '—' : isOk ? 'OK' : (GrpcStatusCodeName[grpcStatus] ?? 'ERR');
 
   const dropped = response.droppedMessages ?? 0;
-  const frameCount = (response.messages?.length ?? (response.body ? 1 : 0)) + dropped;
-  // Try to read a content-encoding/grpc-encoding trailer for compression.
-  const compression = trailers['grpc-encoding'] ?? trailers['content-encoding'] ?? 'identity';
   const extraTrailers = Object.entries(trailers).filter(
     ([k]) => k !== 'grpc-status' && k !== 'grpc-message'
   );
@@ -92,12 +89,12 @@ export function GrpcResponsePanel() {
     activeTab === 'details' && statusDetails.length === 0 ? 'body' : activeTab;
 
   const tabs: ReadonlyArray<SubTab<GrpcResponseTab>> = [
-    { value: 'body', label: 'Body', badge: 'JSON', badgeOptional: true },
+    { value: 'body', label: 'Body' },
     // Leading metadata (response headers), as returned by both backends —
     // named like the HTTP viewer's tab, and unlike the request's Metadata tab.
     { value: 'metadata', label: 'Headers', count: metadataEntries.length },
-    // grpc-status + grpc-message rows always render, hence the +2.
-    { value: 'trailers', label: 'Trailers', count: extraTrailers.length + 2 },
+    // grpc-status + grpc-message rows always render: count only what the server added.
+    { value: 'trailers', label: 'Trailers', count: extraTrailers.length },
     // Rich google.rpc.Status details (#883) — only when the error carried some.
     ...(statusDetails.length > 0
       ? [{ value: 'details' as const, label: 'Error details', count: statusDetails.length }]
@@ -115,13 +112,14 @@ export function GrpcResponsePanel() {
         <StatusPill status={pillStatus} text={pillText} />
         <Stat inline label="Time" value={formatTime(response.time)} />
         <Stat inline label="Size" value={formatBytes(response.size)} />
-        <Stat inline label="Frames" value={String(frameCount)} />
+        {response.messages && (
+          <Stat inline label="Messages" value={String(response.messages.length + dropped)} />
+        )}
         {dropped > 0 && (
           <span role="status" className="text-sp-11 text-sp-dim">
             {dropped.toLocaleString()} {dropped === 1 ? 'message' : 'messages'} dropped
           </span>
         )}
-        <Stat inline label="Compr" value={compression} />
       </div>
 
       <SubTabBar tabs={tabs} value={shownTab} onChange={setActiveTab} />
@@ -146,7 +144,7 @@ export function GrpcResponsePanel() {
                 editorPath={activeTabId ? `tab-${activeTabId}-grpc-response` : undefined}
               />
             ) : (
-              <p className="px-3 py-3 font-mono text-sp-12-5 text-sp-dim">(empty body)</p>
+              <p className="px-3 py-3 text-sp-12 text-sp-muted">The response has no body.</p>
             )
           ) : shownTab === 'metadata' ? (
             // The headers panel's copy button carries a tooltip.
@@ -184,12 +182,6 @@ export function GrpcResponsePanel() {
                   <span className="text-sp-text truncate">{v}</span>
                 </Fragment>
               ))}
-              {extraTrailers.length === 0 && (
-                <Fragment>
-                  <span className="text-sp-muted">content-type</span>
-                  <span className="text-sp-text">application/grpc</span>
-                </Fragment>
-              )}
             </div>
           )}
         </SubTabPanel>

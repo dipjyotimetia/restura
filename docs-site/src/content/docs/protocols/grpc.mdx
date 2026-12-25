@@ -17,7 +17,7 @@ You can call a gRPC service without installing `protoc`, `grpcurl`, or any other
 
 ## Example
 
-The echo server runs `echo.v1.EchoService` with reflection on. Enter the URL, click **Discover**, pick `UnaryEcho`, and send this message:
+The echo server runs `echo.v1.EchoService` with reflection on. Enter the URL, click **Load services**, pick `UnaryEcho`, and send this message:
 
 ```json title="Request message (echo.v1.EchoService/UnaryEcho)"
 { "message": "hello", "count": 3 }
@@ -36,12 +36,12 @@ curl https://echo.restura.dev/echo.v1.EchoService/UnaryEcho \
 ```
 
 
-<Screenshot src={grpcShot} alt="Restura web app: a gRPC unary call to echo.v1.EchoService/UnaryEcho, discovered by reflection, with a 200 OK response and trailers tab." caption="UnaryEcho after Discover. The method list comes from server reflection." />
+<Screenshot src={grpcShot} alt="Restura web app: a gRPC unary call to echo.v1.EchoService/UnaryEcho, discovered by reflection, with a 200 OK response and trailers tab." caption="UnaryEcho after its services are loaded. The method list comes from server reflection." />
 
 ## Discovering the service
 
-- **Server reflection**: the fastest option. Click **Discover** (next to the service/method picker) and Restura lists available services and methods. Reflection sends the request's enabled **Metadata** and **Auth** (variables resolved), so servers that require credentials for reflection, such as API gateways, Envoy, or Cloud Run with IAM, can still be discovered. Automatic discovery, when a tab opens or its URL changes, sends the request's own auth only. **Discover** also sends auth inherited from its folder or collection. Credentials stored as secret handles are resolved by the desktop app only; on the web, switch them to an inline value.
-- **Upload `.proto` files**: pick one file, several files, or a whole folder (the folder button) and Restura compiles them on the fly. Imports resolve against the other uploaded files (by import path, relative to the importing file, or by file name). The `google/protobuf/*` well-known types (`timestamp.proto`, `empty.proto`, `struct.proto`, …) and `google/api/annotations.proto` / `http.proto` / `field_behavior.proto` are built in. An import that can't be resolved fails the upload with an error naming the missing file.
+- **Server reflection**: the fastest option. Click **Load services** (under the service/method picker) and Restura lists available services and methods. Reflection sends the request's enabled **Metadata** and **Auth** (variables resolved), so servers that require credentials for reflection, such as API gateways, Envoy, or Cloud Run with IAM, can still be discovered. Automatic discovery, when a tab opens or its URL changes, sends the request's own auth only. **Load services** also sends auth inherited from its folder or collection. Credentials stored as secret handles are resolved by the desktop app only; on the web, switch them to an inline value.
+- **Upload `.proto` files**: pick one file, several files, or a whole folder and Restura compiles them on the fly. Imports resolve against the other uploaded files (by import path, relative to the importing file, or by file name). The `google/protobuf/*` well-known types (`timestamp.proto`, `empty.proto`, `struct.proto`, …) and `google/api/annotations.proto` / `http.proto` / `field_behavior.proto` are built in. An import that can't be resolved fails the upload with an error naming the missing file.
 - **Upload a FileDescriptorSet**: for monorepos that already ship a compiled set (`.binpb`, `.protoset`, `.desc`, or `.pb`, for example from `buf build -o api.binpb` or `protoc --include_imports -o api.binpb`). Well-known types the set leaves out are filled in.
 - **One picker**: services from an uploaded `.proto` or FileDescriptorSet appear in the same service/method picker as reflected ones (uploads first). Picking a method fills the message editor with a request template; after an upload, its first method is selected for you.
 
@@ -51,7 +51,7 @@ When you save a gRPC request to a collection, Restura stores a snapshot of the s
 
 ### Unknown request fields
 
-When the request has a schema (an upload, or reflection descriptors on desktop), the message editor flags JSON keys that the method's input message doesn't define as you type, including keys in nested, repeated, and map-value messages. It offers a **Rename to "…"** quick fix for near misses (`nmae` → `name`) and a **Remove** action. What happens on send follows **Settings → Requests → gRPC → Unknown request fields**:
+When the request has a schema (an upload, or reflection descriptors on desktop), the message editor flags JSON keys that the method's input message doesn't define as you type, including keys in nested, repeated, and map-value messages. It offers a **Rename to …** quick fix for near misses (`nmae` → `name`) and a **Remove fields** action. What happens on send follows **Settings → Requests → gRPC → Unknown request fields**:
 
 - **Warn** (default): the editor shows the warning and the request is sent without the unknown keys.
 - **Block**: the send is refused with `INVALID_ARGUMENT` listing the keys and suggestions.
@@ -61,7 +61,7 @@ The same policy applies to collection runs and to every message of a stream. Pre
 
 ## Wire protocol
 
-The request's **Settings → Wire Protocol** selector is saved with the request (and in OpenCollection exports):
+The request's **Settings → Protocol** selector is saved with the request (and in OpenCollection exports):
 
 - **Auto** (default): desktop dials native gRPC and falls back to Connect only when the server *refuses* native gRPC (HTTP 4xx other than 408 and 429, or 501 and 505, such as a 415 from an edge that refuses the gRPC content type) or does not speak HTTP/2. A transient 502/503/504 or a 429 is reported as-is and the call is never re-sent over another protocol. A server that needed the fallback is remembered (desktop session), but native gRPC is still tried if the Connect path is later refused, so the memo heals itself. Web sends Connect JSON through the Worker (unary, no schema needed). The CLI's Auto is Connect only; a native-gRPC-only server fails with an explicit message saying so.
 - **gRPC** <Badge text="desktop" variant="caution" />: native gRPC over HTTP/2 only, with no fallback.
@@ -77,22 +77,22 @@ gRPC-Web has no request streaming, so client and bidirectional streaming need na
 
 ### Schema drift
 
-Each snapshot records a content hash and the time it was captured. When you reflect again and the server's schema no longer matches the saved snapshot, the builder shows **Schema changed since saved** with a count of breaking and non-breaking changes. **Details** lists each change with the rule it broke: removed services, methods, messages, fields, enums or enum values; changed request/response types; client- or server-streaming changes; field type, cardinality or oneof changes; and renamed fields, JSON names or enum values (breaking because requests are written as JSON). Additions are non-breaking. **Update snapshot** saves the new schema; **Keep saved** leaves the saved one in place. In CI, `restura run --fail-on-schema-drift` runs the same comparison against server reflection and fails a request whose schema drifted ([CLI](/reference/cli/)). Until you update, the collection runner keeps using the saved snapshot. An uploaded schema (a `.proto`, a multi-file upload or a FileDescriptorSet) is never replaced by reflection.
+Each snapshot records a content hash and the time it was captured. When you reflect again and the server's schema no longer matches the saved snapshot, the builder shows **The server's schema changed** with a count of breaking and non-breaking changes. **Details** lists each change: removed services, methods, messages, fields, enums or enum values; changed request/response types; client- or server-streaming changes; field type, cardinality or oneof changes; and renamed fields, JSON names or enum values (breaking because requests are written as JSON). Additions are non-breaking. **Use new schema** saves the new schema; **Keep saved schema** leaves the saved one in place. In CI, `restura run --fail-on-schema-drift` runs the same comparison against server reflection and fails a request whose schema drifted ([CLI](/reference/cli/)). Until you update, the collection runner keeps using the saved snapshot. An uploaded schema (a `.proto`, a multi-file upload or a FileDescriptorSet) is never replaced by reflection.
 
 ## Streaming
 
 - **Unary**: request-response.
 - **Server streaming**: single request, streamed responses. Live updates land in the response panel.
 - **Client streaming**: multiple requests, single response. It isn't available on the web target.
-- **Bidirectional streaming**: It isn't available on the web target either. On the web the **Client** and **Bidi** method-type options are disabled with a *Desktop only* tooltip.
-- **Sending stream messages**: while a client or bidirectional call is live on desktop, a message box next to **Invoke** sends messages and ends the client side. It starts with the message from the **Message** editor, fills in `{{variables}}` with the values from when the call was invoked, sends one message per element of a JSON array, and says which keys it left out because the schema does not have them. **Cmd/Ctrl+Enter** in the box sends the message; elsewhere, Cmd/Ctrl+Enter while a call is in flight cancels it. While any call (unary or streaming) is in flight, the **Invoke** button itself becomes **Cancel**.
+- **Bidirectional streaming**: It isn't available on the web target either. On the web the **Client** and **Bidi** method-type options are disabled, with a tooltip that says so. Once a schema is loaded, the method's own type is shown and there is nothing to choose.
+- **Sending stream messages**: while a client or bidirectional call is live on desktop, a message box under the URL sends messages, and **Finish sending** ends the client side. It starts with the message from the **Message** editor, fills in `{{variables}}` with the values from when the call was invoked, sends one message per element of a JSON array, and says which keys it left out because the schema does not have them. **Cmd/Ctrl+Enter** in the box sends the message; elsewhere, Cmd/Ctrl+Enter while a call is in flight cancels it. While any call (unary or streaming) is in flight, the **Invoke** button itself becomes **Cancel**.
 - **Stream tab**: appears once a call has streamed messages and holds the message log.
 - **Background tabs**: a call started with **Invoke** keeps running, with its log, while another tab is on screen. Closing its tab cancels it. A stream started in the **Web stream** tab stops when you leave its tab.
 - **Web stream tab**: for any non-unary method the request builder adds a **Web stream** tab with a separate message composer for streaming calls (send messages, end the client side, watch the log); Cmd/Ctrl+Enter there sends the message.
 - **Collection runs**: the collection runner runs streaming requests to completion. Server streams run on web and desktop. Client and bidirectional streams run on desktop only: the runner sends the request message (a top-level JSON array sends one message per element), then closes the client side. On the web they're skipped.
 - **Retries**: the **Settings** tab retry policy also applies to server streams: a stream that ends with a non-OK status (other than a cancel) runs again. Client and bidirectional streams aren't retried.
 - **Stream log**: the Stream tab's messages can be searched, filtered by direction, frozen, cleared, and exported as JSON or NDJSON.
-- **Long streams**: a stream keeps its most recent 1,000 inbound messages (up to 10 MB of JSON). Older ones are dropped from the Stream tab, the response body and `pm.response.messages`, and a **N earlier messages dropped** notice shows how many.
+- **Long streams**: a stream keeps its most recent 1,000 inbound messages (up to 10 MB of JSON). Older ones are dropped from the Stream tab, the response body and `pm.response.messages`, and an **N messages dropped** notice shows how many.
 - **Response**: the **Body** tab offers Pretty / Raw / Tree views, a JSONPath query, find, copy, and download (a streamed response's frames appear as one JSON array, indexed by frame). **Headers** shows the server's leading metadata and **Trailers** the `grpc-status` / `grpc-message` and any trailing metadata, for failed calls too. (Desktop gRPC-Web is the exception: a failed unary call lists its headers under Trailers.)
 - **Rich error details**: when an error carries `google.rpc.Status` details (from the `grpc-status-details-bin` trailer or Connect's error JSON), an **Error details** tab decodes them: `BadRequest`, `ErrorInfo`, `RetryInfo`, `QuotaFailure`, `PreconditionFailure`, `DebugInfo`, `RequestInfo`, `ResourceInfo`, `Help` and `LocalizedMessage` as JSON, types from your loaded schema likewise, and anything else as its type plus raw base64 (Connect's `debug` rendering is shown too). Test scripts read the same list as `pm.response.statusDetails`. Works on web, self-hosted and desktop, unary and streaming, over every wire protocol (gRPC-Web included).
 - **Field violations in the editor**: when those details include a `google.rpc.BadRequest`, each rejected field is underlined in the request message with the server's description (nested and repeated paths such as `book.authors[1].email_address` are mapped to the JSON keys you wrote, using the request's schema when one is loaded). The Error details tab lists the violations; click one to jump to the field. A field that is missing from the message is marked on its parent object.
@@ -102,7 +102,7 @@ Each snapshot records a content hash and the time it was captured. When you refl
 
 ### Deadlines and long-lived streams
 
-Each call has a deadline, set in the **Timeout (ms)** field next to the request tabs. The default is 30 seconds. Streaming methods also have a **No deadline** checkbox, so watch or subscribe streams can stay open until you cancel them. Unary calls and collection runs always have a deadline. Cancelling a call stops it right away on every platform; on desktop the call in the main process is cancelled too and ends with `CANCELLED`.
+Each call has a deadline, set in the **Timeout (ms)** field of the request's **Settings** tab. The default is 30 seconds. Streaming methods also have a **No timeout** checkbox, so watch or subscribe streams can stay open until you cancel them. Unary calls and collection runs always have a deadline. Cancelling a call stops it right away on every platform; on desktop the call in the main process is cancelled too and ends with `CANCELLED`.
 
 On desktop, a stream with no messages in either direction for 15 minutes is closed. Its activity resets that timer, so a stream that keeps sending messages stays open. Every way a stream can end sends a final status, so the request leaves the streaming state. That includes a deadline, an idle close, and a cancel. Each message can be up to 10 MB; a bigger one ends the call with `RESOURCE_EXHAUSTED`.
 
@@ -110,15 +110,13 @@ On desktop, a stream with no messages in either direction for 15 minutes is clos
 
 The request's **Settings** tab holds, besides the wire protocol:
 
-- **Retry policy**: max attempts (1 = no retry) and delay between attempts; a unary call or server stream that ends with a non-OK status runs again.
-- **Compression**: *Send gzip-compressed requests* wraps outbound frames in gzip. The web build warns and ignores it.
+- **Timeout**: the **Timeout (ms)** field (see above): 30 s by default, at least 1 s. Desktop accepts up to 600 s; through the web proxy the limit is 300 s, and a longer deadline is refused before sending.
+- **Retries**: max attempts (1 = no retry) and delay between attempts; a unary call or server stream that ends with a non-OK status runs again.
+- **Compression** <Badge text="desktop only" variant="caution" />: *Compress requests with gzip* wraps outbound frames in gzip.
 
-Retry policy and compression apply to sends from the request builder only. They aren't saved with the request or exported, and the collection runner doesn't use them.
+Retries and compression apply to sends from the request builder only. They aren't saved with the request or exported, and the collection runner doesn't use them.
 
-Two more settings live elsewhere:
-
-- **Timeout**: the **Timeout (ms)** field next to the request tabs (see above): 30 s by default, at least 1 s. Desktop accepts up to 600 s; through the web proxy the limit is 300 s, and a longer deadline is refused before sending.
-- **TLS** <Badge text="desktop only" variant="caution" />: server certificate verification, custom CAs and client certificates (mTLS) come from the app's **Settings → Certificates**, the same store HTTP uses, with per-host (and optionally per-port) entries taking precedence over the global certificate. Browsers can't present client certificates or change the trust store.
+**TLS** <Badge text="desktop only" variant="caution" /> lives elsewhere: server certificate verification, custom CAs and client certificates (mTLS) come from the app's **Settings → Certificates**, the same store HTTP uses, with per-host (and optionally per-port) entries taking precedence over the global certificate. Browsers can't present client certificates or change the trust store.
 
 ## Authentication
 

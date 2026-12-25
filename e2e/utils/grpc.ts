@@ -39,7 +39,7 @@ export async function setGrpcTarget(
   await chooseOrFill(page, 'method', target.method);
 }
 
-const PLACEHOLDER = { service: /Service \(e\.g\./i, method: /Method \(e\.g\./i } as const;
+const PLACEHOLDER = { service: /Service, e\.g\./i, method: /Method, e\.g\./i } as const;
 
 /** Set service / method through the text field or, after discovery, the picker — verified. */
 async function chooseOrFill(page: Page, which: 'service' | 'method', value: string): Promise<void> {
@@ -48,8 +48,8 @@ async function chooseOrFill(page: Page, which: 'service' | 'method', value: stri
   // follows the service control, so it is the last combobox, service the first.
   const pickers = page.getByRole('combobox');
   const picker = which === 'service' ? pickers.first() : pickers.last();
-  // Picker options carry a call-type suffix ("ServerStreamingEcho(server
-  // stream)"), and the trigger may too: match the name as a whole word.
+  // Picker options carry a call-type suffix ("ServerStreamingEcho server
+  // streaming"), and the trigger may too: match the name as a whole word.
   const escaped = value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const named = new RegExp(`^\\s*${escaped}(?![A-Za-z0-9_])`);
   await expect(async () => {

@@ -1,4 +1,11 @@
-import { Segmented, type SegmentedOption, TextField, ToggleField } from '@/components/ui/spatial';
+import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
+import {
+  HelpTip,
+  Segmented,
+  type SegmentedOption,
+  TextField,
+  ToggleField,
+} from '@/components/ui/spatial';
 import { useNumberDraft, wholeNumber } from '@/hooks/useNumberDraft';
 import { isElectron } from '@/lib/shared/platform';
 import type { GrpcWireProtocol } from '@/types';
@@ -32,31 +39,23 @@ const WEB_WIRE_OPTIONS: ReadonlyArray<SegmentedOption<WireChoice>> = [
   { value: 'connect', label: 'Connect' },
 ];
 
-function wireHint(wire: WireChoice, desktop: boolean): string {
-  switch (wire) {
-    case 'auto':
-      return desktop
-        ? 'Native gRPC over HTTP/2, falling back to Connect when the server rejects it.'
-        : 'Connect JSON through the Restura proxy — no schema needed (unary only).';
-    case 'grpc':
-      return desktop
-        ? 'Native gRPC over HTTP/2 only — no fallback.'
-        : 'Native gRPC needs the desktop app. Choose gRPC-Web or Connect here.';
-    case 'grpc-web':
-      return 'Binary gRPC-Web (application/grpc-web+proto), e.g. an Envoy grpc_web filter. Needs reflection or a .proto.';
-    case 'grpc-web-text':
-      return desktop
-        ? 'gRPC-Web text is available on the web app only.'
-        : 'Base64 gRPC-Web (application/grpc-web-text). Needs reflection or a .proto.';
-    case 'connect':
-      return 'Connect protocol only.';
-  }
+/** What the choices do on this platform; shown beside the label. */
+const wireHelp = (desktop: boolean) =>
+  desktop
+    ? 'Auto uses native gRPC over HTTP/2 and falls back to Connect when the server rejects it. gRPC never falls back. gRPC-Web needs a loaded schema.'
+    : 'Auto uses Connect, which needs no schema but only does unary calls. gRPC-Web and gRPC-Web text need a loaded schema.';
+
+/** A saved choice this platform can't send with. */
+function wireProblem(wire: WireChoice, desktop: boolean): string | null {
+  if (wire === 'grpc' && !desktop)
+    return 'Native gRPC needs the desktop app. Choose gRPC-Web or Connect here.';
+  if (wire === 'grpc-web-text' && desktop) return 'gRPC-Web text works in the web app only.';
+  return null;
 }
 
 /**
- * Settings tab body for the gRPC builder: retry policy + gzip compression
- * toggle. Pure leaf — the values live in the parent. Uses Spatial Depth atoms for inputs
- * and the toggle row.
+ * Settings tab body for the gRPC builder: wire protocol, retries and gzip
+ * compression. Pure leaf: the values live in the parent.
  */
 export function GrpcSettingsPanel({
   retryMaxAttempts,
@@ -76,11 +75,15 @@ export function GrpcSettingsPanel({
   );
   const delayInput = useNumberDraft(retryDelayMs, onRetryDelayMsChange, wholeNumber(0));
   const wire: WireChoice = wireProtocol ?? 'auto';
+  const problem = wireProblem(wire, desktop);
   return (
-    <div className="space-y-6 max-w-sm">
+    <div className="max-w-sm space-y-5">
       {onWireProtocolChange && (
-        <div className="space-y-3">
-          <p className="sp-label">Wire Protocol</p>
+        <div className="space-y-1.5">
+          <div className="flex items-center gap-1">
+            <span className="sp-label">Protocol</span>
+            <HelpTip label="protocol">{wireHelp(desktop)}</HelpTip>
+          </div>
           <Segmented<WireChoice>
             size="sm"
             options={desktop ? DESKTOP_WIRE_OPTIONS : WEB_WIRE_OPTIONS}
@@ -88,72 +91,54 @@ export function GrpcSettingsPanel({
             onChange={(v) => onWireProtocolChange(v === 'auto' ? undefined : v)}
             ariaLabel="gRPC wire protocol"
           />
-          <p className="text-sp-11 text-sp-muted font-mono">{wireHint(wire, desktop)}</p>
+          {problem && (
+            <p role="alert" className="text-sp-12 text-warning">
+              {problem}
+            </p>
+          )}
         </div>
       )}
-      <div className="space-y-3">
-        <p className="sp-label">Retry Policy</p>
-        <div className="grid grid-cols-2 gap-3">
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="grpc-retry-max-attempts" className="text-sp-11 text-sp-muted font-mono">
-              Max Attempts
-            </label>
-            <TextField
-              id="grpc-retry-max-attempts"
-              mono
-              size="sm"
-              type="number"
-              min={1}
-              max={10}
-              {...attemptsInput}
-              aria-label="Max retry attempts"
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <label htmlFor="grpc-retry-delay-ms" className="text-sp-11 text-sp-muted font-mono">
-              Retry Delay (ms)
-            </label>
-            <TextField
-              id="grpc-retry-delay-ms"
-              mono
-              size="sm"
-              type="number"
-              min={0}
-              step={500}
-              {...delayInput}
-              aria-label="Retry delay in milliseconds"
-            />
-          </div>
-        </div>
-        {retryMaxAttempts > 1 && (
-          <p className="text-sp-11 text-sp-muted font-mono">
-            Will retry up to {retryMaxAttempts - 1} time
-            {retryMaxAttempts > 2 ? 's' : ''} on failure, waiting {retryDelayMs}ms between attempts.
-          </p>
-        )}
-      </div>
-      <div className="space-y-3">
-        <p className="sp-label">Compression</p>
-        <div className="flex items-start gap-3">
-          <ToggleField
-            checked={useCompression}
-            onChange={onUseCompressionChange}
-            ariaLabel="Send gzip-compressed requests"
+      <div className="grid grid-cols-2 gap-3">
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="grpc-retry-max-attempts" className="sp-label">
+            Max attempts
+          </label>
+          <TextField
+            id="grpc-retry-max-attempts"
+            mono
+            size="sm"
+            type="number"
+            min={1}
+            max={10}
+            {...attemptsInput}
+            aria-label="Max retry attempts"
           />
-          <div className="flex-1">
-            <div className="text-sp-12-5 text-sp-text font-medium">
-              Send gzip-compressed requests
-            </div>
-            <div className="text-sp-11 text-sp-muted">
-              Wrap outbound frames with gzip to reduce payload size.
-            </div>
-          </div>
         </div>
-        {useCompression && !isElectron() && (
-          <p className="text-sp-11 font-mono" style={{ color: 'var(--color-warning)' }}>
-            Compression is only supported in the Electron desktop app.
-          </p>
-        )}
+        <div className="flex flex-col gap-1.5">
+          <label htmlFor="grpc-retry-delay-ms" className="sp-label">
+            Retry delay (ms)
+          </label>
+          <TextField
+            id="grpc-retry-delay-ms"
+            mono
+            size="sm"
+            type="number"
+            min={0}
+            step={500}
+            {...delayInput}
+            aria-label="Retry delay in milliseconds"
+          />
+        </div>
+      </div>
+      <div className="flex items-center gap-2 text-sp-13 text-sp-text">
+        <ToggleField
+          checked={desktop && useCompression}
+          onChange={onUseCompressionChange}
+          disabled={!desktop}
+          ariaLabel="Send gzip-compressed requests"
+        />
+        <span aria-hidden="true">Compress requests with gzip</span>
+        <DesktopOnlyBadge title="Compressed gRPC requests need the Restura desktop app." />
       </div>
     </div>
   );

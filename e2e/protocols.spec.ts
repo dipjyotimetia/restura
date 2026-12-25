@@ -61,15 +61,15 @@ test.describe('gRPC flow', () => {
     await switchMode(page, 'grpc');
 
     await expect(page.getByRole('textbox', { name: 'gRPC server URL' })).toBeVisible();
-    await expect(page.getByPlaceholder(/Service \(e\.g\./i)).toBeVisible();
-    await expect(page.getByPlaceholder(/Method \(e\.g\./i)).toBeVisible();
+    await expect(page.getByPlaceholder(/Service, e\.g\./i)).toBeVisible();
+    await expect(page.getByPlaceholder(/Method, e\.g\./i)).toBeVisible();
 
     const invoke = page.getByRole('button', { name: /Invoke gRPC method/i });
     await expect(invoke).toBeDisabled();
 
     await page.getByRole('textbox', { name: 'gRPC server URL' }).fill('grpc.example.com:443');
-    await page.getByPlaceholder(/Service \(e\.g\./i).fill('greet.v1.GreetService');
-    await page.getByPlaceholder(/Method \(e\.g\./i).fill('Greet');
+    await page.getByPlaceholder(/Service, e\.g\./i).fill('greet.v1.GreetService');
+    await page.getByPlaceholder(/Method, e\.g\./i).fill('Greet');
 
     // Invoke may stay disabled until a method is discovered/uploaded —
     // the important assertion is that filling fields didn't crash the UI.
@@ -80,6 +80,8 @@ test.describe('gRPC flow', () => {
 
   test('switches gRPC call type via dropdown', async ({ app: page }) => {
     await switchMode(page, 'grpc');
+    // The call type is a choice only until a schema sets it: load none.
+    await page.getByRole('textbox', { name: 'gRPC server URL' }).fill('');
 
     await page.getByRole('radio', { name: 'Server' }).click();
     await expect(page.getByRole('radio', { name: 'Server' })).toBeChecked();

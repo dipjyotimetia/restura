@@ -12,7 +12,7 @@ import { expect, test } from '../fixtures/servers';
 async function discoverEcho(page: Page, url: string): Promise<void> {
   await switchMode(page, 'grpc');
   await page.getByRole('textbox', { name: 'gRPC server URL' }).fill(url);
-  await page.getByRole('button', { name: 'Discover', exact: true }).click();
+  await page.getByRole('button', { name: 'Load services', exact: true }).click();
   // Discovery auto-selects the first service/method into the comboboxes.
   await expect(page.getByText('echo.v1.EchoService').first()).toBeVisible({ timeout: 15_000 });
 }
@@ -43,7 +43,7 @@ async function setRequestMessage(page: Page, json: string): Promise<void> {
 }
 
 test.describe('Desktop gRPC (native transport)', () => {
-  test('Discover lists services via real gRPC reflection', async ({ app: page, servers }) => {
+  test('Load services lists services via real gRPC reflection', async ({ app: page, servers }) => {
     await discoverEcho(page, servers.grpc.url);
     await expect(page.getByText(/UnaryEcho/).first()).toBeVisible();
   });

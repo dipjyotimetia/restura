@@ -19,7 +19,7 @@ interface GrpcDeadlineFieldProps {
 }
 
 /**
- * Per-call deadline control. Streaming methods get a "No deadline" opt-out
+ * Per-call deadline control. Streaming methods get a "No timeout" opt-out
  * (stored as `timeout: 0`) so watch/subscribe streams can stay open; unary
  * calls always keep a deadline.
  */
@@ -35,40 +35,45 @@ export function GrpcDeadlineField({ request, onChange }: GrpcDeadlineFieldProps)
     onChange(Math.max(MIN_GRPC_DEADLINE_MS, parseInt(draft, 10) || DEFAULT_GRPC_DEADLINE_MS));
   };
   return (
-    <div className="flex items-center gap-2">
-      <span className="sp-label">Timeout (ms)</span>
-      <TextField
-        mono
-        size="sm"
-        type="number"
-        value={noDeadline ? '' : (draft ?? grpcDeadlineMs(request))}
-        placeholder={noDeadline ? 'None' : undefined}
-        disabled={noDeadline}
-        onChange={(e) => setDraft(e.target.value)}
-        onBlur={commit}
-        onKeyDown={(e) => {
-          if (isKeyPress(e, 'Enter')) commit();
-        }}
-        min={MIN_GRPC_DEADLINE_MS}
-        step={1000}
-        aria-label="gRPC request timeout in milliseconds"
-        className="w-20"
-      />
-      {streaming && (
-        <label
-          htmlFor="grpc-no-deadline"
-          className="flex items-center gap-1.5 text-sp-12 text-sp-text whitespace-nowrap"
-        >
-          <Checkbox
-            id="grpc-no-deadline"
-            checked={noDeadline}
-            onCheckedChange={(value) =>
-              onChange(value === true ? NO_GRPC_DEADLINE : DEFAULT_GRPC_DEADLINE_MS)
-            }
-          />
-          No deadline
-        </label>
-      )}
+    <div className="flex flex-col items-start gap-1.5">
+      <label htmlFor="grpc-timeout" className="sp-label">
+        Timeout (ms)
+      </label>
+      <div className="flex items-center gap-3">
+        <TextField
+          id="grpc-timeout"
+          mono
+          size="sm"
+          type="number"
+          value={noDeadline ? '' : (draft ?? grpcDeadlineMs(request))}
+          placeholder={noDeadline ? 'None' : undefined}
+          disabled={noDeadline}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={commit}
+          onKeyDown={(e) => {
+            if (isKeyPress(e, 'Enter')) commit();
+          }}
+          min={MIN_GRPC_DEADLINE_MS}
+          step={1000}
+          aria-label="gRPC request timeout in milliseconds"
+          className="w-28"
+        />
+        {streaming && (
+          <label
+            htmlFor="grpc-no-deadline"
+            className="flex items-center gap-1.5 text-sp-12 text-sp-text whitespace-nowrap"
+          >
+            <Checkbox
+              id="grpc-no-deadline"
+              checked={noDeadline}
+              onCheckedChange={(value) =>
+                onChange(value === true ? NO_GRPC_DEADLINE : DEFAULT_GRPC_DEADLINE_MS)
+              }
+            />
+            No timeout
+          </label>
+        )}
+      </div>
     </div>
   );
 }

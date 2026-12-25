@@ -79,7 +79,7 @@ export async function runBuilderStream(args: RunBuilderStreamArgs): Promise<Grpc
         controls.cancel();
         return;
       }
-      streamFrame('system', `stream opened — ${request.methodType}`);
+      streamFrame('system', `stream opened: ${request.methodType}`);
       args.setStreamControl({
         id: streamConnId,
         draft: onOneLine(request.message),
@@ -133,13 +133,13 @@ export async function runBuilderStream(args: RunBuilderStreamArgs): Promise<Grpc
 
     const status = grpcResponse.grpcStatus ?? GrpcStatusCode.UNKNOWN;
     if (status === GrpcStatusCode.OK) {
-      streamFrame('system', 'stream completed — OK');
+      streamFrame('system', 'stream completed: OK');
       toast.success('Stream completed');
     } else if (status === GrpcStatusCode.CANCELLED) {
       streamFrame('system', 'stream cancelled');
     } else {
       const description = grpcResponse.grpcStatusText || 'Stream error';
-      streamFrame('system', `stream closed — ${status} ${description}`, true);
+      streamFrame('system', `stream closed: ${status} ${description}`, true);
       toast.error(`gRPC Error: ${status}`, { description });
     }
 
@@ -149,7 +149,7 @@ export async function runBuilderStream(args: RunBuilderStreamArgs): Promise<Grpc
     return grpcResponse;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    streamFrame('system', `stream error — ${message}`, true);
+    streamFrame('system', `stream error: ${message}`, true);
     throw err;
   }
 }

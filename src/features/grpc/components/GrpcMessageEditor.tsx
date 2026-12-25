@@ -1,4 +1,3 @@
-import { AlertCircle } from 'lucide-react';
 import type * as Monaco from 'monaco-editor';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CodeEditorSkeleton } from '@/components/shared/CodeEditorSkeleton';
@@ -15,7 +14,7 @@ import { useGrpcViolationFocus } from '../lib/grpcViolationFocus';
 
 const CodeEditor = lazyComponent(
   () => import('@/components/shared/CodeEditor'),
-  <CodeEditorSkeleton className="h-[360px]" />
+  <CodeEditorSkeleton className="h-full rounded-none border-0" />
 );
 
 /** Monaco marker owner for server-reported field violations. */
@@ -86,9 +85,8 @@ function useLocatedViolations(value: string): LocatedViolation[] {
 
 /**
  * Monaco-based JSON editor for the gRPC request message body. The Monaco
- * editor brings its own gutter/syntax styling, so this component wraps it
- * in a Spatial Depth frame (rounded border, code-surface background) rather
- * than the atom `<CodeEditorFrame>` which would render a second gutter.
+ * editor brings its own gutter/syntax styling and fills the pane edge to edge,
+ * so the pane's border is the only one around it.
  *
  * Server-reported field violations from the active response are shown as
  * inline error markers, and a jump request from the response panel reveals and
@@ -160,31 +158,14 @@ export function GrpcMessageEditor({
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1.5">
-      <p className="px-1 text-sp-11 text-sp-muted">
-        Request message as JSON. Use{' '}
-        <span className="font-mono" style={{ color: 'var(--color-warning)' }}>
-          {'{{variable}}'}
-        </span>{' '}
-        for environment variables.
-      </p>
       {!isValid && error && (
-        <div
-          className="flex items-center gap-1.5 text-sp-11 font-mono"
-          role="alert"
-          style={{ color: 'var(--color-danger)' }}
-        >
-          <AlertCircle className="h-3 w-3" />
+        <p role="alert" className="px-3 pt-2 text-sp-12 text-danger">
           {error}
-        </div>
+        </p>
       )}
-      <div
-        className="min-h-0 flex-1 overflow-hidden rounded-sp-card border"
-        style={{
-          background: 'var(--sp-code)',
-          borderColor: 'var(--sp-line)',
-        }}
-      >
+      <div className="min-h-0 flex-1 overflow-hidden bg-sp-code">
         <CodeEditor
+          frameless
           value={value}
           onChange={onChange}
           language="json"
@@ -197,9 +178,9 @@ export function GrpcMessageEditor({
         />
       </div>
       {located.length > 0 && (
-        <p className="text-sp-11 font-mono" style={{ color: 'var(--color-danger)' }}>
-          The server rejected {located.length} field{located.length === 1 ? '' : 's'} — see the
-          markers above or the response&apos;s Error details tab.
+        <p className="px-3 pb-2 text-sp-12 text-danger">
+          The server rejected {located.length} field{located.length === 1 ? '' : 's'}. See Error
+          details in the response.
         </p>
       )}
     </div>

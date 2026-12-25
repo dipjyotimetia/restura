@@ -90,13 +90,14 @@ describe('GrpcResponsePanel', () => {
     const value = (name: string) => screen.getByText(name).nextElementSibling;
     expect(value('grpc-status')).toHaveTextContent(status);
     expect(value('grpc-message')).toHaveTextContent(message);
-    expect(value('content-type')).toHaveTextContent('application/grpc');
+    // Only what the server sent is listed.
+    expect(screen.queryByText('content-type')).toBeNull();
   });
 
   it('says that a body is empty and that a call is still out', () => {
     show({ body: '' });
-    expect(screen.getByText('(empty body)')).toBeInTheDocument();
-    expect(screen.getByText('Frames').parentElement).toHaveTextContent('0');
+    expect(screen.getByText('The response has no body.')).toBeInTheDocument();
+    expect(screen.queryByText('Messages')).toBeNull();
     act(() => {
       const [tab] = useRequestStore.getState().tabs;
       useRequestStore.setState({ tabs: [{ ...tab, response: null }] as never });
@@ -107,11 +108,12 @@ describe('GrpcResponsePanel', () => {
     act(() => useRequestStore.setState({ isLoading: false }));
   });
 
-  it('lists streamed frames in order, an empty one as null, with the encoding used', async () => {
+  it('lists streamed frames in order, an empty one as null, and the encoding in Trailers', async () => {
     show({ body: '', messages: ['{"n":1}', ''], trailers: { 'grpc-encoding': 'gzip' } });
     const text = (await screen.findByTestId('editor')).textContent ?? '';
     expect(JSON.parse(text)).toEqual([{ n: 1 }, null]);
-    expect(screen.getByText('Compr').parentElement).toHaveTextContent('gzip');
+    await userEvent.click(screen.getByRole('tab', { name: /Trailers\s*1/ }));
+    expect(screen.getByText('grpc-encoding').nextElementSibling).toHaveTextContent('gzip');
   });
 
   it('says so when the response has no headers', async () => {
@@ -191,7 +193,7 @@ describe('GrpcResponsePanel', () => {
     expect(useGrpcViolationFocus.getState().pending).toMatchObject({ tabId: 'tab', index: 1 });
   });
 
-  it('counts dropped stream messages in Frames and says how many were evicted', () => {
+  it('counts dropped stream messages in Messages and says how many were evicted', () => {
     const streamed = (droppedMessages: number) =>
       useRequestStore.setState({
         tabs: [
@@ -205,7 +207,7 @@ describe('GrpcResponsePanel', () => {
       });
     streamed(1);
     const { unmount } = render(<GrpcResponsePanel />);
-    expect(screen.getByText('Frames').parentElement).toHaveTextContent('3');
+    expect(screen.getByText('Messages').parentElement).toHaveTextContent('3');
     expect(screen.getByRole('status')).toHaveTextContent('1 message dropped');
     unmount();
 
