@@ -22,6 +22,7 @@ rather than discover it experimentally.
 | Cookie jar survives a restart | ❌ | ✅ | Session cookies (no Expires / Max-Age) are never stored on any platform, as in a browser. Desktop stores persistent cookies in its encrypted store. Web and self-host keep the jar in memory only, because browser storage there is not encrypted at rest |
 | Cookie manager (see, add, edit and delete stored cookies) | ✅ | ✅ | The same dialog everywhere; on web and self-host it edits a jar that lasts until the page closes. The CLI has no cookie jar |
 | Private-network targets (RFC 1918 / CGNAT / link-local) | ❌ | ✅ | Refused by default everywhere and cloud-metadata addresses are never allowed. Opt in per harness: desktop "Allow private IPs" setting, self-host ALLOW_PRIVATE_IPS (the hosted Worker keeps them blocked), CLI --allow-private-ips (loopback still needs --allow-localhost) |
+| Stored cookies of another site on a redirect to it | ❌ | ✅ | Stored cookies are matched again for the URL of every redirect on all platforms. Web and self-host only do this for the site the request goes to (its subdomains, paths and http to https included): the cookies of other sites are not handed to the proxy server. The CLI has no cookie jar |
 | Manual redirect handling | ✅ | ✅ |  |
 | DNS / connect timing breakdown | ❌ | ✅ | Both show time to headers, download and the remaining overhead; DNS and connect (incl. TLS) are measured only on desktop direct connections, not through proxies |
 | DNS-pinning SSRF guard | ❌ | ✅ | Browser fetch resolves DNS opaquely |

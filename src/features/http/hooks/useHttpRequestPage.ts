@@ -248,7 +248,7 @@ export function useHttpRequestPage() {
   // form-data/binary bodies, the cookie jar, OAuth2 refresh, redirect policy,
   // and renderer URL validation. Everything protocol-shaped now lives in the
   // executor; this hook owns only page concerns (toasts, response panel,
-  // history, console, persisting refreshed auth / collection var mutations).
+  // history, console, collection var mutations).
   const send = useCallback(
     async (options: { download?: boolean } = {}) => {
       // The store's request now, not this render's: an edit committed by the same key press counts.
@@ -579,7 +579,6 @@ export function useHttpRequestPage() {
       addEntry,
       announceRequestComplete,
       announceRequestFailed,
-      updateRequestForTab,
     ]
   );
 
