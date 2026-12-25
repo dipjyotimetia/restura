@@ -298,6 +298,14 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   **Max history items** deletes the entries over it within seconds, and Reset to
   defaults no longer turns crash reports back on.
 - After a crash right after Ctrl+S, the open tab shows the saved request.
+- **Long sessions stay fast.** Each send stores only its own history entry (with
+  1,300 entries the window froze for over a second), and a shown response is freed
+  when the next one arrives instead of staying in memory until a restart. After
+  updating, an older version shows no history but does not change it.
+- **Large collections and environments stay fast.** Folders of a collection with
+  over 200 items start closed, open and closed folders are remembered across
+  restarts, search draws the first 200 matches, the command palette 50 per group,
+  and typing in a big active environment no longer lags.
 
 ## [1.21.0] - 2026-12-09
 
