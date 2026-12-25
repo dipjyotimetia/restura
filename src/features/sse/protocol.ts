@@ -29,6 +29,7 @@ import { readSseErrorBody } from '@shared/protocol/sse-run';
 import { v4 as uuidv4 } from 'uuid';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
 import type { ProtocolModule, ProtocolStreamHandle } from '@/features/registry/types';
+import { refreshStreamAuth } from '@/lib/shared/connectLogin';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { createSseDesktopAdapter } from '@/lib/shared/streaming/desktopStreamAdapter';
 import {
@@ -105,7 +106,10 @@ async function openSseStream(
   // Header-based auth (basic/bearer/api-key/oauth2); sign-at-wire types are refused.
   const unsupported = sseUnsupportedAuthError(sseReq.auth);
   if (unsupported) throw new Error(unsupported);
-  const credential = buildAuthCredential(sseReq.auth);
+  const auth =
+    sseReq.auth &&
+    (await refreshStreamAuth(sseReq.auth, { requestId: sseReq.id, signal: ctx.signal }));
+  const credential = buildAuthCredential(auth);
   // Same rule as a live connect (`resolveSseConnect`): never connect without it.
   if (credential.requiresMainSideApply) {
     throw new Error(

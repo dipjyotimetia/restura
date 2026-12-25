@@ -317,6 +317,12 @@ async function executeViaElectronIpc(
     ...(spec.redirectPolicy?.stripOnOriginChange !== undefined
       ? { stripOnOriginChange: spec.redirectPolicy.stripOnOriginChange }
       : {}),
+    ...(spec.redirectPolicy?.storedCookies
+      ? {
+          storedCookies: spec.redirectPolicy.storedCookies,
+          storedCookieNames: spec.redirectPolicy.storedCookieNames ?? [],
+        }
+      : {}),
     ...(spec.encodeUrl !== undefined ? { encodeUrlAutomatically: spec.encodeUrl } : {}),
     // Desktop-only transport config (proxy / mTLS / CA / verifySsl / TLS knobs).
     // The IPC schema (HttpRequestConfigSchema) and buildConnectOptions already

@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  applyChainCookies,
   buildCookieHopsSideChannel,
   buildSetCookieSideChannel,
   combineSetCookieHeader,
@@ -14,7 +13,6 @@ import {
   mergeCookieHeader,
   parseResponseSetCookies,
   parseSetCookie,
-  RedirectCookieChain,
   resolveSetCookie,
   responseHeaderEntries,
   responseSetCookies,
@@ -351,74 +349,6 @@ describe('cookie path and URL matching edge cases', () => {
   it('an empty URL path matches a root-path cookie', () => {
     const cookie = { domain: 'host', hostOnly: true, path: '/', secure: false };
     expect(cookieMatchesUrl(cookie, new URL('foo://host'), 0)).toBe(true);
-  });
-});
-
-describe('applyChainCookies', () => {
-  it('replaces a repeated outgoing name once with the chain value', () => {
-    expect(applyChainCookies('a=1; b=2; a=3', [{ name: 'a', value: 'new' }], new Set())).toBe(
-      'a=new; b=2'
-    );
-  });
-
-  it('drops deleted names, keeps others and appends chain-only cookies', () => {
-    expect(
-      applyChainCookies(
-        'gone=1; keep=2;;',
-        [
-          { name: 'x', value: 'long-path' },
-          { name: 'x', value: 'short-path' },
-        ],
-        new Set(['gone'])
-      )
-    ).toBe('keep=2; x=long-path');
-  });
-
-  it('builds a header from chain cookies alone', () => {
-    expect(applyChainCookies(undefined, [{ name: 'a', value: '1' }], new Set())).toBe('a=1');
-  });
-});
-
-describe('RedirectCookieChain', () => {
-  const now = Date.UTC(2030, 0, 1);
-
-  it('skips unresolvable fields but still records the hop', () => {
-    const chain = new RedirectCookieChain();
-    chain.record('https://a.test/', ['novalue', 'a=1; Domain=evil.test'], now);
-    expect(chain.hops).toEqual([
-      { url: 'https://a.test/', setCookies: ['novalue', 'a=1; Domain=evil.test'] },
-    ]);
-    expect(chain.matching('https://a.test/', now)).toEqual([]);
-    expect(chain.responses).toBe(1);
-  });
-
-  it('keeps same-name cookies with different paths or domains apart, longest path first', () => {
-    const chain = new RedirectCookieChain();
-    chain.record(
-      'https://www.a.test/app/page',
-      ['a=root; Path=/', 'a=app; Path=/app', 'a=dom; Domain=a.test; Path=/'],
-      now
-    );
-    chain.record('https://www.a.test/app/next', ['a=app2; Path=/app'], now);
-    expect(chain.matching('https://www.a.test/app/x', now).map((c) => c.value)).toEqual([
-      'app2',
-      'root',
-      'dom',
-    ]);
-    expect(chain.lastUrl).toBe('https://www.a.test/app/next');
-  });
-
-  it('reports a deleted cookie for matching URLs only, and forgets it when re-set', () => {
-    const chain = new RedirectCookieChain();
-    expect(chain.deletedNames('https://a.test/')).toEqual(new Set());
-    chain.record('https://a.test/', ['s=1', 's=; Max-Age=0'], now);
-    expect(chain.deletedNames('https://a.test/x')).toEqual(new Set(['s']));
-    expect(chain.deletedNames('https://other.test/')).toEqual(new Set());
-    expect(chain.deletedNames('not a url')).toEqual(new Set());
-    expect(chain.matching('https://a.test/', now)).toEqual([]);
-    chain.record('https://a.test/', ['s=2'], now);
-    expect(chain.deletedNames('https://a.test/')).toEqual(new Set());
-    expect(chain.matching('not a url', now)).toEqual([]);
   });
 });
 

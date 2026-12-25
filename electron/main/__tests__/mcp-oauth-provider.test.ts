@@ -465,6 +465,19 @@ describe('McpOAuthSession', () => {
     session.dispose();
   });
 
+  it('saves a token that arrives after the connection was closed, unless the user signed out', async () => {
+    const tokens = { access_token: 'at-stored', token_type: 'Bearer', refresh_token: 'rt-stored' };
+    const issued = { access_token: 'at-issued', token_type: 'Bearer', refresh_token: 'rt-issued' };
+    saveMcpOAuthRecord(SERVER, undefined, { tokens });
+    const session = new McpOAuthSession({ serverUrl: SERVER }, { fetchFn: noFetch });
+    session.dispose();
+    await session.provider.saveTokens(issued);
+    expect(loadMcpOAuthRecord(SERVER, undefined)?.tokens?.refresh_token).toBe('rt-issued');
+    memory.clear();
+    await session.provider.saveTokens(issued);
+    expect(loadMcpOAuthRecord(SERVER, undefined)).toBeUndefined();
+  });
+
   it('redacts tokens rotated by another session after a reload', async () => {
     saveMcpOAuthRecord(SERVER, undefined, {
       tokens: { access_token: 'first-access', token_type: 'Bearer' },

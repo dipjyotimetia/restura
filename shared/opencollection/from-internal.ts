@@ -26,7 +26,7 @@ import { graphqlDocumentFromInternal, graphqlMethodToOC } from './graphql-item';
 import { buildGraphQLExtension, GRAPHQL_EXTENSION_KEY } from './graphql-schema-extension';
 import { buildGrpcExtension, GRPC_EXTENSION_KEY } from './grpc-schema-extension';
 import { buildHttpExtension, HTTP_EXTENSION_KEY } from './http-settings-extension';
-import { kvFromInternal, paramsFromInternal } from './key-value';
+import { kvFromInternal, paramsFromInternal, urlFromInternal } from './key-value';
 import { multipartMixedToOC } from './multipart-mixed-body';
 import type { OpenCollection } from './schemas';
 import { scriptsUnchanged } from './script-groups';
@@ -348,7 +348,10 @@ function requestFromInternal(name: string, r: CollectionRequest): unknown {
       const hr = r as HttpRequest;
       if (hr.body.type === 'graphql') {
         const { query, variables } = graphqlDocumentFromInternal(hr.body);
-        const graphql: Record<string, unknown> = { ...graphqlMethodToOC(hr.method), url: hr.url };
+        const graphql: Record<string, unknown> = {
+          ...graphqlMethodToOC(hr.method),
+          url: urlFromInternal(hr),
+        };
         if (query) graphql.query = query;
         if (variables !== undefined) graphql.variables = variables;
         if (hr.headers?.length) graphql.headers = hr.headers.map(kvFromInternal);
@@ -365,7 +368,7 @@ function requestFromInternal(name: string, r: CollectionRequest): unknown {
       }
       const http: Record<string, unknown> = {
         method: hr.method,
-        url: hr.url,
+        url: urlFromInternal(hr),
       };
       if (hr.headers?.length) {
         http.headers = hr.headers.map(kvFromInternal);

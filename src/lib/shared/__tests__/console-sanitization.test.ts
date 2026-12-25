@@ -201,3 +201,10 @@ it.each([
   expect(sanitizeConsoleText(text)).not.toContain('hidden');
   expect(sanitizeConsoleText(text)).toContain(kept);
 });
+
+describe('numbers in a JSON body', () => {
+  it('stay as they were sent', () => {
+    const body = '{"id":12345678901234567890,"price":1.0,"e":1e3,"list":[0.10],"password":"x"}';
+    expect(sanitizeConsoleText(body)).toBe(body.replace('"x"', '"[REDACTED]"'));
+  });
+});

@@ -63,6 +63,9 @@ export function authToInternal(auth: unknown): AuthConfig {
           ...(typeof a.tokenType === 'string' ? { tokenType: a.tokenType } : {}),
           ...(typeof a.clientId === 'string' ? { clientId: a.clientId } : {}),
           ...(typeof a.clientSecret === 'string' ? { clientSecret: a.clientSecret } : {}),
+          ...(a.clientAuthentication === 'basic' || a.clientAuthentication === 'body'
+            ? { clientAuthentication: a.clientAuthentication }
+            : {}),
           ...(typeof a.tokenUrl === 'string' ? { tokenUrl: a.tokenUrl } : {}),
           ...(typeof a.authorizationUrl === 'string'
             ? { authorizationUrl: a.authorizationUrl }

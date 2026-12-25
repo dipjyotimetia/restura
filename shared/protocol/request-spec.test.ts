@@ -10,6 +10,7 @@ import {
   collectEnabledHeaders,
   collectEnabledRowPairs,
   collectEnabledRows,
+  collectQueryPairs,
   DEFERRED_SECRET,
   isSendableRow,
   mapProxyBodyType,
@@ -268,5 +269,32 @@ describe('request-spec edge cases', () => {
     expect(buildAuthCredential({ type: 'basic', basic: { username: 'u' } } as never, host)).toEqual(
       { headers: { Authorization: 'Basic b64(u:)' }, params: {} }
     );
+  });
+});
+
+describe('what a row says about its form on the wire', () => {
+  it('sends a name typed without "=" as it was typed', () => {
+    const rows = [
+      { key: 'wsdl', value: '', nameOnly: true, enabled: true },
+      { key: 'empty', value: '', enabled: true },
+      // A value typed later wins over the flag.
+      { key: 'late', value: 'v', nameOnly: true, enabled: true },
+      { key: 'a&b=c', value: '', nameOnly: true, enabled: true },
+    ];
+    const pairs = collectQueryPairs(rows, (row) => row.value);
+    expect(appendQueryPairs('https://a.test/svc', pairs)).toBe(
+      'https://a.test/svc?wsdl&empty=&late=v&a%26b%3Dc'
+    );
+    expect(appendQueryPairs('https://a.test/svc', pairs.slice(0, 1), { encode: false })).toBe(
+      'https://a.test/svc?wsdl'
+    );
+  });
+
+  it('keeps the Content-Type of a text form row', () => {
+    const text = { id: '1', key: 'meta', value: '{}', type: 'text' as const, enabled: true };
+    expect(buildProxyFormFields([{ ...text, contentType: 'application/json' }, text])).toEqual([
+      { name: 'meta', value: '{}', contentType: 'application/json' },
+      { name: 'meta', value: '{}' },
+    ]);
   });
 });

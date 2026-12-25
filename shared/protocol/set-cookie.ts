@@ -304,7 +304,7 @@ export interface ResolvedCookie {
    * before `now` means the response asked for the cookie to be deleted
    * (`Max-Age=0`, or an `Expires` in the past).
    */
-  expiresAt?: number;
+  expiresAt?: number | undefined;
   secure: boolean;
   httpOnly: boolean;
   sameSite?: string;
@@ -440,7 +440,7 @@ export function cookieMatchesUrl(
   return cookieMismatch(cookie, url, now) === undefined;
 }
 
-const cookiePairName = (pair: string) => (pair.split('=', 1)[0] ?? '').trim();
+export const cookiePairName = (pair: string) => (pair.split('=', 1)[0] ?? '').trim();
 
 /** The cookie names a Cookie header already carries. */
 export function cookieHeaderNames(header: string | undefined): Set<string> {
@@ -472,111 +472,8 @@ export function mergeCookieHeader(
   return [...own, ...jarCookiesToAdd(explicit, jar).map((c) => `${c.name}=${c.value}`)].join('; ');
 }
 
-/**
- * The Cookie header for the next hop of a redirect chain (browser semantics):
- * a cookie a hop of this chain set replaces the same-named pair in the
- * outgoing header (which carries the user's and the jar's cookies), and one a
- * hop deleted is dropped. Other pairs keep their place.
- */
-export function applyChainCookies(
-  outgoing: string | undefined,
-  set: ReadonlyArray<{ name: string; value: string }>,
-  deleted: ReadonlySet<string>
-): string {
-  // `set` is longest-path first: the first cookie of a name is the one sent.
-  const byName = new Map<string, string>();
-  for (const c of set) if (!byName.has(c.name)) byName.set(c.name, c.value);
-  const pairs: string[] = [];
-  const sent = new Set<string>();
-  for (const pair of (outgoing ?? '').split(';')) {
-    const trimmed = pair.trim();
-    if (!trimmed) continue;
-    const name = cookiePairName(trimmed);
-    const replacement = byName.get(name);
-    if (replacement === undefined) {
-      if (!deleted.has(name)) pairs.push(trimmed);
-      continue;
-    }
-    if (sent.has(name)) continue;
-    sent.add(name);
-    pairs.push(`${name}=${replacement}`);
-  }
-  for (const c of set) {
-    if (sent.has(c.name)) continue;
-    sent.add(c.name);
-    pairs.push(`${c.name}=${c.value}`);
-  }
-  return pairs.join('; ');
-}
-
 /** The Set-Cookie fields one response of a redirect chain carried, with its URL. */
 export interface CookieHop {
   url: string;
   setCookies: string[];
-}
-
-/**
- * Cookies set during one request's redirect chain (Postman/curl `-L -b` style):
- * a 3xx's Set-Cookie applies to the hops after it. Ephemeral — the renderer's
- * persistent jar is fed separately from the per-hop list.
- */
-export class RedirectCookieChain {
-  private cookies: ResolvedCookie[] = [];
-  private deleted: ResolvedCookie[] = [];
-  readonly hops: CookieHop[] = [];
-  /** URL of the last response recorded — the final URL once the chain ends. */
-  lastUrl: string | undefined;
-  /** Responses recorded: more than one means a redirect (or Digest retry) happened. */
-  responses = 0;
-
-  record(url: string, setCookies: string[], now: number): void {
-    this.lastUrl = url;
-    this.responses++;
-    if (setCookies.length > 0) this.hops.push({ url, setCookies });
-    for (const raw of setCookies) {
-      const r = resolveSetCookie(raw, url, now);
-      if (!r.ok) continue;
-      const c = r.cookie;
-      const same = (x: ResolvedCookie) =>
-        x.name === c.name && x.domain === c.domain && x.path === c.path;
-      this.cookies = this.cookies.filter((x) => !same(x));
-      this.deleted = this.deleted.filter((x) => !same(x));
-      if (isCookieExpired(c, now)) this.deleted.push(c);
-      else this.cookies.push(c);
-    }
-  }
-
-  /**
-   * Names of cookies a hop of this chain deleted (expired Set-Cookie) that
-   * would match `url` and that no live chain cookie re-sets.
-   */
-  deletedNames(url: string): Set<string> {
-    const out = new Set<string>();
-    if (this.deleted.length === 0) return out;
-    let parsed: URL;
-    try {
-      parsed = new URL(url);
-    } catch {
-      return out;
-    }
-    for (const c of this.deleted) {
-      // Match on scope only: the deletion itself is what expired it.
-      const { expiresAt: _expired, ...scope } = c;
-      if (cookieMatchesUrl(scope, parsed, Number.NEGATIVE_INFINITY)) out.add(c.name);
-    }
-    return out;
-  }
-
-  /** Chain cookies for `url`, longest path first (RFC 6265 §5.4 step 2). */
-  matching(url: string, now: number): ResolvedCookie[] {
-    let parsed: URL;
-    try {
-      parsed = new URL(url);
-    } catch {
-      return [];
-    }
-    return this.cookies
-      .filter((c) => cookieMatchesUrl(c, parsed, now))
-      .sort((a, b) => b.path.length - a.path.length);
-  }
 }

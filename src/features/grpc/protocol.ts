@@ -48,6 +48,7 @@ import {
 } from '@/features/scripts/lib/pmRunContextOptions';
 import type { ScriptResult } from '@/features/scripts/lib/scriptExecutor';
 import { makeRendererScriptHost } from '@/features/scripts/lib/scriptPhaseHost.renderer';
+import { refreshStreamAuth } from '@/lib/shared/connectLogin';
 import { escapeRegExp } from '@/lib/shared/escapeRegExp';
 import { isElectron } from '@/lib/shared/platform';
 import { resolveMapText } from '@/lib/shared/resolveRequestScope';
@@ -323,7 +324,10 @@ async function runGrpcRequest(
     ...request,
     service: resolve(request.service),
     method: resolve(request.method),
-    auth: resolveAuthVariables(request.auth, resolve),
+    auth: await refreshStreamAuth(resolveAuthVariables(request.auth, resolve), {
+      requestId: request.id,
+      signal: ctx.signal,
+    }),
   };
   // Electron needs a schema; a request without one (e.g. a saved request run
   // from a collection with no snapshot) falls back to server reflection,

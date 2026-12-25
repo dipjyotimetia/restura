@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { toast } from 'sonner';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthConfig } from '@/types';
 
@@ -436,5 +437,54 @@ describe('OAuth2AuthEditor Get Token', () => {
     );
     useGlobalsStore.getState().replace({});
     useRequestStore.setState({ tabs: [], activeTabId: null });
+  });
+});
+
+describe('OAuth2AuthEditor client authentication', () => {
+  it('starts with the request body, offers the Basic header and uses it for a token', async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    const { rerender } = render(<OAuth2AuthEditor auth={authOf({})} onChange={onChange} />);
+    const select = screen.getByRole('combobox', { name: 'Client Authentication' });
+    expect(select).toHaveTextContent('Send in the request body');
+    await user.click(select);
+    await user.click(await screen.findByRole('option', { name: 'Send as Basic Auth header' }));
+    const changed = onChange.mock.calls[0]?.[0] as AuthConfig;
+    expect(changed.oauth2).toMatchObject({ clientAuthentication: 'basic', clientId: 'cid' });
+
+    vi.mocked(oauth2.fetchClientCredentialsToken).mockResolvedValue({
+      access_token: 'at',
+    } as never);
+    rerender(<OAuth2AuthEditor auth={changed} onChange={onChange} />);
+    await user.click(getToken());
+    expect(vi.mocked(oauth2.fetchClientCredentialsToken).mock.calls[0]?.[0]).toMatchObject({
+      clientAuthentication: 'basic',
+    });
+  });
+});
+
+describe('OAuth2AuthEditor left while a sign-in is waiting', () => {
+  it('says that the sign-in stopped', async () => {
+    const info = vi.spyOn(toast, 'info').mockReturnValue('id');
+    vi.mocked(oauth2.fetchDeviceCode).mockResolvedValue({
+      device_code: 'dc',
+      user_code: 'U-1',
+      verification_uri: 'https://v',
+      expires_in: 900,
+    });
+    vi.mocked(oauth2.pollForDeviceToken).mockReturnValue(new Promise(() => {}));
+    const auth = authOf({
+      grantType: 'device_code',
+      deviceAuthorizationUrl: 'https://auth.example.com/device',
+    });
+    const waiting = render(<OAuth2AuthEditor auth={auth} onChange={vi.fn()} />);
+    await userEvent.click(getToken());
+    await screen.findByText(/U-1/);
+    waiting.unmount();
+    expect(info).toHaveBeenCalledWith('Sign-in stopped', expect.anything());
+
+    info.mockClear();
+    render(<OAuth2AuthEditor auth={auth} onChange={vi.fn()} />).unmount();
+    expect(info).not.toHaveBeenCalled();
   });
 });

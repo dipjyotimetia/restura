@@ -8,6 +8,8 @@ export interface KeyValue {
   enabled: boolean;
   description?: string;
   secret?: boolean;
+  /** A query row typed without `=` (`?wsdl`): sent that way while its value is empty. */
+  nameOnly?: boolean;
 }
 
 export interface MultipartPart {

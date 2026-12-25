@@ -50,7 +50,7 @@ export function parseQuery(query: string): Pair[] {
     .filter((pair) => pair !== '')
     .map((pair) => {
       const eq = pair.indexOf('=');
-      if (eq === -1) return { key: decodePart(pair, true), value: '' };
+      if (eq === -1) return { key: decodePart(pair, true), value: '', nameOnly: true };
       return {
         key: decodePart(pair.slice(0, eq), true),
         value: decodePart(pair.slice(eq + 1), false),
@@ -58,10 +58,12 @@ export function parseQuery(query: string): Pair[] {
     });
 }
 
-function serializeQuery(params: ReadonlyArray<Pick<KeyValue, 'key' | 'value'>>): string {
+function serializeQuery(params: ReadonlyArray<Pair>): string {
   return params
-    .map(({ key, value }) =>
-      value === '' ? encodePart(key, true) : `${encodePart(key, true)}=${encodePart(value, false)}`
+    .map(({ key, value, nameOnly }) =>
+      value === '' && nameOnly
+        ? encodePart(key, true)
+        : `${encodePart(key, true)}=${encodePart(value, false)}`
     )
     .join('&');
 }
@@ -74,7 +76,18 @@ export function buildDisplayUrl(url: string, params: ReadonlyArray<KeyValue>): s
   return `${base}${fullQuery ? `?${fullQuery}` : ''}${hash}`;
 }
 
-type Pair = { key: string; value: string };
+type Pair = Pick<KeyValue, 'key' | 'value' | 'nameOnly'>;
+
+/** `row` holding what the URL says; one with a `=` loses its name-only mark. */
+function withPair(row: KeyValue, pair: Pair): KeyValue {
+  const { nameOnly: _was, ...rest } = row;
+  return { ...rest, ...pair };
+}
+
+const samePair = (row: KeyValue, pair: Pair) =>
+  pair.key === row.key &&
+  pair.value === row.value &&
+  (pair.value !== '' || Boolean(pair.nameOnly) === Boolean(row.nameOnly));
 
 /**
  * Whether `pair` is `row` with one side edited, so the row should survive the
@@ -155,13 +168,13 @@ export function applyUrlInput(
     const pair = pairs[matched.get(index) ?? -1];
     if (!pair) {
       if (!row.enabled || !row.key) next.push(row);
-    } else if (pair.key === row.key && pair.value === row.value) next.push(row);
-    else if (pair.key || pair.value) next.push({ ...row, ...pair });
+    } else if (samePair(row, pair)) next.push(row);
+    else if (pair.key || pair.value) next.push(withPair(row, pair));
   });
   const used = new Set(matched.values());
   pairs.forEach((pair, i) => {
     if (used.has(i) || (!pair.key && !pair.value)) return;
-    next.push({ id: makeId(), key: pair.key, value: pair.value, enabled: true });
+    next.push({ id: makeId(), ...pair, enabled: true });
   });
 
   return { url: `${base}${hash}`, params: next };

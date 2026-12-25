@@ -220,6 +220,26 @@ describe('sseManager auto-reconnect (web)', () => {
   });
 });
 
+describe('sseManager answers that are no stream (web)', () => {
+  it.each([
+    [200, 'text/html', 'The server answered 200 with text/html, not with an event stream\n<h1>'],
+    [401, 'application/json', 'HTTP 401 OK\n<h1>'],
+  ])('shows the start of a %i', async (status, contentType, expected) => {
+    mockExecute.mockReset();
+    platform.electron = false;
+    const id = useSseStore.getState().createConnection();
+    const chunks = ['<h1>'];
+    const answer = streamResponse(chunks, { status, contentType });
+    Object.assign(answer.body ?? {}, {
+      getReader: () => new Response(chunks[0]).body?.getReader(),
+    });
+    mockExecute.mockResolvedValue(answer);
+    sseManager.connect(id, URL_);
+    await vi.waitFor(() => expect(messages(id)).toContain(expected));
+    expect(conn(id).status).toBe('disconnected');
+  });
+});
+
 describe('sseManager auto-reconnect (Electron)', () => {
   type Listener = (payload?: unknown) => void;
   let id: string;
@@ -289,6 +309,57 @@ describe('sseManager auto-reconnect (Electron)', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(conn(id).status).toBe('disconnected');
     expect(messages(id)).toContain('Failed to connect: Rate limit exceeded');
+  });
+
+  it('waits out the limit on connects without using up its attempts', async () => {
+    sseManager.connect(id, URL_);
+    emit('sse:open');
+    connect.mockResolvedValue({ success: false, error: 'Rate limit exceeded. Please wait.' });
+    emit('sse:close', { reason: 'stream ended', retry: 10 });
+    // Six refusals: more than the five attempts of a stream that fails.
+    await vi.advanceTimersByTimeAsync(55_000);
+    expect(conn(id).status).toBe('reconnecting');
+    expect(connect.mock.calls.length).toBeGreaterThan(6);
+    connect.mockResolvedValue({ success: true });
+    await vi.advanceTimersByTimeAsync(10_000);
+    emit('sse:open');
+    expect(conn(id).status).toBe('connected');
+  });
+
+  it('renews the login before a reconnect, and stops when it was closed meanwhile', async () => {
+    let finish = (_renewed: { url: string; headers: Record<string, string> } | undefined) => {};
+    const renew = vi.fn(() => new Promise<Parameters<typeof finish>[0]>((r) => (finish = r)));
+    sseManager.connect(id, URL_, { Authorization: 'Bearer old' }, { renew });
+    emit('sse:open');
+    emit('sse:event', { event: 'message', data: 'a', lastEventId: '1' });
+    emit('sse:close', { reason: 'stream ended', lastEventId: '1' });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(connect).toHaveBeenCalledTimes(1);
+    finish({ url: `${URL_}?v=2`, headers: { Authorization: 'Bearer new' } });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(connect.mock.calls[1]?.[0]).toMatchObject({
+      url: `${URL_}?v=2`,
+      headers: { Authorization: 'Bearer new', 'Last-Event-ID': '1' },
+    });
+
+    emit('sse:open');
+    emit('sse:close', { reason: 'stream ended' });
+    await vi.advanceTimersByTimeAsync(1000);
+    sseManager.disconnect(id);
+    finish(undefined);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(connect).toHaveBeenCalledTimes(2);
+  });
+
+  it('says a refusal once', async () => {
+    connect.mockResolvedValue({ success: false, error: 'HTTP 401 Unauthorized', status: 401 });
+    sseManager.connect(id, URL_);
+    emit('sse:error', { message: 'HTTP 401 Unauthorized\n{"error":"no"}' });
+    emit('sse:close', { reason: 'HTTP 401', fatal: true });
+    await vi.advanceTimersByTimeAsync(0);
+    const said = messages(id).filter((message) => message.includes('401'));
+    expect(said).toEqual(['Error: HTTP 401 Unauthorized\n{"error":"no"}']);
+    expect(messages(id)).toContain('Not connected');
   });
 
   it('keeps retrying when a reconnect is refused by main (e.g. DNS failure on wake)', async () => {

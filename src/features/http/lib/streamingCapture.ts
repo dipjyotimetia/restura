@@ -26,8 +26,8 @@ export function createStreamCapture(
   contentType: string | undefined,
   maxBytes: number = MAX_RESPONSE_SIZE
 ): StreamCapture {
-  const decoder =
-    detectStreamFormat(contentType) === 'raw' ? textDecoderFor(contentType) : new TextDecoder();
+  const raw = detectStreamFormat(contentType) === 'raw';
+  let decoder: TextDecoder | undefined;
   let text = '';
   let kept = 0;
   let bytesReceived = 0;
@@ -38,12 +38,13 @@ export function createStreamCapture(
       if (kept >= maxBytes) return;
       const slice = kept + chunk.byteLength > maxBytes ? chunk.subarray(0, maxBytes - kept) : chunk;
       kept += slice.byteLength;
+      decoder ??= raw ? textDecoderFor(contentType, slice) : new TextDecoder();
       text += decoder.decode(slice, { stream: true });
     },
     read() {
       if (!flushed) {
         flushed = true;
-        text += decoder.decode();
+        text += decoder?.decode() ?? '';
       }
       return { text, bytesReceived, bytesKept: kept, truncated: bytesReceived > kept };
     },

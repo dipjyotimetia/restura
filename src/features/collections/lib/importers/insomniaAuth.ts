@@ -83,6 +83,7 @@ export function convertInsomniaAuth(
       if (clientId) oauth2.clientId = clientId;
       const clientSecret = getAuthString(auth, 'clientSecret');
       if (clientSecret) oauth2.clientSecret = clientSecret;
+      if (auth.credentialsInBody === false) oauth2.clientAuthentication = 'basic';
       const tokenUrl = getAuthString(auth, 'accessTokenUrl') ?? getAuthString(auth, 'tokenUrl');
       if (tokenUrl) oauth2.tokenUrl = tokenUrl;
       const authorizationUrl = getAuthString(auth, 'authorizationUrl');

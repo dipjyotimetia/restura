@@ -127,7 +127,7 @@ describe('token refresh', () => {
   for (const [field, response] of BAD_RESPONSES) {
     it(`refuses ${field} holding a variable token`, async () => {
       tokenEndpoint(response);
-      const error = await refreshOAuth2Auth(expiring, 1_000_000).then(
+      const error = await refreshOAuth2Auth(expiring).then(
         () => undefined,
         (cause: Error) => cause
       );
@@ -138,7 +138,7 @@ describe('token refresh', () => {
 
   it('keeps an ordinary refresh', async () => {
     tokenEndpoint({ access_token: 'new', refresh_token: 'rotated' });
-    const out = await refreshOAuth2Auth(expiring, 1_000_000);
+    const out = await refreshOAuth2Auth(expiring);
     expect(out.oauth2?.accessToken).toBe('new');
   });
 });

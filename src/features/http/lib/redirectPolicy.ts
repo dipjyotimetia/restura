@@ -1,6 +1,12 @@
+import { getHeaderCI } from '@shared/protocol/binary';
 import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
 import { authHeaderNames } from '@shared/protocol/request-spec';
+import { jarCookiesToAdd } from '@shared/protocol/set-cookie';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import type { AuthConfig, RequestSettings } from '@/types';
+import { type CookieItem, storedCookiesForRedirects } from './cookieJar';
+
+type RedirectPolicyBody = NonNullable<ProxyRequestBody['redirectPolicy']>;
 
 /**
  * The per-request redirect policy threaded into the proxy body. Holds a field
@@ -9,8 +15,8 @@ import type { AuthConfig, RequestSettings } from '@/types';
 export function buildRedirectPolicy(
   settings: RequestSettings,
   auth: AuthConfig | undefined
-): NonNullable<ProxyRequestBody['redirectPolicy']> {
-  const redirectPolicy: NonNullable<ProxyRequestBody['redirectPolicy']> = {};
+): RedirectPolicyBody {
+  const redirectPolicy: RedirectPolicyBody = {};
   if (settings.followOriginalMethod !== undefined) {
     redirectPolicy.followOriginalMethod = settings.followOriginalMethod;
   }
@@ -35,4 +41,28 @@ export function buildRedirectPolicy(
   const authHeaders = authHeaderNames(auth);
   if (authHeaders.length > 0) redirectPolicy.stripOnOriginChange = authHeaders;
   return redirectPolicy;
+}
+
+/**
+ * The jar for the redirect follower: which cookies a later hop may need, and
+ * which names of the first Cookie header come from the jar rather than from the
+ * user's `headers`. Nothing for a request that follows no redirect.
+ */
+export function redirectCookies(
+  policy: RedirectPolicyBody,
+  headers: Record<string, string>,
+  jar: readonly CookieItem[],
+  matching: readonly CookieItem[],
+  url: string
+): Pick<RedirectPolicyBody, 'storedCookies' | 'storedCookieNames'> {
+  if (jar.length === 0 || policy.maxRedirects === 0) return {};
+  const otherSites = hasCapability('http.redirects.otherSiteCookies');
+  const added = jarCookiesToAdd(
+    getHeaderCI(headers, 'cookie'),
+    matching.map(({ key: name }) => ({ name }))
+  );
+  return {
+    storedCookies: storedCookiesForRedirects(jar, Date.now(), otherSites ? undefined : url),
+    storedCookieNames: added.map(({ name }) => name),
+  };
 }

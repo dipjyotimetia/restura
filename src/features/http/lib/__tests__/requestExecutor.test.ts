@@ -6,6 +6,7 @@ import {
 } from '@shared/protocol/set-cookie';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCookieStore } from '@/features/http/store/useCookieStore';
+import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { HttpRequest, RequestSettings } from '@/types';
 
@@ -718,8 +719,6 @@ describe('executeRequest — auth {{vars}} resolution', () => {
     const result = await send({ type: 'bearer', bearer: { token: '{{tok}}' } });
     expect(sentSpec().headers['Authorization']).toBe('Bearer x');
     expect(result.sentHeaders['Authorization']).toBe('Bearer x');
-    // Variable resolution alone must never be reported as a refresh to persist.
-    expect(result.refreshedAuth).toBeUndefined();
   });
 
   it('resolves basic username/password before encoding', async () => {
@@ -790,32 +789,39 @@ describe('executeRequest — auth {{vars}} resolution', () => {
     expect(sentDesktop()?.secretVariables).toEqual({ apiKey: { kind: 'handle', id: 'h2' } });
   });
 
-  it('refreshes OAuth2 with resolved config but reports the template back for persistence', async () => {
-    fetchRefreshTokenMock.mockResolvedValue({ access_token: 'fresh', expires_in: 3600 });
-    const result = await send({
+  it('refreshes OAuth2 with resolved config and saves only the issued token', async () => {
+    fetchRefreshTokenMock.mockResolvedValue({
+      access_token: 'fresh',
+      refresh_token: 'rotated',
+      token_type: 'DPoP',
+      expires_in: 3600,
+    });
+    const auth: HttpRequest['auth'] = {
       type: 'oauth2',
       oauth2: {
         accessToken: 'stale',
         refreshToken: '{{pw}}',
         clientId: '{{user}}',
         tokenUrl: 'https://auth.example.com/token',
-        tokenType: 'Bearer',
+        tokenType: '{{tt}}',
         expiresAt: Date.now() - 1_000,
       },
+    };
+    useRequestStore.setState({
+      tabs: [{ id: 'tab', request: makeRequest({ auth }), isDirty: false }],
+      activeTabId: 'tab',
     });
+    await send(auth);
     expect(fetchRefreshTokenMock).toHaveBeenCalledWith(
-      expect.objectContaining({ clientId: 'alice', refreshToken: 's3cret' }),
-      undefined
+      expect.objectContaining({ clientId: 'alice', refreshToken: 's3cret' })
     );
-    expect(sentSpec().headers['Authorization']).toBe('Bearer fresh');
-    // Persisted auth keeps the {{var}} templates; only the new token lands.
-    expect(result.refreshedAuth?.oauth2).toMatchObject({
-      accessToken: 'fresh',
-      refreshToken: '{{pw}}',
+    expect(sentSpec().headers['Authorization']).toBe('DPoP fresh');
+    expect(useRequestStore.getState().tabs[0]?.request.auth.oauth2).toMatchObject({
+      accessToken: { kind: 'inline', value: 'fresh' },
+      refreshToken: { kind: 'inline', value: 'rotated' },
       clientId: '{{user}}',
-      tokenType: 'Bearer',
+      tokenType: 'DPoP',
     });
-    expect(result.refreshedAuth?.oauth2?.expiresAt).toBeGreaterThan(Date.now());
   });
 
   it('sends with the existing token and reports a warning when the refresh fails (H-6)', async () => {
@@ -833,32 +839,7 @@ describe('executeRequest — auth {{vars}} resolution', () => {
     });
     expect(sentSpec().headers['Authorization']).toBe('Bearer stale');
     expect(result.transportOk).toBe(true);
-    expect(result.refreshedAuth).toBeUndefined();
     expect(result.warnings?.[0]).toMatch(/refresh failed.*invalid_grant/i);
-  });
-
-  it('persists a rotated refresh token and server token_type from the refresh response', async () => {
-    fetchRefreshTokenMock.mockResolvedValue({
-      access_token: 'fresh',
-      refresh_token: 'rotated',
-      token_type: 'DPoP',
-    });
-    const result = await send({
-      type: 'oauth2',
-      oauth2: {
-        accessToken: '{{tok}}',
-        refreshToken: '{{pw}}',
-        clientId: 'c',
-        tokenUrl: 'https://auth.example.com/token',
-        tokenType: '{{tt}}',
-        expiresAt: Date.now() - 1_000,
-      },
-    });
-    expect(result.refreshedAuth?.oauth2).toMatchObject({
-      accessToken: 'fresh',
-      refreshToken: 'rotated',
-      tokenType: 'DPoP',
-    });
   });
 
   describe('Basic auth referencing a desktop secret variable', () => {
@@ -978,15 +959,6 @@ describe('executeRequest — auth {{vars}} resolution', () => {
     expect((executeProxiedRequestMock.mock.calls[0]?.[0] as { data?: string }).data).toBe(
       'k={{ apiKey }}'
     );
-  });
-
-  it('does not report refreshedAuth when only variables were resolved', async () => {
-    const result = await send({
-      type: 'oauth2',
-      oauth2: { accessToken: '{{tok}}', tokenType: 'Bearer' },
-    });
-    expect(sentSpec().headers['Authorization']).toBe('Bearer x');
-    expect(result.refreshedAuth).toBeUndefined();
   });
 });
 

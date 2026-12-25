@@ -57,8 +57,11 @@ function urlWithQuery(req: HttpRequest, owner: string, ctx: ExportContext) {
   const rows = kvRows(req.params, owner, ctx);
   const encode = req.settings?.encodeUrlAutomatically !== false;
   const qs = rows
-    .filter((r) => r.disabled !== true)
-    .map((r) => queryPair(str(r.key), str(r.value), encode, true))
+    .flatMap((r, i) =>
+      r.disabled === true
+        ? []
+        : [queryPair(str(r.key), str(r.value), encode, req.params[i]?.nameOnly)]
+    )
     .join('&');
   const url = qs ? `${base}${base.includes('?') ? '&' : '?'}${qs}${fragment}` : req.url;
   return { url, queryParams: rows.length > 0 ? rows : undefined };

@@ -1,4 +1,11 @@
-import { bytesToBase64, isBinaryContentType, readBoundedText, readStreamToBytes } from './binary';
+import {
+  bytesToBase64,
+  decodeText,
+  isBinaryContentType,
+  readBoundedText,
+  readStreamHead,
+  readStreamToBytes,
+} from './binary';
 import type { FetcherResponse } from './types';
 
 export interface BufferedBody {
@@ -50,6 +57,26 @@ export async function bufferBody(
   }
   const bounded = await readBoundedText(response, maxBytes, contentType);
   return bounded && { body: bounded.text, size: bounded.bytes };
+}
+
+/**
+ * Buffer a body up to `maxBytes` and drop the rest, for an answer that says
+ * what went wrong: its start is worth more than a "too large" in its place.
+ */
+export async function bufferHead(
+  response: FetcherResponse,
+  contentType: string | undefined,
+  maxBytes: number
+): Promise<{ buffered: BufferedBody; cut: boolean }> {
+  if (!response.body) {
+    const all = await bufferBody(response, contentType, maxBytes);
+    return { buffered: all ?? { body: '', size: 0 }, cut: all === null };
+  }
+  const { bytes, cut } = await readStreamHead(response.body, maxBytes);
+  const buffered = isBinaryContentType(contentType)
+    ? asBase64(bytes)
+    : { body: decodeText(bytes, contentType), size: bytes.length };
+  return { buffered, cut };
 }
 
 const asBase64 = (bytes: Uint8Array): BufferedBody => ({

@@ -16,7 +16,11 @@ function failureReason(err: unknown): string {
   return typeof code === 'string' && code !== '' ? code : err.name;
 }
 
-export function transportFailure(err: unknown): string {
+/** `status` is that of an answer whose body then failed: say so, and that it had begun. */
+export function transportFailure(err: unknown, status?: number): string {
+  if (status !== undefined) {
+    return `The server answered ${status}, but its body could not be read: ${failureReason(err)}`;
+  }
   return `${PREFIX}${failureReason(err)}`;
 }
 

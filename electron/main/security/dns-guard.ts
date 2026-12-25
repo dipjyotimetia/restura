@@ -8,6 +8,7 @@ import {
   isLoopbackAddress,
   isPrivateAddress,
   isRfc1918Address,
+  loopbackName,
   validateURL,
 } from '@shared/protocol/url-validation';
 
@@ -95,7 +96,7 @@ export async function assertHostnameSafe(
 
   let records: LookupAddress[];
   try {
-    records = await dns.lookup(hostname, { all: true });
+    records = await dns.lookup(loopbackName(hostname), { all: true });
   } catch (err) {
     throw new Error(
       `DNS lookup failed for ${hostname}: ${err instanceof Error ? err.message : String(err)}`

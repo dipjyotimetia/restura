@@ -134,6 +134,7 @@ export const POSTMAN_MAPPED_AUTH_PARAMS: Readonly<Record<string, ReadonlySet<str
     'tokenType',
     'clientId',
     'clientSecret',
+    'client_authentication',
     'authUrl',
     'accessTokenUrl',
     'scope',
@@ -298,6 +299,7 @@ export function convertPostmanAuth(type: string, params: PostmanAuthParams): Aut
         grantType: mapPostmanGrantType(grant),
         clientId: opt('clientId'),
         clientSecret: opt('clientSecret'),
+        clientAuthentication: CLIENT_AUTHENTICATION.get(get('client_authentication')),
         authorizationUrl: opt('authUrl'),
         tokenUrl: opt('accessTokenUrl'),
         scope: opt('scope'),
@@ -314,6 +316,12 @@ export function convertPostmanAuth(type: string, params: PostmanAuthParams): Aut
       return { status: 'unsupported', auth: { type: 'none' }, authType: type };
   }
 }
+
+/** Postman's `client_authentication` ("Send as Basic Auth header" / "in body"). */
+const CLIENT_AUTHENTICATION: ReadonlyMap<string, 'basic' | 'body'> = new Map([
+  ['header', 'basic'],
+  ['body', 'body'],
+]);
 
 /**
  * Map a Postman `grant_type` to `AuthConfig.oauth2.grantType`. PKCE collapses

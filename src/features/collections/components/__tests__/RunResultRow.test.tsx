@@ -26,8 +26,10 @@ describe('RunResultRow', () => {
       { name: 'b', passed: false },
       { name: 'c', passed: true, skipped: true },
     ];
-    expect(row({ assertions })).toContain('1/3 ✓ · 1 skipped');
-    expect(row({ assertions: assertions.slice(0, 2) })).toMatch(/1\/2 ✓(?! ·)/);
+    expect(row({ assertions })).toContain('1/3 ✗ · 1 skipped');
+    expect(row({ assertions: assertions.slice(0, 2) })).toMatch(/1\/2 ✗(?! ·)/);
+    const [passed, , skipped] = assertions as [never, never, never];
+    expect(row({ assertions: [passed, skipped] })).toContain('1/2 ✓ · 1 skipped');
   });
 
   it('shows time and status, and the iteration only when asked', () => {

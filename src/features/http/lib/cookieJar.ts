@@ -9,6 +9,8 @@
  * `@shared/protocol/set-cookie` so the proxy's per-request redirect chain uses
  * the same ones. The jar adds the public-suffix check, which needs a suffix list.
  */
+import { MAX_STORED_COOKIES, StoredCookiesSchema } from '@shared/protocol/proxy-schema';
+import type { StoredCookie } from '@shared/protocol/redirect-cookies';
 import {
   type CookieHop,
   type CookieMismatch,
@@ -108,7 +110,10 @@ export function applySetCookies(
       const resolved = resolveSetCookie(raw, hop.url, now);
       if (!resolved.ok) continue;
       const c = resolved.cookie;
-      if (!c.hostOnly && isPublicSuffix(c.domain)) continue;
+      // RFC 6265 §5.3 step 5: `Domain=` a public suffix (or an IP address, or a
+      // one-word host) is ignored, unless it names the very host that answered.
+      const suffixOnly = !c.hostOnly && isPublicSuffix(c.domain);
+      if (suffixOnly && cookieHost(new URL(hop.url)) !== c.domain) continue;
 
       const identity = { key: c.name, domain: c.domain, path: c.path };
       const existing = next.find((x) => sameIdentity(x, identity));
@@ -124,7 +129,7 @@ export function applySetCookies(
         ...(c.expiresAt !== undefined ? { expires: new Date(c.expiresAt).toISOString() } : {}),
         secure: c.secure,
         httpOnly: c.httpOnly,
-        hostOnly: c.hostOnly,
+        hostOnly: c.hostOnly || suffixOnly,
         lastAccessed: new Date(now).toISOString(),
       });
     }
@@ -179,6 +184,37 @@ export function cookiesForUrl(jar: readonly CookieItem[], url: string, now: numb
   return jar
     .filter((cookie) => jarMismatch(cookie, parsed, now) === undefined)
     .sort((a, b) => (b.path || '/').length - (a.path || '/').length);
+}
+
+/**
+ * The jar as the redirect follower takes it, to match it again for every hop.
+ * `onlySiteOf` keeps the cookies of other sites back. A cookie over the wire
+ * limits is left out rather than failing the request.
+ */
+export function storedCookiesForRedirects(
+  jar: readonly CookieItem[],
+  now: number,
+  onlySiteOf?: string
+): StoredCookie[] {
+  const site = onlySiteOf === undefined ? undefined : cookieSite(cookieHost(new URL(onlySiteOf)));
+  const stored: StoredCookie[] = [];
+  for (const cookie of jar) {
+    const expiresAt = expiryMs(cookie);
+    if (expiresAt !== undefined && expiresAt <= now) continue;
+    const domain = normalizeCookieDomain(cookie.domain);
+    if (site !== undefined && cookieSite(domain) !== site) continue;
+    const entry = {
+      name: cookie.key,
+      value: cookie.value,
+      domain,
+      hostOnly: cookie.hostOnly === true || isPublicSuffix(domain),
+      path: cookie.path || '/',
+      secure: cookie.secure,
+      ...(expiresAt !== undefined ? { expiresAt } : {}),
+    };
+    if (StoredCookiesSchema.safeParse([entry]).success) stored.push(entry);
+  }
+  return stored.slice(-MAX_STORED_COOKIES);
 }
 
 /**

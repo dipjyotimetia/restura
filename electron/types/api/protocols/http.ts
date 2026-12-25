@@ -70,6 +70,8 @@ export interface ElectronHttpRequestConfig {
   followAuthHeader?: boolean;
   stripReferer?: boolean;
   stripOnOriginChange?: string[];
+  storedCookies?: import('../../../../shared/protocol/redirect-cookies').StoredCookie[];
+  storedCookieNames?: string[];
   encodeUrlAutomatically?: boolean;
   /** Response size limit in MB. Absent = 10 MB (requests the app makes for itself). */
   maxResponseMb?: number;

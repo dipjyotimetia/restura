@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import { VariableInput } from '@/components/shared/VariableInput';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Segmented } from '@/components/ui/spatial';
 import { Switch } from '@/components/ui/switch';
 import { base64ByteLength, formatBytes } from '@/features/http/lib/fileEncoding';
@@ -118,6 +119,16 @@ export default function FormDataEditor({ items, onChange, onItemPatch }: FormDat
               />
             )}
           </div>
+          {item.type === 'text' && item.contentType !== undefined && (
+            <Input
+              value={item.contentType}
+              onChange={(event) => update(item.id, { contentType: event.target.value })}
+              placeholder="Content-Type"
+              title="Content-Type sent with this field"
+              className="w-40 shrink-0 font-mono text-xs"
+              aria-label="Field Content-Type"
+            />
+          )}
           <Button
             variant="ghost"
             size="icon"

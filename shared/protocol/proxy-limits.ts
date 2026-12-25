@@ -28,6 +28,17 @@ export function responseTooLargeMessage(maxBytes: number, announced?: number): s
   return `Response too large (max ${mb(maxBytes)}MB${size})`;
 }
 
+/** Said next to an error answer of which only the start was kept. */
+export function cutBodyNotice(maxBytes: number): string {
+  return `Only the first ${Number((maxBytes / MIB).toFixed(1))} MB of this response is shown: the rest is over the size limit.`;
+}
+
+/**
+ * How far a fetcher may read past the limit. The core cuts at the limit itself;
+ * the fetcher's own stop must not come first and drop what was read so far.
+ */
+export const READ_AHEAD = MIB;
+
 /** A fetcher that decodes bodies fails the body stream with this at the limit. */
 export class ResponseTooLargeError extends Error {
   constructor(maxBytes: number) {

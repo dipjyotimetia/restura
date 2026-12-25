@@ -503,9 +503,7 @@ export function parseCurlCommand(source: string): {
   // the server reads as a space. Only `%26`/`%23` (and `%3D` in a key) are
   // undone — the URL bar writes them again, so the wire bytes are unchanged.
   for (const part of [urlSearch, ...queryParts]) {
-    for (const { key, value } of parseRawQuery(part)) {
-      params.push({ id: uuid(), key, value, enabled: true });
-    }
+    for (const pair of parseRawQuery(part)) params.push({ id: uuid(), ...pair, enabled: true });
   }
 
   if (userAgent !== undefined && !findHeader('User-Agent'))
@@ -623,7 +621,7 @@ function parseFormPart(value: string): { content: string; options?: string } {
 }
 
 /** Split a query string into rows without decoding values (see the caller). */
-function parseRawQuery(query: string): Array<{ key: string; value: string }> {
+function parseRawQuery(query: string): Array<Pick<KeyValue, 'key' | 'value' | 'nameOnly'>> {
   const unescapeQueryPart = (text: string, isKey: boolean) => {
     const out = text.replace(/%26/g, '&').replace(/%23/g, '#');
     return isKey ? out.replace(/%3D/gi, '=') : out;
@@ -634,7 +632,7 @@ function parseRawQuery(query: string): Array<{ key: string; value: string }> {
     .map((pair) => {
       const eq = pair.indexOf('=');
       return eq === -1
-        ? { key: unescapeQueryPart(pair, true), value: '' }
+        ? { key: unescapeQueryPart(pair, true), value: '', nameOnly: true }
         : {
             key: unescapeQueryPart(pair.slice(0, eq), true),
             value: unescapeQueryPart(pair.slice(eq + 1), false),

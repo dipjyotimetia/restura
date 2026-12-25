@@ -161,10 +161,8 @@ export async function capResponse(res: Response, maxBytes: number): Promise<Resp
   });
 }
 
-function requestUrl(input: string | URL | Request): string {
-  if (typeof input === 'string') return input;
-  if (input instanceof URL) return input.href;
-  return input.url;
+function requestUrl(input: string | URL): string {
+  return typeof input === 'string' ? input : input.href;
 }
 
 export interface McpOAuthFetchOptions {
@@ -180,16 +178,51 @@ export interface McpOAuthFetchOptions {
 }
 
 /**
+ * Refresh requests under way or just answered, by endpoint and body. A server
+ * that rotates refresh tokens takes a second request with the same one for theft
+ * and revokes the login, so a connect that follows a cancelled one, or runs next
+ * to it, gets the first answer.
+ */
+const refreshes = new Map<string, Promise<Response>>();
+/** Long enough for the session that asked to store what it was given. */
+const REFRESH_ANSWER_REUSE_MS = 10_000;
+
+function refreshRequestKey(url: string, body: RequestInit['body']): string | undefined {
+  if (typeof body !== 'string' && !(body instanceof URLSearchParams)) return undefined;
+  const form = new URLSearchParams(body);
+  return form.get('grant_type') === 'refresh_token' ? `${url} ${form}` : undefined;
+}
+
+function shareRefresh(key: string, send: () => Promise<Response>): Promise<Response> {
+  let answer = refreshes.get(key);
+  if (!answer) {
+    answer = send();
+    refreshes.set(key, answer);
+    const forget = () => refreshes.delete(key);
+    answer.then(
+      (res) => (res.ok ? setTimeout(forget, REFRESH_ANSWER_REUSE_MS).unref() : forget()),
+      forget
+    );
+  }
+  return answer.then((res) => res.clone());
+}
+
+/**
  * Build the guarded fetch the OAuth client uses for every non-MCP request.
  * The execution policy is re-read per call, so a Settings change applies to
- * the next request.
+ * the next request. A refresh is never aborted once sent: the server may have
+ * replaced the token already, and only its answer holds the new one.
  */
 export function createMcpOAuthFetch(options: McpOAuthFetchOptions = {}): OAuthFetchLike {
   const maxBytes = options.maxBytes ?? MCP_OAUTH_MAX_RESPONSE_BYTES;
   const timeoutMs = options.timeoutMs ?? MCP_OAUTH_FETCH_TIMEOUT_MS;
 
-  return async (input, init) => {
-    let url = requestUrl(input as string | URL | Request);
+  const send = async (
+    input: string | URL,
+    init: RequestInit | undefined,
+    aborts: Array<AbortSignal | null | undefined>
+  ): Promise<Response> => {
+    let url = requestUrl(input);
     const method = (init?.method ?? 'GET').toUpperCase();
     for (let hop = 0; ; hop++) {
       const security = options.policy?.() ?? getExecutionPolicy().security;
@@ -202,8 +235,7 @@ export function createMcpOAuthFetch(options: McpOAuthFetchOptions = {}): OAuthFe
       const pinnedFetch = createPolicyPinnedFetch(transport, pinned);
 
       const signals = [AbortSignal.timeout(timeoutMs)];
-      if (init?.signal) signals.push(init.signal);
-      if (options.signal) signals.push(options.signal);
+      for (const signal of aborts) if (signal) signals.push(signal);
 
       const res = await pinnedFetch(target.href, {
         ...init,
@@ -227,5 +259,11 @@ export function createMcpOAuthFetch(options: McpOAuthFetchOptions = {}): OAuthFe
       }
       return capResponse(res, maxBytes);
     }
+  };
+
+  return async (input, init) => {
+    const refresh = refreshRequestKey(requestUrl(input), init?.body);
+    if (refresh !== undefined) return shareRefresh(refresh, () => send(input, init, []));
+    return send(input, init, [init?.signal, options.signal]);
   };
 }

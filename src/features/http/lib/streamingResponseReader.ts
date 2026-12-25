@@ -58,7 +58,7 @@ export async function* readStreamingResponse(
   const reader = response.body.getReader();
   // Raw text honours the declared charset, like the buffered/progress paths
   // (SSE and NDJSON parsers decode UTF-8 themselves, as their specs require).
-  const decoder = textDecoderFor(contentType);
+  let decoder: TextDecoder | undefined;
   const sseParser = format === 'sse' ? new SseParser() : null;
   const ndjsonParser = format === 'ndjson' ? new NdjsonParser() : null;
 
@@ -91,6 +91,7 @@ export async function* readStreamingResponse(
           yield { type: 'ndjson', payload };
         }
       } else {
+        decoder ??= textDecoderFor(contentType, value);
         yield { type: 'raw', payload: decoder.decode(value, { stream: true }) };
       }
     }
@@ -105,7 +106,7 @@ export async function* readStreamingResponse(
         yield { type: 'ndjson', payload };
       }
     } else {
-      const final = decoder.decode();
+      const final = decoder?.decode();
       if (final) yield { type: 'raw', payload: final };
     }
 

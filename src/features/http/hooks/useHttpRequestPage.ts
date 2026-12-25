@@ -4,7 +4,6 @@ import { v4 as uuidv4 } from 'uuid';
 import { useRequestAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
 import { markCancelledSend, useCancelledSendStore } from '@/components/shared/lib/cancelledSends';
 import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
-import { persistRefreshedSendAuth } from '@/features/auth/lib/persistInheritedAuth';
 import { resolveInheritedAuthFor } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { parseCurlCommand } from '@/features/collections/lib/importers/curl';
 import type { ImportWarning } from '@/features/collections/lib/importers/types';
@@ -226,11 +225,6 @@ export function useHttpRequestPage() {
   );
   const removeHeader = useCallback((id: string) => removeRowWithUndo('headers', id, 'header'), []);
 
-  const getEffectiveSettings = useCallback(
-    (): RequestSettings => resolveEffectiveSettings(httpRequest?.settings, globalSettings),
-    [httpRequest?.settings, globalSettings]
-  );
-
   // Responses and failures are announced; "sent" is not (the skeleton is a status region).
   const { announceRequestComplete, announceRequestFailed } = useRequestAnnouncements();
 
@@ -427,9 +421,6 @@ export function useHttpRequestPage() {
             controller.signal.throwIfAborted();
             const done = await streaming.finish(terminal);
             controller.signal.throwIfAborted();
-            persistRefreshedSendAuth(request, !!inherited, streaming.refreshedAuth, (auth) =>
-              updateRequestForTab(originTabId, { auth })
-            );
             applyScriptOutcome(originTabId, done, scriptTarget);
             recordSend(request, done.response, streaming.evidence, done.scriptResult, resolvedUrl);
           } finally {
@@ -484,11 +475,6 @@ export function useHttpRequestPage() {
           });
           return;
         }
-
-        // Persist a refreshed OAuth2 token (own auth → request; inherited → its owner).
-        persistRefreshedSendAuth(request, !!inherited, result.refreshedAuth, (auth) =>
-          updateRequestForTab(originTabId, { auth })
-        );
 
         const { regressionToken, response: responseData } = result;
         if (!controller.signal.aborted && inFlightSends.get(originTabId) === controller) {
@@ -602,10 +588,11 @@ export function useHttpRequestPage() {
 
   const changeSettings = useCallback(
     (updates: RequestSettingsPatch) => {
-      const current = httpRequest?.settings || getEffectiveSettings();
+      // Only the basics start as a copy. The rest, the proxy above all, goes on following Settings.
+      const current = httpRequest?.settings || coreSettings(globalSettings);
       updateRequest({ settings: applySettingsPatch(current, updates) });
     },
-    [httpRequest?.settings, getEffectiveSettings, updateRequest]
+    [httpRequest?.settings, globalSettings, updateRequest]
   );
 
   const toggleSettingsOverride = useCallback(

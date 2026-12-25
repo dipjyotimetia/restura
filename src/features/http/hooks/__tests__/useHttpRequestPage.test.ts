@@ -294,6 +294,44 @@ describe('useHttpRequestPage — resolved URL persistence', () => {
     expect(spec).toMatchObject({ method: 'GET', url: 'https://example.com/anything' });
   });
 
+  it('starts a settings override from the basics, not from the global proxy', async () => {
+    const { useRequestStore } = await import('@/store/useRequestStore');
+    const { useSettingsStore } = await import('@/store/useSettingsStore');
+    const { settings } = useSettingsStore.getState();
+    const proxy = { enabled: true, type: 'http' as const, host: 'proxy.corp', port: 8080 };
+    useSettingsStore.setState({
+      settings: { ...settings, defaultTimeout: 1234, proxy, minTlsVersion: 'TLSv1.3' },
+    });
+    const request = {
+      id: 'req-override',
+      name: 'R',
+      type: 'http' as const,
+      method: 'GET' as const,
+      url: 'https://example.com',
+      headers: [],
+      params: [],
+      body: { type: 'none' as const },
+      auth: { type: 'none' as const },
+    };
+    useRequestStore.setState({
+      tabs: [{ id: 'tab1', request, isDirty: false }],
+      activeTabId: 'tab1',
+      isLoading: false,
+    });
+    const { useHttpRequestPage } = await import('../useHttpRequestPage');
+    const { result } = renderHook(() => useHttpRequestPage());
+    act(() => result.current.handlers.toggleSettingsOverride(true));
+    const saved = () => useRequestStore.getState().tabs[0]?.request as HttpRequest;
+    expect(saved().settings).toEqual({
+      timeout: 1234,
+      followRedirects: settings.followRedirects,
+      maxRedirects: settings.maxRedirects,
+      verifySsl: settings.verifySsl,
+    });
+    act(() => result.current.handlers.changeProxyOverride(true));
+    expect(saved().settings?.proxy).toMatchObject({ host: 'proxy.corp', port: 8080 });
+  });
+
   it('reopening a console entry still replays the template, not the resolved URL', async () => {
     const { useEnvironmentStore } = await import('@/store/useEnvironmentStore');
     const { useRequestStore } = await import('@/store/useRequestStore');
@@ -370,10 +408,7 @@ describe('useHttpRequestPage — resolved URL persistence', () => {
       headers: [],
       params: [],
       body: { type: 'none' as const },
-      auth: {
-        type: 'oauth2' as const,
-        oauth2: { accessToken: 'expired', refreshToken: 'refresh-token' },
-      },
+      auth: { type: 'none' as const },
     };
     const otherRequest = { ...originRequest, id: 'req-other', name: 'Other' };
     useRequestStore.setState({
@@ -419,10 +454,6 @@ describe('useHttpRequestPage — resolved URL persistence', () => {
         sentUrl: 'https://example.com',
         sentHeaders: {},
         scriptResult,
-        refreshedAuth: {
-          type: 'oauth2',
-          oauth2: { accessToken: 'refreshed', refreshToken: 'refresh-token' },
-        },
       });
       await sendPromise;
     });
@@ -431,22 +462,8 @@ describe('useHttpRequestPage — resolved URL persistence', () => {
     expect(state.activeTabId).toBe('tab-other');
     expect(state.tabs.find((tab) => tab.id === 'tab-origin')?.response).toEqual(response);
     expect(state.tabs.find((tab) => tab.id === 'tab-origin')?.scriptResult).toEqual(scriptResult);
-    expect(
-      (
-        state.tabs.find((tab) => tab.id === 'tab-origin')?.request.auth as {
-          oauth2?: { accessToken?: string };
-        }
-      ).oauth2?.accessToken
-    ).toBe('refreshed');
     expect(state.tabs.find((tab) => tab.id === 'tab-other')?.response).toBeUndefined();
     expect(state.tabs.find((tab) => tab.id === 'tab-other')?.scriptResult).toBeUndefined();
-    expect(
-      (
-        state.tabs.find((tab) => tab.id === 'tab-other')?.request.auth as {
-          oauth2?: { accessToken?: string };
-        }
-      ).oauth2?.accessToken
-    ).toBe('expired');
   });
 
   it('ignores a second send fired before re-render, and keeps loading until the first settles', async () => {

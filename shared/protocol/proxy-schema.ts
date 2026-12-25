@@ -149,6 +149,24 @@ export const UpstreamProxyConfigSchema = z.object({
  * shared/protocol/types.ts. All fields optional — absent means "default".
  * Guarded by `tests/redirect-policy-parity.test.ts`.
  */
+/** Most jar cookies one request carries for its redirects; the client sends no more. */
+export const MAX_STORED_COOKIES = 3000;
+
+export const StoredCookiesSchema = z
+  .array(
+    z.object({
+      name: z.string().max(4096),
+      value: z.string().max(8192),
+      domain: z.string().max(255),
+      hostOnly: z.boolean(),
+      path: z.string().max(4096),
+      secure: z.boolean(),
+      expiresAt: z.number().optional(),
+    })
+  )
+  .max(MAX_STORED_COOKIES);
+export const StoredCookieNamesSchema = z.array(z.string().max(4096)).max(MAX_STORED_COOKIES);
+
 export const RedirectPolicySchema = z.object({
   followOriginalMethod: z.boolean().optional(),
   followAuthHeader: z.boolean().optional(),
@@ -156,6 +174,8 @@ export const RedirectPolicySchema = z.object({
   // 0 = "do not follow" (honoured by the redirect-follower); 1..50 = hop cap.
   maxRedirects: z.number().int().min(0).max(50).optional(),
   stripOnOriginChange: z.array(z.string().max(1024)).max(256).optional(),
+  storedCookies: StoredCookiesSchema.optional(),
+  storedCookieNames: StoredCookieNamesSchema.optional(),
 });
 
 export const ProxyRequestBodySchema = z.object({

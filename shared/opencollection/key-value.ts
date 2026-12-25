@@ -1,4 +1,5 @@
 import { v4 as uuid } from 'uuid';
+import { appendQueryPairs, collectQueryPairs } from '../protocol/request-spec';
 import type { HttpRequest, KeyValue } from '../types';
 import { isOcRowEnabled, ocText } from './spec-body';
 
@@ -57,6 +58,15 @@ export function splitParams(raw: unknown): Pick<HttpRequest, 'params' | 'pathVar
   };
 }
 
+/** A query name without `=`: a params row cannot say so, so the file keeps it in the URL. */
+const isUrlFlag = (row: KeyValue) => row.enabled && row.nameOnly === true && row.value === '';
+
+/** The URL of the file: `url` with the query names typed without `=`. */
+export function urlFromInternal(request: Pick<HttpRequest, 'url' | 'params'>): string {
+  const flags = collectQueryPairs((request.params ?? []).filter(isUrlFlag), () => '');
+  return appendQueryPairs(request.url, flags);
+}
+
 /**
  * Inverse of {@link splitParams}. Path variables travel as spec `type: path`
  * params; query rows keep the untyped shape (spec default `query`) earlier
@@ -66,7 +76,7 @@ export function paramsFromInternal(
   request: Pick<HttpRequest, 'params' | 'pathVariables'>
 ): unknown[] {
   return [
-    ...(request.params ?? []).map(kvFromInternal),
+    ...(request.params ?? []).filter((row) => !isUrlFlag(row)).map(kvFromInternal),
     ...(request.pathVariables ?? []).map((row) => ({
       ...(kvFromInternal(row) as Record<string, unknown>),
       type: 'path',

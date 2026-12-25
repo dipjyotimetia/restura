@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { canonicalSigV4HeaderValue, canonicalSigV4Uri, isS3SigningService } from './auth-signer';
+import { canonicalSigV4HeaderValue } from './auth-signer';
+import { canonicalSigV4Uri, isS3SigningService } from './sigv4-uri';
 
 // Vectors from AWS's aws-sig-v4-test-suite (public example credentials). The
 // canonical request is assembled from the signer's own canonicalisation
@@ -100,7 +101,19 @@ describe('SigV4 canonicalisation against aws-sig-v4-test-suite', () => {
     );
   });
 
-  it('keeps an S3 path exactly as sent', () => {
+  it('escapes for S3 every byte S3 escapes, though the URL leaves it as typed', () => {
+    const s3 = (path: string) => canonicalSigV4Uri(new URL(path, 'https://b.test').pathname, false);
+    expect(s3('/bucket/Report (1).pdf')).toBe('/bucket/Report%20%281%29.pdf');
+    expect(s3('/dt=2026-01-01/a+b:c,d;e@f&g$h!i*j')).toBe(
+      '/dt%3D2026-01-01/a%2Bb%3Ac%2Cd%3Be%40f%26g%24h%21i%2Aj'
+    );
+    expect(s3("/it's-~_.x")).toBe('/it%27s-~_.x');
+    expect(s3('/a%2fb/%41/caf%C3%A9')).toBe('/a%2Fb/A/caf%C3%A9');
+    // A key that is not UTF-8 keeps its escapes.
+    expect(s3('/caf%e9 (1)')).toBe('/caf%E9%20%281%29');
+  });
+
+  it('keeps the segments of an S3 path as sent', () => {
     expect(isS3SigningService('s3')).toBe(true);
     expect(isS3SigningService('S3-Object-Lambda')).toBe(true);
     expect(isS3SigningService('execute-api')).toBe(false);

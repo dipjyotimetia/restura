@@ -16,11 +16,18 @@ import {
   sanitizeResponseHeaders,
 } from './header-policy';
 import { checkHttpMethod, type HttpMethodCheck } from './http-method';
-import { MAX_RESPONSE_SIZE, ResponseTooLargeError, responseTooLargeMessage } from './proxy-limits';
+import {
+  cutBodyNotice,
+  MAX_RESPONSE_SIZE,
+  READ_AHEAD,
+  ResponseTooLargeError,
+  responseTooLargeMessage,
+} from './proxy-limits';
+import { RedirectCookieChain } from './redirect-cookies';
 import { discardBody, RedirectPolicyError } from './redirect-follower';
 import { appendQueryPairs, mergeAuthHeaders } from './request-spec';
-import { type BodySink, bufferBody } from './response-body';
-import { type CookieHop, RedirectCookieChain } from './set-cookie';
+import { type BodySink, bufferBody, bufferHead } from './response-body';
+import type { CookieHop } from './set-cookie';
 import { transportFailure } from './transport-failure';
 import type {
   ConnectionTimings,
@@ -139,7 +146,8 @@ export interface ExecuteHttpProxyOptions {
  */
 function digestRetryFor(
   spec: RequestSpec,
-  options: ExecuteHttpProxyOptions
+  options: ExecuteHttpProxyOptions,
+  sent: BodyInit | undefined
 ): DigestRetryOptions | undefined {
   if (spec.auth?.type !== 'digest' || !spec.auth.digest) return undefined;
   const resolve = options.resolveSecret ?? inlineOnlySecretResolver;
@@ -148,7 +156,8 @@ function digestRetryFor(
       username: spec.auth.digest.username,
       password: resolve(spec.auth.digest.password),
     },
-    rebuildBody: () => buildRequestBody(bodyArgs(spec)).body,
+    // Bytes go out again as they are: their boundary is in the headers already.
+    rebuildBody: () => (sent instanceof Uint8Array ? sent : buildRequestBody(bodyArgs(spec)).body),
   };
 }
 
@@ -218,8 +227,8 @@ function applyDefaultRequestHeaders(headers: Record<string, string>): void {
  *   body; that surfaces as an explicit 400 (see `bodyRefusedError`), never as a
  *   silently stripped body. HEAD alone drops the body — its response can carry
  *   none — and then also the headers that would describe it.
- * - A form-data body's multipart Content-Type is the runtime's to write: only
- *   it knows the boundary. A hand-set `multipart/form-data` (no boundary, or a
+ * - A form-data body's multipart Content-Type is not the user's to write: only
+ *   the runtime (or the body builder) knows the boundary. A hand-set `multipart/form-data` (no boundary, or a
  *   boundary that will not match) is removed so every backend sets its own.
  */
 function prepareRequest(
@@ -230,7 +239,7 @@ function prepareRequest(
   applyDefaultRequestHeaders(headers);
   const { body, contentType } = buildRequestBody(bodyArgs(spec));
 
-  if (typeof FormData !== 'undefined' && body instanceof FormData) {
+  if (spec.bodyType === 'form-data') {
     for (const [name, value] of Object.entries(headers)) {
       if (name.toLowerCase() === 'content-type' && /^\s*multipart\/form-data\b/i.test(value)) {
         delete headers[name];
@@ -309,6 +318,8 @@ export async function executeHttpProxy(
   if (options.signal?.aborted) controller.abort();
   else options.signal?.addEventListener('abort', abortFromCaller, { once: true });
   const timer = timeout > 0 ? setTimeout(() => controller.abort(), timeout) : null;
+  /** The status, once the answer has begun: what fails after that is its body. */
+  let answered: number | undefined;
 
   try {
     const finalBody = body;
@@ -330,7 +341,7 @@ export async function executeHttpProxy(
         });
         mergeAuthHeaders(headers, applied.headers);
         authAppliedHeaders = namesToStrip(applied.headers);
-        digest = digestRetryFor(spec, options);
+        digest = digestRetryFor(spec, options, finalBody);
       } catch (err) {
         const message = err instanceof Error ? err.message : 'unknown';
         return {
@@ -342,7 +353,10 @@ export async function executeHttpProxy(
     }
 
     const startedAt = performance.now();
-    const cookieChain = new RedirectCookieChain();
+    const cookieChain = new RedirectCookieChain(
+      spec.redirectPolicy?.storedCookies,
+      spec.redirectPolicy?.storedCookieNames
+    );
     const response = await followRedirectsWithDigest(
       {
         url: wireUrl,
@@ -350,7 +364,7 @@ export async function executeHttpProxy(
         headers,
         body: finalBody,
         signal: controller.signal,
-        maxResponseBytes: options.bodySink ? Number.POSITIVE_INFINITY : maxBytes,
+        maxResponseBytes: options.bodySink ? Number.POSITIVE_INFINITY : maxBytes + READ_AHEAD,
       },
       fetcher,
       {
@@ -380,6 +394,7 @@ export async function executeHttpProxy(
     );
 
     const headersAt = performance.now();
+    answered = response.status;
     // HEAD / 204 / 304 carry no body: their Content-Length describes the
     // resource, so a large file must not be refused as "too large".
     const bodyless = method === 'HEAD' || response.status === 204 || response.status === 304;
@@ -405,7 +420,14 @@ export async function executeHttpProxy(
       );
     }
     let buffered: Awaited<ReturnType<typeof bufferBody>> = { body: '', size: sunk?.size ?? 0 };
-    if (!sunk) {
+    const contentType = getHeaderCI(responseHeaders, 'content-type');
+    let cutNotice: string | undefined;
+    if (!sunk && (response.status < 200 || response.status > 299)) {
+      // What failed is in the status, the headers and the start of the body.
+      const head = await bufferHead(response, contentType, maxBytes);
+      buffered = head.buffered;
+      if (head.cut) cutNotice = cutBodyNotice(maxBytes);
+    } else if (!sunk) {
       const tooLarge = (size?: number) => ({
         ok: false as const,
         status: 413 as const,
@@ -415,7 +437,7 @@ export async function executeHttpProxy(
         await discardBody(response);
         return tooLarge(announced);
       }
-      buffered = await bufferBody(response, getHeaderCI(responseHeaders, 'content-type'), maxBytes);
+      buffered = await bufferBody(response, contentType, maxBytes);
       if (buffered === null) return tooLarge();
     }
 
@@ -433,9 +455,8 @@ export async function executeHttpProxy(
     if (normalized.ok && response.negotiatedAlpn) {
       normalized.response.negotiatedAlpn = response.negotiatedAlpn;
     }
-    if (normalized.ok && response.bodyNotice) {
-      normalized.response.bodyNotice = response.bodyNotice;
-    }
+    const notices = [response.bodyNotice, cutNotice].filter((n) => n !== undefined);
+    if (normalized.ok && notices.length > 0) normalized.response.bodyNotice = notices.join(' ');
     if (normalized.ok) {
       normalized.response.timings = buildTimings(
         startedAt,
@@ -462,11 +483,11 @@ export async function executeHttpProxy(
       };
     }
     if (err instanceof ResponseTooLargeError) {
-      return { ok: false, status: 413, payload: { error: err.message } };
+      return { ok: false, status: 413, payload: { error: responseTooLargeMessage(maxBytes) } };
     }
     const bodyRefused = bodyRefusedError(err, method, body !== undefined);
     if (bodyRefused) return { ok: false, status: 400, payload: { error: bodyRefused } };
-    return { ok: false, status: 502, payload: { error: transportFailure(err) } };
+    return { ok: false, status: 502, payload: { error: transportFailure(err, answered) } };
   } finally {
     if (timer !== null) clearTimeout(timer);
     options.signal?.removeEventListener('abort', abortFromCaller);
@@ -559,7 +580,7 @@ export async function executeHttpProxyStreaming(
         });
         mergeAuthHeaders(headers, applied.headers);
         authAppliedHeaders = namesToStrip(applied.headers);
-        digest = digestRetryFor(spec, options);
+        digest = digestRetryFor(spec, options, finalBody);
       } catch (err) {
         const message = err instanceof Error ? err.message : 'unknown';
         detachCaller();
@@ -571,7 +592,10 @@ export async function executeHttpProxyStreaming(
       }
     }
 
-    const cookieChain = new RedirectCookieChain();
+    const cookieChain = new RedirectCookieChain(
+      spec.redirectPolicy?.storedCookies,
+      spec.redirectPolicy?.storedCookieNames
+    );
     const response = await followRedirectsWithDigest(
       {
         url: wireUrl,

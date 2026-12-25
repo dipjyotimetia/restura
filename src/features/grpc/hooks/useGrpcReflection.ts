@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { GrpcReflectionClient } from '@/features/grpc/lib/grpcReflection';
 import { validateGrpcUrl } from '@/features/grpc/lib/grpcValidation';
+import { expiringLogin } from '@/lib/shared/connectLogin';
 import { resolveGrpcReflectionConnect } from '@/lib/shared/connectSpec';
 import type {
   GrpcRequest,
@@ -204,13 +205,13 @@ export function useGrpcReflection(options: UseGrpcReflectionOptions): UseGrpcRef
       }
 
       try {
-        const spec = resolveGrpcReflectionConnect(
-          rawUrl,
-          // Auto-discovery is a bare URL probe; only an explicit Discover
-          // attaches the request's metadata / auth.
-          silent ? undefined : requestRef.current,
-          { inheritAuth: !silent }
-        );
+        // Auto-discovery is a bare URL probe; only an explicit Discover
+        // attaches the request's metadata / auth.
+        const sent = silent ? undefined : requestRef.current;
+        const refused = sent && (await expiringLogin({ requestId: sent.id, auth: sent.auth })?.());
+        if (isStale()) return;
+        const spec =
+          refused ?? resolveGrpcReflectionConnect(rawUrl, sent, { inheritAuth: !silent });
         if (!spec.ok) {
           setResult({
             success: false,

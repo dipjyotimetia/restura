@@ -68,7 +68,23 @@ export function contentDispositionFileName(header: string | undefined): string |
   if (!safe) return undefined;
   const dot = safe.lastIndexOf('.');
   const extension = dot > 0 && safe.length - dot <= 12 ? safe.slice(dot) : '';
-  return safe.slice(0, safe.length - extension.length).slice(0, 120) + extension;
+  return cutBytes(safe.slice(0, safe.length - extension.length), extension) + extension;
+}
+
+/** File systems allow 255 bytes a name; the rest is for the `.part` of a running download. */
+const MAX_NAME_BYTES = 200;
+
+/** As many whole characters of `stem` as fit next to `extension`. */
+function cutBytes(stem: string, extension = ''): string {
+  const encoder = new TextEncoder();
+  let left = MAX_NAME_BYTES - encoder.encode(extension).length;
+  let kept = '';
+  for (const char of stem) {
+    left -= encoder.encode(char).length;
+    if (left < 0) break;
+    kept += char;
+  }
+  return kept.trimEnd();
 }
 
 /** RFC 8187 `UTF-8''na%C3%AFve.txt`; undefined when it is not valid. */
@@ -121,5 +137,7 @@ function lastPathSegment(url: string): string {
   } catch {
     // Not valid percent-encoding: keep it as sent.
   }
-  return safeFileText(text).replace(/^\.+/, '').slice(-120).trim();
+  // The end is kept: that is where an extension is.
+  const reversed = [...safeFileText(text).replace(/^\.+/, '')].reverse().join('');
+  return [...cutBytes(reversed)].reverse().join('').trim();
 }
