@@ -214,7 +214,6 @@ function GraphQLRequestBuilder() {
     operationName = operationState.operationName,
     variablesText = graphqlVariables
   ) => {
-    // Effective auth: see lib/subscriptionAuth.ts (#878, #882).
     let handshake: ReturnType<typeof prepareSubscriptionHandshake>;
     const openClient = subscriptionClientRef.current;
     const renewed = renewSubscriptionLogin(httpRequest);

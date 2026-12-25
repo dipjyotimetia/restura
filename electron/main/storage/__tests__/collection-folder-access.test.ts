@@ -63,7 +63,7 @@ describe('folderProblem', () => {
   it('refuses a link that leads out of the allowed folders', async () => {
     await fsp.symlink(base, path.join(h.home, 'link'));
     const problem = await folderProblem(path.join(h.home, 'link'));
-    expect(problem).toEqual({ error: expect.stringContaining('Access denied') });
+    expect(problem).toEqual({ error: expect.stringContaining('can’t open this path') });
   });
 });
 

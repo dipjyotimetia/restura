@@ -52,6 +52,7 @@ vi.mock('../../electron/main/ipc/connection-cleanup', () => ({
 }));
 vi.mock('../../electron/main/ipc/ipc-rate-limiter', () => ({
   createKeyedRateLimiter: () => ({ check: () => true }),
+  STREAM_CONNECTS_PER_MINUTE: 600,
 }));
 vi.mock('../../electron/main/ipc/ipc-validators', () => ({
   // Pass the payload straight through — schema validation isn't under test here.
