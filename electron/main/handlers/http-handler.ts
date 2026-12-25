@@ -688,16 +688,23 @@ async function makeHttpRequest(
 }
 
 export function registerHttpHandlerIPC(onComplete?: (entry: LogEntry) => void): void {
-  const handleRequest = createValidatedEventHandler(
+  ipcMain.handle(
     IPC.http.request,
-    HttpRequestConfigSchema,
-    (config: ValidatedHttpRequestConfig, event) =>
-      runRendererRequest(config, event.sender, (request) => makeHttpRequest(request), onComplete)
-  );
-  const single = rateLimited(httpRateLimiter, handleRequest);
-  const bulk = rateLimited(httpBulkRateLimiter, handleRequest);
-  ipcMain.handle(IPC.http.request, (event, config: { bulk?: unknown } | undefined) =>
-    config?.bulk === true ? bulk(event, config) : single(event, config)
+    rateLimited(
+      (config: { bulk?: unknown } | undefined) =>
+        config?.bulk === true ? httpBulkRateLimiter : httpRateLimiter,
+      createValidatedEventHandler(
+        IPC.http.request,
+        HttpRequestConfigSchema,
+        (config: ValidatedHttpRequestConfig, event) =>
+          runRendererRequest(
+            config,
+            event.sender,
+            (request) => makeHttpRequest(request),
+            onComplete
+          )
+      )
+    )
   );
   ipcMain.handle(
     IPC.http.download,

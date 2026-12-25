@@ -239,6 +239,7 @@ export function ChatPanel({ onClose }: Props) {
     const iterator = consumeStream(streamId)[Symbol.asyncIterator]();
     setStreamingId(assistantMsgId);
     flushBufferRef.current = { msgId: assistantMsgId, buffer: '' };
+    const finalize = useAiChatStore.getState().finalizeAssistantMessage;
     let stopped = false;
     cancelRef.current = () => {
       stopped = true;
@@ -258,9 +259,7 @@ export function ChatPanel({ onClose }: Props) {
       if (result.cancelled === true) {
         // Stopped before the stream started (e.g. during the provider DNS
         // lookup): end quietly, like a Stop mid-stream, not as an error.
-        useAiChatStore
-          .getState()
-          .finalizeAssistantMessage(assistantMsgId, undefined, undefined, true);
+        finalize(assistantMsgId, undefined, undefined, true);
       } else {
         useAiChatStore
           .getState()
@@ -323,10 +322,7 @@ export function ChatPanel({ onClose }: Props) {
       // `done` event left those messages stuck "streaming".
       if (!errored) {
         // A reply that had already ended was not cut short by the stop.
-        const cutShort = stopped && lastStop === undefined;
-        useAiChatStore
-          .getState()
-          .finalizeAssistantMessage(assistantMsgId, lastUsage, lastStop, cutShort);
+        finalize(assistantMsgId, lastUsage, lastStop, stopped && lastStop === undefined);
       }
       setStreamingId(null);
       cancelRef.current = null;

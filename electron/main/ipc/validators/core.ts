@@ -242,9 +242,9 @@ export const HttpRequestConfigSchema = z.object({
   stripReferer: z.boolean().optional(),
   stripOnOriginChange: z.array(z.string().max(1024)).max(256).optional(),
   encodeUrlAutomatically: z.boolean().optional(),
-  // The user's response size limit; the maximum holds here, whatever the window sends.
-  /** Counted against the run budget, not the one for single sends. */
+  // Counted against the run budget, not the one for single sends.
   bulk: z.boolean().optional(),
+  // The user's response size limit; the maximum holds here, whatever the window sends.
   maxResponseMb: z.number().int().min(RESPONSE_LIMIT_MB.min).max(RESPONSE_LIMIT_MB.max).optional(),
   // TLS knobs (desktop-only; honoured by buildConnectOptions / createTunnelDispatcher)
   serverCipherOrder: z.boolean().optional(),

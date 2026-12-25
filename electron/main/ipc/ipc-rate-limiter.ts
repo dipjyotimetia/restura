@@ -59,13 +59,16 @@ export function createKeyedRateLimiter(maxRequests: number, windowMs: number): K
  *       createValidatedHandler('http:request', schema, async (config) => …)
  *     )
  *   );
+ *
+ * A function in place of the limiter picks one from the (unvalidated) payload.
  */
 export function rateLimited<TArgs extends unknown[], TResult>(
-  limiter: KeyedRateLimiter,
+  limiter: KeyedRateLimiter | ((...args: TArgs) => KeyedRateLimiter),
   fn: (event: IpcMainInvokeEvent, ...args: TArgs) => Promise<TResult> | TResult
 ): (event: IpcMainInvokeEvent, ...args: TArgs) => Promise<TResult> {
   return async (event, ...args) => {
-    if (!limiter.check(event.sender.id)) {
+    const active = typeof limiter === 'function' ? limiter(...args) : limiter;
+    if (!active.check(event.sender.id)) {
       throw new Error('Rate limit exceeded');
     }
     return fn(event, ...args);
