@@ -175,6 +175,7 @@ export function SidebarHistoryPanel({
                         ? item.request.method
                         : protocolLabel(item.request.type)
                     } ${historyTarget(item)}`}
+                    title={historyTarget(item)}
                     className="absolute inset-0 rounded-sp-btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
                   />
                   <div className="pointer-events-none relative flex items-center gap-1.5 mb-1">
@@ -236,7 +237,8 @@ export function SidebarHistoryPanel({
                       </Button>
                     )}
                   </div>
-                  <p className="pointer-events-none relative text-xs font-mono truncate pl-6 mb-1 text-foreground">
+                  {/* Two lines: requests to one endpoint differ at the end, in the query. */}
+                  <p className="pointer-events-none relative text-xs font-mono line-clamp-2 break-all pl-6 mb-1 text-foreground">
                     {historyTarget(item)}
                   </p>
                   <span className="pointer-events-none relative text-sp-11 text-sp-dim pl-6 block">

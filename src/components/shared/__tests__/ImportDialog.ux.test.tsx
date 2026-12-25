@@ -37,6 +37,18 @@ describe('ImportDialog UX', () => {
     expect(screen.queryByText('Import failed')).toBeNull();
   });
 
+  it('names the files a source takes, and forgets the error with the source', async () => {
+    render(<ImportDialog open onOpenChange={vi.fn()} />);
+    fireEvent.change(document.querySelector('#file-upload-postman')!, {
+      target: { files: [{ name: 'notes.json', text: async () => 'hello not json' }] },
+    });
+    expect(
+      await screen.findByText(/This is not a Postman file \(\.json, \.yaml, \.yml, \.zip\)/)
+    ).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^cURL/ }));
+    expect(screen.queryByText('Import failed')).toBeNull();
+  });
+
   it('offers to switch format when a picked file does not match the selected card', async () => {
     const user = userEvent.setup();
     render(<ImportDialog open onOpenChange={vi.fn()} />);

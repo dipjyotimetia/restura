@@ -1,6 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { requestUrlFocus, restoreUrlFocus } from '@/lib/shared/urlFocus';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
@@ -71,5 +73,63 @@ describe('VariableUrlInput', () => {
     input.blur();
     restoreUrlFocus();
     expect(input).not.toHaveFocus();
+  });
+
+  describe('a new tab with the example URL', () => {
+    const selected = (input: HTMLInputElement) =>
+      input.value.slice(input.selectionStart ?? 0, input.selectionEnd ?? 0);
+    const field = () => screen.getByRole<HTMLInputElement>('textbox');
+
+    it('is selected by the first click, so a paste replaces it', async () => {
+      render(<Harness initial={ECHO_URLS.http} />);
+      await userEvent.click(field());
+      await waitFor(() => expect(selected(field())).toBe(ECHO_URLS.http));
+      await userEvent.paste('http://127.0.0.1:9766/echo');
+      expect(field()).toHaveValue('http://127.0.0.1:9766/echo');
+    });
+
+    it('is selected by a right click, not by a second click or a drag', async () => {
+      render(<Harness initial={ECHO_URLS.http} />);
+      field().focus();
+      field().setSelectionRange(3, 3);
+      fireEvent.mouseDown(field());
+      fireEvent.mouseUp(field());
+      field().blur();
+      fireEvent.mouseDown(field(), { clientX: 10 });
+      fireEvent.mouseUp(field(), { clientX: 60 });
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(selected(field())).toBe('');
+      fireEvent.mouseDown(field(), { button: 2 });
+      fireEvent.contextMenu(field());
+      await waitFor(() => expect(selected(field())).toBe(ECHO_URLS.http));
+    });
+
+    it('leaves a URL of the user alone', async () => {
+      render(<Harness initial="https://api.test/users" />);
+      await userEvent.click(field());
+      expect(selected(field())).toBe('');
+    });
+  });
+
+  it('joins a pasted URL that was wrapped over two lines', async () => {
+    render(<Harness initial="https://x.dev/echo?old=1" />);
+    const input = screen.getByRole<HTMLInputElement>('textbox');
+    input.focus();
+    input.select();
+    await userEvent.paste('  https://api.test/echo?a=1\n  &b=2 \r\n');
+    expect(input).toHaveValue('https://api.test/echo?a=1&b=2');
+    input.setSelectionRange(21, 21);
+    await userEvent.paste('\n/v2');
+    expect(input).toHaveValue('https://api.test/echo/v2?a=1&b=2');
+    await waitFor(() => expect(input.selectionStart).toBe(24));
+  });
+
+  it('leaves a paste to its owner when that handled it', () => {
+    const onChange = vi.fn();
+    render(
+      <VariableUrlInput value="" onValueChange={onChange} onPaste={(e) => e.preventDefault()} />
+    );
+    fireEvent.paste(screen.getByRole('textbox'), { clipboardData: { getData: () => 'curl\nx' } });
+    expect(onChange).not.toHaveBeenCalled();
   });
 });

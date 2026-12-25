@@ -41,7 +41,7 @@ export function lazyComponent<P extends object>(
   importFn: () => Promise<{ default: ComponentType<P> }>,
   fallback: ReactNode = null,
   { retries = 2, retryDelayMs = 400 }: LazyComponentOptions = {}
-): ComponentType<P> {
+): ComponentType<P> & { preload: () => void } {
   const createLazy = () =>
     lazy(() =>
       importWithRetry(importFn, retries, retryDelayMs).catch((error: unknown) => {
@@ -55,7 +55,18 @@ export function lazyComponent<P extends object>(
       <Lazy {...props} />
     </Suspense>
   );
-  return Wrapped;
+  // Rendering reports a chunk that will not load; a failed preload only means "not yet".
+  return Object.assign(Wrapped, { preload: () => void importFn().catch(() => undefined) });
+}
+
+/** Runs `task` when the page has nothing else to do; returns a cancel. */
+export function whenIdle(task: () => void): () => void {
+  if (typeof requestIdleCallback !== 'function') {
+    const timer = setTimeout(task, 200);
+    return () => clearTimeout(timer);
+  }
+  const handle = requestIdleCallback(task, { timeout: 1000 });
+  return () => cancelIdleCallback(handle);
 }
 
 /**

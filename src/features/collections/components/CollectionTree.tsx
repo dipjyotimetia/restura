@@ -1,49 +1,11 @@
-import {
-  ChevronDown,
-  ChevronRight,
-  Copy,
-  FilePlus,
-  Folder,
-  FolderPlus,
-  MoreVertical,
-  Pencil,
-  Play,
-  Settings2,
-  Trash2,
-} from 'lucide-react';
-import {
-  type ComponentType,
-  type CSSProperties,
-  type DragEvent,
-  type KeyboardEvent,
-  type MouseEvent,
-  memo,
-  type ReactNode,
-  type RefObject,
-  useMemo,
-} from 'react';
-import { useShallow } from 'zustand/react/shallow';
-import {
-  ContextMenuItem,
-  ContextMenuSeparator,
-  ContextMenuSub,
-  ContextMenuSubContent,
-  ContextMenuSubTrigger,
-} from '@/components/ui/context-menu';
-import {
-  DropdownMenuItem,
-  DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
-} from '@/components/ui/dropdown-menu';
+import { ChevronDown, ChevronRight, Folder } from 'lucide-react';
+import { type DragEvent, type KeyboardEvent, type MouseEvent, memo, type RefObject } from 'react';
 import { RequestChip, requestChipProps } from '@/components/ui/spatial';
 import { handleRenameKeys } from '@/lib/shared/renameKeys';
 import { cn } from '@/lib/shared/utils';
-import { useCollectionStore } from '@/store/useCollectionStore';
 import type { CollectionItem } from '@/types';
-import { flatFolders } from '../lib/flatFolders';
-import { LazyDropdownButton, useLazyContextMenu } from './lazyRowMenus';
+import { useLazyContextMenu } from './lazyRowMenus';
+import { CONTEXT_KIT, FolderMenuItems, RequestMenuItems, RowOptionsMenu } from './treeRowMenus';
 
 /**
  * Collection tree rows, extracted from the Sidebar monolith so each row is a
@@ -81,7 +43,8 @@ export interface TreeActions {
   setDropTarget: (id: string | null) => void;
   dropIntoFolder: (e: DragEvent, collectionId: string, folderId: string) => void;
   dropBeforeItem: (e: DragEvent, collectionId: string, beforeId: string) => void;
-  moveToFolder: (collectionId: string, itemId: string, folderId: string) => void;
+  /** Without a folder: to the top of the collection. */
+  moveToFolder: (collectionId: string, itemId: string, folderId: string | undefined) => void;
 }
 
 /** Volatile tree state, owned by the Sidebar, fanned out per row. */
@@ -249,142 +212,9 @@ function RenameInput({ actions, collectionId, itemId, value, ariaLabel }: Rename
   );
 }
 
-/**
- * The row menus render in two hosts — right-click (ContextMenu) and the
- * hover three-dots button (DropdownMenu). Radix's two families share the
- * same item/separator/sub APIs, so the item lists are written once against
- * this kit and instantiated with either component set. Slots are typed
- * against the minimal prop contract both families satisfy, keeping the
- * shared item lists type-checked.
- */
-interface MenuSlotProps {
-  className?: string;
-  style?: CSSProperties;
-  onClick?: () => void;
-  children?: ReactNode;
-}
-
-interface MenuKit {
-  Item: ComponentType<MenuSlotProps>;
-  Separator: ComponentType<{ className?: string }>;
-  Sub: ComponentType<{ children?: ReactNode }>;
-  SubTrigger: ComponentType<MenuSlotProps>;
-  SubContent: ComponentType<{ children?: ReactNode }>;
-}
-
-const CONTEXT_KIT: MenuKit = {
-  Item: ContextMenuItem,
-  Separator: ContextMenuSeparator,
-  Sub: ContextMenuSub,
-  SubTrigger: ContextMenuSubTrigger,
-  SubContent: ContextMenuSubContent,
-};
-
-const DROPDOWN_KIT: MenuKit = {
-  Item: DropdownMenuItem,
-  Separator: DropdownMenuSeparator,
-  Sub: DropdownMenuSub,
-  SubTrigger: DropdownMenuSubTrigger,
-  SubContent: DropdownMenuSubContent,
-};
-
-interface RowMenuItemsProps {
-  kit: MenuKit;
-  collectionId: string;
-  item: CollectionItem;
-  isSelected: boolean;
-  selectedCount: number;
-  actions: TreeActions;
-}
-
-function DeleteMenuItem({
-  kit,
-  collectionId,
-  item,
-  isSelected,
-  selectedCount,
-  actions,
-}: RowMenuItemsProps) {
-  const multi = isSelected && selectedCount > 1;
-  return (
-    <kit.Item
-      className="text-destructive focus:text-destructive text-xs"
-      onClick={() =>
-        multi ? actions.deleteSelected(collectionId) : actions.deleteItem(collectionId, item.id)
-      }
-    >
-      <Trash2 className="mr-2 h-3.5 w-3.5" />
-      {multi ? `Delete selected (${selectedCount})` : 'Delete'}
-    </kit.Item>
-  );
-}
-
-function FolderMenuItems(props: RowMenuItemsProps) {
-  const { kit, collectionId, item, actions } = props;
-  return (
-    <>
-      <kit.Item className="text-xs" onClick={() => actions.runFolder(collectionId, item.id)}>
-        <Play className="mr-2 h-3.5 w-3.5" />
-        Run folder
-      </kit.Item>
-      <kit.Separator />
-      <kit.Item className="text-xs" onClick={() => actions.addRequest(collectionId, item.id)}>
-        <FilePlus className="mr-2 h-3.5 w-3.5" />
-        New request
-      </kit.Item>
-      <kit.Item className="text-xs" onClick={() => actions.addFolder(collectionId, item.id)}>
-        <FolderPlus className="mr-2 h-3.5 w-3.5" />
-        New subfolder
-      </kit.Item>
-      <kit.Item className="text-xs" onClick={() => actions.startRename(item.id, item.name)}>
-        <Pencil className="mr-2 h-3.5 w-3.5" />
-        Rename
-      </kit.Item>
-      <kit.Item className="text-xs" onClick={() => actions.openFolderSettings(collectionId, item)}>
-        <Settings2 className="mr-2 h-3.5 w-3.5" />
-        Folder settings
-      </kit.Item>
-      <kit.Separator />
-      <DeleteMenuItem {...props} />
-    </>
-  );
-}
-
-function RequestMenuItems(props: RowMenuItemsProps) {
-  const { kit, collectionId, item, actions } = props;
-  return (
-    <>
-      <kit.Item className="text-xs" onClick={() => actions.startRename(item.id, item.name)}>
-        <Pencil className="mr-2 h-3.5 w-3.5" />
-        Rename
-      </kit.Item>
-      <kit.Item className="text-xs" onClick={() => actions.duplicateItem(collectionId, item)}>
-        <Copy className="mr-2 h-3.5 w-3.5" />
-        Duplicate
-      </kit.Item>
-      <MoveToFolderMenu kit={kit} collectionId={collectionId} itemId={item.id} actions={actions} />
-      <kit.Separator />
-      <DeleteMenuItem {...props} />
-    </>
-  );
-}
-
-/** Hover-revealed three-dots button that opens the row's actions menu. */
-function RowOptionsMenu(
-  props: Omit<RowMenuItemsProps, 'kit'> & { menuItems: ComponentType<RowMenuItemsProps> }
-) {
-  const { menuItems: MenuItems, ...itemProps } = props;
-  return (
-    <LazyDropdownButton
-      variant="ghost"
-      size="icon"
-      className="absolute right-0.5 top-1/2 size-5 -translate-y-1/2 opacity-0 pointer-coarse:size-8 pointer-coarse:opacity-100 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
-      aria-label={`${props.item.type === 'folder' ? 'Folder' : 'Request'} options`}
-      renderItems={() => <MenuItems {...itemProps} kit={DROPDOWN_KIT} />}
-    >
-      <MoreVertical className="h-3 w-3" />
-    </LazyDropdownButton>
-  );
+/** Every level is told apart; past the third a step is smaller, to keep room for names. */
+export function indentOf(depth: number): number {
+  return Math.min(depth, 3) * 10 + Math.min(Math.max(depth - 3, 0), 12) * 5;
 }
 
 interface FolderRowProps {
@@ -412,7 +242,7 @@ const FolderRow = memo(function FolderRow({
   selectedCount,
   actions,
 }: FolderRowProps) {
-  const indent = Math.min(depth, 3) * 10;
+  const indent = indentOf(depth);
   const childCount = item.items?.length ?? 0;
 
   const handleClick = (e: MouseEvent) => {
@@ -501,7 +331,9 @@ const FolderRow = memo(function FolderRow({
           />
         ) : (
           <>
-            <span className="truncate">{item.name}</span>
+            <span className="truncate" title={item.name}>
+              {item.name}
+            </span>
             {isCollapsed && childCount > 0 && (
               <span className="ml-auto shrink-0 text-sp-11 tabular-nums text-sp-dim">
                 {childCount}
@@ -515,52 +347,6 @@ const FolderRow = memo(function FolderRow({
     </div>
   );
 });
-
-// Combines the sub-menu trigger + content so it can return null when the
-// collection has no folders, avoiding a dead-end "Move to folder" option.
-function MoveToFolderMenu({
-  kit,
-  collectionId,
-  itemId,
-  actions,
-}: {
-  kit: MenuKit;
-  collectionId: string;
-  itemId: string;
-  actions: TreeActions;
-}) {
-  // useShallow returns the same array reference when contents are shallowly
-  // equal, preventing the useSyncExternalStore "snapshot not cached" error
-  // that arises when the selector returns a new array on every call.
-  const collectionItems = useCollectionStore(
-    useShallow((s) => s.collections.find((c) => c.id === collectionId)?.items ?? [])
-  );
-  const folders = useMemo(() => flatFolders(collectionItems), [collectionItems]);
-
-  if (folders.length === 0) return null;
-
-  return (
-    <kit.Sub>
-      <kit.SubTrigger className="text-xs">
-        <Folder className="mr-2 h-3.5 w-3.5" />
-        Move to folder
-      </kit.SubTrigger>
-      <kit.SubContent>
-        {folders.map(({ id, name, depth }) => (
-          <kit.Item
-            key={id}
-            className="text-xs"
-            style={{ paddingLeft: 8 + depth * 12 }}
-            onClick={() => actions.moveToFolder(collectionId, itemId, id)}
-          >
-            <Folder className="mr-2 h-3.5 w-3.5 shrink-0" />
-            {name}
-          </kit.Item>
-        ))}
-      </kit.SubContent>
-    </kit.Sub>
-  );
-}
 
 interface RequestRowProps {
   collectionId: string;
@@ -587,7 +373,7 @@ const RequestRow = memo(function RequestRow({
   selectedCount,
   actions,
 }: RequestRowProps) {
-  const indent = Math.min(depth, 3) * 10;
+  const indent = indentOf(depth);
   const request = item.request;
 
   const handleClick = (e: MouseEvent) => {
@@ -668,7 +454,9 @@ const RequestRow = memo(function RequestRow({
             ariaLabel="Rename request"
           />
         ) : (
-          <span className="min-w-0 flex-1 truncate text-foreground">{item.name}</span>
+          <span className="min-w-0 flex-1 truncate text-foreground" title={item.name}>
+            {item.name}
+          </span>
         )}
       </button>
       {contextMenu.menu}

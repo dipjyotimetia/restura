@@ -9,6 +9,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { diffBodies, prettyForDiff } from '@/lib/shared/bodyDiff';
 import {
   detectLanguage,
   formatLongTimestamp,
@@ -17,9 +18,9 @@ import {
 } from '@/lib/shared/console-format';
 import type { HeaderValues } from '@/lib/shared/http-headers';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
-import { diffLines, type LineDiffEntry } from '@/lib/shared/line-diff';
 import { cn } from '@/lib/shared/utils';
 import type { ConsoleEntry } from '@/store/useConsoleStore';
+import { BodyDiffSection } from './BodyDiffSection';
 import { StructuredRequestBody } from './EntryDetailParts';
 
 interface EntryCompareDialogProps {
@@ -62,6 +63,10 @@ function diffHeaders(a: HeaderValues, b: HeaderValues): HeaderDiffRow[] {
     }));
 }
 
+function bodyDiff(left: string | undefined, right: string | undefined) {
+  return left || right ? diffBodies(left ?? '', right ?? '') : null;
+}
+
 export default function EntryCompareDialog({
   open,
   onOpenChange,
@@ -78,21 +83,18 @@ export default function EntryCompareDialog({
     return diffHeaders(left.response.headers, right.response.headers);
   }, [left, right]);
 
-  // Unified line diffs across the bodies — only computed when both sides have
-  // a body. The LCS routine bails out coarsely above MAX_DIFF_LINES so this
-  // stays responsive for big payloads.
-  const requestBodyDiff = useMemo<LineDiffEntry[]>(() => {
-    if (!left || !right) return [];
-    const a = left.request.body ?? '';
-    const b = right.request.body ?? '';
-    if (!a && !b) return [];
-    return diffLines(a, b);
-  }, [left, right]);
-
-  const responseBodyDiff = useMemo<LineDiffEntry[]>(() => {
-    if (!left || !right) return [];
-    return diffLines(left.response.body, right.response.body);
-  }, [left, right]);
+  const requestBodyDiff = useMemo(
+    () => bodyDiff(left?.request.body, right?.request.body),
+    [left, right]
+  );
+  const responseBodyDiff = useMemo(
+    () => bodyDiff(left?.response.body, right?.response.body),
+    [left, right]
+  );
+  const responseBodies = useMemo(
+    () => [left, right].map((entry) => prettyForDiff(entry?.response.body ?? '').slice(0, 10_000)),
+    [left, right]
+  );
 
   if (!left || !right) return null;
 
@@ -230,7 +232,7 @@ export default function EntryCompareDialog({
                   </h4>
                   <div className="rounded-sp-card overflow-hidden border border-border">
                     <CodeEditor
-                      value={entry.response.body.substring(0, 10000)}
+                      value={responseBodies[idx] ?? ''}
                       language={detectLanguage(entry.response.body, entry.response.headers)}
                       readOnly
                       height="220px"
@@ -247,13 +249,13 @@ export default function EntryCompareDialog({
         {/* Inline body diffs (unified, full-width) — added on top of the
             side-by-side view because for bodies a unified diff is far more
             scannable than two columns. Headers stay side-by-side above. */}
-        {(requestBodyDiff.length > 0 || responseBodyDiff.length > 0) && (
+        {(requestBodyDiff || responseBodyDiff) && (
           <div className="border-t border-sp-line max-h-[40vh] overflow-auto">
-            {requestBodyDiff.length > 0 && (
-              <DiffSection title="Request body — inline diff" entries={requestBodyDiff} />
+            {requestBodyDiff && (
+              <BodyDiffSection title="Request body — inline diff" diff={requestBodyDiff} />
             )}
-            {responseBodyDiff.length > 0 && (
-              <DiffSection title="Response body — inline diff" entries={responseBodyDiff} />
+            {responseBodyDiff && (
+              <BodyDiffSection title="Response body — inline diff" diff={responseBodyDiff} />
             )}
           </div>
         )}
@@ -264,38 +266,5 @@ export default function EntryCompareDialog({
         </div>
       </DialogContent>
     </Dialog>
-  );
-}
-
-function DiffSection({ title, entries }: { title: string; entries: LineDiffEntry[] }) {
-  // Quick sanity: if every line is "equal", say so up front rather than
-  // dumping the full body again.
-  const allEqual = entries.every((e) => e.op === 'equal');
-  return (
-    <div className="px-4 py-3 border-b border-border/60 last:border-b-0 space-y-1.5">
-      <h4 className="text-sp-11 font-semibold text-muted-foreground">{title}</h4>
-      {allEqual ? (
-        <p className="text-sp-11 text-muted-foreground italic">No differences.</p>
-      ) : (
-        <div className="font-mono text-sp-11 leading-relaxed rounded-sp-btn border border-sp-line bg-sp-surface-lo overflow-hidden">
-          {entries.map((e, i) => (
-            <div
-              key={i}
-              className={cn(
-                'px-3 py-px whitespace-pre-wrap break-words',
-                e.op === 'added' && 'bg-success/10 text-success',
-                e.op === 'removed' && 'bg-danger/10 text-danger',
-                e.op === 'equal' && 'text-sp-muted'
-              )}
-            >
-              <span className="select-none inline-block w-3 mr-2 text-sp-muted">
-                {e.op === 'added' ? '+' : e.op === 'removed' ? '−' : ' '}
-              </span>
-              {e.text || ' '}
-            </div>
-          ))}
-        </div>
-      )}
-    </div>
   );
 }

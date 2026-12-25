@@ -214,6 +214,12 @@ describe('AuthConfiguration — new auth variants', () => {
       render(<AuthConfiguration auth={noneAuth} onChange={vi.fn()} />);
       expect(screen.getByText('No authentication')).toBeInTheDocument();
     });
+
+    it('says where the auth comes from when a folder inherits it', () => {
+      render(<AuthConfiguration auth={noneAuth} inherited onChange={vi.fn()} />);
+      expect(screen.getByText('Inherited from the parent')).toBeInTheDocument();
+      expect(screen.queryByText('No authentication')).toBeNull();
+    });
   });
 
   describe('OAuth 2.0 Get Token secrets and transport', () => {

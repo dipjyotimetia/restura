@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { Button } from '@/components/ui/button';
+import { ReturnFocusDialogContent } from '@/components/ui/returnFocus';
 import { RailPin } from '@/features/environments/components/RailPin';
 import { CookieForm } from '@/features/http/components/CookieManager/CookieForm';
 import {
@@ -21,8 +22,6 @@ import { cn } from '@/lib/shared/utils';
 interface CookieManagerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  /** What had the focus when the dialog was asked for; it gets it back on close. */
-  opener: Element | null;
 }
 
 /** The detail pane: the open request, every cookie, or one domain. */
@@ -54,7 +53,7 @@ function matchesSearch(cookie: CookieItem, query: string): boolean {
   );
 }
 
-function CookieManagerBody({ opener }: Pick<CookieManagerProps, 'opener'>) {
+function CookieManagerBody() {
   const cookies = useCookieStore((s) => s.cookies);
   const { addCookie, deleteCookies, restoreCookies } = useCookieStore.getState();
   const plan = useRequestCookies();
@@ -159,12 +158,8 @@ function CookieManagerBody({ opener }: Pick<CookieManagerProps, 'opener'>) {
 
   return (
     // Escape leaves the form first, so a half-typed cookie does not close the dialog.
-    <DialogPrimitive.Content
+    <ReturnFocusDialogContent
       aria-label="Cookies"
-      onCloseAutoFocus={(event) => {
-        event.preventDefault();
-        if (opener instanceof HTMLElement) opener.focus();
-      }}
       onEscapeKeyDown={(event) => {
         if (!form) return;
         event.preventDefault();
@@ -412,12 +407,12 @@ function CookieManagerBody({ opener }: Pick<CookieManagerProps, 'opener'>) {
           remove(cookies, `Deleted ${count(cookies.length)}.`);
         }}
       />
-    </DialogPrimitive.Content>
+    </ReturnFocusDialogContent>
   );
 }
 
 /** The stored cookies: what the jar holds, what the open request sends, and editing them. */
-function CookieManager({ open, onOpenChange, opener }: CookieManagerProps) {
+function CookieManager({ open, onOpenChange }: CookieManagerProps) {
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
       <DialogPrimitive.Portal>
@@ -428,7 +423,7 @@ function CookieManager({ open, onOpenChange, opener }: CookieManagerProps) {
             'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
           )}
         />
-        <CookieManagerBody opener={opener} />
+        <CookieManagerBody />
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   );

@@ -28,7 +28,6 @@ import { toast } from 'sonner';
 import {
   chipForRequest,
   densityToggleItem,
-  GROUP_ORDER,
   hint,
   LISTBOX_ID,
   openTabItems,
@@ -40,8 +39,10 @@ import {
   treeActionItems,
 } from '@/components/shared/CommandPaletteParts';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { rankPaletteItems } from '@/components/shared/lib/rankPaletteItems';
 import { REPLAY_ONBOARDING_EVENT } from '@/components/shared/onboardingState';
 import { CLOSE_ACTIVE_TAB_EVENT } from '@/components/shared/TabBar';
+import { ReturnFocusDialogContent } from '@/components/ui/returnFocus';
 import { Kbd } from '@/components/ui/spatial';
 import { openCollectionItem } from '@/features/collections/lib/openCollectionItem';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
@@ -50,7 +51,6 @@ import { MODE_DESCRIPTORS, MODES_IN_COMMAND_ORDER } from '@/features/registry/mo
 import { matchesModLetter } from '@/hooks/useKeybindings';
 import { NARROW_LAYOUT_REASON, useNarrowWorkspace } from '@/hooks/useNarrowWorkspace';
 import { useVariableDetails } from '@/hooks/useVariableStatus';
-import { fuzzyScore } from '@/lib/shared/fuzzy';
 import { isKeyPress } from '@/lib/shared/ime';
 import { isElectron } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
@@ -547,34 +547,17 @@ export default function CommandPalette({
     isNarrowWorkspace,
   ]);
 
-  // Fuzzy match, best first *within* each group: rows render grouped, and
-  // keyboard selection indexes into this list, so its order must match the
-  // on-screen order.
-  const filtered = useMemo(() => {
-    if (!query.trim()) return allItems;
-    const scored: Array<{ it: PaletteItem; score: number; i: number }> = [];
-    allItems.forEach((it, i) => {
-      const score = fuzzyScore(query, `${it.name} ${it.path ?? ''} ${it.keywords ?? ''}`);
-      if (score !== null) scored.push({ it, score, i });
-    });
-    scored.sort(
-      (a, b) =>
-        GROUP_ORDER.indexOf(a.it.group) - GROUP_ORDER.indexOf(b.it.group) ||
-        b.score - a.score ||
-        a.i - b.i
-    );
-    return scored.map((s) => s.it);
-  }, [allItems, query]);
-
-  // Group preserving original order
+  // Rows render grouped and keyboard selection indexes into this list, so its
+  // order is the on-screen order.
+  const filtered = useMemo(() => rankPaletteItems(allItems, query), [allItems, query]);
   const grouped = useMemo(() => {
-    const order = GROUP_ORDER;
-    const map = new Map<PaletteItem['group'], PaletteItem[]>();
-    for (const g of order) map.set(g, []);
-    for (const it of filtered) map.get(it.group)?.push(it);
-    return order
-      .map((g) => ({ group: g, items: map.get(g) ?? [] }))
-      .filter((g) => g.items.length > 0);
+    const groups = new Map<PaletteItem['group'], PaletteItem[]>();
+    for (const it of filtered) {
+      const group = groups.get(it.group);
+      if (group) group.push(it);
+      else groups.set(it.group, [it]);
+    }
+    return [...groups].map(([group, items]) => ({ group, items }));
   }, [filtered]);
 
   // Keep highlighted in range
@@ -629,7 +612,7 @@ export default function CommandPalette({
               'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
             )}
           />
-          <DialogPrimitive.Content
+          <ReturnFocusDialogContent
             aria-label="Command palette"
             onKeyDown={onKeyDown}
             className={cn(
@@ -744,7 +727,7 @@ export default function CommandPalette({
                 {filtered.length} {filtered.length === 1 ? 'result' : 'results'}
               </div>
             </div>
-          </DialogPrimitive.Content>
+          </ReturnFocusDialogContent>
         </DialogPrimitive.Portal>
       </DialogPrimitive.Root>
     </>

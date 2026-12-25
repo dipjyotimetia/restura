@@ -191,7 +191,11 @@ export function appendQueryPairs(
     if (form === 'name-only') return name;
     return `${name}=${encode ? encodeQueryComponent(value, false) : value}`;
   };
-  const tail = pairs.map(write).join('&');
+  const tail = pairs
+    .map(write)
+    .join('&')
+    // URL parsing drops tabs and line breaks anywhere and spaces at the end.
+    .replace(/[\t\n\r]| +$/g, encodeURIComponent);
   const joiner = !base.includes('?') ? '?' : base.endsWith('?') || base.endsWith('&') ? '' : '&';
   return `${base}${joiner}${tail}${fragment}`;
 }

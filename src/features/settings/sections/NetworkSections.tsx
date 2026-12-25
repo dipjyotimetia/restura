@@ -252,6 +252,7 @@ export function RequestsSection() {
             control={
               <TextField
                 mono
+                aria-label="Cipher suites"
                 placeholder="ECDHE-RSA-AES128-GCM-SHA256"
                 value={settings.cipherSuites ?? ''}
                 onChange={(event) => updateSettings({ cipherSuites: event.target.value })}
@@ -446,6 +447,7 @@ export function ProxySection() {
               control={
                 <TextField
                   mono
+                  aria-label="Proxy username"
                   placeholder="proxy-user"
                   value={proxy.auth?.username ?? ''}
                   onChange={(event) => updateProxyAuth({ username: event.target.value })}

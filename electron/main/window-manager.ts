@@ -7,6 +7,7 @@ import { IPC } from '../shared/channels';
 import type { KeyedRateLimiter } from './ipc/ipc-rate-limiter';
 import { createValidatedHandler, NoInputSchema, SAFE_OPEN_PROTOCOLS } from './ipc/ipc-validators';
 import { bindLimiterToWebContents } from './ipc/rate-limiter-cleanup';
+import { attachEditContextMenu } from './lifecycle/edit-context-menu';
 import { createApplicationMenu } from './lifecycle/menu';
 import { watchSmokeWindow } from './lifecycle/process-guard';
 import { attachQuitGuard } from './lifecycle/quit-guard';
@@ -447,6 +448,7 @@ export function createMainWindow(isDev: boolean): BrowserWindow {
 
   const menu = createApplicationMenu(mainWindow, () => getOrCreateWindow(isDev));
   Menu.setApplicationMenu(menu);
+  attachEditContextMenu(mainWindow);
 
   // Drop per-webContents rate-limit buckets when the renderer is destroyed.
   // Keeps the keyed-limiter Maps from accumulating dead webContents ids

@@ -1,4 +1,5 @@
 import { act, render, screen } from '@testing-library/react';
+import { toast } from 'sonner';
 import { describe, expect, it, vi } from 'vitest';
 import { WindowFileDrop } from '../WindowFileDrop';
 
@@ -30,6 +31,22 @@ describe('WindowFileDrop', () => {
     });
     expect(onFile).toHaveBeenCalledWith(file);
     expect(screen.queryByText(/Drop to import/)).toBeNull();
+  });
+
+  it('says which of several dropped files it imports', () => {
+    const onFile = vi.fn();
+    const info = vi.spyOn(toast, 'info');
+    render(<WindowFileDrop onFile={onFile} />);
+    const files = ['a.json', 'b.json', 'c.json'].map((name) => new File(['{}'], name));
+    act(() => void window.dispatchEvent(dragEvent('drop', { files })));
+    expect(onFile).toHaveBeenCalledExactlyOnceWith(files[0]);
+    expect(info).toHaveBeenLastCalledWith('Only “a.json” is being imported', {
+      description: 'Files are imported one at a time. Drop the other 2 after it.',
+    });
+    act(() => void window.dispatchEvent(dragEvent('drop', { files: files.slice(0, 2) })));
+    expect(info).toHaveBeenLastCalledWith(expect.any(String), {
+      description: 'Files are imported one at a time. Drop the other one after it.',
+    });
   });
 
   it('leaves drops an inner target handled, and ignores non-file drags', () => {

@@ -28,6 +28,19 @@ describe('SubTabBar', () => {
     expect(onChange).toHaveBeenCalledWith('params');
   });
 
+  it('draws a failure badge red, selected or not', () => {
+    const tabs = [
+      { value: 'body', label: 'Body', badge: 'JSON' },
+      { value: 'tests', label: 'Tests', badge: '0/1', badgeFailed: true },
+    ];
+    const { rerender } = render(<SubTabBar tabs={tabs} value="body" onChange={vi.fn()} />);
+    expect(screen.getByText('0/1').className).toContain('text-danger');
+    expect(screen.getByText('JSON').className).not.toContain('text-danger');
+    rerender(<SubTabBar tabs={tabs} value="tests" onChange={vi.fn()} />);
+    expect(screen.getByText('0/1').className).toContain('text-danger');
+    expect(screen.getByText('0/1').style.color).toBe('');
+  });
+
   it('gives late right-hand controls their own row when both do not fit', () => {
     const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(200);
     const tab = vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(80);

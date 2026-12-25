@@ -6,6 +6,7 @@ import type { CollectionItem, HttpRequest } from '@/types';
 import {
   CollectionTreeItems,
   handleTreeKeyDown,
+  indentOf,
   setRovingRow,
   type TreeActions,
   type TreeState,
@@ -312,6 +313,28 @@ describe('row menus', () => {
     expect((admin as HTMLElement).style.paddingLeft).toBe('20px');
     fireEvent.click(admin);
     expect(actions.moveToFolder).toHaveBeenCalledWith('c', 'b', 'sub');
+  });
+
+  it('offers the way out of a folder only to a request inside one', () => {
+    const actions = makeActions();
+    renderItems(actions);
+    const submenu = (name: string) => {
+      const trigger = within(openContext(name)).getByRole('menuitem', { name: 'Move to folder' });
+      fireEvent.keyDown(trigger, { key: 'ArrowRight' });
+      return within(screen.getAllByRole('menu').at(-1) as HTMLElement);
+    };
+    const health = submenu('Health');
+    expect(health.queryByText('Out of all folders')).toBeNull();
+    fireEvent.click(health.getByRole('menuitem', { name: 'Admin' }));
+    fireEvent.click(submenu('List users').getByText('Out of all folders'));
+    expect(actions.moveToFolder).toHaveBeenLastCalledWith('c', 'a', undefined);
+  });
+
+  it('indents every level more than the one above', () => {
+    const steps = Array.from({ length: 16 }, (_, depth) => indentOf(depth));
+    expect(steps.slice(0, 5)).toEqual([0, 10, 20, 30, 35]);
+    expect(steps.slice(0, 15).every((step, i) => i === 0 || step > (steps[i - 1] ?? 0))).toBe(true);
+    expect(steps[15]).toBe(90);
   });
 
   it('hides "Move to folder" when the collection has no folders', () => {

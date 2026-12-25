@@ -2,16 +2,13 @@
 
 import * as fsp from 'node:fs/promises';
 import { getAllowedRootForPath, isPathRealSafe } from './file-operations';
+import { outsideAllowedFolder } from './folder-errors';
 
 export interface FolderProblem {
   error: string;
   /** The folder is not there, so the user has to say where it is now. */
   missing?: true;
 }
-
-const NOT_ALLOWED =
-  'Access denied: Path is outside allowed directories. Choose the folder with Browse: ' +
-  'Restura opens a folder outside your home folder only when you pick it there.';
 
 function isGone(error: unknown): boolean {
   const { code } = error as NodeJS.ErrnoException;
@@ -23,7 +20,7 @@ export async function folderProblem(
   { mayCreate = false, hadFiles = false } = {}
 ): Promise<FolderProblem | undefined> {
   // Only for a folder it may use does the answer depend on whether it exists.
-  if (!getAllowedRootForPath(directoryPath)) return { error: NOT_ALLOWED };
+  if (!getAllowedRootForPath(directoryPath)) return { error: outsideAllowedFolder() };
   const gone = await fsp.stat(directoryPath).then(() => false, isGone);
   if (gone && !mayCreate) {
     return {
@@ -31,7 +28,7 @@ export async function folderProblem(
       error: `The folder ${directoryPath} is missing. It was moved, renamed or deleted, or its drive is not connected.`,
     };
   }
-  if (!(await isPathRealSafe(directoryPath))) return { error: NOT_ALLOWED };
+  if (!(await isPathRealSafe(directoryPath))) return { error: outsideAllowedFolder() };
   // What is left where a drive or a share was connected. Files put there would be
   // hidden as soon as it is back.
   const isEmpty = hadFiles && (await fsp.readdir(directoryPath)).length === 0;

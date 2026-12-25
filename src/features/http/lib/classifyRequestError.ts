@@ -46,9 +46,7 @@ export function classifyRequestError(
       title: 'Private or internal address blocked',
       raw,
       hint: isDesktop
-        ? hit(/^Invalid URL:/)
-          ? 'Blocked by the app’s network safety policy for this host.'
-          : 'Enable “Allow private / internal IPs” in Settings → Security to reach internal hosts.'
+        ? 'Enable “Allow private / internal IPs” in Settings → Security to reach internal hosts.'
         : 'The hosted web proxy can’t reach private networks. Use the desktop app, or self-host Restura with ALLOW_PRIVATE_IPS=true.',
     };
   }
@@ -135,7 +133,7 @@ export function classifyRequestError(
     return {
       title: 'Request timed out',
       raw,
-      hint: 'The server didn’t answer in time. Raise the timeout in the request’s Settings tab.',
+      hint: 'The server didn’t answer in time. Raise the timeout in this request’s Settings tab, or “Default timeout” in Settings → Requests.',
     };
   }
   if (
@@ -293,13 +291,13 @@ const TLS_SETUP: ReadonlyArray<{ match: RegExp; title: string; hint: string }> =
   {
     match: /NO_CIPHER_MATCH|no cipher match/i,
     title: 'Unknown cipher suites',
-    hint: 'None of the names in Cipher suites is known. Correct the list, or clear it to use the defaults, under TLS advanced in this request’s Settings tab.',
+    hint: 'None of the names in Cipher suites is known. Correct the list, or clear it to use the defaults: under TLS (advanced) in Settings → Requests, or in this request’s Settings tab if it has its own.',
   },
   {
     match:
       /ALERT_PROTOCOL_VERSION|UNSUPPORTED_PROTOCOL|NO_SUPPORTED_VERSIONS|NO_PROTOCOLS_AVAILABLE|alert protocol version|unsupported protocol/i,
     title: 'No common TLS version',
-    hint: 'The server does not offer the minimum TLS version set for this request. Lower Minimum TLS version, or update the server.',
+    hint: 'The server does not offer the minimum TLS version. Lower “Minimum TLS version” in Settings → Requests, or in this request’s Settings tab if it has its own, or update the server.',
   },
   {
     match: /HANDSHAKE_FAILURE|NO_SHARED_CIPHER|alert handshake failure/i,

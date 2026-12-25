@@ -52,6 +52,7 @@ import {
   toPosix,
 } from './collection-unreadable';
 import { getAllowedRootForPath, grantCollectionRoot } from './file-operations';
+import { noCollectionInFolder } from './folder-errors';
 import {
   describeSaveRedactions,
   type FileCollection,
@@ -247,8 +248,7 @@ async function loadCollectionFromDirectory(directoryPath: string): Promise<
 
   return {
     success: false,
-    error:
-      'Unsupported collection directory: opencollection.yml or opencollection.yaml is required',
+    error: noCollectionInFolder(directoryPath, (await statOrNull(directoryPath)) !== null),
   };
 }
 

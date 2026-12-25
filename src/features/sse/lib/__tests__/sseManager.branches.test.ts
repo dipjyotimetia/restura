@@ -115,6 +115,15 @@ describe('sseManager (web)', () => {
     expect(messages(id)).toContain(`Connected to ${URL_}?k=[REDACTED]`);
   });
 
+  it('says so when the reply is no event stream, instead of a silent close', async () => {
+    mockExecute.mockResolvedValue(response(['{"a":1}'], { contentType: 'application/json' }));
+    sseManager.connect(id, URL_, {}, { autoReconnect: false });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(messages(id).at(-1)).toMatch(
+      /^Stream closed: the server answered with application\/json, not with an event stream/
+    );
+  });
+
   it('streams events, tracks open state and reports a clean close', async () => {
     mockExecute.mockResolvedValue(
       response(['retry: 50\nid: 1\nevent: tick\ndata: a\n\n'], { contentType: 'text/plain' })

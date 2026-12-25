@@ -19,8 +19,8 @@ export function carriesUrl(mode: RequestMode): boolean {
 }
 
 /** The URL a tab is pointed at, wherever its protocol keeps it. */
-export function sourceUrlOf(tab: RequestTab): string {
-  switch (tabMode(tab)) {
+export function sourceUrlOf(tab: Pick<RequestTab, 'id' | 'request' | 'modeOverride'>): string {
+  switch (tab.modeOverride ?? tab.request.type) {
     case 'websocket': {
       const s = useWebSocketStore.getState();
       const id = s.connectionByTabId[tab.id];

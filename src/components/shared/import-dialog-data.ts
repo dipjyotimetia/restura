@@ -391,6 +391,13 @@ export function importFormatName(id: ImportType): string {
   return name.replace(/\s+file$/i, '');
 }
 
+/** What went wrong, with the files that source takes when this one is not even text of its kind. */
+export function importErrorText(error: unknown, format: FormatMeta | undefined): string {
+  const message = error instanceof Error ? error.message : 'Failed to import collection';
+  if (!(error instanceof SyntaxError) || !format?.accept) return message;
+  return `This is not a ${importFormatName(format.id)} file (${format.accept.replaceAll(',', ', ')}): ${message}`;
+}
+
 /** Best-effort format sniff for a picked/dropped file; undefined when unsure. */
 export async function sniffImportFormat(
   file: File

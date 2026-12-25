@@ -8,17 +8,9 @@ import {
   Settings,
   Sparkles,
 } from 'lucide-react';
-import { cloneElement, type ReactElement, type ReactNode } from 'react';
+import type { ReactElement, ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
+import { EnvironmentQuickSwitch } from '@/components/shared/EnvironmentQuickSwitch';
 import { Floater, Kbd } from '@/components/ui/spatial';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { envColorFor } from '@/features/environments/lib/envColor';
@@ -293,61 +285,6 @@ export function ShortcutTooltip({
         </TooltipContent>
       </Tooltip>
     </TooltipProvider>
-  );
-}
-
-interface EnvironmentQuickSwitchProps {
-  /** The control that opens the switcher (the top-bar pill, the status-bar item). */
-  trigger: ReactElement<{ onClick?: () => void }>;
-  onOpenManager: () => void;
-  align?: 'start' | 'center' | 'end';
-  side?: 'top' | 'bottom';
-}
-
-/**
- * Environment quick switch shared by the top-bar pill and the status bar, so
- * both behave the same: a menu of environments with the full manager one item
- * away. With no environments yet, the trigger opens the manager directly so
- * the create flow stays one click.
- */
-export function EnvironmentQuickSwitch({
-  trigger,
-  onOpenManager,
-  align = 'center',
-  side = 'bottom',
-}: EnvironmentQuickSwitchProps) {
-  const { environments, activeEnvironmentId, setActiveEnvironment } = useEnvironmentStore(
-    useShallow((s) => ({
-      environments: s.environments,
-      activeEnvironmentId: s.activeEnvironmentId,
-      setActiveEnvironment: s.setActiveEnvironment,
-    }))
-  );
-  if (environments.length === 0) return cloneElement(trigger, { onClick: onOpenManager });
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
-      <DropdownMenuContent align={align} side={side} sideOffset={6} className="min-w-[200px]">
-        <DropdownMenuRadioGroup
-          value={activeEnvironmentId ?? ''}
-          onValueChange={(id) => setActiveEnvironment(id || null)}
-        >
-          <DropdownMenuRadioItem value="">No environment</DropdownMenuRadioItem>
-          {environments.map((env) => (
-            <DropdownMenuRadioItem key={env.id} value={env.id}>
-              <span
-                className="mr-2 inline-block size-1.5 rounded-full"
-                style={{ background: envColorFor(env) }}
-                aria-hidden="true"
-              />
-              {env.name}
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem onSelect={onOpenManager}>Manage environments…</DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }
 

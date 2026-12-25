@@ -18,6 +18,7 @@ export function workerAuthHeaders(): Record<string, string> {
 }
 
 import type { ElectronAPI } from '../../../electron/types/electron-api';
+import { takeDeferredCommand } from './deferredCommand';
 import { commitPendingDrafts } from './pendingDrafts';
 
 export function isElectron(): boolean {
@@ -159,6 +160,8 @@ export function onMenuEvent(event: string, callback: (...args: unknown[]) => voi
   if (!api) {
     return () => {};
   }
+  // Given on a screen that could not run it; see AiLabShortcuts.
+  if (takeDeferredCommand(event)) queueMicrotask(callback);
   return api.on(event, (...args) => {
     // A menu item's accelerator leaves focus, and what is typed there, where it was.
     commitPendingDrafts();

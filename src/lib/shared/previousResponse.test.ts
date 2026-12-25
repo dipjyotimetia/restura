@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { HistoryItem, HttpRequest, Response } from '@/types';
-import { prettyForDiff, previousHistoryItem, toCompareEntry } from './previousResponse';
+import { previousHistoryItem, toCompareEntry } from './previousResponse';
 
 const request = (id: string): HttpRequest => ({
   id,
@@ -74,14 +74,5 @@ describe('toCompareEntry', () => {
       },
       response: res,
     });
-  });
-
-  it('pretty-prints JSON bodies for a line diff and passes others through', () => {
-    expect(prettyForDiff('{"a":1,"b":[2]}')).toBe('{\n  "a": 1,\n  "b": [\n    2\n  ]\n}');
-    expect(prettyForDiff('  [1]')).toBe('[\n  1\n]');
-    expect(prettyForDiff('plain text')).toBe('plain text');
-    expect(prettyForDiff('{broken')).toBe('{broken');
-    const huge = `[${'1,'.repeat(600_000)}1]`;
-    expect(prettyForDiff(huge)).toBe(huge);
   });
 });

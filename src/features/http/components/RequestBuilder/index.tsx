@@ -14,7 +14,8 @@ import { useVariableStatus } from '@/hooks/useVariableStatus';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { isKeyPress } from '@/lib/shared/ime';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
-import { isEventInsideModal } from '@/lib/shared/modal';
+import { isEventInsideModal, isModalOpen } from '@/lib/shared/modal';
+import { isAppleBrowser, isMac } from '@/lib/shared/platform';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useUiStore } from '@/store/useUiStore';
 import { RequestBuilderTabs } from './RequestBuilderTabs';
@@ -55,9 +56,12 @@ function RequestBuilder() {
   // Alt+1..6 sub-tab jump
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      // On a Mac, Option with a digit types a character.
+      const typing =
+        e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement;
+      if (typing && (isMac() || isAppleBrowser())) return;
       const tab = subTabForShortcut(e);
-      if (tab) {
+      if (tab && !isModalOpen()) {
         e.preventDefault();
         setActiveTab(tab);
       }

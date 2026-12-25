@@ -67,16 +67,6 @@ export interface PaletteItem {
   onSelect: () => void;
 }
 
-export const GROUP_ORDER: ReadonlyArray<PaletteItem['group']> = [
-  'Recent',
-  'Open tabs',
-  'Requests',
-  'Actions',
-  'New',
-  'Environments',
-  'Settings',
-];
-
 export const LISTBOX_ID = 'command-palette-listbox';
 
 /**

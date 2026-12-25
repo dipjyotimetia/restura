@@ -61,6 +61,7 @@ import {
   useGraphQLErrorStore,
   useOnGraphQLErrorFocus,
 } from '@/features/graphql/store/useGraphQLErrorStore';
+import { failureTitle } from '@/features/http/lib/classifyRequestError';
 import type { RequestEvidence } from '@/features/http/lib/requestEvidence';
 import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
 import { unsentHeaderReason } from '@/features/http/lib/unsentHeaders';
@@ -71,6 +72,7 @@ import { useCleartextCredentialsGuard } from '@/hooks/useCleartextCredentialsGua
 import { useSendShortcut } from '@/hooks/useSendShortcut';
 import { expiringLogin } from '@/lib/shared/connectLogin';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
+import { isElectron } from '@/lib/shared/platform';
 import { useActiveRequest, useActiveTab } from '@/store/selectors';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { schemaCacheKey, useGraphQLSchemaStore } from '@/store/useGraphQLSchemaStore';
@@ -392,7 +394,12 @@ function GraphQLRequestBuilder() {
       useGraphQLErrorStore
         .getState()
         .publish(originTabId, query, graphqlErrors, sentQueryFromBody(sentBody));
-      if (response.status < 200 || response.status >= 300) {
+      if (response.status === 0) {
+        // The response panel explains it, unless another tab is open.
+        if (useRequestStore.getState().activeTabId !== originTabId) {
+          toast.error(`Request failed: ${failureTitle(response.body, isElectron())}`);
+        }
+      } else if (response.status < 200 || response.status >= 300) {
         toast.error(`Request failed: ${response.status}`, {
           description: response.statusText,
         });

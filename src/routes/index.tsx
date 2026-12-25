@@ -1,7 +1,7 @@
 import type { DeepLinkImportFormat } from '@shared/deep-link';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
-import type { BugReportScreenshot, BugReportSubmission } from '@/components/shared/BugReportDialog';
+import { openBugReport } from '@/components/shared/BugReportHost';
 import ClientHydration from '@/components/shared/ClientHydration';
 import ConsoleDrawer from '@/components/shared/ConsoleDrawer';
 import { SaveToCollectionDialog } from '@/components/shared/LazySaveToCollectionDialog';
@@ -25,24 +25,17 @@ import { CookieManagerHost } from '@/features/http/components/CookieManager/Cook
 import { queueAutoSend } from '@/features/http/lib/autoSend';
 import { setActiveHttpUrl } from '@/features/http/lib/setActiveHttpUrl';
 import { useShareLinkImport } from '@/features/share/hooks/useShareLinkImport';
-import { type Keybinding, matchesModLetter, useKeybindings } from '@/hooks/useKeybindings';
+import { type Keybinding, useKeybindings } from '@/hooks/useKeybindings';
 import { useNarrowWorkspace, useSidebarOverlay } from '@/hooks/useNarrowWorkspace';
+import { usePaletteShortcut } from '@/hooks/usePaletteShortcut';
 import { useStoreHydration } from '@/hooks/useStoreHydration';
-import {
-  type BugReportDiagnostics,
-  buildBugReportMarkdown,
-  buildGitHubBugReportUrl,
-} from '@/lib/shared/bug-report';
-import {
-  captureBugReportScreenshot,
-  collectBugReportDiagnostics,
-  copyBugReportScreenshot,
-} from '@/lib/shared/bug-report-client';
 import { hasCapability } from '@/lib/shared/capabilityHere';
-import { LazyDialogFallback, lazyComponent } from '@/lib/shared/lazyComponent';
+import { takeDeferredCommand } from '@/lib/shared/deferredCommand';
+import { LazyDialogFallback, lazyComponent, whenIdle } from '@/lib/shared/lazyComponent';
 import { isModalOpen } from '@/lib/shared/modal';
-import { isElectron, onMenuEvent, openExternalUrl } from '@/lib/shared/platform';
+import { isElectron, onMenuEvent } from '@/lib/shared/platform';
 import { shortcutCombo } from '@/lib/shared/shortcuts';
+import { requestUrlFocus } from '@/lib/shared/urlFocus';
 import { readPristineHttpTabId, useActiveTabField } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -78,10 +71,6 @@ const ImportDialog = lazyComponent(() => import('@/components/shared/ImportDialo
 const WelcomeOnboarding = lazyComponent<WelcomeOnboardingProps>(
   () => import('@/components/shared/WelcomeOnboarding')
 );
-const BugReportDialog = lazyComponent(async () => {
-  const module = await import('@/components/shared/BugReportDialog');
-  return { default: module.BugReportDialog };
-});
 
 /** The sidebar always shows collections; nothing switches panels. */
 const ACTIVE_PANEL: ActivePanel = 'collections';
@@ -91,7 +80,7 @@ export default function Home() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
   const [settingsInitialSection, setSettingsInitialSection] = useState<SectionId>('general');
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [paletteOpen, setPaletteOpen] = useState(() => takeDeferredCommand('palette'));
   const [importDialogOpen, setImportDialogOpen] = useState(false);
   const [importDialogLoaded, setImportDialogLoaded] = useState(false);
   const [droppedImportFile, setDroppedImportFile] = useState<File | null>(null);
@@ -107,11 +96,6 @@ export default function Home() {
     return () => window.removeEventListener(REPLAY_ONBOARDING_EVENT, load);
   }, [tourLoaded]);
   const [saveDialogTabId, setSaveDialogTabId] = useState<string | null>(null);
-  const [bugReportOpen, setBugReportOpen] = useState(false);
-  const [bugReportScreenshot, setBugReportScreenshot] = useState<BugReportScreenshot>();
-  const [bugReportDiagnostics, setBugReportDiagnostics] = useState<BugReportDiagnostics>();
-  const [bugReportCaptureError, setBugReportCaptureError] = useState<string>();
-  const [bugReportDiagnosticsError, setBugReportDiagnosticsError] = useState<string>();
   const isNarrowWorkspace = useNarrowWorkspace();
   // First run (web and desktop) shows the FirstRunWelcome screen in place of
   // the blank tab; the tour is opt-in from there, Help or the palette.
@@ -131,19 +115,17 @@ export default function Home() {
   // Same gate as the TopBar's AI button, so button and panel can never disagree.
   const enableAi = hasCapability('ai.basic');
 
+  usePaletteShortcut(() => setPaletteOpen((open) => !open));
+
+  // Loaded while idle: keys typed while a dialog's first load runs would go into
+  // the field behind it.
   useEffect(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      // Cmd+K on macOS (Ctrl+K is kill-line there); Ctrl/Cmd+K elsewhere.
-      if (matchesModLetter(event, 'k')) {
-        // Monaco owns its ⌘K chords (e.g. ⌘K ⌘C); don't hijack them.
-        if (event.target instanceof Element && event.target.closest('.monaco-editor')) return;
-        event.preventDefault();
-        setPaletteOpen((open) => !open);
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, []);
+    if (!isHydrated) return undefined;
+    return whenIdle(() => {
+      for (const dialog of [CommandPalette, SettingsDrawer, SaveToCollectionDialog])
+        dialog.preload();
+    });
+  }, [isHydrated]);
 
   // The workspace mode is now derived per-tab — the active tab's modeOverride
   // (for WS/Socket.IO/Kafka/GraphQL pseudo-modes) takes precedence over its
@@ -275,13 +257,17 @@ export default function Home() {
   // take precedence over the renderer for Cmd/Ctrl+W and Cmd/Ctrl+Shift+T).
   useEffect(() => {
     const offClose = onMenuEvent('menu:close-tab', closeActiveTab);
-    const offReopen = onMenuEvent('menu:reopen-tab', () =>
-      useRequestStore.getState().reopenClosedTab()
+    const offReopen = onMenuEvent(
+      'menu:reopen-tab',
+      unlessModal(() => useRequestStore.getState().reopenClosedTab())
     );
     // File > New Request / Import (and the tray equivalents) had no renderer
     // subscriber, so their menu clicks did nothing.
-    const offNew = onMenuEvent('menu:new-request', () => openBlankTab('http'));
-    const offImport = onMenuEvent('menu:import', openImportDialog);
+    const offNew = onMenuEvent(
+      'menu:new-request',
+      unlessModal(() => openBlankTab('http'))
+    );
+    const offImport = onMenuEvent('menu:import', unlessModal(openImportDialog));
     return () => {
       offClose();
       offReopen();
@@ -329,67 +315,6 @@ export default function Home() {
     if (sidebarHidden) toggleSidebar();
   });
 
-  const handleOpenBugReport = useCallback(async () => {
-    setBugReportScreenshot(undefined);
-    setBugReportDiagnostics(undefined);
-    setBugReportCaptureError(undefined);
-    setBugReportDiagnosticsError(undefined);
-    const [capture, diagnostics] = await Promise.allSettled([
-      captureBugReportScreenshot(),
-      collectBugReportDiagnostics(),
-    ]);
-    if (capture.status === 'fulfilled') {
-      setBugReportScreenshot(capture.value.screenshot);
-      setBugReportCaptureError(capture.value.error);
-    } else {
-      setBugReportCaptureError('Screenshot capture failed.');
-    }
-    if (diagnostics.status === 'fulfilled') {
-      setBugReportDiagnostics(diagnostics.value);
-    } else {
-      setBugReportDiagnosticsError('Diagnostics could not be collected.');
-    }
-    setBugReportOpen(true);
-  }, []);
-
-  useEffect(
-    () => onMenuEvent('menu:report-bug', () => void handleOpenBugReport()),
-    [handleOpenBugReport]
-  );
-
-  const handleOpenGitHubDraft = useCallback(async (submission: BugReportSubmission) => {
-    let screenshotCopied = false;
-    if (submission.screenshot) {
-      try {
-        await copyBugReportScreenshot(submission.screenshot.imageDataUrl);
-        screenshotCopied = true;
-      } catch (error) {
-        toast.warning(
-          error instanceof Error
-            ? `${error.message} The issue draft will open without it.`
-            : 'The screenshot could not be copied.'
-        );
-      }
-    }
-    const draft = {
-      title: submission.title,
-      description: submission.description,
-      steps: submission.steps,
-      expected: submission.expected,
-      actual: submission.actual,
-      ...(submission.diagnostics ? { diagnostics: submission.diagnostics } : {}),
-      hasScreenshot: screenshotCopied,
-    };
-    const markdown = buildBugReportMarkdown(draft);
-    try {
-      await navigator.clipboard.writeText(markdown);
-    } catch {
-      toast.warning('The issue text could not be copied, but GitHub will still be prefilled.');
-    }
-    await openExternalUrl(buildGitHubBugReportUrl(draft));
-    setBugReportOpen(false);
-  }, []);
-
   // Live demo: load the echo request into a tab (reusing the untouched
   // starter tab when there is one) and let the HTTP builder send it through
   // the real executor once it mounts.
@@ -403,6 +328,11 @@ export default function Home() {
     finishWelcome();
   }, [finishWelcome]);
 
+  const openWorkspace = useCallback(() => {
+    requestUrlFocus();
+    finishWelcome();
+  }, [finishWelcome]);
+
   const handleWelcomeNewRequest = useCallback(
     (mode: RequestMode) => {
       // Reuse the blank HTTP tab behind the welcome screen, or drop it: no stray tab.
@@ -411,9 +341,9 @@ export default function Home() {
         handleRequestModeChange(mode);
         if (pristine) useRequestStore.getState().closeTab(pristine);
       }
-      finishWelcome();
+      openWorkspace();
     },
-    [handleRequestModeChange, finishWelcome]
+    [handleRequestModeChange, openWorkspace]
   );
 
   const handleWelcomeImport = useCallback(() => {
@@ -456,7 +386,7 @@ export default function Home() {
         onOpenCommandPalette={() => setPaletteOpen(true)}
         onOpenSettings={() => openSettings('general')}
         onToggleAi={enableAi ? () => setAiPanelOpen(!aiPanelOpen) : undefined}
-        onOpenBugReport={() => void handleOpenBugReport()}
+        onOpenBugReport={openBugReport}
         onToggleSidebar={toggleSidebar}
         sidebarCollapsed={sidebarHidden}
       />
@@ -525,7 +455,7 @@ export default function Home() {
                 onNewRequest={handleWelcomeNewRequest}
                 onOpenImport={handleWelcomeImport}
                 onTakeTour={handleWelcomeTour}
-                onDismiss={finishWelcome}
+                onDismiss={openWorkspace}
               />
             </main>
           ) : (
@@ -581,7 +511,7 @@ export default function Home() {
           onOpenImport={openImportDialog}
           onSendRequest={canSendFromPalette ? handleSendRequest : undefined}
           onToggleAi={enableAi ? () => setAiPanelOpen(!aiPanelOpen) : undefined}
-          onOpenBugReport={() => void handleOpenBugReport()}
+          onOpenBugReport={openBugReport}
           onToggleSidebar={toggleSidebar}
           onChangeMode={handleRequestModeChange}
         />
@@ -623,17 +553,6 @@ export default function Home() {
           openImportDialog();
         }}
       />
-      {bugReportOpen && (
-        <BugReportDialog
-          open={bugReportOpen}
-          onOpenChange={setBugReportOpen}
-          screenshot={bugReportScreenshot}
-          diagnostics={bugReportDiagnostics}
-          captureError={bugReportCaptureError}
-          diagnosticsError={bugReportDiagnosticsError}
-          onOpenGitHubDraft={handleOpenGitHubDraft}
-        />
-      )}
       <CookieManagerHost />
       <ReplaceNewerDialog />
       {saveDialogTabId && (
@@ -649,11 +568,16 @@ export default function Home() {
   );
 }
 
-function closeActiveTab() {
-  // The desktop menu accelerator bypasses useKeybindings' modal guard.
-  if (isModalOpen()) return;
-  window.dispatchEvent(new Event(CLOSE_ACTIVE_TAB_EVENT));
+/** Desktop menu accelerators bypass useKeybindings' modal guard. */
+function unlessModal(action: () => void): () => void {
+  return () => {
+    if (!isModalOpen()) action();
+  };
 }
+
+const closeActiveTab = unlessModal(() => {
+  window.dispatchEvent(new Event(CLOSE_ACTIVE_TAB_EVENT));
+});
 
 function moveActiveTab(step: 1 | -1) {
   const { activeTabId } = useRequestStore.getState();

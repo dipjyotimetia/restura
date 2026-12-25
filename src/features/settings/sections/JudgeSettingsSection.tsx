@@ -65,6 +65,7 @@ export function JudgeSettingsSection() {
             value={judge.provider}
             onChange={(value) => updateJudge({ provider: value })}
             options={JUDGE_PROVIDERS}
+            ariaLabel="Judge provider"
           />
         }
       />
@@ -74,6 +75,7 @@ export function JudgeSettingsSection() {
         control={
           <TextField
             mono
+            aria-label="Judge model"
             placeholder="gpt-6-luna"
             value={judge.model}
             onChange={(event) => updateJudge({ model: event.target.value })}
@@ -89,6 +91,7 @@ export function JudgeSettingsSection() {
           control={
             <TextField
               mono
+              aria-label="Judge base URL"
               placeholder="http://localhost:11434"
               value={judge.baseUrl ?? ''}
               onChange={(event) => updateJudge({ baseUrl: event.target.value })}
@@ -120,6 +123,7 @@ export function JudgeSettingsSection() {
               <TextField
                 type="password"
                 mono
+                aria-label="Judge API key"
                 placeholder="sk-…"
                 value={pendingKey}
                 onChange={(event) => setPendingKey(event.target.value)}

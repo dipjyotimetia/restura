@@ -472,6 +472,18 @@ describe('sse-handler close payload (#848 reconnect)', () => {
     expect(payload).toEqual({ reason: 'stream ended', lastEventId: '2', retry: 1500 });
   });
 
+  it('names the content type of a reply that is no event stream', async () => {
+    const payload = await closePayloadFor('json', {
+      status: 200,
+      headers: { 'content-type': 'application/json; charset=utf-8' },
+      body: '{"a":1}',
+    });
+    expect(payload).toMatchObject({
+      reason: expect.stringMatching(/^the server answered with application\/json, not with/),
+      fatal: true,
+    });
+  });
+
   it.each([
     ['204', 204, 'text/event-stream', 'stream ended'],
     ['a wrong content type', 200, 'application/json', 'stream ended'],

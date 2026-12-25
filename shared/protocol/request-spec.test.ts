@@ -39,6 +39,15 @@ describe('appendQueryPairs', () => {
       'https://x.test/r?q=a+b%2Bc:d,e/f'
     );
   });
+
+  it.each([true, false])('keeps spaces at the end, tabs and line breaks (encode: %s)', (encode) => {
+    const sent = (value: string) =>
+      new URL(appendQueryPairs('https://x.test/r', [['q', value]], { encode })).searchParams.get(
+        'q'
+      );
+    expect(sent('  x  ')).toBe('  x  ');
+    expect(sent('a\tb\r\nc')).toBe('a\tb\r\nc');
+  });
 });
 
 describe('rows', () => {

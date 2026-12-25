@@ -6,6 +6,7 @@ import { AccentProvider } from '@/components/providers/AccentProvider';
 import { PlatformProvider } from '@/components/providers/PlatformProvider';
 import { ThemeProvider } from '@/components/providers/ThemeProvider';
 import AriaLiveAnnouncerProvider from '@/components/shared/AriaLiveAnnouncer';
+import { BugReportHost } from '@/components/shared/BugReportHost';
 import { CaptureImportListener } from '@/components/shared/CaptureImportListener';
 import { DeepLinkCoordinator } from '@/components/shared/DeepLinkCoordinator';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
@@ -17,6 +18,7 @@ import { MotionProvider } from '@/components/ui/motion';
 import { SyncBootstrap } from '@/features/sync/SyncBootstrap';
 import { useQuitHandshake } from '@/hooks/useQuitHandshake';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
+import { AiLabShortcuts } from '@/routes/components/AiLabShortcuts';
 import Home from '@/routes/index';
 import NotFound from '@/routes/not-found';
 import { startCollectionSyncGateSync } from '@/store/lib/collectionSyncGate';
@@ -68,7 +70,12 @@ const router = createHashRouter([
   },
   {
     path: '/ai-lab',
-    element: <AiLabWorkspace />,
+    element: (
+      <>
+        <AiLabWorkspace />
+        <AiLabShortcuts />
+      </>
+    ),
     errorElement: <RouteErrorBoundary />,
   },
   {
@@ -193,6 +200,7 @@ export default function App() {
                   <SyncBootstrap />
                   {isElectronEnvironment() && <McpControlBridge />}
                   <DeepLinkCoordinator />
+                  <BugReportHost />
                   {/* Banners share one viewport-height column with the app so
                     they take layout space instead of overflowing the page. */}
                   <AppFrame

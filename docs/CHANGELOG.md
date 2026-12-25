@@ -298,6 +298,34 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   redaction keeps JSON valid, and a stopped chat reply says so.
 - **Mock server** says which routes only answer with a placeholder, and answers
   `HEAD`.
+- **Long names and long lists stay on screen.** The buttons of a dialog about a
+  request with a long address could lie outside the window, and menus with many
+  environments or folders ran off it. The environment menu has a filter when
+  there are many.
+- **Keyboard.** Closing a dialog gives the focus back to where it was. Ctrl/Cmd+K
+  works inside code editors, Alt+1–6 while typing in a field, Ctrl+= zooms in
+  without Shift, Ctrl/Cmd+Enter sends right after a click on a tab, and menu items
+  and shortcuts work from AI Lab. New Request, Reopen
+  and Import wait while a dialog is open.
+- **Right-click a field for Cut, Copy, Paste and Select All** (desktop), and the
+  Edit menu's Undo, Redo and Select All work in code editors.
+- **Command palette**: typing the name of an action runs it, not a request that
+  happens to hold the same letters. What is typed right after opening it no
+  longer lands in the field behind it.
+- **Settings filter** finds every setting by its name.
+- **URL bar.** Parameters are sent in the order shown, spaces at the end of a
+  value are kept, a parameter without a value reads `flag=` as it is sent, a URL
+  wrapped over two lines pastes as one, and the first click into a new tab's
+  example URL selects it.
+- **Compare with previous response** lines up long bodies, and compares a body
+  that history kept only the start of with the same part of the new one.
+- **Clearer messages**: blocked private addresses, timeouts and TLS limits name
+  the setting that helps; SSE says when the reply is no event stream; Import and
+  Open from folder say what they expect.
+- **Sidebar.** Folders deeper than three levels are told apart, History shows the
+  query, full names show on hover, collections have a right-click menu, and
+  **Move to folder** can take a request out of its folder. WebSocket and
+  Socket.IO tabs take the title of their address.
 - **"No Auth" stays "No Auth" in files.** A request imported from Postman with
   an explicit "No Auth" lost that when its collection was saved to a folder,
   exported as OpenCollection or synced, and after a reload it sent the

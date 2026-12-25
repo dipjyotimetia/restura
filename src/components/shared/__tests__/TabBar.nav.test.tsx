@@ -72,6 +72,16 @@ describe('TabBar keyboard reordering', () => {
     for (const n of ['A', 'B', 'C']) useRequestStore.getState().openTab(makeHttp(n));
   });
 
+  it('opens the focused tab with Enter and leaves Ctrl/Cmd+Enter to Send', () => {
+    render(<TabBar />);
+    const first = screen.getByRole('tab', { name: /^A/ });
+    // fireEvent returns false when a handler took the key.
+    expect(fireEvent.keyDown(first, { key: 'Enter', ctrlKey: true })).toBe(true);
+    expect(useRequestStore.getState().tabs[0]?.id).not.toBe(useRequestStore.getState().activeTabId);
+    expect(fireEvent.keyDown(first, { key: 'Enter' })).toBe(false);
+    expect(useRequestStore.getState().tabs[0]?.id).toBe(useRequestStore.getState().activeTabId);
+  });
+
   it('moves a tab left and right from the context menu', async () => {
     const user = userEvent.setup();
     render(<TabBar />);
