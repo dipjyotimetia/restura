@@ -191,19 +191,14 @@ describe('runOwsWorkspaceWorkflow', () => {
     });
   });
 
-  it('gives a parsed body, as the app does, and warns that scripts are not run', async () => {
+  it('gives a parsed body, as the app does', async () => {
     const root = await createWorkspace();
-    const scripted: LoadedRequest = {
-      ...request,
-      request: { ...request.request, testScript: 'pm.environment.set("t", "1")' } as HttpRequest,
-    };
-    const warn = vi.fn();
     const result = await runOwsWorkspaceWorkflow(
       root,
       'billing',
       { variables: {}, timeoutMs: 1_000, allowLocalhost: false },
       {
-        loadCollection: vi.fn().mockResolvedValue({ ...loadedCollection, requests: [scripted] }),
+        loadCollection: vi.fn().mockResolvedValue(loadedCollection),
         executeHttp: vi.fn().mockResolvedValue({
           status: 200,
           passed: true,
@@ -212,7 +207,6 @@ describe('runOwsWorkspaceWorkflow', () => {
           responseHeaders: { 'content-type': 'application/json' },
           responseBody: '{"token":"t"}',
         }),
-        warn,
       }
     );
     expect(result.variables.getBilling).toMatchObject({
@@ -221,8 +215,6 @@ describe('runOwsWorkspaceWorkflow', () => {
       headers: { 'content-type': 'application/json' },
       passed: true,
     });
-    expect(warn).toHaveBeenCalledTimes(1);
-    expect(warn.mock.calls[0]?.[0]).toContain('Skipped on "Get billing"');
   });
 
   it('warns once up front when a bound request has a keyless saved client certificate', async () => {

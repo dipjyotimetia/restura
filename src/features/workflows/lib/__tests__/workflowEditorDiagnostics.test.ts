@@ -42,6 +42,17 @@ describe('workflow editor diagnostics', () => {
     );
   });
 
+  it('points at a value path no run could read', () => {
+    const source = JSON.stringify({
+      ...safeDocument,
+      do: [{ pick: { set: { id: '${.list.items[first]}', ok: '${.list.items[0]}' } } }],
+    });
+    const [diagnostic, ...more] = getWorkflowProfileDiagnostics(source);
+    expect(more).toEqual([]);
+    expect(diagnostic).toMatchObject({ category: 'profile', path: '/do/0/pick/set/id' });
+    expect(diagnostic?.message).toContain('${.list.items[first]} is not a path');
+  });
+
   it('reports malformed JSON without attempting profile validation', () => {
     expect(getWorkflowProfileDiagnostics('{"document":')).toEqual(
       expect.arrayContaining([expect.objectContaining({ category: 'syntax' })])

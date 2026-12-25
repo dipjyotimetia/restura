@@ -320,8 +320,8 @@ export function RunsPanel() {
         />
         {runs.length === 0 ? (
           <p className="text-sp-11 text-sp-muted leading-relaxed">
-            No runs since Restura started. Run one from an HTTP request ({modLabel('K')} &rarr; &ldquo;Run load
-            test&rdquo;).
+            No runs since Restura started. Run one from an HTTP request ({modLabel('K')} &rarr;
+            &ldquo;Run load test&rdquo;).
           </p>
         ) : (
           <div className="space-y-2">

@@ -30,6 +30,7 @@ import {
   type HttpRequest,
 } from '@/types';
 import {
+  type CollectionRequestResult,
   type CollectionRunResult,
   type RequestCompleteInfo,
   type RunProgress,
@@ -56,8 +57,19 @@ export interface StartRunArgs {
 // for existing callers.
 export { buildBaseVars, type RunVariables } from '../lib/runVariables';
 
+/** What the console needs of a finished request; workflow runs mirror their calls with it too. */
+export type RunConsoleInfo = Pick<
+  RequestCompleteInfo,
+  'request' | 'response' | 'scripts' | 'sent' | 'failure' | 'runId' | 'scopeName'
+> & {
+  result: Pick<
+    CollectionRequestResult,
+    'status' | 'error' | 'durationMs' | 'assertions' | 'iteration'
+  >;
+};
+
 /** What a request that never got a response is shown with: status 0, or gRPC's UNKNOWN. */
-function failedResponse({ request, result, failure }: RequestCompleteInfo): ApiResponse {
+function failedResponse({ request, result, failure }: RunConsoleInfo): ApiResponse {
   const body = result.error ?? (failure instanceof Error ? failure.message : 'Request failed');
   return {
     id: uuidv4(),
@@ -73,8 +85,8 @@ function failedResponse({ request, result, failure }: RequestCompleteInfo): ApiR
   };
 }
 
-/** Mirror a finished runner request into the Console, tagged by run. */
-function pushConsoleEntry(info: RequestCompleteInfo): void {
+/** Mirror a finished run request into the Console, tagged by run. */
+export function pushConsoleEntry(info: RunConsoleInfo): void {
   const { request, sent } = info;
   // Stopping a run is not a failed request.
   if (info.result.status === 'skipped') return;

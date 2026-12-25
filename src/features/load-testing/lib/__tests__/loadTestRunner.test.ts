@@ -209,34 +209,37 @@ describe('runLoadTest', () => {
   it.each([
     ['desktop', { status: 0, body: 'Rate limit exceeded' }],
     ['web', { status: 429, body: 'Rate limit exceeded. Maximum 100 requests per minute.' }],
-  ])("sends again what Restura's own limit refused, and counts no error (%s)", async (_, refusal) => {
-    vi.useFakeTimers();
-    try {
-      mockExec
-        .mockResolvedValueOnce(ok())
-        .mockResolvedValueOnce({ transportOk: false, response: refusal } as Awaited<
-          ReturnType<typeof executeRequest>
-        >);
-      const onProgress = vi.fn();
-      const running = runLoadTest(
-        req(),
-        { iterations: 3, concurrency: 1 },
-        onProgress,
-        new AbortController().signal
-      );
-      await vi.advanceTimersByTimeAsync(500);
-      expect(mockExec).toHaveBeenCalledTimes(2);
-      expect(onProgress.mock.lastCall?.[0]).toMatchObject({ completed: 1, throttled: true });
-      await vi.advanceTimersByTimeAsync(600);
-      const final = await running;
-      expect(mockExec).toHaveBeenCalledTimes(4);
-      expect(mockExec).toHaveBeenCalledWith(expect.objectContaining({ bulk: true }));
-      expect(final.samples.map((s) => s.ok)).toEqual([true, true, true]);
-      expect(final.throttled).toBeUndefined();
-    } finally {
-      vi.useRealTimers();
+  ])(
+    "sends again what Restura's own limit refused, and counts no error (%s)",
+    async (_, refusal) => {
+      vi.useFakeTimers();
+      try {
+        mockExec
+          .mockResolvedValueOnce(ok())
+          .mockResolvedValueOnce({ transportOk: false, response: refusal } as Awaited<
+            ReturnType<typeof executeRequest>
+          >);
+        const onProgress = vi.fn();
+        const running = runLoadTest(
+          req(),
+          { iterations: 3, concurrency: 1 },
+          onProgress,
+          new AbortController().signal
+        );
+        await vi.advanceTimersByTimeAsync(500);
+        expect(mockExec).toHaveBeenCalledTimes(2);
+        expect(onProgress.mock.lastCall?.[0]).toMatchObject({ completed: 1, throttled: true });
+        await vi.advanceTimersByTimeAsync(600);
+        const final = await running;
+        expect(mockExec).toHaveBeenCalledTimes(4);
+        expect(mockExec).toHaveBeenCalledWith(expect.objectContaining({ bulk: true }));
+        expect(final.samples.map((s) => s.ok)).toEqual([true, true, true]);
+        expect(final.throttled).toBeUndefined();
+      } finally {
+        vi.useRealTimers();
+      }
     }
-  });
+  );
 
   it('Stop ends the wait for its own limit at once', async () => {
     mockExec.mockResolvedValue({

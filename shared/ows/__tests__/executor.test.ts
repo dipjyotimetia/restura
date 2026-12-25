@@ -520,18 +520,76 @@ describe('OWS executor: calls, limits and error paths', () => {
     expect(result.variables).toEqual(variables);
   });
 
-  it('never catches a timeout', async () => {
-    const result = await run({
-      do: [
-        {
-          guarded: {
-            try: [{ pause: { wait: { seconds: 5 }, timeout: { after: { milliseconds: 5 } } } }],
-            catch: { do: [{ hidden: { set: { hidden: true } } }] },
-          },
+  const slow = { wait: { seconds: 5 } };
+  const limit = { after: { milliseconds: 5 } };
+  const guarded = (step: object, extra: object = {}) => ({
+    do: [
+      {
+        guarded: {
+          try: [{ pause: step }],
+          catch: { do: [{ saved: { set: { ok: true } } }] },
+          ...extra,
         },
-      ],
+      },
+    ],
+  });
+
+  it('catches a step that ran out of its own time', async () => {
+    const result = await run(guarded({ ...slow, timeout: limit }));
+    expect(result).toMatchObject({
+      status: 'success',
+      variables: { ok: true, error: { message: 'OWS task timed out.' } },
     });
-    expect(result).toMatchObject({ status: 'failed', error: 'OWS task timed out.', variables: {} });
+  });
+
+  it('does not catch the time limit of the whole block or workflow', async () => {
+    const block = await run(guarded(slow, { timeout: limit }));
+    expect(block).toMatchObject({ status: 'failed', error: 'OWS task timed out.', variables: {} });
+    const whole = await run({ ...guarded(slow), timeout: limit });
+    expect(whole).toMatchObject({
+      status: 'failed',
+      error: 'OWS workflow timed out.',
+      variables: {},
+    });
+  });
+
+  it('checks every call before the first step runs', async () => {
+    const dispatch = vi.fn().mockResolvedValue({});
+    const check = vi.fn(({ method }: { method: string }) => {
+      if (method === 'DELETE') throw new Error('gone');
+    });
+    const onStep = vi.fn();
+    const stale = { ...call(), with: { ...call().with, method: 'DELETE' } };
+    const result = await run(
+      { do: [{ first: call() }, { guarded: { try: [{ second: stale }], catch: { as: 'why' } } }] },
+      { dispatcher: { dispatch, check }, onStep },
+      ['/do/0/first', '/do/1/guarded/try/0/second']
+    );
+    expect(result).toMatchObject({
+      status: 'failed',
+      error: 'gone',
+      steps: [{ taskPath: '/do/1/guarded/try/0/second', name: 'second', status: 'failed' }],
+    });
+    expect(onStep).toHaveBeenCalledOnce();
+    expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('gives a plain reason when the check throws something odd', async () => {
+    const check = () => {
+      throw 'boom';
+    };
+    const result = await run(
+      { do: [{ first: call() }] },
+      { dispatcher: { dispatch: vi.fn(), check } },
+      ['/do/0/first']
+    );
+    expect(result.error).toBe('Unknown OWS execution error.');
+  });
+
+  it('refuses a value path it cannot read, before anything runs', async () => {
+    await expect(
+      run({ do: [{ pick: { set: { id: '${.list.items[first].id}' } } }] })
+    ).rejects.toThrow('/do/0/pick/set/id: ${.list.items[first].id} is not a path');
   });
 
   it('reports a thrown value that is not an Error', async () => {

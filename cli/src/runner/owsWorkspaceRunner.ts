@@ -1,8 +1,7 @@
-import { type OwsTaskBinding, owsResourceId } from '@shared/ows/bindings';
-import { owsCallFailure, owsCallOutput, owsRequestVariables } from '@shared/ows/call-output';
+import { collectOwsCalls, type OwsTaskBinding, owsResourceId } from '@shared/ows/bindings';
+import { owsCallFailure, owsCallOutput, owsScriptFailure } from '@shared/ows/call-output';
 import { executeOwsWorkflow, type OwsExecutionResult } from '@shared/ows/executor';
 import { getGraphqlOperation, getGraphqlResponseErrors } from '@shared/ows/graphql-operation';
-import { hasResponseVariables } from '@shared/scripts/response-variable-rows';
 import {
   type LoadedCollection,
   type LoadedRequest,
@@ -12,6 +11,7 @@ import {
 import { executeHttp } from './executors/http';
 import { isKeylessClientCert } from './executors/http-transport';
 import type { ExecuteOptions, ExecuteOutcome, OAuth2TokenCache } from './executors/types';
+import { createOwsCallScripts } from './owsCallScripts';
 import { discoverOwsWorkspace } from './owsWorkspaceLoader';
 
 export type OwsWorkspaceRunOptions = Omit<ExecuteOptions, 'vars'> & {
@@ -34,39 +34,6 @@ type GraphqlBinding = Extract<OwsTaskBinding, { protocol: 'graphql' }>;
 
 function isGraphqlBinding(binding: OwsTaskBinding | undefined): binding is GraphqlBinding {
   return binding !== undefined && 'protocol' in binding && binding.protocol === 'graphql';
-}
-
-/**
- * The workflow's starting state: `--env` values, then the collection's enabled
- * variables (later wins) — the app's `globals < env < collection` seed.
- */
-export function workflowSeedVariables(
-  env: Record<string, string>,
-  collection: LoadedCollection
-): Record<string, string> {
-  const seed: Record<string, string> = { ...env };
-  for (const v of collection.meta.variables ?? []) {
-    if (v.enabled !== false) seed[v.key] = v.value;
-  }
-  return seed;
-}
-
-/**
- * Variables for one bound call, as the app resolves them: the seed, then the
- * request's ancestor folder variables (outer → inner), then only the values
- * prior workflow steps changed from the seed — an unchanged seed value never
- * overrides the request's folder scope.
- */
-export function callVariables(
-  seed: Record<string, string>,
-  folderVariables: Record<string, string> | undefined,
-  workflowState: Record<string, unknown>
-): Record<string, string> {
-  const incoming = owsRequestVariables(workflowState);
-  const overrides = Object.fromEntries(
-    Object.entries(incoming).filter(([key, value]) => seed[key] !== value)
-  );
-  return { ...seed, ...(folderVariables ?? {}), ...overrides };
 }
 
 /**
@@ -125,36 +92,6 @@ function resolveBoundHttpRequest(
   return item;
 }
 
-function collectCalls(
-  list: unknown,
-  path: string,
-  calls: Array<{ path: string; method: string }>
-): void {
-  if (!Array.isArray(list)) return;
-  for (const [index, entry] of list.entries()) {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    const named = Object.entries(entry as Record<string, unknown>)[0];
-    if (!named) continue;
-    const [name, task] = named;
-    if (!task || typeof task !== 'object' || Array.isArray(task)) continue;
-    const value = task as Record<string, unknown>;
-    const taskPath = `${path}/${index}/${name}`;
-    if (
-      value.call === 'http' &&
-      value.with &&
-      typeof value.with === 'object' &&
-      typeof (value.with as { method?: unknown }).method === 'string'
-    ) {
-      calls.push({ path: taskPath, method: (value.with as { method: string }).method });
-    }
-    if ('do' in value) collectCalls(value.do, `${taskPath}/do`, calls);
-    if ('try' in value) collectCalls(value.try, `${taskPath}/try`, calls);
-    if (value.catch && typeof value.catch === 'object' && 'do' in value.catch) {
-      collectCalls((value.catch as { do?: unknown }).do, `${taskPath}/catch/do`, calls);
-    }
-  }
-}
-
 /**
  * Execute the narrow OWS profile supported by the CLI.
  *
@@ -177,10 +114,9 @@ export async function runOwsWorkspaceWorkflow(
   // any binding is resolved. `discoverOwsWorkspace` has already checked the
   // root marker and every workflow companion artifact.
   const collection = await dependencies.loadCollection(workspace.root);
-  const calls: Array<{ path: string; method: string }> = [];
-  collectCalls(selected.artifact.workflow.do, '/do', calls);
+  const calls = collectOwsCalls(selected.artifact.workflow);
   for (const call of calls) {
-    const binding = selected.artifact.bindings.tasks[call.path];
+    const binding = selected.artifact.bindings.tasks[call.taskPath];
     if (!isGraphqlBinding(binding)) continue;
     const item = resolveBoundHttpRequest(collection, binding.resourceId, call.method, binding);
     const operation = getGraphqlOperation(item.request);
@@ -197,7 +133,7 @@ export async function runOwsWorkspaceWorkflow(
   // call; bindings that fail to resolve are skipped here (dispatch reports them).
   const keyless = new Map<string, string>();
   for (const call of calls) {
-    const binding = selected.artifact.bindings.tasks[call.path];
+    const binding = selected.artifact.bindings.tasks[call.taskPath];
     if (!binding) continue;
     try {
       const item = resolveBoundHttpRequest(collection, binding.resourceId, call.method, binding);
@@ -217,64 +153,48 @@ export async function runOwsWorkspaceWorkflow(
       'Workflow runs cannot supply a certificate; save the request with its key in the desktop app.\n';
     warn(warning);
   }
-  // The app runs a bound request's scripts; this command does not, so say so
-  // rather than let a chained `pm.environment.set` go missing without a word.
-  const scripted = new Map<string, string>();
-  for (const call of calls) {
-    const resourceId = selected.artifact.bindings.tasks[call.path]?.resourceId;
-    const request = collection.requests.find((item) => toOwsResourceId(item) === resourceId);
-    if (resourceId === undefined || request?.type !== 'http') continue;
-    const { preRequestScript, testScript } = request.request;
-    if (preRequestScript?.trim() || testScript?.trim() || hasResponseVariables(request.request)) {
-      scripted.set(resourceId, request.request.name);
-    }
-  }
-  if (scripted.size > 0) {
-    const names = [...scripted.values()].map((name) => `"${name}"`).join(', ');
-    warn(
-      `[restura] WARNING: scripts and response variables are not run by workflow runs. Skipped on ${names}. ` +
-        'To pass a value to a later step, read it from the response, for example ${.login.body.token}.\n'
-    );
-  }
   // client_credentials tokens are reused within this workflow run only.
   const oauth2TokenCache: OAuth2TokenCache = new Map();
-  // Same layering as the app's workflow runner (`useOwsWorkflowExecution`) and
-  // `restura run`: the workflow state is seeded with `--env` < collection
-  // variables (so `if:` conditions and `set` tasks see collection values too).
-  const initialVariables = workflowSeedVariables(options.variables, collection);
+  const scripts = createOwsCallScripts(options.variables, collection);
+  const resolve = (call: { binding: OwsTaskBinding; method: string }) =>
+    resolveBoundHttpRequest(collection, call.binding.resourceId, call.method, call.binding);
   return executeOwsWorkflow({
     workflow: selected.artifact.workflow,
     bindings: selected.artifact.bindings,
-    variables: initialVariables,
+    variables: scripts.initial,
     signal: options.signal,
     timeoutMs: options.timeoutMs,
     dispatcher: {
+      check: (call) => void resolve(call),
       async dispatch(call): Promise<unknown> {
-        const item = resolveBoundHttpRequest(
-          collection,
-          call.binding.resourceId,
-          call.method,
-          call.binding
+        const { outcome, fold, changed } = await scripts.run(
+          resolve(call),
+          call.variables,
+          (item, vars) =>
+            dependencies.executeHttp(item, {
+              vars,
+              timeoutMs: call.timeoutMs ?? options.timeoutMs,
+              allowLocalhost: options.allowLocalhost,
+              ...(options.allowPrivateIps ? { allowPrivateIps: true } : {}),
+              signal: call.signal,
+              oauth2TokenCache,
+              ...(options.dispatcher ? { dispatcher: options.dispatcher } : {}),
+              ...(options.fetcher ? { fetcher: options.fetcher } : {}),
+              ...(options.oauthFetch ? { oauthFetch: options.oauthFetch } : {}),
+            })
         );
-        const outcome = await dependencies.executeHttp(item, {
-          vars: callVariables(initialVariables, item.folderVariables, call.variables),
-          timeoutMs: call.timeoutMs ?? options.timeoutMs,
-          allowLocalhost: options.allowLocalhost,
-          ...(options.allowPrivateIps ? { allowPrivateIps: true } : {}),
-          signal: call.signal,
-          oauth2TokenCache,
-          ...(options.dispatcher ? { dispatcher: options.dispatcher } : {}),
-          ...(options.fetcher ? { fetcher: options.fetcher } : {}),
-          ...(options.oauthFetch ? { oauthFetch: options.oauthFetch } : {}),
-        });
-        const failure = owsCallFailure({
-          resourceId: call.binding.resourceId,
-          status: outcome.status,
-          transportError: outcome.errorMessage,
-        });
-        if (failure !== undefined || !outcome.passed) {
-          throw new Error(failure ?? `Saved request ${call.binding.resourceId} failed.`);
-        }
+        call.assign(changed);
+        const failure =
+          outcome &&
+          owsCallFailure({
+            resourceId: call.binding.resourceId,
+            status: outcome.status,
+            transportError: outcome.errorMessage,
+          });
+        const reason = failure ?? owsScriptFailure(call.binding.resourceId, fold);
+        if (reason !== undefined) throw new Error(reason);
+        if (!outcome) return call.skip();
+        if (!outcome.passed) throw new Error(`Saved request ${call.binding.resourceId} failed.`);
         if (isGraphqlBinding(call.binding)) {
           const errors = getGraphqlResponseErrors(outcome.responseBody);
           if (errors.length > 0) {

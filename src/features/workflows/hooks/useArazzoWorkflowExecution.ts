@@ -1,7 +1,10 @@
 import type { ArazzoDispatcher, ArazzoExecutionResult } from '@shared/arazzo/executor';
 import { executeArazzoWorkflow } from '@shared/arazzo/executor';
 import type { HttpRequest } from '@shared/types';
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { v4 as uuidv4 } from 'uuid';
+import { pushConsoleEntry } from '@/features/collections/hooks/useCollectionRun';
+import type { RequestEvidence } from '@/features/http/lib/requestEvidence';
 import { protocolRegistry } from '@/features/registry/registry';
 import { brokerSecretOps, desktopLoginResolver } from '@/features/workflows/lib/arazzoBrokerLogins';
 import {
@@ -23,7 +26,13 @@ export const ARAZZO_MESSAGE_STEPS_UNAVAILABLE =
 
 const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
 
-type RunHttp = (request: HttpRequest, signal: AbortSignal) => Promise<ApiResponse>;
+/** Which run a request belongs to, for the Console. */
+interface RunTag {
+  runId: string;
+  scopeName: string;
+}
+
+type RunHttp = (request: HttpRequest, signal: AbortSignal, run: RunTag) => Promise<ApiResponse>;
 
 function flatHeaders(headers: ApiResponse['headers']): Record<string, string> {
   const out: Record<string, string> = {};
@@ -39,7 +48,7 @@ function flatHeaders(headers: ApiResponse['headers']): Record<string, string> {
  * self-host), so each backend's SSRF guard and header policy apply.
  */
 export function createRendererArazzoDispatcher(
-  runHttp: RunHttp,
+  runHttp: (request: HttpRequest, signal: AbortSignal) => Promise<ApiResponse>,
   messages?: ArazzoDesktopTransport
 ): ArazzoDispatcher {
   return {
@@ -93,10 +102,26 @@ function desktopMessageTransport(stored: ArazzoStoredDocument): ArazzoDesktopTra
     : undefined;
 }
 
-const runViaRegistry: RunHttp = async (request, signal) => {
+const runViaRegistry: RunHttp = async (request, signal, run) => {
   const protocol = protocolRegistry.get('http');
   if (!protocol) throw new Error('HTTP protocol adapter is unavailable.');
-  return protocol.runRequest(request, { signal, bulk: true, variables: {} });
+  let sent: RequestEvidence | undefined;
+  const response = await protocol.runRequest(request, {
+    signal,
+    bulk: true,
+    variables: {},
+    onRequestSent: (evidence) => {
+      sent = evidence;
+    },
+  });
+  pushConsoleEntry({
+    ...run,
+    request,
+    response,
+    ...(sent ? { sent } : {}),
+    result: { status: 'success', assertions: [], iteration: 0 },
+  });
+  return response;
 };
 
 export interface ArazzoRunRequest {
@@ -116,6 +141,15 @@ export function useArazzoWorkflowExecution(
   const [result, setResult] = useState<ArazzoExecutionResult | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
 
+  // A run never outlives the dialog that shows it: nothing could stop it then.
+  useEffect(
+    () => () => {
+      controllerRef.current?.abort();
+      controllerRef.current = null;
+    },
+    []
+  );
+
   const run = useCallback(
     async ({ stored, workflowId, inputs, serverOverrides }: ArazzoRunRequest) => {
       controllerRef.current?.abort();
@@ -124,6 +158,7 @@ export function useArazzoWorkflowExecution(
       setIsRunning(true);
       setResult(null);
       const messages = messageTransport(stored);
+      const tag = { runId: uuidv4(), scopeName: workflowId };
       try {
         const execution = await executeArazzoWorkflow({
           document: stored.document,
@@ -131,7 +166,10 @@ export function useArazzoWorkflowExecution(
           workflowId,
           inputs,
           ...(serverOverrides ? { serverOverrides } : {}),
-          dispatcher: createRendererArazzoDispatcher(runHttp, messages),
+          dispatcher: createRendererArazzoDispatcher(
+            (request, signal) => runHttp(request, signal, tag),
+            messages
+          ),
           signal: controller.signal,
         });
         if (controllerRef.current === controller) setResult(execution);

@@ -32,7 +32,11 @@ vi.mock('undici', () => {
 vi.mock('../security/env-proxy', () => ({ resolveEnvProxy: () => undefined }));
 
 import { IPC } from '../../shared/channels';
-import { httpBulkRateLimiter, httpRateLimiter, registerHttpHandlerIPC } from '../handlers/http-handler';
+import {
+  httpBulkRateLimiter,
+  httpRateLimiter,
+  registerHttpHandlerIPC,
+} from '../handlers/http-handler';
 import type { LogEntry } from '../lifecycle/request-logger';
 import { setExecutionPolicy } from '../security/execution-policy';
 

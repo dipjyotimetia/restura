@@ -3,7 +3,11 @@ import {
   validateOwsArtifactBindings,
   validateOwsBindings,
 } from '@shared/ows/bindings';
-import { findOwsPathIssues, type OwsWorkflow, validateOwsProfile } from '@shared/ows/workflow-profile';
+import {
+  findOwsPathIssues,
+  type OwsWorkflow,
+  validateOwsProfile,
+} from '@shared/ows/workflow-profile';
 import {
   findNodeAtLocation,
   type ParseError,

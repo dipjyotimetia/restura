@@ -80,7 +80,9 @@ export function owsScriptFailure(
   if (errorText !== undefined) reasons.push(`its script failed: ${errorText}`);
   if (failed.length > 0) {
     const names = failed.map(({ name, error }) => (error ? `${name} (${error})` : name));
-    reasons.push(`${failed.length} test${failed.length === 1 ? '' : 's'} failed: ${names.join('; ')}`);
+    reasons.push(
+      `${failed.length} test${failed.length === 1 ? '' : 's'} failed: ${names.join('; ')}`
+    );
   }
   if (reasons.length === 0) return undefined;
   return `Saved request "${readableResourceId(resourceId)}": ${reasons.join('. ')}`;

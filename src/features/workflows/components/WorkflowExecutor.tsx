@@ -8,6 +8,7 @@ import {
 import { buildOwsGraph } from '@shared/ows/workflow-profile';
 import { Play, Square } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { useStopToClose } from '@/components/shared/useStopToClose';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -28,7 +29,7 @@ interface WorkflowExecutorProps {
   onOpenChange: (open: boolean) => void;
 }
 
-/** "failed (1 of 3 runs)" for a task inside a loop, else its status. */
+/** "failed (1 of 3 runs)" or "success (2 of 3 runs, 1 skipped)" for a task inside a loop. */
 function taskStatusText(
   task: OwsTaskSummary | undefined,
   running: boolean,
@@ -38,6 +39,9 @@ function taskStatusText(
   if (!task) return workflowRunning ? 'pending' : 'not run';
   if (task.runs === 1) return task.status;
   if (task.failures > 0) return `${task.status} (${task.failures} of ${task.runs} runs)`;
+  if (task.skips > 0 && task.skips < task.runs) {
+    return `${task.status} (${task.runs - task.skips} of ${task.runs} runs, ${task.skips} skipped)`;
+  }
   return `${task.status} (${task.runs} runs)`;
 }
 
@@ -49,10 +53,10 @@ export function WorkflowExecutor({ workflow, open, onOpenChange }: WorkflowExecu
     error ?? (result && result.status !== 'success' ? owsFailureSummary(result) : null);
   const [awaitingMutationConfirmation, setAwaitingMutationConfirmation] = useState(false);
   const close = () => {
-    stop();
     setAwaitingMutationConfirmation(false);
     onOpenChange(false);
   };
+  const { requestClose, notice } = useStopToClose(isRunning, stop, close);
   const graphPaths = useMemo(() => {
     try {
       return buildOwsGraph(workflow.document).nodes.map((node) => node.id);
@@ -62,7 +66,7 @@ export function WorkflowExecutor({ workflow, open, onOpenChange }: WorkflowExecu
   }, [workflow.document]);
 
   return (
-    <Dialog open={open} onOpenChange={close}>
+    <Dialog open={open} onOpenChange={requestClose}>
       <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
@@ -76,7 +80,7 @@ export function WorkflowExecutor({ workflow, open, onOpenChange }: WorkflowExecu
         </DialogHeader>
         <p className="text-sm text-muted-foreground">
           Bound calls resolve only to saved HTTP or GraphQL resources and run through the normal
-          policy-enforced protocol adapter.
+          policy-enforced protocol adapter. Each request also appears in the Console.
         </p>
         <ScrollArea className="h-[390px]">
           <ol className="space-y-2 text-sm">
@@ -141,8 +145,9 @@ export function WorkflowExecutor({ workflow, open, onOpenChange }: WorkflowExecu
             </ul>
           </div>
         )}
+        {notice}
         <DialogFooter>
-          <Button variant="outline" onClick={close}>
+          <Button variant="outline" onClick={requestClose}>
             Close
           </Button>
           {isRunning ? (

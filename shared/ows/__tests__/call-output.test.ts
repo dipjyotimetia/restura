@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { owsCallFailure, owsCallOutput, owsRequestVariables } from '../call-output';
+import {
+  owsCallFailure,
+  owsCallOutput,
+  owsRequestVariables,
+  owsScriptFailure,
+} from '../call-output';
 import type { OwsExecutionStep } from '../executor';
 import { resolveOwsValue } from '../runtime-expression';
 import { owsFailedStep, owsFailureSummary, summarizeOwsSteps } from '../step-summary';
@@ -44,6 +49,31 @@ describe('workflow call output', () => {
     expect(owsCallFailure({ ...call, status: 200, transportError: 'refused' })).toBe('refused');
     expect(owsCallFailure({ ...call, status: 0, transportError: '' })).toBe('The request failed.');
   });
+
+  it('fails on a crashed script and on a failed test, by name', () => {
+    const reason = (fold: Parameters<typeof owsScriptFailure>[1]) =>
+      owsScriptFailure('Users/Get%20user', fold);
+    const passed = { name: 'fine', passed: true };
+    const skipped = { name: 'later', passed: false, skipped: true };
+    expect(reason({ assertions: [passed, skipped], errorText: undefined })).toBeUndefined();
+    expect(
+      reason({
+        assertions: [passed, { name: 'must be 2', passed: false, error: 'expected 1' }],
+        errorText: undefined,
+      })
+    ).toBe('Saved request "Users/Get user": 1 test failed: must be 2 (expected 1)');
+    expect(
+      reason({
+        assertions: [
+          { name: 'a', passed: false },
+          { name: 'b', passed: false },
+        ],
+        errorText: 'x is not defined',
+      })
+    ).toBe(
+      'Saved request "Users/Get user": its script failed: x is not defined. 2 tests failed: a; b'
+    );
+  });
 });
 
 describe('workflow step summary', () => {
@@ -68,11 +98,12 @@ describe('workflow step summary', () => {
     expect(summary.get('/do/0/each/do/0/get')).toEqual({
       status: 'failed',
       runs: 2,
+      skips: 0,
       failures: 1,
       error: 'Iteration 2: returned 500',
     });
     // The block around it failed for the same reason: say it once.
-    expect(summary.get('/do/0/each')).toEqual({ status: 'failed', runs: 1, failures: 1 });
+    expect(summary.get('/do/0/each')).toEqual({ status: 'failed', runs: 1, skips: 0, failures: 1 });
     expect(owsFailureSummary({ status: 'failed', steps })).toBe('get (iteration 2): returned 500');
   });
 
@@ -92,6 +123,16 @@ describe('workflow step summary', () => {
     expect(owsFailureSummary({ status: 'failed', steps: [], error: 'bad' })).toBe('bad');
   });
 
+  it('counts skipped runs apart from the ones that ran', () => {
+    const steps = [step('/do/0/a'), step('/do/0/a', { status: 'skipped' }), step('/do/0/a')];
+    expect(summarizeOwsSteps(steps).get('/do/0/a')).toEqual({
+      status: 'success',
+      runs: 3,
+      skips: 1,
+      failures: 0,
+    });
+  });
+
   it('keeps the worst outcome and the first reason of a task that ran twice', () => {
     const steps = [
       step('/do/0/a', { status: 'failed', error: 'first' }),
@@ -101,6 +142,7 @@ describe('workflow step summary', () => {
     expect(summarizeOwsSteps(steps).get('/do/0/a')).toEqual({
       status: 'failed',
       runs: 3,
+      skips: 0,
       failures: 2,
       error: 'first',
     });
