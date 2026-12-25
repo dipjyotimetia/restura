@@ -11,12 +11,17 @@ import { randomUUID } from 'node:crypto';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import { internalToOC } from '@shared/opencollection/from-internal';
-import { collectionToLayoutFiles } from '@shared/opencollection/layout';
+import { type ItemFiles, loadedItemFiles, placeItems } from '@shared/opencollection/item-files';
+import { settleFiles } from '@shared/opencollection/keep-content';
+import { collectionToLayout, serializeDocument } from '@shared/opencollection/layout';
 import { loadCollectionDirectory } from '@shared/opencollection/node/fs-reader';
+import { type SourceFile, sourceFile, sourceTree } from '@shared/opencollection/source-files';
 import { ocToInternal } from '@shared/opencollection/to-internal';
+import { FOLDER_META } from '@shared/opencollection/unreadable-files';
 import { redactCollectionSecrets } from '@shared/secrets/collection-redaction';
 import type { Collection } from '@shared/types';
 import { app } from 'electron';
+import { isImplied } from './collection-save-content';
 import { isPathRealSafe } from './file-operations';
 import { mergeSyncedFile, parseSyncDocument } from './folder-sync';
 import { isSafeRelative, readOrNull } from './folder-sync-fs';
@@ -32,6 +37,8 @@ export type MergeExternalResult =
       success: true;
       status: 'unchanged' | 'merged' | 'conflicts';
       collection?: unknown;
+      /** The file of each item of `collection`. */
+      itemFiles?: ItemFiles;
       conflictPaths?: string[];
       /** Pass to ackMergeExternal once the renderer adopted `collection`. */
       mergeId?: string;
@@ -54,9 +61,52 @@ export function createExternalMerger(deps: ExternalMergeDeps) {
   /** The latest unacknowledged merge per directory: disk versions it merged. */
   const pending = new Map<string, { id: string; files: Map<string, FileSnapshot | null> }>();
 
+  /** The files that a save of `collection` would write, each as edited since `baseFor`. */
+  async function localLayout(
+    collection: Collection,
+    directoryPath: string,
+    itemFiles: ItemFiles,
+    onDisk: readonly string[]
+  ): Promise<Record<string, string>> {
+    const inWindow = [...new Set(Object.values(itemFiles))].filter(isSafeRelative);
+    const files = new Map<string, SourceFile>();
+    for (const file of inWindow) {
+      const base = await deps.baseFor(deps.watcherKey(directoryPath), file);
+      const raw = await readOrNull(path.join(directoryPath, file));
+      const document = base?.document ?? (raw === null ? undefined : parseSyncDocument(file, raw));
+      const source = sourceFile(file, document);
+      if (source) files.set(file, source);
+      // A folder without settings of its own is named after its directory.
+      else if (file.endsWith(`/${FOLDER_META}`)) {
+        files.set(file, { path: file, name: path.posix.basename(path.posix.dirname(file)) });
+      }
+    }
+    const { items } = collection;
+    const layout = collectionToLayout(internalToOC(collection), {
+      sources: sourceTree(items, itemFiles, files),
+      reserved: inWindow.length > 0 ? onDisk.filter((file) => !inWindow.includes(file)) : [],
+      ...(onDisk.includes('opencollection.yaml') &&
+        !onDisk.includes('opencollection.yml') && { rootFile: 'opencollection.yaml' }),
+    });
+    const placed = placeItems(items, layout.nodes);
+    const settled = settleFiles({ layout, placed, withSecrets: layout });
+    const implied = new Set(
+      placed.filter(({ node }) => isImplied(node, layout)).map(({ node }) => node.path)
+    );
+    return Object.fromEntries(
+      Object.entries(layout.documents)
+        .filter(([file]) => !implied.has(file))
+        .map(([file, document]) => [
+          file,
+          serializeDocument(settled.get(file)?.document ?? document),
+        ])
+    );
+  }
+
   async function mergeExternalChanges(
     collection: Collection,
-    directoryPath: string
+    directoryPath: string,
+    itemFiles: ItemFiles = {}
   ): Promise<MergeExternalResult> {
     const dirKey = deps.watcherKey(directoryPath);
     if (!deps.isOn(dirKey)) return { success: false, error: 'Folder sync is off' };
@@ -65,15 +115,13 @@ export function createExternalMerger(deps: ExternalMergeDeps) {
     }
     let scratch: string | null = null;
     try {
-      const localFiles = collectionToLayoutFiles(internalToOC(redactCollectionSecrets(collection)));
       const onDisk = await deps.syncedFiles(dirKey, directoryPath);
-      if (onDisk.includes('opencollection.yaml') && !onDisk.includes('opencollection.yml')) {
-        const root = localFiles['opencollection.yml'];
-        if (root !== undefined) {
-          delete localFiles['opencollection.yml'];
-          localFiles['opencollection.yaml'] = root;
-        }
-      }
+      const localFiles = await localLayout(
+        redactCollectionSecrets(collection),
+        directoryPath,
+        itemFiles,
+        onDisk
+      );
       const merged: Record<string, string> = {};
       const seen = new Map<string, FileSnapshot | null>();
       const conflictPaths: string[] = [];
@@ -125,10 +173,12 @@ export function createExternalMerger(deps: ExternalMergeDeps) {
       const loaded = await loadCollectionDirectory(scratch);
       const mergeId = randomUUID();
       pending.set(dirKey, { id: mergeId, files: seen });
+      const adopted = ocToInternal(loaded.collection);
       return {
         success: true,
         status: 'merged',
-        collection: ocToInternal(loaded.collection),
+        collection: adopted,
+        itemFiles: loadedItemFiles(adopted.items, loaded.itemFiles),
         mergeId,
       };
     } catch (error) {

@@ -174,7 +174,7 @@ describe('a folder collection with files that cannot be read', () => {
       expect.objectContaining({ path: 'team/new.yaml', kind: 'not-loaded' }),
     ]);
     // What was deleted in the app is gone; what it never showed is not.
-    expect(await list()).not.toContain('orders.yaml');
+    expect(await list()).not.toContain('orders.yml');
     expect(await list()).toEqual(expect.arrayContaining(['team/_folder.yaml', 'team/new.yaml']));
     expect(await manifest()).toEqual(
       expect.arrayContaining(['team/_folder.yaml', 'team/new.yaml'])
@@ -198,8 +198,7 @@ describe('a folder collection with files that cannot be read', () => {
     expect(await read('users/get.yml')).toBe(CONFLICT);
     expect(await list()).toEqual([
       'opencollection.yml',
-      'orders-2.yaml',
-      'people/_folder.yaml',
+      'orders-2.yml',
       'users/_folder.yaml',
       'users/get.yml',
     ]);
@@ -212,28 +211,28 @@ describe('a folder collection with files that cannot be read', () => {
     const { collection, itemFiles } = await load();
     const users = find(collection!.items, 'Users');
     const edited = updateItem(collection!, users.id, { name: 'Users 2' });
-    await write('people/users.yaml', CONFLICT);
+    await write('users/get.yml', CONFLICT);
     // Seen by a load and by two saves: none of them forgets it.
     await load();
     for (let i = 0; i < 2; i += 1) {
-      const held = await save(edited, { itemFiles: itemFiles!, unreadable: ['people/users.yaml'] });
+      const held = await save(edited, { itemFiles: itemFiles!, unreadable: ['users/get.yml'] });
       expect(held).toMatchObject({ success: true, heldItems: [users.id] });
-      expect(await manifest()).toContain('people/users.yaml');
+      expect(await manifest()).toContain('users/get.yml');
     }
-    expect(await read('people/users.yaml')).toBe(CONFLICT);
+    expect(await read('users/get.yml')).toBe(CONFLICT);
 
-    await write('people/users.yaml', request('Fixed'));
-    const spared = await save(edited, { itemFiles: itemFiles!, unreadable: ['people/users.yaml'] });
+    await write('users/get.yml', request('Fixed'));
+    const spared = await save(edited, { itemFiles: itemFiles!, unreadable: ['users/get.yml'] });
     expect(spared).toMatchObject({ unreadableFiles: [{ kind: 'not-loaded' }] });
-    expect(await read('people/users.yaml')).toBe(request('Fixed'));
+    expect(await read('users/get.yml')).toBe(request('Fixed'));
     // Keep local: the window releases the file.
     const kept = await save(edited, { itemFiles: spared.itemFiles!, unreadable: [] });
     expect(kept).toMatchObject({ success: true, heldItems: [], unreadableFiles: [] });
     expect(await list()).toEqual([
       'opencollection.yml',
-      'orders.yaml',
-      'people/_folder.yaml',
-      'people/users-2.yaml',
+      'orders.yml',
+      'users/_folder.yaml',
+      'users/users-2.yml',
     ]);
     expect(await manifest()).toEqual(await list());
   });
@@ -266,9 +265,9 @@ describe('a folder collection with files that cannot be read', () => {
     await save(renamed, { itemFiles: saved.itemFiles!, unreadable: [] });
     expect(await list()).toEqual([
       'opencollection.yml',
-      'orders.yaml',
+      'orders.yml',
       'staff/_folder.yaml',
-      'staff/users.yaml',
+      'staff/get.yml',
     ]);
   });
 
@@ -302,9 +301,9 @@ describe('a folder collection with files that cannot be read', () => {
     expect(await list()).toEqual([
       'added.yaml',
       'opencollection.yml',
-      'orders-2.yaml',
-      'people/_folder.yaml',
-      'people/users.yaml',
+      'orders-2.yml',
+      'users/_folder.yaml',
+      'users/get.yml',
     ]);
   });
 

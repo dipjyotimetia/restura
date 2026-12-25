@@ -103,6 +103,7 @@ export const ResolveSyncConflictSchema = z.tuple([
 const MergeExternalSchema = z.tuple([
   z.object({ id: z.string(), name: z.string(), items: z.array(z.unknown()) }).passthrough(),
   FilePathSchema,
+  z.record(z.string().max(256), z.string().max(4096)).optional(),
 ]);
 
 type SyncResolution = GitConflictResolution | { conflictId: string; kind: 'keep-both' };
@@ -129,10 +130,14 @@ export function registerFolderSyncIPC(): void {
     createValidatedEventHandler(
       IPC.collection.mergeExternal,
       MergeExternalSchema,
-      async ([collection, directoryPath], event) =>
+      async ([collection, directoryPath, itemFiles], event) =>
         owns(directoryPath, event.sender.id)
           ? (collectionSyncRefusal('optIn') ??
-            externalMerger.mergeExternalChanges(collection as unknown as Collection, directoryPath))
+            externalMerger.mergeExternalChanges(
+              collection as unknown as Collection,
+              directoryPath,
+              itemFiles
+            ))
           : denied
     )
   );

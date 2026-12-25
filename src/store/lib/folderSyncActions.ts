@@ -391,8 +391,9 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     const electron = deps.getElectron();
     const collectionStore = useCollectionStore.getState();
     const collection = collectionStore.getCollectionById(info.collectionId);
+    const current = deps.getFileStore().fileCollections[info.collectionId];
     if (!electron?.mergeExternal || !collection) return 'manual';
-    const result = await electron.mergeExternal(collection, info.directoryPath);
+    const result = await electron.mergeExternal(collection, info.directoryPath, current?.itemFiles);
     if (!result.success) return 'manual';
     if (result.status === 'unchanged') return 'merged';
     // The merge is built from redacted content: adopting it would blank (or,
@@ -404,9 +405,13 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
       return 'stale';
     }
     merged.id = info.collectionId;
-    adoptReloadedCollection(collection, merged);
     // Main merges only a folder that it can read as a whole.
-    deps.getFileStore().setFolderStatus(info.collectionId, { unreadableFiles: [] });
+    const itemFiles = adoptReloadedCollection(collection, merged, {
+      previous: current?.itemFiles ?? {},
+      loaded: result.itemFiles ?? {},
+      unreadable: [],
+    });
+    deps.getFileStore().setFolderStatus(info.collectionId, { itemFiles, unreadableFiles: [] });
     deps.getFileStore().updateSyncState(info.collectionId, 'modified');
     // Adopted: the disk versions merged are now this window's own.
     if (result.mergeId) {

@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   copyFile,
   lstat,
@@ -13,6 +13,7 @@ import {
   unlink,
   writeFile,
 } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { collectionToBundledYAML, collectionToLayoutFiles } from '../layout';
 import type { OpenCollection } from '../schemas';
@@ -54,13 +55,14 @@ export interface SaveCollectionDirectoryOptions {
   /** Snapshot of the ownership manifest itself; null means it did not exist. */
   expectedManifestFingerprint?: string | null;
   /** The layout to write, when it is not simply all of `oc` (see collection-unreadable.ts). */
-  layoutFiles?: Record<string, string>;
+  layoutFiles?: Record<string, string | Uint8Array>;
   /** Restura's own files (POSIX paths) that this save leaves alone: they stay in the manifest. */
   keptFiles?: string[];
   /** @internal Deterministic coordination hook used by transaction tests. */
   beforeMutation?: (relativePath: string) => Promise<void>;
 }
 
+/** Paths are relative and POSIX. */
 export interface SaveCollectionDirectoryResult {
   managedFiles: string[];
   removedFiles: string[];
@@ -85,7 +87,9 @@ async function saveCollectionToDirNow(
   await assertNotSymlink(dir);
   if (options.trustedRoot) await assertWithinRealRoot(dir, options.trustedRoot);
   await mkdir(dir, { recursive: true });
-  const staging = await mkdtemp(join(dirname(resolve(dir)), '.restura-stage-'));
+  // Not next to `dir`: that is another drive when it is the root of a share or a
+  // USB stick, and often a folder the user may not write to.
+  const staging = await mkdtemp(join(tmpdir(), 'restura-stage-'));
   try {
     await writeCollectionLayout(options.layoutFiles ?? collectionToLayoutFiles(oc), staging);
     // Refuse to touch the destination unless the complete staged document can
@@ -106,11 +110,14 @@ async function saveCollectionToDirNow(
   }
 }
 
-async function writeCollectionLayout(files: Record<string, string>, dir: string): Promise<void> {
+async function writeCollectionLayout(
+  files: Record<string, string | Uint8Array>,
+  dir: string
+): Promise<void> {
   for (const [relativePath, contents] of Object.entries(files)) {
     const target = join(dir, ...relativePath.split('/'));
     await mkdir(dirname(target), { recursive: true });
-    await writeFile(target, contents, 'utf8');
+    await writeFile(target, contents);
   }
 }
 
@@ -137,12 +144,14 @@ async function reconcileManagedFiles(
   );
   const nextSet = new Set(nextFiles);
   // Never written or removed here, and never forgotten: a later save may own them again.
-  const kept = new Set(keptFiles.map((file) => file.split('/').join(sep)));
+  const kept = new Set(keptFiles.map(toPosix));
   const listed = [...new Set([...nextFiles, ...kept])].filter(isManagedCollectionFile).sort();
   const manifestFiles = callerOwnershipIsAuthoritative ? null : await readManifest(destination);
   const previousFiles = (
     callerOwnershipIsAuthoritative ? callerManagedFiles : (manifestFiles ?? [])
-  ).filter((file) => isManagedCollectionFile(file) && !kept.has(file));
+  )
+    .map(toPosix)
+    .filter((file) => isManagedCollectionFile(file) && !kept.has(file));
   const previousSet = new Set(previousFiles);
 
   // Remove only paths Restura recorded as managed on the previous successful
@@ -150,7 +159,7 @@ async function reconcileManagedFiles(
   // deleted.
   const stale = previousFiles.filter((file) => !nextSet.has(file));
   const affected = [...new Set([...previousFiles, ...nextFiles, MANIFEST_FILE])];
-  const backup = await mkdtemp(join(dirname(destination), '.restura-backup-'));
+  const backup = await mkdtemp(join(tmpdir(), 'restura-backup-'));
   const backedUp: string[] = [];
   const mutations: Array<{ file: string; writtenFingerprint: string | null }> = [];
 
@@ -220,20 +229,16 @@ async function reconcileManagedFiles(
         const source = safeManagedPath(staging, file);
         const target = safeManagedPath(destination, file);
         if (!source || !target) throw new Error(`Unsafe managed collection path: ${file}`);
+        if ((await fingerprintManagedFile(destination, file)) === fingerprints[file]) continue;
         await mkdir(dirname(target), { recursive: true });
         await copyFile(source, target);
         mutations.push({ file, writtenFingerprint: fingerprints[file] ?? null });
       }
 
-      // Build the replacement manifest inside Restura's private backup dir;
-      // a predictable temp name in the destination could collide with an
-      // unrelated user file.
-      const manifestTemp = join(backup, 'next-manifest.json');
       if (expectedManifestFingerprint !== undefined) {
         await assertFingerprintUnchanged(destination, MANIFEST_FILE, expectedManifestFingerprint);
       }
-      await writeFile(manifestTemp, `${JSON.stringify({ version: 1, files: listed }, null, 2)}\n`);
-      await rename(manifestTemp, join(destination, MANIFEST_FILE));
+      await writeManifest(destination, listed);
     } catch (error) {
       // Roll back only paths Restura actually mutated, and only while their
       // current bytes still match what Restura wrote. Concurrent external
@@ -271,6 +276,23 @@ async function reconcileManagedFiles(
   }
   return { managedFiles: nextFiles, removedFiles: stale, fingerprints };
 }
+
+async function writeManifest(destination: string, files: string[]): Promise<void> {
+  const target = join(destination, MANIFEST_FILE);
+  const text = `${JSON.stringify({ version: 1, files }, null, 2)}\n`;
+  if ((await readFile(target, 'utf8').catch(() => undefined)) === text) return;
+  // In the same folder, as a rename cannot cross drives. A name that no user file has.
+  const temporary = `${target}.${randomUUID()}.tmp`;
+  try {
+    await writeFile(temporary, text, { flag: 'wx' });
+    await rename(temporary, target);
+  } finally {
+    await rm(temporary, { force: true });
+  }
+}
+
+/** Manifests written on Windows used to list `users\\get.yaml`. */
+const toPosix = (file: string): string => file.replaceAll('\\', '/');
 
 async function assertUnownedTargetAbsent(root: string, relativePath: string): Promise<void> {
   const target = safeManagedPath(root, relativePath);
@@ -311,7 +333,7 @@ async function fingerprintManagedFile(root: string, relativePath: string): Promi
 
 function isManagedCollectionFile(file: string): boolean {
   if (file.length === 0 || isAbsolute(file)) return false;
-  const normalized = file.split(/[\\/]/).join('/');
+  const normalized = toPosix(file);
   if (normalized.split('/').some((part) => part === '..')) return false;
   if (normalized === 'opencollection.yml' || normalized === 'opencollection.yaml') return true;
   if (normalized.endsWith('/_folder.yml') || normalized.endsWith('/_folder.yaml')) return true;
@@ -324,7 +346,7 @@ async function listFiles(root: string, current = root): Promise<string[]> {
   for (const entry of entries) {
     const full = join(current, entry.name);
     if (entry.isDirectory()) files.push(...(await listFiles(root, full)));
-    else if (entry.isFile()) files.push(relative(root, full));
+    else if (entry.isFile()) files.push(toPosix(relative(root, full)));
   }
   return files.sort();
 }
@@ -380,7 +402,7 @@ async function assertWithinRealRoot(target: string, trustedRoot: string): Promis
 async function assertNoSymlinkPath(root: string, relativePath: string): Promise<void> {
   let current = resolve(root);
   await assertNotSymlink(current);
-  for (const segment of relativePath.split(sep).filter(Boolean)) {
+  for (const segment of relativePath.split('/').filter(Boolean)) {
     current = join(current, segment);
     await assertNotSymlink(current);
   }

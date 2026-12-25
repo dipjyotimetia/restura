@@ -28,17 +28,21 @@ export interface ElectronCollectionsAPI {
     collection: unknown,
     path: string,
     /** What this window last knew about the folder, so a save spares what it never saw. */
-    view?: { itemFiles: Record<string, string>; unreadable: string[] }
+    view?: { itemFiles: Record<string, string>; unreadable: string[]; isOpen?: boolean }
   ) => Promise<
     CollectionFolderStatus & {
       success: boolean;
       error?: string;
       /** Ids of items that were not written because their file cannot be read. */
       heldItems?: string[];
+      /** Files that have other content now, relative to the folder. */
+      rewrittenFiles?: string[];
       /** Present when the save left something out. Item names only, never values. */
       redactions?: {
         credentialsRemovedFrom: string[];
         addressesBlankedIn: string[];
+        /** Their file held a credential, which this save took out. */
+        removedFromFile?: string[];
       };
     }
   >;
@@ -85,12 +89,15 @@ export interface ElectronCollectionsAPI {
    */
   mergeExternal: (
     collection: unknown,
-    directoryPath: string
+    directoryPath: string,
+    /** The file of each item, as the last load or save gave it. */
+    itemFiles?: Record<string, string>
   ) => Promise<
     | {
         success: true;
         status: 'unchanged' | 'merged' | 'conflicts';
         collection?: unknown;
+        itemFiles?: Record<string, string>;
         conflictPaths?: string[];
         /** Acknowledge with ackMergeExternal once `collection` is adopted. */
         mergeId?: string;

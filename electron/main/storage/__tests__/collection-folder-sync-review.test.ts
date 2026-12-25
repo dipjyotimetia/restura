@@ -296,6 +296,41 @@ describe('folder sync review round 1 (real save path)', () => {
     expect(await disk()).toBe(afterMerge);
   });
 
+  it('mergeExternal knows an item by its file, whatever a person named the file', async () => {
+    await fsp.mkdir(path.join(dir, 'hand'));
+    await fsp.writeFile(path.join(dir, 'opencollection.yaml'), ROOT);
+    await fsp.writeFile(path.join(dir, 'hand', '01-users.yml'), `${REQUEST}docs: Ask Ann.\n`);
+    await fsp.writeFile(path.join(dir, 'orders.yml'), REQUEST.replace('Users', 'Orders'));
+    const loaded = await call(IPC.collection.loadDirectory, dir);
+    await call(IPC.collection.watch, dir);
+    await call(IPC.collection.setFolderSync, [dir, true, true]);
+    await call(IPC.collection.loadDirectory, dir);
+
+    // A pull changes the method and adds a request; the URL was edited here and not saved.
+    const theirs = `${REQUEST}docs: Ask Ann.\n`.replace('GET', 'POST');
+    await fsp.writeFile(path.join(dir, 'hand', '01-users.yml'), theirs);
+    await fsp.writeFile(path.join(dir, 'new.yml'), REQUEST.replace('Users', 'New'));
+    const dirty = structuredClone(loaded.collection as Json);
+    const folder = (dirty.items as Json[]).find((item) => item.name === 'hand') as Json;
+    folder._ocStale = true;
+    delete (folder._oc as Json).items;
+    firstRequest({ items: folder.items }).url = 'https://unsaved.test/users';
+    const result = await call(IPC.collection.mergeExternal, [dirty, dir, loaded.itemFiles]);
+
+    expect(result).toMatchObject({ success: true, status: 'merged' });
+    const { items } = result.collection as { items: Json[] };
+    expect(items.map((item) => item.name).sort()).toEqual(['New', 'Orders', 'hand']);
+    const [users] = (items.find((item) => item.name === 'hand') as { items: Json[] }).items;
+    expect(users?.request).toMatchObject({ method: 'POST', url: 'https://unsaved.test/users' });
+    expect(users?._oc).toMatchObject({ docs: 'Ask Ann.' });
+    expect(Object.values(result.itemFiles as Json).sort()).toEqual([
+      'hand/01-users.yml',
+      'hand/_folder.yaml',
+      'new.yml',
+      'orders.yml',
+    ]);
+  });
+
   it('mergeExternal reports overlapping edits instead of writing', async () => {
     const t0 = await openT0();
     const before = await disk();

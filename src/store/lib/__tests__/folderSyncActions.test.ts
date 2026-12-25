@@ -98,7 +98,10 @@ describe('folder sync renderer actions', () => {
       }
     `);
     // The merge read the whole folder, so no file is held back from the next save.
-    expect(store.setFolderStatus).toHaveBeenCalledWith('c1', { unreadableFiles: [] });
+    expect(store.setFolderStatus).toHaveBeenCalledWith('c1', {
+      itemFiles: {},
+      unreadableFiles: [],
+    });
   });
 
   it('resolving on a clean collection reloads from disk', async () => {

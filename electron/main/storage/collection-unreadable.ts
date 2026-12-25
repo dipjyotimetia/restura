@@ -1,5 +1,6 @@
 /**
- * Saving a folder collection while some of its files cannot be read. Such a
+ * Planning a save of a folder collection: which item goes to which file, also
+ * while some files cannot be read. Such a
  * file may hold the user's only copy of a request (an unfinished merge, a hand
  * edit), so a save never writes, replaces or removes it: what the app holds for
  * it stays in the app until the file is fixed.
@@ -15,7 +16,11 @@ import {
   placeItems,
   withoutStrandedStreams,
 } from '@shared/opencollection/item-files';
-import { type CollectionLayout, collectionToLayout } from '@shared/opencollection/layout';
+import {
+  type CollectionLayout,
+  collectionToLayout,
+  LAYOUT_ROOT_FILE,
+} from '@shared/opencollection/layout';
 import {
   type LoadCollectionDirectoryOptions,
   type LoadedCollectionDirectory,
@@ -25,10 +30,13 @@ import {
   UnreadableFileError,
 } from '@shared/opencollection/node/fs-reader';
 import type { OpenCollection } from '@shared/opencollection/schemas';
+import { itemFilesByName, sourceFiles, sourceTree } from '@shared/opencollection/source-files';
 import { ocToInternal } from '@shared/opencollection/to-internal';
 import { FOLDER_META, heldPaths, reservedPath } from '@shared/opencollection/unreadable-files';
+import { redactCollectionSecrets } from '@shared/secrets/collection-redaction';
 import type { Collection } from '@shared/types';
 import { z } from 'zod';
+import { contentOfSave, type SaveContent } from './collection-save-content';
 
 const RelativePath = z.string().min(1).max(4096);
 
@@ -40,12 +48,14 @@ export const FolderViewSchema = z.object({
   itemFiles: z.record(z.string().max(256), RelativePath).default({}),
   /** Files it could not show, so it cannot mean to delete them. */
   unreadable: z.array(RelativePath).max(100_000).default([]),
+  /** The collection was opened from this folder, or saved to it before. */
+  isOpen: z.boolean().default(false),
 });
-export type FolderView = z.infer<typeof FolderViewSchema>;
+export type FolderView = Omit<z.infer<typeof FolderViewSchema>, 'isOpen'> & { isOpen?: boolean };
 
 export interface SavePlan {
   oc: OpenCollection;
-  layoutFiles: Record<string, string>;
+  content: SaveContent;
   /** `managedFiles` without the files this save must not touch. */
   managedFiles: string[];
   /** Those files: still Restura's, so the manifest goes on listing them. */
@@ -104,32 +114,51 @@ export async function loadEveryFile(
 
 const NOTHING_ON_DISK = {
   collection: undefined,
-  managedFiles: [],
+  managedFiles: [] as string[],
   unreadableFiles: [],
+  itemFiles: new Map(),
 } satisfies Partial<LoadedCollectionDirectory>;
 
-/** Plan a save of `collection` (already redacted) over what the folder holds now. */
-export async function planCollectionSave(
+/** Where the window has each item from. Older versions of the app did not note it. */
+function windowItemFiles(
   collection: Collection,
+  { itemFiles, isOpen }: FolderView,
+  onDisk: Pick<LoadedCollectionDirectory, 'itemFiles'> & { collection?: OpenCollection | undefined }
+): ItemFiles {
+  if (!isOpen || !onDisk.collection || Object.keys(itemFiles).length > 0) return itemFiles;
+  const { items } = ocToInternal(onDisk.collection);
+  return itemFilesByName(collection.items, items, loadedItemFiles(items, onDisk.itemFiles));
+}
+
+/** Plan a save of `withSecrets`, which are left out, over what the folder holds now. */
+export async function planCollectionSave(
+  withSecrets: Collection,
   directoryPath: string,
   recordedFiles: string[],
   view: FolderView,
   options: { hasRoot: boolean; load: LoadCollectionDirectoryOptions }
 ): Promise<SavePlan> {
-  const inWindow = Object.values(view.itemFiles);
+  const collection = redactCollectionSecrets(withSecrets);
+  const shown = Object.values(view.itemFiles);
   // Throws when the root document is the file that cannot be read.
   const onDisk = options.hasRoot
     ? await loadCollectionDirectory(directoryPath, {
         ...options.load,
         keepGoing: true,
-        knownFiles: [...recordedFiles.map(toPosix), ...inWindow],
+        knownFiles: [...recordedFiles.map(toPosix), ...shown],
       })
     : NOTHING_ON_DISK;
-  // A folder written by hand has no manifest, and after a restart nothing was loaded either.
-  const managedFiles =
-    recordedFiles.length > 0
-      ? recordedFiles
-      : onDisk.managedFiles.filter((file) => ROOT_FILES.includes(file) || inWindow.includes(file));
+  const windowFiles = windowItemFiles(collection, view, onDisk);
+  const inWindow = Object.values(windowFiles);
+  // The manifest does not know a file that was written by hand; the window does.
+  const managedFiles = [
+    ...new Set([
+      ...recordedFiles.map(toPosix),
+      ...onDisk.managedFiles.filter((file) =>
+        ROOT_FILES.includes(file) ? recordedFiles.length === 0 : inWindow.includes(file)
+      ),
+    ]),
+  ];
   const unreadable = new Set(onDisk.unreadableFiles.map((file) => file.path));
   // Fixed since the window last loaded the folder: readable, but it never saw the content.
   const isReadable = (path: string) =>
@@ -139,42 +168,56 @@ export async function planCollectionSave(
   );
   const untouchable = [...unreadable, ...notLoaded];
 
-  let oc = internalToOC(collection);
-  if (onDisk.collection && untouchable.length > 0) {
-    oc = keepUnreadableExtensions(oc, onDisk.collection, [
-      collection,
-      ocToInternal(onDisk.collection),
-    ]);
-  }
-  const layout = collectionToLayout(oc, untouchable.map(reservedPath));
+  const toDocument = (source: Collection): OpenCollection => {
+    const oc = internalToOC(source);
+    if (!onDisk.collection || untouchable.length === 0) return oc;
+    const readable = [collection, ocToInternal(onDisk.collection)];
+    return keepUnreadableExtensions(oc, onDisk.collection, readable);
+  };
+  const oc = toDocument(collection);
+  // Files that were added on disk, by a pull for one, are not this window's to replace.
+  const unseen = onDisk.managedFiles.filter(
+    (file) => inWindow.length > 0 && !inWindow.includes(file) && !isFolderOf(file, untouchable)
+  );
+  const layoutOptions = {
+    reserved: [...untouchable.map(reservedPath), ...unseen],
+    sources: sourceTree(
+      collection.items,
+      windowFiles,
+      sourceFiles(onDisk.itemFiles, onDisk.managedFiles)
+    ),
+    rootFile: onDisk.managedFiles.find((file) => ROOT_FILES.includes(file)) ?? LAYOUT_ROOT_FILE,
+  };
+  const layout = collectionToLayout(oc, layoutOptions);
   // A pull can add a file, and list it, while the window holds edits: it means no deletion.
   const neverShown: string[] =
     inWindow.length === 0
       ? []
-      : managedFiles
-          .map(toPosix)
-          .filter(
-            (file) =>
-              !ROOT_FILES.includes(file) &&
-              !file.endsWith(FOLDER_META) &&
-              !inWindow.includes(file) &&
-              !Object.hasOwn(layout.files, file) &&
-              onDisk.managedFiles.some((path) => path === file) &&
-              !untouchable.includes(file)
-          );
-  const held = holdBack(collection, layout, view.itemFiles, untouchable);
+      : managedFiles.filter(
+          (file) =>
+            !ROOT_FILES.includes(file) &&
+            !file.endsWith(FOLDER_META) &&
+            !inWindow.includes(file) &&
+            onDisk.managedFiles.includes(file) &&
+            !untouchable.includes(file)
+        );
+  const held = holdBack(collection, layout, windowFiles, untouchable);
   const isHeld = heldPaths([...untouchable, ...held.files, ...neverShown]);
   const staysAlone = (file: string) =>
     isHeld(file) ||
     (!Object.hasOwn(layout.files, file) && isFolderOf(file, [...untouchable, ...neverShown]));
   return {
     oc,
-    layoutFiles: layout.files,
-    managedFiles: managedFiles.filter((file) => !staysAlone(toPosix(file))),
-    keptFiles: [
-      ...managedFiles.map(toPosix).filter(staysAlone),
-      ...inWindow.filter(heldPaths(untouchable)),
-    ],
+    content: await contentOfSave({
+      withSecrets: toDocument(withSecrets),
+      directoryPath,
+      layout,
+      layoutOptions,
+      placed: held.placed,
+      onDisk: onDisk.collection && { collection: onDisk.collection },
+    }),
+    managedFiles: managedFiles.filter((file) => !staysAlone(file)),
+    keptFiles: [...managedFiles.filter(staysAlone), ...inWindow.filter(heldPaths(untouchable))],
     itemFiles: held.itemFiles,
     unreadableFiles: [
       ...onDisk.unreadableFiles,
@@ -199,7 +242,7 @@ function holdBack(
   layout: CollectionLayout,
   itemFiles: ItemFiles,
   untouchable: string[]
-): { itemFiles: ItemFiles; items: string[]; files: string[] } {
+): { itemFiles: ItemFiles; items: string[]; files: string[]; placed: PlacedItem[] } {
   let placed: PlacedItem[] = [];
   try {
     placed = placeItems(collection.items, layout.nodes);
@@ -228,7 +271,7 @@ function holdBack(
       files.push(current);
     }
   }
-  return { itemFiles: next, items, files };
+  return { itemFiles: next, items, files, placed };
 }
 
 /**
