@@ -1,5 +1,6 @@
 import type { CollectionRequest, KeyValue, SocketIoRequest } from '../types';
 import { countSecretKeyValues, redactSecretKeyValues } from './key-value-redaction';
+import { isLiteralValue } from './reference-only';
 import { blankSecretSlots, countSecretSlots, type SecretSlot, slotsForKind } from './secret-slot';
 
 /**
@@ -16,15 +17,6 @@ import { blankSecretSlots, countSecretSlots, type SecretSlot, slotsForKind } fro
  *    structure are kept, and `{{var}}`-only strings and bare `{{var}}` tokens
  *    survive. Text that can't be parsed is blanked whole (fail closed).
  */
-
-// Leading whitespace sits outside the repeat so adjacent `\s*` never overlap
-// (no catastrophic backtracking on `{{}}\t{{}}\t…`). Adjacent references with
-// no whitespace between them (`{{a}}{{b}}`) are still reference-only.
-const TEMPLATE_ONLY = /^\s*(?:\{\{[^{}]*\}\}\s*)+$/;
-
-function isLiteralValue(value: string): boolean {
-  return value !== '' && !TEMPLATE_ONLY.test(value);
-}
 
 function blankLiteral(rows: KeyValue[]): KeyValue[] {
   return rows.map((row) => (isLiteralValue(row.value) ? { ...row, value: '' } : row));

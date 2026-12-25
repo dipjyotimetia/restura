@@ -13,13 +13,14 @@ import {
 import type { Collection, CollectionItem, ScopedVariable } from '../types';
 import { hasUrlUserinfo, stripUrlUserinfo } from './broker-preset-redaction';
 import { countOcRowSecrets, isOcRowList, isPlaintextSecretOcRow } from './oc-bag-rows';
+import { isLiteralText, isLiteralValue } from './reference-only';
 import {
   blankRequestSecrets,
   countAuthInlineSecrets,
   countRequestSecrets,
   redactAuthConfigSecrets,
 } from './request-secret-slots';
-import { isSecretHandle, redactSecret } from './secret-ref';
+import { holdsPlaintext, redactSecret } from './secret-ref';
 import { redactOcStdioEnv } from './stdio-env-redaction';
 
 export { redactAuthConfigSecrets };
@@ -38,6 +39,8 @@ export { redactAuthConfigSecrets };
  *
  * Semantics (via `redactSecret`):
  *  - Inline plaintext (`string` or `{ kind: 'inline', value }`) → empty.
+ *  - Only `{{variable}}` references (`Bearer {{token}}`) → preserved: they say
+ *    where the secret is, and are how a collection is shared without it.
  *  - Handle references (`{ kind: 'handle', id }`) → preserved; the id is
  *    opaque on its own and the exporters render it as a `{{handle:label}}`
  *    placeholder.
@@ -165,14 +168,14 @@ function redactOcAuthBlock(auth: Record<string, unknown>): Record<string, unknow
     if (typeof value === 'string') next[key] = redactOcUrlValue(key, value);
   }
   for (const field of ALL_OC_AUTH_SECRET_FIELDS) {
-    if (typeof next[field] === 'string') next[field] = '';
+    if (isLiteralText(next[field])) next[field] = '';
   }
   for (const [key, nested] of nestedAuthObjects(next)) {
     next[key] = redactOcAuthBlock(nested);
   }
   if (isPlainObject(next.privateKey)) {
     const privateKey = next.privateKey;
-    if (privateKey.type === 'text' && typeof privateKey.value === 'string') {
+    if (privateKey.type === 'text' && isLiteralText(privateKey.value)) {
       next.privateKey = { ...privateKey, value: '' };
     }
   }
@@ -203,7 +206,7 @@ export function redactOcBag(node: unknown): unknown {
       output[key] = redactOcRows(value);
     } else if (key === 'auth' && value && typeof value === 'object' && !Array.isArray(value)) {
       output[key] = redactOcAuthBlock(value as Record<string, unknown>);
-    } else if (key === 'passphrase' && typeof value === 'string') {
+    } else if (key === 'passphrase' && isLiteralText(value)) {
       output[key] = '';
     } else if (OC_URL_KEYS.has(key) && typeof value === 'string') {
       // URL userinfo + credential-named query values (`?access_token=`): an
@@ -216,7 +219,7 @@ export function redactOcBag(node: unknown): unknown {
       });
     } else if (key === 'bootstrapBrokers' && Array.isArray(value)) {
       output[key] = value.map((b) => (typeof b === 'string' ? stripUrlUserinfo(b) : b));
-    } else if (key === 'value' && input.secret === true) {
+    } else if (key === 'value' && input.secret === true && isLiteralText(value)) {
       output[key] = '';
     } else if (key === 'stdio' && isPlainObject(value) && Array.isArray(value.env)) {
       output[key] = { ...(redactOcBag(value) as object), env: redactOcStdioEnv(value.env) };
@@ -227,19 +230,19 @@ export function redactOcBag(node: unknown): unknown {
   return output;
 }
 
-function hasNonEmptyString(obj: Record<string, unknown>, fields: Set<string>): boolean {
+function hasLiteral(obj: Record<string, unknown>, fields: Set<string>): boolean {
   for (const f of fields) {
     const v = obj[f];
-    if (typeof v === 'string' && v.length > 0) return true;
+    if (isLiteralText(v)) return true;
   }
   return false;
 }
 
-function countNonEmptyStrings(obj: Record<string, unknown>, fields: Set<string>): number {
+function countLiterals(obj: Record<string, unknown>, fields: Set<string>): number {
   let n = 0;
   for (const f of fields) {
     const v = obj[f];
-    if (typeof v === 'string' && v.length > 0) n++;
+    if (isLiteralText(v)) n++;
   }
   return n;
 }
@@ -303,7 +306,7 @@ function countNestedAuthSecrets(a: Record<string, unknown>): number {
   let n = 0;
   for (const [, nested] of nestedAuthObjects(a)) {
     n +=
-      countNonEmptyStrings(nested, ALL_OC_AUTH_SECRET_FIELDS) +
+      countLiterals(nested, ALL_OC_AUTH_SECRET_FIELDS) +
       countOcUrlKeys(nested) +
       countNestedAuthSecrets(nested);
   }
@@ -324,15 +327,15 @@ function countAuthBlockSecrets(a: Record<string, unknown>, opaque: boolean): num
   const type = typeof a.type === 'string' ? a.type : undefined;
   let n: number;
   if (opaque) {
-    n = countNonEmptyStrings(a, ALL_OC_AUTH_SECRET_FIELDS);
+    n = countLiterals(a, ALL_OC_AUTH_SECRET_FIELDS);
   } else if (type === undefined) {
     // Untyped auth block (e.g. an OC proxy's `config.auth { username, password }`,
     // which has no `type`) — a non-empty password is a plaintext secret the
     // internal model never captures.
-    n = typeof a.password === 'string' && a.password.length > 0 ? 1 : 0;
+    n = isLiteralText(a.password) ? 1 : 0;
   } else {
     // Degrade-to-none (unknown) types: plaintext lives only in the bag.
-    n = !TYPED_OC_AUTH_TYPES.has(type) && hasNonEmptyString(a, OC_SECRET_FIELDS) ? 1 : 0;
+    n = !TYPED_OC_AUTH_TYPES.has(type) && hasLiteral(a, OC_SECRET_FIELDS) ? 1 : 0;
   }
   // Nested credential objects never reach the typed model, whatever the node.
   n += countNestedAuthSecrets(a);
@@ -342,7 +345,7 @@ function countAuthBlockSecrets(a: Record<string, unknown>, opaque: boolean): num
   // inline ('text') key is a secret. A 'file' value is a path, not a secret.
   if (isPlainObject(a.privateKey)) {
     const pk = a.privateKey;
-    if (pk.type === 'text' && typeof pk.value === 'string' && pk.value.length > 0) n += 1;
+    if (pk.type === 'text' && isLiteralText(pk.value)) n += 1;
   }
   return n;
 }
@@ -380,7 +383,7 @@ function countOcBagInlineSecrets(
   if (isPlainObject(obj.auth)) count += countAuthBlockSecrets(obj.auth, inAuthOpaque);
   // Cert / private-key passphrase (root `config.clientCertificates[].passphrase`
   // and per-environment certs) — a string field the internal model never sees.
-  if (typeof obj.passphrase === 'string' && obj.passphrase.length > 0) count += 1;
+  if (isLiteralText(obj.passphrase)) count += 1;
   // URL userinfo / credential-named query values in a bag URL (a typed
   // request's copy may be counted too — an over-count, the safe direction).
   count += countOcUrlKeys(obj);
@@ -465,11 +468,8 @@ function variableIsFlagged(variable: ScopedVariable): boolean {
 
 /** Plaintext in a flagged or `secretRef` variable (handles hold none), or under the name policy. */
 function variableHoldsSecret(variable: ScopedVariable): boolean {
-  const ref = variable.secretRef;
   if (variableIsFlagged(variable)) {
-    if (variable.value) return true;
-    if (typeof ref === 'string') return ref !== '';
-    return ref?.kind === 'inline' && ref.value !== '';
+    return isLiteralValue(variable.value) || holdsPlaintext(variable.secretRef);
   }
   return (
     typeof variable.value === 'string' &&
@@ -490,8 +490,8 @@ function redactVariables<T extends object>(node: T): T {
       const ref = variable.secretRef;
       return {
         ...variable,
-        value: '',
-        ...(ref !== undefined && !isSecretHandle(ref) ? { secretRef: redactSecret(ref) } : {}),
+        value: isLiteralValue(variable.value) ? '' : variable.value,
+        ...(ref !== undefined ? { secretRef: redactSecret(ref) } : {}),
       };
     }),
   };

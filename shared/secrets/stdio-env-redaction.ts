@@ -1,5 +1,12 @@
 import { isSecretFieldName } from './key-value-redaction';
-import { isSecretHandle, redactSecret, type SecretValue, unwrapSecret } from './secret-ref';
+import { isLiteralText, isLiteralValue, isReferenceOnly } from './reference-only';
+import {
+  holdsPlaintext,
+  isInlineSecretRef,
+  isSecretHandle,
+  redactSecret,
+  type SecretValue,
+} from './secret-ref';
 
 /**
  * MCP stdio launch env rows (`McpRequest.stdio.env`) before a collection is
@@ -7,6 +14,7 @@ import { isSecretHandle, redactSecret, type SecretValue, unwrapSecret } from './
  *
  * - A plain value is blanked (and the row flagged `secret`) when the row is
  *   already flagged secret or its NAME looks like a credential.
+ * - A value of only `{{variable}}` references is kept: it names the secret.
  * - A `secretRef` keeps handle references (opaque ids) and blanks inline
  *   plaintext, exactly like auth fields.
  *
@@ -21,14 +29,14 @@ export interface StdioEnvRow {
   secretRef?: SecretValue;
 }
 
-function plainIsSecret(row: StdioEnvRow): boolean {
-  return row.secret === true || isSecretFieldName(row.key);
+function holdsPlainSecret(row: StdioEnvRow): boolean {
+  return isLiteralValue(row.value) && (row.secret === true || isSecretFieldName(row.key));
 }
 
 export function redactStdioEnvRows<T extends StdioEnvRow>(rows: readonly T[]): T[] {
   return rows.map((row) => {
     let next = row;
-    if (plainIsSecret(row) && row.value !== '') next = { ...next, value: '', secret: true };
+    if (holdsPlainSecret(row)) next = { ...next, value: '', secret: true };
     if (row.secretRef !== undefined && !isSecretHandle(row.secretRef)) {
       next = { ...next, secretRef: redactSecret(row.secretRef) };
     }
@@ -36,16 +44,17 @@ export function redactStdioEnvRows<T extends StdioEnvRow>(rows: readonly T[]): T
   });
 }
 
+function isInlineReference(ref: SecretValue): boolean {
+  return isReferenceOnly(typeof ref === 'string' ? ref : isInlineSecretRef(ref) && ref.value);
+}
+
 /** Count rows that still carry plaintext credential material. */
 export function countStdioEnvInlineSecrets(rows: readonly StdioEnvRow[] | undefined): number {
   if (!rows) return 0;
   let count = 0;
   for (const row of rows) {
-    if (plainIsSecret(row) && row.value !== '') count++;
-    const ref = row.secretRef;
-    if (typeof ref === 'string' ? ref !== '' : ref?.kind === 'inline' && unwrapSecret(ref) !== '') {
-      count++;
-    }
+    if (holdsPlainSecret(row)) count++;
+    if (holdsPlaintext(row.secretRef)) count++;
   }
   return count;
 }
@@ -61,15 +70,12 @@ export function redactOcStdioEnv(env: readonly unknown[]): unknown[] {
     const e = entry as Record<string, unknown>;
     const name = typeof e.name === 'string' ? e.name : typeof e.key === 'string' ? e.key : '';
     const next: Record<string, unknown> = { ...e };
-    if (
-      typeof e.value === 'string' &&
-      e.value !== '' &&
-      (e.secret === true || isSecretFieldName(name))
-    ) {
+    if (isLiteralText(e.value) && (e.secret === true || isSecretFieldName(name))) {
       next.value = '';
       next.secret = true;
     }
-    if (e.secretRef !== undefined && !isSecretHandle(e.secretRef as SecretValue)) {
+    const ref = e.secretRef as SecretValue | undefined;
+    if (ref !== undefined && !isSecretHandle(ref) && !isInlineReference(ref)) {
       delete next.secretRef;
     }
     return next;

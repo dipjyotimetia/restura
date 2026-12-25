@@ -10,16 +10,12 @@
  * encrypted with a keychain-wrapped key and offers SecretRef handles.
  *
  * Same policy as export redaction (`collection-redaction.ts`): inline values
- * are blanked, SecretRef handles / external refs are preserved (opaque ids,
- * no plaintext), credential-named or `secret`-flagged header rows are blanked
+ * are blanked, SecretRef handles / external refs and values of only `{{var}}`
+ * references are preserved (no plaintext), credential-named or `secret`-flagged header rows are blanked
  * and the row kept so the request shape survives. The server URL loses any
  * `user:pass@` userinfo and the values of credential-named query params.
  */
-import {
-  REFERENCE_ONLY_VALUE,
-  redactUrlCredentialsForStorage,
-} from '../collections/postman/text-redaction';
-import { readKey, withKey } from '../object-keys';
+import { redactUrlCredentialsForStorage } from '../collections/postman/text-redaction';
 import type { AuthConfig, Collection, CollectionItem } from '../types';
 import { redactAuthConfigSecrets, redactOcBag } from './collection-redaction';
 import { redactSecretKeyValues, type SecretableRow } from './key-value-redaction';
@@ -32,58 +28,14 @@ interface McpCredentialBearer {
   auth?: AuthConfig | undefined;
 }
 
-function isReference(v: unknown): boolean {
-  const raw =
-    typeof v === 'string'
-      ? v
-      : (v as { kind?: string; value?: unknown })?.kind === 'inline'
-        ? (v as { value: unknown }).value
-        : undefined;
-  return typeof raw === 'string' && REFERENCE_ONLY_VALUE.test(raw.trim());
-}
-
-/**
- * `redactAuthConfigSecrets`, but inline secret fields that are a single
- * `{{var}}` reference survive (they hold no secret). Everything else is
- * blanked exactly as before.
- */
-/** Puts `value` back at `auth[group][field]` (copying the block), leaving other fields alone. */
-function restoreField<K extends 'bearer' | 'basic' | 'apiKey' | 'oauth2'>(
-  auth: AuthConfig,
-  group: K,
-  field: string,
-  value: unknown
-): void {
-  const block = auth[group];
-  if (block) auth[group] = withKey(block, field, value);
-}
-
-function redactAuthPreservingReferences(auth: AuthConfig): AuthConfig {
-  const redacted = redactAuthConfigSecrets(auth);
-  for (const group of ['bearer', 'basic', 'apiKey', 'oauth2'] as const) {
-    const src = auth[group];
-    if (!src || !redacted[group]) continue;
-    for (const field of ['token', 'password', 'value', 'accessToken']) {
-      const value = readKey(src, field);
-      if (field in src && isReference(value)) restoreField(redacted, group, field, value);
-    }
-  }
-  return redacted;
-}
-
 /** Copy of an MCP request / connection with credential values blanked. */
 export function redactMcpCredentials<T extends McpCredentialBearer>(value: T): T {
   const next = { ...value };
   if (typeof value.url === 'string') next.url = redactUrlCredentialsForStorage(value.url);
   if (Array.isArray(value.headers)) {
-    // A row whose value is exactly one `{{var}}` is a pointer, not a secret.
-    next.headers = value.headers.map((row) =>
-      typeof row.value === 'string' && REFERENCE_ONLY_VALUE.test(row.value.trim())
-        ? row
-        : (redactSecretKeyValues([row])?.[0] ?? row)
-    ) as T['headers'];
+    next.headers = redactSecretKeyValues(value.headers) as T['headers'];
   }
-  if (value.auth) next.auth = redactAuthPreservingReferences(value.auth);
+  if (value.auth) next.auth = redactAuthConfigSecrets(value.auth);
   return next;
 }
 

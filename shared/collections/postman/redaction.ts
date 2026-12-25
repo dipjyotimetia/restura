@@ -1,4 +1,5 @@
 import { isSecretFieldName, isSecretVariableName } from '../../secrets/key-value-redaction';
+import { isReferenceOnly } from '../../secrets/reference-only';
 import { isSecretHandle, type SecretValue } from '../../secrets/secret-ref';
 import { MAX_COLLECTION_TREE_DEPTH } from '../passthrough-bags';
 import {
@@ -11,7 +12,6 @@ import {
   countUrlStringSecrets,
   isSecretHeaderLine,
   isUrlHeaderName,
-  REFERENCE_ONLY_VALUE,
   redactTextCredentials,
   redactTextValueCredentials,
   redactUrlCredentialsForStorage,
@@ -70,18 +70,19 @@ function isNonEmptyScalar(v: unknown): boolean {
   return (typeof v === 'string' && v !== '') || typeof v === 'number';
 }
 
-/**
- * Any non-empty value (string, number, boolean, object) under a credential
- * key, except a SecretRef handle: like the typed model, handles are opaque
- * pointers that are preserved by redaction and never counted (ADR-0007).
- */
-function isCredentialValue(v: unknown): boolean {
-  return v !== undefined && v !== null && v !== '' && !isSecretHandle(v as SecretValue);
+/** A plaintext credential value (a value of only `{{var}}` references is a pointer). */
+function isPlaintextValue(v: unknown): boolean {
+  return isNonEmptyScalar(v) && !isReferenceOnly(v);
 }
 
-/** A plaintext credential value (a lone `{{var}}` reference is a pointer, not a secret). */
-function isPlaintextValue(v: unknown): boolean {
-  return isNonEmptyScalar(v) && !(typeof v === 'string' && REFERENCE_ONLY_VALUE.test(v.trim()));
+/**
+ * Any non-empty value (string, number, boolean, object) under a credential
+ * key, except a pointer: a SecretRef handle or only `{{var}}` references. Like
+ * the typed model, redaction preserves those and never counts them (ADR-0007).
+ */
+function isCredentialValue(v: unknown): boolean {
+  if (v === undefined || v === null || v === '' || isReferenceOnly(v)) return false;
+  return !isSecretHandle(v as SecretValue);
 }
 
 export function isPostmanAuthSecretKey(key: string): boolean {
@@ -153,9 +154,9 @@ function countPostmanAuthSecrets(auth: unknown, bagOnly: boolean): number {
 
 /** A Postman `{ key, value }` header / query / variable row holding a plaintext secret. */
 function isPostmanSecretRow(row: unknown): boolean {
-  if (!isObj(row) || !isNonEmptyScalar(row.value)) return false;
+  if (!isObj(row) || !isPlaintextValue(row.value)) return false;
   if (row.type === 'secret' || row.secret === true) return true;
-  return isPlaintextValue(row.value) && typeof row.key === 'string' && isSecretFieldName(row.key);
+  return typeof row.key === 'string' && isSecretFieldName(row.key);
 }
 
 function redactPostmanRows(rows: unknown): unknown {
@@ -169,11 +170,9 @@ function countPostmanRows(rows: unknown): number {
 
 /** A variable row holding a plaintext secret, by the same names as a typed variable. */
 function isPostmanSecretVariable(row: unknown): boolean {
-  if (!isObj(row) || !isNonEmptyScalar(row.value)) return false;
+  if (!isObj(row) || !isPlaintextValue(row.value)) return false;
   if (row.type === 'secret' || row.secret === true) return true;
-  return (
-    isPlaintextValue(row.value) && typeof row.key === 'string' && isSecretVariableName(row.key)
-  );
+  return typeof row.key === 'string' && isSecretVariableName(row.key);
 }
 
 /** Variable rows: the secret rule, and any other value loses URL credentials. */
@@ -420,7 +419,6 @@ export const UNSAFE_OBJECT_KEYS: ReadonlySet<string> = new Set([
 function hasCredentialContent(v: unknown): boolean {
   if (Array.isArray(v)) return v.length > 0;
   if (isObj(v)) return Object.keys(v).length > 0;
-  if (typeof v === 'string' && REFERENCE_ONLY_VALUE.test(v.trim())) return false;
   return isCredentialValue(v) && v !== false;
 }
 
