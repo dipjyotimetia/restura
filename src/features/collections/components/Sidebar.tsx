@@ -36,7 +36,7 @@ import {
 import { openCollectionItem } from '../lib/openCollectionItem';
 import { openHistoryEntry } from '../lib/openHistoryEntry';
 import { filterCollectionTree } from '../lib/sidebarSearch';
-import { useCollapseAllTree } from '../lib/treeEvents';
+import { useCollapseAllTree, useRevealCollection } from '../lib/treeEvents';
 import type { TreeActions, TreeState } from './CollectionTree';
 import { SidebarCollectionsPanel } from './SidebarCollectionsPanel';
 import { SidebarHistoryPanel } from './SidebarHistoryPanel';
@@ -211,6 +211,11 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
     },
     [expandCollection]
   );
+
+  useRevealCollection((collectionId) => {
+    setActiveTab('collections');
+    revealLocation(collectionId);
+  });
 
   // File collection state
   const conflicts = useFileCollectionStore((state) => state.conflicts);

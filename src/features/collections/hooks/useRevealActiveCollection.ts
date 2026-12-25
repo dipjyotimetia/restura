@@ -1,5 +1,6 @@
-import { type RefObject, useEffect } from 'react';
+import { type RefObject, useEffect, useEffectEvent } from 'react';
 import { useCollectionStore } from '@/store/useCollectionStore';
+import { useRevealCollection } from '../lib/treeEvents';
 
 /**
  * When the store's active collection changes (e.g. right after an import),
@@ -12,13 +13,18 @@ export function useRevealActiveCollection(
   makeTabStop: (row: HTMLElement) => void
 ): void {
   const activeCollectionId = useCollectionStore((s) => s.activeCollectionId);
-  useEffect(() => {
-    if (!activeCollectionId) return;
+  const reveal = (collectionId: string) => {
     const row = treeRef.current?.querySelector<HTMLElement>(
-      `[data-item-type="collection"][data-item-id="${CSS.escape(activeCollectionId)}"]`
+      `[data-item-type="collection"][data-item-id="${CSS.escape(collectionId)}"]`
     );
     if (!row) return;
     row.scrollIntoView?.({ block: 'nearest' });
     makeTabStop(row);
-  }, [activeCollectionId, treeRef, makeTabStop]);
+  };
+  const revealActive = useEffectEvent(reveal);
+  useEffect(() => {
+    if (activeCollectionId) revealActive(activeCollectionId);
+  }, [activeCollectionId]);
+  // Asked for again (a link to it): it may have been scrolled away since.
+  useRevealCollection(reveal);
 }

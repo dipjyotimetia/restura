@@ -25,8 +25,8 @@ export class DeepLinkController {
   private nextId = 1;
 
   receive(url: string): void {
-    const action = parseDeepLink(url);
-    if (!action || this.pending.length >= MAX_PENDING_DEEP_LINKS) return;
+    const action = parseDeepLink(url) ?? { kind: 'unreadable' as const };
+    if (this.pending.length >= MAX_PENDING_DEEP_LINKS) return;
     const fingerprint = JSON.stringify(action);
     if (this.fingerprints.has(fingerprint)) return;
     const payload: DeepLinkPayload = { ...action, deliveryId: `deep-link-${this.nextId++}` };

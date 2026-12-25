@@ -72,6 +72,17 @@ describe('deep-link contract', () => {
 });
 
 describe('DeepLinkController', () => {
+  it('delivers a link it cannot read, so the user is told, without its text', () => {
+    const controller = new DeepLinkController();
+    const contents = sender();
+    controller.ready(contents);
+    controller.receive('restura://bogus?token=abc');
+    expect(vi.mocked(contents.send).mock.calls[0]![1]).toEqual({
+      kind: 'unreadable',
+      deliveryId: expect.any(String),
+    });
+  });
+
   it('queues before ready, preserves FIFO, and requires acknowledgement', () => {
     const controller = new DeepLinkController();
     const contents = sender();

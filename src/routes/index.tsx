@@ -20,6 +20,7 @@ import { useAiChatStore } from '@/features/ai/store';
 import { ReplaceNewerDialog } from '@/features/collections/components/ReplaceNewerDialog';
 import { saveToCollectionBlockedReason } from '@/features/collections/lib/collectable';
 import { canSaveTab, saveTabBackToCollection } from '@/features/collections/lib/saveBack';
+import { useRevealCollection } from '@/features/collections/lib/treeEvents';
 import { CookieManagerHost } from '@/features/http/components/CookieManager/CookieManagerHost';
 import { queueAutoSend } from '@/features/http/lib/autoSend';
 import { setActiveHttpUrl } from '@/features/http/lib/setActiveHttpUrl';
@@ -323,6 +324,10 @@ export default function Home() {
     window.addEventListener('restura:open-release-notes', openReleaseNotes);
     return () => window.removeEventListener('restura:open-release-notes', openReleaseNotes);
   }, [openSettings]);
+
+  useRevealCollection(() => {
+    if (sidebarHidden) toggleSidebar();
+  });
 
   const handleOpenBugReport = useCallback(async () => {
     setBugReportScreenshot(undefined);

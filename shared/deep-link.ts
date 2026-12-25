@@ -42,7 +42,9 @@ export type DeepLinkAction =
    * deep link with a fragment is refused; the renderer still gates it
    * behind the import review dialog. Never log this payload.
    */
-  | ({ kind: 'share' } & ShareLinkParts);
+  | ({ kind: 'share' } & ShareLinkParts)
+  /** A restura:// link that says nothing Restura understands; only told to the user. */
+  | { kind: 'unreadable' };
 /**
  * Delivery envelope main sends to the renderer. `deliveryId` names this one
  * delivery (dedupe + acknowledgement); it must never reuse `id`, which the
