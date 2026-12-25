@@ -45,6 +45,8 @@ export function McpOAuthEditor({
     onChange({ ...auth, oauth2: { ...oauth2, ...patch, accessToken: '' } });
   const resolvedUrl = previewConnectText(serverUrl).trim();
   const clientId = oauth2.clientId?.trim() ?? '';
+  // The secret is only ever sent to the issuer named beside it.
+  const issuerMissing = Boolean(oauth2.clientSecret) && !oauth2.issuer?.trim();
   const [status, setStatus] = useState<OAuthStatus | null>(null);
 
   const refresh = useCallback(async () => {
@@ -75,90 +77,96 @@ export function McpOAuthEditor({
   return (
     <div className="space-y-3" data-testid="mcp-oauth-editor">
       <div>
-        <label htmlFor="mcp-oauth-client-id" className="text-sm font-medium mb-1.5 block">
+        <label htmlFor="mcp-oauth-client-id" className="sp-label mb-1.5 block">
           Client ID
         </label>
         <Input
           id="mcp-oauth-client-id"
           value={oauth2.clientId ?? ''}
           onChange={(event) => update({ clientId: event.target.value })}
-          placeholder="Leave empty to register dynamically"
+          placeholder="Registered for you if empty"
           className="font-mono"
           disabled={disabled}
         />
       </div>
       {clientId && (
         <div>
-          <label htmlFor="mcp-oauth-client-secret" className="text-sm font-medium mb-1.5 block">
-            Client secret <span className="text-sp-muted font-normal">(confidential clients)</span>
+          <label htmlFor="mcp-oauth-client-secret" className="sp-label mb-1.5 block">
+            Client secret
           </label>
           <SecretInput
             id="mcp-oauth-client-secret"
             value={oauth2.clientSecret}
             onChange={(clientSecret) => update({ clientSecret })}
-            placeholder="Optional — public clients use PKCE only"
+            placeholder="Optional"
             storageLabel="mcp.oauth2.clientSecret"
           />
         </div>
       )}
       {clientId && (
         <div>
-          <label htmlFor="mcp-oauth-issuer" className="text-sm font-medium mb-1.5 block">
+          <label htmlFor="mcp-oauth-issuer" className="sp-label mb-1.5 block">
             Authorization server issuer
           </label>
           <Input
             id="mcp-oauth-issuer"
             value={oauth2.issuer ?? ''}
             onChange={(event) => update({ issuer: event.target.value })}
-            placeholder="https://auth.example.com — required with a client secret"
+            placeholder="https://auth.example.com"
             className="font-mono"
             disabled={disabled}
+            aria-invalid={issuerMissing || undefined}
+            aria-describedby={issuerMissing ? 'mcp-oauth-issuer-error' : undefined}
           />
+          {issuerMissing && (
+            <p id="mcp-oauth-issuer-error" className="mt-1 text-sp-12 text-danger">
+              A client secret needs its issuer.
+            </p>
+          )}
         </div>
       )}
       <div>
-        <label htmlFor="mcp-oauth-scope" className="text-sm font-medium mb-1.5 block">
+        <label htmlFor="mcp-oauth-scope" className="sp-label mb-1.5 block">
           Scope
         </label>
         <Input
           id="mcp-oauth-scope"
           value={oauth2.scope ?? ''}
           onChange={(event) => update({ scope: event.target.value })}
-          placeholder="Optional — defaults to what the server advertises"
+          placeholder="What the server advertises if empty"
           className="font-mono"
           disabled={disabled}
         />
       </div>
       <div>
-        <label htmlFor="mcp-oauth-redirect" className="text-sm font-medium mb-1.5 block">
+        <label htmlFor="mcp-oauth-redirect" className="sp-label mb-1.5 block">
           Redirect URI
         </label>
         <Input
           id="mcp-oauth-redirect"
           value={oauth2.redirectUri ?? ''}
           onChange={(event) => update({ redirectUri: event.target.value })}
-          placeholder="Optional — http://127.0.0.1:<port>/callback if your client requires one"
+          placeholder="Optional, e.g. http://127.0.0.1:8080/callback"
           className="font-mono"
           disabled={disabled}
         />
       </div>
       <div
-        className="flex items-center justify-between gap-2 text-sp-11 font-mono text-sp-muted"
+        className="flex items-center justify-between gap-2 text-sp-12 text-sp-muted"
         data-testid="mcp-oauth-status"
       >
         <span>
           {status?.signedIn
-            ? `Signed in${status.expiresAt ? ` · token expires ${new Date(status.expiresAt).toLocaleTimeString()}` : ''}${status.canRefresh ? ' · auto-refresh' : ''}`
-            : 'Not signed in — Connect opens your browser to sign in.'}
+            ? `Signed in${
+                // A session that renews itself has no end the user must plan for.
+                status.expiresAt && !status.canRefresh
+                  ? ` until ${new Date(status.expiresAt).toLocaleTimeString()}`
+                  : ''
+              }`
+            : 'Not signed in. Connect opens your browser to sign in.'}
         </span>
         {(status?.signedIn || status?.dynamicallyRegistered) && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 px-2 text-sp-11"
-            onClick={() => void signOut()}
-            disabled={disabled}
-          >
+          <Button variant="ghost" size="sm" onClick={() => void signOut()} disabled={disabled}>
             Sign out
           </Button>
         )}

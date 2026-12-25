@@ -61,7 +61,7 @@ export function McpElicitationPrompt({ params, onRespond }: McpElicitationPrompt
       onSubmit={(event) => event.preventDefault()}
     >
       <div
-        className="max-h-[20vh] overflow-y-auto rounded-sp-btn border border-sp-line bg-sp-surface-lo px-3 py-2"
+        className="max-h-[20vh] overflow-y-auto rounded-sp-btn bg-sp-surface-lo px-3 py-2"
         aria-label="Server message"
       >
         <p className="text-sp-13 text-sp-text whitespace-pre-wrap break-words">{message}</p>
@@ -72,6 +72,7 @@ export function McpElicitationPrompt({ params, onRespond }: McpElicitationPrompt
             <McpArgumentField
               key={field.name}
               field={field}
+              showDescription
               value={values[field.name] ?? ''}
               {...(errors[field.name] ? { error: errors[field.name] } : {})}
               onChange={(value) => setValues((current) => ({ ...current, [field.name]: value }))}

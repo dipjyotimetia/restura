@@ -48,6 +48,7 @@ import {
   parseMcpOperation,
   serializeMcpOperation,
 } from '@/features/mcp/lib/mcpOperation';
+import { useMcpClientRequestStore } from '@/features/mcp/store/useMcpClientRequestStore';
 import {
   useMcpNotificationStore,
   useMcpNotifications,
@@ -62,7 +63,7 @@ import type { McpRequest, McpRoot } from '@/types';
 
 const NO_ROOTS: McpRoot[] = [];
 const MCP_REAUTH_PROMPT =
-  'Your MCP sign-in expired and could not be refreshed — click Connect to sign in again.';
+  'Your MCP sign-in expired and could not be refreshed. Click Connect to sign in again.';
 
 interface McpClientSession {
   connectionId: string;
@@ -180,6 +181,11 @@ export default function McpRequestBuilder() {
 
   // Server→client requests (elicitation / sampling) are desktop-only (#860).
   useMcpClientRequests(active?.id, active?.status);
+  // A modal never opens on top of another: this tab's dialogs step aside while
+  // the server waits for an answer, and come back after it.
+  const prompting = useMcpClientRequestStore((state) =>
+    state.requests.some((pending) => pending.connectionId === active?.id)
+  );
 
   const runningCall = useMcpRunningCall(activeTabId);
   const announcer = useOptionalAnnouncer();
@@ -495,26 +501,40 @@ export default function McpRequestBuilder() {
         onRefresh={handleRefresh}
         onConformance={() => setConformanceOpen(true)}
         onCode={() => setCodeOpen(true)}
+        prompting={prompting}
+        sessionActions={
+          <>
+            <McpPingButton onPing={handlePing} />
+            {supportsLogging && <McpLogLevelPicker onSetLevel={handleSetLogLevel} />}
+          </>
+        }
+        {...(isElectron()
+          ? {
+              roots: {
+                count: request.roots?.length ?? 0,
+                editor: (
+                  <McpRootsPanel
+                    key={active.id}
+                    roots={request.roots ?? NO_ROOTS}
+                    onSave={async (roots) => {
+                      const result = await pushMcpRoots(active.id, roots);
+                      // By tab: another one may have become active while main answered.
+                      if (result.ok && activeTabId) updateRequestForTab(activeTabId, { roots });
+                      return result;
+                    }}
+                  />
+                ),
+              },
+            }
+          : {})}
       />
-      <McpCodeDialog open={codeOpen} onOpenChange={setCodeOpen} request={request} />
+      <McpCodeDialog open={codeOpen && !prompting} onOpenChange={setCodeOpen} request={request} />
       <McpConformanceDialog
-        open={conformanceOpen}
+        open={conformanceOpen && !prompting}
         onOpenChange={setConformanceOpen}
         getEndpoint={resolveEndpoint}
         tools={tools}
       />
-      {isElectron() && (
-        <McpRootsPanel
-          key={active.id}
-          roots={request.roots ?? NO_ROOTS}
-          onSave={async (roots) => {
-            const result = await pushMcpRoots(active.id, roots);
-            // By tab: another one may have become active while main answered.
-            if (result.ok && activeTabId) updateRequestForTab(activeTabId, { roots });
-            return result;
-          }}
-        />
-      )}
       <McpClientRequestDialog
         connectionId={active.id}
         connectionName={request.name || 'MCP connection'}
@@ -525,13 +545,6 @@ export default function McpRequestBuilder() {
             : undefined
         }
       />
-
-      {active.status === 'connected' && (
-        <Floater className="mx-pane mb-pane flex h-9 shrink-0 items-center gap-3 px-3">
-          <McpPingButton onPing={handlePing} />
-          {supportsLogging && <McpLogLevelPicker onSetLevel={handleSetLogLevel} />}
-        </Floater>
-      )}
 
       <div className="flex-1 flex max-sm:flex-col gap-pane px-pane pb-pane overflow-hidden max-sm:overflow-y-auto min-h-0">
         {showCatalog && (
@@ -596,6 +609,8 @@ export default function McpRequestBuilder() {
           ) : (
             <McpInvokeForm
               tab={discoveryTab}
+              connected={active.status === 'connected'}
+              catalogOpen={showCatalog}
               tool={tools.find((tool) => tool.name === selectedToolName) ?? null}
               prompt={prompts.find((prompt) => prompt.name === selectedPromptName) ?? null}
               toolArguments={operation?.kind === 'tool' ? operation.arguments : undefined}

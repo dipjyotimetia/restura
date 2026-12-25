@@ -74,7 +74,7 @@ describe('McpConformanceDialog (#911)', () => {
       approvedTools: [],
     });
     expect(screen.getByText(/\$\.n: expected number/)).toBeInTheDocument();
-    expect(screen.getByText(/both eras must connect/)).toBeInTheDocument();
+    expect(screen.getByText(/only when the server answers in both/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /export markdown/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /export json/i })).toBeInTheDocument();
   });
@@ -90,7 +90,7 @@ describe('McpConformanceDialog (#911)', () => {
         run={run}
       />
     );
-    await userEvent.click(screen.getByRole('checkbox', { name: /probe error handling/i }));
+    await userEvent.click(screen.getByRole('checkbox', { name: /check error handling/i }));
     await userEvent.click(screen.getByRole('button', { name: /run conformance check/i }));
     await waitFor(() => expect(run).toHaveBeenCalled());
     expect((run.mock.calls[0]?.[0] as McpConformanceRunInput).errorProbes).toBe(true);
@@ -191,7 +191,7 @@ describe('McpConformanceDialog (#911)', () => {
         run={run}
       />
     );
-    await userEvent.click(screen.getByLabelText(/read-only \+ chosen tools/i));
+    await userEvent.click(screen.getByLabelText(/the ones I choose/i));
     expect(screen.getByLabelText('plain')).toBeInTheDocument();
     expect(screen.queryByLabelText('peek')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('rm_rf')).not.toBeInTheDocument();
@@ -213,9 +213,9 @@ describe('McpConformanceDialog (#911)', () => {
         run={run}
       />
     );
-    await userEvent.click(screen.getByLabelText(/read-only \+ chosen tools/i));
+    await userEvent.click(screen.getByLabelText(/the ones I choose/i));
     await userEvent.click(screen.getByLabelText('plain'));
-    await userEvent.click(screen.getByLabelText(/^read-only tools/i));
+    await userEvent.click(screen.getByLabelText(/marks read-only/i));
     await userEvent.click(screen.getByRole('button', { name: /run conformance check/i }));
     const call = run.mock.calls[0]?.[0] as McpConformanceRunInput;
     expect(call.sampleCalls).toBe('read-only');
@@ -288,7 +288,7 @@ describe('McpConformanceDialog report variants', () => {
         run={run}
       />
     );
-    await userEvent.click(screen.getByLabelText(/read-only \+ chosen tools/i));
+    await userEvent.click(screen.getByLabelText(/the ones I choose/i));
     await userEvent.click(screen.getByLabelText('plain'));
     await userEvent.click(screen.getByLabelText('plain'));
     await userEvent.click(screen.getByRole('button', { name: /run conformance check/i }));
@@ -296,7 +296,7 @@ describe('McpConformanceDialog report variants', () => {
     expect((run.mock.calls[0]?.[0] as McpConformanceRunInput).approvedTools).toEqual([]);
   });
 
-  it('shows "No findings." and an empty-tools hint', async () => {
+  it('counts nothing when there are no findings, and hints at an empty tool list', async () => {
     const run = vi.fn().mockResolvedValue({ ok: true, report: { ...report, findings: [] } });
     render(
       <McpConformanceDialog
@@ -307,9 +307,10 @@ describe('McpConformanceDialog report variants', () => {
         run={run}
       />
     );
-    await userEvent.click(screen.getByLabelText(/read-only \+ chosen tools/i));
-    expect(screen.getByText(/connect and discover tools first/i)).toBeInTheDocument();
+    await userEvent.click(screen.getByLabelText(/the ones I choose/i));
+    expect(screen.getByText(/connect to the server first/i)).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /run conformance check/i }));
-    expect(await screen.findByText('No findings.')).toBeInTheDocument();
+    expect(await screen.findByTestId('conformance-report')).toBeInTheDocument();
+    expect(screen.queryByRole('list', { name: 'Findings' })).toBeNull();
   });
 });

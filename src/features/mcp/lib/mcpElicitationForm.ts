@@ -74,7 +74,7 @@ export function buildElicitationForm(requestedSchema: unknown): ElicitationFormM
         : undefined;
     const description = [prop.title, prop.description, choices ? describeChoices(choices) : null]
       .filter((part): part is string => typeof part === 'string' && part.length > 0)
-      .join(' — ');
+      .join('. ');
     fields.push({
       name,
       type,

@@ -79,7 +79,8 @@ test('MCP sign-in can be abandoned, and shows as signed in once done', async ({
     const field = page.getByPlaceholder('https://mcp.example.com/v1/server');
     await field.click();
     await page.keyboard.type(mcp.url);
-    await page.getByRole('button', { name: 'Auth', exact: true }).click();
+    await page.getByRole('button', { name: /^Options/ }).click();
+    await page.getByRole('tab', { name: 'Auth', exact: true }).click();
     await page.getByRole('radio', { name: 'OAuth 2.1' }).click();
     await expect(page.getByTestId('mcp-oauth-status')).toContainText('Not signed in');
 

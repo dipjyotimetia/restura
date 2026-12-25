@@ -27,8 +27,9 @@ function openTab(url: string): string {
 const show = (tabId: string) => act(() => useRequestStore.setState({ activeTabId: tabId }));
 
 async function saveRoot(uri: string) {
-  const panel = screen.getByRole('button', { name: /^Roots/ });
-  if (panel.getAttribute('aria-expanded') === 'false') fireEvent.click(panel);
+  const options = screen.getByRole('button', { name: /^Options/ });
+  if (options.getAttribute('aria-expanded') === 'false') fireEvent.click(options);
+  fireEvent.click(screen.getByRole('tab', { name: /^Roots/ }));
   fireEvent.click(screen.getByRole('button', { name: 'Add root' }));
   fireEvent.change(screen.getByLabelText('Root 1 URI'), { target: { value: uri } });
   fireEvent.click(screen.getByRole('button', { name: 'Save roots' }));
@@ -81,7 +82,7 @@ describe('MCP tabs', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
     fireEvent.click(screen.getByRole('button', { name: /only-tool/ }));
-    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));
     expect(await screen.findByText(/answer for the first tab/)).toBeInTheDocument();
     const firstConnection = useMcpStore.getState().connectionByTabId[first] ?? '';
     act(() =>
@@ -178,7 +179,7 @@ it('keeps Cancel while a call runs and another catalog tab is open', async () =>
   fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
   fireEvent.click(screen.getByRole('button', { name: /only-tool/ }));
   bridge.mcp.request.mockImplementation(() => new Promise(() => undefined));
-  fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));
 
   fireEvent.click(screen.getByRole('tab', { name: /Events/ }));
   expect(await screen.findByRole('button', { name: 'Cancel' })).toBeInTheDocument();

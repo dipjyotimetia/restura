@@ -4,8 +4,8 @@ import {
   conformanceReportToMarkdown,
 } from '@shared/protocol/mcp-conformance-report';
 import { isDestructiveTool, mcpToolDisplayName } from '@shared/protocol/mcp-tool-descriptor';
-import { Download } from 'lucide-react';
 import { useState } from 'react';
+import { ShowMore } from '@/components/shared/ShowMore';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -14,6 +14,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { HelpTip } from '@/components/ui/spatial';
 import {
   type McpConformanceRunInput,
   type McpConformanceRunResult,
@@ -43,19 +44,13 @@ interface McpConformanceDialogProps {
   run?: (input: McpConformanceRunInput) => Promise<McpConformanceRunResult>;
 }
 
-const SAMPLE_OPTIONS: Array<{ value: McpSampleCallMode; label: string; hint: string }> = [
-  { value: 'off', label: 'No tool calls', hint: 'Handshake, listings and descriptor checks only' },
-  {
-    value: 'read-only',
-    label: 'Read-only tools',
-    hint: 'Calls tools the server claims are read-only (readOnlyHint) with minimal arguments; the claim is not verified',
-  },
-  {
-    value: 'selected',
-    label: 'Read-only + chosen tools',
-    hint: 'Also calls the non-destructive tools you tick below',
-  },
+const SAMPLE_OPTIONS: Array<{ value: McpSampleCallMode; label: string }> = [
+  { value: 'off', label: 'No tools' },
+  { value: 'read-only', label: 'Tools the server marks read-only' },
+  { value: 'selected', label: 'Read-only tools and the ones I choose' },
 ];
+
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`;
 
 function download(name: string, text: string, type: string) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -69,25 +64,25 @@ function download(name: string, text: string, type: string) {
 }
 
 const SEVERITY_STYLE = {
-  error: 'text-[var(--color-danger)]',
-  warning: 'text-[var(--color-warning)]',
+  error: 'text-danger',
+  warning: 'text-warning',
   info: 'text-sp-muted',
 } as const;
 
 function ReportView({ report }: { report: McpConformanceReport }) {
   const { errors, warnings, info } = report.summary;
+  const differences = report.findings.filter((f) => f.era === 'cross-era').length;
   return (
     <div className="flex flex-col gap-3 text-sp-12" data-testid="conformance-report">
-      <p>
-        <strong>{errors}</strong> error(s), <strong>{warnings}</strong> warning(s),{' '}
-        <strong>{info}</strong> note(s)
+      <p className="text-sp-13 font-medium text-sp-text">
+        {[count(errors, 'error'), count(warnings, 'warning'), count(info, 'note')].join(', ')}
       </p>
       <table className="w-full text-left">
         <thead>
           <tr className="sp-label">
-            <th>Era</th>
-            <th>Status</th>
             <th>Protocol</th>
+            <th>Status</th>
+            <th>Version</th>
             <th>Tools</th>
             <th>Resources</th>
             <th>Prompts</th>
@@ -108,24 +103,27 @@ function ReportView({ report }: { report: McpConformanceReport }) {
       </table>
       {report.diff ? (
         <p data-testid="conformance-diff">
-          Era diff: {report.findings.filter((f) => f.era === 'cross-era').length} difference(s)
-          between legacy and modern.
+          {count(differences, 'difference')} between the legacy and the modern protocol.
         </p>
       ) : (
-        <p className="text-sp-muted">No era diff: both eras must connect to compare them.</p>
+        <p className="text-sp-muted">
+          The protocols can be compared only when the server answers in both.
+        </p>
       )}
-      {report.findings.length === 0 ? (
-        <p>No findings.</p>
-      ) : (
-        <ul className="flex flex-col gap-1 max-h-60 overflow-auto" aria-label="Findings">
-          {report.findings.map((f, i) => (
-            <li key={`${f.era}-${f.code}-${f.subject ?? ''}-${i}`} className="font-mono">
-              <span className={cn(' mr-1.5', SEVERITY_STYLE[f.severity])}>{f.severity}</span>
-              <span className="text-sp-dim mr-1.5">[{f.era}]</span>
-              {f.subject && <span className="mr-1.5">{f.subject}:</span>}
-              {f.message}
-            </li>
-          ))}
+      {report.findings.length > 0 && (
+        <ul className="flex flex-col gap-1" aria-label="Findings">
+          <ShowMore items={[...report.findings.entries()]} limit={20}>
+            {([i, f]) => (
+              <li key={i} className="[overflow-wrap:anywhere]">
+                <span className={cn('mr-2 font-medium', SEVERITY_STYLE[f.severity])}>
+                  {f.severity}
+                </span>
+                <span className="mr-2 text-sp-muted">{f.era}</span>
+                {f.subject && <code className="mr-2 font-mono text-sp-11-5">{f.subject}</code>}
+                {f.message}
+              </li>
+            )}
+          </ShowMore>
         </ul>
       )}
       <div className="flex gap-2">
@@ -136,7 +134,6 @@ function ReportView({ report }: { report: McpConformanceReport }) {
             download('mcp-conformance.md', conformanceReportToMarkdown(report), 'text/markdown')
           }
         >
-          <Download className="h-3.5 w-3.5" />
           Export Markdown
         </Button>
         <Button
@@ -146,7 +143,6 @@ function ReportView({ report }: { report: McpConformanceReport }) {
             download('mcp-conformance.json', conformanceReportToJson(report), 'application/json')
           }
         >
-          <Download className="h-3.5 w-3.5" />
           Export JSON
         </Button>
       </div>
@@ -209,71 +205,69 @@ export function McpConformanceDialog({
         <DialogHeader>
           <DialogTitle>MCP conformance report</DialogTitle>
           <DialogDescription>
-            Connects in the legacy (initialize) and modern (2026-07-28) protocol eras, checks
-            handshake, listings and structured output, and diffs the two.
+            Checks the server in the legacy and the modern (2026-07-28) MCP protocol.
             {!isElectron() &&
-              ' The web app can only exercise the legacy era; use the desktop app or CLI for both.'}
+              ' The web app checks only the legacy one. Use the desktop app or the CLI for both.'}
           </DialogDescription>
         </DialogHeader>
 
         <fieldset className="flex flex-col gap-1.5">
-          <legend className="sp-label mb-1">Sample tool calls</legend>
+          <legend className="sp-label mb-1">Tools to call</legend>
           {SAMPLE_OPTIONS.map((o) => (
-            <label key={o.value} className="flex items-start gap-2 text-sp-12">
+            <label key={o.value} className="flex items-center gap-2 text-sp-12">
               <input
                 type="radio"
                 name="conformance-sample-mode"
                 checked={mode === o.value}
                 onChange={() => setMode(o.value)}
-                className="mt-0.5"
               />
-              <span>
-                {o.label}
-                <span className="block text-sp-dim">{o.hint}</span>
-              </span>
+              {o.label}
             </label>
           ))}
           {mode === 'selected' && (
             <div className="ml-6 mt-1 flex flex-col gap-1" aria-label="Tools to call">
               {candidates.length === 0 ? (
-                <p className="text-sp-12 text-sp-dim">
-                  Connect and discover tools first to choose which to call.
+                <p className="text-sp-12 text-sp-muted">
+                  {tools.length === 0 ? 'Connect to the server first.' : 'No other tools to call.'}
                 </p>
               ) : (
-                candidates.map((t) => (
-                  <label key={t.name} className="flex items-center gap-2 text-sp-12 font-mono">
-                    <input
-                      type="checkbox"
-                      checked={approved.has(t.name)}
-                      onChange={() => toggle(t.name)}
-                    />
-                    {mcpToolDisplayName(t)}
-                  </label>
-                ))
+                <ShowMore items={candidates} limit={20}>
+                  {(t) => (
+                    <label key={t.name} className="flex items-center gap-2 text-sp-12 font-mono">
+                      <input
+                        type="checkbox"
+                        checked={approved.has(t.name)}
+                        onChange={() => toggle(t.name)}
+                      />
+                      {mcpToolDisplayName(t)}
+                    </label>
+                  )}
+                </ShowMore>
               )}
-              <p className="text-sp-12 text-sp-dim">
-                Destructive tools are never called. Annotations are server-provided hints, so only
-                tick tools you trust.
-              </p>
             </div>
+          )}
+          {mode !== 'off' && (
+            <p className="text-sp-12 text-warning">
+              The tools run with minimal arguments. Read-only is the server's own claim and is not
+              verified. Tools marked destructive are never called.
+            </p>
           )}
         </fieldset>
 
-        <label className="flex items-start gap-2 text-sp-12">
-          <input
-            type="checkbox"
-            checked={errorProbes}
-            onChange={(e) => setErrorProbes(e.target.checked)}
-            className="mt-0.5"
-          />
-          <span>
-            Probe error handling
-            <span className="block text-sp-dim">
-              Calls a tool that does not exist, asks for an unknown task id and, when sample calls
-              are on, sends the allowed tools a call missing its required arguments
-            </span>
-          </span>
-        </label>
+        <div className="flex items-center gap-1 text-sp-12">
+          <label className="flex items-center gap-2">
+            <input
+              type="checkbox"
+              checked={errorProbes}
+              onChange={(e) => setErrorProbes(e.target.checked)}
+            />
+            Check error handling
+          </label>
+          <HelpTip label="error handling">
+            Calls a tool that does not exist and asks for an unknown task. If tools may be called,
+            it also calls them without their required arguments.
+          </HelpTip>
+        </div>
 
         <div>
           <Button variant="cta" size="cta" onClick={handleRun} loading={running}>
@@ -282,7 +276,7 @@ export function McpConformanceDialog({
         </div>
 
         {error && (
-          <div role="alert" className="text-sp-12 text-[var(--color-danger)]">
+          <div role="alert" className="text-sp-12 text-danger">
             {error}
           </div>
         )}

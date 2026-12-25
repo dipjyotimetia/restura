@@ -2,41 +2,44 @@ import { isDestructiveTool } from '@shared/protocol/mcp-tool-descriptor';
 import { cn } from '@/lib/shared/utils';
 import type { McpToolDescriptor } from '@/types';
 
-const HINT_BADGE_CLASS =
-  'inline-flex items-center px-1.5 h-4 rounded-sp-chip font-mono font-bold text-sp-11';
-
 /**
  * Behaviour hints from the server. Untrusted: they describe what the server
  * claims, so the tooltip says so and nothing here gates on them for security.
+ * Only `destructive` is a badge; the rest is quiet text.
  */
 export function McpToolHintBadges({
   tool,
+  destructiveOnly = false,
   className,
 }: {
   tool: McpToolDescriptor;
+  /** Lists show the one hint that calls for care. */
+  destructiveOnly?: boolean;
   className?: string;
 }) {
   const a = tool.annotations;
   if (!a) return null;
-  const badges: Array<{ label: string; color: string }> = [];
-  if (a.readOnlyHint === true) badges.push({ label: 'READ-ONLY', color: 'var(--color-success)' });
-  if (isDestructiveTool(tool)) badges.push({ label: 'DESTRUCTIVE', color: 'var(--color-danger)' });
-  if (a.idempotentHint === true) badges.push({ label: 'IDEMPOTENT', color: 'var(--sp-accent)' });
-  if (a.openWorldHint === true) badges.push({ label: 'OPEN-WORLD', color: 'var(--color-warning)' });
-  if (badges.length === 0) return null;
+  const hints: string[] = [];
+  if (!destructiveOnly) {
+    if (a.readOnlyHint === true) hints.push('Read-only');
+    if (a.idempotentHint === true) hints.push('Safe to repeat');
+    if (a.openWorldHint === true) hints.push('Reaches external systems');
+  }
+  const destructive = isDestructiveTool(tool);
+  if (!destructive && hints.length === 0) return null;
   return (
-    <div className={cn('flex flex-wrap gap-1', className)}>
-      {badges.map((b) => (
-        <span
-          key={b.label}
-          title="Server-declared hint (untrusted)"
-          className={HINT_BADGE_CLASS}
-          style={{
-            color: b.color,
-            background: `color-mix(in srgb, ${b.color} 14%, transparent)`,
-          }}
-        >
-          {b.label}
+    <div
+      className={cn('flex flex-wrap items-center gap-x-3 gap-y-1 text-sp-11', className)}
+      title="According to the server. Not verified."
+    >
+      {destructive && (
+        <span className="rounded-sp-chip bg-danger/15 px-1.5 font-medium text-danger">
+          Destructive
+        </span>
+      )}
+      {hints.map((hint) => (
+        <span key={hint} className="text-sp-muted">
+          {hint}
         </span>
       ))}
     </div>

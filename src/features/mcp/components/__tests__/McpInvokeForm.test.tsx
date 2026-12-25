@@ -18,13 +18,11 @@ const tool: McpToolDescriptor = {
 };
 
 describe('McpInvokeForm', () => {
-  it('explains where server events appear when the Events tab is active', () => {
+  it('has nothing to call while the Events tab is active', () => {
     render(
       <McpInvokeForm tab="events" tool={null} prompt={null} onCall={vi.fn()} onGet={vi.fn()} />
     );
-    expect(
-      screen.getByText('Server notifications stream into the Events list')
-    ).toBeInTheDocument();
+    expect(screen.getByText('Choose a tool or prompt.')).toBeInTheDocument();
   });
 
   it('keeps schema flattening at the invocation boundary', () => {
@@ -126,9 +124,9 @@ describe('McpInvokeForm', () => {
         onGet={vi.fn()}
       />
     );
-    fireEvent.change(screen.getByPlaceholderText('integer'), { target: { value: '7' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'n' }), { target: { value: '7' } });
     fireEvent.change(screen.getByRole('combobox'), { target: { value: '2' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));
     expect(onCall).toHaveBeenCalled();
     expect(onCall.mock.calls[0]![1]).toEqual({ n: 7, e: 2 });
   });
@@ -138,10 +136,10 @@ describe('McpInvokeForm', () => {
 
     render(<McpInvokeForm tab="tools" tool={tool} prompt={null} onCall={onCall} onGet={vi.fn()} />);
 
-    fireEvent.change(screen.getByPlaceholderText('integer'), {
+    fireEvent.change(screen.getByRole('textbox', { name: 'attempts' }), {
       target: { value: '1.5' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));
 
     expect(onCall).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent('Enter a valid integer.');
@@ -160,7 +158,7 @@ describe('McpInvokeForm', () => {
         onToolArgumentsChange={onToolArgumentsChange}
       />
     );
-    expect(screen.getByPlaceholderText('integer')).toHaveValue('3');
+    expect(screen.getByRole('textbox', { name: 'attempts' })).toHaveValue('3');
     rerender(
       <McpInvokeForm
         tab="tools"
@@ -186,7 +184,7 @@ describe('McpInvokeForm', () => {
         onToolArgumentsChange={onToolArgumentsChange}
       />
     );
-    fireEvent.change(screen.getByPlaceholderText('integer'), { target: { value: '4' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'attempts' }), { target: { value: '4' } });
     expect(onToolArgumentsChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ attempts: 4 })
     );
@@ -210,8 +208,8 @@ describe('McpInvokeForm', () => {
         />
       );
       expect(screen.getByText('Drop table')).toBeInTheDocument();
-      expect(screen.getByText('DESTRUCTIVE')).toBeInTheDocument();
-      expect(screen.getByText('IDEMPOTENT')).toBeInTheDocument();
+      expect(screen.getByText('Destructive')).toBeInTheDocument();
+      expect(screen.getByText('Safe to repeat')).toBeInTheDocument();
     });
 
     it('asks for confirmation before invoking a destructive tool, and cancel does not call', async () => {
@@ -225,9 +223,9 @@ describe('McpInvokeForm', () => {
           onGet={vi.fn()}
         />
       );
-      fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));
       expect(onCall).not.toHaveBeenCalled();
-      expect(await screen.findByText(/Invoke destructive tool "Drop table"\?/)).toBeInTheDocument();
+      expect(await screen.findByText(/Call destructive tool "Drop table"\?/)).toBeInTheDocument();
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
       expect(onCall).not.toHaveBeenCalled();
     });
@@ -243,9 +241,9 @@ describe('McpInvokeForm', () => {
           onGet={vi.fn()}
         />
       );
-      fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));
       const dialog = await screen.findByRole('alertdialog');
-      fireEvent.click(within(dialog).getByRole('button', { name: 'Invoke' }));
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Call tool' }));
       await waitFor(() =>
         expect(onCall).toHaveBeenCalledWith(destructive, {}, expect.any(AbortSignal))
       );
@@ -262,10 +260,10 @@ describe('McpInvokeForm', () => {
           onGet={vi.fn()}
         />
       );
-      fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));
       await waitFor(() => expect(onCall).toHaveBeenCalled());
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
-      expect(screen.getByText('READ-ONLY')).toBeInTheDocument();
+      expect(screen.getByText('Read-only')).toBeInTheDocument();
     });
   });
 
@@ -291,7 +289,7 @@ describe('McpInvokeForm', () => {
     );
     expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));
     const cancel = await screen.findByRole('button', { name: 'Cancel' });
     expect(signal?.aborted).toBe(false);
 
@@ -328,7 +326,7 @@ describe('McpInvokeForm schema-aware fields (M8)', () => {
     fireEvent.change(mode, { target: { value: 'fast' } });
     fireEvent.click(screen.getByRole('switch', { name: 'verbose' }));
     expect(screen.getByRole('textbox', { name: 'limit' })).toHaveValue('10');
-    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));
     expect(onCall).toHaveBeenCalledWith(
       richTool,
       { mode: 'fast', verbose: true, limit: 10 },
@@ -362,7 +360,7 @@ describe('McpInvokeForm schema-aware fields (M8)', () => {
       target: { value: 'double' },
     });
     fireEvent.change(screen.getByLabelText('note'), { target: { value: 'late arrival' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));
     expect(onCall).toHaveBeenCalledWith(
       pydantic,
       { guest: { name: 'Ada' }, room: 'double', note: 'late arrival' },
@@ -399,7 +397,7 @@ describe('McpInvokeForm schema-aware fields (M8)', () => {
     );
     const limit = screen.getByRole('textbox', { name: 'limit' });
     fireEvent.change(limit, { target: { value: '99' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));
     expect(onCall).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent('at most 50');
   });
@@ -413,7 +411,7 @@ describe('McpInvokeForm schema-aware fields (M8)', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Arguments (JSON)' }), {
       target: { value: '{"mode":"fast","extra":[1]}' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));
     expect(onCall).toHaveBeenCalledWith(
       richTool,
       { mode: 'fast', extra: [1] },
@@ -459,7 +457,7 @@ describe('McpInvokeForm schema-aware fields (M8)', () => {
         toolArguments={{ mode: 'fast', extra: ['{{who}}', '{{gone}}'] }}
       />
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));
     expect(onCall).toHaveBeenCalledWith(
       richTool,
       { mode: 'fast', extra: ['ann', '{{gone}}'] },
@@ -484,7 +482,7 @@ describe('McpInvokeForm schema-aware fields (M8)', () => {
         toolArguments={{ mode: 'fast', extra: '{{bad}}' }}
       />
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));
     expect(onCall).not.toHaveBeenCalled();
     expect(JSON.parse(rawBox().value)).toEqual({ mode: 'fast', extra: '{{bad}}' });
     expect(screen.getByRole('alert')).toHaveTextContent('Enter valid JSON');
@@ -586,7 +584,7 @@ describe('McpInvokeForm {{var}} resolution (#890)', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'filter' }), {
       target: { value: '{"q":"{{name}}","max":{{n}}}' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));
     await waitFor(() => expect(onCall).toHaveBeenCalled());
     expect(onCall).toHaveBeenCalledWith(
       typedTool,
@@ -624,7 +622,7 @@ describe('McpInvokeForm {{var}} resolution (#890)', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'limit' }), {
       target: { value: '{{count}}' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));
     expect(onCall).not.toHaveBeenCalled();
     expect(screen.getByRole('alert')).toHaveTextContent('{{count}}');
   });
@@ -645,7 +643,7 @@ describe('McpInvokeForm {{var}} resolution (#890)', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Arguments (JSON)' }), {
       target: { value: '{"n":{{n}},"name":"{{name}}","key":"{{token}}"}' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));
     await waitFor(() => expect(onCall).toHaveBeenCalled());
     expect(onCall).toHaveBeenCalledWith(
       rawTool,
@@ -672,12 +670,14 @@ describe('McpInvokeForm {{var}} resolution (#890)', () => {
       arguments: [{ name: 'who', description: 'The guest', required: true }],
     };
     const { rerender } = render(form('greet', greet));
-    for (const text of ['Says hello', 'The guest', 'REQUIRED']) {
+    for (const text of ['Says hello', 'required']) {
       expect(screen.getByText(text)).toBeInTheDocument();
     }
+    fireEvent.click(screen.getByRole('button', { name: 'About who' }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('The guest');
     expect(screen.getByLabelText('who')).toHaveValue('Ada');
     fireEvent.change(screen.getByLabelText('who'), { target: { value: '{{raw}}' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Get prompt' }));
     await waitFor(() => expect(onGet).toHaveBeenCalledTimes(1));
     expect(onGet.mock.calls[0]).toEqual([
       expect.objectContaining({ name: 'greet' }),
@@ -690,14 +690,44 @@ describe('McpInvokeForm {{var}} resolution (#890)', () => {
   });
 
   it.each([
-    ['resources', 'Select a resource from the list and press Read'],
-    ['templates', 'Select a resource template to fill in its parameters'],
-    ['log', 'The latest call appears in the Result panel'],
-    ['tools', 'Choose a tool or prompt from the catalog'],
-    ['prompts', 'Choose a tool or prompt from the catalog'],
+    ['resources', 'Choose a resource to read.'],
+    ['log', 'Choose a tool or prompt.'],
+    ['tools', 'Choose a tool or prompt.'],
+    ['prompts', 'Choose a tool or prompt.'],
   ] as const)('says what to do on the empty %s tab', (tab, hint) => {
     render(<McpInvokeForm tab={tab} tool={null} prompt={null} onCall={vi.fn()} onGet={vi.fn()} />);
     expect(screen.getByText(hint)).toBeInTheDocument();
+  });
+
+  it('points at the next step while there is no session, or no list on screen', () => {
+    const form = (props: { connected?: boolean; catalogOpen?: boolean }) => (
+      <McpInvokeForm
+        tab="tools"
+        tool={null}
+        prompt={null}
+        onCall={vi.fn()}
+        onGet={vi.fn()}
+        {...props}
+      />
+    );
+    const { rerender } = render(form({ connected: false }));
+    expect(screen.getByText('Connect to a server to list its tools.')).toBeInTheDocument();
+    rerender(form({ catalogOpen: false }));
+    expect(screen.getByText('Open Tools to choose a tool or prompt.')).toBeInTheDocument();
+  });
+
+  it('cannot call a saved tool before there is a session', () => {
+    render(
+      <McpInvokeForm
+        tab="tools"
+        tool={tool}
+        prompt={null}
+        onCall={vi.fn()}
+        onGet={vi.fn()}
+        connected={false}
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Call tool' })).toBeDisabled();
   });
 
   it('resolves prompt arguments and passes the masked copy', async () => {
@@ -714,7 +744,7 @@ describe('McpInvokeForm {{var}} resolution (#890)', () => {
     );
     fireEvent.change(screen.getByLabelText('who'), { target: { value: '{{topic}}' } });
     fireEvent.change(screen.getByLabelText('secret'), { target: { value: '{{token}}' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Get prompt' }));
     await waitFor(() => expect(onGet).toHaveBeenCalled());
     expect(onGet).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'greet' }),

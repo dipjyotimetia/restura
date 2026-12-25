@@ -37,13 +37,13 @@ function renderPanel(log: PanelProps['log'] = [], moreTools: PanelProps['tools']
 }
 
 describe('McpDiscoveryPanel (#880, #868)', () => {
-  it('shows display titles (with the programmatic name) and hint badges', () => {
+  it('shows display titles (with the programmatic name) and marks destructive tools', () => {
     renderPanel();
     expect(screen.getByText('Remove everything')).toBeInTheDocument();
     expect(screen.getByText('rm_rf')).toBeInTheDocument();
-    expect(screen.getByText('DESTRUCTIVE')).toBeInTheDocument();
-    expect(screen.getByText('OPEN-WORLD')).toBeInTheDocument();
-    expect(screen.getByText('READ-ONLY')).toBeInTheDocument();
+    expect(screen.getByText('Destructive')).toBeInTheDocument();
+    // The other hints are in the tool's own form.
+    expect(screen.queryByText('Read-only')).toBeNull();
     expect(screen.getAllByText('plain')).toHaveLength(1);
   });
 
@@ -88,9 +88,10 @@ describe('McpDiscoveryPanel (#880, #868)', () => {
       { id: '2', method: 'tools/call:b', error: 'boom', durationMs: 1, timestamp: 2 },
       { id: '3', method: 'tools/call:c', result: {}, durationMs: 1, timestamp: 3 },
     ]);
-    expect(screen.getByText('TOOL ERR')).toBeInTheDocument();
-    expect(screen.getByText('ERR')).toBeInTheDocument();
-    expect(screen.getByText('OK')).toBeInTheDocument();
+    const row = (method: string) => screen.getByText(method).parentElement?.parentElement;
+    expect(row('tools/call:a')).toHaveTextContent('Tool error');
+    expect(row('tools/call:b')).toHaveTextContent('Failed');
+    expect(row('tools/call:c')).not.toHaveTextContent(/error|failed/i);
   });
 });
 
@@ -117,9 +118,9 @@ describe('McpDiscoveryPanel empty states (M11)', () => {
   }
 
   it.each([
-    ['tools', 'Connect to a server to list tools.', 'This server exposes no tools.'],
-    ['resources', 'Connect to a server to list resources.', 'This server exposes no resources.'],
-    ['prompts', 'Connect to a server to list prompts.', 'This server exposes no prompts.'],
+    ['tools', 'Connect to a server to list its tools.', 'This server has no tools.'],
+    ['resources', 'Connect to a server to list its resources.', 'This server has no resources.'],
+    ['prompts', 'Connect to a server to list its prompts.', 'This server has no prompts.'],
   ] as const)('%s: hint depends on connection status', (tab, disconnected, connected) => {
     const { unmount } = renderEmpty(tab, false);
     expect(screen.getByText(disconnected)).toBeInTheDocument();

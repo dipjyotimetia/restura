@@ -99,19 +99,19 @@ describe('McpDiscoveryPanel', () => {
     const onClearLog = vi.fn();
     render(<Harness initial="log" onClearLog={onClearLog} />);
     expect(screen.getByText('ping')).toBeTruthy();
-    expect(screen.getByText('ERR')).toBeTruthy();
+    expect(screen.getByText('Failed')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /clear/i }));
     expect(onClearLog).toHaveBeenCalled();
   });
 
   it('renders empty states for every tab', () => {
     render(<Harness empty templates={[]} />);
-    expect(screen.getByText('No tools')).toBeTruthy();
+    expect(screen.getByText('Connect to a server to list its tools.')).toBeTruthy();
     for (const [name, text] of [
-      [/resources/i, 'No resources'],
-      [/templates/i, 'No templates'],
-      [/prompts/i, 'No prompts'],
-      [/log/i, 'No calls yet'],
+      [/resources/i, 'Connect to a server to list its resources.'],
+      [/templates/i, 'This server has no resource templates.'],
+      [/prompts/i, 'Connect to a server to list its prompts.'],
+      [/log/i, 'No calls yet.'],
     ] as const) {
       fireEvent.click(screen.getByRole('tab', { name }));
       expect(screen.getByText(text)).toBeTruthy();
