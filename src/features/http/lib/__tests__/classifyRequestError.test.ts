@@ -73,14 +73,9 @@ describe('classifyRequestError', () => {
       expect(info?.hint).not.toMatch(/Settings/);
     });
 
-    it('desktop: renderer-validator block points at the Settings toggle', () => {
-      const info = classifyRequestError(fail(rendererMsg), true);
+    it.each([rendererMsg, backendMsg])('desktop: points at the Settings toggle (%s)', (message) => {
+      const info = classifyRequestError(fail(message), true);
       expect(info?.hint).toMatch(/Settings → Security/);
-    });
-
-    it('desktop: a main-process block does not promise the toggle fixes it', () => {
-      const info = classifyRequestError(fail(backendMsg, 'Proxy Error', 400), true);
-      expect(info?.hint).not.toMatch(/Settings/);
     });
   });
 

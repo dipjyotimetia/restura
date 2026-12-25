@@ -157,6 +157,26 @@ describe('GraphQLRequestBuilder error routing', () => {
     });
   });
 
+  it('leaves a failed connection to the response pane, unless another tab is open', async () => {
+    setRequest('{ ok }');
+    const refused = { ...response('connect ECONNREFUSED 127.0.0.1:9'), status: 0, statusText: 'Error' };
+    mocks.run.mockResolvedValueOnce({ response: refused });
+    render(<GraphQLRequestBuilder />);
+    fireEvent.click(screen.getByRole('button', { name: 'Send GraphQL query' }));
+    await screen.findByRole('button', { name: 'Send GraphQL query' });
+    expect(useRequestStore.getState().tabs[0]?.response).toMatchObject({ status: 0 });
+    expect(mocks.toastError).not.toHaveBeenCalled();
+
+    let answer: (value: unknown) => void = () => undefined;
+    mocks.run.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)));
+    fireEvent.click(screen.getByRole('button', { name: 'Send GraphQL query' }));
+    await act(async () => {
+      useRequestStore.setState({ activeTabId: 'elsewhere' });
+      answer({ response: refused });
+    });
+    expect(mocks.toastError).toHaveBeenCalledWith('Request failed: Connection refused');
+  });
+
   it('publishes errors carried by subscription next payloads', () => {
     const query = 'subscription { tick }';
     setRequest(query);
