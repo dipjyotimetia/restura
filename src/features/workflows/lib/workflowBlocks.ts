@@ -55,11 +55,16 @@ const FILLER = {
   recovery: (): WorkflowBlock => ({ ...draft('recover1', 'set'), set: { recovered: true } }),
 };
 
-function isFiller(block: WorkflowBlock): boolean {
-  const bare = JSON.stringify({ name: block.name, set: block.set, wait: block.wait });
-  return [FILLER.wait('wait1'), FILLER.wait('attempt1'), FILLER.item(), FILLER.recovery()].some(
-    ({ name, set, wait }) => JSON.stringify({ name, set, wait }) === bare
-  );
+/** The step `createBlock` put into this path; a block the user added is never one. */
+function isFiller(kind: WorkflowBlockKind, path: ContainerPath, block: WorkflowBlock): boolean {
+  const filler =
+    path === 'catchChildren'
+      ? FILLER.recovery()
+      : kind === 'for'
+        ? FILLER.item()
+        : FILLER.wait(kind === 'try' ? 'attempt1' : 'wait1');
+  const bare = ({ name, set, wait }: WorkflowBlock) => JSON.stringify({ name, set, wait });
+  return bare(filler) === bare(block);
 }
 
 function allBlocks(blocks: readonly WorkflowBlock[]): WorkflowBlock[] {
@@ -123,12 +128,12 @@ function changePath(
   model: WorkflowFlowModel,
   id: string,
   path: ContainerPath,
-  change: (blocks: WorkflowBlock[]) => WorkflowBlock[]
+  change: (blocks: WorkflowBlock[], kind: WorkflowBlockKind) => WorkflowBlock[]
 ): WorkflowFlowModel {
   return {
     ...model,
     blocks: model.blocks.map((block) =>
-      block.id === id ? { ...block, [path]: change(block[path] ?? []) } : block
+      block.id === id ? { ...block, [path]: change(block[path] ?? [], block.kind) } : block
     ),
   };
 }
@@ -140,8 +145,8 @@ export function addInside(
   path: ContainerPath,
   block: WorkflowBlock
 ): WorkflowFlowModel {
-  return changePath(model, id, path, (blocks) => [
-    ...blocks.filter((item) => !isFiller(item)),
+  return changePath(model, id, path, (blocks, kind) => [
+    ...blocks.filter((item) => !isFiller(kind, path, item)),
     block,
   ]);
 }

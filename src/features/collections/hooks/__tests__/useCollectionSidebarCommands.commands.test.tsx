@@ -674,7 +674,9 @@ describe('useCollectionSidebarCommands', () => {
       );
       expect(m.toast.success).toHaveBeenCalledWith(
         'Mock server running at http://m',
-        expect.objectContaining({ description: '1 recorded' })
+        expect.objectContaining({
+          description: '1 recorded · 2 without a recorded response, answering with a placeholder',
+        })
       );
     });
 
@@ -686,10 +688,10 @@ describe('useCollectionSidebarCommands', () => {
       expect(m.toast.success).toHaveBeenCalledWith(
         'Mock server running at http://m',
         expect.objectContaining({
-          description: '0 recorded · 1 without a recorded response, answering with a placeholder',
+          description: '0 recorded · 3 without a recorded response, answering with a placeholder',
         })
       );
-      expect(useMockStore.getState().routes).toEqual([expect.objectContaining({ stub: true })]);
+      expect(useMockStore.getState().routes.map((route) => route.stub)).toEqual([true, true, true]);
       // Only the renderer needs to know.
       expect(api.mock.start.mock.calls[0]?.[0].routes[0]).not.toHaveProperty('stub');
     });

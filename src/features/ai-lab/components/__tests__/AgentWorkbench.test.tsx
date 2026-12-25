@@ -144,6 +144,7 @@ describe('AgentWorkbench runs', () => {
 
   it('sets the task and the model without touching JSON, and runs only with a task', async () => {
     const user = userEvent.setup();
+    Element.prototype.scrollIntoView = vi.fn();
     const provider = (id: string, label: string, models: string[]) =>
       ({ id, label, models, provider: 'openai', isLocal: false, createdAt: 0 }) as never;
     useAiLabStore.setState({
@@ -167,6 +168,11 @@ describe('AgentWorkbench runs', () => {
     await user.click(model);
     await user.click(await screen.findByRole('option', { name: 'Second · b' }));
     expect(suite().agents[0].model).toMatchObject({ providerId: 'p2', model: 'b' });
+
+    fireEvent.change(screen.getByLabelText('Agent suite JSON'), {
+      target: { value: JSON.stringify(SUITE) },
+    });
+    expect(screen.getByText(/names model, which none of your providers has/)).toBeVisible();
   });
 
   it('says where the other tasks are, and leaves a task with images to JSON', () => {
@@ -275,7 +281,7 @@ describe('AgentWorkbench runs', () => {
     });
 
     await user.click(screen.getByRole('tab', { name: 'Model' }));
-    expect(screen.getByText(/names model, which none of your providers has/)).toBeVisible();
+    expect(screen.getByText(/No models yet/)).toBeVisible();
     await user.click(screen.getByRole('tab', { name: 'Tools & grounding' }));
     expect(screen.getByText(/This suite gives its agent 0 tools/)).toBeVisible();
     await user.click(screen.getByRole('tab', { name: 'Review & export' }));

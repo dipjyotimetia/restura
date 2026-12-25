@@ -94,7 +94,7 @@ describe('collection run exports', () => {
 
     const junit = renderCollectionRunJUnit(reportRun);
     expect(junit).toContain('<skipped/>');
-    expect(junit).toContain('message="[REDACTED]"');
+    expect(junit).toContain('message="assertion: [REDACTED]"');
     expect(junit).toContain('message="Request failed"');
 
     const html = renderCollectionRunHtml(reportRun);
