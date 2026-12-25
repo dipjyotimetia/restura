@@ -6,6 +6,7 @@ import { countCollectionInlineSecrets } from '@/lib/shared/collection-secret-red
 import { getElectronAPI } from '@/lib/shared/platform';
 import { openCollectionInExplorer } from '@/store/lib/fileCollectionShell';
 import { showConflicts } from '@/store/lib/folderConflicts';
+import { relinkFolder } from '@/store/lib/relinkFolder';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { syncFileCollection, useFileCollectionStore } from '@/store/useFileCollectionStore';
@@ -381,8 +382,13 @@ export function useCollectionSidebarCommands() {
       showConflicts(collectionId);
       return;
     }
-    const result = await syncFileCollection(collectionId);
-    if (!result.success) toast.error('Collection sync failed', { description: result.error });
+    // A folder that is back holds what others changed meanwhile: load or ask, never save over it.
+    const error = info?.folderMissing
+      ? await relinkFolder(collectionId, info.directoryPath)
+      : await syncFileCollection(collectionId).then((r) =>
+          r.success ? null : (r.error ?? 'Save failed')
+        );
+    if (error) toast.error('Collection sync failed', { description: error });
   }, []);
 
   return {

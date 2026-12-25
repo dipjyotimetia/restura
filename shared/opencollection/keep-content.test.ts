@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { updateItem } from '../collections/tree-edit';
-import type { Collection, CollectionItem, HttpRequest } from '../types';
+import type { Collection, CollectionItem, HttpRequest, KeyValue } from '../types';
 import { internalToOC } from './from-internal';
 import { placeItems } from './item-files';
 import { isSameContent, rewrittenRoot, settleFiles, withSequence } from './keep-content';
@@ -41,6 +41,8 @@ const http = (block: Doc, extra: Doc = {}): Doc => ({
   http: { method: 'GET', url: 'https://a.test', ...block },
   ...extra,
 });
+const withoutEquals = (row: KeyValue): KeyValue =>
+  row.key === 'wsdl' ? { ...row, nameOnly: true } : row;
 const newUrl = () => ({ url: 'https://b.test' });
 
 describe('settleFiles', () => {
@@ -106,6 +108,90 @@ describe('settleFiles', () => {
     });
     const variants = saveOver(FILES['body variants'] as Doc, newUrl).document;
     expect((variants.http as Doc).body).toHaveLength(2);
+  });
+
+  describe('with a query in the URL', () => {
+    const inUrl = http(
+      {
+        url: 'https://a.test/u?n=1&m=2&wsdl=',
+        params: [
+          { name: 'z', value: 'off', type: 'query', disabled: true },
+          { name: 'm', value: '2', type: 'query', description: { content: 'why', type: 'x' } },
+          { name: 'id', value: 7, type: 'path' },
+        ],
+      },
+      { docs: 'read me' }
+    );
+    const save = (edit: (request: HttpRequest) => Partial<HttpRequest>, raw = inUrl) => {
+      const { document, read, plain } = saveOver(raw, edit);
+      expect(read(document)).toEqual(read(plain));
+      expect(document).toMatchObject({ info: { tags: ['x'] }, docs: 'read me' });
+      return document.http as { url: string; params?: Doc[] };
+    };
+    const setN = ({ params }: HttpRequest) => ({
+      params: params.map((row) => (row.key === 'n' ? { ...row, value: '5' } : row)),
+    });
+
+    it('writes an edited param once, and keeps the notes of the others', () => {
+      expect(save(setN)).toEqual({
+        method: 'GET',
+        url: 'https://a.test/u',
+        params: [
+          { name: 'n', value: '5' },
+          { name: 'wsdl', value: '' },
+          { name: 'z', value: 'off', type: 'query', disabled: true },
+          { name: 'm', value: '2', type: 'query', description: { content: 'why', type: 'x' } },
+          { name: 'id', value: 7, type: 'path' },
+        ],
+      });
+    });
+
+    it.each<[string, (request: HttpRequest) => Partial<HttpRequest>]>([
+      ['a param is deleted', ({ params }) => ({ params: params.slice(1) })],
+      ['none is left', () => ({ params: [], pathVariables: [] })],
+      ['the path is edited', () => ({ url: 'https://b.test/v' })],
+      ['a name loses its `=`', ({ params }) => ({ params: params.map(withoutEquals) })],
+    ])('keeps what it does not model when %s', (_what, edit) => {
+      const { url } = save(edit);
+      expect(url).not.toMatch(/n=|m=/);
+    });
+
+    it('leaves the query where it is while neither was edited', () => {
+      const headers = [{ id: 'h', key: 'X', value: '1', enabled: true }];
+      expect(save(() => ({ headers }))).toMatchObject((inUrl as { http: Doc }).http);
+    });
+
+    it('takes the value of the URL where the table says another', () => {
+      const raw = http(
+        { url: 'https://a.test?n=1&m=2', params: [{ name: 'm', value: 'old', type: 'query' }] },
+        { docs: 'read me' }
+      );
+      expect(save(setN, raw).params).toEqual([
+        { name: 'n', value: '5' },
+        { name: 'm', value: '2', type: 'query' },
+      ]);
+      const flags = http(
+        { url: 'https://a.test?m', params: [{ name: 'm', value: '', type: 'query' }] },
+        { docs: 'read me' }
+      );
+      const turnOff = ({ params }: HttpRequest) => ({
+        params: params.map((row) => ({ ...row, enabled: false })),
+      });
+      expect(save(turnOff, flags)).toMatchObject({ url: 'https://a.test' });
+    });
+  });
+
+  it('turns a row on that the file calls disabled, and nothing else', () => {
+    const rows = [{ name: 'q', value: '1', type: 'query', disabled: true }];
+    const raw = http({ params: rows, headers: rows }, { docs: 'read me' });
+    const on = (list: KeyValue[]) => list.map((row) => ({ ...row, enabled: true }));
+    const edit = ({ params, headers }: HttpRequest) => ({
+      params: on(params),
+      headers: on(headers),
+    });
+    const { document } = saveOver(raw, edit);
+    const now = [{ name: 'q', value: '1', type: 'query' }];
+    expect(document).toEqual({ ...raw, http: { ...(raw.http as Doc), params: now, headers: now } });
   });
 
   it('calls a request that was edited and put back unchanged', () => {

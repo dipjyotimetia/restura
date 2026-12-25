@@ -218,6 +218,20 @@ describe('what a save leaves of files that people wrote', () => {
     expect(files).not.toContain('hand/01-login.yaml');
   });
 
+  it('writes down the name of a moved folder whose directory needs another one', async () => {
+    await write('hand/users/a.yaml', FLOW);
+    await write('users/b.yaml', FLOW);
+    const { collection, itemFiles } = await open();
+    const nested = find(find(collection, 'hand') as Collection, 'users');
+    const moved = await save(moveItem(collection, nested.id, {}), itemFiles);
+    expect(moved.itemFiles?.[nested.id]).toBe('users-2/_folder.yaml');
+    const again = await open();
+    const folders = again.collection.items.filter(({ type }) => type === 'folder');
+    expect(folders.map(({ name }) => name).sort()).toEqual(['hand', 'users', 'users']);
+    // The one that stayed still needs no settings file.
+    expect(Object.keys(await snapshot())).not.toContain('users/_folder.yaml');
+  });
+
   it('leaves the others alone when one is deleted or added', async () => {
     const numbered = (name: string, seq: number) =>
       `# ${name}\ninfo:\n  name: ${name}\n  type: http\n  seq: ${seq}\nhttp:\n  url: x\n`;

@@ -26,7 +26,7 @@ import { graphqlDocumentFromInternal, graphqlMethodToOC } from './graphql-item';
 import { buildGraphQLExtension, GRAPHQL_EXTENSION_KEY } from './graphql-schema-extension';
 import { buildGrpcExtension, GRPC_EXTENSION_KEY } from './grpc-schema-extension';
 import { buildHttpExtension, HTTP_EXTENSION_KEY } from './http-settings-extension';
-import { kvFromInternal, paramsFromInternal, urlFromInternal } from './key-value';
+import { kvFromInternal, queryFromInternal } from './key-value';
 import { multipartMixedToOC } from './multipart-mixed-body';
 import type { OpenCollection } from './schemas';
 import { scriptsUnchanged } from './script-groups';
@@ -346,16 +346,16 @@ function requestFromInternal(name: string, r: CollectionRequest): unknown {
   switch (r.type) {
     case 'http': {
       const hr = r as HttpRequest;
+      const { url, params } = queryFromInternal(hr);
       if (hr.body.type === 'graphql') {
         const { query, variables } = graphqlDocumentFromInternal(hr.body);
         const graphql: Record<string, unknown> = {
           ...graphqlMethodToOC(hr.method),
-          url: urlFromInternal(hr),
+          url,
         };
         if (query) graphql.query = query;
         if (variables !== undefined) graphql.variables = variables;
         if (hr.headers?.length) graphql.headers = hr.headers.map(kvFromInternal);
-        const params = paramsFromInternal(hr);
         if (params.length > 0) graphql.params = params;
         const auth = authFromInternal(hr.auth);
         if (auth) graphql.auth = auth;
@@ -368,12 +368,11 @@ function requestFromInternal(name: string, r: CollectionRequest): unknown {
       }
       const http: Record<string, unknown> = {
         method: hr.method,
-        url: urlFromInternal(hr),
+        url,
       };
       if (hr.headers?.length) {
         http.headers = hr.headers.map(kvFromInternal);
       }
-      const params = paramsFromInternal(hr);
       if (params.length > 0) http.params = params;
       if (hr.body && hr.body.type !== 'none') {
         const body = bodyFromInternal(hr.body);

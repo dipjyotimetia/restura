@@ -1,4 +1,5 @@
 import type { GitMergeConflictDetail } from '@shared/git-types';
+import type { FileCollectionInfo } from '../useFileCollectionStore';
 
 /** A question about two versions of a folder collection that the user has to answer. */
 export interface ConflictState {
@@ -26,3 +27,15 @@ export interface ConflictState {
 
 export const RESOLVE_CONFLICT_FIRST =
   'The files changed on disk; resolve the conflict in Restura first';
+
+export const FIND_FOLDER_FIRST =
+  'The folder was missing. Choose Check again or Locate… below the collection first';
+
+/**
+ * Why the collection may not be saved over what is in its folder now. A folder that
+ * was missing may be back with what others changed: finding it (`relinkFolder`) asks.
+ */
+export function saveBlocker(info: FileCollectionInfo): string | null {
+  if (info.folderMissing) return FIND_FOLDER_FIRST;
+  return info.syncState === 'conflict' ? RESOLVE_CONFLICT_FIRST : null;
+}

@@ -93,8 +93,11 @@ const httpHeader = z.object({
 });
 
 // Spec `HttpRequestParam.type`; absent reads as `query` (Restura's own exports
-// before path variables carried none).
-const httpParam = httpHeader.extend({ type: z.enum(['query', 'path']).optional() });
+// before path variables carried none). `nameOnly` is Restura's own: sent without `=`.
+const httpParam = httpHeader.extend({
+  type: z.enum(['query', 'path']).optional(),
+  nameOnly: z.boolean().optional(),
+});
 
 // NOTE: discriminator literals match the upstream OpenCollection v1.0.0 schema
 // exactly: apikey (lowercase), awsv4, oauth1, oauth2, etc. Only `type` is

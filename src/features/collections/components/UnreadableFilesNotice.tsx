@@ -9,11 +9,9 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { revealCollectionFile } from '@/store/lib/fileCollectionShell';
+import { openFolder } from '@/store/lib/relinkFolder';
 import { useCollectionStore } from '@/store/useCollectionStore';
-import {
-  openCollectionFromDirectory,
-  useFileCollectionStore,
-} from '@/store/useFileCollectionStore';
+import { useFileCollectionStore } from '@/store/useFileCollectionStore';
 import type { CollectionItem } from '@/types';
 
 const SHOWN = 3;
@@ -76,7 +74,7 @@ export function UnreadableFilesNotice({
   };
   const checkAgain = async () => {
     setChecking(true);
-    const result = await openCollectionFromDirectory(info.directoryPath);
+    const result = await openFolder(info.directoryPath);
     setChecking(false);
     if (!result.success) toast.error('Could not reload the folder', { description: result.error });
   };

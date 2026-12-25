@@ -45,12 +45,20 @@ describe('dropRepeatedQuery', () => {
     expect(merge('/u?a=1', row('a', '1', false), row('', '1'))).toEqual(['/u?a=1', '~a=1', '=1']);
   });
 
-  it('takes the row when the values differ, and the URL escapes when they are equal', () => {
-    expect(merge('/u?a=old', row('a', 'new'))).toEqual(['/u', 'a=new']);
+  it('takes the value of the URL, which is what Bruno sends, escapes included', () => {
+    expect(merge('/u?a=url', row('a', 'table'))).toEqual(['/u', 'a=url']);
+    expect(merge('/u?a=', row('a', 'table'))).toEqual(['/u', 'a=']);
     expect(merge('/u?q=a%2Bb%20c&%E2%82=x', row('q', 'a+b c'), row('%E2%82', 'x'))).toEqual([
       '/u',
       'q=a%2Bb c',
       '%E2%82=x',
+    ]);
+    // What else the row says stays, and a name with a value is no longer without `=`.
+    const flag = { ...row('a', '', true), nameOnly: true, description: 'why' };
+    const { params } = dropRepeatedQuery('/u?a=1', [flag]);
+    expect(params).toEqual([{ ...row('a', '1'), description: 'why' }]);
+    expect(dropRepeatedQuery('/u?a', [row('a', 'table')]).params).toEqual([
+      { ...row('a', ''), nameOnly: true },
     ]);
   });
 

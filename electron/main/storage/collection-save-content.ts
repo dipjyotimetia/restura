@@ -113,6 +113,8 @@ interface Owner {
 
 export function isImplied({ path: file, source, children }: LayoutNode, layout: CollectionLayout) {
   if (!source || source.document || !children?.length) return false;
+  // Moved to where its directory could not keep its name (`users-2`).
+  if (path.posix.basename(path.posix.dirname(file)) !== source.name) return false;
   const document = layout.documents[file];
   const info = { name: source.name };
   return JSON.stringify(document) === JSON.stringify({ info });

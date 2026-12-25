@@ -4,6 +4,8 @@ Restura speaks the [OpenCollection v1.0.0](https://spec.opencollection.com/) spe
 
 Request bodies and rows are read in both the specification's shape and Restura's own older one (`enabled: false` as well as `disabled: true`). An **edited** item is written in Restura's own body shape, which other OpenCollection tools may not read in full.
 
+A query in an item's `url` opens as rows of the params table. A pair that `params` lists as well, as Bruno writes it, is one row; where the two disagree, the value in the URL counts, because that is what Bruno sends. An edited request is saved with its query in `params` only, except for names without `=` (`?wsdl`, `?{{flags}}`): those stay in the URL. One that is turned off is a params row marked `nameOnly: true`.
+
 The OpenCollection JSON Schema is vendored at `vendor/opencollection/v1.0.0/schema.json` (pinned to a specific upstream commit), and TypeScript types are auto-generated from it. The runtime parser uses Zod schemas and validates every loaded file. See [`shared/opencollection/`](../shared/opencollection/) for the implementation.
 
 ## Layout
