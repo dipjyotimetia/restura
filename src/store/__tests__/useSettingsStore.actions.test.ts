@@ -134,4 +134,10 @@ describe('resetSettings', () => {
     store().resetSettings();
     expect(settings().telemetry).toEqual({ errorsEnabled: true });
   });
+
+  it('keeps the number of history items: a lower one would delete history', () => {
+    store().updateSettings({ maxHistoryItems: 1000 });
+    store().resetSettings();
+    expect(settings().maxHistoryItems).toBe(1000);
+  });
 });

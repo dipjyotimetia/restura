@@ -95,6 +95,7 @@ describe('Reset to defaults', () => {
     useSettingsStore.getState().updateSettings({ theme: 'light' });
     render(<SettingsDrawer open onOpenChange={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Reset to defaults/ }));
+    expect(screen.getByText(/except .*how many history items are kept/)).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Reset' }));
     expect(setTheme).toHaveBeenLastCalledWith(useSettingsStore.getState().settings.theme);
     expect(useSettingsStore.getState().settings.theme).not.toBe('light');

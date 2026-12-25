@@ -221,12 +221,14 @@ export const useSettingsStore = create<SettingsState>()(
         })),
 
       // A choice about what leaves the device is not a preference to reset: turning
-      // error reports back on is for the user to do.
+      // error reports back on is for the user to do. Nor is the history cap: a lower
+      // one deletes entries (store/lib/historyCap.ts).
       resetSettings: () =>
         set((state) => ({
           settings: {
             ...defaultSettings,
             telemetry: { errorsEnabled: state.settings.telemetry?.errorsEnabled !== false },
+            maxHistoryItems: state.settings.maxHistoryItems,
           },
         })),
 
