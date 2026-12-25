@@ -141,7 +141,10 @@ test.describe('a Git collection two people work on', () => {
 
     // As after a restart: nothing but the profile and the folder is left.
     await page.reload();
-    await page.getByRole('button', { name: 'Resolve in Git…' }).click();
+    const unreadRoot = page
+      .getByRole('group', { name: /could not be read/ })
+      .filter({ hasText: ROOT });
+    await unreadRoot.getByRole('button', { name: 'Resolve in Git…' }).click();
     const dialog = page.getByRole('dialog', { name: new RegExp(name) });
     await expect(dialog.getByText('Merge interrupted')).toBeVisible();
     await expect(dialog.getByText('Detached HEAD')).toHaveCount(0);
@@ -161,7 +164,7 @@ test.describe('a Git collection two people work on', () => {
     expect(team.pushedFiles()).not.toContain(GET);
     expect(run(alice, 'log', '-1', '--format=%B')).not.toContain('Conflicts');
     await page.keyboard.press('Escape');
-    await expect(page.getByRole('group', { name: /could not be read/ })).toHaveCount(0);
+    await expect(unreadRoot).toHaveCount(0);
   });
 
   test('says that a Sync waits for a silent remote when reopened, and can cancel it', async ({
