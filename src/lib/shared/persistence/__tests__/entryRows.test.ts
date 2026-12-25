@@ -70,7 +70,7 @@ describe('one row per history entry', () => {
 
     const put = vi.spyOn(db.history, 'bulkPut');
     await storage.setItem(NAME, value([entry(500), ...old]));
-    const rows = put.mock.calls.flatMap(([records]) => records as Array<{ encryptedData: string }>);
+    const rows = put.mock.calls.flatMap(([records]) => [...records]);
     expect(rows).toHaveLength(2); // the entry and the list
     expect(rows.filter((r) => r.encryptedData.includes('body-'))).toHaveLength(1);
     expect(await entryRowCount()).toBe(121);
