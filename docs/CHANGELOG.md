@@ -163,6 +163,24 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Fixed
 
+- **gRPC through a proxy works.** On desktop many calls, with some servers all
+  of them, ended in "Premature close" although the server had answered.
+- **gRPC streams**: a call keeps running while a tab of another protocol is on
+  screen. The stream message box fills in `{{variables}}`, starts with the
+  request's message and names keys it leaves out. Every gRPC field now fills in
+  `{{$guid}}`, `{{$randomInt}}` and the like, which were sent as written. The server's status message
+  is shown whole ("No courier at this address" used to end at "No courier"), a
+  discovery stays with its own tab, and metadata rows that are never sent say so.
+- **Restarting keeps the message of a WebSocket, Socket.IO, Kafka or MQTT tab**,
+  and an MQTT tab's subscriptions. Saving after a restart used to replace the
+  saved message with an empty one.
+- **Streams and MCP say what went wrong**: an SSE or MCP address that answers
+  with a web page or some other API's JSON is named as such, an SSE refusal
+  shows its body once, a Socket.IO refusal shows the server's `data`, and a
+  Socket.IO integer too large to send exactly is pointed out. Frequent SSE
+  reconnects no longer run into Restura's own limit, and connecting to this
+  computer over `ws://` or `http://` no longer asks about unencrypted
+  credentials.
 - **"No Auth" stays "No Auth" in files.** A request imported from Postman with
   an explicit "No Auth" lost that when its collection was saved to a folder,
   exported as OpenCollection or synced, and after a reload it sent the

@@ -10,7 +10,7 @@ Before this change only desktop HTTP worked there. SSE, WebSocket, Socket.IO, MC
 
 ## Decision
 
-1. **One tunnel on desktop.** `electron/main/security/proxy-tunnel.ts` opens a CONNECT (HTTP or HTTPS proxy) or SOCKS4/5 tunnel and finishes TLS with the target. Each client library gets the shape it accepts: an `http(s).Agent`, a `createConnection`, an undici connector, or a plain duplex stream.
+1. **One tunnel on desktop.** `electron/main/security/proxy-tunnel.ts` opens a CONNECT (HTTP or HTTPS proxy) or SOCKS4/5 tunnel and finishes TLS with the target. Each client library gets the shape it accepts: an `http(s).Agent`, a `createConnection`, an undici connector, or a plain duplex stream. HTTP/2 (gRPC) always gets the open socket itself: over a stand-in stream, Electron loses the end of an answer that arrives in one piece.
 2. **One choice of proxy.** `policy-transport.ts` picks the proxy for a URL: Settings first, then `HTTP(S)_PROXY`, and a bypassed host is always dialled directly. Kafka, its Schema Registry and MQTT use the Settings proxy only: people who set the variables for web traffic reach their brokers directly today, and HTTP proxies seldom allow those ports. The variables never apply to loopback. Desktop HTTP keeps undici's `ProxyAgent` and shares the choice.
 3. **The proxy resolves the target.** The local pre-flight DNS check does not run for a proxied target, because the name may be unknown here. The string policy still does (private literals, metadata names).
 4. **The proxy hop is always verified**, whatever "Verify SSL certificates" says: that switch is about the target. A custom CA is added to the default roots for this hop.
