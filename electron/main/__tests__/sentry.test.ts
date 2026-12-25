@@ -205,9 +205,14 @@ describe('opt-in gate', () => {
       integrations: { name: string }[];
       initialScope: { user?: { id?: string } };
       dataCollection: Record<string, unknown>;
+      tracePropagationTargets?: unknown[];
       beforeSend: (e: unknown) => Sentry.Event | null;
       beforeBreadcrumb: (crumb: unknown) => unknown;
     };
+
+    // Unset means "every URL": the SDK would add its trace id to each request the
+    // user sends (sentry-trace-headers.spec.ts sends some with the real SDK).
+    expect(opts.tracePropagationTargets).toEqual([]);
 
     // Release Health session tracking is explicit, and no PII is sent — the
     // documented desktop usage signal.
