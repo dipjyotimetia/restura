@@ -200,6 +200,43 @@ describe('GitDialog', () => {
     expect(screen.getByText('Discard local change?')).toBeInTheDocument();
   });
 
+  it('shows no facts before Git answers, nor after it failed', () => {
+    Object.assign(git, { status: null, mergeState: null });
+    const { rerender } = render(
+      <GitDialog collectionName="Workspace" directoryPath="/workspace" open onClose={vi.fn()} />
+    );
+    expect(screen.getByText('Reading the repository…')).toBeInTheDocument();
+    for (const text of ['Detached HEAD', 'No upstream', 'Working tree clean']) {
+      expect(screen.queryByText(text)).toBeNull();
+    }
+    expect(screen.queryByRole('button', { name: 'Push' })).toBeNull();
+    git.error = 'Directory not allowed';
+    rerender(
+      <GitDialog collectionName="Workspace" directoryPath="/workspace" open onClose={vi.fn()} />
+    );
+    expect(screen.getByText('Directory not allowed')).toBeInTheDocument();
+    expect(screen.queryByText('Reading the repository…')).toBeNull();
+    expect(screen.queryByText('Working tree clean')).toBeNull();
+  });
+
+  it('offers no way to drop the other side during a merge', () => {
+    git.mergeState = {
+      phase: 'ready-to-commit',
+      branch: 'main',
+      mergeHead: 'c'.repeat(40),
+      suggestedMessage: 'Merge',
+    };
+    git.status.files.push({ path: 'open.yml', staged: 'U', unstaged: 'U' });
+    render(
+      <GitDialog collectionName="Workspace" directoryPath="/workspace" open onClose={vi.fn()} />
+    );
+    expect(screen.queryByRole('button', { name: 'Unstage' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Discard' })).toBeNull();
+    expect(screen.getByText(/cannot be unstaged or discarded during a merge/)).toBeVisible();
+    // An open conflict is not staged, whatever Git's two-letter code looks like.
+    expect(screen.getByText('Commit index (1 file)')).toBeInTheDocument();
+  });
+
   it('initialises an untracked workspace and presents errors', async () => {
     git.notARepo = true;
     git.error = 'Git is only available in the desktop app';

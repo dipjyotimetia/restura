@@ -2,7 +2,7 @@ import type { GitMergeState } from '@shared/git-types';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const toastMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
+const toastMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn(), info: vi.fn() }));
 vi.mock('sonner', () => ({ toast: toastMock }));
 
 import { describeSync, GitSyncBar } from '../GitSyncBar';
@@ -91,6 +91,15 @@ describe('GitSyncBar outcomes', () => {
     setup({ sync: vi.fn().mockResolvedValue({ ok: false, error: 'auth required' }) });
     fireEvent.click(screen.getByRole('button', { name: 'Sync' }));
     await waitFor(() => expect(toastMock.error).toHaveBeenCalledWith('Sync failed: auth required'));
+  });
+
+  it('a cancelled sync is no failure', async () => {
+    setup({
+      sync: vi.fn().mockResolvedValue({ ok: false, error: 'Cancelled', code: 'cancelled' }),
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Sync' }));
+    await waitFor(() => expect(toastMock.info).toHaveBeenCalledOnce());
+    expect(toastMock.error).not.toHaveBeenCalled();
   });
 
   it.each([

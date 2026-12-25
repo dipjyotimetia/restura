@@ -1,3 +1,4 @@
+import { gitRefNameProblem } from '@shared/git-ref-name';
 import { z } from 'zod';
 
 export const GitDirectoryInputSchema = z.object({
@@ -23,15 +24,10 @@ export const GitCommitInputSchema = GitDirectoryInputSchema.extend({
   paths: z.array(z.string().min(1).max(2048)).max(1000).optional(),
 });
 
-const GitRefNameSchema = z
-  .string()
-  .min(1)
-  .max(255)
-  .regex(/^[A-Za-z0-9._\-/]+$/)
-  .refine(
-    (name) =>
-      !name.startsWith('-') && !name.includes('..') && !name.includes('@{') && !name.includes(':')
-  );
+const GitRefNameSchema = z.string().superRefine((name, context) => {
+  const message = gitRefNameProblem(name);
+  if (message) context.addIssue({ code: 'custom', message });
+});
 
 export const GitRefInputSchema = GitDirectoryInputSchema.extend({
   name: GitRefNameSchema,

@@ -12,7 +12,12 @@ import { persist } from 'zustand/middleware';
 import { isElectron } from '@/lib/shared/platform';
 import type { Collection } from '@/types';
 import type { ElectronAPI } from '../../electron/types/electron-api';
-import { isCleanFileCollection, isDirClean, raiseReloadConflict } from './fileReloadGuard';
+import {
+  isCleanFileCollection,
+  isDirClean,
+  raiseReloadConflict,
+  waitsOnCopyOnly,
+} from './fileReloadGuard';
 import { adoptReloadedCollection } from './lib/adoptReloadedCollection';
 import { whenCollectionSyncGateReady } from './lib/collectionSyncGate';
 import { fileCollectionPersistOptions, keepUnsavedAtLaunch } from './lib/fileCollectionPersistence';
@@ -276,6 +281,16 @@ function getElectronCollections(): ElectronAPI['collections'] | null {
 export { reconcileCollectionIds } from './lib/reconcileCollectionIds';
 export { isElectron as isElectronEnvironment };
 
+async function watchFolder(
+  electron: ElectronAPI['collections'],
+  collectionId: string,
+  directoryPath: string
+): Promise<boolean> {
+  const watching = (await electron.watchDirectory(directoryPath))?.success !== false;
+  useFileCollectionStore.getState().setWatching(collectionId, watching);
+  return watching;
+}
+
 /**
  * Register a main-process file watcher for a collection directory and reflect
  * the result in the store. The active-watcher set IS the git allowlist (see
@@ -284,10 +299,7 @@ export { isElectron as isElectronEnvironment };
  */
 async function startWatching(collectionId: string, directoryPath: string): Promise<void> {
   const electron = getElectronCollections();
-  if (!electron) return;
-  const res = await electron.watchDirectory(directoryPath);
-  useFileCollectionStore.getState().setWatching(collectionId, res?.success !== false);
-  if (res?.success === false) return;
+  if (!electron || !(await watchFolder(electron, collectionId, directoryPath))) return;
   // The opt-in lives in settings: never decide from the pre-hydration default.
   await whenSettingsHydrated();
   // Main's sync gate starts closed: never ask it to enable before the first push.
@@ -421,6 +433,8 @@ export async function loadCollectionFromDirectory(directoryPath: string): Promis
   if (open && result.unreadableFiles) {
     const unreadableFiles = withUnreadable(open.unreadableFiles, result.unreadableFiles);
     useFileCollectionStore.getState().setFolderStatus(open.collectionId, { unreadableFiles });
+    // Git must still work there (a paused merge is resolved in Git…), and a fix be noticed.
+    if (!open.isWatching) await watchFolder(electron, open.collectionId, directoryPath);
   }
   return result as { success: boolean; error?: string };
 }
@@ -547,40 +561,6 @@ async function loadFixedFiles(collectionId: string): Promise<void> {
   if (!hasLocalOnlySecrets(collection)) await loadCollectionFromDirectory(info.directoryPath);
 }
 
-/** Show one file of a collection in the system's file manager. */
-export async function revealCollectionFile(
-  collectionId: string,
-  relativePath: string
-): Promise<{ success: boolean; error?: string }> {
-  const info = useFileCollectionStore.getState().getFileInfo(collectionId);
-  const electron = getElectronCollections();
-  if (!electron || !info) return { success: false, error: 'Not a file collection' };
-  return electron.openInExplorer(`${info.directoryPath}/${relativePath}`);
-}
-
-// Open collection directory in file explorer
-export async function openCollectionInExplorer(collectionId: string): Promise<void> {
-  const electron = getElectronCollections();
-  const fileStore = useFileCollectionStore.getState();
-  const fileInfo = fileStore.getFileInfo(collectionId);
-
-  if (electron && fileInfo) {
-    await electron.openInExplorer(fileInfo.directoryPath);
-  }
-}
-
-// Select a directory for a new file collection
-export async function selectCollectionDirectory(): Promise<string | null> {
-  const electron = getElectronCollections();
-  if (!electron) return null;
-
-  const result = await electron.selectDirectory();
-  if (!result.canceled && result.filePaths?.[0]) {
-    return result.filePaths[0];
-  }
-  return null;
-}
-
 /**
  * Persist a localStorage-backed collection into a file directory.
  *
@@ -633,10 +613,9 @@ export async function exportCollectionToFiles(
  * store has hydrated. Idempotent: `watchDirectory` replaces any existing watcher.
  */
 export async function restoreFileCollectionWatchers(): Promise<void> {
-  const { fileCollections, setWatching } = useFileCollectionStore.getState();
+  const { fileCollections } = useFileCollectionStore.getState();
   // A collection that failed to reload must not claim "synced"; a conflict says more, keep it.
   const markFailed = (collectionId: string, message: string) => {
-    setWatching(collectionId, false);
     const store = useFileCollectionStore.getState();
     if (store.fileCollections[collectionId]?.syncState === 'conflict') return;
     store.updateSyncState(collectionId, 'error', message);
@@ -666,12 +645,11 @@ let unsubscribeSyncConflicts: (() => void) | null = null;
 const externalReloads = new Map<string, Promise<unknown>>();
 const pendingExternalReloads = new Set<string>();
 
-/** A local edit: `synced` → `modified`; in `error` or mid-save the state stays but the edit is recorded. */
+/** A local edit: `synced` → `modified`; in any other state that stays, and the edit is recorded. */
 function markLocalEdit(info: FileCollectionInfo): void {
   const fileStore = useFileCollectionStore.getState();
   if (info.syncState === 'synced') fileStore.updateSyncState(info.collectionId, 'modified');
-  else if (info.syncState === 'error' || info.syncState === 'loading')
-    fileStore.markUnsavedChanges(info.collectionId);
+  else if (info.syncState !== 'modified') fileStore.markUnsavedChanges(info.collectionId);
 }
 
 export function initFileCollectionWatcher(): void {
@@ -720,7 +698,7 @@ export function initFileCollectionWatcher(): void {
       (info) => event.directoryPath === info.directoryPath
     );
 
-    if (!fileInfo) return;
+    if (!fileInfo || waitsOnCopyOnly(fileStore.conflicts, fileInfo)) return;
 
     // Unsaved edits (incl. an existing conflict) raise a conflict; only a
     // collection that mirrors disk may be reloaded in place.

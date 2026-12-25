@@ -53,6 +53,7 @@ import {
   sanitiseRemoteUrl,
   withGitLock,
 } from './git-runtime';
+import { isWorkflowFile } from './git-sync-workflows';
 
 export interface GitSyncOptions {
   /** Optional note appended to the auto-generated commit message. */
@@ -444,6 +445,7 @@ async function collectCommittablePaths(
     else if (rel === MANIFEST_FILE && (!entry || (await isWriterManifest(file))))
       committable.push(rel);
     else if (entry ? managed.has(rel) : YAML_RE.test(rel)) committable.push(rel);
+    else if (await isWorkflowFile(dir, rel, entry !== null)) committable.push(rel);
     else if (entry && YAML_RE.test(rel)) invalidYaml.push(problems.get(rel) ?? rel);
     else unmanaged.push(rel);
   }
@@ -736,7 +738,7 @@ async function syncInLock(dir: string, options: GitSyncOptions): Promise<GitSync
     await networkGit(
       dir,
       publish
-        ? ['push', '--set-upstream', pushRemote, branch]
+        ? ['push', '--set-upstream', pushRemote, `refs/heads/${branch}`]
         : ['push', pushRemote, `refs/heads/${branch}:refs/heads/${sanitiseRefName(pushBranch)}`]
     );
   } catch (error) {

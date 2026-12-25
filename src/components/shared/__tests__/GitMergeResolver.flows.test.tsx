@@ -167,6 +167,21 @@ describe('GitMergeResolver editors', () => {
     expect(screen.getByText('(no preview)')).toBeInTheDocument();
   });
 
+  it.each([
+    ['local', 'Deleted locally and changed in the incoming version.'],
+    ['incoming', 'Deleted in the incoming version and changed locally.'],
+  ] as const)('a text file deleted on the %s side can be deleted for good', async (side, text) => {
+    const { resolveConflict } = setup({
+      getConflict: vi.fn().mockResolvedValue(detail({ id: 'a', [side]: { present: false } })),
+    });
+    await userEvent.click(screen.getByRole('button', { name: 'Resolve a.yml' }));
+    expect(await screen.findByText(new RegExp(text))).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Delete file' }));
+    expect(resolveConflict).toHaveBeenCalledWith(
+      expect.objectContaining({ kind: 'choice', choice: 'delete' })
+    );
+  });
+
   it('starts empty when there is no local text', async () => {
     setup({
       getConflict: vi

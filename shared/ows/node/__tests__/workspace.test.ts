@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, symlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -104,6 +104,24 @@ describe('OWS workspace artifacts', () => {
     await expect(
       readFile(join(root, 'workflows/billing/layout.restura.json'), 'utf8')
     ).resolves.toContain('"version": 1');
+  });
+
+  it('loads a workflow whose layout still places a step that is gone (a Git merge)', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'restura-ows-'));
+    roots.push(root);
+    const workflow: OwsWorkflow = {
+      document: { dsl: '1.0.3', namespace: 'restura', name: 'billing', version: '1.0.0' },
+      do: [{ seed: { set: { source: 'workspace' } } }],
+    };
+    const nodes = { '/do/0/seed': { x: 1, y: 1 } };
+    const none: OwsBindings = { version: 1, tasks: {} };
+    await saveOwsWorkflowArtifact(root, 'billing', workflow, none, { version: 1, nodes });
+    await writeFile(
+      join(root, 'workflows/billing/layout.restura.json'),
+      JSON.stringify({ version: 1, nodes: { ...nodes, '/do/1/gone': { x: 2, y: 2 } } })
+    );
+    const { layout } = await loadOwsWorkflowArtifact(root, 'billing');
+    expect(layout).toEqual({ version: 1, nodes });
   });
 
   it('rejects path traversal and a stale binding task path', async () => {

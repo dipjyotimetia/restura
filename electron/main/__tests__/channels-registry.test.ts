@@ -139,6 +139,7 @@ describe('IPC channel registry shape', () => {
         "IPC.fs.writeFile": "fs:writeFile",
         "IPC.git.add": "git:add",
         "IPC.git.branchList": "git:branch:list",
+        "IPC.git.cancel": "git:cancel",
         "IPC.git.checkoutBranch": "git:branch:checkout",
         "IPC.git.clone": "git:clone",
         "IPC.git.commit": "git:commit",

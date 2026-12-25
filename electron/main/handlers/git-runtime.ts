@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { gitRefNameProblem } from '@shared/git-ref-name';
 import { getGitExecutable } from '../security/git-resolve';
 
 const execFileAsync = promisify(execFile);
@@ -37,18 +38,9 @@ export class GitError extends Error {
   }
 }
 
-const REF_NAME_RE = /^[A-Za-z0-9._\-/]{1,255}$/;
-
 export function sanitiseRefName(name: string): string {
-  if (
-    !REF_NAME_RE.test(name) ||
-    name.startsWith('-') ||
-    name.includes('..') ||
-    name.includes('@{') ||
-    name.includes(':')
-  ) {
-    throw new GitError(`Invalid ref name: ${name}`, 'invalid-input');
-  }
+  const problem = gitRefNameProblem(name);
+  if (problem) throw new GitError(problem, 'invalid-input');
   return name;
 }
 
@@ -101,6 +93,16 @@ export function withGitLock<T>(directory: string, fn: () => Promise<T>): Promise
       if (dirLocks.get(dir) === next) dirLocks.delete(dir);
     });
   return next;
+}
+
+/** The network command running per repository, so the user can stop one that hangs. */
+const networkRuns = new Map<string, AbortController>();
+
+/** Stop the network command running for this folder's repository. False when there is none. */
+export function cancelGitNetwork(directoryPath: string): boolean {
+  const run = networkRuns.get(repositoryRootOf(ensureDirectoryAllowed(directoryPath)));
+  run?.abort();
+  return run !== undefined;
 }
 
 /**
@@ -230,20 +232,26 @@ export async function runGit(cwd: string, args: string[]): Promise<string> {
       // GUI credential helpers (Git Credential Manager sign-in) stay allowed.
       GIT_TERMINAL_PROMPT: '0',
     };
-    if (NETWORK_COMMANDS.has(args[0] ?? '')) {
-      await assertNoRepoCredentialPrograms(gitPath, cwd, env);
+    const run = (signal?: AbortSignal) =>
+      execFileAsync(gitPath, [...GIT_HARDENING_ARGS, ...args], {
+        cwd,
+        maxBuffer: MAX_GIT_OUTPUT_BYTES,
+        timeout: signal ? REMOTE_COMMAND_TIMEOUT_MS : COMMAND_TIMEOUT_MS,
+        env,
+        ...(signal ? { signal } : {}),
+      }).then(({ stdout }) => stdout);
+    if (!NETWORK_COMMANDS.has(args[0] ?? '')) return await run();
+    await assertNoRepoCredentialPrograms(gitPath, cwd, env);
+    const key = repositoryRootOf(cwd);
+    const controller = new AbortController();
+    networkRuns.set(key, controller);
+    try {
+      return await run(controller.signal);
+    } finally {
+      if (networkRuns.get(key) === controller) networkRuns.delete(key);
     }
-    const { stdout } = await execFileAsync(gitPath, [...GIT_HARDENING_ARGS, ...args], {
-      cwd,
-      maxBuffer: MAX_GIT_OUTPUT_BYTES,
-      timeout: ['clone', 'fetch', 'push'].includes(args[0] ?? '')
-        ? REMOTE_COMMAND_TIMEOUT_MS
-        : COMMAND_TIMEOUT_MS,
-      env,
-    });
-    return stdout;
   } catch (error) {
-    throw normaliseGitError(error, cwd);
+    throw normaliseGitError(error, cwd, args[0] ?? '');
   }
 }
 
@@ -271,25 +279,50 @@ export function resolveWithin(dir: string, filePath: string): string {
   return absolute;
 }
 
-function normaliseGitError(error: unknown, cwd: string): GitError {
+interface CommandFailure {
+  code?: string | number | null;
+  killed?: boolean;
+  signal?: string | null;
+  stdout?: string;
+  stderr?: string;
+}
+
+export function normaliseGitError(error: unknown, cwd: string, command: string): GitError {
   if (error instanceof GitError) return error;
-  if (error && typeof error === 'object') {
-    const candidate = error as { code?: string; stderr?: string; message?: string };
-    if (candidate.code === 'ENOENT') {
-      if (!existsSync(cwd)) {
-        return new GitError(
-          'Collection directory no longer exists. Re-open it to continue.',
-          'directory-missing'
-        );
-      }
+  if (!error || typeof error !== 'object') return new GitError(String(error), 'git-error');
+  const { code, killed, signal, stdout, stderr } = error as CommandFailure;
+  if (code === 'ENOENT') {
+    if (!existsSync(cwd)) {
       return new GitError(
-        'git is not installed or not on PATH. Install git to use git-native collections.',
-        'git-missing'
+        'Collection directory no longer exists. Re-open it to continue.',
+        'directory-missing'
       );
     }
-    const message = candidate.stderr?.trim() || candidate.message || 'git command failed';
-    if (/not a git repository/i.test(message)) return new GitError(message, 'not-a-repo');
-    return new GitError(message, 'git-error');
+    return new GitError(
+      'git is not installed or not on PATH. Install git to use git-native collections.',
+      'git-missing'
+    );
   }
-  return new GitError(String(error), 'git-error');
+  if (code === 'ABORT_ERR') {
+    return new GitError(`Cancelled while waiting for the remote (${command}).`, 'cancelled');
+  }
+  if (killed && signal) {
+    return NETWORK_COMMANDS.has(command)
+      ? new GitError(
+          `The remote did not finish answering within ${REMOTE_COMMAND_TIMEOUT_MS / 1000} seconds (${command}). Check your connection, then try again.`,
+          'timeout'
+        )
+      : new GitError(
+          `Git took longer than ${COMMAND_TIMEOUT_MS / 1000} seconds (${command}) and was stopped.`,
+          'timeout'
+        );
+  }
+  if (code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') {
+    return new GitError(`Git's answer is too large to read (${command}).`, 'git-error');
+  }
+  // Never Node's own "Command failed: /usr/bin/git -c …", which names no reason.
+  const message =
+    stderr?.trim() || stdout?.trim().slice(0, 2000) || `git ${command} failed (${code ?? signal}).`;
+  if (/not a git repository/i.test(message)) return new GitError(message, 'not-a-repo');
+  return new GitError(message, 'git-error');
 }

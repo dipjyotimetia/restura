@@ -160,6 +160,11 @@ describe('parseBranchList', () => {
     expect(branches.some((b) => b.name === 'origin')).toBe(false);
   });
 
+  it('leaves out the entry Git prints for a detached HEAD', () => {
+    const raw = ['(HEAD detached at 8514d46)\t\tabc', 'refs/heads/main\t\tabc'].join('\n');
+    expect(parseBranchList(raw, null).map((b) => b.name)).toEqual(['main']);
+  });
+
   it('returns empty array on empty input', () => {
     expect(parseBranchList('', null)).toEqual([]);
   });
@@ -188,12 +193,13 @@ describe('sanitiseRefName', () => {
     expect(() => sanitiseRefName('foo:bar')).toThrow(GitError);
   });
 
-  it('rejects shell-special characters', () => {
-    expect(() => sanitiseRefName('foo;rm')).toThrow(GitError);
-    expect(() => sanitiseRefName('foo bar')).toThrow(GitError);
-    expect(() => sanitiseRefName('foo$BAR')).toThrow(GitError);
-    expect(() => sanitiseRefName('`whoami`')).toThrow(GitError);
-  });
+  // Git runs without a shell, so only what Git itself refuses is refused.
+  it.each(['fix/#123', 'feat/Ünï', 'renovate/foo@2', 'a+b', 'foo;rm', 'foo$BAR', '`whoami`'])(
+    'accepts %s, which Git allows',
+    (name) => {
+      expect(sanitiseRefName(name)).toBe(name);
+    }
+  );
 
   it('rejects empty input', () => {
     expect(() => sanitiseRefName('')).toThrow(GitError);

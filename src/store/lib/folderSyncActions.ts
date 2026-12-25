@@ -118,7 +118,7 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
         // On, or off by choice: either way main is not failing to enable it.
         clearEnableFailure(info.collectionId);
       }
-      if (!active) clearFolderSyncConflict(info.collectionId);
+      if (!active && clearFolderSyncConflict(info.collectionId)) await catchUp(info.collectionId);
     }
     announceEnableFailures(failures);
   }
@@ -160,10 +160,11 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     }
   }
 
-  function clearFolderSyncConflict(collectionId: string): void {
+  /** False when there was none. */
+  function clearFolderSyncConflict(collectionId: string): boolean {
     const fileStore = deps.getFileStore();
     if (!fileStore.conflicts.some((c) => c.collectionId === collectionId && c.syncConflicts))
-      return;
+      return false;
     fileStore.removeConflict(collectionId, FOLDER_SYNC_CONFLICT_ID);
     if (!fileStore.conflicts.some((c) => c.collectionId === collectionId && !c.syncConflicts)) {
       const info = deps.getFileStore().fileCollections[collectionId];
@@ -171,13 +172,31 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
         fileStore.updateSyncState(collectionId, info.hasUnsavedChanges ? 'modified' : 'synced');
       }
     }
+    return true;
   }
+
+  /** Changes on disk were not loaded while a copy waited for an answer. */
+  async function catchUp(collectionId: string): Promise<void> {
+    const info = deps.getFileStore().fileCollections[collectionId];
+    if (info && isCleanFileCollection(info)) await reloadUnlessLocalSecrets(info);
+  }
+
+  /** Collections whose conflict is being resolved here: that reloads the folder itself. */
+  const resolving = new Set<string>();
 
   function showFolderSyncConflicts(info: FileCollectionInfo, conflicts: GitMergeConflictDetail[]) {
     const fileStore = deps.getFileStore();
     if (conflicts.length === 0) {
-      clearFolderSyncConflict(info.collectionId);
+      // The copy is gone: resolved by someone else who shares the folder.
+      if (clearFolderSyncConflict(info.collectionId) && !resolving.has(info.collectionId)) {
+        void catchUp(info.collectionId).catch(() => undefined);
+      }
       return;
+    }
+    // The conflict state replaces `modified`: keep that there are unsaved edits.
+    const current = fileStore.fileCollections[info.collectionId] ?? info;
+    if (current.syncState !== 'conflict' && !isCleanFileCollection(current)) {
+      fileStore.markUnsavedChanges(info.collectionId);
     }
     fileStore.addConflict({
       collectionId: info.collectionId,
@@ -205,7 +224,10 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     const electron = deps.getElectron();
     const info = deps.getFileStore().fileCollections[collectionId];
     if (!electron?.resolveSyncConflict || !info) return 'Folder sync is not available';
-    const result = await electron.resolveSyncConflict(info.directoryPath, resolution);
+    resolving.add(collectionId);
+    const result = await electron
+      .resolveSyncConflict(info.directoryPath, resolution)
+      .finally(() => resolving.delete(collectionId));
     if (!result.success) return result.error ?? 'Resolve failed';
     const entry = deps
       .getFileStore()

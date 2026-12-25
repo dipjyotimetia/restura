@@ -18,6 +18,7 @@ import { parseOpenCollectionYAML, serializeOpenCollectionYAML } from '../seriali
 import { compareSiblings } from '../sibling-order';
 import {
   CONFLICT_MARKER,
+  CONFLICT_REASON,
   describeUnreadable,
   FOLDER_META,
   type UnreadableFile,
@@ -145,8 +146,7 @@ function parseYaml(path: string, raw: string): unknown {
   const marker = CONFLICT_MARKER.exec(raw);
   if (marker) {
     const line = raw.slice(0, marker.index).split('\n').length;
-    const reason = 'it still has Git conflict markers (<<<<<<<)';
-    throw new UnreadableFileError({ path, line, kind: 'yaml', reason });
+    throw new UnreadableFileError({ path, line, kind: 'yaml', reason: CONFLICT_REASON });
   }
   try {
     return load(raw, { schema: JSON_SCHEMA });

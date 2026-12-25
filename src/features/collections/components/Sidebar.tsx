@@ -214,7 +214,11 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
 
   // File collection state
   const conflicts = useFileCollectionStore((state) => state.conflicts);
-  const isFileCollection = useFileCollectionStore((state) => state.isFileCollection);
+  // Subscribed, not read through the store's (stable) function: the menus differ,
+  // and the store fills in only after the first render.
+  const fileCollectionIds = useFileCollectionStore(
+    useShallow((state) => Object.keys(state.fileCollections))
+  );
   const activeConflict = conflicts.length > 0 ? conflicts[0] : null;
 
   // Filter collections based on search query — nested folders included, so a
@@ -538,7 +542,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
             dropTargetId={dropTargetId}
             hasDraggedItem={() => dragItemRef.current !== null}
             isElectron={isElectronEnvironment()}
-            isFileCollection={isFileCollection}
+            isFileCollection={(collectionId) => fileCollectionIds.includes(collectionId)}
             mockStatus={mockStatus}
             renamingCollectionId={commands.renamingCollectionId}
             collectionRenameValue={commands.collectionRenameValue}

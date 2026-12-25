@@ -10,6 +10,7 @@ import type {
 } from '@shared/git-types';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getElectronAPI } from '@/lib/shared/platform';
+import { asNetworkOp } from '@/store/lib/gitNetworkOps';
 import { beginGitOp, endGitOp } from '@/store/lib/gitOpMarker';
 import { reloadAfterGitChange } from '@/store/useFileCollectionStore';
 
@@ -282,7 +283,7 @@ export function useGit(directoryPath: string | null) {
   const fetch = useCallback(async (): Promise<string | null> => {
     const api = getElectronAPI();
     if (!api?.git || !directoryPath) return 'Git unavailable';
-    const res = await api.git.fetch(directoryPath);
+    const res = await asNetworkOp(directoryPath, 'Fetch', () => api.git.fetch(directoryPath));
     await refresh();
     return res.ok ? null : res.error;
   }, [directoryPath, refresh]);
@@ -291,7 +292,7 @@ export function useGit(directoryPath: string | null) {
     const api = getElectronAPI();
     if (!api?.git || !directoryPath) return 'Git unavailable';
     const before = await worktreeSnapshot();
-    const res = await api.git.pull(directoryPath);
+    const res = await asNetworkOp(directoryPath, 'Pull', () => api.git.pull(directoryPath));
     if (res.ok) await reloadIfChanged(before);
     await refresh();
     return res.ok ? null : res.error;
@@ -300,7 +301,7 @@ export function useGit(directoryPath: string | null) {
   const push = useCallback(async (): Promise<string | null> => {
     const api = getElectronAPI();
     if (!api?.git || !directoryPath) return 'Git unavailable';
-    const res = await api.git.push(directoryPath);
+    const res = await asNetworkOp(directoryPath, 'Push', () => api.git.push(directoryPath));
     await refresh();
     return res.ok ? null : res.error;
   }, [directoryPath, refresh]);
@@ -379,7 +380,7 @@ export function useGit(directoryPath: string | null) {
       const before = await worktreeSnapshot();
       let res: GitSyncOutcome;
       try {
-        res = await api.git.sync(directoryPath, options);
+        res = await asNetworkOp(directoryPath, 'Sync', () => api.git.sync(directoryPath, options));
       } catch (error) {
         res = { ok: false, error: error instanceof Error ? error.message : String(error) };
       }

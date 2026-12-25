@@ -364,7 +364,10 @@ export function SidebarCollectionsPanel({
                       onToggleMock={onToggleMock}
                     />
                   </div>
-                  <UnreadableFilesNotice collectionId={collection.id} />
+                  <UnreadableFilesNotice
+                    collectionId={collection.id}
+                    onGit={() => onGit(collection)}
+                  />
                   {!isCollectionCollapsed && (
                     <div
                       role="group"
