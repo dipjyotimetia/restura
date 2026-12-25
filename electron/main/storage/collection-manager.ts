@@ -52,6 +52,7 @@ import {
   toPosix,
 } from './collection-unreadable';
 import { getAllowedRootForPath, grantCollectionRoot, isPathRealSafe } from './file-operations';
+import { noCollectionInFolder, outsideAllowedFolder } from './folder-errors';
 import {
   describeSaveRedactions,
   type FileCollection,
@@ -219,7 +220,7 @@ async function loadCollectionFromDirectory(directoryPath: string): Promise<
   }
 > {
   if (!(await isPathRealSafe(directoryPath))) {
-    return { success: false, error: 'Access denied: Path is outside allowed directories' };
+    return { success: false, error: outsideAllowedFolder() };
   }
 
   if (await hasRootDocument(directoryPath)) {
@@ -247,8 +248,7 @@ async function loadCollectionFromDirectory(directoryPath: string): Promise<
 
   return {
     success: false,
-    error:
-      'Unsupported collection directory: opencollection.yml or opencollection.yaml is required',
+    error: noCollectionInFolder(directoryPath, (await statOrNull(directoryPath)) !== null),
   };
 }
 
