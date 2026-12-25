@@ -37,7 +37,7 @@ Run the whole MCP OAuth flow in the **Electron main process**, built on the MCP 
 - Spec-compliant MCP OAuth works on desktop with no plaintext token ever in renderer state, Dexie, the renderer's electron-store slice, exports, console, or history.
 - Hardening `resolveSecretHandle` for `internal:` scopes is a general building block: other main-owned secrets can use it.
 - Parity gap: web, self-host, and CLI don't support the browser sign-in (recorded in `capabilities.ts` as `mcp.oauth`).
-- Refresh-token rotation across two concurrent sessions for the same server can race. One session may get `invalid_grant` and fall back to a sign-in prompt. This is acceptable for a desktop client.
+- Refresh-token rotation (amended 2026-12-25): sessions that refresh the same token at the same time, or within 10 seconds, share one request, and a refresh is not aborted once it is sent. Before that, a second session or a cancelled connect could replay a replaced token, and a server that treats reuse as theft ended the login.
 - Residual risks:
   - The browser opens without first showing the authorization server's origin (the renderer gets no event mid-connect).
   - The global mTLS / `verifySsl` policy also applies to AS endpoints the attacker picks.

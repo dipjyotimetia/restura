@@ -831,7 +831,7 @@ describe('executeRequest — auth {{vars}} resolution', () => {
       oauth2: {
         accessToken: 'stale',
         refreshToken: '{{pw}}',
-        clientId: '{{user}}',
+        clientId: 'refused-client',
         tokenUrl: 'https://auth.example.com/token',
         tokenType: 'Bearer',
         expiresAt: Date.now() - 1_000,

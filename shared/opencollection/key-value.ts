@@ -47,13 +47,29 @@ export function kvListToInternal(rows: unknown): KeyValue[] {
   return Array.isArray(rows) ? rows.map(kvToInternal) : [];
 }
 
-/** OC `http.params` → query rows and (spec `type: path`) path-variable rows. */
-export function splitParams(raw: unknown): Pick<HttpRequest, 'params' | 'pathVariables'> {
+/** Inverse of {@link urlFromInternal}: a query of plain names only becomes rows again. */
+function splitUrlFlags(url: string): Pick<HttpRequest, 'url' | 'params'> {
+  const [, base, query, fragment = ''] = /^([^?#]*)\?([\w.&-]+)(#.*)?$/.exec(url) ?? [];
+  if (base === undefined || query === undefined) return { url, params: [] };
+  const names = query.split('&').filter(Boolean);
+  return {
+    url: base + fragment,
+    params: names.map((key) => ({ id: uuid(), key, value: '', enabled: true, nameOnly: true })),
+  };
+}
+
+/** OC `http.url` and `http.params` → URL, query rows and (spec `type: path`) path-variable rows. */
+export function splitParams(
+  fileUrl: unknown,
+  raw: unknown
+): Pick<HttpRequest, 'url' | 'params' | 'pathVariables'> {
+  const { url, params } = splitUrlFlags(typeof fileUrl === 'string' ? fileUrl : '');
   const rows = Array.isArray(raw) ? raw : [];
   const isPath = (row: unknown) => (row as { type?: unknown } | null)?.type === 'path';
   const pathVariables = rows.filter(isPath).map(kvToInternal);
   return {
-    params: rows.filter((row) => !isPath(row)).map(kvToInternal),
+    url,
+    params: [...params, ...rows.filter((row) => !isPath(row)).map(kvToInternal)],
     ...(pathVariables.length > 0 ? { pathVariables } : {}),
   };
 }

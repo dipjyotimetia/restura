@@ -442,6 +442,7 @@ describe('OAuth2AuthEditor Get Token', () => {
 
 describe('OAuth2AuthEditor client authentication', () => {
   it('starts with the request body, offers the Basic header and uses it for a token', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
     const user = userEvent.setup();
     const onChange = vi.fn();
     const { rerender } = render(<OAuth2AuthEditor auth={authOf({})} onChange={onChange} />);

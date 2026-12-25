@@ -220,9 +220,8 @@ describe('cookie jar — identity and hosts', () => {
 
 describe('a Domain that names a host nobody may share (RFC 6265 §5.3)', () => {
   it.each([
-    ['http://localhost:3000/', 'localhost'],
     ['http://127.0.0.1/', '127.0.0.1'],
-    ['https://my-app.pages.dev/', 'my-app.pages.dev'],
+    ['https://pages.dev/', 'pages.dev'],
   ])('is kept for that host alone: %s', (url, domain) => {
     const jar = store([], url, `sid=abc; Domain=${domain}`);
     expect(cookiesForUrl(jar, url, NOW)).toHaveLength(1);

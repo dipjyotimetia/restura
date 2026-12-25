@@ -32,7 +32,11 @@ Four grants. **PKCE (S256) is always sent on the authorization-code grant** and 
 - **Resource owner password**: when you must.
 - **Device code**: for CLIs and headless clients. **Get token** shows the address to open and the code to enter there, then waits until you approve or choose **Cancel**. A client secret is sent when you enter one.
 
-**Get token** saves the issued access token, plus `refresh_token` and the expiry from `expires_in` when the server returns them, in the request's auth settings. When the token is expired or about to expire and a refresh token is present, an HTTP send refreshes it and saves the newly issued token back to the request.
+**Get token** saves the issued access token, plus `refresh_token` and the expiry from `expires_in` when the server returns them, in the request's auth settings. When the token is expired or about to expire and a refresh token is present, Restura refreshes it before it sends or connects, for HTTP, GraphQL, gRPC, WebSocket, SSE and MCP requests, collection runs, load tests and workflows.
+
+A login is refreshed once at a time. Requests that need the same refresh at the same moment share it, and the new tokens are saved everywhere the login is kept: the collection or folder, saved requests and open tabs. That holds even when you cancel the send that started the refresh, so a server that replaces the refresh token each time (Auth0, Okta, Entra) doesn't see an old one again and end the login. If a refresh fails, the existing token goes out and a message says why.
+
+**Client Authentication** chooses where the client ID and secret go in token requests: in the request body (the default) or in an HTTP Basic header, which some servers insist on. Imports from Postman, Insomnia, Bruno and Hoppscotch set it, exports keep it, and `restura run` follows it.
 
 Token requests (**Get token**, the device-code request, and auto-refresh) go through the app's own HTTP transport rather than a direct browser `fetch`. That's the Worker's `/api/proxy` on web and self-hosted, and the HTTP IPC channel on desktop. As a result:
 
@@ -48,7 +52,7 @@ Pick HMAC-SHA1 (the default), HMAC-SHA256, or PLAINTEXT per request. Older APIs 
 
 ### AWS Signature v4
 
-For AWS APIs (S3, DynamoDB, EC2, etc.). Pick the region and service; Restura computes the canonical request and signs at the wire. Works for HTTP. SSE refuses AWS SigV4 (and OAuth 1.0a, WSSE, Digest, and NTLM) instead of connecting unsigned. gRPC calls are signed with an unsigned payload on desktop and in the CLI, and blocked on the web (see [gRPC authentication](/protocols/grpc/#authentication)).
+For AWS APIs (S3, DynamoDB, EC2, etc.). Pick the region and service; Restura computes the canonical request and signs at the wire. S3 object keys may hold any character, including `(`, `)`, `+`, `=` and `:`. Works for HTTP. SSE refuses AWS SigV4 (and OAuth 1.0a, WSSE, Digest, and NTLM) instead of connecting unsigned. gRPC calls are signed with an unsigned payload on desktop and in the CLI, and blocked on the web (see [gRPC authentication](/protocols/grpc/#authentication)).
 
 For temporary (STS) credentials, also fill in **Session token**. It is sent and signed as `X-Amz-Security-Token`, and Restura treats it as a secret like the secret key.
 

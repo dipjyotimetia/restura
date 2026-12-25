@@ -163,6 +163,39 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Fixed
 
+- **OAuth 2.0 logins with rotating refresh tokens** no longer end by themselves
+  (Auth0, Okta, Entra). Sending two requests at once, running a collection, a
+  second GraphQL run or cancelling a send could spend a refresh token twice or
+  lose the new one. A login is now refreshed once at a time and saved wherever it
+  is kept, also when the send is cancelled.
+- **OAuth 2.0 for gRPC, WebSocket, SSE and MCP** refreshes an expired token before
+  connecting, as HTTP does.
+- **OAuth 2.0 Client Authentication**: the client ID and secret can go in an HTTP
+  Basic header; imports and exports keep the choice. Token endpoints that answer
+  with a form or an error page are read or named by their status.
+- **Cookies on redirects** are picked again for the URL of every hop, so a login
+  that crosses paths, hosts or http to https keeps its session. A cookie whose
+  `Domain` is the IP address or one-word host that sent it is kept.
+- **AWS S3**: object keys with `(`, `)`, `+`, `=`, `:` and the like are signed
+  correctly.
+- **Query names without `=`** (`?wsdl`, `?acl`) are sent as typed.
+- **Form-data fields** keep an imported `Content-Type`.
+- **Error answers over the response size limit** show their status, headers and
+  first part instead of "Response too large".
+- **Clearer failures**: an expired certificate and one for another host have their
+  own advice, a body that breaks off or cannot be decompressed says so with the
+  status, a server's own reason phrase is shown, and an SSE answer that is a page
+  or an error shows its text.
+- **Proxy in request settings**: turning on **Override global settings** no longer
+  copies the global proxy into the request.
+- Smaller fixes: an unrequested `100 Continue` is skipped (desktop); XML and HTML
+  use the encoding they name; `*.localhost` reaches this computer everywhere;
+  WebSocket and SSE connects to this computer no longer ask about unencrypted
+  credentials; SSE reconnects wait instead of failing at the app's connection
+  limit; the console keeps large and decimal numbers in JSON bodies as sent; long
+  download names are cut to what file systems accept; long names no longer push
+  the status out of the run list.
+
 - **"No Auth" stays "No Auth" in files.** A request imported from Postman with
   an explicit "No Auth" lost that when its collection was saved to a folder,
   exported as OpenCollection or synced, and after a reload it sent the

@@ -74,7 +74,7 @@ describe('createUndiciFetcher — requests', () => {
   it('defaults to GET and buffers the response with its content length', async () => {
     const res = await undiciFetcher(req({ url: `${base}/plain` }));
     expect(res.status).toBe(201);
-    expect(res.statusText).toBe('');
+    expect(res.statusText).toBe('Created');
     expect(res.contentLengthHeader).toBe('5');
     expect(await res.text()).toBe('hello');
     expect(last().method).toBe('GET');

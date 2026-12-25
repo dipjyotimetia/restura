@@ -87,7 +87,7 @@ describe('the login of a WebSocket', () => {
   });
 
   it('hands a connect that cannot be resolved back', () => {
-    const headers = [{ id: 'h', key: 'X', value: '{{missing}}', enabled: true }];
-    expect(webSocketLogin({ ...connection, headers, auth: own } as never).resolve().ok).toBe(false);
+    const auth = { type: 'digest', digest: { username: 'u', password: 'p' } };
+    expect(webSocketLogin({ ...connection, auth } as never).resolve().ok).toBe(false);
   });
 });

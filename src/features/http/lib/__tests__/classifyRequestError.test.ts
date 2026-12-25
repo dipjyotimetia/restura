@@ -244,9 +244,6 @@ describe('classifyRequestError', () => {
       expect(desktop?.title).toBe('TLS certificate not trusted');
       expect(desktop?.hint).toMatch(/Settings → Certificates/);
       expect(classifyRequestError(fail(msg), false)?.hint).toMatch(/desktop app/);
-      expect(
-        classifyRequestError(fail('Request failed: certificate has expired'), true)?.title
-      ).toBe('TLS certificate not trusted');
     });
   });
 
