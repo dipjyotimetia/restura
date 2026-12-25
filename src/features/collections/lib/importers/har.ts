@@ -1,11 +1,10 @@
 import { bodyFromBase64 } from '@shared/capture/cdp-normalizer';
 import { redactExchange } from '@shared/capture/secret-extractor';
 import type { CapturedExchange } from '@shared/capture/types';
-import { bytesToBase64 } from '@shared/protocol/base64';
 import { MAX_HTTP_METHOD_LENGTH, normalizeHttpMethod } from '@shared/protocol/http-method';
 import { v4 as uuid } from 'uuid';
 import type { Collection, FormDataItem, HttpRequest, KeyValue } from '@/types';
-import { parseMultipartText } from './multipartText';
+import { type MultipartTextPart, multipartFormRows, parseMultipartText } from './multipartText';
 import { coerceHttpMethod, type ImportResult, type ImportWarning } from './types';
 
 const MAX_INPUT_BYTES = 16 * 1024 * 1024;
@@ -396,37 +395,38 @@ function multipartRows(
   warnings: ImportWarning[]
 ): FormDataItem[] | undefined {
   // The captured text is what was sent; `params` stand in where there is none.
-  const parts = parseMultipartText(raw);
-  const rows = parts
-    ? parts.map((part) => ({
-        id: uuid(),
-        key: part.name,
-        value:
-          part.fileName === undefined ? redactFormValue(part.name, part.content) : part.content,
-        enabled: true,
-        type: part.fileName === undefined ? ('text' as const) : ('file' as const),
-        ...(part.fileName === undefined ? {} : { fileName: part.fileName }),
-        ...(part.contentType ? { contentType: part.contentType } : {}),
-      }))
-    : Array.isArray(postData?.params)
-      ? formParts(postData, raw, requestName, warnings)
-      : undefined;
-  return rows?.map((row) => {
-    if (row.type !== 'file') return row;
-    // Chrome leaves file bytes out of the text, and other bytes than text are damaged in it.
-    const captured = row.value !== '' && !row.value.includes('\uFFFD');
-    if (!captured && row.fileName) {
-      warnings.push({
-        kind: 'har-lossy-body',
-        requestName,
-        detail: `the file "${row.fileName}" was captured without its contents; pick it again`,
-      });
-    }
-    return {
-      ...row,
-      value: captured ? bytesToBase64(new TextEncoder().encode(row.value)) : '',
-    };
-  });
+  const parts = parseMultipartText(raw) ?? listedParts(postData, raw, requestName, warnings);
+  return (
+    parts &&
+    multipartFormRows(
+      parts.map((part) =>
+        part.fileName === undefined
+          ? { ...part, content: redactFormValue(part.name, part.content) }
+          : part
+      ),
+      (fileName) =>
+        warnings.push({
+          kind: 'har-lossy-body',
+          requestName,
+          detail: `the file "${fileName}" was captured without its contents; pick it again`,
+        })
+    )
+  );
+}
+
+function listedParts(
+  postData: HarRecord | undefined,
+  raw: string,
+  requestName: string,
+  warnings: ImportWarning[]
+): MultipartTextPart[] | undefined {
+  if (!Array.isArray(postData?.params)) return undefined;
+  return formParts(postData, raw, requestName, warnings).map((row) => ({
+    name: row.key,
+    content: row.value,
+    ...(row.type === 'file' ? { fileName: row.fileName ?? '' } : {}),
+    ...(row.contentType ? { contentType: row.contentType } : {}),
+  }));
 }
 
 function formParts(

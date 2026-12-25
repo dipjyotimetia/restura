@@ -105,6 +105,13 @@ describe('parseMultipartText', () => {
   it('refuses what is not form data', () => {
     expect(parseMultipartText('')).toBeUndefined();
     expect(parseMultipartText('--b\r\nContent-Type: text/plain\r\n\r\nx\r\n--b--')).toBeUndefined();
-    expect(parseMultipartText('--b\r\nContent-Disposition: form-data; name="a"')).toBeUndefined();
+    expect(parseMultipartText('--b x\r\n')).toBeUndefined();
+  });
+
+  it('reads a part that stops after its headers as empty', () => {
+    const head = '--b\r\nContent-Disposition: form-data; name="a"';
+    for (const text of [head, `${head}\r\n`, `${head}\r\n\r\n--b--`]) {
+      expect(parseMultipartText(text), text).toEqual([{ name: 'a', content: '' }]);
+    }
   });
 });

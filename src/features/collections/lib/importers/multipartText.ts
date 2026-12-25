@@ -1,6 +1,10 @@
+import { bytesToBase64 } from '@shared/protocol/base64';
+import { v4 as uuid } from 'uuid';
+import type { FormDataItem } from '@/types';
+
 /**
- * Reads the text of a captured `multipart/form-data` body. Chrome's HAR export
- * lists no `params` for one, only this text.
+ * Reads a `multipart/form-data` body written as text: Chrome's HAR export lists no
+ * `params` for one, and a `.http` file spells the whole body out.
  */
 
 export interface MultipartTextPart {
@@ -31,7 +35,8 @@ export function parseMultipartText(text: string): MultipartTextPart[] | undefine
 }
 
 function parsePart(chunk: string): MultipartTextPart | undefined {
-  const [, head = '', body = ''] = /^\r?\n((?:[^\r\n]+\r?\n)*)\r?\n([\s\S]*)$/.exec(chunk) ?? [];
+  const [, head = '', body = ''] =
+    /^\r?\n((?:[^\r\n]+(?:\r?\n|$))*)(?:\r?\n([\s\S]*))?$/.exec(chunk) ?? [];
   const headers = new Map(
     head.split(/\r?\n/).map((line) => {
       const colon = line.indexOf(':');
@@ -55,4 +60,28 @@ function parsePart(chunk: string): MultipartTextPart | undefined {
 function parameter(disposition: string, key: string): string | undefined {
   const value = new RegExp(`;\\s*${key}="([^"]*)"`, 'i').exec(disposition)?.[1];
   return value?.replace(/%22/g, '"').replace(/%0D/gi, '\r').replace(/%0A/gi, '\n');
+}
+
+/**
+ * The parts as form rows, a file's text packed as its bytes. `onLostFile` is told
+ * of each named file whose contents are not in the text: left out, or damaged
+ * because they were no text.
+ */
+export function multipartFormRows(
+  parts: readonly MultipartTextPart[],
+  onLostFile: (fileName: string) => void
+): FormDataItem[] {
+  return parts.map(({ name, fileName, contentType, content }) => {
+    const base = {
+      id: uuid(),
+      key: name,
+      enabled: true,
+      ...(contentType ? { contentType } : {}),
+    };
+    if (fileName === undefined) return { ...base, value: content, type: 'text' };
+    const captured = content !== '' && !content.includes('\uFFFD');
+    if (!captured && fileName) onLostFile(fileName);
+    const value = captured ? bytesToBase64(new TextEncoder().encode(content)) : '';
+    return { ...base, value, type: 'file', fileName };
+  });
 }
