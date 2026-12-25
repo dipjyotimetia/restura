@@ -50,7 +50,8 @@ import {
   planCollectionSave,
   toPosix,
 } from './collection-unreadable';
-import { getAllowedRootForPath, grantCollectionRoot, isPathRealSafe } from './file-operations';
+import { type FolderProblem, folderProblem, saveErrorText } from './collection-folder-access';
+import { getAllowedRootForPath, grantCollectionRoot } from './file-operations';
 import {
   describeSaveRedactions,
   type FileCollection,
@@ -211,15 +212,14 @@ async function hasRootDocument(directoryPath: string): Promise<boolean> {
 }
 
 async function loadCollectionFromDirectory(directoryPath: string): Promise<
-  FolderStatus & {
-    success: boolean;
-    collection?: unknown;
-    error?: string;
-  }
+  FolderStatus &
+    Partial<FolderProblem> & {
+      success: boolean;
+      collection?: unknown;
+    }
 > {
-  if (!(await isPathRealSafe(directoryPath))) {
-    return { success: false, error: 'Access denied: Path is outside allowed directories' };
-  }
+  const problem = await folderProblem(directoryPath);
+  if (problem) return { success: false, ...problem };
 
   if (await hasRootDocument(directoryPath)) {
     try {
@@ -256,19 +256,18 @@ async function saveCollectionToDirectory(
   directoryPath: string,
   view?: FolderView
 ): Promise<
-  FolderStatus & {
-    success: boolean;
-    error?: string;
-    redactions?: SaveRedactionNotices;
-    heldItems?: string[];
-    rewrittenFiles?: string[];
-  }
+  FolderStatus &
+    Partial<FolderProblem> & {
+      success: boolean;
+      redactions?: SaveRedactionNotices;
+      heldItems?: string[];
+      rewrittenFiles?: string[];
+    }
 > {
   const dirKey = watcherKey(directoryPath);
   try {
-    if (!(await isPathRealSafe(directoryPath))) {
-      return { success: false, error: 'Access denied: Path is outside allowed directories' };
-    }
+    const problem = await folderProblem(directoryPath, { mayCreate: !view?.isOpen });
+    if (problem) return { success: false, ...problem };
 
     const knownFiles =
       loadedManagedFiles.get(dirKey) ?? (await managedFilesFromManifest(directoryPath));
@@ -361,7 +360,7 @@ async function saveCollectionToDirectory(
         unreadableFiles: [error.file],
       };
     }
-    return { success: false, error: String(error) };
+    return { success: false, error: saveErrorText(error) };
   }
 }
 
@@ -442,11 +441,10 @@ function isIgnoredEntry(root: string, p: string): boolean {
 async function watchCollectionDirectory(
   directoryPath: string,
   owner: WebContents
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean } & Partial<FolderProblem>> {
   try {
-    if (!(await isPathRealSafe(directoryPath))) {
-      return { success: false, error: 'Access denied: Path is outside allowed directories' };
-    }
+    const problem = await folderProblem(directoryPath);
+    if (problem) return { success: false, ...problem };
 
     // Replace any existing watcher (idempotent re-register), keeping its owners.
     const dirKey = watcherKey(directoryPath);
@@ -478,6 +476,11 @@ async function watchCollectionDirectory(
       })
       .on('unlink', (filePath) => {
         void handleWatchEvent(dirKey, directoryPath, { type: 'unlink', filePath });
+      })
+      .on('unlinkDir', (removed) => {
+        // The collection's own folder was moved, deleted or unplugged.
+        if (watcherKey(removed) !== dirKey) return;
+        sendFileChange(dirKey, { type: 'deleted', filePath: directoryPath, directoryPath });
       })
       .on('error', (error) => {
         log.error('file watcher error', {

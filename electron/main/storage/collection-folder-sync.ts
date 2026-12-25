@@ -645,15 +645,17 @@ export async function setFolderSync(
     if (folderSyncDirs.has(dirKey)) return { success: true };
     folderSyncDirs.add(dirKey);
     const managed = await withRootFile(directoryPath, await host.manifestFiles(directoryPath));
+    const loaded = host.loadedFiles(directoryPath);
     if (rendererClean) {
       // The renderer mirrors disk: disk is the base (fixes a base stale from a past session).
-      await recordBase(directoryPath, managed);
-      await recordSelf(directoryPath, managed);
+      // Files a person wrote are in no manifest until the first save.
+      const mirrored = await withRootFile(directoryPath, [...managed, ...loaded]);
+      await recordBase(directoryPath, mirrored);
+      await recordSelf(directoryPath, mirrored);
     } else {
       // Unsaved edits: keep the base, and hand files that changed on disk since
       // it to the renderer's dirty path (in-memory merge or keep/load dialog).
       const missing: string[] = [];
-      const loaded = host.loadedFiles(directoryPath);
       for (const relativePath of await syncedFiles(dirKey, directoryPath)) {
         const known = await knownSnapshot(dirKey, relativePath);
         const filePath = path.join(directoryPath, relativePath);

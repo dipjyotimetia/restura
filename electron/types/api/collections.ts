@@ -23,7 +23,15 @@ export interface CollectionFolderStatus {
 export interface ElectronCollectionsAPI {
   loadFromDirectory: (
     path: string
-  ) => Promise<CollectionFolderStatus & { success: boolean; collection?: unknown; error?: string }>;
+  ) => Promise<
+    CollectionFolderStatus & {
+      success: boolean;
+      collection?: unknown;
+      error?: string;
+      /** The folder is not there (any more). */
+      missing?: true;
+    }
+  >;
   saveToDirectory: (
     collection: unknown,
     path: string,
@@ -33,6 +41,8 @@ export interface ElectronCollectionsAPI {
     CollectionFolderStatus & {
       success: boolean;
       error?: string;
+      /** The folder is not there (any more). */
+      missing?: true;
       /** Ids of items that were not written because their file cannot be read. */
       heldItems?: string[];
       /** Files that have other content now, relative to the folder. */
@@ -61,7 +71,7 @@ export interface ElectronCollectionsAPI {
     path: string,
     childName: string
   ) => Promise<{ exists: boolean; nonEmpty: boolean }>;
-  watchDirectory: (path: string) => Promise<{ success: boolean; error?: string }>;
+  watchDirectory: (path: string) => Promise<{ success: boolean; error?: string; missing?: true }>;
   unwatchDirectory: (path: string) => Promise<{ success: boolean; error?: string }>;
   selectDirectory: () => Promise<{ canceled: boolean; filePaths?: string[] }>;
   /** Open a collection's folder, or show one file of it in its folder. */
