@@ -1,4 +1,5 @@
 import { redactTextCredentials } from '@shared/collections/postman/text-redaction';
+import { isRawJson, parseJsonLossless } from '@shared/graphql/lossless-json';
 import { isKnownHttpMethod, normalizeHttpMethod } from '@shared/protocol/http-method';
 import { isSecretFieldName } from '@shared/secrets/key-value-redaction';
 import { v4 as uuidv4 } from 'uuid';
@@ -129,12 +130,15 @@ export function exportToOpenAPI(collection: Collection, warnings?: string[]): ob
           let example: unknown = textExample(req.body.raw, req.body.type);
           if (req.body.type === 'json') {
             try {
-              const value: unknown = JSON.parse(req.body.raw);
+              const value = parseJsonLossless(req.body.raw);
               schema = jsonToSchema(value);
               example = withoutSecretFields(value);
             } catch {
               // keep string schema
             }
+          } else if (req.body.type === 'graphql') {
+            example = graphqlExample(req.body);
+            schema = jsonToSchema(example ?? { query: '' });
           }
           operation['requestBody'] = {
             required: true,
@@ -198,14 +202,14 @@ function rowExample(row: KeyValue): string | undefined {
 /** The same shape with every value inside left out. */
 function blanked(value: unknown): unknown {
   if (Array.isArray(value)) return [];
-  if (typeof value !== 'object' || value === null) return '';
+  if (typeof value !== 'object' || value === null || isRawJson(value)) return '';
   return Object.fromEntries(Object.entries(value).map(([name, field]) => [name, blanked(field)]));
 }
 
 /** A JSON example without its credential-named fields, which the schema still lists. */
 function withoutSecretFields(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(withoutSecretFields);
-  if (typeof value !== 'object' || value === null) return value;
+  if (typeof value !== 'object' || value === null || isRawJson(value)) return value;
   return Object.fromEntries(
     Object.entries(value)
       .filter(([name, field]) => typeof field === 'object' || !isSecretFieldName(name))
@@ -223,6 +227,23 @@ function textExample(raw: string, type: HttpRequest['body']['type']): string | u
     return redactTextCredentials(`?${raw}`, undefined).slice(1);
   }
   return namesCredentialValue(raw) ? undefined : redactTextCredentials(raw, undefined);
+}
+
+/** The JSON a GraphQL request sends, unless the document gives a credential a value. */
+function graphqlExample(body: HttpRequest['body']): Record<string, unknown> | undefined {
+  const query = textExample(body.raw ?? '', 'graphql');
+  if (query === undefined) return undefined;
+  let variables: unknown;
+  try {
+    variables = withoutSecretFields(parseJsonLossless(body.graphqlVariables ?? ''));
+  } catch {
+    // No variables, or text that is not JSON yet.
+  }
+  return {
+    query,
+    ...(variables !== undefined ? { variables } : {}),
+    ...(body.graphqlOperationName ? { operationName: body.graphqlOperationName } : {}),
+  };
 }
 
 /** Form fields as an object schema; a name used twice becomes a list. */
@@ -287,6 +308,7 @@ function jsonToSchema(value: unknown): Record<string, unknown> {
       items: value.length > 0 ? jsonToSchema(value[0]) : {},
     };
   }
+  if (isRawJson(value)) return { type: 'number' };
   if (typeof value === 'object') {
     const properties: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
