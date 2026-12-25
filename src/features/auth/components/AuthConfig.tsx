@@ -17,7 +17,10 @@ import { WsseAuthEditor } from './editors/WsseAuthEditor';
  * resolved at send time and intentionally remains the responsibility of
  * InheritedAuthHint/authInheritance rather than an editor concern.
  */
-export default function AuthConfiguration(props: AuthEditorProps) {
+export default function AuthConfiguration({
+  inherited,
+  ...props
+}: AuthEditorProps & { inherited?: boolean | undefined }) {
   let editor: React.ReactNode;
 
   switch (props.auth.type) {
@@ -52,7 +55,7 @@ export default function AuthConfiguration(props: AuthEditorProps) {
       break;
     case 'none':
     default:
-      editor = <NoAuthEditor />;
+      editor = <NoAuthEditor inherited={inherited} />;
   }
 
   return <div className="space-y-5">{editor}</div>;

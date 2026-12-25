@@ -106,6 +106,8 @@ export function AuthTab({
         <AuthConfiguration
           key={request.id}
           auth={request.auth}
+          // A request says where its auth comes from in the hint above.
+          inherited={unset?.selected === 'inherit'}
           onChange={onChange}
           bindTokenTarget={bindTokenTarget ?? (() => bindRequestTokenTarget(request.id))}
         />

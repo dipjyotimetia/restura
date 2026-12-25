@@ -30,6 +30,7 @@ import { saveToCollectionBlockedReason } from '@/features/collections/lib/collec
 import { flatFolders } from '@/features/collections/lib/flatFolders';
 import { isNameTaken, siblingNamesForParent } from '@/features/collections/lib/names';
 import { snapshotStreamTab } from '@/features/collections/lib/streamPresets';
+import { focusAndSelect } from '@/hooks/useAfterMenuClose';
 import { isKeyPress } from '@/lib/shared/ime';
 import { cn } from '@/lib/shared/utils';
 import { tabScopeItemId } from '@/store/lib/tabs';
@@ -223,7 +224,7 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
               onKeyDown={(e) => {
                 if (isKeyPress(e, 'Enter') && canSave) handleSave();
               }}
-              autoFocus
+              ref={focusAndSelect}
             />
             {requestNameTaken && (
               <p className="text-xs text-destructive">

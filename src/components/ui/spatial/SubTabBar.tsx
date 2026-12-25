@@ -16,6 +16,8 @@ export interface SubTab<T extends string> {
   /** Shown as a pill only when greater than 0. */
   count?: number;
   badge?: string;
+  /** The badge reports a failure. */
+  badgeFailed?: boolean;
   /** The badge only repeats what the panel shows: drop it when the pane is narrow. */
   badgeOptional?: boolean;
   /** Native tooltip, e.g. a keyboard-shortcut hint ("Alt+1"). */
@@ -189,11 +191,17 @@ export function SubTabBar<T extends string>({
                   className={cn(
                     'inline-flex items-center h-4 px-1.5 rounded-sp-chip text-sp-10 font-mono font-semibold transition-colors',
                     t.badgeOptional && '@max-[540px]:hidden',
-                    selected
-                      ? 'bg-[var(--sp-accent-glow-15)]'
-                      : 'bg-sp-surface-lo text-sp-dim group-hover:text-sp-muted'
+                    t.badgeFailed
+                      ? 'bg-danger/15 text-danger'
+                      : selected
+                        ? 'bg-[var(--sp-accent-glow-15)]'
+                        : 'bg-sp-surface-lo text-sp-dim group-hover:text-sp-muted'
                   )}
-                  style={selected ? { color: onTintText('var(--sp-accent-ink)') } : undefined}
+                  style={
+                    selected && !t.badgeFailed
+                      ? { color: onTintText('var(--sp-accent-ink)') }
+                      : undefined
+                  }
                 >
                   {t.badge}
                 </span>
