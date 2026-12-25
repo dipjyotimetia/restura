@@ -25,6 +25,14 @@ You can set an optional **passphrase** (at least 8 characters). The file is then
 
 Nothing is written if the passphrase is wrong or the file is tampered with or truncated. A backup made by a newer version of Restura than the one you are running is blocked in the preview; update the app first. Older **v1** plaintext backups still import, but have no manifest, so they cannot be integrity-checked.
 
+## If your data is damaged or cannot be saved
+
+- **Damaged** (desktop): after a power cut or a full disk the local database may be unreadable. Restura says so, keeps the damaged files in a dated `saved-data-damaged-…` folder, and offers the copy it makes at every start. Changes made after that start are not in the copy, so regular backups are still worth it.
+- **Cannot be opened**: nothing is deleted. Try again once the disk has space or the folder is writable, restore the copy, or set the data aside and start empty. In the browser only trying again is possible.
+- **Cannot be saved**: a notice stays up while changes are not reaching the database. Keep Restura open: it keeps trying and saves everything once it can. The desktop app asks before quitting while changes are unsaved.
+
+**Clear all data** and **Secure delete** also delete these copies and the desktop request log.
+
 ## Related
 
 - [Secrets & vaults](/guides/secrets/)

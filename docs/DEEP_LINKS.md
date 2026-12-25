@@ -2,7 +2,14 @@
 
 The Electron app registers the `restura://` scheme. A deep link only opens an
 existing, reviewed UI action; it never sends a request or imports data without
-confirmation.
+confirmation. A collection link opens the sidebar on that collection. An
+environment link shows the environment but does not make it the active one. A link
+Restura cannot read says so and opens nothing.
+
+The packages register the scheme with the system (`protocols` in
+`electron-builder.json`): the Linux `.desktop` file, `Info.plist` on macOS, and
+the registry on Windows. An AppImage that was not integrated into the desktop
+cannot be opened by a link.
 
 Supported routes:
 

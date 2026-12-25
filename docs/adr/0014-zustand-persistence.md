@@ -49,6 +49,14 @@ The legacy `localStorage` adapter has been **removed**; new persistence must not
 - **Descriptors can take a `merge`.** It runs after the schema gate on every hydration (including same-version rows) and gets `undefined` for a missing or rejected row, so per-hydration repairs (collection secret scrub, environment side rows, request-tab repair, AI Lab record recovery) stay where they were. `wrapStorage` keeps request tabs debounced, and the factory's wrapper forwards the Dexie adapter's hooks, so `readPersistedItem` still reads without side effects.
 - **Upgrade fixtures.** `src/lib/shared/persistence/__tests__/__fixtures__/store-upgrades/<table>/v<N>.json` holds a row as each released version of those six stores wrote it; `storeUpgrades.test.ts` hydrates every fixture through the real persist pipeline and checks that it lands on the current version without quarantine, keeps the user's data and is stable on a second hydration. Bumping a store's version fails that test until a fixture for the version it leaves behind is added.
 
+## Amendment (2026-12-25): saved data that is lost, unreadable or cannot be written
+
+- **Never empty without a word.** Chromium deletes an IndexedDB it finds damaged and opens an empty one, and a database that does not open hydrated every store with defaults. `persistence/savedDataCheck.ts` compares what the stores loaded with what desktop main remembers (`electron/main/storage/saved-data-guard.ts`) and `SavedDataNotice` tells the user. Damaged files move to `saved-data-damaged-<date>` in the profile, never deleted except by Clear all data.
+- **A copy per start.** Before the first window opens, main copies the profile's `IndexedDB` folder. It becomes the good copy once the renderer has read its data, and is what the notice offers to restore. Above 100 MB, or when the copy fails for lack of space, files that LevelDB never rewrites are hard-linked instead. Rows stay encrypted under the same key.
+- **Failed writes are held.** The newest change of each row that could not be written stays in `persistence/failedWrites.ts`. It says so once, reopens the database, and writes again every 5 to 30 seconds until everything is saved. The quit handshake reports what is still held as unsaved.
+- **Web and self-host** get the same notices for a database that cannot be read or written. They have no copy to restore: a page cannot reach the browser's database files.
+- **Encrypted store files** that `createResilientStore` had to reset are named to the user, with the kept `.corrupt-<date>` file.
+
 ## References
 
 - Code: `src/lib/shared/dexie-storage.ts`, `src/lib/shared/persistence/`, `src/lib/shared/store-validators.ts`
