@@ -394,7 +394,6 @@ export async function executeHttpProxy(
     );
 
     const headersAt = performance.now();
-    answered = response.status;
     // HEAD / 204 / 304 carry no body: their Content-Length describes the
     // resource, so a large file must not be refused as "too large".
     const bodyless = method === 'HEAD' || response.status === 204 || response.status === 304;
@@ -419,6 +418,8 @@ export async function executeHttpProxy(
         response.body
       );
     }
+    // From here on: a body sink words its own failures.
+    answered = response.status;
     let buffered: Awaited<ReturnType<typeof bufferBody>> = { body: '', size: sunk?.size ?? 0 };
     const contentType = getHeaderCI(responseHeaders, 'content-type');
     let cutNotice: string | undefined;

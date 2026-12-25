@@ -209,7 +209,7 @@ describe('http:download', () => {
     expect(response).not.toHaveProperty('download');
     expect((await download('/odd')).bodyNotice).toMatch(/500 Internal Server Error.*not decoded/);
     expect((await download('/empty-error')).bodyNotice).toBe(
-      'Not saved to a file: the server answered 599.'
+      'Not saved to a file: the server answered 599 unknown.'
     );
     expect((await download('/none')).bodyNotice).toBe(
       'Not saved to a file: this response has no body.'
