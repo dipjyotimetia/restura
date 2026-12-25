@@ -1,5 +1,5 @@
 import type { StopReason, Usage } from '@shared/protocol/ai/types';
-import { Bot, Plus, Square, Wand2, X } from 'lucide-react';
+import { Bot, ListChecks, Plus, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -224,7 +224,7 @@ export function ChatPanel({ onClose }: Props) {
     if (!ai) {
       useAiChatStore
         .getState()
-        .setMessageError(assistantMsgId, 'AI not available (non-Electron build).');
+        .setMessageError(assistantMsgId, 'The AI assistant works only in the desktop app.');
       sendingRef.current = false;
       return { ok: false, sawToolCall: false };
     }
@@ -397,7 +397,7 @@ export function ChatPanel({ onClose }: Props) {
       tc.contextTabId &&
       tc.contextTabId !== useRequestStore.getState().activeTabId
     ) {
-      toast.error('The active request changed — re-run the action on the intended request.');
+      toast.error('The active request changed. Run the action again on the request you want.');
       setToolCalls((prev) => prev.filter((t) => t.id !== tc.id));
       const cur = useAiChatStore.getState().agentSession;
       if (inAgentStep && cur && cur.status === 'awaiting-apply') {
@@ -523,8 +523,8 @@ export function ChatPanel({ onClose }: Props) {
       style={{ width: panelWidth }}
     >
       <header className="flex items-center justify-between gap-2 border-b border-sp-line py-2 pr-2 pl-3">
-        <div className="flex min-w-0 flex-col">
-          <span className="text-sp-13 font-medium">AI chat</span>
+        <div className="flex min-w-0 items-baseline gap-2">
+          <span className="shrink-0 text-sp-13 font-medium">AI assistant</span>
           {messages.length > 0 && <ConversationCost messages={messages} />}
         </div>
         <div className="flex shrink-0 items-center gap-0.5">
@@ -536,12 +536,12 @@ export function ChatPanel({ onClose }: Props) {
             aria-pressed={agentToolsEnabled}
             title={
               agentToolsEnabled
-                ? 'Agent actions on — the assistant may propose actions to apply'
-                : 'Agent actions off — chat only'
+                ? 'The assistant can propose changes, which you apply or dismiss'
+                : 'The assistant only answers in the chat'
             }
             className={agentToolsEnabled ? 'bg-sp-active text-sp-accent' : 'text-sp-muted'}
           >
-            <Wand2 className="h-4 w-4" />
+            <ListChecks className="h-4 w-4" />
           </Button>
           <Button
             size="icon-sm"
@@ -549,7 +549,7 @@ export function ChatPanel({ onClose }: Props) {
             onClick={() => setAgentInputOpen((v) => !v)}
             aria-label="Agent mode"
             aria-pressed={agentInputOpen || agentBusy}
-            title="Agent mode — give the assistant a goal; it works step by step, you approve each action"
+            title="Agent mode: give the assistant a goal and approve each step"
             className={
               agentInputOpen || agentBusy ? 'bg-sp-active text-sp-accent' : 'text-sp-muted'
             }
@@ -559,7 +559,7 @@ export function ChatPanel({ onClose }: Props) {
           <Button size="icon-sm" variant="ghost" onClick={startNewChat} aria-label="New chat">
             <Plus className="h-4 w-4" />
           </Button>
-          <Button size="icon-sm" variant="ghost" onClick={onClose} aria-label="Close AI panel">
+          <Button size="icon-sm" variant="ghost" onClick={onClose} aria-label="Close AI assistant">
             <X className="h-4 w-4" />
           </Button>
         </div>
@@ -571,7 +571,6 @@ export function ChatPanel({ onClose }: Props) {
       />
       {toolCalls.length > 0 && (
         <div className="max-h-60 space-y-2 overflow-auto border-t border-sp-line p-2">
-          <div className="text-sp-11 text-muted-foreground px-0.5">Proposed actions</div>
           {toolCalls.map((tc) => (
             <ProposalCard
               key={tc.id}
@@ -590,12 +589,9 @@ export function ChatPanel({ onClose }: Props) {
       {agentSession && (
         <div className="border-t border-sp-line px-3 py-2 text-sp-11">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <Bot className="h-3.5 w-3.5 shrink-0 text-sp-accent" />
-              <span className="truncate" title={agentSession.goal}>
-                {agentSession.goal}
-              </span>
-            </div>
+            <span className="truncate" title={agentSession.goal}>
+              {agentSession.goal}
+            </span>
             {agentBusy && (
               <Button
                 size="sm"
@@ -604,13 +600,15 @@ export function ChatPanel({ onClose }: Props) {
                 aria-label="Stop agent"
                 className="h-6 shrink-0 px-1.5 text-muted-foreground hover:text-destructive"
               >
-                <Square className="h-3 w-3" /> Stop
+                Stop
               </Button>
             )}
           </div>
-          <div className="mt-0.5 text-sp-11 text-muted-foreground">
-            {agentStatusLabel(agentSession.status)} · step {agentSession.stepCount}/
-            {agentSession.maxSteps}
+          <div className="mt-0.5 flex justify-between gap-2 text-muted-foreground">
+            <span>{agentStatusLabel(agentSession.status)}</span>
+            <span>
+              Step {agentSession.stepCount} of {agentSession.maxSteps}
+            </span>
           </div>
         </div>
       )}
@@ -634,7 +632,7 @@ export function ChatPanel({ onClose }: Props) {
               className="h-7 min-w-0 flex-1 px-2 text-xs"
             />
             <Button size="sm" type="submit" disabled={!apiKeyConfigured || !agentGoal.trim()}>
-              <Bot className="h-3.5 w-3.5" /> Start
+              Start agent
             </Button>
           </div>
         </form>
@@ -658,7 +656,7 @@ function agentStatusLabel(status: string): string {
     case 'running':
       return 'Thinking…';
     case 'awaiting-apply':
-      return 'Proposed a step — review and Apply';
+      return 'Review the proposed step';
     case 'done':
       return 'Goal complete';
     case 'stopped':

@@ -1,3 +1,4 @@
+import { RequestChip } from '@/components/ui/spatial';
 import { useActiveTabField } from '@/store/selectors';
 
 /** Minimal view of the active tab this pill reads. */
@@ -8,36 +9,41 @@ interface TabShape {
 }
 
 /**
- * Derive the context label. The tab's protocol is `modeOverride` (WS / Socket.IO
- * / Kafka / GraphQL placeholder tabs) falling back to the request's `type`
- * (HTTP / gRPC / SSE / MCP) — `tab.mode` does not exist, so the old code always
- * showed "HTTP".
+ * The tab's protocol is `modeOverride` (WS / Socket.IO / Kafka / GraphQL
+ * placeholder tabs) falling back to the request's `type` (HTTP / gRPC / SSE /
+ * MCP). Null when no tab is active.
  */
-function computeLabel(tab: TabShape | null): string {
-  if (!tab) return 'No active tab';
-  const mode = tab.modeOverride ?? tab.request?.type ?? 'http';
-  const method = tab.request?.method ?? '';
-  const url = tab.request?.url ?? '';
-  const status = tab.response?.status;
-  const parts = [mode.toUpperCase(), `${method} ${url || '(no URL)'}`.trim()];
-  if (status) parts.push(`${status}`);
-  return parts.filter(Boolean).join(' · ');
-}
+const modeOf = (tab: TabShape | null) =>
+  tab ? (tab.modeOverride ?? tab.request?.type ?? 'http') : null;
+const methodOf = (tab: TabShape | null) => tab?.request?.method;
+const urlOf = (tab: TabShape | null) => tab?.request?.url;
+const statusOf = (tab: TabShape | null) => tab?.response?.status;
 
 /**
- * Shows the AI's current context target: the active tab's protocol mode,
- * method + URL, and the last response status (read from the active tab).
+ * What the assistant reads: the active tab's method or protocol, URL, and last
+ * response status.
  *
- * Subscribes via a selector that returns the derived label string, so the pill
- * re-renders only when that string changes — not on every request-store
- * mutation (the store churns on every keystroke in the URL/body/header editors).
+ * Each selector returns a primitive, so the pill re-renders only when one of
+ * them changes, not on every request-store mutation (the store churns on every
+ * keystroke in the body and header editors).
  */
 export function ContextPill() {
-  const label = useActiveTabField(computeLabel);
+  const mode = useActiveTabField(modeOf);
+  const method = useActiveTabField(methodOf);
+  const url = useActiveTabField(urlOf);
+  const status = useActiveTabField(statusOf);
 
   return (
-    <div className="mx-3 mt-2 shrink-0 truncate rounded-sp-chip bg-sp-surface-lo px-2 py-1 text-sp-11 text-sp-muted">
-      {label}
+    <div className="mx-3 mt-2 flex h-6 shrink-0 items-center gap-2 rounded-sp-chip bg-sp-surface-lo px-2 text-sp-11 text-sp-muted">
+      {mode === null ? (
+        'No active tab'
+      ) : (
+        <>
+          <RequestChip type={mode} method={method} fallback="HTTP" />
+          <span className="min-w-0 flex-1 truncate">{url || 'No URL'}</span>
+          {status ? <span className="font-mono">{status}</span> : null}
+        </>
+      )}
     </div>
   );
 }

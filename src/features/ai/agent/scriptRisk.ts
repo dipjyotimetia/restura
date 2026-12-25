@@ -49,6 +49,6 @@ export function testScriptWarning(script: string): string | undefined {
   if (reasons.length === 0) return undefined;
   return (
     `This script ${reasons.join(' and ')}. It runs on every send of this request ` +
-    'and was written from an untrusted response — read it before applying.'
+    'and was written from an untrusted response. Read it before applying.'
   );
 }

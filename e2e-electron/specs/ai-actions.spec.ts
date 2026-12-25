@@ -21,14 +21,14 @@ async function configureLocalAi(page: Page, baseUrl: string): Promise<void> {
   await drawer.getByRole('combobox').first().click();
   await page.getByRole('option', { name: /OpenAI-compatible/i }).click();
   await drawer.getByPlaceholder('http://localhost:11434').fill(baseUrl);
-  await drawer.getByPlaceholder(/local model id/).fill('mock-model');
+  await drawer.getByLabel('Model', { exact: true }).fill('mock-model');
   await drawer.getByRole('button', { name: 'Save local provider' }).click();
   await page.getByRole('button', { name: 'Close settings' }).click();
 }
 
 async function closeAiPanel(page: Page): Promise<void> {
   await page
-    .getByRole('button', { name: 'Close AI panel' })
+    .getByRole('button', { name: 'Close AI assistant' })
     .click()
     .catch(() => {});
 }
@@ -106,7 +106,7 @@ test.describe('Desktop AI inline actions + Agent Mode', () => {
       const goal = page.getByRole('textbox', { name: 'Agent goal' });
       await expect(goal).toBeEnabled({ timeout: 10_000 });
       await goal.fill('add a status test for this request');
-      await page.getByRole('button', { name: 'Start', exact: true }).click();
+      await page.getByRole('button', { name: 'Start agent' }).click();
 
       // First turn proposes one step (set_test_script).
       await expect(page.getByText('set_test_script').first()).toBeVisible({ timeout: 20_000 });
