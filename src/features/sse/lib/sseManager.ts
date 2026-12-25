@@ -1,7 +1,13 @@
 import { redactUrlCredentialsForStorage } from '@shared/collections/postman/text-redaction';
 import { PROXY_STREAM_MARKER_HEADER } from '@shared/protocol/proxy-limits';
 import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
-import { isReconnectableSseResponse } from '@shared/protocol/sse-parser';
+import {
+  isReconnectableSseResponse,
+  notAnEventStream,
+  quoteSseAnswer,
+  SSE_ANSWER_QUOTE_CHARS,
+} from '@shared/protocol/sse-parser';
+import { readSseErrorBody } from '@shared/protocol/sse-run';
 import { bufferSseEvent, flushSseEvents, useSseStore } from '@/features/sse/store/useSseStore';
 import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
 import { ipcErrorMessage } from '@/lib/shared/ipcErrorMessage';
@@ -62,6 +68,9 @@ function isProxyTransportFailure(response: Response): boolean {
     (response.status === 502 || response.status === 503 || response.status === 504)
   );
 }
+
+/** What is read of a refusal's body before the log shows it. */
+const ERROR_ANSWER_LIMITS = { maxBytes: 64 * 1024, timeoutMs: 5000 };
 
 /** How one connect attempt ended — `fatal` per WHATWG "fail the connection". */
 interface AttemptEnd {
@@ -377,10 +386,13 @@ class SseManager {
       clearTimeout(timeoutId);
 
       if (!response.ok) {
-        response.body?.cancel().catch(() => {});
+        const text = await readSseErrorBody(response.body, ERROR_ANSWER_LIMITS).then(
+          (read) => read.text,
+          () => undefined
+        );
         release();
         this.endAttempt(connectionId, attempt, {
-          message: `HTTP ${response.status} ${response.statusText}`,
+          message: quoteSseAnswer(`HTTP ${response.status} ${response.statusText}`.trim(), text),
           fatal: !isProxyTransportFailure(response),
         });
         return;
@@ -399,10 +411,10 @@ class SseManager {
       }
 
       // 204 / wrong Content-Type: still shown, but never auto-reconnected.
-      const reconnectable = isReconnectableSseResponse(
-        response.status,
-        response.headers.get('content-type')
-      );
+      const contentType = response.headers.get('content-type');
+      const reconnectable = isReconnectableSseResponse(response.status, contentType);
+      let events = 0;
+      let start = '';
       this.onOpened(connectionId, attempt);
 
       const decoder = new TextDecoder();
@@ -415,7 +427,10 @@ class SseManager {
           // Reader already released or has no cancel.
         }
       };
-      const onEvent = (e: ParsedSseEvent) => this.onEvent(connectionId, attempt, e);
+      const onEvent = (e: ParsedSseEvent) => {
+        events += 1;
+        this.onEvent(connectionId, attempt, e);
+      };
       const sync = () =>
         this.syncStreamState(
           connectionId,
@@ -427,14 +442,20 @@ class SseManager {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        parser.feed(decoder.decode(value, { stream: true }), onEvent);
+        const text = decoder.decode(value, { stream: true });
+        if (!reconnectable && start.length <= SSE_ANSWER_QUOTE_CHARS) start += text;
+        parser.feed(text, onEvent);
         sync();
       }
       parser.feed(decoder.decode(), onEvent);
       sync();
 
       release();
-      this.endAttempt(connectionId, attempt, { message: 'Stream closed', fatal: !reconnectable });
+      const wrong = notAnEventStream(contentType, events === 0 ? start : undefined);
+      this.endAttempt(connectionId, attempt, {
+        message: wrong ? `Stream closed: ${wrong}` : 'Stream closed',
+        fatal: !reconnectable,
+      });
     } catch (error) {
       clearTimeout(timeoutId);
       release();
@@ -490,6 +511,9 @@ class SseManager {
       this.endAttempt(connectionId, attempt, end);
     };
 
+    // An attempt that fails before it opens is reported by the connect reply,
+    // which has the answer's status and body; its events would only repeat it.
+    let opened = false;
     const session = openStreamSession(
       createSseDesktopAdapter(api.sse, {
         connectionId,
@@ -500,17 +524,19 @@ class SseManager {
       {
         listeners: {
           open: () => {
+            opened = true;
             this.onOpened(connectionId, attempt);
           },
           event: (payload) => {
             this.onEvent(connectionId, attempt, payload as ParsedSseEvent);
           },
           error: (payload) => {
-            if (!this.isCurrent(connectionId, attempt)) return;
+            if (!opened || !this.isCurrent(connectionId, attempt)) return;
             const err = payload as { message: string };
             useSseStore.getState().appendSystem(connectionId, `Error: ${err.message}`);
           },
           close: (payload) => {
+            if (!opened) return;
             const ev = payload as Partial<SseClosePayload>;
             this.syncStreamState(connectionId, attempt, ev.lastEventId, ev.retry);
             finish({
@@ -522,10 +548,8 @@ class SseManager {
       }
     );
 
-    // Main emits `sse:close` before replying for failures it reports both ways,
-    // so a failed reply only lands here when nothing else ended the attempt
-    // (policy / rate-limit / SSRF rejections, DNS failures). On the first
-    // attempt none of these is retried. On an automatic reconnect the stream
+    // On the first attempt a failed connect (refused, rejected by a policy, DNS)
+    // is not retried. On an automatic reconnect the stream
     // already worked in this session, so treat it as a network error (WHATWG
     // §9.2.3) and keep retrying within the attempt cap — e.g. a DNS lookup
     // that fails while a laptop wakes — matching web SSE and desktop WebSocket.
@@ -535,8 +559,12 @@ class SseManager {
       .then((res) => {
         if (!res.success) {
           finish({
-            message: `Failed to connect: ${res.error ?? 'unknown error'}`,
-            fatal: !isReconnect,
+            message: quoteSseAnswer(
+              `Failed to connect: ${(res.error ?? 'unknown error').trim()}`,
+              res.body
+            ),
+            // An HTTP answer that is no stream fails the connection for good (§9.2.3).
+            fatal: !isReconnect || res.status !== undefined,
           });
         }
       })

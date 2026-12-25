@@ -4,7 +4,11 @@ import { createLogger } from '@shared/runtime/logger';
 import { ipcMain } from 'electron';
 import WebSocket from 'ws';
 import { EVENT_PREFIX, IPC } from '../../shared/channels';
-import { createKeyedRateLimiter, rateLimited } from '../ipc/ipc-rate-limiter';
+import {
+  createKeyedRateLimiter,
+  rateLimited,
+  STREAM_CONNECTS_PER_MINUTE,
+} from '../ipc/ipc-rate-limiter';
 import {
   assertTrustedSender,
   createValidatedEventHandler,
@@ -37,7 +41,7 @@ import {
 
 const log = createLogger('websocket');
 
-export const wsRateLimiter = createKeyedRateLimiter(20, 60_000);
+export const wsRateLimiter = createKeyedRateLimiter(STREAM_CONNECTS_PER_MINUTE, 60_000);
 /** Pings are cheap and legitimately frequent; generous per-sender budget. */
 export const wsPingRateLimiter = createKeyedRateLimiter(120, 60_000);
 

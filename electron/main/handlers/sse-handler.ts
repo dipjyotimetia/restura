@@ -1,6 +1,10 @@
 import { executeHttpProxyStreaming } from '@shared/protocol/http-proxy';
 import { RedirectPolicyError } from '@shared/protocol/redirect-follower';
-import { isReconnectableSseResponse } from '@shared/protocol/sse-parser';
+import {
+  isReconnectableSseResponse,
+  notAnEventStream,
+  SSE_ANSWER_QUOTE_CHARS,
+} from '@shared/protocol/sse-parser';
 import { readSseErrorBody } from '@shared/protocol/sse-run';
 import { withoutProxyWording } from '@shared/protocol/transport-failure';
 import type { Fetcher } from '@shared/protocol/types';
@@ -8,7 +12,7 @@ import { createLogger } from '@shared/runtime/logger';
 import { ipcMain } from 'electron';
 import { EVENT_PREFIX, IPC } from '../../shared/channels';
 import type { SseClosePayload, SseConnectResult } from '../../types/api/protocols';
-import { createKeyedRateLimiter } from '../ipc/ipc-rate-limiter';
+import { createKeyedRateLimiter, STREAM_CONNECTS_PER_MINUTE } from '../ipc/ipc-rate-limiter';
 import {
   assertTrustedSender,
   createValidatedEventHandler,
@@ -36,7 +40,7 @@ import { type ParsedSseEvent, SseParser } from './sse-parser';
 
 const log = createLogger('sse');
 
-export const sseRateLimiter = createKeyedRateLimiter(20, 60_000);
+export const sseRateLimiter = createKeyedRateLimiter(STREAM_CONNECTS_PER_MINUTE, 60_000);
 const MAX_CONCURRENT_SSE_CONNECTIONS = 50;
 /**
  * Longest wait for a non-2xx answer's body before the connect result returns
@@ -146,10 +150,25 @@ function discardBody(body: ReadableStream<Uint8Array> | null | undefined): void 
   body?.cancel().catch(() => {});
 }
 
+/** What a 2xx answer turned out to be. */
+interface AnswerKind {
+  /** A real event stream, which may be opened again when it ends. */
+  reconnectable: boolean;
+  contentType: string | undefined;
+  /** Its text may be quoted: not when it could reflect a main-resolved credential (#882). */
+  quotable: boolean;
+}
+
+/** undici says only "terminated" when the connection breaks in the middle of a body. */
+function readErrorText(err: unknown): string {
+  if (!(err instanceof Error)) return 'Stream read error';
+  return err.message === 'terminated' ? 'The connection was cut off' : err.message;
+}
+
 async function readStream(
   entry: ActiveSse,
   body: ReadableStream<Uint8Array> | null,
-  reconnectable: boolean
+  { reconnectable, contentType, quotable }: AnswerKind
 ): Promise<void> {
   const { connectionId, webContentsId } = entry;
   if (!body) {
@@ -167,7 +186,10 @@ async function readStream(
   const parser = new SseParser();
   const reader = body.getReader();
 
+  let events = 0;
+  let start = '';
   const onEvent = (e: ParsedSseEvent) => {
+    events += 1;
     if (connections.get(connectionId, webContentsId) !== entry) return;
     // A server reflecting a main-resolved credential back (graphql-sse, #882)
     // must not hand it to the renderer. Identity for plain SSE.
@@ -178,12 +200,14 @@ async function readStream(
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      parser.feed(decoder.decode(value, { stream: true }), onEvent);
+      const text = decoder.decode(value, { stream: true });
+      if (!reconnectable && start.length <= SSE_ANSWER_QUOTE_CHARS) start += text;
+      parser.feed(text, onEvent);
     }
     parser.feed(decoder.decode(), onEvent);
   } catch (err) {
     if (!entry.explicitlyClosed) {
-      const message = entry.redact(err instanceof Error ? err.message : 'Stream read error');
+      const message = entry.redact(readErrorText(err));
       log.warn('stream read error', { connectionId: entry.connectionId, error: message });
       connections.emit(connectionId, webContentsId, 'error', { message });
     }
@@ -200,7 +224,10 @@ async function readStream(
       const lastEventId = parser.getLastEventId();
       const retry = parser.getReconnectionTime();
       connections.emitAndRemove(connectionId, webContentsId, 'close', {
-        reason: 'stream ended',
+        reason: entry.redact(
+          notAnEventStream(contentType, quotable && events === 0 ? start : undefined) ??
+            'stream ended'
+        ),
         ...(reconnectable ? {} : { fatal: true }),
         ...(lastEventId !== undefined ? { lastEventId: entry.redact(lastEventId) } : {}),
         ...(retry !== undefined ? { retry } : {}),
@@ -418,11 +445,11 @@ export function registerSseHandlerIPC(): void {
         ([k]) => k.toLowerCase() === 'content-type'
       )?.[1];
       transportHandedOff = true;
-      void readStream(
-        entry,
-        response.body ?? null,
-        isReconnectableSseResponse(response.status, contentType ?? null)
-      ).finally(transport.close);
+      void readStream(entry, response.body ?? null, {
+        reconnectable: isReconnectableSseResponse(response.status, contentType ?? null),
+        contentType,
+        quotable: !materialize,
+      }).finally(transport.close);
       return {
         success: true,
         status: response.status,

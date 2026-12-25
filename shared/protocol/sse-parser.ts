@@ -226,6 +226,37 @@ function parseEventBlock(block: string): ParsedBlock {
  */
 export function isReconnectableSseResponse(status: number, contentType: string | null): boolean {
   if (status < 200 || status >= 300 || status === 204) return false;
-  const mime = (contentType ?? '').split(';')[0]?.trim().toLowerCase();
-  return mime === 'text/event-stream';
+  return mimeOf(contentType) === EVENT_STREAM;
+}
+
+const EVENT_STREAM = 'text/event-stream';
+
+const mimeOf = (contentType: string | null | undefined): string =>
+  (contentType ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+
+/** How much of an answer that is no stream a log line quotes. */
+export const SSE_ANSWER_QUOTE_CHARS = 500;
+
+/** The start of an answer's text, on the end of a log line about it. */
+export function quoteSseAnswer(line: string, text: string | undefined): string {
+  const start = (text ?? '').trim();
+  if (!start) return line;
+  const cut = start.length > SSE_ANSWER_QUOTE_CHARS ? '…' : '';
+  return `${line}: ${start.slice(0, SSE_ANSWER_QUOTE_CHARS)}${cut}`;
+}
+
+/**
+ * What a 2xx answer is when it is no event stream: a login page, an API's JSON.
+ * `text` is what arrived; leave it out when events were read from it after all.
+ */
+export function notAnEventStream(
+  contentType: string | null | undefined,
+  text?: string
+): string | undefined {
+  const type = mimeOf(contentType);
+  if (type === EVENT_STREAM) return undefined;
+  return quoteSseAnswer(
+    `the answer is not an event stream (${type ? `Content-Type: ${type}` : 'no Content-Type'})`,
+    text
+  );
 }

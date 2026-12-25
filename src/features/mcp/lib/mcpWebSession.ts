@@ -1,3 +1,4 @@
+import { NOT_AN_MCP_SERVER } from '@shared/protocol/mcp-connect-error';
 import { jsonRpcErrorToMessage } from '@shared/protocol/mcp-proxy';
 import {
   isMcpNotificationMethod,
@@ -184,7 +185,10 @@ export class McpWebSession {
     if (epoch !== this.epoch)
       return { ok: false, error: 'MCP session terminated during initialize' };
 
-    const negotiated = (init.result as { protocolVersion?: unknown } | undefined)?.protocolVersion;
+    if (!init.result || typeof init.result !== 'object') {
+      return { ok: false, error: NOT_AN_MCP_SERVER };
+    }
+    const negotiated = (init.result as { protocolVersion?: unknown }).protocolVersion;
     const offered = (params as { protocolVersion?: unknown } | undefined)?.protocolVersion;
     if (negotiated !== undefined && negotiated !== null) {
       // Lifecycle: the client SHOULD disconnect when it doesn't support the

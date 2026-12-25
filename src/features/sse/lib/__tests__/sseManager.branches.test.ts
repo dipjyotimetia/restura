@@ -125,7 +125,12 @@ describe('sseManager (web)', () => {
     const log = conn(id).log;
     expect(log.some((e) => e.kind === 'event' && e.event === 'tick' && e.retry === 50)).toBe(true);
     expect(conn(id).lastConnectedAt).toBeTypeOf('number');
-    expect(messages(id)).toEqual(expect.arrayContaining([`Connected to ${URL_}`, 'Stream closed']));
+    expect(messages(id)).toEqual(
+      expect.arrayContaining([
+        `Connected to ${URL_}`,
+        'Stream closed: the answer is not an event stream (Content-Type: text/plain)',
+      ])
+    );
     expect(mockExecute.mock.calls[0]?.[0].headers).toMatchObject({
       Accept: 'text/event-stream',
       'X-A': '1',
@@ -151,6 +156,22 @@ describe('sseManager (web)', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(messages(id)).toContain('HTTP 404 Not Found');
     expect(conn(id).status).toBe('disconnected');
+  });
+
+  it('says what an address answered that is no event stream', async () => {
+    mockExecute.mockResolvedValueOnce(
+      response(['{"ok":', 'true}'], { contentType: 'application/json' })
+    );
+    sseManager.connect(id, URL_);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(messages(id).at(-1)).toBe(
+      'Stream closed: the answer is not an event stream (Content-Type: application/json): {"ok":true}'
+    );
+
+    mockExecute.mockResolvedValueOnce(new Response('{"error":"expired"}', { status: 401 }));
+    sseManager.connect(id, URL_);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(messages(id).at(-1)).toBe('HTTP 401: {"error":"expired"}');
   });
 
   it('a failed HTTP reply without a body still ends the attempt', async () => {
@@ -390,6 +411,24 @@ describe('sseManager (Electron)', () => {
     sseManager.connect(id, URL_);
     await vi.advanceTimersByTimeAsync(0);
     expect(messages(id)).toContain('Failed to connect: unknown error');
+  });
+
+  it('reports a refused connect once, with the start of its body, and does not retry it', async () => {
+    connect.mockImplementationOnce(async () => {
+      emit('sse:error', { message: 'HTTP 401 Unauthorized' });
+      emit('sse:close', { reason: 'HTTP 401', fatal: true });
+      return {
+        success: false,
+        error: 'HTTP 401 Unauthorized',
+        status: 401,
+        body: 'x'.repeat(600),
+      };
+    });
+    sseManager.connect(id, URL_);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(messages(id)).toEqual([`Failed to connect: HTTP 401 Unauthorized: ${'x'.repeat(500)}…`]);
+    expect(connect).toHaveBeenCalledOnce();
+    expect(conn(id).status).toBe('disconnected');
   });
 
   it('ignores error events and replies once the user disconnected', async () => {

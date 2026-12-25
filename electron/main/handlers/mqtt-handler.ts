@@ -5,7 +5,11 @@ import type * as MqttLib from 'mqtt';
 import type { IConnackPacket, IDisconnectPacket, IPublishPacket, MqttClient } from 'mqtt';
 import { IPC } from '../../shared/channels';
 import { MQTT_CHANNEL, type MqttChannelPrefix, mqttChannel } from '../../shared/mqtt-channels';
-import { createKeyedRateLimiter, rateLimited } from '../ipc/ipc-rate-limiter';
+import {
+  createKeyedRateLimiter,
+  rateLimited,
+  STREAM_CONNECTS_PER_MINUTE,
+} from '../ipc/ipc-rate-limiter';
 import { emitTo, errorMessage } from '../ipc/ipc-utils';
 import {
   assertTrustedSender,
@@ -74,7 +78,7 @@ export function __setMqttForTests(lib: typeof MqttLib | undefined): void {
   _mqtt = lib;
 }
 
-export const mqttRateLimiter = createKeyedRateLimiter(20, 60_000);
+export const mqttRateLimiter = createKeyedRateLimiter(STREAM_CONNECTS_PER_MINUTE, 60_000);
 // Per-renderer budget for broker-touching calls after connect (publish,
 // subscribe, request — each a broker round trip). Generous enough for
 // templates fired in quick succession; bounds a runaway renderer.
