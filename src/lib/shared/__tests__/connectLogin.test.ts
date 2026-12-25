@@ -13,6 +13,7 @@ import {
 } from '@/features/auth/lib/__tests__/rotatingIdp';
 import { webSocketLogin } from '@/features/websocket/lib/loginConnect';
 import { useCollectionStore } from '@/store/useCollectionStore';
+import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { AuthConfig } from '@/types';
 import { expiringLogin } from '../connectLogin';
@@ -49,6 +50,14 @@ describe('the login of a stream', () => {
       undefined,
     ]);
     expect(idp.tokenRequests).toEqual(['rt-1']);
+    expect(saved()?.refreshToken).toEqual({ kind: 'inline', value: 'rt-2' });
+  });
+
+  it('replaces the variable of the login it inherited', async () => {
+    transport.mockImplementation(rotatingIdp().execute);
+    useGlobalsStore.setState({ vars: { rt: 'rt-1' } });
+    save(savedLogin('{{rt}}'));
+    expect(await expiringLogin(target)?.()).toBeUndefined();
     expect(saved()?.refreshToken).toEqual({ kind: 'inline', value: 'rt-2' });
   });
 

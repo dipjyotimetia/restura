@@ -4,8 +4,8 @@ import { SecretVariableReferenceError } from '@shared/variables/secret-variable-
 import type { AuthConfig } from '@/types';
 import {
   loginKey,
-  loginSession,
   rememberIssuedToken,
+  scopeKey,
   shouldRefreshOAuth2,
   withNewestToken,
 } from './loginSessions';
@@ -20,8 +20,8 @@ export interface RefreshOptions extends TokenHome {
   tokenFetch?: typeof globalThis.fetch;
 }
 
-/** Token requests under way, by login. */
-const inFlight = new Map<string, Promise<void>>();
+/** The token request under way for a login, and the scope it asks for. */
+const inFlight = new Map<string, { scope: string; done: Promise<void> }>();
 
 async function renew(auth: AuthConfig, fetch: typeof globalThis.fetch): Promise<void> {
   // The caller checked shouldRefreshOAuth2: refreshToken, tokenUrl and clientId are set.
@@ -65,7 +65,8 @@ function untilAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): 
  * refresh token would look like token theft to a server that rotates it, which
  * then revokes the login. For the same reason a sent token request is never
  * aborted, and what it returns is saved where the login lives even when the
- * send that started it was cancelled.
+ * send that started it was cancelled. Requests that share a login but ask for
+ * different scopes take turns, each with the refresh token of the one before.
  *
  * `auth` has its `{{vars}}` resolved; only the issued token is saved.
  */
@@ -75,25 +76,32 @@ export async function refreshOAuth2Auth(
 ): Promise<AuthConfig> {
   if (!shouldRefreshOAuth2(auth)) return auth;
   options.signal?.throwIfAborted();
-  const save = () => {
-    const session = loginSession(auth);
-    if (session) saveIssuedToken(session, options);
-  };
-  const newest = withNewestToken(auth);
-  if (!shouldRefreshOAuth2(newest)) {
-    save();
-    return newest;
+  const save = () => saveIssuedToken(auth, options);
+  const scope = scopeKey(auth.oauth2?.scope);
+  let newest = withNewestToken(auth);
+  while (shouldRefreshOAuth2(newest)) {
+    const key = loginKey(newest.oauth2 as NonNullable<AuthConfig['oauth2']>);
+    let pending = inFlight.get(key);
+    if (pending && pending.scope !== scope) {
+      await untilAborted(
+        pending.done.catch(() => undefined),
+        options.signal
+      );
+      newest = withNewestToken(auth);
+      continue;
+    }
+    if (!pending) {
+      const done = renew(newest, options.tokenFetch ?? proxiedTokenFetch).finally(() =>
+        inFlight.delete(key)
+      );
+      pending = { scope, done };
+      inFlight.set(key, pending);
+    }
+    await untilAborted(pending.done.then(save), options.signal);
+    return withNewestToken(auth);
   }
-  const key = loginKey(newest.oauth2 as NonNullable<AuthConfig['oauth2']>);
-  let pending = inFlight.get(key);
-  if (!pending) {
-    pending = renew(newest, options.tokenFetch ?? proxiedTokenFetch).finally(() =>
-      inFlight.delete(key)
-    );
-    inFlight.set(key, pending);
-  }
-  await untilAborted(pending.then(save), options.signal);
-  return withNewestToken(auth);
+  save();
+  return newest;
 }
 
 /**

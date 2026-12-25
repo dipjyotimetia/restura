@@ -20,14 +20,14 @@ import type { Collection } from '@/types';
 import { runCollection } from '../collectionRunner';
 import { flattenRunnables } from '../flattenRunnables';
 
-function run(collection: Collection) {
+function run(collection: Collection, baseVars: Record<string, string> = {}) {
   useCollectionStore.setState({ collections: [collection] });
   return runCollection(
     {
       collection,
       scopeName: collection.name,
       runnables: flattenRunnables(collection.items, undefined, undefined, collection.auth),
-      baseVars: {},
+      baseVars,
       iterations: 2,
       dataRows: [],
       delayMs: 0,
@@ -65,5 +65,16 @@ describe('a collection run with a rotating refresh token', () => {
     expect(useCollectionStore.getState().collections[0]?.items[0]?.request).toMatchObject({
       auth: { oauth2: { refreshToken: { kind: 'inline', value: 'rt-3' } } },
     });
+  });
+
+  it('never puts the login of one request on the collection', async () => {
+    transport.mockImplementation(rotatingIdp({ expiresIn: 30 }).execute);
+    const admin = httpRequest('a', expiringLogin('{{admin_rt}}'));
+    await run(collectionOf(expiringLogin('{{rt}}'), admin), { admin_rt: 'rt-1', rt: 'user' });
+    const saved = useCollectionStore.getState().collections[0];
+    expect(saved?.items[0]?.request).toMatchObject({
+      auth: { oauth2: { refreshToken: { kind: 'inline', value: 'rt-3' } } },
+    });
+    expect(saved?.auth?.oauth2).toMatchObject({ accessToken: 'at-0', refreshToken: '{{rt}}' });
   });
 });

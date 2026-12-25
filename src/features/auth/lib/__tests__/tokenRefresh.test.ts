@@ -231,13 +231,14 @@ describe('where a refreshed token is saved', () => {
 
   it('replaces a variable only where the send took the login from', async () => {
     const templated = () => expiringLogin('{{rt}}', { clientId: '{{id}}' });
+    const login = templated();
     useCollectionStore.setState({
       collections: [
-        collectionOf(templated(), httpRequest('child')),
+        collectionOf(login, httpRequest('child')),
         { ...collectionOf(templated(), httpRequest('elsewhere')), id: 'col-2' },
       ],
     });
-    await refresh(expiringLogin('rt-1'), { requestId: 'child' });
+    await refresh(expiringLogin('rt-1'), { requestId: 'child', storedAuth: login });
     const [home, other] = useCollectionStore.getState().collections;
     expect(home?.auth?.oauth2).toMatchObject({
       accessToken: inline('at-2'),
@@ -254,11 +255,143 @@ describe('where a refreshed token is saved', () => {
     transport.mockResolvedValue(answer({ access_token: 'new', expires_in: 3600 }));
     const auth = expiringLogin('{{rt}}');
     useRequestStore.setState({ tabs: [tab('a', auth)] });
-    await refreshOAuth2Auth(expiringLogin('rt-1'), { requestId: 'req-a' });
+    const home = { requestId: 'req-a', storedAuth: auth };
+    await refreshOAuth2Auth(expiringLogin('rt-1'), home);
     expect(tabAuth('a')).toMatchObject({ accessToken: inline('new'), refreshToken: '{{rt}}' });
     const saved = useRequestStore.getState().tabs;
-    await refreshOAuth2Auth(expiringLogin('rt-1'), { requestId: 'req-a' });
+    await refreshOAuth2Auth(expiringLogin('rt-1'), home);
     expect(useRequestStore.getState().tabs).toBe(saved);
+  });
+
+  describe('when the request and what is above it hold different logins', () => {
+    const user = () => expiringLogin('{{rt}}');
+    const admin = () => expiringLogin('{{admin_rt}}');
+    const savedAuth = () => (collection()?.items[0]?.request as { auth: AuthConfig }).auth.oauth2;
+
+    it('leaves the login above alone after a send with the request’s own', async () => {
+      const own = admin();
+      useCollectionStore.setState({ collections: [collectionOf(user(), httpRequest('r', own))] });
+      await refresh(expiringLogin('rt-1'), { requestId: 'r', storedAuth: own });
+      expect(savedAuth()?.refreshToken).toEqual(inline('rt-2'));
+      expect(collection()?.auth).toEqual({ ...user(), oauth2: expect.anything() });
+      expect(collection()?.auth?.oauth2).toMatchObject({
+        accessToken: 'at-0',
+        refreshToken: '{{rt}}',
+      });
+    });
+
+    it('leaves it alone also when both are written the same', async () => {
+      const own = user();
+      useCollectionStore.setState({ collections: [collectionOf(user(), httpRequest('r', own))] });
+      await refresh(expiringLogin('rt-1'), { requestId: 'r', storedAuth: own });
+      expect(savedAuth()?.refreshToken).toEqual(inline('rt-2'));
+      expect(collection()?.auth?.oauth2?.refreshToken).toBe('{{rt}}');
+    });
+
+    it('keeps the login of an unsaved change in the tab', async () => {
+      useCollectionStore.setState({
+        collections: [collectionOf(user(), httpRequest('r', user()))],
+      });
+      const changed = tab('a', admin(), { savedRequestId: 'item-r' });
+      changed.request.id = 'r';
+      useRequestStore.setState({ tabs: [changed] });
+      await refresh(expiringLogin('rt-1'), { requestId: 'r', storedAuth: changed.request.auth });
+      expect(tabAuth('a')?.refreshToken).toEqual(inline('rt-2'));
+      expect(savedAuth()?.refreshToken).toBe('{{rt}}');
+      expect(collection()?.auth?.oauth2?.refreshToken).toBe('{{rt}}');
+    });
+
+    it('leaves an open tab’s own login alone when a run sends the saved request', async () => {
+      const above = user();
+      useCollectionStore.setState({ collections: [collectionOf(above, httpRequest('r'))] });
+      const changed = tab('a', admin());
+      changed.request.id = 'r';
+      useRequestStore.setState({ tabs: [changed] });
+      await refresh(expiringLogin('rt-1'), { requestId: 'r', storedAuth: above });
+      expect(collection()?.auth?.oauth2?.refreshToken).toEqual(inline('rt-2'));
+      expect(tabAuth('a')?.refreshToken).toBe('{{admin_rt}}');
+    });
+  });
+
+  it('saves a second renewal of a long run, which still holds the variable', async () => {
+    const idp = rotatingIdp({ expiresIn: 30 });
+    transport.mockImplementation(idp.execute);
+    const held = expiringLogin('{{rt}}', { clientId: '{{id}}', scope: '{{scope}}' });
+    useCollectionStore.setState({ collections: [collectionOf({ ...held }, httpRequest('r'))] });
+    for (const token of ['2', '3']) {
+      const sent = expiringLogin('rt-1', { scope: 'read' });
+      await refreshOAuth2Auth(sent, { requestId: 'r', storedAuth: held });
+      expect(collection()?.auth?.oauth2).toMatchObject({
+        accessToken: inline(`at-${token}`),
+        refreshToken: inline(`rt-${token}`),
+        clientId: '{{id}}',
+      });
+    }
+  });
+
+  it('gives a copy whose client is a variable the refresh token, not the access token', async () => {
+    const stored = expiringLogin('rt-1', { clientId: '{{id}}' });
+    useRequestStore.setState({ tabs: [tab('a', stored), tab('b', { ...stored })] });
+    await refresh(expiringLogin('rt-1'), { requestId: 'req-a', storedAuth: stored });
+    expect(tabAuth('a')).toMatchObject({ accessToken: inline('at-2') });
+    expect(tabAuth('b')).toMatchObject({ accessToken: 'at-0', refreshToken: inline('rt-2') });
+  });
+
+  it('leaves a login with the same refresh token at another endpoint or client alone', async () => {
+    const strangers = [
+      expiringLogin('rt-1', { tokenUrl: 'https://other.test/token' }),
+      expiringLogin('rt-1', { clientId: 'someone-else' }),
+    ];
+    useRequestStore.setState({ tabs: strangers.map((auth, i) => tab(`${i}`, auth)) });
+    await refresh(expiringLogin('rt-1'));
+    expect(useRequestStore.getState().tabs.map((t) => t.request.auth)).toEqual(strangers);
+  });
+});
+
+describe('one refresh token for several scopes', () => {
+  const graph = () => expiringLogin('rt-1', { scope: 'graph/.default offline_access' });
+  const arm = () => expiringLogin('rt-1', { scope: 'arm/.default', accessToken: 'arm-0' });
+
+  it('never hands the access token of one scope to another', async () => {
+    const idp = rotatingIdp();
+    transport.mockImplementation(idp.execute);
+    useRequestStore.setState({ tabs: [tab('graph', graph()), tab('arm', arm())] });
+
+    await refreshOAuth2Auth(graph(), { requestId: 'req-graph' });
+    expect(tabAuth('graph')).toMatchObject({ accessToken: inline('at-2') });
+    // Its next refresh needs the replaced refresh token; its access token is its own.
+    expect(tabAuth('arm')).toMatchObject({ accessToken: 'arm-0', refreshToken: inline('rt-2') });
+
+    const sent = await refreshOAuth2Auth(arm(), { requestId: 'req-arm' });
+    expect(sent.oauth2).toMatchObject({ accessToken: 'at-3', refreshToken: 'rt-3' });
+    expect(tabAuth('arm')).toMatchObject({ accessToken: inline('at-3') });
+    expect(tabAuth('graph')).toMatchObject({
+      accessToken: inline('at-2'),
+      refreshToken: inline('rt-3'),
+    });
+    // The same scope in another order is the same token.
+    const reordered = expiringLogin('rt-1', { scope: 'offline_access  graph/.default' });
+    expect((await refreshOAuth2Auth(reordered)).oauth2?.accessToken).toBe('at-2');
+    expect(idp.tokenRequests).toEqual(['rt-1', 'rt-2']);
+  });
+
+  it('refreshes them in turn when they are asked for at once', async () => {
+    const idp = rotatingIdp({ delayMs: 10 });
+    transport.mockImplementation(idp.execute);
+    const all = await Promise.all([graph(), arm(), arm()].map((auth) => refreshOAuth2Auth(auth)));
+    expect(idp.tokenRequests).toEqual(['rt-1', 'rt-2']);
+    expect(all.map((auth) => auth.oauth2?.accessToken)).toEqual(['at-2', 'at-3', 'at-3']);
+  });
+
+  it('goes on with its own when the other one fails', async () => {
+    transport.mockRejectedValueOnce(new Error('offline'));
+    transport.mockResolvedValue(answer({ access_token: 'new' }));
+    const [first, second] = await Promise.allSettled([
+      refreshOAuth2Auth(graph()),
+      refreshOAuth2Auth(arm()),
+    ]);
+    expect(first.status).toBe('rejected');
+    expect(second).toMatchObject({ value: { oauth2: { accessToken: 'new' } } });
   });
 });
 

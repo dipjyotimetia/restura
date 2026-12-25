@@ -332,6 +332,7 @@ async function runGrpcRequest(
     method: resolve(request.method),
     auth: await refreshStreamAuth(resolveAuthVariables(request.auth, resolve), {
       requestId: request.id,
+      storedAuth: request.auth,
       signal: ctx.signal,
     }),
   };

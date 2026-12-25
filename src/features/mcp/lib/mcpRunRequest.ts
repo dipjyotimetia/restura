@@ -391,7 +391,11 @@ export async function runMcpRequest(
     request = resolveMcpRunAuth(injected, scriptEnvVars, ctx.secretNames);
     request = {
       ...request,
-      auth: await refreshStreamAuth(request.auth, { requestId: request.id, signal: ctx.signal }),
+      auth: await refreshStreamAuth(request.auth, {
+        requestId: request.id,
+        storedAuth: rawRequest.auth,
+        signal: ctx.signal,
+      }),
     };
   } catch (error) {
     report();
