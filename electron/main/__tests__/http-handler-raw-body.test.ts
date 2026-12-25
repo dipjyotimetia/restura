@@ -82,12 +82,13 @@ describe('http:request IPC — raw body + status text (web parity)', () => {
     expect(reply.data).toBe(BODIES[p]!.body);
   });
 
+  it("shows the server's own reason phrase", async () => {
+    // Node's server writes "unknown" for a code it has no phrase for.
+    expect((await send('/custom')).statusText).toBe('unknown');
+  });
+
   it('fills statusText from the standard reason phrase', async () => {
     expect((await send('/bigint')).statusText).toBe('OK');
     expect((await send('/teapot')).statusText).toBe("I'm a Teapot");
-  });
-
-  it('leaves statusText empty for a code with no standard phrase', async () => {
-    expect((await send('/custom')).statusText).toBe('');
   });
 });

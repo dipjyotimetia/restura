@@ -106,6 +106,9 @@ export function authToBruno(auth: AuthConfig, strict: boolean): BrunoAuthBlock |
             ...(accessToken ? { accessToken } : {}),
             ...(o?.clientId ? { clientId: o.clientId } : {}),
             ...(clientSecret ? { clientSecret } : {}),
+            ...(o?.clientAuthentication === 'basic'
+              ? { credentialsPlacement: 'basic_auth_header' }
+              : {}),
             ...(o?.redirectUri ? { callbackUrl: o.redirectUri } : {}),
             ...(o?.authorizationUrl ? { authorizationUrl: o.authorizationUrl } : {}),
             ...(o?.tokenUrl ? { accessTokenUrl: o.tokenUrl } : {}),

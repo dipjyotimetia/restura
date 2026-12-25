@@ -21,6 +21,7 @@ import type { SecretValue } from '@shared/secrets/secret-ref';
 import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
 import { pickHeaderAuth } from '@/features/auth/lib/headerAuth';
+import { withNewestToken } from '@/features/auth/lib/loginSessions';
 import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
 import {
@@ -133,9 +134,10 @@ export function buildSubscriptionHandshake(
     }
   }
 
-  const effectiveAuth = resolveAuthVariables(
-    resolveEffectiveAuth(request.auth, input.inheritedAuth),
-    (text) => resolve(text, 'auth')
+  const effectiveAuth = withNewestToken(
+    resolveAuthVariables(resolveEffectiveAuth(request.auth, input.inheritedAuth), (text) =>
+      resolve(text, 'auth')
+    )
   );
   let mainSideAuth: AuthConfig | undefined;
   let authApplied = false;

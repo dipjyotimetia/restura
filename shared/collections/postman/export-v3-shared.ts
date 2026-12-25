@@ -389,6 +389,10 @@ function typedAuthToV3(auth: AuthConfig, owner: string, ctx: ExportContext): Raw
             'clientSecret',
             o?.clientSecret !== undefined ? s(o.clientSecret) || undefined : undefined,
           ],
+          [
+            'client_authentication',
+            o?.clientAuthentication === 'basic' ? 'header' : o?.clientAuthentication,
+          ],
           ['authUrl', opt(o?.authorizationUrl)],
           ['accessTokenUrl', opt(o?.tokenUrl)],
           ['scope', opt(o?.scope)],

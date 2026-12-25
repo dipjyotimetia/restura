@@ -1,5 +1,6 @@
 // @vitest-environment node
 
+import { READ_AHEAD } from '@shared/protocol/proxy-limits';
 import {
   COOKIE_HOPS_SIDE_CHANNEL_HEADER,
   decodeCookieHopsSideChannel,
@@ -367,7 +368,9 @@ describe('proxy handler', () => {
     const upstreamProxy = { host: 'proxy.example.com', port: 8080 };
     expect((await send({ upstreamProxy })).status).toBe(200);
     expect((await send({ upstreamProxy, url: 'http://example.com/api' })).status).toBe(200);
-    expect(viaProxy.mock.calls.map((call) => call[4])).toEqual([limit, limit]);
+    // The shared core cuts at the limit; the fetcher may read a little past it.
+    const readable = limit + READ_AHEAD;
+    expect(viaProxy.mock.calls.map((call) => call[4])).toEqual([readable, readable]);
   });
 
   it('fetch AbortError returns 504', async () => {

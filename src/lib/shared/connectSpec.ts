@@ -39,6 +39,7 @@ import { scanVariableTokens } from '@shared/variables/tokens';
 import { withEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
 import { pickHeaderAuth } from '@/features/auth/lib/headerAuth';
+import { withNewestToken } from '@/features/auth/lib/loginSessions';
 import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import {
   postmanSendBlockedReason,
@@ -209,7 +210,7 @@ export function resolveSseConnect(
     // Header-based auth (basic/bearer/api-key/oauth2), already resolved.
     const unsupported = sseUnsupportedAuthError(effective.auth);
     if (unsupported) return { ok: false, error: unsupported };
-    const auth = effective.auth && resolveAuthVariables(effective.auth, resolve);
+    const auth = effective.auth && withNewestToken(resolveAuthVariables(effective.auth, resolve));
     const credential = buildAuthCredential(auth);
     if (credential.requiresMainSideApply) {
       return {
@@ -317,8 +318,10 @@ export function resolveWebSocketConnect(
         .filter(Boolean)
     );
     const authDeferred = new Set<string>();
-    const auth = resolveAuthVariables(effective, (text) =>
-      resolveField(scope, text, 'auth', desktop ? { defer: authDeferred } : policy)
+    const auth = withNewestToken(
+      resolveAuthVariables(effective, (text) =>
+        resolveField(scope, text, 'auth', desktop ? { defer: authDeferred } : policy)
+      )
     );
     for (const name of authDeferred) deferred.add(name);
     const secretVariables = pickSecretRefs(scope, deferred);
@@ -444,7 +447,7 @@ export function resolveGrpcReflectionConnect(
     const inherited = options.inheritAuth ? resolveInheritedAuthFor(request) : undefined;
     const effective = inherited ? withEffectiveAuth(request, inherited.auth) : request;
     const resolved = effective.auth
-      ? { ...effective, auth: resolveAuthVariables(effective.auth, resolve) }
+      ? { ...effective, auth: withNewestToken(resolveAuthVariables(effective.auth, resolve)) }
       : effective;
     return { ok: true, url, credentials: reflectionCredentialsFor(resolved, resolve) };
   });

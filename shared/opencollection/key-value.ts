@@ -1,4 +1,5 @@
 import { v4 as uuid } from 'uuid';
+import { appendQueryPairs, collectQueryPairs } from '../protocol/request-spec';
 import type { HttpRequest, KeyValue } from '../types';
 import { isOcRowEnabled, ocText } from './spec-body';
 
@@ -46,15 +47,40 @@ export function kvListToInternal(rows: unknown): KeyValue[] {
   return Array.isArray(rows) ? rows.map(kvToInternal) : [];
 }
 
-/** OC `http.params` → query rows and (spec `type: path`) path-variable rows. */
-export function splitParams(raw: unknown): Pick<HttpRequest, 'params' | 'pathVariables'> {
+/** Inverse of {@link urlFromInternal}: a query of plain names only becomes rows again. */
+function splitUrlFlags(url: string): Pick<HttpRequest, 'url' | 'params'> {
+  const [, base, query, fragment = ''] = /^([^?#]*)\?([\w.&-]+)(#.*)?$/.exec(url) ?? [];
+  if (base === undefined || query === undefined) return { url, params: [] };
+  const names = query.split('&').filter(Boolean);
+  return {
+    url: base + fragment,
+    params: names.map((key) => ({ id: uuid(), key, value: '', enabled: true, nameOnly: true })),
+  };
+}
+
+/** OC `http.url` and `http.params` → URL, query rows and (spec `type: path`) path-variable rows. */
+export function splitParams(
+  fileUrl: unknown,
+  raw: unknown
+): Pick<HttpRequest, 'url' | 'params' | 'pathVariables'> {
+  const { url, params } = splitUrlFlags(typeof fileUrl === 'string' ? fileUrl : '');
   const rows = Array.isArray(raw) ? raw : [];
   const isPath = (row: unknown) => (row as { type?: unknown } | null)?.type === 'path';
   const pathVariables = rows.filter(isPath).map(kvToInternal);
   return {
-    params: rows.filter((row) => !isPath(row)).map(kvToInternal),
+    url,
+    params: [...params, ...rows.filter((row) => !isPath(row)).map(kvToInternal)],
     ...(pathVariables.length > 0 ? { pathVariables } : {}),
   };
+}
+
+/** A query name without `=`: a params row cannot say so, so the file keeps it in the URL. */
+const isUrlFlag = (row: KeyValue) => row.enabled && row.nameOnly === true && row.value === '';
+
+/** The URL of the file: `url` with the query names typed without `=`. */
+export function urlFromInternal(request: Pick<HttpRequest, 'url' | 'params'>): string {
+  const flags = collectQueryPairs((request.params ?? []).filter(isUrlFlag), () => '');
+  return appendQueryPairs(request.url, flags);
 }
 
 /**
@@ -66,7 +92,7 @@ export function paramsFromInternal(
   request: Pick<HttpRequest, 'params' | 'pathVariables'>
 ): unknown[] {
   return [
-    ...(request.params ?? []).map(kvFromInternal),
+    ...(request.params ?? []).filter((row) => !isUrlFlag(row)).map(kvFromInternal),
     ...(request.pathVariables ?? []).map((row) => ({
       ...(kvFromInternal(row) as Record<string, unknown>),
       type: 'path',

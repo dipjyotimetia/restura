@@ -69,6 +69,7 @@ import type { ProtocolScriptResult } from '@/features/registry/types';
 import { useRequestRunner } from '@/features/registry/useRequestRunner';
 import { useCleartextCredentialsGuard } from '@/hooks/useCleartextCredentialsGuard';
 import { useSendShortcut } from '@/hooks/useSendShortcut';
+import { expiringLogin } from '@/lib/shared/connectLogin';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { useActiveRequest, useActiveTab } from '@/store/selectors';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
@@ -209,9 +210,18 @@ function GraphQLRequestBuilder() {
     operationName = operationState.operationName,
     variablesText = graphqlVariables
   ) => {
-    // Effective auth (inherited, {{vars}} resolved, keychain refs main-side) —
-    // see lib/subscriptionAuth.ts (#878, #882).
+    // Effective auth: see lib/subscriptionAuth.ts (#878, #882).
     let handshake: ReturnType<typeof prepareSubscriptionHandshake>;
+    const refreshLogin = expiringLogin({ requestId: httpRequest.id, auth: httpRequest.auth });
+    if (refreshLogin) {
+      const openClient = subscriptionClientRef.current;
+      const refused = await refreshLogin();
+      if (subscriptionClientRef.current !== openClient) return;
+      if (refused) {
+        toast.error(refused.error);
+        return;
+      }
+    }
     try {
       handshake = prepareSubscriptionHandshake(httpRequest);
     } catch (err) {

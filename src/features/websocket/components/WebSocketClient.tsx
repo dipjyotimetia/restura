@@ -56,6 +56,7 @@ import { WsDisconnectControl } from '@/features/websocket/components/WsDisconnec
 import { WsPingControl } from '@/features/websocket/components/WsPingControl';
 import { useSelectedFrame } from '@/features/websocket/hooks/useSelectedFrame';
 import { startFrameAssertionWatcher } from '@/features/websocket/lib/frameAssertions';
+import { webSocketLogin } from '@/features/websocket/lib/loginConnect';
 import {
   sendComposedWebSocketMessage,
   sendFormatToTemplateFormat,
@@ -69,7 +70,6 @@ import type { WebSocketMessageType } from '@/features/websocket/store/useWebSock
 import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
 import { useCleartextCredentialsGuard } from '@/hooks/useCleartextCredentialsGuard';
 import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
-import { resolveWebSocketConnect } from '@/lib/shared/connectSpec';
 import { formatClockTime } from '@/lib/shared/console-format';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { filteredEmptyText } from '@/lib/shared/messageLog';
@@ -230,29 +230,34 @@ function WebSocketClient() {
   const configOpen = configOpenOverride ?? configCount > 0;
 
   const handleConnect = async () => {
-    const spec = resolveWebSocketConnect({ ...connection, savedRequestId });
-    if (!spec.ok) {
-      addMessage(activeConnectionId, 'system', `Connection refused: ${spec.error}`);
+    const login = webSocketLogin({ ...connection, savedRequestId });
+    const refused = login.refresh && (await login.refresh());
+    const target = refused ?? login.resolve();
+    if (!target.ok) {
+      addMessage(activeConnectionId, 'system', `Connection refused: ${target.error}`);
       return;
     }
-    const { url, displayUrl, headers, protocols, mainSideAuth, credentialed, secretVariables } =
-      spec;
+    const { args, spec } = target;
     try {
       // ws:// carries credentials in cleartext (#898); configured auth always confirms.
       if (
-        cleartextGuard.needsConfirm(url, { headers, force: credentialed }) &&
+        cleartextGuard.needsConfirm(spec.url, {
+          headers: spec.headers,
+          force: spec.credentialed,
+        }) &&
         !(await cleartextGuard.confirm())
       ) {
         return;
       }
       websocketManager.connect(
         activeConnectionId,
-        url,
-        protocols,
-        Object.keys(headers).length > 0 ? headers : undefined,
-        mainSideAuth,
-        secretVariables,
-        displayUrl
+        args.url,
+        args.protocols,
+        args.headers,
+        args.auth,
+        args.secretVariables,
+        args.displayUrl,
+        args.renew
       );
     } catch (error) {
       console.error('Failed to connect:', error);

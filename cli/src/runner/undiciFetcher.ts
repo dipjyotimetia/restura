@@ -7,7 +7,7 @@ import { flattenHeaders } from '@shared/protocol/header-utils';
 import { checkHttpMethod } from '@shared/protocol/http-method';
 import { UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/proxy-limits';
 import type { Fetcher, FetcherRequest, FetcherResponse } from '@shared/protocol/types';
-import { assertResolvedAddressAllowed } from '@shared/protocol/url-validation';
+import { assertResolvedAddressAllowed, loopbackName } from '@shared/protocol/url-validation';
 import { Agent, type Dispatcher, request as undiciRequest } from 'undici';
 import {
   envProxyConfigured,
@@ -36,7 +36,7 @@ export function guardedLookup(allowLocalhost: boolean, label = 'Host', allowPriv
   return (hostname: string, options: unknown, maybeCallback?: LookupCallback): void => {
     const callback = (typeof options === 'function' ? options : maybeCallback) as LookupCallback;
     const wantsAll = (options as { all?: boolean } | undefined)?.all === true;
-    dnsLookup(hostname, { all: true, verbatim: true }, (err, records) => {
+    dnsLookup(loopbackName(hostname), { all: true, verbatim: true }, (err, records) => {
       if (err) return callback(err, wantsAll ? [] : '');
       try {
         if (records.length === 0) throw new Error(`${label} ${hostname} did not resolve`);
@@ -351,7 +351,7 @@ export function createUndiciFetcher(dispatcher?: Dispatcher): Fetcher {
     }
     return {
       status: response.statusCode,
-      statusText: '',
+      statusText: response.statusText ?? '',
       headers: responseHeaders,
       text: () => streamText(decodedBody),
       contentLengthHeader: (responseHeaders['content-length'] as string | undefined) ?? null,

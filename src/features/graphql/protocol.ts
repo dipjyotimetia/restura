@@ -121,9 +121,7 @@ export const graphqlProtocol: ProtocolModule = {
     if (typeof onSentBody === 'function' && sentBody !== undefined) {
       (onSentBody as (body: string, sent?: RequestEvidence) => void)(sentBody, result.evidence);
     }
-    if (ctx.onAuthRefreshed && result.refreshedAuth) {
-      ctx.onAuthRefreshed(result.refreshedAuth);
-    }
+    for (const warning of result.warnings ?? []) ctx.onWarning?.(warning);
     return result.response;
   },
 };

@@ -1,4 +1,3 @@
-import { OAuth2TokenError } from '@shared/auth/oauth2';
 import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
 import {
   appendQueryPairs,
@@ -25,7 +24,7 @@ import {
 import { createProxiedTokenFetch } from '@/features/auth/lib/oauth2-transport';
 import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import { assertPostmanSendable } from '@/features/auth/lib/resolveInheritedAuthFor';
-import { persistableRefreshedAuth, refreshOAuth2Auth } from '@/features/auth/lib/tokenRefresh';
+import { refreshForSend } from '@/features/auth/lib/tokenRefresh';
 import { withJarCookies } from '@/features/http/lib/cookieJar';
 import { buildDesktopTransportConfig } from '@/features/http/lib/desktopTransportConfig';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
@@ -49,15 +48,9 @@ import {
   executeProxiedStreamingRequest,
   ProxyTransportError,
 } from '@/lib/shared/transport';
-import type {
-  Response as ApiResponse,
-  AppSettings,
-  AuthConfig,
-  HttpRequest,
-  RequestSettings,
-} from '@/types';
+import type { Response as ApiResponse, AppSettings, HttpRequest, RequestSettings } from '@/types';
 import { shapeGraphQLBody } from './graphqlBody';
-import { buildRedirectPolicy } from './redirectPolicy';
+import { buildRedirectPolicy, redirectCookies } from './redirectPolicy';
 import { buildRequestEvidence, type RequestEvidence } from './requestEvidence';
 import {
   attachScriptOutcome,
@@ -148,11 +141,6 @@ interface BuiltSpec {
    * test script's `rs.request.headers` — the CLI hands the test phase the same.
    */
   scriptHeaders: Record<string, string>;
-  /**
-   * Set only when OAuth2 refresh issued a new token: the request's template
-   * auth with the issued token folded in (never resolved `{{var}}` values).
-   */
-  refreshedAuth?: HttpRequest['auth'];
   /** Set when the OAuth2 refresh failed and the send went out with the existing token. */
   warnings?: string[];
   /**
@@ -288,33 +276,11 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
   const tokenFetch = createProxiedTokenFetch((tokenUrl) =>
     buildDesktopTransportConfig(effectiveSettings, globalSettings, tokenUrl)
   );
-  // A failed refresh must not block the send: go out with the existing token and
-  // let the caller warn (the server then answers 401 if it really expired).
-  let effectiveAuth: AuthConfig = resolvedAuth;
-  const warnings: string[] = [];
-  try {
-    effectiveAuth = await refreshOAuth2Auth(resolvedAuth, Date.now(), options.signal, tokenFetch);
-  } catch (err) {
-    options.signal?.throwIfAborted();
-    // A token endpoint that returned a `{{…}}` value, or a refused secret
-    // reference, is a policy refusal, not a network failure: nothing may be
-    // sent, so it must not degrade to a warning.
-    if (
-      err instanceof SecretVariableReferenceError ||
-      (err instanceof OAuth2TokenError && err.errorCode === 'invalid_token_value')
-    ) {
-      throw err;
-    }
-    warnings.push(
-      `OAuth2 token refresh failed (${err instanceof Error ? err.message : 'unknown error'}); sending with the existing token.`
-    );
-  }
-  // Only a real token refresh is reported for persistence — and it's folded
-  // back onto the template so resolved variable values never get saved.
-  const refreshedAuth =
-    effectiveAuth !== resolvedAuth
-      ? persistableRefreshedAuth(request.auth, resolvedAuth, effectiveAuth)
-      : undefined;
+  const { auth: effectiveAuth, warning } = await refreshForSend(resolvedAuth, {
+    requestId: request.id,
+    tokenFetch,
+    ...(options.signal ? { signal: options.signal } : {}),
+  });
 
   // Basic is base64-encoded here, which would bake an opaque `{{secretVar}}`
   // token into the header where main can no longer substitute it. Defer it
@@ -349,8 +315,14 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
   // Cookie jar bypass: if disabled per-request, skip cookie reads entirely so
   // the request goes out with no Cookie header even if the jar has entries
   // for this origin.
+  const redirectPolicy = buildRedirectPolicy(effectiveSettings, effectiveAuth);
   if (!effectiveSettings.disableCookieJar) {
-    const cookies = useCookieStore.getState().getCookiesForUrl(resolvedUrl);
+    const jar = useCookieStore.getState();
+    const cookies = jar.getCookiesForUrl(resolvedUrl);
+    Object.assign(
+      redirectPolicy,
+      redirectCookies(redirectPolicy, headers, jar.cookies, cookies, resolvedUrl)
+    );
     if (cookies.length > 0) {
       // The joined text: a name, or a name and value together, can hold a token too.
       refuseHandleToken(cookies.map((c) => `${c.key}=${c.value}`).join('; '), 'The Cookie header');
@@ -361,8 +333,6 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
       Object.assign(headers, merged);
     }
   }
-
-  const redirectPolicy = buildRedirectPolicy(effectiveSettings, effectiveAuth);
 
   const spec: ProxyRequestBody = {
     method: request.method,
@@ -410,8 +380,7 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
     }),
     sentParams,
     scriptHeaders,
-    ...(refreshedAuth ? { refreshedAuth } : {}),
-    ...(warnings.length > 0 ? { warnings } : {}),
+    ...(warning ? { warnings: [warning] } : {}),
     ...(desktop ? { desktop } : {}),
   };
 }
@@ -473,7 +442,6 @@ export async function executeRequest(
     evidence,
     sentParams,
     scriptHeaders,
-    refreshedAuth,
     warnings,
     desktop,
   } = built;
@@ -563,9 +531,6 @@ export async function executeRequest(
     ...(Object.keys(sentParams).length > 0 ? { sentParams } : {}),
     ...mutationFields(mutations),
   };
-  if (refreshedAuth) {
-    result.refreshedAuth = refreshedAuth;
-  }
   if (warnings) result.warnings = warnings;
   return result;
 }
@@ -629,8 +594,7 @@ export async function executeStreamingRequest(
     attachScriptOutcome(err, pre.result, mutations);
     throw err;
   }
-  const { spec, effectiveSettings, sentHeaders, sentUrl, scriptHeaders, refreshedAuth, warnings } =
-    built;
+  const { spec, effectiveSettings, sentHeaders, sentUrl, scriptHeaders, warnings } = built;
   const { evidence } = built;
 
   const streamingSpec: ProxyRequestBody = {
@@ -669,7 +633,6 @@ export async function executeStreamingRequest(
     sentUrl,
     sentHeaders,
     evidence,
-    ...(refreshedAuth ? { refreshedAuth } : {}),
     ...(warnings ? { warnings } : {}),
     finish: async (terminal) => {
       signal?.throwIfAborted();

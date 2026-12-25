@@ -1,4 +1,5 @@
 import type { FormField, ProxyBodyType } from './body-builder';
+import type { StoredCookie } from './redirect-cookies';
 
 /**
  * Canonical secret reference. `SecretRef` / `SecretValue` in
@@ -112,6 +113,10 @@ export interface RedirectPolicy {
   maxRedirects?: number;
   /** Header names removed on a redirect to another origin, beyond the built-in set. */
   stripOnOriginChange?: string[];
+  /** The client's stored cookies, matched again for the URL of every redirect. */
+  storedCookies?: StoredCookie[];
+  /** Names in the Cookie header that come from `storedCookies`, not from the user. */
+  storedCookieNames?: string[];
 }
 
 export interface RequestSpec {

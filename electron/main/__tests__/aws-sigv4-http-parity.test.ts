@@ -153,6 +153,20 @@ describe('HTTP AWS SigV4: shared signer and desktop smithy signer agree', () => 
     expect(signatureOf(shared)).toBe(expected);
   });
 
+  it('signs an S3 key as S3 re-encodes it, whatever the URL leaves as typed', async () => {
+    const url = 'https://bucket.s3.amazonaws.com/dt=2026-01-01/Report (1)+a:b.pdf';
+    const args = { method: 'GET', url, headers: {}, body: undefined };
+    const expected = await referenceSignature(
+      url,
+      's3',
+      {},
+      { uriEscapePath: false, path: '/dt%3D2026-01-01/Report%20%281%29%2Ba%3Ab.pdf' }
+    );
+    const creds = { ...CREDS, service: 's3' };
+    expect(signatureOf(await signSigV4(args, creds))).toBe(expected);
+    expect(signatureOf(await smithySigV4Signer(args, creds))).toBe(expected);
+  });
+
   it('encodes an S3 key once and keeps empty segments', async () => {
     const url = 'https://bucket.s3.amazonaws.com/a%20b//c';
     const expected = await referenceSignature(url, 's3', {}, { uriEscapePath: false });

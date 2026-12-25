@@ -1,7 +1,7 @@
 import type { SecretValue } from '@shared/secrets/secret-ref';
 import type { RequestEvidence } from '@/features/http/lib/requestEvidence';
 import type { ConnectionLifecycle } from '@/lib/shared/connection-lifecycle';
-import type { AuthConfig, Request, RequestType, Response, ScriptResult } from '@/types';
+import type { Request, RequestType, Response, ScriptResult } from '@/types';
 
 /**
  * Protocols the registry knows about. Superset of `RequestType` because
@@ -39,13 +39,8 @@ export interface RunContext {
    * a script pipeline may omit the call entirely.
    */
   onScriptResult?: (result: ProtocolScriptResult) => void;
-  /**
-   * Optional sink for an auth config the protocol refreshed during the run
-   * (an expired OAuth2 token). The caller decides whether it may be written
-   * back: the runner only persists it when the request owns that auth, never
-   * when it was inherited from a folder or collection.
-   */
-  onAuthRefreshed?: (auth: AuthConfig) => void;
+  /** Optional sink for a non-fatal problem to show (a failed OAuth 2.0 token refresh). */
+  onWarning?: (message: string) => void;
   /**
    * Optional sink for a transport-level failure (DNS, connect, TLS, proxy
    * refusal): the protocol still resolves with a status-0 placeholder so the

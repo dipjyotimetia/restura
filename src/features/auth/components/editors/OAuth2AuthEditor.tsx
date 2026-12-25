@@ -2,6 +2,7 @@ import { unwrapSecret } from '@shared/secrets/secret-ref';
 import { scanVariableTokens } from '@shared/variables/tokens';
 import { Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -123,9 +124,19 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [deviceCodeInfo, setDeviceCodeInfo] = useState<DeviceCodeInfo | null>(null);
   // The device-code poll can run for minutes: unmounting the editor (switching
-  // tab / auth type) cancels it instead of leaving it polling the IdP.
+  // tab / auth type) cancels it, and says so, instead of leaving it polling the IdP.
   const flowAbortRef = useRef<AbortController | null>(null);
-  useEffect(() => () => flowAbortRef.current?.abort(), []);
+  useEffect(
+    () => () => {
+      if (!flowAbortRef.current) return;
+      flowAbortRef.current.abort();
+      toast.info('Sign-in stopped', {
+        id: 'oauth2-flow-stopped',
+        description: 'Its Auth panel was closed before a token arrived. Get a new one there.',
+      });
+    },
+    []
+  );
   // The auth as last rendered: a token that arrives later merges into the
   // settings edited meanwhile instead of the snapshot the flow started with.
   const latestAuthRef = useRef(auth);
@@ -191,6 +202,9 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
         tokenUrl: flowOauth.tokenUrl ?? oauth.tokenUrl,
         ...(flowOauth.clientSecret !== undefined && {
           clientSecret: unwrapSecret(flowOauth.clientSecret),
+        }),
+        ...(oauth.clientAuthentication !== undefined && {
+          clientAuthentication: oauth.clientAuthentication,
         }),
         ...(flowOauth.authorizationUrl !== undefined && {
           authorizationUrl: flowOauth.authorizationUrl,
@@ -309,6 +323,31 @@ export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditor
           placeholder="Enter client secret (optional for PKCE)"
           storageLabel="oauth2.clientSecret"
         />
+      </div>
+      <div>
+        <label
+          htmlFor="auth-oauth2-client-authentication"
+          className="text-sm font-medium mb-2 block"
+        >
+          Client Authentication
+        </label>
+        <Select
+          value={oauth2?.clientAuthentication ?? 'body'}
+          onValueChange={(value) =>
+            onChange({
+              ...auth,
+              oauth2: { ...oauth2!, clientAuthentication: value === 'basic' ? 'basic' : 'body' },
+            })
+          }
+        >
+          <SelectTrigger id="auth-oauth2-client-authentication">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="body">Send in the request body</SelectItem>
+            <SelectItem value="basic">Send as Basic Auth header</SelectItem>
+          </SelectContent>
+        </Select>
       </div>
       {grantType === 'authorization_code' && (
         <div>

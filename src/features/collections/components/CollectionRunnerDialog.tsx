@@ -414,7 +414,7 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
                   <Progress value={(results.length / Math.max(total, 1)) * 100} />
                   {progress?.done && <RunSummary results={results} />}
                 </div>
-                <ScrollArea className="flex-1 border border-sp-line rounded-sp-card">
+                <ScrollArea className="flex-1 border border-sp-line rounded-sp-card [&>[data-radix-scroll-area-viewport]>div]:block!">
                   <div className="divide-y divide-border/40">
                     {results.map((r, i) => (
                       <RunResultRow

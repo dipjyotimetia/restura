@@ -28,7 +28,9 @@ import { authHeaderNames, withConnectionQuery } from '@shared/protocol/request-s
 import { readSseErrorBody } from '@shared/protocol/sse-run';
 import { v4 as uuidv4 } from 'uuid';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
+import { shouldRefreshOAuth2 } from '@/features/auth/lib/loginSessions';
 import type { ProtocolModule, ProtocolStreamHandle } from '@/features/registry/types';
+import { refreshStreamAuth } from '@/lib/shared/connectLogin';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { createSseDesktopAdapter } from '@/lib/shared/streaming/desktopStreamAdapter';
 import {
@@ -105,7 +107,12 @@ async function openSseStream(
   // Header-based auth (basic/bearer/api-key/oauth2); sign-at-wire types are refused.
   const unsupported = sseUnsupportedAuthError(sseReq.auth);
   if (unsupported) throw new Error(unsupported);
-  const credential = buildAuthCredential(sseReq.auth);
+  let { auth } = sseReq;
+  // Asked first: a login that needs nothing must not cost the capture window a tick.
+  if (auth && shouldRefreshOAuth2(auth)) {
+    auth = await refreshStreamAuth(auth, { requestId: sseReq.id, signal: ctx.signal });
+  }
+  const credential = buildAuthCredential(auth);
   // Same rule as a live connect (`resolveSseConnect`): never connect without it.
   if (credential.requiresMainSideApply) {
     throw new Error(

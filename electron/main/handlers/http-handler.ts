@@ -71,6 +71,7 @@ import { downloadHttpResponse, revealDownload } from './http-download';
 import { subscribeProxyAlpnCapture } from './http-proxy-alpn';
 import { cancelRendererRequest, runRendererRequest } from './http-renderer-requests';
 import { decodeResponseBody, wireCodings } from './http-response-stream';
+import { wrapConnectorSkipContinue } from './http-skip-continue';
 import { createTunnelDispatcher } from './http-socks-dispatcher';
 import {
   createHopTransportResolver,
@@ -177,6 +178,8 @@ export interface HttpRequestConfig {
   followAuthHeader?: boolean;
   stripReferer?: boolean;
   stripOnOriginChange?: string[];
+  storedCookies?: RedirectPolicy['storedCookies'];
+  storedCookieNames?: string[];
   encodeUrlAutomatically?: boolean;
   /** The user's response size limit in MB; absent = `MAX_RESPONSE_SIZE`. */
   maxResponseMb?: number;
@@ -427,9 +430,8 @@ export function buildElectronFetcher(
         ...versionTls,
         ...(versionPlan.h2cPriorKnowledge ? { useH2c: true } : {}),
       } as Parameters<typeof buildConnector>[0]);
-      const alpnConnector = captureAlpn
-        ? wrapConnectorForAlpn(innerConnector, alpnHolder)
-        : innerConnector;
+      const answering = wrapConnectorSkipContinue(innerConnector);
+      const alpnConnector = captureAlpn ? wrapConnectorForAlpn(answering, alpnHolder) : answering;
       dispatcher = new Agent({
         ...pin,
         allowH2,
@@ -554,10 +556,8 @@ export function buildElectronFetcher(
 
     const result: FetcherResponse = {
       status: response.statusCode,
-      // undici's `request` API doesn't expose the wire reason phrase. Use the
-      // standard one so scripts (`pm.response.to.have.status('OK')`, `pm.response.status`)
-      // see what web's fetch reports; a code with no standard phrase stays empty.
-      statusText: STATUS_CODES[response.statusCode] ?? '',
+      // The server's own reason phrase; HTTP/2 has none, so scripts see the standard one.
+      statusText: response.statusText || (STATUS_CODES[response.statusCode] ?? ''),
       headers: headersOut,
       text: () => readStreamText(cappedBody),
       arrayBuffer: () => readStreamArrayBuffer(cappedBody),
@@ -624,6 +624,10 @@ async function makeHttpRequest(
   }
   if (interceptedConfig.stripOnOriginChange !== undefined) {
     redirectPolicy.stripOnOriginChange = interceptedConfig.stripOnOriginChange;
+  }
+  if (interceptedConfig.storedCookies) {
+    redirectPolicy.storedCookies = interceptedConfig.storedCookies;
+    redirectPolicy.storedCookieNames = interceptedConfig.storedCookieNames ?? [];
   }
   const result = await executeHttpProxy(
     {

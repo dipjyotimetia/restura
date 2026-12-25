@@ -77,7 +77,8 @@ describe('WebSocketClient connect', () => {
       { 'X-Tok': 'ft' },
       undefined,
       undefined,
-      'wss://col.example.com/ws'
+      'wss://col.example.com/ws',
+      expect.any(Function)
     );
     // The stored template is untouched.
     expect(useWebSocketStore.getState().connections[connectionId]?.headers[0]?.value).toBe(
@@ -101,7 +102,8 @@ describe('WebSocketClient connect', () => {
       { Authorization: 'Bearer ft' },
       undefined,
       undefined,
-      'wss://col.example.com/ws'
+      'wss://col.example.com/ws',
+      expect.any(Function)
     );
     unmount();
 
@@ -118,7 +120,8 @@ describe('WebSocketClient connect', () => {
       { 'X-Key': 'own' },
       undefined,
       undefined,
-      'wss://col.example.com/ws'
+      'wss://col.example.com/ws',
+      expect.any(Function)
     );
   });
 

@@ -4,8 +4,7 @@ import type { OwsExecutionResult, OwsExecutionStep } from '@shared/ows/executor'
 import { executeOwsWorkflow } from '@shared/ows/executor';
 import { getGraphqlResponseErrors } from '@shared/ows/graphql-operation';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { findInheritedAuth } from '@/features/auth/lib/authInheritance';
-import { createRunAuthSession } from '@/features/collections/lib/collectionRunnerAuth';
+import { findInheritedAuth, withEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { protocolRegistry } from '@/features/registry/registry';
 import { findAncestorFolderVariables } from '@/lib/shared/activeRequestScopes';
 import { secretVariableNames } from '@/lib/shared/variableScopes';
@@ -97,9 +96,6 @@ export function useOwsWorkflowExecution() {
         baseEnvironment,
         subEnvironment,
       });
-      // A token refreshed by one step is reused by later steps and persisted
-      // onto the saved request when it owns that OAuth2 auth.
-      const runAuth = createRunAuthSession(collection.id);
       const controller = new AbortController();
       controllerRef.current = controller;
       const runGeneration = ++runGenerationRef.current;
@@ -158,7 +154,7 @@ export function useOwsWorkflowExecution() {
               if (blocked) throw new Error(blocked);
               // Nearest folder auth, else the collection auth (single-send rule).
               const inheritedAuth = findInheritedAuth(collection, request.id);
-              const authed = runAuth.authed(request, inheritedAuth);
+              const authed = withEffectiveAuth(request, inheritedAuth);
               // Folder scope is keyed by the collection ITEM id, not the logical path.
               const ancestorFolderVariables = findAncestorFolderVariables(
                 collection.items,
@@ -179,7 +175,6 @@ export function useOwsWorkflowExecution() {
                     collection.variables,
                     ...(ancestorFolderVariables ?? [])
                   ),
-                  onAuthRefreshed: runAuth.onRefreshed(request, inheritedAuth),
                   onScriptResult: call.onScriptResult,
                   onTransportError: (message) => {
                     transportError = message;

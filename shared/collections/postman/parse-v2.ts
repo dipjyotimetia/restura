@@ -24,6 +24,7 @@ import {
   mapPostmanSettings,
   type ParseContext,
   parseQueryString,
+  queryRow,
   type Raw,
   secretKeyValue,
   str,
@@ -197,7 +198,7 @@ function convertUrl(
     const structured: V21UrlObject = url;
     full = typeof structured.raw === 'string' ? structured.raw : buildUrl(structured);
     if (Array.isArray(url.query)) {
-      params = url.query.filter(isObj).map(keyValue);
+      params = url.query.filter(isObj).map(queryRow);
     }
   } else {
     full = '';

@@ -73,6 +73,13 @@ export const HTTP_CAPABILITIES = {
     notes:
       'Refused by default everywhere and cloud-metadata addresses are never allowed. Opt in per harness: desktop "Allow private IPs" setting, self-host ALLOW_PRIVATE_IPS (the hosted Worker keeps them blocked), CLI --allow-private-ips (loopback still needs --allow-localhost)',
   },
+  'http.redirects.otherSiteCookies': {
+    label: 'Stored cookies of another site on a redirect to it',
+    web: false,
+    desktop: true,
+    notes:
+      'Stored cookies are matched again for the URL of every redirect on all platforms. Web and self-host only do this for the site the request goes to (its subdomains, paths and http to https included): the cookies of other sites are not handed to the proxy server. The CLI has no cookie jar',
+  },
   'http.manualRedirect': { label: 'Manual redirect handling', web: true, desktop: true },
   'http.connectionTimings': {
     label: 'DNS / connect timing breakdown',

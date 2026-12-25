@@ -107,3 +107,52 @@ export async function readSseErrorBody(
   }
   return { text: text + decoder.decode(), bytes, truncated: truncated || timedOut };
 }
+
+/** How much of an answer that is not a stream goes into the log. */
+const SHOWN_BODY_CHARS = 500;
+
+function withBodyStart(message: string, body: string): string {
+  const text = body.trim();
+  if (text === '') return message;
+  const start = text.slice(0, SHOWN_BODY_CHARS);
+  return `${message}\n${start}${text.length > start.length ? '…' : ''}`;
+}
+
+/** What to say of an answer that refused the stream, with the start of its body. */
+export function sseRefusalMessage(status: number, statusText: string, body = ''): string {
+  return withBodyStart(`HTTP ${status} ${statusText}`.trim(), body);
+}
+
+/** What to say of a 2xx answer that held no events because it is something else, such as a login page. */
+function notAnEventStreamMessage(
+  status: number,
+  contentType: string | null | undefined,
+  body: string
+): string {
+  const type = contentType?.split(';')[0]?.trim() || 'no Content-Type';
+  return withBodyStart(
+    `The server answered ${status} with ${type}, not with an event stream`,
+    body
+  );
+}
+
+/**
+ * Keeps the start of an answer that may turn out not to be an event stream.
+ * There is nothing to say of a proper one, whose text is in its events.
+ */
+export function watchForPlainAnswer(
+  status: number,
+  contentType: string | null | undefined,
+  reconnectable: boolean
+): { feed: (text: string) => void; message: (events: number) => string | undefined } {
+  let start = '';
+  return {
+    feed(text) {
+      if (!reconnectable && start.length <= SHOWN_BODY_CHARS) start += text;
+    },
+    message: (events) =>
+      reconnectable || events > 0 || status === 204
+        ? undefined
+        : notAnEventStreamMessage(status, contentType, start),
+  };
+}

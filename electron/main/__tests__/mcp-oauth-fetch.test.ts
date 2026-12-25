@@ -121,6 +121,11 @@ describe('createMcpOAuthFetch (real loopback server)', () => {
       } else if (url === '/loop') {
         res.writeHead(302, { location: '/loop' });
         res.end();
+      } else if (url === '/slow-token') {
+        setTimeout(() => {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end('{"access_token":"at-2","refresh_token":"rt-2"}');
+        }, 50);
       } else if (url === '/token-redirect') {
         res.writeHead(307, { location: '/ok' });
         res.end();
@@ -200,6 +205,35 @@ describe('createMcpOAuthFetch (real loopback server)', () => {
     const local = mcpOAuthCarveOut('http://127.0.0.1:1/mcp', '127.0.0.1');
     const ok = await createMcpOAuthFetch({ policy: () => mcpOAuthUrlPolicy(local) })(`${base}/ok`);
     expect(ok.status).toBe(200);
+  });
+
+  it('sends a refresh once and finishes it, though the connection that asked was closed', async () => {
+    const refresh = (token: string) => ({
+      method: 'POST',
+      body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token: token }),
+    });
+    const closed = new AbortController();
+    const first = createMcpOAuthFetch({ signal: closed.signal });
+    const pending = first(`${base}/slow-token`, { ...refresh('rt-1'), signal: closed.signal });
+    closed.abort();
+    // The next connect comes with the same token while the first is under way, or just after.
+    const next = createMcpOAuthFetch();
+    const answers = await Promise.all([pending, next(`${base}/slow-token`, refresh('rt-1'))]);
+    answers.push(await next(`${base}/slow-token`, refresh('rt-1')));
+    for (const answer of answers) {
+      expect(await answer.json()).toMatchObject({ refresh_token: 'rt-2' });
+    }
+    expect(hits).toEqual(['POST /slow-token']);
+    await next(`${base}/slow-token`, refresh('rt-2'));
+    expect(hits).toHaveLength(2);
+  });
+
+  it('asks again after a refresh that was refused', async () => {
+    const refresh = { method: 'POST', body: 'grant_type=refresh_token&refresh_token=x' };
+    expect((await createMcpOAuthFetch()(`${base}/gone`, refresh)).status).toBe(404);
+    expect((await createMcpOAuthFetch()(`${base}/gone`, refresh)).status).toBe(404);
+    await expect(createMcpOAuthFetch()(`${base}/token-redirect`, refresh)).rejects.toThrow();
+    expect(hits).toHaveLength(3);
   });
 
   it('aborts with the session signal', async () => {

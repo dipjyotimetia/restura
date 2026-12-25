@@ -12,4 +12,5 @@ export const keyValueSchema = z.object({
   // explicit `secret: undefined` still validates (never quarantined); EOPT
   // consumers strip the undefined key after parsing.
   secret: z.boolean().optional(),
+  nameOnly: z.boolean().optional(),
 });

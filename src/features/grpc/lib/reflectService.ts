@@ -1,3 +1,4 @@
+import { expiringLogin } from '@/lib/shared/connectLogin';
 import { resolveGrpcReflectionConnect } from '@/lib/shared/connectSpec';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { GrpcRequest } from '@/types';
@@ -41,6 +42,8 @@ export async function reflectServiceForCall(
   request: GrpcRequest,
   isCancelled: () => boolean
 ): Promise<ReflectedCall | null> {
+  const refused = await expiringLogin({ requestId: request.id, auth: request.auth })?.();
+  if (refused) return null;
   const spec = resolveGrpcReflectionConnect(request.url, request, { inheritAuth: true });
   if (!spec.ok) return null;
   const result = await new GrpcReflectionClient(

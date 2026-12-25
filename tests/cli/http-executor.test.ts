@@ -7,6 +7,7 @@
  */
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { READ_AHEAD } from '@shared/protocol/proxy-limits';
 import type { Fetcher, FetcherRequest, FetcherResponse } from '@shared/protocol/types';
 import type { AuthConfig, HttpRequest, KeyValue } from '@shared/types';
 import { Agent } from 'undici';
@@ -83,7 +84,8 @@ describe('executeHttp: response size limit', () => {
     const { fetcher, seen } = fakeFetcher(large);
     const byDefault = await executeHttp(item(), { ...baseOpts, fetcher });
     expect(byDefault).toMatchObject({ passed: true, bodyBytes: 2 * MB });
-    expect(seen[0]?.maxResponseBytes).toBe(50 * MB);
+    // The shared core cuts at the limit; the fetcher may read a little past it.
+    expect(seen[0]?.maxResponseBytes).toBe(50 * MB + READ_AHEAD);
 
     const limited = await executeHttp(item(), { ...baseOpts, fetcher, maxResponseBytes: MB });
     expect(limited).toMatchObject({

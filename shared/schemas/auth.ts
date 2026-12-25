@@ -49,6 +49,7 @@ export const authConfigSchema = z.object({
         .optional(),
       clientId: z.string().optional(),
       clientSecret: secretValueSchema.optional(),
+      clientAuthentication: z.enum(['body', 'basic']).optional(),
       authorizationUrl: z.string().optional(),
       tokenUrl: z.string().optional(),
       deviceAuthorizationUrl: z.string().optional(),

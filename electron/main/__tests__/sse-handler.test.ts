@@ -212,7 +212,8 @@ describe('sse-handler (StreamRegistry-backed)', () => {
       statusText: 'Unauthorized',
       body: '{"error":"denied"}',
     });
-    expect(mockEmitTo.mock.calls.some((c) => c[1] === 'sse:error:c401')).toBe(true);
+    const errorCall = mockEmitTo.mock.calls.find((c) => c[1] === 'sse:error:c401');
+    expect(errorCall?.[2]).toEqual({ message: 'HTTP 401 Unauthorized\n{"error":"denied"}' });
     const closeCall = mockEmitTo.mock.calls.find((c) => c[1] === 'sse:close:c401');
     expect(closeCall?.[2]).toMatchObject({ fatal: true });
   });
@@ -480,6 +481,31 @@ describe('sse-handler close payload (#848 reconnect)', () => {
       body: 'data: a\n\n',
     });
     expect(payload).toMatchObject({ reason: 'stream ended', fatal: true });
+  });
+
+  it('says what an answer without events was, and puts a broken-off stream in words', async () => {
+    const errorOf = (id: string) =>
+      mockEmitTo.mock.calls.find((c) => c[1] === `sse:error:${id}`)?.[2].message;
+    await closePayloadFor('page', {
+      status: 200,
+      headers: { 'content-type': 'text/html' },
+      body: '<h1>Sign in</h1>',
+    });
+    expect(errorOf('page')).toBe(
+      'The server answered 200 with text/html, not with an event stream\n<h1>Sign in</h1>'
+    );
+
+    const body = new ReadableStream({
+      pull: (controller) => controller.error(new TypeError('terminated')),
+    });
+    const headers = { 'content-type': 'text/event-stream' };
+    mockStreaming.mockResolvedValue({ ok: true, response: { status: 200, headers, body } });
+    await handlerFor('sse:connect')(makeEvent(7).event, {
+      connectionId: 'cut',
+      url: 'https://example.com/s',
+    });
+    await flush();
+    expect(errorOf('cut')).toMatch(/broke off/);
   });
 
   it('marks a non-2xx close fatal', async () => {

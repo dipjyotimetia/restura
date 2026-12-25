@@ -47,7 +47,7 @@ export interface WsSendOptions {
   json?: boolean;
 }
 
-interface ConnectArgs {
+export interface ConnectArgs {
   url: string;
   /** `url` as the log shows it, secrets masked. */
   displayUrl: string;
@@ -57,6 +57,8 @@ interface ConnectArgs {
   auth?: AuthConfig | undefined;
   /** SecretRefs of `{{secret}}` tokens left in url/headers/protocols/auth (#890); desktop only. */
   secretVariables?: Record<string, SecretValue> | undefined;
+  /** Before a reconnect: the args with a renewed login, if the old one ran out. */
+  renew?: (() => Promise<Partial<ConnectArgs> | undefined>) | undefined;
 }
 
 class WebSocketManager {
@@ -98,9 +100,10 @@ class WebSocketManager {
     headers?: Record<string, string>,
     auth?: AuthConfig,
     secretVariables?: Record<string, SecretValue>,
-    displayUrl: string = redactUrlCredentialsForStorage(url)
+    displayUrl: string = redactUrlCredentialsForStorage(url),
+    renew?: ConnectArgs['renew']
   ): void {
-    const args = { url, displayUrl, protocols, headers, auth, secretVariables };
+    const args = { url, displayUrl, protocols, headers, auth, secretVariables, renew };
     this.open(connectionId, args, false);
   }
 
@@ -641,11 +644,8 @@ class WebSocketManager {
       `Reconnecting in ${Math.round(delay / 1000)}s (attempt ${attempts}/${connection.maxReconnectAttempts})`
     );
 
-    const timeout = setTimeout(() => {
+    const reopen = (args: ConnectArgs | undefined) => {
       this.reconnectTimeouts.delete(connectionId);
-      // Replay the original (already variable-resolved) url, protocols and
-      // headers — desktop handshake headers must survive a reconnect.
-      const args = this.connectArgs.get(connectionId);
       const state = useWebSocketStore.getState();
       if (!state.connections[connectionId]) return;
       if (args) {
@@ -654,6 +654,16 @@ class WebSocketManager {
         // Nothing left to replay — never leave the UI stuck on 'reconnecting'.
         state.updateConnectionStatus(connectionId, 'disconnected');
       }
+    };
+    const timeout = setTimeout(() => {
+      // Replay the original (already variable-resolved) url, protocols and
+      // headers — desktop handshake headers must survive a reconnect.
+      const args = this.connectArgs.get(connectionId);
+      if (!args?.renew) return reopen(args);
+      void args.renew().then((renewed) => {
+        // Disconnected, or connected again, while the login was renewed.
+        if (this.reconnectTimeouts.get(connectionId) === timeout) reopen({ ...args, ...renewed });
+      });
     }, delay);
 
     this.reconnectTimeouts.set(connectionId, timeout);

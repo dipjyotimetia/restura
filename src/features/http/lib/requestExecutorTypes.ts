@@ -1,7 +1,7 @@
 /** Result types of the HTTP request executor (split out of requestExecutor.ts). */
 
 import type { ScriptResult } from '@/features/scripts/lib/scriptExecutor';
-import type { Response as ApiResponse, HttpRequest } from '@/types';
+import type { Response as ApiResponse } from '@/types';
 import type { RequestEvidence } from './requestEvidence';
 import type { HttpStreamEvent } from './streamingResponseReader';
 
@@ -32,7 +32,6 @@ export interface RequestExecutionResult {
   sentBody?: string;
   /** Query params as sent, after `{{var}}` substitution (e.g. a GraphQL GET's `query`). */
   sentParams?: Record<string, string>;
-  refreshedAuth?: HttpRequest['auth'];
   /** Non-fatal problems the caller should surface (e.g. a failed OAuth2 token refresh). */
   warnings?: string[];
   /**
@@ -73,7 +72,6 @@ export interface StreamingExecutionResult {
   sentUrl: string;
   sentHeaders: Record<string, string>;
   evidence?: RequestEvidence;
-  refreshedAuth?: HttpRequest['auth'];
   /** Non-fatal problems to surface (e.g. a failed OAuth2 token refresh). */
   warnings?: string[];
   /**

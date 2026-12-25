@@ -244,9 +244,6 @@ describe('classifyRequestError', () => {
       expect(desktop?.title).toBe('TLS certificate not trusted');
       expect(desktop?.hint).toMatch(/Settings → Certificates/);
       expect(classifyRequestError(fail(msg), false)?.hint).toMatch(/desktop app/);
-      expect(
-        classifyRequestError(fail('Request failed: certificate has expired'), true)?.title
-      ).toBe('TLS certificate not trusted');
     });
   });
 
@@ -256,5 +253,37 @@ describe('classifyRequestError', () => {
   ])('explains that no proxy could be chosen: %s', (message) => {
     const info = classifyRequestError(fail(message, 'Error', 0), true);
     expect(info?.title).toBe('Couldn’t work out which proxy to use');
+  });
+
+  it.each([
+    ['Request failed: certificate has expired', 'The server’s certificate has expired'],
+    [
+      "Request failed: Hostname/IP does not match certificate's altnames: Host: a.dev. is not in the cert's altnames: DNS:b.dev",
+      'The certificate is for another host',
+    ],
+    ['Request failed: certificate is not yet valid', 'The server’s certificate is not valid yet'],
+  ])('does not send people to the CA settings for %s', (body, title) => {
+    const info = classifyRequestError(fail(body), true);
+    expect(info?.title).toBe(title);
+    expect(info?.hint).not.toMatch(/Settings → Certificates/);
+    // The web app has no SSL verification switch to offer.
+    expect(classifyRequestError(fail(body), false)?.hint).not.toMatch(/SSL verification/);
+  });
+
+  it.each([
+    ['other side closed', 'Response cut off'],
+    ['incorrect header check', 'Response could not be decompressed'],
+    ['unexpected end of file', 'Response could not be decompressed'],
+  ])('tells a body that failed (%s) from a server that did not answer', (reason, title) => {
+    const body = `The server answered 200, but its body could not be read: ${reason}`;
+    expect(classifyRequestError(fail(body), true)).toMatchObject({ title, raw: body });
+  });
+
+  it.each([
+    ['Headers Overflow Error', 'Response headers too large'],
+    ['bad upgrade', 'The server switched protocols'],
+    ['Response does not match the HTTP/1.1 protocol (Expected HTTP/)', 'Not an HTTP answer'],
+  ])('explains undici’s "%s"', (reason, title) => {
+    expect(classifyRequestError(fail(`Request failed: ${reason}`), true)?.title).toBe(title);
   });
 });

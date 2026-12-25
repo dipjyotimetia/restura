@@ -16,7 +16,8 @@ import { createSseStreamSummary, getSseSummaryView } from '@/features/sse/lib/st
 import { useSseStore } from '@/features/sse/store/useSseStore';
 import { useCleartextCredentialsGuard } from '@/hooks/useCleartextCredentialsGuard';
 import { useSendShortcut } from '@/hooks/useSendShortcut';
-import { resolveSseConnect } from '@/lib/shared/connectSpec';
+import { expiringLogin } from '@/lib/shared/connectLogin';
+import { createConnectScope, resolveSseConnect } from '@/lib/shared/connectSpec';
 import { useActiveRequest, useActiveTabId } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { SseRequest } from '@/types';
@@ -115,7 +116,11 @@ export default function SseClient() {
   /** The connect spec once it resolves and any cleartext prompt is accepted. */
   const confirmedSpec = async () => {
     if (!active || !request) return null;
-    const spec = resolveSseConnect(request);
+    // Pinned now: another tab may be active once a token refresh is done.
+    const scope = createConnectScope();
+    const refreshLogin = expiringLogin({ requestId: request.id, auth: request.auth }, scope);
+    const refused = refreshLogin && (await refreshLogin());
+    const spec = refused ?? resolveSseConnect(request, scope);
     if (!spec.ok) {
       useSseStore.getState().appendSystem(active.id, `Connection failed: ${spec.error}`);
       return null;
@@ -132,7 +137,7 @@ export default function SseClient() {
     ) {
       return null;
     }
-    return spec;
+    return { ...spec, scope };
   };
 
   const handleConnect = async () => {
@@ -147,6 +152,15 @@ export default function SseClient() {
       ...(spec.stripOnOriginChange.length > 0
         ? { stripOnOriginChange: spec.stripOnOriginChange }
         : {}),
+      renew: async () => {
+        const refreshLogin = expiringLogin(
+          { requestId: request.id, auth: request.auth },
+          spec.scope
+        );
+        if (!refreshLogin || (await refreshLogin())) return undefined;
+        const next = resolveSseConnect(request, spec.scope);
+        return next.ok ? { url: next.url, headers: next.headers } : undefined;
+      },
     });
   };
 

@@ -151,6 +151,9 @@ export function bruAuthToInternal(
           ...(grantType ? { grantType } : {}),
           ...(str('clientId') ? { clientId: str('clientId') } : {}),
           ...(str('clientSecret') ? { clientSecret: str('clientSecret') } : {}),
+          ...(str('credentialsPlacement') === 'basic_auth_header'
+            ? { clientAuthentication: 'basic' as const }
+            : {}),
           ...(str('callbackUrl') ? { redirectUri: str('callbackUrl') } : {}),
           ...(str('authorizationUrl') ? { authorizationUrl: str('authorizationUrl') } : {}),
           ...(str('accessTokenUrl') ? { tokenUrl: str('accessTokenUrl') } : {}),

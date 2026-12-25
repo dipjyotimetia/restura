@@ -156,6 +156,7 @@ describe('SseClient ↔ collections', () => {
         displayUrl: 'https://saved.example.com/sse?topic=news',
         reconnectOnResume: false,
         autoReconnect: true,
+        renew: expect.any(Function),
       }
     );
     // Hydration alone is not an edit.

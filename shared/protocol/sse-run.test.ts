@@ -5,7 +5,9 @@ import {
   SSE_RUN_DEFAULT_DURATION_MS,
   sseEventFilter,
   sseEventName,
+  sseRefusalMessage,
   streamScriptFields,
+  watchForPlainAnswer,
 } from './sse-run';
 
 describe('sse-run', () => {
@@ -82,5 +84,33 @@ describe('readSseErrorBody', () => {
       truncated: true,
     });
     expect(cancelled.value).toBe(true);
+  });
+});
+
+describe('answers that are not a stream', () => {
+  it('shows a refusal with the start of its body', () => {
+    expect(sseRefusalMessage(401, 'Unauthorized')).toBe('HTTP 401 Unauthorized');
+    expect(sseRefusalMessage(401, '', ' {"error":"no"}\n')).toBe('HTTP 401\n{"error":"no"}');
+    const long = sseRefusalMessage(500, 'Oops', 'x'.repeat(600));
+    expect(long).toBe(`HTTP 500 Oops\n${'x'.repeat(500)}…`);
+  });
+
+  it('says what a 2xx without events was instead', () => {
+    const page = watchForPlainAnswer(200, 'text/html; charset=utf-8', false);
+    page.feed('<h1>Sign');
+    page.feed(' in</h1>');
+    expect(page.message(0)).toBe(
+      'The server answered 200 with text/html, not with an event stream\n<h1>Sign in</h1>'
+    );
+    // Events under a wrong Content-Type are events all the same.
+    expect(page.message(1)).toBeUndefined();
+    expect(watchForPlainAnswer(200, null, false).message(0)).toContain('no Content-Type');
+  });
+
+  it('has nothing to say of a real stream or of 204', () => {
+    const stream = watchForPlainAnswer(200, 'text/event-stream', true);
+    stream.feed(': ping');
+    expect(stream.message(0)).toBeUndefined();
+    expect(watchForPlainAnswer(204, null, false).message(0)).toBeUndefined();
   });
 });

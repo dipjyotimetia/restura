@@ -209,6 +209,11 @@ function isPrivateIPv6Groups(groups: number[]): boolean {
   return false;
 }
 
+/** The name to look up: `*.localhost` is this computer (RFC 6761), but not every system knows it. */
+export function loopbackName(hostname: string): string {
+  return /\.localhost\.?$/i.test(hostname) ? 'localhost' : hostname;
+}
+
 /**
  * True when the address is loopback OR localhost-equivalent: the `127.0.0.0/8`
  * range, `::1`, the unspecified `0.0.0.0` / `::` (which the kernel routes to the

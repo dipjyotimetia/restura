@@ -178,8 +178,7 @@ async function attemptIntrospection(
   // renderer-direct fetch: the packaged-build CSP blocks it, and it would
   // bypass the SSRF guard, header policy, and sign-at-wire auth. Going through
   // it also gives introspection OAuth2 refresh, Secret reference handling and
-  // the cookie jar. Any refreshed auth is discarded: Refresh Schema doesn't
-  // write back to the tab.
+  // the cookie jar.
   // The store pass is pinned to this request's collection now: the executor
   // resolves after awaits, when another tab may be active.
   const { values, secretVariables, sendSecretNames, collectionId } =

@@ -24,18 +24,21 @@ export function RunResultRow({
   result: CollectionRequestResult;
   showIteration: boolean;
 }) {
+  const passed = r.assertions.filter((a) => a.passed && !a.skipped).length;
+  const skipped = r.assertions.filter((a) => a.skipped).length;
+  const allPassed = passed + skipped === r.assertions.length;
   return (
     <div className="px-3 py-2 space-y-1">
       <div className="flex items-center gap-2 text-xs">
         <StatusIcon status={r.status} />
         <RequestChip type={r.protocol} fallback={r.protocol.toUpperCase()} />
-        <span className="flex-1 truncate">{r.itemName}</span>
+        <span className="min-w-0 flex-1 truncate" title={r.itemName}>
+          {r.itemName}
+        </span>
         {r.assertions.length > 0 && (
           <span className="font-mono text-sp-11 text-muted-foreground tabular-nums">
-            {r.assertions.filter((a) => a.passed && !a.skipped).length}/{r.assertions.length} ✓
-            {r.assertions.some((a) => a.skipped)
-              ? ` · ${r.assertions.filter((a) => a.skipped).length} skipped`
-              : ''}
+            {passed}/{r.assertions.length} {allPassed ? '✓' : '✗'}
+            {skipped > 0 ? ` · ${skipped} skipped` : ''}
           </span>
         )}
         {showIteration ? (

@@ -37,6 +37,7 @@ import {
   unwrapSecret,
 } from '@shared/secrets/secret-ref';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
+import { withNewestToken } from '@/features/auth/lib/loginSessions';
 import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import type { AuthConfig } from '@/types';
 
@@ -193,7 +194,7 @@ export function buildMcpConnectAuth(input: McpConnectAuthInput): McpConnectAuth 
     return { ok: true, headers: input.headers, mainSideAuth: picked, notices };
   }
 
-  const picked = pickMcpAuth(resolveAuthVariables(effective, input.resolve));
+  const picked = pickMcpAuth(withNewestToken(resolveAuthVariables(effective, input.resolve)));
   const missing = missingCredential(picked, input.desktop);
   if (missing) return { ok: false, error: missing };
 

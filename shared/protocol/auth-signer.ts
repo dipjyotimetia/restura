@@ -18,6 +18,7 @@
 
 import { buildOAuth1Header } from './oauth1-signer';
 import { isProtocolSecretHandle } from './secret-value-schema';
+import { canonicalSigV4Uri, encodeRfc3986, isS3SigningService } from './sigv4-uri';
 import type { ProtocolAuthConfig, ProtocolSecretValue } from './types';
 import { buildWsseHeader } from './wsse-header';
 
@@ -380,38 +381,6 @@ export async function presignSigV4Url(
 }
 
 /**
- * Services whose SigV4 canonical URI is the request path as sent: encoded
- * once, not normalised (S3 object keys may legitimately contain `//` or `..`).
- * Every other AWS service normalises the path and encodes it again.
- */
-const S3_SIGNING_SERVICES = new Set(['s3', 's3-object-lambda', 's3express']);
-
-export function isS3SigningService(service: string): boolean {
-  return S3_SIGNING_SERVICES.has(service.trim().toLowerCase());
-}
-
-/**
- * Canonical URI for SigV4 from the wire path (`URL.pathname`, already
- * percent-encoded once). With `doubleEncode` (every service but S3) the path
- * is normalised — empty and `.` segments dropped, `..` resolved, a trailing
- * slash kept — then URI-encoded again with `/` preserved; otherwise it is used
- * as sent. This is `@smithy/signature-v4`'s `getCanonicalPath`, which the
- * desktop signer uses, so web, desktop and CLI sign the same bytes.
- */
-export function canonicalSigV4Uri(path: string, doubleEncode: boolean): string {
-  if (!doubleEncode) return path;
-  const segments: string[] = [];
-  for (const segment of path.split('/')) {
-    if (segment === '' || segment === '.') continue;
-    if (segment === '..') segments.pop();
-    else segments.push(segment);
-  }
-  const trailing = segments.length > 0 && path.endsWith('/') ? '/' : '';
-  const normalized = `${path.startsWith('/') ? '/' : ''}${segments.join('/')}${trailing}`;
-  return encodeRfc3986(normalized).replace(/%2F/g, '/');
-}
-
-/**
  * Canonical SigV4 header value: line breaks become spaces, runs of spaces and
  * tabs collapse to one space, and the ends are trimmed (AWS SigV4 spec, as
  * `@smithy/signature-v4` does).
@@ -457,14 +426,6 @@ function isUnsignableSigV4Header(lowerName: string): boolean {
     SIGV4_EXTRA_UNSIGNABLE_HEADERS.has(lowerName) ||
     lowerName.startsWith('proxy-') ||
     lowerName.startsWith('sec-')
-  );
-}
-
-/** RFC 3986 percent-encoding (encodeURIComponent leaves !'()* unescaped). */
-function encodeRfc3986(value: string): string {
-  return encodeURIComponent(value).replace(
-    /[!'()*]/g,
-    (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`
   );
 }
 

@@ -292,6 +292,7 @@ export async function resolveOAuth2Token(
       clientId,
       tokenUrl,
       ...(clientSecret !== undefined ? { clientSecret } : {}),
+      ...(o.clientAuthentication ? { clientAuthentication: o.clientAuthentication } : {}),
       ...(scope !== undefined ? { scope } : {}),
     },
     {
@@ -382,6 +383,7 @@ async function refreshStoredToken(
       tokenUrl,
       refreshToken,
       ...(clientSecret !== undefined ? { clientSecret } : {}),
+      ...(o.clientAuthentication ? { clientAuthentication: o.clientAuthentication } : {}),
       ...(scope !== undefined ? { scope } : {}),
       fetch: refusingTokenRedirects(
         opts.fetch ??

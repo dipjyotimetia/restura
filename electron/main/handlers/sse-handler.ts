@@ -1,7 +1,7 @@
 import { executeHttpProxyStreaming } from '@shared/protocol/http-proxy';
 import { RedirectPolicyError } from '@shared/protocol/redirect-follower';
 import { isReconnectableSseResponse } from '@shared/protocol/sse-parser';
-import { readSseErrorBody } from '@shared/protocol/sse-run';
+import { readSseErrorBody, sseRefusalMessage, watchForPlainAnswer } from '@shared/protocol/sse-run';
 import { withoutProxyWording } from '@shared/protocol/transport-failure';
 import type { Fetcher } from '@shared/protocol/types';
 import { createLogger } from '@shared/runtime/logger';
@@ -146,10 +146,19 @@ function discardBody(body: ReadableStream<Uint8Array> | null | undefined): void 
   body?.cancel().catch(() => {});
 }
 
+/** undici's whole message for a stream that broke off is "terminated". */
+function streamFailure(err: unknown): string {
+  if (!(err instanceof Error)) return 'Stream read error';
+  return err.message === 'terminated'
+    ? 'The connection broke off before the server ended the stream'
+    : err.message;
+}
+
 async function readStream(
   entry: ActiveSse,
   body: ReadableStream<Uint8Array> | null,
-  reconnectable: boolean
+  reconnectable: boolean,
+  plain: ReturnType<typeof watchForPlainAnswer>
 ): Promise<void> {
   const { connectionId, webContentsId } = entry;
   if (!body) {
@@ -167,7 +176,9 @@ async function readStream(
   const parser = new SseParser();
   const reader = body.getReader();
 
+  let events = 0;
   const onEvent = (e: ParsedSseEvent) => {
+    events += 1;
     if (connections.get(connectionId, webContentsId) !== entry) return;
     // A server reflecting a main-resolved credential back (graphql-sse, #882)
     // must not hand it to the renderer. Identity for plain SSE.
@@ -178,12 +189,18 @@ async function readStream(
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
-      parser.feed(decoder.decode(value, { stream: true }), onEvent);
+      const text = decoder.decode(value, { stream: true });
+      plain.feed(text);
+      parser.feed(text, onEvent);
     }
     parser.feed(decoder.decode(), onEvent);
+    const message = plain.message(events);
+    if (message !== undefined && !entry.explicitlyClosed) {
+      connections.emit(connectionId, webContentsId, 'error', { message: entry.redact(message) });
+    }
   } catch (err) {
     if (!entry.explicitlyClosed) {
-      const message = entry.redact(err instanceof Error ? err.message : 'Stream read error');
+      const message = entry.redact(streamFailure(err));
       log.warn('stream read error', { connectionId: entry.connectionId, error: message });
       connections.emit(connectionId, webContentsId, 'error', { message });
     }
@@ -391,7 +408,9 @@ export function registerSseHandlerIPC(): void {
         }
         const message = redact(`HTTP ${response.status} ${response.statusText}`);
         if (connections.get(connectionId, webContentsId) === entry) {
-          connections.emit(connectionId, webContentsId, 'error', { message });
+          connections.emit(connectionId, webContentsId, 'error', {
+            message: redact(sseRefusalMessage(response.status, response.statusText, body)),
+          });
           connections.emitAndRemove(connectionId, webContentsId, 'close', {
             reason: `HTTP ${response.status}`,
             fatal: true,
@@ -418,11 +437,11 @@ export function registerSseHandlerIPC(): void {
         ([k]) => k.toLowerCase() === 'content-type'
       )?.[1];
       transportHandedOff = true;
-      void readStream(
-        entry,
-        response.body ?? null,
-        isReconnectableSseResponse(response.status, contentType ?? null)
-      ).finally(transport.close);
+      const reconnectable = isReconnectableSseResponse(response.status, contentType ?? null);
+      // No text of an answer that was asked for with main-resolved credentials (#882).
+      const plain = watchForPlainAnswer(response.status, contentType, reconnectable);
+      if (materialize) plain.feed = () => {};
+      void readStream(entry, response.body ?? null, reconnectable, plain).finally(transport.close);
       return {
         success: true,
         status: response.status,

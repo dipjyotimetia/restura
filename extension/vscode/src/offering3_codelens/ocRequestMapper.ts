@@ -243,7 +243,7 @@ export function mapHttpElementToSpec(
   );
   // `type: path` rows fill `:name` segments of the URL; the rest are the query.
   const rows = Array.isArray(http.params) ? http.params : [];
-  const { pathVariables } = splitParams(rows);
+  const { pathVariables } = splitParams(http.url, rows);
   const query = enabledPairs(
     rows.filter((row) => !isRecord(row) || row.type !== 'path'),
     scope

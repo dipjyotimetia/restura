@@ -54,6 +54,7 @@ import {
   useMcpSubscribedUris,
 } from '@/features/mcp/store/useMcpNotificationStore';
 import { useSendShortcut } from '@/hooks/useSendShortcut';
+import { expiringLogin } from '@/lib/shared/connectLogin';
 import { previewConnectText, resolveMcpConnect } from '@/lib/shared/connectSpec';
 import { isElectron } from '@/lib/shared/platform';
 import { useRequestStore } from '@/store/useRequestStore';
@@ -297,7 +298,10 @@ export default function McpRequestBuilder() {
     void previousSession?.client.disconnect();
     resetConnectionSession(active.id);
     clearStderr(active.id);
-    const built = buildClient();
+    const refreshLogin = expiringLogin({ requestId: request.id, auth: request.auth });
+    const refused = refreshLogin && (await refreshLogin());
+    if (clientGenerationRef.current !== generation) return;
+    const built = refused ?? buildClient();
     if ('error' in built) {
       setStatus(active.id, 'error', built.error);
       return;

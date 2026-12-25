@@ -2,6 +2,7 @@ import { redactUrlCredentialsForStorage } from '@shared/collections/postman/text
 import { PROXY_STREAM_MARKER_HEADER } from '@shared/protocol/proxy-limits';
 import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
 import { isReconnectableSseResponse } from '@shared/protocol/sse-parser';
+import { readSseErrorBody, sseRefusalMessage, watchForPlainAnswer } from '@shared/protocol/sse-run';
 import { bufferSseEvent, flushSseEvents, useSseStore } from '@/features/sse/store/useSseStore';
 import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
 import { ipcErrorMessage } from '@/lib/shared/ipcErrorMessage';
@@ -67,7 +68,16 @@ function isProxyTransportFailure(response: Response): boolean {
 interface AttemptEnd {
   message: string;
   fatal: boolean;
+  /** Held back by the app itself: wait this long, and use up no attempt. */
+  waitMs?: number;
 }
+
+/** A reconnect over the app's own limit of 20 connects a minute. */
+const RATE_LIMITED: AttemptEnd = {
+  message: 'Waiting 10 s: too many connections were opened in the last minute',
+  fatal: false,
+  waitMs: 10_000,
+};
 
 /** One attempt (initial connect or reconnect); stale callbacks compare against the session's. */
 interface Attempt {
@@ -100,7 +110,11 @@ interface SseSession {
   opened: boolean;
   attempt: Attempt;
   timer?: ReturnType<typeof setTimeout>;
+  renew?: RenewLogin | undefined;
 }
+
+/** Before a reconnect: the URL and headers with a renewed login, if the old one ran out. */
+type RenewLogin = () => Promise<{ url: string; headers: Record<string, string> } | undefined>;
 
 // Singleton SSE manager. Desktop → `sse:connect` IPC. Web → proxied
 // stream via `/api/proxy`. Native EventSource and direct fetch are
@@ -145,6 +159,7 @@ class SseManager {
       stripOnOriginChange?: string[];
       /** The URL to show in the log; defaults to `url` without its credentials. */
       displayUrl?: string;
+      renew?: RenewLogin;
     } = {}
   ): void {
     this.disconnect(connectionId);
@@ -175,6 +190,7 @@ class SseManager {
       failures: 0,
       opened: false,
       attempt: { ended: false },
+      renew: options.renew,
     };
     this.sessions.set(connectionId, session);
     this.openAttempt(connectionId, session);
@@ -263,6 +279,17 @@ class SseManager {
     );
   }
 
+  private async reopen(connectionId: string, session: SseSession): Promise<void> {
+    if (session.renew) {
+      const { attempt } = session;
+      const renewed = await session.renew();
+      // Disconnected, or connected again, meanwhile.
+      if (this.sessions.get(connectionId) !== session || session.attempt !== attempt) return;
+      if (renewed) Object.assign(session, renewed);
+    }
+    this.openAttempt(connectionId, session);
+  }
+
   private isCurrent(connectionId: string, attempt: Attempt): boolean {
     return !attempt.ended && this.sessions.get(connectionId)?.attempt === attempt;
   }
@@ -323,19 +350,26 @@ class SseManager {
 
     const s = useSseStore.getState();
     s.appendSystem(connectionId, end.message);
+    const reopenIn = (ms: number) => {
+      s.updateConnectionStatus(connectionId, 'reconnecting');
+      session.timer = setTimeout(() => {
+        if (this.sessions.get(connectionId) === session) void this.reopen(connectionId, session);
+      }, ms);
+    };
+    if (end.waitMs !== undefined && session.autoReconnect) {
+      reopenIn(end.waitMs);
+      return;
+    }
     const conn = s.connections[connectionId];
     const max = conn?.maxReconnectAttempts ?? 5;
     if (!end.fatal && session.autoReconnect && session.opened && session.failures < max) {
       session.failures += 1;
-      s.updateConnectionStatus(connectionId, 'reconnecting');
       s.setReconnectAttempts(connectionId, (conn?.reconnectAttempts ?? 0) + 1);
       s.appendSystem(
         connectionId,
         `Reconnecting in ${session.retryMs} ms (attempt ${session.failures}/${max})`
       );
-      session.timer = setTimeout(() => {
-        if (this.sessions.get(connectionId) === session) this.openAttempt(connectionId, session);
-      }, session.retryMs);
+      reopenIn(session.retryMs);
       return;
     }
 
@@ -377,10 +411,10 @@ class SseManager {
       clearTimeout(timeoutId);
 
       if (!response.ok) {
-        response.body?.cancel().catch(() => {});
+        const body = await readSseErrorBody(response.body, { timeoutMs: 5000 }).catch(() => null);
         release();
         this.endAttempt(connectionId, attempt, {
-          message: `HTTP ${response.status} ${response.statusText}`,
+          message: sseRefusalMessage(response.status, response.statusText, body?.text),
           fatal: !isProxyTransportFailure(response),
         });
         return;
@@ -399,10 +433,9 @@ class SseManager {
       }
 
       // 204 / wrong Content-Type: still shown, but never auto-reconnected.
-      const reconnectable = isReconnectableSseResponse(
-        response.status,
-        response.headers.get('content-type')
-      );
+      const contentType = response.headers.get('content-type');
+      const reconnectable = isReconnectableSseResponse(response.status, contentType);
+      const plain = watchForPlainAnswer(response.status, contentType, reconnectable);
       this.onOpened(connectionId, attempt);
 
       const decoder = new TextDecoder();
@@ -415,7 +448,11 @@ class SseManager {
           // Reader already released or has no cancel.
         }
       };
-      const onEvent = (e: ParsedSseEvent) => this.onEvent(connectionId, attempt, e);
+      let events = 0;
+      const onEvent = (e: ParsedSseEvent) => {
+        events += 1;
+        this.onEvent(connectionId, attempt, e);
+      };
       const sync = () =>
         this.syncStreamState(
           connectionId,
@@ -427,14 +464,19 @@ class SseManager {
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        parser.feed(decoder.decode(value, { stream: true }), onEvent);
+        const text = decoder.decode(value, { stream: true });
+        plain.feed(text);
+        parser.feed(text, onEvent);
         sync();
       }
       parser.feed(decoder.decode(), onEvent);
       sync();
 
       release();
-      this.endAttempt(connectionId, attempt, { message: 'Stream closed', fatal: !reconnectable });
+      this.endAttempt(connectionId, attempt, {
+        message: plain.message(events) ?? 'Stream closed',
+        fatal: !reconnectable,
+      });
     } catch (error) {
       clearTimeout(timeoutId);
       release();
@@ -514,7 +556,10 @@ class SseManager {
             const ev = payload as Partial<SseClosePayload>;
             this.syncStreamState(connectionId, attempt, ev.lastEventId, ev.retry);
             finish({
-              message: `Stream closed${ev.reason ? `: ${ev.reason}` : ''}`,
+              // A refusal is in the log already, with its status and body.
+              message: /^HTTP \d/.test(ev.reason ?? '')
+                ? 'Not connected'
+                : `Stream closed${ev.reason ? `: ${ev.reason}` : ''}`,
               fatal: ev.fatal === true,
             });
           },
@@ -534,10 +579,9 @@ class SseManager {
       .connect()
       .then((res) => {
         if (!res.success) {
-          finish({
-            message: `Failed to connect: ${res.error ?? 'unknown error'}`,
-            fatal: !isReconnect,
-          });
+          const limited = isReconnect && /^Rate limit exceeded/.test(res.error ?? '');
+          const message = `Failed to connect: ${res.error ?? 'unknown error'}`;
+          finish(limited ? RATE_LIMITED : { message, fatal: !isReconnect });
         }
       })
       .catch((err: unknown) => {

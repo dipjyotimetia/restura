@@ -278,7 +278,7 @@ describe('HTTP request details', () => {
       tlsCipherSelection: ['A', 'B'],
       insecureHTTPParser: true,
     });
-    expect(items[0]?.url).toBe('https://x.example.com/a?q&r=1#frag');
+    expect(items[0]?.url).toBe('https://x.example.com/a?q=&r=1#frag');
     expect(items[1]?.settings).toEqual({ protocolVersion: 'http2' });
     expect(items[2]?.settings).toEqual({ protocolVersion: 'auto' });
     expect(items[3]?.settings).toBeUndefined();

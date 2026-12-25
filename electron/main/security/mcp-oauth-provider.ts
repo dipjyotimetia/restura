@@ -382,6 +382,14 @@ export class McpOAuthSession {
       tokens: () => session.record?.tokens,
       saveTokens: (tokens: StoredOAuthTokens) => {
         assertStorableTokens(tokens);
+        // The connection was closed and the user signed out while this refresh ran.
+        if (
+          session.abort.signal.aborted &&
+          session.hadRecord &&
+          !loadMcpOAuthRecord(session.config.serverUrl, session.config.clientId)
+        ) {
+          return;
+        }
         session.track(tokens.access_token);
         session.track(tokens.refresh_token);
         // Keep the old refresh token when the AS doesn't rotate it.

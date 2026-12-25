@@ -143,20 +143,26 @@ export function isBuiltQueryRow(row: object): row is BuiltQueryRow {
   return (row as Partial<BuiltQueryRow>).encodeFully === true;
 }
 
-/** An ordered query pair; a third element `true` marks opaque (fully encoded) data. */
-export type QueryPair = readonly [key: string, value: string, encodeFully?: boolean];
+/** How a pair is written: `true` marks opaque (fully encoded) data, `name-only` one without `=`. */
+type QueryPairForm = boolean | 'name-only';
+
+/** An ordered query pair and how it is written. */
+export type QueryPair = readonly [key: string, value: string, form?: QueryPairForm];
 
 /**
  * Sendable query rows as ordered pairs (repeated keys kept), each flagged when
- * it is a {@link BuiltQueryRow}.
+ * it is a {@link BuiltQueryRow} or a name typed without `=`.
  */
-export function collectQueryPairs<T extends { enabled?: boolean; key: string }>(
+export function collectQueryPairs<T extends { enabled?: boolean; key: string; nameOnly?: boolean }>(
   rows: readonly T[],
   getValue: (row: T) => string
-): Array<[string, string, boolean]> {
-  const out: Array<[string, string, boolean]> = [];
+): Array<[string, string, QueryPairForm]> {
+  const out: Array<[string, string, QueryPairForm]> = [];
   for (const row of rows) {
-    if (isSendableRow(row)) out.push([row.key, getValue(row), isBuiltQueryRow(row)]);
+    if (!isSendableRow(row)) continue;
+    const value = getValue(row);
+    const nameOnly = row.nameOnly === true && value === '';
+    out.push([row.key, value, nameOnly ? 'name-only' : isBuiltQueryRow(row)]);
   }
   return out;
 }
@@ -177,15 +183,13 @@ export function appendQueryPairs(
   const hash = url.indexOf('#');
   const base = hash === -1 ? url : url.slice(0, hash);
   const fragment = hash === -1 ? '' : url.slice(hash);
-  const tail = pairs
-    .map(([k, v, full]) =>
-      full
-        ? `${encodeURIComponent(k)}=${encodeURIComponent(v)}`
-        : encode
-          ? `${encodeQueryComponent(k, true)}=${encodeQueryComponent(v, false)}`
-          : `${k}=${v}`
-    )
-    .join('&');
+  const write = ([key, value, form]: QueryPair): string => {
+    if (form === true) return `${encodeURIComponent(key)}=${encodeURIComponent(value)}`;
+    const name = encode ? encodeQueryComponent(key, true) : key;
+    if (form === 'name-only') return name;
+    return `${name}=${encode ? encodeQueryComponent(value, false) : value}`;
+  };
+  const tail = pairs.map(write).join('&');
   const joiner = !base.includes('?') ? '?' : base.endsWith('?') || base.endsWith('&') ? '' : '&';
   return `${base}${joiner}${tail}${fragment}`;
 }
@@ -279,7 +283,11 @@ export function buildProxyFormFields(
             filename: item.fileName ?? 'file',
             contentType: item.contentType ?? 'application/octet-stream',
           }
-        : { name, value: hooks.resolveValue ? hooks.resolveValue(item.value) : item.value }
+        : {
+            name,
+            value: hooks.resolveValue ? hooks.resolveValue(item.value) : item.value,
+            ...(item.contentType ? { contentType: item.contentType } : {}),
+          }
     );
   }
   return out;

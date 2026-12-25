@@ -3,6 +3,7 @@ import { executeHttpProxy } from './http-proxy';
 import {
   MAX_RESPONSE_SIZE,
   megabytes,
+  READ_AHEAD,
   ResponseTooLargeError,
   responseTooLargeMessage,
 } from './proxy-limits';
@@ -49,12 +50,12 @@ describe('responseTooLargeMessage', () => {
 });
 
 describe('executeHttpProxy — maxResponseBytes', () => {
-  it('reads up to the given limit and tells the fetcher about it', async () => {
+  it('reads up to the given limit and lets the fetcher read a little further', async () => {
     const { fetcher, seen } = answer();
     const options = { allowLocalhost: false, maxResponseBytes: 2 * MB };
     const result = await executeHttpProxy(spec, fetcher, options);
     expect(result.ok && result.response.size).toBe(2 * MB);
-    expect(seen[0]?.maxResponseBytes).toBe(2 * MB);
+    expect(seen[0]?.maxResponseBytes).toBe(2 * MB + READ_AHEAD);
   });
 
   it('refuses above it, while reading and from Content-Length', async () => {
@@ -85,7 +86,7 @@ describe('executeHttpProxy — maxResponseBytes', () => {
   it('keeps the 10 MB default when no limit is given', async () => {
     const { fetcher, seen } = answer();
     await executeHttpProxy(spec, fetcher, { allowLocalhost: false });
-    expect(seen[0]?.maxResponseBytes).toBe(MAX_RESPONSE_SIZE);
+    expect(seen[0]?.maxResponseBytes).toBe(MAX_RESPONSE_SIZE + READ_AHEAD);
   });
 });
 
@@ -151,7 +152,10 @@ describe('executeHttpProxy — bodySink', () => {
     const shown = await executeHttpProxy(spec, small.fetcher, options);
     expect(shown.ok && shown.response).toMatchObject({ body: 'gone', status: 404 });
     const large = await executeHttpProxy(spec, answer({ status: 500 }).fetcher, options);
-    expect(large).toMatchObject({ ok: false, status: 413 });
+    expect(large).toMatchObject({
+      ok: true,
+      response: { status: 500, bodyNotice: expect.any(String) },
+    });
   });
 
   it('is not asked about a response without a body', async () => {

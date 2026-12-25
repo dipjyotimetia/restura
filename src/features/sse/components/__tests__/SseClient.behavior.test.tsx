@@ -123,6 +123,7 @@ describe('SseClient behaviour', () => {
         displayUrl: 'https://resolved.test/events?topic=news',
         reconnectOnResume: true,
         autoReconnect: false,
+        renew: expect.any(Function),
       }
     );
   });
@@ -166,6 +167,7 @@ describe('SseClient behaviour', () => {
         displayUrl: 'https://col.example.com/events',
         reconnectOnResume: true,
         autoReconnect: true,
+        renew: expect.any(Function),
       }
     );
   });
