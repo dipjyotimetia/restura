@@ -75,6 +75,7 @@ vi.mock('@/features/load-testing/components/LoadTestDialog', () => ({
   },
 }));
 
+import * as platform from '@/lib/shared/platform';
 import RequestBuilder from '../index';
 
 const last = <T,>(arr: T[]): T => arr[arr.length - 1] as T;
@@ -168,23 +169,46 @@ describe('RequestBuilder', () => {
     expect(screen.getByText('Lists users')).toHaveAttribute('title', 'Lists users');
   });
 
-  it('switches sub-tabs with Alt+digit, except while typing in an input', () => {
+  it('switches sub-tabs with Alt+digit, also from the URL field', () => {
     setPage();
     render(<RequestBuilder />);
     fireEvent.keyDown(window, { code: 'Digit3', altKey: true });
     expect(screen.getByTestId('active-sub-tab')).toHaveTextContent('body');
 
     fireEvent.keyDown(screen.getByLabelText('url input'), { code: 'Digit6', altKey: true });
-    expect(screen.getByTestId('active-sub-tab')).toHaveTextContent('body');
+    expect(screen.getByTestId('active-sub-tab')).toHaveTextContent('settings');
 
     // Not a shortcut: no Alt.
     fireEvent.keyDown(window, { code: 'Digit2' });
-    expect(screen.getByTestId('active-sub-tab')).toHaveTextContent('body');
+    expect(screen.getByTestId('active-sub-tab')).toHaveTextContent('settings');
 
     act(() => {
       (last(captured.tabs).onTabChange as (t: string) => void)('auth');
     });
     expect(screen.getByTestId('active-sub-tab')).toHaveTextContent('auth');
+  });
+
+  it('leaves Option+digit to a field on a Mac, where it types a character', () => {
+    vi.spyOn(platform, 'isMac').mockReturnValue(true);
+    setPage();
+    render(<RequestBuilder />);
+    const before = screen.getByTestId('active-sub-tab').textContent;
+    fireEvent.keyDown(screen.getByLabelText('url input'), { code: 'Digit6', altKey: true });
+    expect(screen.getByTestId('active-sub-tab')).toHaveTextContent(before ?? '');
+    fireEvent.keyDown(window, { code: 'Digit6', altKey: true });
+    expect(screen.getByTestId('active-sub-tab')).toHaveTextContent('settings');
+    vi.restoreAllMocks();
+  });
+
+  it('leaves the tabs alone behind an open dialog', () => {
+    setPage();
+    render(<RequestBuilder />);
+    const dialog = document.body.appendChild(document.createElement('div'));
+    dialog.setAttribute('role', 'dialog');
+    dialog.dataset.state = 'open';
+    fireEvent.keyDown(window, { code: 'Digit6', altKey: true });
+    expect(screen.getByTestId('active-sub-tab')).not.toHaveTextContent('settings');
+    dialog.remove();
   });
 
   it('sends on Cmd/Ctrl+Enter and ignores a bare Enter', () => {
