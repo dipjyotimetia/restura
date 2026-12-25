@@ -358,7 +358,7 @@ describe('v2.1 export — bodies', () => {
     });
   });
 
-  it('graphql: plain query, raw JSON with null variables, operationName and extras reported', () => {
+  it('graphql: plain query, raw JSON with null variables, operationName kept, extras reported', () => {
     const plain = one(http('G', { method: 'POST', body: { type: 'graphql', raw: '{ me }' } }));
     expect(plain.request.body).toEqual({ mode: 'graphql', graphql: { query: '{ me }' } });
     const json = one(
@@ -371,8 +371,11 @@ describe('v2.1 export — bodies', () => {
         graphqlSchema: { sdl: 'type Q', source: 'sdl', importedAt: 0 },
       })
     );
-    expect(json.request.body).toEqual({ mode: 'graphql', graphql: { query: '{ a }' } });
-    expect(constructs(json.out)).toEqual(['graphql-extras', 'graphql-extras']);
+    expect(json.request.body).toEqual({
+      mode: 'graphql',
+      graphql: { query: '{ a }', operationName: 'Op' },
+    });
+    expect(constructs(json.out)).toEqual(['graphql-extras']);
     const nonQuery = one(http('G', { body: { type: 'graphql', raw: '{"x":1}' } }));
     expect(nonQuery.request.body).toEqual({ mode: 'graphql', graphql: { query: '{"x":1}' } });
     expect(one(http('G', { body: { type: 'graphql' } })).request.body).toEqual({

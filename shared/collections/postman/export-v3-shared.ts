@@ -383,6 +383,7 @@ function typedAuthToV3(auth: AuthConfig, owner: string, ctx: ExportContext): Raw
         credentials: credsOf([
           ['accessToken', s(o?.accessToken)],
           ['tokenType', opt(o?.tokenType)],
+          ['headerPrefix', opt(o?.tokenType)],
           ['grant_type', o?.grantType ? OAUTH2_GRANTS[o.grantType] : undefined],
           ['clientId', opt(o?.clientId)],
           [

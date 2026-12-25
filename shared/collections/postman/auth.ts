@@ -14,7 +14,7 @@ export type PostmanAuthParams = ReadonlyMap<string, string>;
 export type AuthConversion =
   | { status: 'ok'; auth: AuthConfig }
   /** Mapped, but some Postman options could not be represented. */
-  | { status: 'approximated'; auth: AuthConfig; construct: PostmanUnmodelledConstruct }
+  | { status: 'approximated'; auth: AuthConfig; constructs: PostmanUnmodelledConstruct[] }
   /** No Restura equivalent (hawk, edgegrid, jwt, akamai, asap, …): degrades to none. */
   | { status: 'unsupported'; auth: AuthConfig; authType: string }
   /** `inherit` (or a missing type): use the parent's auth. */
@@ -132,6 +132,7 @@ export const POSTMAN_MAPPED_AUTH_PARAMS: Readonly<Record<string, ReadonlySet<str
   oauth2: new Set([
     'accessToken',
     'tokenType',
+    'headerPrefix',
     'clientId',
     'clientSecret',
     'authUrl',
@@ -251,7 +252,7 @@ export function convertPostmanAuth(type: string, params: PostmanAuthParams): Aut
       // Restura signs in headers only: report the query option, which stays in
       // the sidecar for export.
       return get('addAuthDataToQuery') === 'true'
-        ? { status: 'approximated', auth, construct: 'awsv4-options' }
+        ? { status: 'approximated', auth, constructs: ['awsv4-options'] }
         : { status: 'ok', auth };
     }
     case 'ntlm':
@@ -287,14 +288,15 @@ export function convertPostmanAuth(type: string, params: PostmanAuthParams): Aut
       const approximated =
         !supportedMethod || opt('privateKey') !== undefined || get('addParamsToHeader') === 'false';
       return approximated
-        ? { status: 'approximated', auth, construct: 'oauth1-options' }
+        ? { status: 'approximated', auth, constructs: ['oauth1-options'] }
         : { status: 'ok', auth };
     }
     case 'oauth2': {
       const grant = opt('grant_type');
       const oauth2: NonNullable<AuthConfig['oauth2']> = compact({
         accessToken: get('accessToken'),
-        tokenType: opt('tokenType'),
+        // `headerPrefix` is what Postman puts before the token in the header.
+        tokenType: opt('headerPrefix')?.trim() || opt('tokenType'),
         grantType: mapPostmanGrantType(grant),
         clientId: opt('clientId'),
         clientSecret: opt('clientSecret'),
@@ -306,8 +308,13 @@ export function convertPostmanAuth(type: string, params: PostmanAuthParams): Aut
         password: opt('password'),
       });
       const auth: AuthConfig = { type: 'oauth2', oauth2 };
-      return grant === 'implicit' || grant === 'authorization_code_with_pkce'
-        ? { status: 'approximated', auth, construct: 'oauth2-grant' }
+      const constructs: PostmanUnmodelledConstruct[] = [];
+      if (grant === 'implicit' || grant === 'authorization_code_with_pkce') {
+        constructs.push('oauth2-grant');
+      }
+      if (get('addTokenTo') === 'queryParams') constructs.push('oauth2-token-placement');
+      return constructs.length > 0
+        ? { status: 'approximated', auth, constructs }
         : { status: 'ok', auth };
     }
     default:

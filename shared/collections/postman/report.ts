@@ -22,6 +22,7 @@ export type PostmanUnmodelledConstruct =
   | 'extra-events'
   | 'file-body'
   | 'oauth2-grant'
+  | 'oauth2-token-placement'
   | 'oauth1-options'
   | 'awsv4-options'
   | 'form-file'
@@ -62,12 +63,14 @@ export interface PostmanImportReport {
 const CONSTRUCT_DETAIL: Record<PostmanUnmodelledConstruct, string> = {
   'saved-responses': 'Saved responses (examples) are not modelled; kept for reference only',
   'protocol-profile-behavior':
-    'protocolProfileBehavior settings are not applied; kept for reference only',
+    'Some protocolProfileBehavior settings are not applied; kept for reference only',
   'item-variables': 'Item-level variables are not modelled; kept for reference only',
   'extra-events':
     'Multiple or disabled scripts of the same kind; only the last enabled one was imported, the others were kept for reference',
   'file-body': 'Binary file body imported without its file; the original path was kept',
   'oauth2-grant': 'OAuth 2.0 grant type approximated (implicit / PKCE details not modelled)',
+  'oauth2-token-placement':
+    'Postman sends this OAuth 2.0 token in the URL; Restura sends it in the Authorization header',
   'oauth1-options': 'OAuth 1.0 options approximated (unsupported signature method or placement)',
   'awsv4-options':
     'AWS Signature options approximated: query-string signing is not applied, the request is signed in its headers; kept for export',

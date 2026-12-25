@@ -273,6 +273,11 @@ export function detectImportFormat(text: string, fileName: string): ParsedImport
   if (typeof record._postman_variable_scope === 'string' && Array.isArray(record.values)) {
     return 'postman';
   }
+  // A Postman API answer, or a data dump (the importer says how to export instead).
+  if (record.collection && typeof record.collection === 'object' && 'info' in record.collection) {
+    return 'postman';
+  }
+  if (Array.isArray(record.collections) && Array.isArray(record.environments)) return 'postman';
   // Postman v3 logical tree (single JSON / YAML file).
   if (record.$kind === 'collection') return 'postman';
   if (record._type === 'export' || Array.isArray(record.resources)) return 'insomnia';

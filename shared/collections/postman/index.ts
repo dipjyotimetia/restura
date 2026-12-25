@@ -3,6 +3,7 @@ import type { Collection } from '../../types';
 import { isObj } from './common';
 import { parsePostmanV2 } from './parse-v2';
 import { parsePostmanV3 } from './parse-v3';
+import { postmanRefusal, unwrapPostmanCollection } from './recognise';
 import {
   type PostmanImportReport,
   PostmanReportBuilder,
@@ -39,6 +40,7 @@ export type {
 } from './export-v3';
 export { exportPostmanV3, exportPostmanV3Tree, postmanV3SafeFileName } from './export-v3';
 export { upgradeStreamPlaceholders } from './parse-v3-streaming';
+export { postmanRefusal, unwrapPostmanCollection } from './recognise';
 export type {
   PostmanImportIssue,
   PostmanImportReport,
@@ -109,10 +111,12 @@ export function importPostmanCollection(
   if (!data || typeof data !== 'object' || Array.isArray(data)) {
     throw new Error('Invalid Postman collection: expected a JSON object');
   }
-  const raw = data as Record<string, unknown>;
+  const raw = unwrapPostmanCollection(data as Record<string, unknown>);
   const report = new PostmanReportBuilder();
   const transformScript = options.transformScript ?? migrateScriptPmToRs;
   if (detectPostmanVersion(raw) === '3.0') return importV3(raw, options);
+  const refusal = postmanRefusal(raw);
+  if (refusal) throw new Error(refusal);
   const info = raw.info as { schema?: unknown } | undefined;
   const sourceVersion = detectV2Version(info?.schema, report);
   const collection = parsePostmanV2(raw, { report, transformScript });

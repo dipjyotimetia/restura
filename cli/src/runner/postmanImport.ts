@@ -7,6 +7,7 @@ import {
   POSTMAN_V3_LIMITS,
   type PostmanImportIssue,
   type PostmanImportReport,
+  unwrapPostmanCollection,
 } from '@shared/collections/postman';
 import { unzipPostmanV3Archive } from '@shared/collections/postman/v3-archive';
 import type { PostmanV3Limits } from '@shared/collections/postman/v3-container';
@@ -50,7 +51,7 @@ function isPostmanSchemaUrl(schema: unknown): boolean {
 /** True for a parsed document that is a Postman v2.x or v3 collection. */
 export function isPostmanDocument(data: unknown): boolean {
   if (!data || typeof data !== 'object' || Array.isArray(data)) return false;
-  const obj = data as Record<string, unknown>;
+  const obj = unwrapPostmanCollection(data as Record<string, unknown>);
   if (obj.$kind === 'collection') return true;
   const info = obj.info;
   if (!info || typeof info !== 'object') return false;
