@@ -21,6 +21,7 @@ const quarantined = new Set<string>();
 const peerChanged = new Set<string>();
 let dbClosed = false;
 let readFailure = false;
+let databaseCreated = false;
 let saveFailing = false;
 
 function emit(type: string, detail?: unknown): void {
@@ -48,6 +49,18 @@ export function signalReadFailed(): void {
   emit(STORAGE_READ_FAILED_EVENT);
 }
 
+/** The database did not exist, or the browser just replaced a damaged one by an empty one. */
+export function signalDatabaseCreated(): void {
+  databaseCreated = true;
+}
+
+/** True once per created database. */
+export function takeDatabaseCreated(): boolean {
+  const created = databaseCreated;
+  databaseCreated = false;
+  return created;
+}
+
 /** Announces changes only, so a long outage is one notice. */
 export function signalSaveState(failing: boolean): void {
   if (failing === saveFailing) return;
@@ -67,5 +80,6 @@ export function __resetStorageEventsForTests(): void {
   peerChanged.clear();
   dbClosed = false;
   readFailure = false;
+  databaseCreated = false;
   saveFailing = false;
 }

@@ -9,7 +9,7 @@ import type { SavedDataProblem, SavedDataReport } from '../../../../electron/typ
 import { db } from '../database';
 import { getElectronAPI } from '../platform';
 import { whenHydrationReadsSettled } from './hydrationGate';
-import { hasReadFailure } from './storageEvents';
+import { hasReadFailure, takeDatabaseCreated } from './storageEvents';
 
 export interface SavedDataCheck {
   problem: SavedDataProblem | null;
@@ -42,7 +42,9 @@ export async function checkSavedData(): Promise<SavedDataCheck> {
   let report: SavedDataReport = { status: 'unopenable' };
   if (!hasReadFailure()) {
     try {
-      report = { status: 'open', rows: await countRows() };
+      const rows = await countRows();
+      // Rows in a database made just now are defaults, not the user's data.
+      report = { status: 'open', rows: takeDatabaseCreated() ? 0 : rows };
     } catch {
       // Cannot be read: reported as such.
     }

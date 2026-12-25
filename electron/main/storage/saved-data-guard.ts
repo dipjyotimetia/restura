@@ -71,9 +71,17 @@ function sizeOf(dir: string): number {
  * not damage to those very files.
  */
 const MAX_FULL_COPY_BYTES = 100 * 1024 * 1024;
+/** Left free by a real copy, so that the copy is not what fills the disk. */
+const KEEP_FREE_BYTES = 200 * 1024 * 1024;
 
-function copyDatabase(from: string, to: string): void {
-  if (sizeOf(from) <= MAX_FULL_COPY_BYTES) {
+function freeBytesIn(dir: string): number {
+  const { bavail, bsize } = fs.statfsSync(dir);
+  return bavail * bsize;
+}
+
+function copyDatabase(from: string, to: string, free: number): void {
+  const size = sizeOf(from);
+  if (size <= MAX_FULL_COPY_BYTES && free - size >= KEEP_FREE_BYTES) {
     try {
       copyTree(from, to);
       return;
@@ -96,13 +104,15 @@ export class SavedDataGuard {
   private readonly latest: string;
   private readonly good: string;
   private readonly statePath: string;
+  private readonly freeBytes: (dir: string) => number;
   /** Told to every window that asks until the user has dealt with it. */
   private problem: SavedDataProblem | null = null;
   /** The copy to offer. */
   private copy: string;
 
-  constructor(userData: string) {
+  constructor(userData: string, freeBytes = freeBytesIn) {
     this.userData = userData;
+    this.freeBytes = freeBytes;
     this.database = path.join(userData, DATABASE_DIR);
     this.latest = path.join(userData, COPIES_DIR, 'latest');
     this.good = path.join(userData, COPIES_DIR, 'good');
@@ -115,7 +125,8 @@ export class SavedDataGuard {
     this.attempt('user choice', () => this.carryOutChoice());
     this.attempt('copy', () => {
       fs.rmSync(this.latest, { recursive: true, force: true });
-      if (fs.existsSync(this.database)) copyDatabase(this.database, this.latest);
+      if (!fs.existsSync(this.database)) return;
+      copyDatabase(this.database, this.latest, this.freeBytes(this.userData));
     });
   }
 

@@ -167,6 +167,16 @@ describe('SavedDataNotice', () => {
     await act(async () => undefined);
   });
 
+  it('tells when the browser replaced the database while saving failed', async () => {
+    render(<SavedDataNotice />);
+    await act(async () => undefined);
+    act(() => signalSaveState(true));
+    expect(h.check).toHaveBeenCalledOnce();
+    h.problem = { kind: 'lost', folder: '/f' };
+    act(() => signalSaveState(false));
+    expect(await screen.findByRole('alertdialog')).toBeTruthy();
+  });
+
   it('names every reset store file, now and later', async () => {
     savedData.resetFiles.mockResolvedValue({
       folder: '/profile',

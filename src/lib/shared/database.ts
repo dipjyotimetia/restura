@@ -6,7 +6,7 @@
  */
 
 import Dexie, { type Table } from 'dexie';
-import { signalDbClosed } from '@/lib/shared/persistence/storageEvents';
+import { signalDatabaseCreated, signalDbClosed } from '@/lib/shared/persistence/storageEvents';
 import type { AppSettings, Collection, Environment, Request, Response } from '@/types';
 
 // Database record types with encryption support
@@ -254,6 +254,7 @@ export class ResturaDB extends Dexie {
       signalDbClosed();
       return false;
     });
+    this.on('populate', signalDatabaseCreated);
   }
 
   /**

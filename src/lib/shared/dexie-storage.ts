@@ -30,7 +30,7 @@ import {
   type WriteGate,
 } from './persistence/hydrationGate';
 import { trackPersistWrite } from './persistence/pendingWrites';
-import { signalQuarantine, signalReadFailed } from './persistence/storageEvents';
+import { isDbClosed, signalQuarantine, signalReadFailed } from './persistence/storageEvents';
 import {
   activeKeyProvider,
   getEncryptionKey,
@@ -370,7 +370,8 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
         // unhandled rejection. The change is held and written again instead.
         console.error(`Failed to write item ${name} to Dexie:`, error);
         signalKeyUnavailable(error);
-        if (error instanceof StorageKeyUnavailableError) return;
+        // Both have a notice of their own, and only a reload helps.
+        if (error instanceof StorageKeyUnavailableError || isDbClosed()) return;
         holdFailedWrite(failKey(name), () =>
           serializedWrite<Change>(failKey(name), change, applyTo(name))
         );

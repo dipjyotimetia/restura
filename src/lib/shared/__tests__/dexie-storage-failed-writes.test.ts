@@ -88,6 +88,9 @@ describe('persist writes that fail', () => {
   it('leaves a database closed for an upgrade to the reload', async () => {
     signalDbClosed();
     expect(await databaseWorks()).toBe(false);
+    vi.spyOn(db.settings, 'put').mockRejectedValue(diskFull());
+    await storage.setItem('a', value(1));
+    expect(isSaveFailing()).toBe(false);
   });
 
   it('does not write a held change over the newer row of another window', async () => {

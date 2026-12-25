@@ -135,6 +135,14 @@ describe('SavedDataGuard', () => {
     expect(links('file__0.indexeddb.leveldb', '000006.log')).toBe(1);
   });
 
+  it('links them too when a real copy would nearly fill the disk', () => {
+    writeDatabase('good');
+    new SavedDataGuard(userData, () => 200 * 1024 * 1024).beforeFirstWindow();
+    const latest = path.join(userData, 'saved-data-copies', 'latest', 'file__0.indexeddb.leveldb');
+    expect(fs.statSync(path.join(latest, '000005.ldb')).nlink).toBe(2);
+    expect(fs.statSync(path.join(latest, '000006.log')).nlink).toBe(1);
+  });
+
   it('leaves no copy behind when the user clears everything', () => {
     writeDatabase('good');
     launch(5);

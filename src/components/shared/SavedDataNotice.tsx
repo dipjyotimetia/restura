@@ -89,8 +89,14 @@ function useSavedDataProblem(): [SavedDataProblem | null, () => void] {
         .catch(() => undefined);
     check();
     window.addEventListener(STORAGE_READ_FAILED_EVENT, check);
+    // Reopened after a failure: the browser may have replaced it by an empty one.
+    const checkReopened = () => {
+      if (!isSaveFailing()) check();
+    };
+    window.addEventListener(STORAGE_SAVE_STATE_EVENT, checkReopened);
     return () => {
       mounted = false;
+      window.removeEventListener(STORAGE_SAVE_STATE_EVENT, checkReopened);
       window.removeEventListener(STORAGE_READ_FAILED_EVENT, check);
     };
   }, []);
@@ -166,7 +172,7 @@ export function SavedDataNotice(): ReactElement | null {
           <AlertDialogDescription>
             {unopenable
               ? 'Your collections, environments, history and settings could not be loaded. Nothing was deleted, but changes made now will not be saved. The disk may be full or read-only, or a file may be damaged.'
-              : 'Your collections, environments, history and settings could not be read any more, for example after a power cut or a full disk. Restura started empty.'}
+              : 'Your collections, environments, history and settings could not be read any more, for example after a power cut or a full disk. Restura had to start an empty database.'}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <div className="space-y-2 text-sp-13 text-sp-muted">

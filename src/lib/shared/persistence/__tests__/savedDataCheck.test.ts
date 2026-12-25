@@ -43,6 +43,18 @@ describe('checkSavedData', () => {
     expect(report.mock.calls).toEqual([[{ status: 'open', rows: 1 }]]);
   });
 
+  it('does not take rows in a database made just now for the data of the user', async () => {
+    await db.delete();
+    await db.open();
+    await db.settings.put(row);
+    await checkSavedData();
+    await checkSavedData();
+    expect(report.mock.calls).toEqual([
+      [{ status: 'open', rows: 0 }],
+      [{ status: 'open', rows: 1 }],
+    ]);
+  });
+
   it('reports a database that cannot be read', async () => {
     const [table] = db.tables;
     vi.spyOn(table as object as { count: () => unknown }, 'count').mockRejectedValueOnce('gone');
