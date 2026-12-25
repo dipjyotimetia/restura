@@ -342,6 +342,12 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 - **MCP server: swapping a request's credentials asks first.** With
   **Auto-approve edits** on, an agent could replace the credentials a request
   sends without an approval card, as long as the host stayed the same.
+- **MCP server: the approval dialog shows what is really sent.** The dialog for
+  an agent's send or collection run ignored folder variables, so when a folder
+  variable set the host it named a different one from the host the request went
+  to. It also left a variable inside another variable's value unresolved. Both
+  dialogs now resolve text with the run's own variables. A send also shows its
+  query, headers and body, with secret variables and credential values hidden.
 - **A script can no longer freeze the window.** Pre-request and test scripts,
   response variables, message assertions and AI Lab script scorers run on a
   thread of their own. An endless loop used to lock the whole app for its 5 s

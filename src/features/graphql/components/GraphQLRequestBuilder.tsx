@@ -42,7 +42,10 @@ import {
 } from '@/features/graphql/lib/operationSelection';
 import { buildGraphQLRequestBody } from '@/features/graphql/lib/queryParser';
 import { describeSchemaProvenance } from '@/features/graphql/lib/schemaImport';
-import { prepareSubscriptionHandshake } from '@/features/graphql/lib/subscriptionAuth';
+import {
+  prepareSubscriptionHandshake,
+  renewSubscriptionLogin,
+} from '@/features/graphql/lib/subscriptionAuth';
 import { GraphQLSubscriptionClient } from '@/features/graphql/lib/subscriptionClient';
 import {
   appendSubscriptionLog,
@@ -70,7 +73,6 @@ import type { ProtocolScriptResult } from '@/features/registry/types';
 import { useRequestRunner } from '@/features/registry/useRequestRunner';
 import { useCleartextCredentialsGuard } from '@/hooks/useCleartextCredentialsGuard';
 import { useSendShortcut } from '@/hooks/useSendShortcut';
-import { expiringLogin } from '@/lib/shared/connectLogin';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { isElectron } from '@/lib/shared/platform';
 import { useActiveRequest, useActiveTab } from '@/store/selectors';
@@ -214,16 +216,10 @@ function GraphQLRequestBuilder() {
   ) => {
     // Effective auth: see lib/subscriptionAuth.ts (#878, #882).
     let handshake: ReturnType<typeof prepareSubscriptionHandshake>;
-    const refreshLogin = expiringLogin({ requestId: httpRequest.id, auth: httpRequest.auth });
-    if (refreshLogin) {
-      const openClient = subscriptionClientRef.current;
-      const refused = await refreshLogin();
-      if (subscriptionClientRef.current !== openClient) return;
-      if (refused) {
-        toast.error(refused.error);
-        return;
-      }
-    }
+    const openClient = subscriptionClientRef.current;
+    const renewed = renewSubscriptionLogin(httpRequest);
+    if (renewed && !(await renewed)) return;
+    if (subscriptionClientRef.current !== openClient) return;
     try {
       handshake = prepareSubscriptionHandshake(httpRequest);
     } catch (err) {

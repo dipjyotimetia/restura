@@ -26,12 +26,13 @@ import {
   type RunnableRequest,
   skippedRunItemsNotice,
 } from '@/features/collections/lib/flattenRunnables';
-import { resolveRunVariables } from '@/features/collections/lib/runVariables';
+import { type RunVariables, resolveRunVariables } from '@/features/collections/lib/runVariables';
 import { useCollectionRunStore } from '@/store/useCollectionRunStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import type { Response as ApiResponse, Collection, Environment } from '@/types';
+import { previewSend } from '../sendPreview';
 import { ancestorFolders, locateItem } from '../tree';
 import { refuse, SETTINGS_HINT, type ToolEnv, type ToolImpl, type ToolRefusal } from './types';
 
@@ -95,11 +96,6 @@ function sendFingerprint(collection: Collection, environment: Environment | null
   return JSON.stringify([collection, environment, parent, useGlobalsStore.getState().vars]);
 }
 
-/** `{{name}}` substituted from the run's variables, for the approval card only. */
-function resolvedForDisplay(text: string, vars: Record<string, string>): string {
-  return text.replace(/\{\{\s*([^{}\s]+)\s*\}\}/g, (match, name: string) => vars[name] ?? match);
-}
-
 /**
  * The auth a runnable is sent with, resolved as the runner does at send time
  * (`withEffectiveAuth`): its own unless that is `none`, then the nearest
@@ -118,19 +114,18 @@ const MAX_CARD_DESTINATIONS = 8;
 
 /**
  * Where a run will send, for the approval card: each distinct method,
- * `scheme://host` (variables resolved as for send_request) and auth type.
+ * `scheme://host` (variables resolved as the run resolves them) and auth type.
  * A run of "13 requests" alone would hide that an agent pointed one of them,
  * with credentials, at a new host.
  */
-function runDestinations(runnables: RunnableRequest[], vars: Record<string, string>): string[] {
+function runDestinations(
+  runnables: RunnableRequest[],
+  vars: RunVariables,
+  collection: Collection
+): string[] {
   const seen = new Set<string>();
   for (const r of runnables) {
-    const req = r.request;
-    const url = resolvedForDisplay(
-      'url' in req && typeof req.url === 'string' ? req.url : '',
-      vars
-    );
-    const verb = req.type === 'http' ? req.method : req.type;
+    const { url, verb } = previewSend(vars, collection, r);
     // scheme://host only: never userinfo (a saved password) or the path.
     const m = /^([a-z][a-z0-9+.-]*:\/\/)(?:[^/?#@]*@)?([^/?#]*)/i.exec(url);
     const origin = m ? `${m[1]}${m[2]}` : url || '(no URL)';
@@ -288,12 +283,6 @@ const sendRequest: ToolImpl<ControlToolInput<'send_request'>> = (input, env) => 
   const environment = sendEnvironment(input.environmentId, collection, env);
   if (environment && 'refused' in environment) return environment;
   const req = located.item.request;
-  const url = 'url' in req && typeof req.url === 'string' ? req.url : '';
-  const verb = req.type === 'http' ? req.method : req.type;
-  const resolved = resolvedForDisplay(
-    url,
-    resolveRunVariables(environment?.id ?? 'none', collection).baseVars
-  );
   const scripts = scriptsForRequest(collection, located.item.id);
   // The card must show credentials the send will attach, including auth a
   // request with `none` picks up from its folder or collection at send time.
@@ -307,17 +296,27 @@ const sendRequest: ToolImpl<ControlToolInput<'send_request'>> = (input, env) => 
   const auth = runnable
     ? effectiveAuth(runnable)
     : { type: ('auth' in req && req.auth?.type) || 'none', inherited: false };
+  const { verb, savedUrl, url, hiddenHost, content } = previewSend(
+    resolveRunVariables(environment?.id ?? 'none', collection),
+    collection,
+    runnable ?? { request: req }
+  );
 
   return {
     title: `Send “${located.item.name}”`,
     details: [
-      `${verb} ${url}`,
-      ...(resolved !== url ? [`Resolves to: ${verb} ${resolved}`] : []),
+      `${verb} ${savedUrl}`,
+      ...(url !== savedUrl ? [`Resolves to: ${verb} ${url}`] : []),
+      ...(hiddenHost !== undefined
+        ? [`Not shown: {{${hiddenHost}}} in the host part of the URL (secret, or not set yet)`]
+        : []),
       `Auth: ${auth.type}${auth.inherited ? ' (inherited from folder/collection)' : ''}`,
       ...(runnable?.blocked ? [`Will not send: ${runnable.blocked}`] : []),
       `Collection “${collection.name}”`,
       environment ? `Environment “${environment.name}”` : 'No environment',
       scripts.length > 0 ? `Runs scripts: ${scripts.join(', ')}` : 'No scripts',
+      // Last, so a long body cannot push the lines above out of view.
+      ...content(),
     ],
     fingerprint: sendFingerprint(collection, environment),
     run: async () => {
@@ -393,7 +392,8 @@ const runCollectionTool: ToolImpl<ControlToolInput<'run_collection'>> = (input, 
       ...(skippedNotice ? [skippedNotice] : []),
       ...runDestinations(
         runnables,
-        resolveRunVariables(environment?.id ?? 'none', collection).baseVars
+        resolveRunVariables(environment?.id ?? 'none', collection),
+        collection
       ),
       environment ? `Environment “${environment.name}”` : 'No environment',
       input.stopOnFailure ? 'Stops at the first failure' : 'Runs every request',

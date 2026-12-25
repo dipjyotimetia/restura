@@ -18,6 +18,7 @@
 import { authHeaderNames, withConnectionQuery } from '@shared/protocol/request-spec';
 import { signAtWireAuthLabel } from '@shared/protocol/sign-at-wire-auth';
 import type { SecretValue } from '@shared/secrets/secret-ref';
+import { toast } from 'sonner';
 import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
 import { pickHeaderAuth } from '@/features/auth/lib/headerAuth';
@@ -28,6 +29,7 @@ import {
   buildActiveRequestVariableResolution,
   collectionScopedResolver,
 } from '@/lib/shared/activeRequestScopes';
+import { expiringLogin } from '@/lib/shared/connectLogin';
 import { escapeRegExp } from '@/lib/shared/escapeRegExp';
 import { isElectron } from '@/lib/shared/platform';
 import { resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
@@ -259,4 +261,19 @@ export function createSubscriptionTextResolver(): (text: string) => string {
       },
       'subscription'
     );
+}
+
+/**
+ * Renews an OAuth 2 login that is about to run out, before the handshake is
+ * built. Undefined when there is nothing to renew; false when it was refused,
+ * which the user has been told.
+ */
+export function renewSubscriptionLogin({
+  id: requestId,
+  auth,
+}: Pick<HttpRequest, 'id' | 'auth'>): Promise<boolean> | undefined {
+  return expiringLogin({ requestId, auth })?.().then((refused) => {
+    if (refused) toast.error(refused.error);
+    return !refused;
+  });
 }

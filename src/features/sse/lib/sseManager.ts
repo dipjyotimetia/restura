@@ -17,6 +17,13 @@ import { executeProxiedStreamingRequest } from '@/lib/shared/transport';
 import { EVENT_PREFIX } from '../../../../electron/shared/channels';
 import type { SseClosePayload } from '../../../../electron/types/api/protocols';
 import { type ParsedSseEvent, SseParser } from './sseParser';
+import {
+  type Attempt,
+  type AttemptEnd,
+  RATE_LIMITED,
+  type RenewLogin,
+  type SseSession,
+} from './sseSession';
 
 /**
  * Wire spec for opening an SSE stream through the streaming proxy. Shared by
@@ -63,58 +70,6 @@ function isProxyTransportFailure(response: Response): boolean {
     (response.status === 502 || response.status === 503 || response.status === 504)
   );
 }
-
-/** How one connect attempt ended — `fatal` per WHATWG "fail the connection". */
-interface AttemptEnd {
-  message: string;
-  fatal: boolean;
-  /** Held back by the app itself: wait this long, and use up no attempt. */
-  waitMs?: number;
-}
-
-/** A reconnect over the app's own limit of connects a minute. */
-const RATE_LIMITED: AttemptEnd = {
-  message: 'Waiting 10 s: too many connections were opened in the last minute',
-  fatal: false,
-  waitMs: 10_000,
-};
-
-/** One attempt (initial connect or reconnect); stale callbacks compare against the session's. */
-interface Attempt {
-  ended: boolean;
-}
-
-/**
- * A user-initiated stream and its automatic reconnects (WHATWG §9.2.3), alive
- * from `connect()` until `disconnect()` or a final, non-retried end.
- */
-interface SseSession {
-  url: string;
-  /** `url` as the log shows it, secrets masked. */
-  displayUrl: string;
-  /** User headers, without `Last-Event-ID` (recomputed per attempt). */
-  headers: Record<string, string>;
-  reconnectOnResume: boolean;
-  /** Auth-added header names, removed on a redirect to another origin. */
-  stripOnOriginChange: string[];
-  autoReconnect: boolean;
-  /** Reconnection time in ms — the store default until the server sends `retry:`. */
-  retryMs: number;
-  /**
-   * Reconnects scheduled since a stream last delivered an event (capped by
-   * `maxReconnectAttempts`). Reset on the first event, not on open, so an
-   * upstream that accepts and immediately closes can't loop forever.
-   */
-  failures: number;
-  /** A stream opened in this session — arms auto-reconnect for connect-phase failures too. */
-  opened: boolean;
-  attempt: Attempt;
-  timer?: ReturnType<typeof setTimeout>;
-  renew?: RenewLogin | undefined;
-}
-
-/** Before a reconnect: the URL and headers with a renewed login, if the old one ran out. */
-type RenewLogin = () => Promise<{ url: string; headers: Record<string, string> } | undefined>;
 
 // Singleton SSE manager. Desktop → `sse:connect` IPC. Web → proxied
 // stream via `/api/proxy`. Native EventSource and direct fetch are
