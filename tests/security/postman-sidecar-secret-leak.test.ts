@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
+import { storeManyFrom } from '@/lib/shared/__tests__/storeManyFrom';
 import {
   exportPostmanV3,
   importPostmanCollection,
@@ -34,7 +35,7 @@ const store = vi.fn(async (_: { value: string; label: string }) => ({
 }));
 vi.mock('@/lib/shared/platform', () => ({
   isElectron: () => true,
-  getElectronAPI: () => ({ secrets: { store } }),
+  getElectronAPI: () => ({ secrets: { store, storeMany: storeManyFrom(store) } }),
 }));
 
 describe('approximated typed auth keeps only unmapped keys in the sidecar (ADR-0007)', () => {
