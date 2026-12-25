@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
 import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { type AddressInfo, createServer } from 'node:net';
+import { type AddressInfo, createServer, type Socket } from 'node:net';
 import path from 'node:path';
 import type { ElectronApplication, Page } from '@playwright/test';
 import { expect, test } from '../fixtures/gitRemote';
@@ -51,7 +51,8 @@ function startTeam(alice: string, name: string, branch: string) {
       run(bob, 'push', '-q', bare, `HEAD:refs/heads/${branch}`);
     },
     pushed: (file: string) => run(bare, 'show', `refs/heads/${branch}:${file}`),
-    pushedFiles: () => run(bare, 'ls-tree', '-r', '--name-only', `refs/heads/${branch}`).split('\n'),
+    pushedFiles: () =>
+      run(bare, 'ls-tree', '-r', '--name-only', `refs/heads/${branch}`).split('\n'),
   };
 }
 
@@ -169,7 +170,11 @@ test.describe('a Git collection two people work on', () => {
     gitRemote: { workspaceDirectory: alice },
   }) => {
     startTeam(alice, name, 'main');
-    const silent = createServer((socket) => socket.on('error', () => undefined));
+    const sockets: Socket[] = [];
+    const silent = createServer((socket) => {
+      sockets.push(socket);
+      socket.on('error', () => undefined);
+    });
     await new Promise<void>((resolve) => silent.listen(0, '127.0.0.1', resolve));
     const { port } = silent.address() as AddressInfo;
     try {
@@ -191,6 +196,8 @@ test.describe('a Git collection two people work on', () => {
       await page.keyboard.press('Escape');
     } finally {
       silent.close();
+      // Git's own transport helper outlives a stopped git until the connection drops.
+      for (const socket of sockets) socket.destroy();
     }
   });
 });
