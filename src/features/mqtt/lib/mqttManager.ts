@@ -504,10 +504,11 @@ class MqttManager {
     return { ok: true };
   }
 
-  /** Re-issue every stored subscription on a new client (see `freshClients`). */
-  private resubscribeAll(connectionId: string): void {
+  /** Re-issue the stored subscriptions on a new client (see `freshClients`). */
+  private resubscribe(connectionId: string, which: 'all' | 'unconfirmed'): void {
     const subs = useMqttStore.getState().connections[connectionId]?.subscriptions ?? [];
     for (const sub of subs) {
+      if (which === 'unconfirmed' && sub.status === 'subscribed') continue;
       void this.subscribe({
         connectionId,
         topicFilter: sub.topicFilter,
@@ -590,9 +591,10 @@ class MqttManager {
         systemMessage(connectionId, `Connected${notes.length ? ` (${notes.join(', ')})` : ''}`);
         // A new client starts with no subscriptions: unless the broker resumed
         // the session, re-issue the stored ones so a row shown as subscribed
-        // really is. (mqtt.js re-subscribes on its own auto-reconnects.)
-        if (this.freshClients.delete(connectionId) && !p.sessionPresent) {
-          this.resubscribeAll(connectionId);
+        // really is. (mqtt.js re-subscribes on its own auto-reconnects.) A
+        // resumed session may lack a row this run has not seen confirmed.
+        if (this.freshClients.delete(connectionId)) {
+          this.resubscribe(connectionId, p.sessionPresent ? 'unconfirmed' : 'all');
         }
       },
 

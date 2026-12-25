@@ -11,7 +11,12 @@ import { reapKafkaConnectionSecrets } from '@/features/kafka/lib/kafkaSecretReap
 import { emitKafkaTimeline, toConsoleFrame } from '@/features/kafka/lib/kafkaStreamMirror';
 import { appendToConnectionLog } from '@/lib/shared/message-cap';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
-import { clearComposerDrafts } from '@/lib/shared/streaming/composerDrafts';
+import {
+  clearComposerDrafts,
+  composerRow,
+  persistComposers,
+  restoreComposers,
+} from '@/lib/shared/streaming/composerDrafts';
 import { createConnectionListeners } from '@/lib/shared/streaming/connectionListeners';
 import {
   type MessageAssertionConfig,
@@ -596,6 +601,10 @@ export const useKafkaStore = create<KafkaState>()(
         },
       ],
       onRehydrate: (state) => sanitizeAssertionConfigs(state?.connections, 'messageAssertion'),
+      merge: (row, current) => ({
+        ...current,
+        ...restoreComposers('kafka', row as Partial<typeof current> | undefined),
+      }),
       partialize: (state) => ({
         connections: Object.fromEntries(
           Object.entries(state.connections).map(([id, conn]) => [
@@ -606,6 +615,7 @@ export const useKafkaStore = create<KafkaState>()(
               // The renderer keeps sentinels; resolution happens at IPC time.
               status: 'disconnected' as const,
               messages: [] as KafkaMessage[],
+              ...composerRow('kafka', id),
               droppedCount: undefined,
               auth: redactSecrets(conn.auth),
               registry: conn.registry ? redactRegistry(conn.registry) : undefined,
@@ -619,6 +629,8 @@ export const useKafkaStore = create<KafkaState>()(
     })
   )
 );
+
+persistComposers('kafka', () => useKafkaStore.setState({}));
 
 /** Keep only opaque handles — anything else must never reach persistence. */
 function onlyHandle(value: unknown): KafkaSecretHandle | undefined {

@@ -22,6 +22,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { startKafkaAssertionWatcher } from '@/features/kafka/lib/kafkaAssertions';
 import { isValidManualOffset } from '@/features/kafka/lib/kafkaConsumerValidation';
 import { type KafkaSubjectSelection, kafkaManager } from '@/features/kafka/lib/kafkaManager';
+import { kafkaDraftOf } from '@/features/kafka/lib/kafkaPreset';
 import {
   validateJsonPayload,
   validateKafkaHeaders,
@@ -34,7 +35,7 @@ import {
 } from '@/features/kafka/lib/kafkaVariables';
 import { setKafkaConsumerPaused } from '@/features/kafka/lib/partitionControl';
 import { appendedVersion } from '@/hooks/useStickToBottom';
-import { getKafkaProduceDraft, setKafkaProduceDraft } from '@/lib/shared/streaming/composerDrafts';
+import { setKafkaProduceDraft } from '@/lib/shared/streaming/composerDrafts';
 import { newTemplateId, nextTemplateName } from '@/lib/shared/streaming/messageTemplates';
 import { useKafkaConnection } from '../hooks/useKafkaConnection';
 import type { KafkaProduceTemplate } from '../lib/kafkaTemplates';
@@ -147,7 +148,7 @@ export function KafkaClient() {
     setTopicDraft('');
     setTimestampDraft('');
     // A collection preset (#984) seeds the draft before the panel mounts.
-    const seed = getKafkaProduceDraft(activeConnectionId);
+    const seed = kafkaDraftOf(activeConnectionId);
     setProduceKey(seed?.key ?? '');
     setProduceKeyEncoding(seed?.keyEncoding ?? 'utf8');
     setProduceValue(seed?.value ?? '');

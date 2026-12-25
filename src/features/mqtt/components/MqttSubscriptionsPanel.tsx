@@ -166,9 +166,9 @@ export function MqttSubscriptionsPanel({
         )}
 
         <div className="space-y-2">
-          <p className="text-xs sp-label">Active subscriptions</p>
+          <p className="text-xs sp-label">Subscriptions</p>
           {subscriptions.length === 0 ? (
-            <div className="text-sp-dim text-sp-11-5 italic">No active subscriptions.</div>
+            <div className="text-sp-dim text-sp-11-5 italic">No subscriptions.</div>
           ) : (
             <ul className="space-y-1">
               {subscriptions.map((subscription) => (
@@ -183,7 +183,7 @@ export function MqttSubscriptionsPanel({
                     <QosPill qos={subscription.grantedQos} />
                   )}
                   <Badge variant="outline" className="font-mono text-sp-10">
-                    {subscription.status}
+                    {isConnected ? subscription.status : 'subscribes on connect'}
                     {subscription.subscriptionIdentifier !== undefined
                       ? ` · id ${subscription.subscriptionIdentifier}`
                       : ''}

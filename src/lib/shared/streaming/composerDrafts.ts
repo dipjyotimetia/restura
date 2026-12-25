@@ -1,20 +1,24 @@
 /**
- * In-memory composer drafts for the Kafka, MQTT (#984), WebSocket and
- * Socket.IO (#1209) panels, keyed by connection id.
+ * Composer drafts for the Kafka, MQTT (#984), WebSocket and Socket.IO (#1209)
+ * panels, keyed by connection id.
  *
  * The produce / publish / subscribe forms keep their text in component state.
- * Two flows need it outside the component:
+ * Three flows need it outside the component:
  *
  *  - Save to collection: the tab bar dialog reads the live draft to capture
  *    the operation (topic, key, payload template, headers) in the preset.
  *  - Opening a preset: the item seeds the draft before the panel mounts, and
  *    the panel reads it when it initialises for that connection.
+ *  - Restart: each protocol's store writes the draft with its connection
+ *    ({@link composerRow}) and hands it back on load ({@link restoreComposers}),
+ *    as an HTTP tab keeps its body. Without it, a Save after a restart would
+ *    write an empty message over the saved one.
  *
- * Deliberately NOT persisted: drafts are working text, and anything that must
- * survive a restart is saved explicitly as a collection item. Values are
- * stored unresolved (`{{var}}` intact) — resolution happens at send time.
+ * Values are stored unresolved (`{{var}}` intact) — resolution happens at send
+ * time. Typed credentials (below) stay in memory only.
  */
 
+import { z } from 'zod';
 import type {
   KafkaPresetPayloadMode,
   KeyValue,
@@ -73,45 +77,121 @@ export function setKafkaFormDraft(connectionId: string, draft: KafkaFormDraft): 
   kafkaFormDrafts.set(connectionId, draft);
 }
 
-const kafkaDrafts = new Map<string, KafkaProduceDraft>();
-const mqttDrafts = new Map<string, MqttComposerDraft>();
-const webSocketDrafts = new Map<string, WebSocketComposerDraft>();
-const socketIoDrafts = new Map<string, SocketIoComposerDraft>();
+interface DraftKinds {
+  kafka: KafkaProduceDraft;
+  mqtt: MqttComposerDraft;
+  websocket: WebSocketComposerDraft;
+  socketio: SocketIoComposerDraft;
+}
+export type ComposerProtocol = keyof DraftKinds;
+
+const payloadMode = z.enum(['utf8', 'base64', 'json']);
+const qos = z.union([z.literal(0), z.literal(1), z.literal(2)]);
+const schemas: { [P in ComposerProtocol]: z.ZodType<DraftKinds[P]> } = {
+  kafka: z.object({
+    key: z.string(),
+    keyEncoding: payloadMode,
+    value: z.string(),
+    valueEncoding: payloadMode,
+    headers: z.array(
+      z.looseObject({
+        id: z.string(),
+        key: z.string(),
+        value: z.string(),
+        enabled: z.boolean(),
+      })
+    ),
+    partition: z.string(),
+  }),
+  mqtt: z.object({
+    pubTopic: z.string(),
+    pubPayload: z.string(),
+    pubQos: qos,
+    pubRetain: z.boolean(),
+    subTopic: z.string(),
+    subQos: qos,
+  }),
+  websocket: z.object({ body: z.string(), format: z.enum(['text', 'json', 'hex']) }),
+  socketio: z.object({ eventName: z.string(), args: z.string(), ack: z.boolean() }),
+};
+
+const drafts: { [P in ComposerProtocol]: Map<string, DraftKinds[P]> } = {
+  kafka: new Map(),
+  mqtt: new Map(),
+  websocket: new Map(),
+  socketio: new Map(),
+};
+const writers = new Map<ComposerProtocol, () => void>();
+
+function setDraft<P extends ComposerProtocol>(protocol: P, id: string, draft: DraftKinds[P]) {
+  const before = drafts[protocol].get(id);
+  drafts[protocol].set(id, draft);
+  if (JSON.stringify(before) !== JSON.stringify(draft)) writers.get(protocol)?.();
+}
+
+/** Called by a protocol's store: `write` saves the store's row when a draft changed. */
+export function persistComposers(protocol: ComposerProtocol, write: () => void): void {
+  writers.set(protocol, write);
+}
+
+/** The draft as a field of its connection's persisted row. */
+export function composerRow(protocol: ComposerProtocol, connectionId: string) {
+  const composer = drafts[protocol].get(connectionId);
+  return composer ? { composer } : {};
+}
+
+/**
+ * Take the drafts out of a persisted `{ connections }` row, for the store's
+ * `merge`. A malformed one is dropped, and one already typed here is kept.
+ */
+export function restoreComposers<S>(protocol: ComposerProtocol, persisted: S): S {
+  const connections = (persisted as { connections?: unknown } | undefined)?.connections;
+  if (!connections || typeof connections !== 'object') return persisted;
+  const map: Map<string, unknown> = drafts[protocol];
+  const rest = Object.entries(connections as Record<string, unknown>).map(([id, row]) => {
+    if (!row || typeof row !== 'object' || !('composer' in row)) return [id, row];
+    const { composer, ...connection } = row;
+    const parsed = schemas[protocol].safeParse(composer);
+    if (parsed.success && !map.has(id)) map.set(id, parsed.data);
+    return [id, connection];
+  });
+  return { ...persisted, connections: Object.fromEntries(rest) };
+}
 
 export function getWebSocketComposerDraft(
   connectionId: string | null
 ): WebSocketComposerDraft | undefined {
-  return connectionId ? webSocketDrafts.get(connectionId) : undefined;
+  return connectionId ? drafts.websocket.get(connectionId) : undefined;
 }
 
 export function setWebSocketComposerDraft(connectionId: string, draft: WebSocketComposerDraft) {
-  webSocketDrafts.set(connectionId, draft);
+  setDraft('websocket', connectionId, draft);
 }
 
 export function getSocketIoComposerDraft(
   connectionId: string | null
 ): SocketIoComposerDraft | undefined {
-  return connectionId ? socketIoDrafts.get(connectionId) : undefined;
+  return connectionId ? drafts.socketio.get(connectionId) : undefined;
 }
 
 export function setSocketIoComposerDraft(connectionId: string, draft: SocketIoComposerDraft) {
-  socketIoDrafts.set(connectionId, draft);
+  setDraft('socketio', connectionId, draft);
 }
 
 export function getKafkaProduceDraft(connectionId: string | null): KafkaProduceDraft | undefined {
-  return connectionId ? kafkaDrafts.get(connectionId) : undefined;
+  return connectionId ? drafts.kafka.get(connectionId) : undefined;
 }
 
 export function setKafkaProduceDraft(connectionId: string, draft: KafkaProduceDraft): void {
-  kafkaDrafts.set(connectionId, draft);
+  setDraft('kafka', connectionId, draft);
 }
 
 export function getMqttComposerDraft(connectionId: string | null): MqttComposerDraft | undefined {
-  return connectionId ? mqttDrafts.get(connectionId) : undefined;
+  return connectionId ? drafts.mqtt.get(connectionId) : undefined;
 }
 
 export function setMqttComposerDraft(connectionId: string, draft: MqttComposerDraft): void {
-  mqttDrafts.set(connectionId, draft);
+  setDraft('mqtt', connectionId, draft);
 }
 
 /**
@@ -144,10 +224,7 @@ export function clearPendingSecrets(connectionId: string): void {
 
 /** Drop every draft and pending credential of a removed connection. */
 export function clearComposerDrafts(connectionId: string): void {
-  kafkaDrafts.delete(connectionId);
+  for (const map of Object.values(drafts)) map.delete(connectionId);
   kafkaFormDrafts.delete(connectionId);
-  mqttDrafts.delete(connectionId);
-  webSocketDrafts.delete(connectionId);
-  socketIoDrafts.delete(connectionId);
   clearPendingSecrets(connectionId);
 }

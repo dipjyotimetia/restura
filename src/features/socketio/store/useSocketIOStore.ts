@@ -3,7 +3,12 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { addEvicted, type EvictedCounts } from '@/lib/shared/message-cap';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
-import { clearComposerDrafts } from '@/lib/shared/streaming/composerDrafts';
+import {
+  clearComposerDrafts,
+  composerRow,
+  persistComposers,
+  restoreComposers,
+} from '@/lib/shared/streaming/composerDrafts';
 import {
   type MessageAssertionConfig,
   type MessageAssertionResult,
@@ -577,6 +582,10 @@ export const useSocketIOStore = create<SocketIOState>()(
         },
       ],
       onRehydrate: (state) => sanitizeAssertionConfigs(state?.connections, 'messageAssertion'),
+      merge: (row, current) => ({
+        ...current,
+        ...restoreComposers('socketio', row as Partial<typeof current> | undefined),
+      }),
       partialize: (state) => ({
         connections: Object.fromEntries(
           Object.entries(state.connections).map(([id, c]) => [
@@ -587,6 +596,7 @@ export const useSocketIOStore = create<SocketIOState>()(
               status: 'disconnected' as const,
               reconnectAttemptCount: 0,
               events: [], // Don't persist the event log
+              ...composerRow('socketio', id),
               droppedCount: undefined,
               evicted: undefined,
             },
@@ -598,3 +608,5 @@ export const useSocketIOStore = create<SocketIOState>()(
     })
   )
 );
+
+persistComposers('socketio', () => useSocketIOStore.setState({}));

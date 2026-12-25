@@ -15,12 +15,23 @@ import {
 } from '@/features/socketio/store/useSocketIOStore';
 import {
   getSocketIoComposerDraft,
+  type SocketIoComposerDraft,
   setSocketIoComposerDraft,
 } from '@/lib/shared/streaming/composerDrafts';
+import { linkedPreset } from '@/lib/shared/streaming/linkedPreset';
 import { newTemplateId } from '@/lib/shared/streaming/messageTemplates';
 import type { KeyValue, SocketIoRequest } from '@/types';
 
 const copyRows = (rows: KeyValue[]) => rows.map((r) => ({ ...r }));
+
+/** The connection's composer draft, else the emit of the item its tab was opened from. */
+export function socketIoDraftOf(connectionId: string | null): SocketIoComposerDraft | undefined {
+  const { connectionByTabId } = useSocketIOStore.getState();
+  return (
+    getSocketIoComposerDraft(connectionId) ??
+    linkedPreset('socketio', connectionByTabId, connectionId)?.emit
+  );
+}
 
 /** Snapshot a live connection + its composer draft into a collection item. */
 export function socketIoPresetFromConnection(
@@ -28,7 +39,7 @@ export function socketIoPresetFromConnection(
   name: string,
   id: string = uuidv4()
 ): SocketIoRequest {
-  const draft = getSocketIoComposerDraft(conn.id);
+  const draft = socketIoDraftOf(conn.id);
   return {
     id,
     name,
