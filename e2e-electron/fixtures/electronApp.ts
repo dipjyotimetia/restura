@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
@@ -23,7 +23,7 @@ interface ElectronWorkerFixtures {
 
 /** A profile that a test hands over a second time has had its first run. */
 const isNewProfile = (directory: string | undefined) =>
-  !directory || !existsSync(directory) || readdirSync(directory).length === 0;
+  !directory || !existsSync(path.join(directory, 'Local Storage'));
 
 /** Launch the app with a fresh profile and get past its first-run screens. */
 export async function launchApp(

@@ -250,7 +250,6 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   limit; the console keeps large and decimal numbers in JSON bodies as sent; long
   download names are cut to what file systems accept; long names no longer push
   the status out of the run list.
-
 - **gRPC through a proxy works.** On desktop many calls, with some servers all
   of them, ended in "Premature close" although the server had answered.
 - **gRPC streams**: a call keeps running while a tab of another protocol is on

@@ -9,7 +9,7 @@ test('SSE: a JSON answer is named and quoted', async ({ app: page, servers }) =>
   await page.getByRole('button', { name: 'Start SSE stream' }).click();
   await expect(
     page
-      .getByText(/the answer is not an event stream \(Content-Type: application\/json\): \{/)
+      .getByText(/The server answered 200 with application\/json, not with an event stream/)
       .first()
   ).toBeVisible();
 });
