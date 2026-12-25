@@ -19,7 +19,7 @@ import {
 } from './fileReloadGuard';
 import { adoptReloadedCollection } from './lib/adoptReloadedCollection';
 import { whenCollectionSyncGateReady } from './lib/collectionSyncGate';
-import { type ConflictState, RESOLVE_CONFLICT_FIRST } from './lib/conflictState';
+import { type ConflictState, saveBlocker } from './lib/conflictState';
 import { fileCollectionPersistOptions, keepUnsavedAtLaunch } from './lib/fileCollectionPersistence';
 import {
   type FolderStatus,
@@ -157,7 +157,8 @@ export const useFileCollectionStore = create<FileCollectionState>()(
       markAsSynced: (collectionId) =>
         set((state) => {
           const existing = state.fileCollections[collectionId];
-          if (!existing) return state;
+          // Gone since the save: what is there once it is found again has to be looked at.
+          if (!existing || existing.folderMissing) return state;
           // Edited while the save ran (see markLocalEdit): those edits are not on disk.
           const editedDuringSave = existing.syncState === 'loading' && existing.hasUnsavedChanges;
           return {
@@ -544,9 +545,8 @@ async function saveCurrentState(collectionId: string, keepLocal: boolean): Promi
     return { success: false, error: 'Not a file collection' };
   }
   // Only an answer to the question on screen may replace what is on disk.
-  if (fileInfo.syncState === 'conflict' && !keepLocal) {
-    return { success: false, error: RESOLVE_CONFLICT_FIRST };
-  }
+  const blocker = keepLocal && !fileInfo.folderMissing ? null : saveBlocker(fileInfo);
+  if (blocker) return { success: false, error: blocker };
 
   const collection = useCollectionStore.getState().getCollectionById(collectionId);
   if (!collection) {

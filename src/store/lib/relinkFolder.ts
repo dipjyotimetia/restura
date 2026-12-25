@@ -1,6 +1,7 @@
 /** Find a folder collection again whose folder was moved, or whose drive is back. */
 import { getElectronAPI } from '@/lib/shared/platform';
 import { isCleanFileCollection } from '../fileReloadGuard';
+import { useCollectionStore } from '../useCollectionStore';
 import {
   type FileCollectionInfo,
   openCollectionFromDirectory,
@@ -49,4 +50,19 @@ export async function relinkFolder(
     await startWatching(collectionId, directoryPath);
   }
   return null;
+}
+
+/** The "Open folder" action. One that was missing is found again first, which asks about edits. */
+export async function openFolder(
+  directoryPath: string
+): ReturnType<typeof openCollectionFromDirectory> {
+  const { fileCollections } = useFileCollectionStore.getState();
+  const missing = Object.values(fileCollections).find(
+    (info) => info.directoryPath === directoryPath && info.folderMissing
+  );
+  if (!missing) return openCollectionFromDirectory(directoryPath);
+  const error = await relinkFolder(missing.collectionId, directoryPath);
+  if (error) return { success: false, error };
+  const collection = useCollectionStore.getState().getCollectionById(missing.collectionId);
+  return { success: true, ...(collection && { collection }) };
 }

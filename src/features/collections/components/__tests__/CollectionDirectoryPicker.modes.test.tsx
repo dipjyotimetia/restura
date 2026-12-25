@@ -26,9 +26,9 @@ vi.mock('sonner', () => ({
 vi.mock('@/store/lib/fileCollectionShell', () => ({
   selectCollectionDirectory: () => h.select(),
 }));
+vi.mock('@/store/lib/relinkFolder', () => ({ openFolder: (p: string) => h.open(p) }));
 vi.mock('@/store/useFileCollectionStore', () => ({
   isElectronEnvironment: () => h.isElectron,
-  openCollectionFromDirectory: (p: string) => h.open(p),
   loadCollectionFromDirectory: (p: string) => h.load(p),
   exportCollectionToFiles: (id: string, p: string) => h.exportFiles(id, p),
 }));

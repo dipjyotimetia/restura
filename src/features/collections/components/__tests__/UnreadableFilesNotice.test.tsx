@@ -9,10 +9,7 @@ const h = vi.hoisted(() => ({
   reopen: vi.fn(),
 }));
 vi.mock('sonner', () => ({ toast: { error: h.error, warning: vi.fn(), success: vi.fn() } }));
-vi.mock('@/store/useFileCollectionStore', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/store/useFileCollectionStore')>()),
-  openCollectionFromDirectory: h.reopen,
-}));
+vi.mock('@/store/lib/relinkFolder', () => ({ openFolder: h.reopen }));
 
 vi.mock('@/store/lib/fileCollectionShell', () => ({ revealCollectionFile: h.reveal }));
 

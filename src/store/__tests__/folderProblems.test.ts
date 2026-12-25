@@ -6,8 +6,10 @@ import type { ElectronAPI } from '../../../electron/types/electron-api';
 vi.mock('sonner', () => ({ toast: { warning: vi.fn(), error: vi.fn(), success: vi.fn() } }));
 vi.mock('@/features/sync/persistedBindings', () => ({ hasBucketBinding: async () => false }));
 
+import { FIND_FOLDER_FIRST } from '../lib/conflictState';
+import { saveUnsavedAt } from '../lib/fileCollectionSave';
 import { hideConflict, showConflicts } from '../lib/folderConflicts';
-import { relinkFolder } from '../lib/relinkFolder';
+import { openFolder, relinkFolder } from '../lib/relinkFolder';
 import { useCollectionStore } from '../useCollectionStore';
 import {
   cleanupFileCollectionWatcher,
@@ -153,6 +155,48 @@ describe('a folder collection that cannot be saved right now', () => {
       expect(collection().name).toBe('Mine');
       expect(store().conflicts).toMatchObject([{ unsavedOnly: true }]);
       expect(info()?.isWatching).toBe(true);
+    });
+
+    it('saves nothing when it is back until it was looked at again: others may have edited it', async () => {
+      edit('Mine');
+      change('modified', `${DIR}/health.yaml`);
+      change('deleted', DIR);
+      expect(await syncFileCollection(collection().id)).toEqual({
+        success: false,
+        error: FIND_FOLDER_FIRST,
+      });
+      expect(await saveUnsavedAt(DIR)).toBe(FIND_FOLDER_FIRST);
+      expect(electron.saveToDirectory).not.toHaveBeenCalled();
+      expect(info()).toMatchObject({ folderMissing: true, hasUnsavedChanges: true });
+
+      expect(await relinkFolder(collection().id, DIR)).toBeNull();
+      expect(store().conflicts).toHaveLength(1);
+      expect(await syncFileCollection(collection().id)).toMatchObject({ success: false });
+      expect(electron.saveToDirectory).not.toHaveBeenCalled();
+    });
+
+    it('stays missing, with its edits unsaved, when a save ends after it went', async () => {
+      let finish = (_: { success: true }) => {};
+      electron.saveToDirectory.mockReturnValue(new Promise((resolve) => (finish = resolve)));
+      const saving = syncFileCollection(collection().id);
+      edit('Later');
+      change('deleted', DIR);
+      finish({ success: true });
+      await saving;
+      expect(info()).toMatchObject({ folderMissing: true, hasUnsavedChanges: true });
+    });
+
+    it('asks about unsaved edits when it is opened again instead', async () => {
+      edit('Mine');
+      store().markFolderMissing(collection().id);
+      electron.loadFromDirectory.mockResolvedValueOnce(GONE);
+      expect(await openFolder(DIR)).toEqual({ success: false, error: GONE.error });
+      expect(info()?.folderMissing).toBe(true);
+
+      expect(await openFolder(DIR)).toMatchObject({ success: true });
+      expect(collection().name).toBe('Mine');
+      expect(store().conflicts).toMatchObject([{ unsavedOnly: true }]);
+      expect(info()).toMatchObject({ folderMissing: false, isWatching: true });
     });
 
     it('uses no folder that is open already, or holds no collection', async () => {

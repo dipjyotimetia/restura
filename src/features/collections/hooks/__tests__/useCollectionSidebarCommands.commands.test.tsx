@@ -27,6 +27,7 @@ const m = vi.hoisted(() => ({
   downloadBlob: vi.fn(),
   getElectronAPI: vi.fn(() => null as unknown),
   syncFileCollection: vi.fn(),
+  relinkFolder: vi.fn(),
   savePostmanV3Export: vi.fn(),
   savePostmanV21Export: vi.fn(),
   copyBrokerPresetSecrets: vi.fn(),
@@ -67,6 +68,7 @@ vi.mock('@/store/useFileCollectionStore', async (orig) => ({
   ...(await orig<typeof import('@/store/useFileCollectionStore')>()),
   syncFileCollection: m.syncFileCollection,
 }));
+vi.mock('@/store/lib/relinkFolder', () => ({ relinkFolder: m.relinkFolder }));
 vi.mock('../../lib/postmanV3Export', () => ({
   savePostmanV3Export: m.savePostmanV3Export,
   savePostmanV21Export: m.savePostmanV21Export,
@@ -821,6 +823,25 @@ describe('useCollectionSidebarCommands', () => {
         { collectionId: 'c1', hidden: false },
       ]);
       useFileCollectionStore.setState({ fileCollections: {}, conflicts: [] });
+    });
+
+    it('Sync to disk looks for a missing folder instead of saving into it', async () => {
+      const { result } = setup();
+      useFileCollectionStore.setState({
+        fileCollections: { c1: { directoryPath: '/repo', folderMissing: true } } as never,
+      });
+      m.syncFileCollection.mockClear();
+      m.relinkFolder.mockResolvedValueOnce('still missing').mockResolvedValueOnce(null);
+      await act(() => result.current.handleSyncCollection('c1'));
+      expect(m.relinkFolder).toHaveBeenCalledWith('c1', '/repo');
+      expect(m.toast.error).toHaveBeenCalledWith('Collection sync failed', {
+        description: 'still missing',
+      });
+      m.toast.error.mockClear();
+      await act(() => result.current.handleSyncCollection('c1'));
+      expect(m.toast.error).not.toHaveBeenCalled();
+      expect(m.syncFileCollection).not.toHaveBeenCalled();
+      useFileCollectionStore.setState({ fileCollections: {} });
     });
 
     it('toasts a sync failure only on failure', async () => {
