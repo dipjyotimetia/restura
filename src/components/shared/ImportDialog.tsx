@@ -68,12 +68,14 @@ import {
   fetchRemoteArtifact,
   folderPickWarnings,
   type ImportType,
+  importErrorText,
   isDirectoryDrop,
   type ParsedImportType,
   readPostmanFolderFiles,
   readZipBytes,
 } from './import-dialog-data';
 import { IMPORTERS } from './import-dialog-importers';
+import { firstOfDropped } from './lib/firstOfDropped';
 import { useImportFormatMismatch } from './useImportFormatMismatch';
 
 interface ImportDialogProps {
@@ -360,7 +362,7 @@ export default function ImportDialog({
 
   const showImportError = (error: unknown) => {
     setImportStatus('error');
-    setErrorMessage(error instanceof Error ? error.message : 'Failed to import collection');
+    setErrorMessage(importErrorText(error, format));
   };
   const handleImportError = (error: unknown) => {
     clearReview();
@@ -442,7 +444,7 @@ export default function ImportDialog({
   const handleDrop = async (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault();
     if (activeFormat === 'url') return;
-    const file = event.dataTransfer.files?.[0];
+    const file = firstOfDropped(event.dataTransfer.files);
     if (!file) return;
     if (isDirectoryDrop(event.dataTransfer)) handleImportError(new Error(DIRECTORY_DROP_MESSAGE));
     else await importPickedFile(file);
@@ -665,7 +667,11 @@ export default function ImportDialog({
                     key={f.id}
                     format={f}
                     active={f.id === activeFormat}
-                    onClick={() => setActiveFormat(f.id)}
+                    onClick={() => {
+                      setActiveFormat(f.id);
+                      // What was wrong was wrong with the other source.
+                      if (importStatus === 'error') setImportStatus('idle');
+                    }}
                   />
                 ))}
               </div>

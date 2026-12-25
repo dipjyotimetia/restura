@@ -1,5 +1,6 @@
 import { FileDown } from 'lucide-react';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { firstOfDropped } from '@/components/shared/lib/firstOfDropped';
 
 const hasFiles = (event: DragEvent) =>
   Array.from(event.dataTransfer?.types ?? []).includes('Files');
@@ -65,7 +66,7 @@ export function WindowFileDrop({ onFile }: { onFile: (file: File) => void }) {
       event.preventDefault();
       reset();
       if (handled) return;
-      const file = event.dataTransfer?.files?.[0];
+      const file = firstOfDropped(event.dataTransfer?.files);
       if (file) importFile(file);
     };
     window.addEventListener('dragenter', onEnter);
