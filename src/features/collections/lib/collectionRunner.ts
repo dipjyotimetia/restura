@@ -35,7 +35,7 @@ import {
 import { createRunAuthSession } from './collectionRunnerAuth';
 import type { IterationRow } from './dataLoader';
 import type { RunnableRequest } from './flattenRunnables';
-import { requestSecretNames, requestStartVars, startRunScope } from './runScope';
+import { requestSecretNames, startRunScope, varsForRequest } from './runScope';
 import { settleScriptPhases } from './runScriptPhases';
 
 /**
@@ -327,7 +327,7 @@ async function runCollectionWithPool(
       // A token refreshed earlier in the run (owned or inherited) is reused.
       const inheritedAuth = runnable.inheritedAuth ?? collection.auth;
       const authed = runAuth.authed(runnable.request, inheritedAuth);
-      const requestVars = requestStartVars(iterScope, runnable);
+      const requestVars = varsForRequest(iterScope, runnable);
 
       let scripts: ProtocolScriptResult | undefined;
       let transportError: string | undefined;

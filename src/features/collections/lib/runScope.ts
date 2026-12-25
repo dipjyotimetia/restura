@@ -33,7 +33,7 @@ export function startRunScope(options: RunScopeOptions): RunScope {
 type FolderScoped = Pick<RunnableRequest, 'folderVariables'>;
 
 /** What `{{name}}` resolves with when this request starts. */
-export function requestStartVars(
+export function varsForRequest(
   iteration: IterationScope,
   runnable: FolderScoped
 ): Record<string, string> {

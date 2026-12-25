@@ -19,17 +19,20 @@ import { unresolvedHostVariable } from '@shared/variables/tokens';
 import type { RunnableRequest } from '@/features/collections/lib/flattenRunnables';
 import {
   requestSecretNames,
-  requestStartVars,
   startRunScope,
+  varsForRequest,
 } from '@/features/collections/lib/runScope';
 import type { RunVariables } from '@/features/collections/lib/runVariables';
 import { substituteJsonMessage } from '@/features/grpc/lib/grpcMessageVars';
 import { resolveRequestScopeText, withoutSecretNames } from '@/lib/shared/resolveRequestScope';
-import type { Collection, KeyValue, Request, RequestBody } from '@/types';
+import type { Collection, CollectionRequest, KeyValue, RequestBody } from '@/types';
 import { clip } from './tools/types';
 
 type Resolve = (text: string) => string;
-export type PreviewedRequest = Pick<RunnableRequest, 'request' | 'folderVariables'>;
+/** A saved request in its folder scope. Connection presets are saved too, but never run. */
+export type PreviewedRequest = Pick<RunnableRequest, 'folderVariables'> & {
+  request: CollectionRequest;
+};
 
 /** Body characters a card shows. The label says so when there are more. */
 export const MAX_CARD_BODY_CHARS = 20_000;
@@ -50,7 +53,7 @@ function resolverFor(run: RunVariables, collection: Collection, target: Previewe
   const options = { collection, ...run };
   const secretNames = requestSecretNames(options, target);
   const values = withoutSecretNames(
-    requestStartVars(startRunScope(options).beginIteration({}), target),
+    varsForRequest(startRunScope(options).beginIteration({}), target),
     secretNames
   );
   // The HTTP executor walks the variables twice, gRPC and MCP once.
@@ -69,7 +72,7 @@ function resolverFor(run: RunVariables, collection: Collection, target: Previewe
   };
 }
 
-function previewUrl(request: Request, resolve: Resolve): string {
+function previewUrl(request: CollectionRequest, resolve: Resolve): string {
   const saved = 'url' in request && typeof request.url === 'string' ? request.url : '';
   if (request.type !== 'http') return resolve(saved);
   const url = applyPathVariables(resolve(saved), request.pathVariables, {
@@ -128,7 +131,7 @@ function httpBodyLines(body: RequestBody | undefined, resolve: Resolve): string[
   return textBlock(label, data);
 }
 
-function contentLines(request: Request, resolve: Resolve): string[] {
+function contentLines(request: CollectionRequest, resolve: Resolve): string[] {
   switch (request.type) {
     case 'http': {
       const body = httpBodyLines(request.body, resolve);
