@@ -182,5 +182,6 @@ export function applyUrlInput(
 
 /** A pasted URL-bar value that should be imported as a whole request. */
 export function looksLikeCurl(text: string): boolean {
-  return /^\s*curl(\.exe)?\s/i.test(text);
+  // Documentation puts comment lines above a command and a `$` prompt before it.
+  return /^(?:\s*#[^\n]*\n)*\s*(?:[$%]\s+)?curl(\.exe)?\s/i.test(text);
 }

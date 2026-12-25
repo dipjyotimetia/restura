@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ArazzoDocument, ArazzoStep } from '../document';
+import { roundedInteger } from '../rounded-numbers';
 import { blockingIssues, validateArazzoDocument } from '../validate';
 import { loadFixture, loadSources, petCouponsRunnable } from './helpers';
 
@@ -48,6 +49,21 @@ function codes(document: ArazzoDocument) {
 }
 
 describe('Arazzo validation', () => {
+  it('names the first number that lost digits when the file was read', () => {
+    const shared = { ok: 9007199254740991, half: 0.5 };
+    expect(roundedInteger({ a: shared, b: [shared, null], 'x/~y': [1, 2 ** 53] })).toBe(
+      '/x~1~0y/1'
+    );
+    expect(roundedInteger({ a: shared, b: 'text' })).toBeUndefined();
+    expect(validateArazzoDocument(docWith({ requestBody: { payload: 1e20 } }))).toContainEqual(
+      expect.objectContaining({
+        severity: 'warning',
+        code: 'rounded-number',
+        path: '/workflows/0/steps/0/requestBody/payload',
+      })
+    );
+  });
+
   it('accepts the pet-coupons and login examples, reporting the upstream parameter-name mismatch', () => {
     const issues = validateArazzoDocument(loadFixture('pet-coupons.arazzo.yaml'), petSources);
     expect(issues.filter((issue) => issue.severity === 'error')).toEqual([

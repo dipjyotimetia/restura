@@ -538,6 +538,27 @@ describe('Arazzo executor: control flow', () => {
     ]);
   });
 
+  it('uses the defaults of the inputs schema', async () => {
+    const document = petCouponsRunnable();
+    const workflow = document.workflows.find((w) => w.workflowId === 'apply-coupon');
+    if (!workflow) throw new Error('no workflow');
+    workflow.inputs = {
+      type: 'object',
+      required: ['my_pet_tags'],
+      properties: { my_pet_tags: { type: 'array', default: ['puppy', 'old dog'] } },
+    };
+    const http = petRoutes();
+    const result = await run({
+      document,
+      workflowId: 'apply-coupon',
+      inputs: {},
+      dispatcher: dispatcherFrom(http),
+    });
+    expect(result.error).toBeUndefined();
+    const search = http.calls.find((call) => call.url.includes('findByTags'))?.url ?? '';
+    expect(new URL(search).searchParams.getAll('pet_tags')).toEqual(['puppy', 'old dog']);
+  });
+
   it('rejects inputs that do not match the schema', async () => {
     const result = await run({
       document: petCouponsRunnable(),

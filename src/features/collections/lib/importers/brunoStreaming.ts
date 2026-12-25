@@ -15,7 +15,8 @@ import {
   isRecord,
   unmodelled,
 } from './brunoParts';
-import { type LostAuth, mergeInheritedHeaders } from './hoppscotch';
+import type { LostAuth } from './hoppscotch';
+import { mergeInheritedHeaders } from './inheritedHeaders';
 import {
   grpcMethodTypeFromBruno,
   grpcUrlToRestura,

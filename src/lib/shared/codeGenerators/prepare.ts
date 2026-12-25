@@ -6,8 +6,10 @@ import {
   collectEnabledHeaders,
   collectQueryPairs,
   mapProxyBodyType,
+  mergeAuthHeaders,
   type QueryPair,
 } from '@shared/protocol/request-spec';
+import { splitUrlUserinfo } from '@shared/protocol/url-userinfo';
 import { isExternalSecretRef, isSecretHandle, type SecretValue } from '@shared/secrets/secret-ref';
 import type { AuthConfig, HttpRequest, RequestSettings } from '@/types';
 import { serializeUrlEncoded } from '../urlEncodedBody';
@@ -17,6 +19,9 @@ import { type GenerateOptions, PROXY_PASSWORD_PLACEHOLDER } from './types';
 /** A secret the renderer cannot (handle) or must not (external ref) resolve. */
 const isOpaqueSecret = (value: SecretValue): boolean =>
   isSecretHandle(value) || isExternalSecretRef(value);
+
+const BASIC_PLACEHOLDER = 'Basic <base64(username:password)>';
+const API_KEY_PLACEHOLDER = '<api-key>';
 
 export interface CodegenInput {
   request: HttpRequest;
@@ -59,9 +64,11 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
   // Object.prototype's function source.
   const hasValue = (name: string): boolean => Object.hasOwn(values, name);
   const notes: string[] = [];
+  const dynamics = new Set<string>();
 
   const resolve = (text: string): string =>
     text.replace(/\{\{\s*([^{}]+?)\s*\}\}/g, (token, name: string) => {
+      if (name.startsWith('$') && !hasValue(name)) dynamics.add(token);
       if (secretNames.has(name) && (maskSecrets || !hasValue(name))) return token;
       return hasValue(name) ? (values[name] ?? token) : token;
     });
@@ -101,8 +108,10 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
   };
   const hasHeader = (name: string) =>
     Object.keys(resolvedHeaders).some((k) => k.toLowerCase() === name.toLowerCase());
-  const setAuthorization = (value: string) => {
-    if (!hasHeader('Authorization')) resolvedHeaders.Authorization = value;
+  // Auth replaces a header row of the same name, as it does on a send. An auth
+  // that is not filled in yet leaves the row alone.
+  const setAuthHeader = (name: string, value: string, filledIn: boolean) => {
+    if (filledIn || !hasHeader(name)) mergeAuthHeaders(resolvedHeaders, { [name]: value });
   };
 
   switch (auth.type) {
@@ -110,20 +119,25 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
       const user = resolve(auth.basic?.username ?? '');
       const password = auth.basic?.password;
       const masked = maskSecrets || (password !== undefined && isOpaqueSecret(password));
-      setAuthorization(
-        masked
-          ? 'Basic <base64(username:password)>'
-          : `Basic ${toBase64(`${user}:${secret(password, '')}`)}`
+      setAuthHeader(
+        'Authorization',
+        masked ? BASIC_PLACEHOLDER : `Basic ${toBase64(`${user}:${secret(password, '')}`)}`,
+        Boolean(user || password)
       );
       break;
     }
     case 'bearer':
-      setAuthorization(`Bearer ${secret(auth.bearer?.token, '<token>')}`);
+      setAuthHeader(
+        'Authorization',
+        `Bearer ${secret(auth.bearer?.token, '<token>')}`,
+        Boolean(auth.bearer?.token)
+      );
       break;
     case 'oauth2':
       if (auth.oauth2?.accessToken) {
         const type = auth.oauth2.tokenType || 'Bearer';
-        setAuthorization(`${type} ${secret(auth.oauth2.accessToken, '<access-token>')}`);
+        const token = secret(auth.oauth2.accessToken, '<access-token>');
+        setAuthHeader('Authorization', `${type} ${token}`, true);
       } else {
         notes.push('OAuth 2.0 has no access token yet; fetch one and add an Authorization header.');
       }
@@ -131,9 +145,11 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
     case 'api-key': {
       const key = resolve(auth.apiKey?.key ?? '');
       if (key) {
-        const value = secret(auth.apiKey?.value, '<api-key>');
-        if (auth.apiKey?.in === 'query') queryPairs.push([key, value]);
-        else if (!hasHeader(key)) resolvedHeaders[key] = value;
+        const value = secret(auth.apiKey?.value, API_KEY_PLACEHOLDER);
+        // A key is data, not typed query text: `+`, `=` and spaces are escaped.
+        if (auth.apiKey?.in === 'query') {
+          queryPairs.push([key, value, value !== API_KEY_PLACEHOLDER]);
+        } else setAuthHeader(key, value, Boolean(auth.apiKey?.value));
       }
       break;
     }
@@ -159,7 +175,12 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
           .filter((f) => f.enabled && f.key)
           .map((f) =>
             f.type === 'file'
-              ? { key: resolve(f.key), value: f.fileName || 'file', type: 'file' as const }
+              ? {
+                  key: resolve(f.key),
+                  value: f.fileName || 'file',
+                  type: 'file' as const,
+                  ...(f.contentType ? { contentType: f.contentType } : {}),
+                }
               : { key: resolve(f.key), value: fieldValue(f), type: 'text' as const }
           )
       : undefined;
@@ -204,6 +225,26 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
   }
   applyBodyDefaultHeaders(body.type, resolvedHeaders);
 
+  // `user:pass@` in the URL goes out as a Basic header (http-proxy does the same);
+  // fetch refuses such a URL and Net::HTTP drops it without a word.
+  let requestUrl = resolve(request.url);
+  const userinfo = splitUrlUserinfo(requestUrl);
+  if (userinfo) {
+    requestUrl = userinfo.url;
+    if (auth.type === 'none' && !hasHeader('Authorization')) {
+      const credentials = `${userinfo.username}:${userinfo.password}`;
+      resolvedHeaders.Authorization =
+        maskSecrets || credentials.includes('{{')
+          ? BASIC_PLACEHOLDER
+          : `Basic ${toBase64(credentials)}`;
+    }
+  }
+  if (dynamics.size > 0) {
+    notes.push(
+      `${[...dynamics].join(', ')}: Restura fills this in when it sends the request. Put a value there.`
+    );
+  }
+
   const settings = input.settings ? withMaskedProxyPassword(input.settings, secret) : undefined;
 
   return {
@@ -216,15 +257,11 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
     // as-is are not re-encoded by a generator's own params helper.
     resolvedUrl: unbraceVariables(
       appendQueryPairs(
-        applyPathVariables(
-          maskSecrets ? maskUrl(resolve(request.url)) : resolve(request.url),
-          request.pathVariables,
-          {
-            resolve: (row) => resolve(row.value),
-            encode: request.settings?.encodeUrlAutomatically !== false,
-            keepToken: (name) => secretNames.has(name),
-          }
-        ),
+        applyPathVariables(maskSecrets ? maskUrl(requestUrl) : requestUrl, request.pathVariables, {
+          resolve: (row) => resolve(row.value),
+          encode: request.settings?.encodeUrlAutomatically !== false,
+          keepToken: (name) => secretNames.has(name),
+        }),
         queryPairs,
         { encode: (input.settings ?? request.settings)?.encodeUrlAutomatically !== false }
       )

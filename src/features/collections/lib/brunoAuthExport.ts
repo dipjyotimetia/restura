@@ -104,6 +104,7 @@ export function authToBruno(auth: AuthConfig, strict: boolean): BrunoAuthBlock |
           oauth2: {
             ...(o?.grantType ? { grantType: o.grantType } : {}),
             ...(accessToken ? { accessToken } : {}),
+            ...(o?.tokenType ? { tokenPlacement: 'header', tokenHeaderPrefix: o.tokenType } : {}),
             ...(o?.clientId ? { clientId: o.clientId } : {}),
             ...(clientSecret ? { clientSecret } : {}),
             ...(o?.clientAuthentication === 'basic'

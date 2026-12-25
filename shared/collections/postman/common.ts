@@ -154,7 +154,7 @@ export function convertAuthBlock(raw: Raw, ownerName: string, ctx: ParseContext)
     case 'ok':
       return type === 'noauth' ? { auth: result.auth, noauth: true } : { auth: result.auth };
     case 'approximated':
-      ctx.report.unmodelled(result.construct, ownerName);
+      for (const construct of result.constructs) ctx.report.unmodelled(construct, ownerName);
       return { auth: result.auth, sidecarAuth: unmappedAuthRemainder(raw) };
     case 'unsupported':
       ctx.report.unsupportedAuth(result.authType, ownerName);

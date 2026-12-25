@@ -53,18 +53,19 @@ export function BugReportDialog({
   const [steps, setSteps] = useState('');
   const [expected, setExpected] = useState('');
   const [actual, setActual] = useState('');
-  const [includeScreenshot, setIncludeScreenshot] = useState(Boolean(screenshot));
+  const [includeScreenshot, setIncludeScreenshot] = useState(false);
   const [includeDiagnostics, setIncludeDiagnostics] = useState(Boolean(diagnostics));
   const [validationError, setValidationError] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     if (open) {
-      setIncludeScreenshot(Boolean(screenshot));
+      // The picture shows whatever the window shows, tokens included: the user opts in.
+      setIncludeScreenshot(false);
       setIncludeDiagnostics(Boolean(diagnostics));
       setValidationError('');
     }
-  }, [open, screenshot, diagnostics]);
+  }, [open, diagnostics]);
 
   useEffect(() => {
     if (open) setSubmitting(false);
@@ -178,7 +179,7 @@ export function BugReportDialog({
                   </Label>
                   <p className="mt-1 text-sp-12 text-sp-muted">
                     {screenshot
-                      ? 'It will be copied to your clipboard so you can paste it into GitHub.'
+                      ? 'Shows the window as it is, with any keys and tokens on screen. It will be copied to your clipboard so you can paste it into GitHub.'
                       : captureError || 'No screenshot was captured.'}
                   </p>
                 </div>
@@ -190,11 +191,11 @@ export function BugReportDialog({
                   aria-label="Include screenshot"
                 />
               </div>
-              {includeScreenshot && screenshot && (
+              {screenshot && (
                 <img
                   src={screenshot.imageDataUrl}
                   alt="Captured bug report screenshot"
-                  className="max-h-44 w-full rounded-sp-btn border border-sp-line object-contain bg-black"
+                  className="max-h-80 w-full rounded-sp-btn border border-sp-line object-contain bg-black"
                 />
               )}
             </div>

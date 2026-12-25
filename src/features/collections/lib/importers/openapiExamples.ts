@@ -1,13 +1,17 @@
 /** Example values and form fields built from OpenAPI schemas. */
 
 import { v4 as uuidv4 } from 'uuid';
+import { LosslessNumber } from '@/lib/shared/losslessJson';
 import type { FormDataItem, OpenAPISchema } from '@/types';
+
+const isScalar = (value: unknown): boolean =>
+  typeof value !== 'object' || value instanceof LosslessNumber;
 
 /** A schema value as one-line text: an object (or a list holding one) as JSON. */
 export function valueText(value: unknown): string {
   if (value === undefined || value === null) return '';
-  if (typeof value !== 'object') return String(value);
-  const flat = Array.isArray(value) && value.every((v) => v === null || typeof v !== 'object');
+  if (isScalar(value)) return String(value);
+  const flat = Array.isArray(value) && value.every((v) => v === null || isScalar(v));
   return flat ? value.join(',') : JSON.stringify(value);
 }
 
@@ -39,11 +43,13 @@ function statedExample(schema: OpenAPISchema31): unknown {
 /** An object schema's properties, with the ones its `allOf` parts contribute. */
 function allProperties(
   schema: OpenAPISchema | undefined,
-  depth = 0
+  seen = new Set<OpenAPISchema>()
 ): Record<string, OpenAPISchema> {
-  if (!schema || depth > MAX_EXAMPLE_DEPTH) return {};
+  // Each part counts once: parts that share parts multiply otherwise.
+  if (!schema || seen.has(schema)) return {};
+  seen.add(schema);
   return Object.fromEntries([
-    ...(schema.allOf ?? []).flatMap((part) => Object.entries(allProperties(part, depth + 1))),
+    ...(schema.allOf ?? []).flatMap((part) => Object.entries(allProperties(part, seen))),
     ...Object.entries(schema.properties ?? {}),
   ]);
 }
@@ -112,45 +118,74 @@ function generateSimpleValue(schema: OpenAPISchema): string {
 }
 
 /**
- * Deepest schema nesting an example is generated for. Deeper (non-cyclic)
- * schemas are truncated rather than producing a multi-megabyte body.
+ * How deep nested objects go in an example, tried in this order until one stays
+ * under {@link MAX_EXAMPLE_NODES}. Schemas that refer to each other (Spring and
+ * .NET EF specs, Stripe, GitHub) have a path through every combination of
+ * relations, so a deep example of a small spec can fill the memory.
  */
 const MAX_EXAMPLE_DEPTH = 32;
+const NESTING_LEVELS = [MAX_EXAMPLE_DEPTH, 5, 3, 2, 1];
+const MAX_EXAMPLE_NODES = 1_000;
 
-/**
- * Builds an example value from a (dereferenced) schema.
- *
- * Cycle detection tracks only the schemas on the *current* path: after
- * `SwaggerParser.dereference`, two sibling `$ref`s to the same component
- * are the same object, so a global ancestors set would hand the second one an
- * empty `{}`. A schema is only a cycle when it is its own ancestor.
- */
+export interface ExampleOptions {
+  /** For a request body: leaves out `readOnly` properties, which only a server sends. */
+  request?: boolean;
+}
+
+interface ExampleWalk {
+  schemas: Record<string, OpenAPISchema> | undefined;
+  /**
+   * The schemas on the CURRENT path. After a dereference two sibling `$ref`s to one
+   * component are the same object, so a schema is only a cycle when it is its own
+   * ancestor.
+   */
+  ancestors: Set<OpenAPISchema>;
+  levels: number;
+  nodesLeft: number;
+  request: boolean;
+}
+
+/** Builds an example value from a (dereferenced) schema. */
 export function generateExampleFromSchema(
   schema: OpenAPISchema | undefined,
   schemas?: Record<string, OpenAPISchema>,
-  ancestors: Set<OpenAPISchema> = new Set()
+  { request = false }: ExampleOptions = {}
 ): unknown {
+  for (const levels of NESTING_LEVELS) {
+    const walk: ExampleWalk = {
+      schemas,
+      ancestors: new Set(),
+      levels,
+      nodesLeft: MAX_EXAMPLE_NODES,
+      request,
+    };
+    const example = exampleOf(schema, walk);
+    // At one level what is left over is the schema's own size, cut at the same limit.
+    if (walk.nodesLeft > 0 || levels === 1) return example;
+  }
+  return undefined;
+}
+
+function exampleOf(schema: OpenAPISchema | undefined, walk: ExampleWalk): unknown {
+  const { ancestors } = walk;
   if (!schema) return undefined;
   if (ancestors.has(schema)) return {};
-  if (ancestors.size >= MAX_EXAMPLE_DEPTH) return undefined;
+  walk.nodesLeft -= 1;
+  if (walk.nodesLeft <= 0 || ancestors.size >= MAX_EXAMPLE_DEPTH) return undefined;
   ancestors.add(schema);
   try {
-    return exampleForSchema(schema, schemas, ancestors);
+    return exampleForSchema(schema, walk);
   } finally {
     ancestors.delete(schema);
   }
 }
 
-function exampleForSchema(
-  schema: OpenAPISchema,
-  schemas: Record<string, OpenAPISchema> | undefined,
-  ancestors: Set<OpenAPISchema>
-): unknown {
-  if (schema.$ref && schemas) {
+function exampleForSchema(schema: OpenAPISchema, walk: ExampleWalk): unknown {
+  if (schema.$ref && walk.schemas) {
     const refName = schema.$ref.split('/').pop();
-    if (refName && Object.hasOwn(schemas, refName))
-      return generateExampleFromSchema(schemas[refName], schemas, ancestors);
-    return undefined;
+    return refName && Object.hasOwn(walk.schemas, refName)
+      ? exampleOf(walk.schemas[refName], walk)
+      : undefined;
   }
 
   const stated = statedExample(schema);
@@ -161,35 +196,35 @@ function exampleForSchema(
     .filter((options) => options?.length)
     .map((options) => options?.find((option) => schemaType(option) !== 'null') ?? options?.[0]);
   const parts = [...(schema.allOf ?? []), ...branch];
-  if (parts.length === 0) return ownExample(schema, schemas, ancestors);
+  if (parts.length === 0) return ownExample(schema, walk);
 
-  const values = parts.map((part) => generateExampleFromSchema(part, schemas, ancestors));
-  if (schema.properties) values.push(ownExample(schema, schemas, ancestors));
+  const values = parts.map((part) => exampleOf(part, walk));
+  if (schema.properties) values.push(ownExample(schema, walk));
   const objects = values.filter(
     (value) => value !== null && typeof value === 'object' && !Array.isArray(value)
   );
   if (objects.length > 0) return Object.assign({}, ...objects);
   // `allOf: [{ $ref }]` is also how a spec puts a description on an enum.
-  return values.find((value) => value !== undefined) ?? ownExample(schema, schemas, ancestors);
+  return values.find((value) => value !== undefined) ?? ownExample(schema, walk);
 }
 
 /** An example from a schema's own keywords, ignoring what it is composed of. */
-function ownExample(
-  schema: OpenAPISchema,
-  schemas: Record<string, OpenAPISchema> | undefined,
-  ancestors: Set<OpenAPISchema>
-): unknown {
+function ownExample(schema: OpenAPISchema, walk: ExampleWalk): unknown {
   if (schema.enum?.length) return schema.enum[0];
   switch (schemaType(schema)) {
-    case 'object':
-      return Object.fromEntries(
-        Object.entries(schema.properties ?? {}).map(([key, prop]) => [
-          key,
-          generateExampleFromSchema(prop, schemas, ancestors),
-        ])
-      );
-    case 'array':
-      return schema.items ? [generateExampleFromSchema(schema.items, schemas, ancestors)] : [];
+    case 'object': {
+      if (walk.levels === 0) return {};
+      walk.levels -= 1;
+      const entries = Object.entries(schema.properties ?? {})
+        .filter(([, prop]) => !(walk.request && prop.readOnly === true))
+        .map(([key, prop]) => [key, exampleOf(prop, walk)]);
+      walk.levels += 1;
+      return Object.fromEntries(entries);
+    }
+    case 'array': {
+      const item = schema.items && exampleOf(schema.items, walk);
+      return item === undefined ? [] : [item];
+    }
     case 'string':
       return STRING_EXAMPLES.get(schema.format ?? '') ?? 'string';
     case 'integer':

@@ -177,6 +177,21 @@ describe('v1 backups', () => {
 });
 
 describe('restore preview', () => {
+  it('counts global variables', async () => {
+    const doc = await buildBackupV2(
+      {
+        globals: [
+          row('globals-storage', { vars: { a: '1', b: '2' } }, 1),
+          row('globals-storage__undecryptable', { vars: { old: '1' } }, 1),
+          { ...row('cut-off', {}, 1), encryptedData: '{' },
+        ],
+      },
+      { appVersion: '9.9.9' }
+    );
+    const opened = await openBackup(await serializeBackup(doc));
+    expect(previewBackup(opened, {}).stores).toMatchObject([{ store: 'globals', items: 2 }]);
+  });
+
   const current = {
     collections: { persistName: 'collection-storage', version: 4 },
     cookies: { persistName: 'restura-cookies', version: 2 },

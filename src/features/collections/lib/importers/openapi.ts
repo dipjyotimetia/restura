@@ -17,17 +17,20 @@ import type {
 import {
   generateExampleFromSchema,
   generateFormDataFromSchema,
-  type OpenAPISchema31,
   valueText,
 } from './openapiExamples';
+import {
+  convertOpenAPIHeaders,
+  convertOpenAPIParams,
+  paramValue,
+  pathParamValue,
+} from './openapiParams';
 import { normalizeOpenApiScalars } from './openapiScalars';
+import { ServerVariables } from './openapiServers';
 import { dereferenceOpenAPI } from './swaggerParser';
 import { coerceHttpMethod, type ImportWarning } from './types';
 
 export { generateExampleFromSchema };
-
-/** Where an unresolvable relative server points until the user sets `baseUrl`. */
-const PLACEHOLDER_ORIGIN = 'http://localhost';
 
 export interface OpenAPIImportOptions {
   /**
@@ -40,59 +43,6 @@ export interface OpenAPIImportOptions {
 /** A `parameters` value without the empty entries a hand-edited spec may hold. */
 function parameterList(value: unknown): OpenAPIParameter[] {
   return Array.isArray(value) ? value.filter((p) => p && typeof p === 'object') : [];
-}
-
-/** Substitute every `{name}` server variable with its default (or first enum value). */
-function applyServerVariables(
-  url: string,
-  variables: Record<string, { default?: string; enum?: string[] }> | undefined
-): string {
-  if (typeof url !== 'string') return '';
-  return url.replace(/\{([^}]+)\}/g, (match, name: string) => {
-    const definition = variables?.[name];
-    if (!definition) return match;
-    return String(definition.default ?? definition.enum?.[0] ?? '');
-  });
-}
-
-/**
- * The collection's base URL: the first server (OAS 3) or scheme/host/basePath
- * (Swagger 2), with server variables applied. A relative or missing server is
- * relative to the spec's own location; without one a placeholder origin is
- * used and the user is told to set `baseUrl`.
- */
-function resolveBaseUrl(
-  api: OpenAPIDocument,
-  isSwagger2: boolean,
-  sourceUrl: string | undefined,
-  warnings: ImportWarning[] | undefined
-): string {
-  let candidate: string;
-  if (isSwagger2) {
-    const path = api.basePath || '';
-    candidate = api.host ? `${api.schemes?.[0] || 'https'}://${api.host}${path}` : path || '/';
-  } else {
-    const server = api.servers?.[0];
-    candidate = server ? applyServerVariables(server.url, server.variables) : '/';
-  }
-  if (/^[a-z][a-z\d+.-]*:\/\//i.test(candidate)) return candidate.replace(/\/+$/, '');
-
-  let base: URL | undefined;
-  try {
-    base = sourceUrl ? new URL(candidate, sourceUrl) : undefined;
-  } catch {
-    base = undefined;
-  }
-  if (!base) {
-    base = new URL(candidate, PLACEHOLDER_ORIGIN);
-    warnings?.push({
-      kind: 'unmodelled-construct',
-      construct: 'openapi-relative-server',
-      requestName: api.info.title,
-      detail: `The spec has no absolute server URL ("${candidate}"); set the collection variable baseUrl (defaulted to ${PLACEHOLDER_ORIGIN})`,
-    });
-  }
-  return `${base.origin}${base.pathname}`.replace(/\/+$/, '');
 }
 
 export async function importOpenAPICollection(
@@ -126,10 +76,7 @@ export async function importOpenAPICollection(
 
   const isSwagger2 = Boolean('swagger' in api && api.swagger);
 
-  // Requests address `{{baseUrl}}` so the server is one edit away (and a
-  // relative server never yields an unsendable relative request URL).
-  const baseUrlValue = resolveBaseUrl(api, isSwagger2, options.sourceUrl, warnings);
-  const baseUrl = '{{baseUrl}}';
+  const servers = new ServerVariables(api, isSwagger2, options.sourceUrl, warnings);
   if (!isSwagger2 && (api.servers?.length ?? 0) > 1) {
     warnings?.push({
       kind: 'unmodelled-construct',
@@ -151,10 +98,9 @@ export async function importOpenAPICollection(
     name: api.info.title,
     description: api.info.description,
     items: [],
-    variables: [{ id: uuidv4(), key: 'baseUrl', value: baseUrlValue, enabled: true }],
   };
 
-  const collectionVarKeys = new Set<string>(['baseUrl']);
+  const pathVariables = new Map<string, KeyValue>();
   const reportedSchemes = new Set<string>();
 
   const taggedOperations = new Map<string, CollectionItem[]>();
@@ -190,7 +136,7 @@ export async function importOpenAPICollection(
         coerceHttpMethod(method, opName, warnings),
         operation,
         allParams,
-        baseUrl,
+        servers.reference(operation.servers, pathItem.servers),
         {
           // Operation-level `security` overrides the root requirement; an
           // explicit `security: []` opts the operation out of auth.
@@ -204,14 +150,9 @@ export async function importOpenAPICollection(
       );
 
       for (const p of allParams) {
-        if (p.in !== 'path' || collectionVarKeys.has(p.name)) continue;
-        collectionVarKeys.add(p.name);
-        collection.variables?.push({
-          id: uuidv4(),
-          key: p.name,
-          value: paramValue(p),
-          enabled: true,
-        });
+        if (p.in !== 'path' || pathVariables.has(p.name)) continue;
+        const value = pathParamValue(p);
+        pathVariables.set(p.name, { id: uuidv4(), key: p.name, value, enabled: true });
       }
 
       const item: CollectionItem = {
@@ -235,6 +176,11 @@ export async function importOpenAPICollection(
     collection.items.push({ id: uuidv4(), name: tagName, type: 'folder', items });
   }
   collection.items.push(...untaggedOperations);
+  const serverNames = new Set(servers.variables.map((variable) => variable.key));
+  collection.variables = [
+    ...servers.variables,
+    ...[...pathVariables.values()].filter((variable) => !serverNames.has(variable.key)),
+  ];
 
   return collection;
 }
@@ -273,7 +219,12 @@ function convertOpenAPIOperation(
     });
   }
 
-  const body = convertOpenAPIBody(operation, parameters, inherited.consumes, schemas);
+  const { body, mediaType } = convertOpenAPIBody(
+    operation,
+    parameters,
+    inherited.consumes,
+    schemas
+  );
 
   // No multipart entry: a hand-set `multipart/form-data` carries no boundary
   // and would override the one the runtime generates for the built body.
@@ -285,7 +236,8 @@ function convertOpenAPIOperation(
     graphql: 'application/json',
   };
   const contentType =
-    body.type !== 'none' && body.type !== 'binary' ? contentTypeMap[body.type] : undefined;
+    mediaType ??
+    (body.type !== 'none' && body.type !== 'binary' ? contentTypeMap[body.type] : undefined);
   if (contentType && !headers.some((h) => h.key.toLowerCase() === 'content-type')) {
     headers.push({ id: uuidv4(), key: 'Content-Type', value: contentType, enabled: true });
   }
@@ -332,59 +284,6 @@ function convertOpenAPIOperation(
 }
 
 /**
- * The parameter's sample value: its own example first (it overrides the schema's
- * per the spec), then the schema's, then a default. The first with any text.
- */
-function sampleValue(param: OpenAPIParameter): unknown {
-  const schema: OpenAPISchema31 = param.schema ?? {};
-  return [
-    param.example,
-    Object.values(param.examples ?? {})[0]?.value,
-    schema.example,
-    schema.const,
-    schema.examples?.[0],
-    schema.default,
-    param.default,
-  ].find((candidate) => valueText(candidate));
-}
-
-function paramValue(param: OpenAPIParameter): string {
-  return valueText(sampleValue(param));
-}
-
-/** Whether an array goes out as one `key=value` per item (the OpenAPI 3 default) or as one list. */
-function repeatsPerItem(param: OpenAPIParameter): boolean {
-  if (param.collectionFormat !== undefined || !param.schema) {
-    return param.collectionFormat === 'multi';
-  }
-  return (param.style ?? 'form') === 'form' && param.explode !== false;
-}
-
-function convertOpenAPIParams(params: OpenAPIParameter[]): KeyValue[] {
-  return params.flatMap((param) => {
-    const sample = sampleValue(param);
-    const values = Array.isArray(sample) && repeatsPerItem(param) ? sample : [sample];
-    return values.map((value) => ({
-      id: uuidv4(),
-      key: param.name,
-      value: valueText(value),
-      enabled: true,
-      description: param.description,
-    }));
-  });
-}
-
-function convertOpenAPIHeaders(params: OpenAPIParameter[]): KeyValue[] {
-  return params.map((param) => ({
-    id: uuidv4(),
-    key: param.name,
-    value: paramValue(param),
-    enabled: true,
-    description: param.description,
-  }));
-}
-
-/**
  * Normalises a media-type key for matching: lower-cased, parameters
  * (`; charset=utf-8`) stripped. `Application/JSON; charset=utf-8` →
  * `application/json`.
@@ -399,15 +298,32 @@ function isJsonMediaType(mediaType: string): boolean {
   return essence === 'application/json' || essence === 'text/json' || essence.endsWith('+json');
 }
 
-/** First media type in `content` whose key satisfies `matches`. */
+// A wildcard: any type will do, so JSON.
+const isAnyMediaType = (mediaType: string): boolean =>
+  ['*/*', 'application/*'].includes(essenceOf(mediaType));
+
+/** First media type in `content` whose key satisfies `matches`, with that key's essence. */
 function findMediaType(
   content: Record<string, OpenAPIMediaType>,
   matches: (mediaType: string) => boolean
-): OpenAPIMediaType | undefined {
-  for (const [key, mediaType] of Object.entries(content)) {
-    if (matches(key)) return mediaType;
+): { media: OpenAPIMediaType; essence: string } | undefined {
+  for (const [key, media] of Object.entries(content)) {
+    if (matches(key)) return { media: media ?? {}, essence: essenceOf(key) };
   }
   return undefined;
+}
+
+/** The example a media type states, in `example` or as the first of `examples`. */
+function statedMediaExample(media: OpenAPIMediaType): unknown {
+  return media.example !== undefined
+    ? media.example
+    : Object.values(media.examples ?? {})[0]?.value;
+}
+
+/** A body, and its media type where that says more than the body type's default. */
+interface ConvertedBody {
+  body: HttpRequest['body'];
+  mediaType?: string | undefined;
 }
 
 function convertOpenAPIBody(
@@ -415,63 +331,82 @@ function convertOpenAPIBody(
   parameters: OpenAPIParameter[],
   consumes: string[] | undefined,
   schemas?: Record<string, OpenAPISchema>
-): HttpRequest['body'] {
+): ConvertedBody {
+  const jsonBody = (example: unknown, mediaType?: string): ConvertedBody => ({
+    body: {
+      type: 'json',
+      raw: example !== undefined ? (JSON.stringify(example, null, 2) ?? '') : '',
+    },
+    mediaType,
+  });
+
   if (operation.requestBody?.content) {
     const content = operation.requestBody.content;
     const byEssence = (...essences: string[]) =>
       findMediaType(content, (key) => essences.includes(essenceOf(key)));
 
-    const jsonMediaType = findMediaType(content, isJsonMediaType);
-    if (jsonMediaType) {
-      const mediaType = jsonMediaType;
-      const example =
-        mediaType.example !== undefined
-          ? mediaType.example
-          : mediaType.examples && Object.values(mediaType.examples)[0]?.value !== undefined
-            ? Object.values(mediaType.examples)[0]?.value
-            : generateExampleFromSchema(mediaType.schema, schemas);
+    const json = findMediaType(content, isJsonMediaType);
+    if (json) {
+      return jsonBody(
+        statedMediaExample(json.media) ??
+          generateExampleFromSchema(json.media.schema, schemas, { request: true }),
+        json.essence
+      );
+    }
+
+    const xml =
+      byEssence('application/xml', 'text/xml') ??
+      findMediaType(content, (key) => essenceOf(key).endsWith('+xml'));
+    if (xml) {
       return {
-        type: 'json',
-        raw: example !== undefined ? (JSON.stringify(example, null, 2) ?? '') : '',
+        body: { type: 'xml', raw: valueText(statedMediaExample(xml.media)) },
+        mediaType: xml.essence,
       };
     }
 
-    const xmlMediaType = byEssence('application/xml', 'text/xml');
-    if (xmlMediaType) {
-      return { type: 'xml', raw: xmlMediaType.example?.toString() || '' };
-    }
-
-    const multipartMediaType = byEssence('multipart/form-data');
-    if (multipartMediaType) {
+    const multipart = byEssence('multipart/form-data');
+    if (multipart) {
       return {
-        type: 'form-data',
-        formData: generateFormDataFromSchema(multipartMediaType.schema, true),
+        body: {
+          type: 'form-data',
+          formData: generateFormDataFromSchema(multipart.media.schema, true),
+        },
       };
     }
 
-    const urlencodedMediaType = byEssence('application/x-www-form-urlencoded');
-    if (urlencodedMediaType) {
+    const urlencoded = byEssence('application/x-www-form-urlencoded');
+    if (urlencoded) {
       return {
-        type: 'x-www-form-urlencoded',
-        formData: generateFormDataFromSchema(urlencodedMediaType.schema),
+        body: {
+          type: 'x-www-form-urlencoded',
+          formData: generateFormDataFromSchema(urlencoded.media.schema),
+        },
       };
     }
 
-    const textMediaType = byEssence('text/plain');
-    if (textMediaType) {
-      return { type: 'text', raw: textMediaType.example?.toString() || '' };
+    const text = byEssence('text/plain');
+    if (text) {
+      return { body: { type: 'text', raw: valueText(statedMediaExample(text.media)) } };
     }
 
-    if (byEssence('application/octet-stream')) {
-      return { type: 'binary' };
+    if (byEssence('application/octet-stream')) return { body: { type: 'binary' } };
+
+    const any = findMediaType(content, isAnyMediaType);
+    if (any) {
+      return jsonBody(
+        statedMediaExample(any.media) ??
+          generateExampleFromSchema(any.media.schema, schemas, { request: true })
+      );
     }
   }
 
   // Swagger 2.0 body parameter
   const bodyParam = parameters.find((p) => p.in === 'body');
   if (bodyParam?.schema) {
-    const example = generateExampleFromSchema(bodyParam.schema, schemas);
-    return { type: 'json', raw: JSON.stringify(example, null, 2) ?? '' };
+    return jsonBody(
+      generateExampleFromSchema(bodyParam.schema, schemas, { request: true }),
+      consumes?.map(essenceOf).find(isJsonMediaType)
+    );
   }
 
   // Swagger 2.0 formData parameters. `consumes` decides the encoding: the
@@ -497,16 +432,16 @@ function convertOpenAPIBody(
         : {
             id: uuidv4(),
             key: param.name,
-            value: valueText(param.default) || valueText(param.example),
+            value: paramValue(param),
             enabled: true,
             description: param.description,
             type: 'text' as const,
           }
     );
-    return { type: urlencoded ? 'x-www-form-urlencoded' : 'form-data', formData };
+    return { body: { type: urlencoded ? 'x-www-form-urlencoded' : 'form-data', formData } };
   }
 
-  return { type: 'none' };
+  return { body: { type: 'none' } };
 }
 
 function convertOpenAPISecurity(

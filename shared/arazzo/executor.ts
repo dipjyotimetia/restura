@@ -35,7 +35,12 @@ import {
   armSubscription,
   readCorrelation,
 } from './messages';
-import { effectiveActions, effectiveParameters, resolveInputsSchema } from './references';
+import {
+  effectiveActions,
+  effectiveParameters,
+  resolveInputsSchema,
+  withInputDefaults,
+} from './references';
 import {
   type ArazzoMessageTarget,
   type ArazzoResolvedTarget,
@@ -188,7 +193,7 @@ export async function executeArazzoWorkflow(
 
   const runWorkflow = async (
     workflowId: string,
-    inputs: Record<string, unknown>,
+    givenInputs: Record<string, unknown>,
     depth: number,
     signal: AbortSignal
   ): Promise<WorkflowRun> => {
@@ -210,8 +215,10 @@ export async function executeArazzoWorkflow(
       }
       completedWorkflows.set(dependency, run);
     }
+    let inputs = givenInputs;
     if (workflow.inputs !== undefined) {
       const { schema } = resolveInputsSchema(document, workflow.inputs);
+      inputs = withInputDefaults(schema, givenInputs);
       const check = checkJsonSchema(schema, inputs);
       if (!check.valid) {
         return {

@@ -447,6 +447,14 @@ export interface BackupPreview {
   blocker: string | null;
 }
 
+/** Globals are a name-to-text map, which the manifest's own (checked) count leaves out. */
+function countGlobals(rows: BackupRow[]): number {
+  return rows
+    .filter((row) => !isQuarantineLike(row))
+    .map((row) => (parseRowBlob(row)?.state as { vars?: object } | undefined)?.vars ?? {})
+    .reduce((total, vars) => total + Object.keys(vars).length, 0);
+}
+
 export function previewBackup(
   opened: OpenedBackup,
   current: Partial<Record<StoreName, PersistedStoreVersion>>
@@ -466,7 +474,8 @@ export function previewBackup(
             ? 'will-run'
             : 'newer-than-app';
     }
-    stores.push({ store, items: count, persistVersion, currentVersion, migration });
+    const items = store === 'globals' ? countGlobals(rows) : count;
+    stores.push({ store, items, persistVersion, currentVersion, migration });
   }
   stores.sort((a, b) => a.store.localeCompare(b.store));
   const newer = stores.filter((s) => s.migration === 'newer-than-app').map((s) => s.store);

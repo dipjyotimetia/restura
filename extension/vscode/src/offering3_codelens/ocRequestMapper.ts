@@ -1,6 +1,11 @@
+import { dropRepeatedQuery } from '../../../../shared/collections/query-rows';
 import { buildGraphQLWireRequest, graphqlEnvelopeFromBody } from '../../../../shared/graphql/wire';
 import { graphqlMethodFromOC } from '../../../../shared/opencollection/graphql-item';
-import { kvListToInternal, splitParams } from '../../../../shared/opencollection/key-value';
+import {
+  kvListToInternal,
+  kvToInternal,
+  splitParams,
+} from '../../../../shared/opencollection/key-value';
 import {
   isOcRowEnabled,
   ocText,
@@ -244,8 +249,11 @@ export function mapHttpElementToSpec(
   // `type: path` rows fill `:name` segments of the URL; the rest are the query.
   const rows = Array.isArray(http.params) ? http.params : [];
   const { pathVariables } = splitParams(http.url, rows);
+  const queryRows = rows.filter((row) => !isRecord(row) || row.type !== 'path');
+  // Bruno writes the query in the URL and in the rows; it is sent once.
+  const once = dropRepeatedQuery(http.url, queryRows.map(kvToInternal));
   const query = enabledPairs(
-    rows.filter((row) => !isRecord(row) || row.type !== 'path'),
+    queryRows.map((row, i) => (isRecord(row) ? { ...row, value: once.params[i]?.value } : row)),
     scope
   );
   // Only an auth-added credential goes here; it is escaped in full.
@@ -263,7 +271,7 @@ export function mapHttpElementToSpec(
     // Typed rows go in the URL as in the app: repeated names and `a,b` survive.
     url: appendQueryPairs(
       resolve(
-        applyPathVariables(http.url, pathVariables, {
+        applyPathVariables(once.url, pathVariables, {
           resolve: (row) => resolve(asString(row.value), scope),
         }),
         scope

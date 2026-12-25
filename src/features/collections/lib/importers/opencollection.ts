@@ -1,3 +1,4 @@
+import { kvListToInternal } from '@shared/opencollection/key-value';
 import { v4 as uuid } from 'uuid';
 import {
   assertBoundedDocument,
@@ -10,8 +11,9 @@ import {
   openCollectionSchema,
 } from '@/lib/opencollection';
 import { formatZodIssues } from '@/lib/shared/validations';
-import type { Collection, Environment } from '@/types';
+import type { Collection, CollectionItem, Environment, KeyValue } from '@/types';
 import { withoutEnvironmentParentCycles } from './environmentTree';
+import { applyFolderHeaders } from './inheritedHeaders';
 import type { ImportResult, ImportWarning } from './types';
 
 /**
@@ -32,6 +34,7 @@ export function importOpenCollection(data: unknown): ImportResult {
   }
   const oc = result.data;
   const collection = ocToInternal(oc);
+  applyFolderHeaders(collection.items, defaultHeaders(collection), defaultHeaders);
   const environments = extractAdditionalEnvironments(oc, collection.id);
   applyPrivateVariables(collection, environments, oc);
 
@@ -53,6 +56,12 @@ export function importOpenCollection(data: unknown): ImportResult {
   }
 
   return { collection, environments, warnings };
+}
+
+/** Headers in a collection's or folder's `request` defaults, where Bruno writes them. */
+function defaultHeaders(node: Collection | CollectionItem): KeyValue[] {
+  const { _oc } = node as { _oc?: { request?: { headers?: unknown } | null } };
+  return kvListToInternal(_oc?.request?.headers).filter((h) => h.enabled);
 }
 
 /**

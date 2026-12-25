@@ -15,7 +15,9 @@
 
 import { isConfiguredAuth } from '@shared/auth/inheritance';
 import { redactVariableValue } from '@shared/collections/postman/text-redaction';
+import { isKnownHttpMethod } from '@shared/protocol/http-method';
 import { isSecretHandle, type SecretValue } from '@shared/secrets/secret-ref';
+import { buildDisplayUrl } from '@/features/http/lib/urlQuery';
 import type {
   AuthConfig,
   Collection,
@@ -277,7 +279,9 @@ function httpRequestToBruJson(
   auth: BrunoAuthBlock | null
 ): Record<string, unknown> {
   const name = request.name || fallbackName;
-  const method = (request.method || 'GET').toLowerCase();
+  // Bruno writes the usual methods in lower case and sends any other one as spelled.
+  const verb = request.method || 'GET';
+  const method = isKnownHttpMethod(verb.toUpperCase()) ? verb.toLowerCase() : verb;
 
   const body = request.body ?? { type: 'none' };
   const { bodyJson, bodyDiscriminator } = bodyToBruno(body);
@@ -291,7 +295,8 @@ function httpRequestToBruJson(
     meta: { name, type: 'http', seq },
     http: {
       method,
-      url: request.url,
+      // Bruno sends the URL's own query; its params table only mirrors it.
+      url: buildDisplayUrl(request.url, request.params ?? []),
       ...(bodyDiscriminator ? { body: bodyDiscriminator } : {}),
       ...(auth ? { auth: auth.discriminator } : {}),
     },

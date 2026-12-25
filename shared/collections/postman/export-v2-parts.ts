@@ -451,8 +451,13 @@ export function v21Body(
         ),
       };
     case 'graphql':
-      if (b.graphqlOperationName) ctx.report.dropped('graphql-extras', owner, 'operationName');
-      return { mode: 'graphql', graphql: graphqlParts(b) };
+      return {
+        mode: 'graphql',
+        graphql: {
+          ...graphqlParts(b),
+          ...(b.graphqlOperationName ? { operationName: b.graphqlOperationName } : {}),
+        },
+      };
     case 'binary': {
       const kept = isObj(sidecar?.body) ? sidecar.body : undefined;
       const file =

@@ -88,6 +88,27 @@ describe('exportToOpenAPI: secrets and servers', () => {
     expect(withBody('json', '{"id":{{id}},"user":"ann"}')).toContain('{{id}}');
   });
 
+  it('writes a GraphQL body as the JSON that is sent, without credentials', () => {
+    const item = req('find', 'POST', 'https://api.example.com/graphql');
+    (item.request as HttpRequest).body = {
+      type: 'graphql',
+      raw: 'query Find($id: ID!) { a(id: $id) { b } }',
+      graphqlVariables: '{"id":9007199254740993,"password":"hunter2"}',
+      graphqlOperationName: 'Find',
+    };
+    const text = JSON.stringify(exportToOpenAPI(collection([item])));
+    expect(text).not.toContain('hunter2');
+    expect(text).toContain(
+      '"example":{"query":"query Find($id: ID!) { a(id: $id) { b } }","variables":{"id":9007199254740993},"operationName":"Find"}'
+    );
+  });
+
+  it('keeps the digits of a large ID in a JSON example', () => {
+    const doc = withBody('json', '{"id":9007199254740993,"n":1.0}');
+    expect(doc).toContain('"example":{"id":9007199254740993,"n":1.0}');
+    expect(doc).toContain('"id":{"type":"number"}');
+  });
+
   it('warns when a request with an unknown server falls under another one', () => {
     const warnings: string[] = [];
     exportToOpenAPI(

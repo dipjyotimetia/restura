@@ -11,6 +11,7 @@ import type { ArazzoDocument, ArazzoStep, ArazzoWorkflow } from './document';
 import { ARAZZO_SUPPORTED_VERSION } from './document';
 import { expressionTypeName, referencedStepIds } from './expression';
 import { resolveInputsSchema } from './references';
+import { roundedInteger } from './rounded-numbers';
 import { type ArazzoSources, resolveStepTarget, unsupportedSourceReason } from './sources';
 import {
   checkDeclaredParameters,
@@ -54,6 +55,16 @@ export function validateArazzoDocument(
   }
   if (!isRecord(document.info) || typeof document.info.title !== 'string') {
     add('error', 'invalid-info', '/info', 'info.title is required.');
+  }
+
+  const rounded = roundedInteger(document);
+  if (rounded !== undefined) {
+    add(
+      'warning',
+      'rounded-number',
+      rounded,
+      'This number is too large to keep every digit and was rounded. Write it as text; for a JSON payload, write the whole payload as text.'
+    );
   }
 
   const sourceTypes = new Map<string, string | undefined>();

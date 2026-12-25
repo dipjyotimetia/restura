@@ -12,7 +12,13 @@ import {
   redactPostmanBag,
 } from '@shared/collections/postman/redaction';
 import { getPostmanSidecar } from '@shared/collections/postman/sidecar';
-import { coerceToInlineSecret, isInlineSecretRef } from '@shared/secrets/secret-ref';
+import {
+  coerceToInlineSecret,
+  isInlineSecretRef,
+  type SecretValue,
+  unwrapSecret,
+} from '@shared/secrets/secret-ref';
+import { hasVariableToken } from '@shared/variables/tokens';
 import type { AuthConfig, Collection, CollectionItem, HttpRequest, Request } from '@/types';
 import { SECRET_FIELDS_BY_AUTH_BLOCK } from './auth-secret-fields';
 import { getElectronAPI, isElectron } from './platform';
@@ -185,6 +191,8 @@ async function inlineSecretToHandle(
   current: unknown,
   label: string
 ): Promise<{ kind: 'handle'; id: string; label: string } | undefined> {
+  // `{{token}}` is resolved from the text; a handle would send it as it is.
+  if (hasVariableToken(unwrapSecret(current as SecretValue | undefined))) return undefined;
   const plaintext =
     typeof current === 'string'
       ? current
@@ -378,6 +386,9 @@ async function postmanParamToHandle(
   return credentialToHandle(store, value, label);
 }
 
+/** A value that names a variable and holds nothing else. */
+const VARIABLE_ONLY = /^\s*\{\{[^{}]+\}\}\s*$/;
+
 /** One credential value → handle. FAILS CLOSED (blank) on any non-string or store failure. */
 async function credentialToHandle(
   store: SecretsStore,
@@ -385,6 +396,7 @@ async function credentialToHandle(
   label: string
 ): Promise<unknown> {
   if (value === undefined || value === null || value === '') return value;
+  if (typeof value === 'string' && VARIABLE_ONLY.test(value)) return value;
   // A non-string credential (number, boolean, object) cannot become a handle
   // and must not persist in plaintext either: blank it.
   if (typeof value !== 'string') return '';

@@ -433,6 +433,30 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   **Max history items** deletes the entries over it within seconds, and Reset to
   defaults no longer turns crash reports back on.
 - After a crash right after Ctrl+S, the open tab shows the saved request.
+- **Imports send what the other tool sends.** Bruno queries go out once instead
+  of twice, and a zip with a top folder keeps its collection settings. HAR
+  uploads import as fields and files. Postman keeps the GraphQL operation name
+  and the OAuth 2.0 header prefix, and a file that is no Postman collection is
+  refused instead of imported empty. Insomnia keeps folder headers, token
+  prefixes, large numbers and AWS, OAuth 1.0 and NTLM auth. OpenAPI follows
+  `servers` of a path or operation, media types, parameter styles and large IDs.
+  Hoppscotch content types and OpenCollection default headers are kept, and
+  `.http` multipart, multi-line form and `Basic user password` requests work.
+- **cURL import**: `--aws-sigv4` becomes AWS Signature auth. It used to send the
+  secret key to the server as Basic auth. A copied `$ ` prompt or comment line
+  above the command is fine.
+- **Imports into the keychain** leave a value with a `{{variable}}` as it is. It
+  used to be sent literally.
+- **Report a bug** shows only the host of the URLs you called, since a path can
+  hold a token, and leaves the screenshot out until you tick it.
+- **Generated code** sends the same bytes as the app: large numbers, JSON with
+  comments, API keys with `+` or `=`, several files with their types, empty
+  headers, and auth over a header of the same name.
+- **Arazzo workflows** use the defaults of their inputs, and a number too large
+  to keep exactly is named in a warning.
+- The restore preview counts global variables and names the data in plain words.
+  A cURL export of the console goes on after a failed request. GraphQL requests
+  export a complete OpenAPI example.
 
 ## [1.21.0] - 2026-12-09
 

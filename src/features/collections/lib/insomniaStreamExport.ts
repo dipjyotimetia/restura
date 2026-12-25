@@ -63,6 +63,37 @@ export function convertAuthToInsomnia(auth: AuthConfig): {
       return {
         type: 'oauth2',
         accessToken: exportSecretValue(auth.oauth2?.accessToken),
+        ...(auth.oauth2?.tokenType ? { tokenPrefix: auth.oauth2.tokenType } : {}),
+      };
+    case 'digest':
+    case 'ntlm': {
+      const credentials = auth[auth.type];
+      return {
+        type: auth.type,
+        username: credentials?.username ?? '',
+        password: exportSecretValue(credentials?.password),
+      };
+    }
+    case 'aws-signature':
+      return {
+        type: 'iam',
+        accessKeyId: auth.awsSignature?.accessKey ?? '',
+        secretAccessKey: exportSecretValue(auth.awsSignature?.secretKey),
+        sessionToken: exportSecretValue(auth.awsSignature?.sessionToken),
+        region: auth.awsSignature?.region ?? '',
+        service: auth.awsSignature?.service ?? '',
+      };
+    case 'oauth1':
+      return {
+        type: 'oauth1',
+        signatureMethod: auth.oauth1?.signatureMethod ?? 'HMAC-SHA1',
+        consumerKey: auth.oauth1?.consumerKey ?? '',
+        consumerSecret: exportSecretValue(auth.oauth1?.consumerSecret),
+        tokenKey: exportSecretValue(auth.oauth1?.accessToken),
+        tokenSecret: exportSecretValue(auth.oauth1?.accessTokenSecret),
+        realm: auth.oauth1?.realm ?? '',
+        nonce: auth.oauth1?.nonce ?? '',
+        timestamp: auth.oauth1?.timestamp ?? '',
       };
     default:
       return {};

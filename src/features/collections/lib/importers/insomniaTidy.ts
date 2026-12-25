@@ -1,3 +1,4 @@
+import { LosslessNumber } from '@/lib/shared/losslessJson';
 import { isRecord } from './brunoParts';
 
 /**
@@ -10,7 +11,9 @@ import { isRecord } from './brunoParts';
 /** Scalars as text (`8080`, `true`); anything else reads as absent. */
 function text(value: unknown): string | undefined {
   if (typeof value === 'string') return value;
-  return typeof value === 'number' || typeof value === 'boolean' ? String(value) : undefined;
+  return typeof value === 'number' || typeof value === 'boolean' || value instanceof LosslessNumber
+    ? String(value)
+    : undefined;
 }
 
 function records(value: unknown): Record<string, unknown>[] {
@@ -28,7 +31,7 @@ const NODE_TEXT = [
   'afterResponseScript',
 ];
 const NODE_ROWS = ['headers', 'parameters', 'pathParameters', 'metadata'];
-const NODE_OBJECTS = ['authentication', 'environment', 'data', 'meta'];
+const NODE_OBJECTS = ['authentication', 'environment', 'data', 'meta', 'settings'];
 
 /** Replace each present `keys` field with `read(value)`, dropping it when that is undefined. */
 function mapFields(

@@ -111,6 +111,25 @@ describe('spec-shaped OpenCollection documents', () => {
     expect(request.params[0]?.enabled).toBe(false);
   });
 
+  it('keeps a query that Bruno writes in the URL and in the params once', () => {
+    const query = {
+      url: '{{h}}/u?dry=true&only=url#f',
+      params: [
+        { name: 'dry', value: 'true', type: 'query' },
+        { name: 'id', value: '7', type: 'path' },
+      ],
+    };
+    const http = importHttp(query);
+    expect(http.url).toBe('{{h}}/u?only=url#f');
+    expect(http.params).toMatchObject([{ key: 'dry', value: 'true' }]);
+    expect(http.pathVariables).toMatchObject([{ key: 'id', value: '7' }]);
+    const item = { info: { type: 'graphql', name: 'G' }, graphql: { ...query, query: '{ me }' } };
+    const document = importDocument({ items: [item] });
+    expect((requestOf(document.items[0]) as HttpRequest).url).toBe('{{h}}/u?only=url#f');
+    // An unedited file is written back as it was read.
+    expect(internalToOC(document).items).toEqual([item]);
+  });
+
   it('imports requests whose auth is `inherit` or half filled in', () => {
     expect(importHttp({ auth: 'inherit' }).auth).toEqual({ type: 'none' });
     expect(importHttp({ auth: { type: 'basic', username: 'u' } }).auth).toEqual({

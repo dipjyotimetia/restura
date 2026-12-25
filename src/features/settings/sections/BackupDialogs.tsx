@@ -196,6 +196,33 @@ const MIGRATION_LABEL: Record<MigrationStatus, string> = {
   unknown: 'version unknown',
 };
 
+const STORE_LABEL: Partial<Record<string, string>> = {
+  collections: 'Collections',
+  environments: 'Environments',
+  globals: 'Global variables',
+  history: 'History',
+  settings: 'Settings',
+  cookies: 'Cookies',
+  workflows: 'Workflows',
+  fileCollections: 'Folder collections',
+  requestTabs: 'Open tabs',
+  websocketConnections: 'WebSocket connections',
+  sseConnections: 'SSE connections',
+  mcpConnections: 'MCP connections',
+  kafkaConnections: 'Kafka connections',
+  mqttConnections: 'MQTT connections',
+  socketioConnections: 'Socket.IO connections',
+  console: 'Console',
+  graphqlSchemas: 'GraphQL schemas',
+  protoFiles: 'Proto files',
+  aiChat: 'AI chats',
+  aiLab: 'AI Lab',
+  evalRuns: 'AI Lab evaluation runs',
+  arenaRuns: 'AI Lab arena runs',
+  collectionRuns: 'Collection runs',
+  shareLinks: 'Share links',
+};
+
 interface RestorePreviewDialogProps {
   preview: BackupPreview | null;
   busy: boolean;
@@ -232,7 +259,7 @@ export function RestorePreviewDialog({
               <table className="w-full text-sp-12">
                 <thead className="text-left text-sp-muted">
                   <tr>
-                    <th className="px-2 py-1 font-medium">Store</th>
+                    <th className="px-2 py-1 font-medium">Data</th>
                     <th className="px-2 py-1 font-medium">Items</th>
                     <th className="px-2 py-1 font-medium">Backup / app version</th>
                     <th className="px-2 py-1 font-medium">Migration</th>
@@ -241,7 +268,7 @@ export function RestorePreviewDialog({
                 <tbody>
                   {preview.stores.map((s) => (
                     <tr key={s.store} className="border-t border-sp-line">
-                      <td className="px-2 py-1 font-mono">{s.store}</td>
+                      <td className="px-2 py-1">{STORE_LABEL[s.store] ?? s.store}</td>
                       <td className="px-2 py-1">{s.items}</td>
                       <td className="px-2 py-1 font-mono">
                         {s.persistVersion ?? '?'} / {s.currentVersion ?? '?'}
@@ -253,7 +280,7 @@ export function RestorePreviewDialog({
               </table>
             </div>
             <p className="text-sp-11 text-sp-muted">
-              {preview.stores.length} stores, {totalItems} items.
+              {preview.stores.length} kinds of data, {totalItems} items.
             </p>
             {preview.blocker && (
               <p role="alert" className="text-sp-11 text-danger">

@@ -30,7 +30,8 @@ export const generatePhp = (options: GenerateOptions): string => {
   if (Object.keys(resolvedHeaders).length > 0) {
     php += `curl_setopt($ch, CURLOPT_HTTPHEADER, [\n`;
     Object.entries(resolvedHeaders).forEach(([key, value], index, arr) => {
-      php += `    ${singleQuotedLiteral(`${key}: ${value}`)}`;
+      // `Key:` tells cURL to leave the header out; `Key;` sends it empty.
+      php += `    ${singleQuotedLiteral(value === '' ? `${key};` : `${key}: ${value}`)}`;
       if (index < arr.length - 1) php += `,`;
       php += `\n`;
     });

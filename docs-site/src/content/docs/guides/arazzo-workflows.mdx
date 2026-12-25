@@ -78,7 +78,7 @@ In **Workflows → Import**, pick the `.arazzo.yaml` / `.arazzo.json` file toget
 
 ## Run
 
-**Run** asks for the workflow, its inputs (JSON) and optional server overrides, one per line: `shopApi=https://staging.example.com` sets an OpenAPI base URL, `shopEvents.kafka=kafka://localhost:9092` points one AsyncAPI server at another broker.
+**Run** asks for the workflow, its inputs (JSON; one left out takes its `default`) and optional server overrides, one per line: `shopApi=https://staging.example.com` sets an OpenAPI base URL, `shopEvents.kafka=kafka://localhost:9092` points one AsyncAPI server at another broker.
 
 ```bash
 restura workflow run order.arazzo.yaml orderToShipment \

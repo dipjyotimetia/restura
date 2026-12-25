@@ -31,6 +31,35 @@ describe('importHoppscotchCollection — inherited script scoping', () => {
     expect(() => new Function(req.testScript ?? '')).not.toThrow();
   });
 
+  it.each([
+    ['application/vnd.api+json', [], ['Content-Type: application/vnd.api+json']],
+    ['text/xml', [], ['Content-Type: text/xml']],
+    ['text/html', [], ['Content-Type: text/html']],
+    ['application/json', [], []],
+    ['text/xml', [{ key: 'content-type', value: 'own', active: true }], ['content-type: own']],
+    ['multipart/form-data', [], []],
+    [undefined, [], []],
+  ])('sends the picked content type %s', (contentType, headers, expected) => {
+    const { collection } = importHoppscotchCollection({
+      v: 12,
+      name: 'C',
+      folders: [],
+      requests: [
+        {
+          v: '17',
+          name: 'R',
+          method: 'POST',
+          endpoint: 'https://example.com',
+          headers,
+          params: [],
+          ...(contentType ? { body: { contentType, body: '' } } : {}),
+        },
+      ],
+    });
+    const request = collection.items[0]?.request as HttpRequest;
+    expect(request.headers.map((h) => `${h.key}: ${h.value}`)).toEqual(expected);
+  });
+
   it('keeps a lone request script unwrapped', () => {
     const result = importHoppscotchCollection({
       v: 12,

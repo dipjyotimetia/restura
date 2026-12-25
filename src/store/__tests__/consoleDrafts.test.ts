@@ -149,4 +149,11 @@ describe('cURL', () => {
   it('names a placeholder file for a binary body', () => {
     expect(entryToCurl(captured({ bodyType: 'binary' }))).toContain('--data-binary @file');
   });
+
+  it('keeps braces in the URL and an empty header as they were sent', () => {
+    const command = entryToCurl(captured({ url: '{{base}}/x', headers: { 'X-Empty': '' } }));
+    expect(command).toContain("--globoff '{{base}}/x'");
+    expect(command).toContain("-H 'X-Empty;'");
+    expect(entryToCurl(captured({}))).not.toContain('--globoff');
+  });
 });

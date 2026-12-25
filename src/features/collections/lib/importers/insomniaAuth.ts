@@ -31,6 +31,53 @@ function mapInsomniaGrantType(
   }
 }
 
+/** What Insomnia stores to send a token with no prefix at all. */
+const NO_PREFIX = 'NO_PREFIX';
+
+/**
+ * Restura's bearer auth always says "Bearer". A token with another prefix goes in as
+ * the same `Authorization` header: OAuth 2.0 with that token type, or, with no prefix,
+ * an API key of that name.
+ */
+function bearerAuth(token: string, prefix: string): AuthConfig {
+  if (prefix === 'Bearer') return { type: 'bearer', bearer: { token } };
+  if (prefix === NO_PREFIX) {
+    return { type: 'api-key', apiKey: { key: 'Authorization', value: token, in: 'header' } };
+  }
+  return { type: 'oauth2', oauth2: { accessToken: token, tokenType: prefix } };
+}
+
+const OAUTH1_METHODS = ['HMAC-SHA1', 'HMAC-SHA256', 'PLAINTEXT'] as const;
+
+function convertOAuth1(
+  auth: Record<string, unknown>,
+  requestName: string,
+  warnings: ImportWarning[]
+): AuthConfig {
+  const method = getAuthString(auth, 'signatureMethod');
+  const signatureMethod = OAUTH1_METHODS.find((known) => known === method);
+  if (method && !signatureMethod) {
+    warnings.push({ kind: 'unsupported-auth', authType: `oauth1 (${method})`, requestName });
+    return { type: 'none' };
+  }
+  const optional = {
+    accessToken: getAuthString(auth, 'tokenKey'),
+    accessTokenSecret: getAuthString(auth, 'tokenSecret'),
+    realm: getAuthString(auth, 'realm'),
+    nonce: getAuthString(auth, 'nonce'),
+    timestamp: getAuthString(auth, 'timestamp'),
+    signatureMethod,
+  };
+  return {
+    type: 'oauth1',
+    oauth1: {
+      consumerKey: getAuthString(auth, 'consumerKey') ?? '',
+      consumerSecret: getAuthString(auth, 'consumerSecret') ?? '',
+      ...Object.fromEntries(Object.entries(optional).filter(([, value]) => value !== undefined)),
+    },
+  };
+}
+
 export function convertInsomniaAuth(
   auth:
     | {
@@ -58,10 +105,10 @@ export function convertInsomniaAuth(
         },
       };
     case 'bearer':
-      return {
-        type: 'bearer',
-        bearer: { token: getAuthString(auth, 'token') ?? '' },
-      };
+      return bearerAuth(
+        getAuthString(auth, 'token') ?? '',
+        getAuthString(auth, 'prefix')?.trim() || 'Bearer'
+      );
     case 'apikey':
       return {
         type: 'api-key',
@@ -77,6 +124,15 @@ export function convertInsomniaAuth(
       const oauth2: NonNullable<AuthConfig['oauth2']> = {
         accessToken: getAuthString(auth, 'accessToken') ?? '',
       };
+      const prefix = getAuthString(auth, 'tokenPrefix')?.trim();
+      if (prefix === NO_PREFIX) {
+        warnings.push({
+          kind: 'unmodelled-construct',
+          construct: 'insomnia-token-prefix',
+          requestName,
+          detail: 'Insomnia sends this OAuth 2.0 token without a prefix; Restura sends "Bearer"',
+        });
+      } else if (prefix && prefix !== 'Bearer') oauth2.tokenType = prefix;
       const grantType = mapInsomniaGrantType(getAuthString(auth, 'grantType'));
       if (grantType) oauth2.grantType = grantType;
       const clientId = getAuthString(auth, 'clientId');
@@ -107,8 +163,31 @@ export function convertInsomniaAuth(
           password: getAuthString(auth, 'password') ?? '',
         },
       };
+    case 'ntlm':
+      return {
+        type: 'ntlm',
+        ntlm: {
+          username: getAuthString(auth, 'username') ?? '',
+          password: getAuthString(auth, 'password') ?? '',
+        },
+      };
+    case 'iam': {
+      const sessionToken = getAuthString(auth, 'sessionToken');
+      return {
+        type: 'aws-signature',
+        awsSignature: {
+          accessKey: getAuthString(auth, 'accessKeyId') ?? '',
+          secretKey: getAuthString(auth, 'secretAccessKey') ?? '',
+          region: getAuthString(auth, 'region') ?? 'us-east-1',
+          service: getAuthString(auth, 'service') ?? 'execute-api',
+          ...(sessionToken ? { sessionToken } : {}),
+        },
+      };
+    }
+    case 'oauth1':
+      return convertOAuth1(auth, requestName, warnings);
     default:
-      // Unsupported auth (oauth1, ntlm, awsv4, hawk, …) — surface as a warning
+      // Unsupported auth (hawk, asap, netrc, …) — surface as a warning
       // rather than silently dropping it.
       warnings.push({ kind: 'unsupported-auth', authType: auth.type, requestName });
       return { type: 'none' };
