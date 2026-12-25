@@ -339,6 +339,8 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                           tabIndex={isActive ? 0 : -1}
                           onClick={() => switchTab(tab.id)}
                           onKeyDown={(e) => {
+                            // Ctrl/Cmd+Enter sends the request.
+                            if (e.ctrlKey || e.metaKey) return;
                             if (e.key === 'Enter' || e.key === ' ') {
                               e.preventDefault();
                               switchTab(tab.id);

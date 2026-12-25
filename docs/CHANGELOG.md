@@ -169,7 +169,8 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   there are many.
 - **Keyboard.** Closing a dialog gives the focus back to where it was. Ctrl/Cmd+K
   works inside code editors, Alt+1–6 while typing in a field, Ctrl+= zooms in
-  without Shift, and menu items and shortcuts work from AI Lab. New Request, Reopen
+  without Shift, Ctrl/Cmd+Enter sends right after a click on a tab, and menu items
+  and shortcuts work from AI Lab. New Request, Reopen
   and Import wait while a dialog is open.
 - **Right-click a field for Cut, Copy, Paste and Select All** (desktop), and the
   Edit menu's Undo, Redo and Select All work in code editors.
