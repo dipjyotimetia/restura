@@ -22,7 +22,7 @@ import type { AuthConfig, AuthType } from '@/types';
 type McpEditorAuthType = (typeof MCP_EDITOR_AUTH_TYPES)[number];
 
 const LABELS: Record<McpEditorAuthType, string> = {
-  none: 'None',
+  none: 'No Auth',
   bearer: 'Bearer',
   'api-key': 'API Key',
   oauth2: 'OAuth 2.1',

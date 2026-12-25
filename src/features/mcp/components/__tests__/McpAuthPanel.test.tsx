@@ -22,7 +22,7 @@ describe('McpAuthPanel (#896)', () => {
 
   it('offers None / Bearer / API Key and switches type keeping only that block', () => {
     const onChange = renderPanel({ type: 'none' });
-    expect(screen.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'No Auth' })).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(screen.getByRole('radio', { name: 'Bearer' }));
     expect(onChange).toHaveBeenLastCalledWith({ type: 'bearer', bearer: { token: '' } });
     fireEvent.click(screen.getByRole('radio', { name: 'API Key' }));
@@ -30,7 +30,7 @@ describe('McpAuthPanel (#896)', () => {
       type: 'api-key',
       apiKey: { key: 'X-API-Key', value: '', in: 'header' },
     });
-    fireEvent.click(screen.getByRole('radio', { name: 'None' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'No Auth' }));
     expect(onChange).toHaveBeenLastCalledWith({ type: 'none' });
   });
 
@@ -66,7 +66,7 @@ describe('McpAuthPanel (#896)', () => {
   it('warns about an imported unsupported auth type and describes imported header auth', () => {
     renderPanel({ type: 'digest', digest: { username: 'u', password: 'p' } });
     expect(screen.getByTestId('mcp-auth-unsupported')).toHaveTextContent(/Digest/);
-    expect(screen.getByRole('radio', { name: 'None' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('radio', { name: 'No Auth' })).toHaveAttribute('aria-checked', 'true');
   });
 
   it('describes imported header-shaped auth it does not edit', () => {
@@ -76,7 +76,7 @@ describe('McpAuthPanel (#896)', () => {
 
   it.each([
     ['inherits', {}, 'Inherit (Bearer)'],
-    ['was imported with No Auth', { _postman: { noauth: true } }, 'None'],
+    ['was imported with No Auth', { _postman: { noauth: true } }, 'No Auth'],
     ['was imported with an unsupported auth', { _postman: { auth: { type: 'hawk' } } }, undefined],
   ])('offers Inherit next to None when the request %s', (_label, marks, checked) => {
     const request = { id: 'req-1', type: 'mcp', auth: { type: 'none' } };
@@ -86,9 +86,9 @@ describe('McpAuthPanel (#896)', () => {
     useCollectionStore.setState({ collections: [collection as unknown as Collection] });
     const onChange = renderPanel({ type: 'none' });
     const radios = screen.getAllByRole('radio');
-    expect(radios.slice(0, 2).map((r) => r.textContent)).toEqual(['Inherit (Bearer)', 'None']);
+    expect(radios.slice(0, 2).map((r) => r.textContent)).toEqual(['Inherit (Bearer)', 'No Auth']);
     expect(radios.find((r) => r.ariaChecked === 'true')?.textContent).toBe(checked);
-    fireEvent.click(screen.getByRole('radio', { name: 'None' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'No Auth' }));
     expect(onChange).toHaveBeenLastCalledWith({ type: 'none', inherit: false });
     fireEvent.click(screen.getByRole('radio', { name: 'Inherit (Bearer)' }));
     expect(onChange).toHaveBeenLastCalledWith(
@@ -308,7 +308,7 @@ describe('McpConnectionPanel auth section', () => {
     expect(screen.queryByTestId('mcp-auth-panel')).toBeNull();
     fireEvent.click(toggle);
     expect(screen.getByTestId('mcp-auth-panel')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('radio', { name: 'None' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'No Auth' }));
     expect(onAuthChange).toHaveBeenCalledWith({ type: 'none' });
   });
 });
