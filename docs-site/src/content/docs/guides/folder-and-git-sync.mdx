@@ -29,7 +29,7 @@ Safety behaviour:
 
 - Before Restura overwrites the original or removes a copy, it archives both in the app's `sync-conflicts` data folder.
 - If you have unsaved edits when an external change arrives, the merge happens in memory and stays unsaved. Nothing unsaved is written to disk.
-- If the window holds secret values that exist only in memory (an inline token, a credential-like header, param or variable), Restura does not merge into them. You choose **Keep local** or **Load external**. Secret values held only in memory do not survive a restart; after one, the files on disk are authoritative. Move such values to the [vault](/guides/secrets/) to avoid the prompt.
+- If the window holds secret values that exist only in memory (an inline token, a credential-like header, param or variable; not a `{{variable}}` reference, and not a value that the files hold too), Restura does not merge into them. You choose **Keep local** or **Load external**. Secret values held only in memory do not survive a restart; after one, the files on disk are authoritative. Move such values to the [vault](/guides/secrets/) to avoid the prompt.
 - Placeholder files and partial downloads from sync clients are ignored.
 
 Restura also asks before reloading a collection from disk when an in-app Git operation (checkout, pull, merge, discard or Sync) changed the files and the reload would drop in-memory secret values. This applies to every file collection, with or without folder sync.

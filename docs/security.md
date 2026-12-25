@@ -60,6 +60,10 @@ and will fail the `decryptValue` round-trip; on read the storage adapter
 logs and returns `null`, which is functionally the same outcome the user
 was already experiencing on every page refresh.
 
+## Variable references are not secrets
+
+A credential field whose value is made only of `{{variable}}` references, optionally after an auth scheme word (`{{token}}`, `Bearer {{token}}`, `{{user}}:{{password}}`), names where the secret is and holds none. Every redactor keeps it: folder saves, exports, the Git and bucket checks, history, web storage and what an agent reads (`shared/secrets/reference-only.ts`). One literal character outside a reference makes it a secret again. OpenCollection has no field for the value of a variable marked secret, so such a variable is written by name only, whatever its value.
+
 ## History and streaming credentials
 
 - History entries are redacted when written: literal credentials in headers, auth and the resolved URL (userinfo, credential-named query values, resolved secret-variable values) are blanked. Values that are only a `{{var}}` template are kept, so a history entry can still be re-sent. A store migration (v4) scrubs entries saved by earlier versions.

@@ -163,6 +163,25 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Fixed
 
+- **A folder collection keeps `{{variable}}` in auth fields.** `{{token}}`,
+  `Bearer {{token}}` and the like are saved, exported and synced as typed. Every
+  save used to blank them, for the whole team, and Git Sync refused them.
+- **A save changes only the files you edited.** Hand-named files keep their name,
+  untouched files keep their comments and layout, and an edit keeps `tags`, `docs`
+  and other keys Restura does not know. No second copy of each request after a
+  crash, and no new file name that Windows refuses (`con.yaml`).
+- **Closing "File changed on disk" loses nothing.** **Sync to disk** no longer
+  overwrites a teammate's version, and the sidebar offers the question again. It
+  is not asked because of a token that the files hold too, and does not claim
+  that files changed when only your own edits were unsaved.
+- **"Keep local" variables survive a pull, an outside change and a restart.**
+- **"No Auth" is remembered** when there is nothing to inherit yet, so a
+  collection's credential is not sent later.
+- **A folder whose settings cannot be read no longer sends the collection's
+  credential** from the requests in it.
+- **Collections on a mounted drive, share or USB stick can be saved**, and a
+  read-only folder or a full disk is reported in plain words. A folder that was
+  moved or unplugged says so, with **Locate…**.
 - **"No Auth" stays "No Auth" in files.** A request imported from Postman with
   an explicit "No Auth" lost that when its collection was saved to a folder,
   exported as OpenCollection or synced, and after a reload it sent the
