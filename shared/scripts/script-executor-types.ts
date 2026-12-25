@@ -93,7 +93,7 @@ export interface ScriptExecutorOptions {
   environmentVars?: Record<string, string>;
   globalVars?: Record<string, string>;
   collectionVars?: Record<string, string>;
-  iterationData?: Record<string, string>;
+  iterationData?: Record<string, unknown>;
   info?: PmRequestInfo;
   location?: PmExecutionLocation;
   host?: ScriptHostBridges;

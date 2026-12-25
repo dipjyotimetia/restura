@@ -40,3 +40,23 @@ export function bodyTokenPatterns(): RegExp[] {
     /X-Amz-(?:Signature|Security-Token)=[A-Za-z0-9%/+=_-]{8,}/gi,
   ];
 }
+
+/** `"password":"`, `Authorization: ` or `X-Amz-Signature=`: the name of a matched secret. */
+const FIELD_NAME =
+  /^(?:api[_-]?key|secret|password|token|authorization|X-Amz-(?:Signature|Security-Token))["']?\s*[:=]\s*["']?/i;
+
+/**
+ * Replaces each secret `patterns` find with `mask`. The name in front of it stays,
+ * so masked JSON is still JSON and says which field was hidden.
+ */
+export function maskBodyTokens(
+  text: string,
+  mask = '[REDACTED]',
+  patterns: readonly RegExp[] = bodyTokenPatterns()
+): string {
+  return patterns.reduce(
+    (out, pattern) =>
+      out.replace(pattern, (match) => `${FIELD_NAME.exec(match)?.[0] ?? ''}${mask}`),
+    text
+  );
+}

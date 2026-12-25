@@ -24,7 +24,7 @@ export interface ScriptStepOptions {
   secretNames?: readonly string[];
   signal?: AbortSignal;
   collectionVars?: Record<string, string>;
-  iterationData?: Record<string, string>;
+  iterationData?: Record<string, unknown>;
   info?: { requestName?: string; requestId?: string; iteration?: number; iterationCount?: number };
   location?: { currentRequestName: string; folderPath: string[]; collectionName: string };
   /** The owning collection, for its script permissions (vault, cookie jar). */

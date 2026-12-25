@@ -188,14 +188,3 @@ export function parseResponseBody(body: string, headers: Record<string, string>)
   }
   return body;
 }
-
-/** Seconds from a `Retry-After` header (delta-seconds or HTTP-date), if any. */
-export function retryAfterSeconds(headers: Record<string, string> | undefined): number | undefined {
-  const raw = Object.entries(headers ?? {}).find(
-    ([name]) => name.toLowerCase() === 'retry-after'
-  )?.[1];
-  if (raw === undefined) return undefined;
-  if (/^\d+$/.test(raw.trim())) return Number(raw.trim());
-  const date = Date.parse(raw);
-  return Number.isNaN(date) ? undefined : Math.max(0, (date - Date.now()) / 1000);
-}

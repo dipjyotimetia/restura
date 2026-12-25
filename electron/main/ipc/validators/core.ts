@@ -250,6 +250,8 @@ export const HttpRequestConfigSchema = z.object({
   storedCookies: StoredCookiesSchema.optional(),
   storedCookieNames: StoredCookieNamesSchema.optional(),
   encodeUrlAutomatically: z.boolean().optional(),
+  // Counted against the run budget, not the one for single sends.
+  bulk: z.boolean().optional(),
   // The user's response size limit; the maximum holds here, whatever the window sends.
   maxResponseMb: z.number().int().min(RESPONSE_LIMIT_MB.min).max(RESPONSE_LIMIT_MB.max).optional(),
   // TLS knobs (desktop-only; honoured by buildConnectOptions / createTunnelDispatcher)

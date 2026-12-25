@@ -1,4 +1,5 @@
 import { v4 as uuid } from 'uuid';
+import { dropRepeatedQuery } from '../collections/query-rows';
 import { appendQueryPairs, collectQueryPairs } from '../protocol/request-spec';
 import type { HttpRequest, KeyValue } from '../types';
 import { isOcRowEnabled, ocText } from './spec-body';
@@ -47,29 +48,43 @@ export function kvListToInternal(rows: unknown): KeyValue[] {
   return Array.isArray(rows) ? rows.map(kvToInternal) : [];
 }
 
-/** Inverse of {@link urlFromInternal}: a query of plain names only becomes rows again. */
-function splitUrlFlags(url: string): Pick<HttpRequest, 'url' | 'params'> {
-  const [, base, query, fragment = ''] = /^([^?#]*)\?([\w.&-]+)(#.*)?$/.exec(url) ?? [];
-  if (base === undefined || query === undefined) return { url, params: [] };
-  const names = query.split('&').filter(Boolean);
-  return {
-    url: base + fragment,
-    params: names.map((key) => ({ id: uuid(), key, value: '', enabled: true, nameOnly: true })),
-  };
+/**
+ * A query written in the URL as rows, as for one typed in the app: rows can be
+ * edited, and a variable's value in them is escaped. Pairs, or plain names alone
+ * (the inverse of {@link urlFromInternal}); a mix of both stays in the URL.
+ */
+function urlQueryToRows(url: string): Pick<HttpRequest, 'url' | 'params'> {
+  const [, base = '', query = '', fragment = ''] = /^([^?#]*)\?([^#]*)(#.*)?$/s.exec(url) ?? [];
+  const parts = query.split('&').filter(Boolean);
+  const isPairs = parts.every((part) => /^[^=]+=/.test(part));
+  if (parts.length === 0 || !(isPairs || /^[\w.&-]+$/.test(query))) return { url, params: [] };
+  const params = parts.map((part): KeyValue => {
+    if (!isPairs) return { id: uuid(), key: part, value: '', enabled: true, nameOnly: true };
+    const at = part.indexOf('=');
+    return kvToInternal({ name: part.slice(0, at), value: part.slice(at + 1) });
+  });
+  return { url: base + fragment, params };
 }
 
-/** OC `http.url` and `http.params` → URL, query rows and (spec `type: path`) path-variable rows. */
+/**
+ * OC `url` and `params` → the URL, its query rows and (spec `type: path`) path-variable
+ * rows. A pair the file has in both places, as Bruno writes them, is one row.
+ */
 export function splitParams(
   fileUrl: unknown,
   raw: unknown
 ): Pick<HttpRequest, 'url' | 'params' | 'pathVariables'> {
-  const { url, params } = splitUrlFlags(typeof fileUrl === 'string' ? fileUrl : '');
   const rows = Array.isArray(raw) ? raw : [];
   const isPath = (row: unknown) => (row as { type?: unknown } | null)?.type === 'path';
   const pathVariables = rows.filter(isPath).map(kvToInternal);
+  const listed = dropRepeatedQuery(
+    typeof fileUrl === 'string' ? fileUrl : '',
+    rows.filter((row) => !isPath(row)).map(kvToInternal)
+  );
+  const typed = urlQueryToRows(listed.url);
   return {
-    url,
-    params: [...params, ...rows.filter((row) => !isPath(row)).map(kvToInternal)],
+    url: typed.url,
+    params: [...typed.params, ...listed.params],
     ...(pathVariables.length > 0 ? { pathVariables } : {}),
   };
 }

@@ -14,6 +14,14 @@ export interface PairwiseMatch {
   error?: string;
 }
 
+/** Why a match failed, with the models' names in place of their internal keys. */
+export function matchErrorText(match: PairwiseMatch, labels: Record<string, string>): string {
+  return [match.a, match.b].reduce(
+    (text, key) => text.replaceAll(key, labels[key] ?? key),
+    match.error ?? 'unknown error'
+  );
+}
+
 export interface EloEntry {
   key: string;
   /** Bradley-Terry strength on the Elo scale (1000 = average). */
@@ -156,7 +164,13 @@ export function computeElo(keys: string[], matches: PairwiseMatch[]): EloEntry[]
         ...s,
       };
     })
-    .sort((x, y) => y.rating - x.rating || x.key.localeCompare(y.key));
+    .sort(
+      (x, y) =>
+        // Its rating is only the starting value when nothing it did could be judged.
+        Number(y.games > 0) - Number(x.games > 0) ||
+        y.rating - x.rating ||
+        x.key.localeCompare(y.key)
+    );
 }
 
 /** Build a row×column win-rate matrix (row vs column) keyed by model. */

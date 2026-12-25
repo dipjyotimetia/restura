@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { computeElo, type PairwiseMatch, unsettledPairs, winRateMatrix } from '../elo';
+import {
+  computeElo,
+  matchErrorText,
+  type PairwiseMatch,
+  unsettledPairs,
+  winRateMatrix,
+} from '../elo';
 
 describe('computeElo', () => {
   it('ranks a consistent winner above the loser', () => {
@@ -162,5 +168,26 @@ describe('unsettledPairs', () => {
       ]
     );
     expect(unsettledPairs(board)).toHaveLength(1);
+  });
+
+  it('ranks a model none of whose matches could be judged last, below every rated one', () => {
+    const board = computeElo(
+      ['down', 'good', 'bad'],
+      [
+        { a: 'good', b: 'bad', winner: 'a' },
+        { a: 'down', b: 'good', winner: 'error', error: 'down: 502' },
+        { a: 'down', b: 'bad', winner: 'error', error: 'down: 502' },
+      ]
+    );
+    expect(board.map((entry) => entry.key)).toEqual(['good', 'bad', 'down']);
+  });
+
+  it('names the models in the reason of a failed match', () => {
+    const match = { a: 'id-1:m', b: 'id-2:n', winner: 'error' as const };
+    const labels = { 'id-1:m': 'Mock · m' };
+    expect(matchErrorText({ ...match, error: 'id-1:m: 502; id-2:n: 500' }, labels)).toBe(
+      'Mock · m: 502; id-2:n: 500'
+    );
+    expect(matchErrorText(match, labels)).toBe('unknown error');
   });
 });

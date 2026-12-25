@@ -1,6 +1,6 @@
+import { summarizeVars } from '@shared/ai-lab/summarizeVars';
 import type { Dataset, DatasetCase } from '../types';
 import { plural } from './plural';
-import { summarizeVars } from './summarizeVars';
 
 /**
  * The dataset editor's work buffer + its (de)serialisation helpers. Lives in

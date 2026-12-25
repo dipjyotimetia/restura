@@ -150,8 +150,6 @@ export function ProviderCatalog({
               </Button>
             </div>
 
-            <CapabilityOverrides config={config} onUpdateProvider={onUpdateProvider} />
-
             {isEditing && (
               <EditProviderCredentials
                 key={config.id}
@@ -161,6 +159,8 @@ export function ProviderCatalog({
                 onCancel={() => setEditingProviderId(null)}
               />
             )}
+
+            <CapabilityOverrides config={config} onUpdateProvider={onUpdateProvider} />
           </Floater>
         );
       })}

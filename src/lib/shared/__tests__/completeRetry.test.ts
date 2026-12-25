@@ -83,4 +83,28 @@ describe('completeWithRetry', () => {
     ).rejects.toMatchObject({ name: 'AbortError' });
     expect(call).toHaveBeenCalledOnce();
   });
+
+  it('waits as long as the provider asked, up to a minute', async () => {
+    vi.useFakeTimers();
+    try {
+      const limited = (retryAfterMs: number): CompletionResult => ({
+        ...fail('provider', 'Provider 429: slow down'),
+        error: { code: 'provider', message: 'Provider 429: slow down', retryAfterMs },
+      });
+      const call = vi
+        .fn<() => Promise<CompletionResult>>()
+        .mockResolvedValueOnce(limited(1000))
+        .mockResolvedValueOnce(limited(3_600_000))
+        .mockResolvedValueOnce(ok());
+      const done = completeWithRetry(call);
+      await vi.advanceTimersByTimeAsync(999);
+      expect(call).toHaveBeenCalledTimes(1);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(call).toHaveBeenCalledTimes(2);
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect((await done).ok).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

@@ -28,6 +28,33 @@ describe('extractPath', () => {
   });
 });
 
+const recordedUsers: HistoryItem = {
+  id: 'h1',
+  timestamp: 2,
+  request: {
+    id: 'r1',
+    name: 'Get users',
+    type: 'http',
+    method: 'GET',
+    url: 'https://api.example/users',
+    headers: [],
+    params: [],
+    body: { type: 'none' },
+    auth: { type: 'none' },
+  } as never,
+  response: {
+    id: 'x',
+    requestId: 'r1',
+    status: 201,
+    statusText: 'Created',
+    headers: { 'content-type': 'application/json' },
+    body: '[{"id":1}]',
+    size: 10,
+    time: 5,
+    timestamp: 2,
+  },
+};
+
 function httpItem(id: string, name: string, method: string, url: string) {
   return {
     id,
@@ -97,34 +124,7 @@ describe('buildMockRoutes', () => {
   });
 
   it('replays the most recent recorded response', () => {
-    const history: HistoryItem[] = [
-      {
-        id: 'h1',
-        timestamp: 2,
-        request: {
-          id: 'r1',
-          name: 'Get users',
-          type: 'http',
-          method: 'GET',
-          url: 'https://api.example/users',
-          headers: [],
-          params: [],
-          body: { type: 'none' },
-          auth: { type: 'none' },
-        } as never,
-        response: {
-          id: 'x',
-          requestId: 'r1',
-          status: 201,
-          statusText: 'Created',
-          headers: { 'content-type': 'application/json' },
-          body: '[{"id":1}]',
-          size: 10,
-          time: 5,
-          timestamp: 2,
-        },
-      },
-    ];
+    const history = [recordedUsers];
     const routes = buildMockRoutes(collection, history);
     const users = routes.find((r) => r.path === '/users')!;
     expect(users.status).toBe(201);
@@ -243,7 +243,7 @@ describe('mergeMockRoutes', () => {
   });
 
   it('does not duplicate a route the history already covers', () => {
-    const historyRoutes = buildMockRoutes(collection, []);
+    const historyRoutes = buildMockRoutes(collection, [recordedUsers]);
     // Same method+path as an existing history route — should not be added twice.
     const overlappingSpecRoutes = buildMockRoutesFromSpec({
       ...spec,
@@ -251,7 +251,7 @@ describe('mergeMockRoutes', () => {
     });
     const merged = mergeMockRoutes(historyRoutes, overlappingSpecRoutes);
     expect(merged.filter((r) => r.method === 'GET' && r.path === '/users')).toHaveLength(1);
-    // The surviving route is the history one (real recorded/stub data), not the spec stub.
+    // The recorded answer survives, not the spec's.
     expect(merged.find((r) => r.path === '/users')?.body).toBe(
       historyRoutes.find((r) => r.path === '/users')!.body
     );
@@ -271,9 +271,9 @@ describe('mergeMockRoutes', () => {
       paths: { '/users/{id}': { get: { responses: { '200': {} } } } }, // OpenAPI's wildcard syntax
     };
     const specRoutes = buildMockRoutesFromSpec(paramSpec);
-    const merged = mergeMockRoutes(historyRoutes, specRoutes);
-
-    expect(merged.filter((r) => r.method === 'GET')).toHaveLength(1);
-    expect(merged[0]).toBe(historyRoutes[0]); // history wins, spec duplicate dropped
+    // Nothing is recorded, so the spec's answer replaces the placeholder.
+    expect(mergeMockRoutes(historyRoutes, specRoutes)).toEqual(specRoutes);
+    const [recorded] = historyRoutes.map(({ stub: _stub, ...route }) => route);
+    expect(mergeMockRoutes(recorded ? [recorded] : [], specRoutes)).toEqual([recorded]);
   });
 });

@@ -16,6 +16,9 @@ export interface RetryOpts {
   signal?: AbortSignal;
 }
 
+/** Longest wait a provider's `Retry-After` can ask of an eval. */
+const MAX_RETRY_AFTER_MS = 60_000;
+
 const TRANSIENT_MESSAGE =
   /\b(429|5\d\d)\b|network|timeout|fetch failed|ECONN|socket hang|rate.?limit|overloaded|temporarily|unavailable/i;
 
@@ -54,7 +57,8 @@ function delay(ms: number, signal?: AbortSignal): Promise<void> {
 }
 
 /**
- * Run a completion call with transient-only retry + exponential backoff. Returns
+ * Run a completion call with transient-only retry + exponential backoff, or the
+ * longer wait the provider asked for. Returns
  * the last completion (even an `ok:false` one once retries are exhausted) or
  * rethrows the last non-transient / exhausted error.
  */
@@ -65,15 +69,18 @@ export async function completeWithRetry(
   const retries = opts.retries ?? 2;
   const baseMs = opts.baseMs ?? 300;
   for (let attempt = 0; ; attempt++) {
+    let asked = 0;
     if (opts.signal?.aborted) throw abortReason(opts.signal);
     try {
       const result = await call();
       if (opts.signal?.aborted) throw abortReason(opts.signal);
       if (result.ok || attempt >= retries || !isTransientCompletion(result)) return result;
+      asked = result.error?.retryAfterMs ?? 0;
     } catch (e) {
       if (opts.signal?.aborted) throw abortReason(opts.signal);
       if (attempt >= retries || !isTransientThrow(e)) throw e;
     }
-    if (baseMs > 0) await delay(baseMs * 2 ** attempt, opts.signal);
+    const wait = Math.max(baseMs * 2 ** attempt, Math.min(asked, MAX_RETRY_AFTER_MS));
+    if (wait > 0) await delay(wait, opts.signal);
   }
 }

@@ -9,13 +9,15 @@
  * option or per-step field below, so a host states which behaviour it has.
  */
 
+import type { IterationRow } from './data-rows';
+
 /**
  * Per-iteration cap on `setNextRequest` jumps, so a buggy loop cannot hang the
  * run. Newman errors at about the same count.
  */
 export const MAX_NEXT_REQUEST_JUMPS = 1000;
 
-export type IterationRow = Record<string, string>;
+export type { IterationRow };
 
 /** `undefined`: advance linearly. `null`: end the iteration. A string: jump by name. */
 export type NextRequest = string | null | undefined;

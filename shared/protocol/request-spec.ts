@@ -111,7 +111,8 @@ export function collectEnabledHeaders<T extends { enabled?: boolean; key: string
 /**
  * Escape a query key or value as little as possible: only what would change
  * how the query re-parses (`&`, `#`, and `=` in a key) and a `%` that does not
- * start an escape. `+`, `:`, `,`, `/`, `@`, `?` and existing `%XX` escapes go
+ * start an escape. Tabs and line breaks are escaped because URL parsing drops
+ * them. `+`, `:`, `,`, `/`, `@`, `?` and existing `%XX` escapes go
  * out as typed (Postman behaviour). What WHATWG URL serialization still must
  * escape (space, quotes, `<`, `>`, non-ASCII) is left to the proxy's `new URL()`,
  * which encodes space as `%20` — never `+`. `{` and `}` are escaped too: they
@@ -124,7 +125,8 @@ export function encodeQueryComponent(text: string, isKey: boolean): string {
     .replace(/&/g, '%26')
     .replace(/#/g, '%23')
     .replace(/\{/g, '%7B')
-    .replace(/\}/g, '%7D');
+    .replace(/\}/g, '%7D')
+    .replace(/[\t\n\r]/g, encodeURIComponent);
   return isKey ? out.replace(/=/g, '%3D') : out;
 }
 

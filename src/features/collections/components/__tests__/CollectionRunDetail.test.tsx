@@ -203,9 +203,11 @@ describe('CollectionRunDetail', () => {
     );
     render(<CollectionRunDetail run={current} onClose={vi.fn()} comparisonRun={previous} />);
     expect(screen.getByText(/Comparing with Yesterday/)).toBeTruthy();
-    expect(screen.getByText('No status or retained-evidence change.')).toBeTruthy();
-    expect(screen.getByText('Changed: 200 → 500 · 20ms latency delta')).toBeTruthy();
-    expect(screen.getByText('Changed: - → - · -12ms latency delta')).toBeTruthy();
+    expect(screen.getByText('Same status and response.')).toBeTruthy();
+    expect(
+      screen.getByText('Changed: status 200 → 500, passed → failed · 20 ms slower')
+    ).toBeTruthy();
+    expect(screen.getByText('Changed: failed → passed · 12 ms faster')).toBeTruthy();
     expect(screen.getByText('No matching request in comparison run.')).toBeTruthy();
     const summary = screen.getByRole('region', { name: 'What changed between the runs' });
     expect(summary.textContent).toContain('1 request started failing');

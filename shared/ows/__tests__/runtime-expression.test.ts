@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateOwsCondition, readOwsPath, resolveOwsValue } from '../runtime-expression';
+import {
+  evaluateOwsCondition,
+  findUnreadableOwsPath,
+  isOwsPathExpression,
+  readOwsPath,
+  resolveOwsValue,
+} from '../runtime-expression';
 
 describe('OWS runtime expressions', () => {
   const context = {
@@ -17,6 +23,37 @@ describe('OWS runtime expressions', () => {
   it('resolves exact values and template tokens from context paths', () => {
     expect(resolveOwsValue('${.result.ids}', context)).toEqual(['a', 'b']);
     expect(resolveOwsValue('Hello ${.input.name}!', context)).toBe('Hello Ada!');
+  });
+
+  it('reads list items by index and names that need quotes', () => {
+    const list = {
+      list: { body: { items: [{ id: 7, tags: ['x', 'y'] }] }, headers: { 'content-type': 'json' } },
+    };
+    expect(resolveOwsValue('${.list.body.items[0].id}', list)).toBe(7);
+    expect(resolveOwsValue('${.list.body.items.0.id}', list)).toBe(7);
+    expect(resolveOwsValue('a-${ list.body.items[0].tags[1] }-b', list)).toBe('a-y-b');
+    expect(resolveOwsValue('${.list.headers["content-type"]}', list)).toBe('json');
+    expect(resolveOwsValue("${.list.headers['content-type']}", list)).toBe('json');
+    expect(resolveOwsValue('${.list.body.items[1].id}', list)).toBeUndefined();
+    expect(resolveOwsValue('${.list.body.items.length}', list)).toBeUndefined();
+    expect(resolveOwsValue('${.list.body.items[0].id.more}', list)).toBeUndefined();
+    expect(evaluateOwsCondition('${.list.body.items[0].id} == 7', list)).toBe(true);
+    expect(isOwsPathExpression('${.list.body.items[0].tags}')).toBe(true);
+  });
+
+  it.each(['${.list[first]}', 'id ${.list.body-text} x', '${.a + 1}'])(
+    'refuses %s instead of sending it as text',
+    (text) => {
+      expect(findUnreadableOwsPath(text)).toMatch(/^\$\{/);
+      expect(() => resolveOwsValue(text, {})).toThrow('is not a path a workflow can read');
+    }
+  );
+
+  it('leaves text that is no path alone', () => {
+    for (const text of ['costs ${5}', 'open ${name', '{{name}}', '${}']) {
+      expect(findUnreadableOwsPath(text)).toBeUndefined();
+      expect(resolveOwsValue(text, {})).toBe(text);
+    }
   });
 
   it('rejects unsupported code syntax', () => {

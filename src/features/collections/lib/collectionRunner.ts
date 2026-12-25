@@ -1,3 +1,4 @@
+import { rowText } from '@shared/collection-run/data-rows';
 import {
   buildResponseEvidence,
   type ResponseEvidence,
@@ -146,7 +147,8 @@ export interface RunProgress {
   completed: number;
   total: number;
   current?: { itemName: string; iteration: number };
-  results: CollectionRequestResult[];
+  /** The run's own list, which keeps growing: copy it to keep this state. */
+  results: readonly CollectionRequestResult[];
   done: boolean;
   /** How the run ended; only on the last (`done`) update. */
   outcome?: CollectionRunResult['outcome'];
@@ -251,7 +253,7 @@ async function runCollectionWithPool(
       completed: results.length,
       total,
       ...(current ? { current } : {}),
-      results: [...results],
+      results,
       done,
       ...(outcome ? { outcome } : {}),
     });
@@ -274,7 +276,7 @@ async function runCollectionWithPool(
   const runEnvironment = options.environmentVars ? { ...options.environmentVars } : undefined;
 
   const beginIteration = (iter: number, row: IterationRow): IterationHost<RunnableRequest> => {
-    const iterScope = scope.beginIteration(row);
+    const iterScope = scope.beginIteration(rowText(row));
 
     const step = async (runnable: RunnableRequest): Promise<StepOutcome> => {
       const protocolId = runnable.request.type;
@@ -341,6 +343,7 @@ async function runCollectionWithPool(
       const outcome: Pick<RequestCompleteInfo, 'sent' | 'failure'> = {};
       const ctx = {
         signal,
+        bulk: true,
         variables: requestVars,
         secretNames: [
           ...(options.secretNames ?? []),

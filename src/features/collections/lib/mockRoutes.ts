@@ -69,7 +69,10 @@ function latestResponseFor(requestId: string, history: HistoryItem[]) {
   return undefined;
 }
 
-function routeForHttpRequest(req: HttpRequest, history: HistoryItem[]): MockRoute {
+/** `stub`: no answer is recorded, so the route serves a placeholder. */
+export type CollectionMockRoute = MockRoute & { stub?: true };
+
+function routeForHttpRequest(req: HttpRequest, history: HistoryItem[]): CollectionMockRoute {
   const path = extractPath(req.url);
   const recorded = latestResponseFor(req.id, history);
 
@@ -93,11 +96,15 @@ function routeForHttpRequest(req: HttpRequest, history: HistoryItem[]): MockRout
     status: 200,
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify({ mock: true, method: req.method, path }, null, 2),
+    stub: true,
   };
 }
 
-export function buildMockRoutes(collection: Collection, history: HistoryItem[]): MockRoute[] {
-  const routes: MockRoute[] = [];
+export function buildMockRoutes(
+  collection: Collection,
+  history: HistoryItem[]
+): CollectionMockRoute[] {
+  const routes: CollectionMockRoute[] = [];
   const walk = (items: CollectionItem[] | undefined) => {
     if (!items) return;
     for (const item of items) {
@@ -203,10 +210,15 @@ function routeKey(route: MockRoute): string {
 /**
  * Combine history-based routes (real recorded data, higher fidelity) with
  * spec-derived routes, adding only the operations history doesn't already
- * cover — one engine, two sources, no duplicate/conflicting routes.
+ * cover — one engine, two sources, no duplicate/conflicting routes. A spec's
+ * example replaces a stub.
  */
-export function mergeMockRoutes(historyRoutes: MockRoute[], specRoutes: MockRoute[]): MockRoute[] {
-  const seen = new Set(historyRoutes.map(routeKey));
-  const additions = specRoutes.filter((r) => !seen.has(routeKey(r)));
-  return [...historyRoutes, ...additions];
+export function mergeMockRoutes(
+  historyRoutes: CollectionMockRoute[],
+  specRoutes: MockRoute[]
+): CollectionMockRoute[] {
+  const inSpec = new Set(specRoutes.map(routeKey));
+  const kept = historyRoutes.filter((r) => !r.stub || !inSpec.has(routeKey(r)));
+  const seen = new Set(kept.map(routeKey));
+  return [...kept, ...specRoutes.filter((r) => !seen.has(routeKey(r)))];
 }

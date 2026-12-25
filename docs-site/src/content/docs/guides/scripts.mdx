@@ -35,7 +35,7 @@ Choose where each value is kept:
 
 Values are set before the test script runs, so the script can read them, and a script that writes the same name wins. If an expression finds nothing or fails, the variable keeps its old value and the **Tests** tab and the console name it; the request doesn't fail. The value itself is never logged. When the request gets no response, nothing is set.
 
-Workflows don't pass response variables from one step to the next; use the workflow's own outputs there. An AI Lab agent that sends a saved request keeps only the **Collection** values.
+Workflows pass them on too: a later step reads what an earlier one set. An AI Lab agent that sends a saved request keeps only the **Collection** values.
 
 ## `rs.*` and `pm.*` are the same API
 
@@ -68,8 +68,9 @@ The script editors are Monaco with full type definitions for the API, so you get
 - **`rs.execution`**: runner flow control: `setNextRequest(name)`, `skipRequest()`. `skipRequest()` also skips a single HTTP send from the request page: nothing is sent and no history entry is written.
 - **`rs.visualizer.set(template, data)`**: render a custom HTML view of the response.
 - **`require(name)`**: a curated library set is bundled (see below).
-- **Console**: `console.log` writes to the script output panel.
-- **Legacy Postman globals**: `postman.setEnvironmentVariable(...)` and friends, plus the old `tests["label"] = true` object style, both still work for scripts written before the `pm.*` API existed. New scripts should prefer `rs.*` / `pm.*`.
+- **Console**: `console.log`, `info`, `warn`, `error`, `debug`, `table`, `dir`, `assert`, `count` and `time` write to the script output panel.
+- **Timers**: `setTimeout`, `setInterval` and `setImmediate`, with their `clear…` functions. The script waits for them, inside its time limit.
+- **Legacy Postman globals**: `postman.setEnvironmentVariable(...)` and friends, the old `tests["label"] = true` object style, and the `responseBody`, `responseCode`, `responseTime` and `responseHeaders` globals still work for scripts written before the `pm.*` API existed. New scripts should prefer `rs.*` / `pm.*`.
 
 ### Bundled libraries (`require`)
 

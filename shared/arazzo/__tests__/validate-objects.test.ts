@@ -218,6 +218,9 @@ describe('validateCriteria', () => {
         { context: '$response.body', condition: '$[?count(@.a) > 1]', type: 'jsonpath' },
         { context: '$response.body', condition: '/a', type: 'xpath' },
         { context: '$response.body', condition: 'x', type: 'cel' as never },
+        { context: '$response.body', condition: '$.items[?@.id == 2]', type: 'jsonpath' },
+        { context: '$response.body', condition: '$[(@.length-1)]', type: 'jsonpath' },
+        { context: '$response.body', condition: '$.{$inputs.key}', type: 'jsonpath' },
       ],
       '/c',
       c.err,
@@ -230,6 +233,7 @@ describe('validateCriteria', () => {
       'warning:unsupported-jsonpath-function:/c/6/condition',
       'error:unsupported-xpath:/c/7',
       'error:unsupported-criterion-type:/c/8',
+      'warning:nonstandard-jsonpath:/c/10/condition',
     ]);
     expect(c.issues[0]?.message).toBe(
       "Condition '$statusCode ==' does not parse: Condition ends unexpectedly."

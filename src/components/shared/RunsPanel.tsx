@@ -160,6 +160,12 @@ export function RunsPanel() {
             <div className="text-sp-11 text-muted-foreground font-mono">
               {mockRoutes.length} route{mockRoutes.length === 1 ? '' : 's'}
             </div>
+            {mockRoutes.some((route) => route.stub) && (
+              <p className="text-sp-11 text-muted-foreground">
+                A route marked stub has no recorded response. Send its request once and start the
+                server again to replay the real one.
+              </p>
+            )}
             <div className="rounded-sp-btn border border-border/40 divide-y divide-border/30 max-h-56 overflow-auto">
               {mockRoutes.map((r, i) => (
                 <div
@@ -170,6 +176,7 @@ export function RunsPanel() {
                   <span className="font-mono text-sp-11 text-muted-foreground truncate">
                     {r.path}
                   </span>
+                  {r.stub && <span className="ml-auto text-sp-11 text-warning">stub</span>}
                 </div>
               ))}
             </div>
@@ -320,11 +327,14 @@ export function RunsPanel() {
         />
         {runs.length === 0 ? (
           <p className="text-sp-11 text-sp-muted leading-relaxed">
-            No runs yet. Run one from an HTTP request ({modLabel('K')} &rarr; &ldquo;Run load
-            test&rdquo;).
+            No runs since Restura started. Run one from an HTTP request ({modLabel('K')} &rarr;
+            &ldquo;Run load test&rdquo;).
           </p>
         ) : (
           <div className="space-y-2">
+            <p className="text-sp-11 text-sp-muted">
+              Kept until you close Restura. Export them to keep them longer.
+            </p>
             {runs.map((run) => (
               <div
                 key={run.id}

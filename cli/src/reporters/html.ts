@@ -1,3 +1,4 @@
+import { passedCount, statusLabel } from './format.js';
 import { grpcDetailLines, grpcStreamNote } from './grpc-details.js';
 import { redactRunResult } from './redact.js';
 import type { Reporter, RunResult } from './types.js';
@@ -45,18 +46,28 @@ export function renderHtml(result: RunResult): string {
   const reported = redactRunResult(result);
   const rows = reported.requests
     .map((r) => {
-      const statusClass = r.passed ? 'pass' : r.errorMessage ? 'err' : 'fail';
-      const statusText = r.errorMessage ? 'ERROR' : String(r.status);
+      const skipped = r.skipped && r.passed;
+      const statusClass = skipped ? 'skip' : r.passed ? 'pass' : r.errorMessage ? 'err' : 'fail';
+      const statusText = r.errorMessage ? 'ERROR' : statusLabel(r).toUpperCase();
+      const failedTests = (r.assertions ?? []).filter((test) => !test.passed);
+      const reasons = failedTests.map(({ name, error }) => (error ? `${name}: ${error}` : name));
+      // Nothing was asserted, so the answer itself is why the row is red.
+      if (!r.passed && !r.errorMessage && reasons.length === 0 && r.status > 0) {
+        reasons.push(`HTTP ${r.status}`);
+      }
       const details = grpcDetailLines(r.grpcStatus?.details);
       const note = grpcStreamNote(r.grpcStream);
       const errorRow = [
         r.errorMessage ? `<div class="err-msg">${escapeHtml(r.errorMessage)}</div>` : '',
+        ...reasons.map((reason) => `<div class="err-msg">${escapeHtml(reason)}</div>`),
+        r.recovered ? `<div class="note">recovered from: ${escapeHtml(r.recovered)}</div>` : '',
         details.length > 0
           ? `<div class="grpc-details">gRPC status details<ul>${details.map((d) => `<li><code>${escapeHtml(d)}</code></li>`).join('')}</ul></div>`
           : '',
         note ? `<div class="note">${escapeHtml(note)}</div>` : '',
       ].join('');
-      const method = r.request.request.method ?? r.request.type.toUpperCase();
+      const method =
+        r.kind?.toUpperCase() ?? r.request.request.method ?? r.request.type.toUpperCase();
       return `
     <tr class="${statusClass}">
       <td>${escapeHtml(r.request.request.name)}</td>
@@ -69,6 +80,7 @@ export function renderHtml(result: RunResult): string {
     })
     .join('');
 
+  const skipped = (result.summary.skipped ?? 0) + (result.skippedItems?.length ?? 0);
   const skippedRows = (reported.skippedItems ?? [])
     .map(
       (i) => `
@@ -110,7 +122,7 @@ code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.85rem;
 <header>
   <h1>${escapeHtml(result.meta.collectionName)}</h1>
   <div class="summary">
-    <span class="pass">${result.summary.passed} passed</span> ·
+    <span class="pass">${passedCount(result)} passed</span> ·
     <span class="fail">${result.summary.failed} failed</span> ·
     <span class="err">${result.summary.errored} errored</span>${
       result.interrupted
@@ -119,7 +131,7 @@ code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.85rem;
           ? ' · <span class="fail">no requests ran</span>'
           : ''
     }
-    ${result.skippedItems?.length ? `· <span>${result.skippedItems.length} skipped</span>` : ''}
+    ${skipped > 0 ? `· <span>${skipped} skipped</span>` : ''}
     · ${(result.durationMs / 1000).toFixed(2)}s total
   </div>
 </header>

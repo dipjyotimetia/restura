@@ -17,7 +17,11 @@
  * Everything else is masked in place. Only values are replaced, so a JSON or
  * form body stays parseable.
  */
-import { bodyTokenPatterns, headerDenylistRegex } from '../protocol/secret-patterns';
+import {
+  bodyTokenPatterns,
+  headerDenylistRegex,
+  maskBodyTokens,
+} from '../protocol/secret-patterns';
 import { isSecretFieldName } from '../secrets/key-value-redaction';
 import type { CapturedBody, CapturedExchange, CapturedHeader } from './types';
 
@@ -87,18 +91,13 @@ function toVarName(fieldName: string): string {
   return parts.map((p, i) => (i === 0 ? p : p.charAt(0).toUpperCase() + p.slice(1))).join('');
 }
 
-/** `password": "` — kept when a `key=value` pattern matches, so JSON stays JSON. */
-const PATTERN_KEY = /^(?:api[_-]?key|secret|password|token)["']?\s*[:=]\s*["']?/i;
 const URL_USERINFO = /(:\/\/)[^\s/?#"'@<>]{1,512}@/g;
 
 function maskText(input: string): string {
-  let text = input.replace(URL_USERINFO, (match, slashes: string) =>
+  const text = input.replace(URL_USERINFO, (match, slashes: string) =>
     match.includes('{{') ? match : `${slashes}${MASK}@`
   );
-  for (const re of BODY_TOKEN_PATTERNS) {
-    text = text.replace(re, (match) => `${PATTERN_KEY.exec(match)?.[0] ?? ''}${MASK}`);
-  }
-  return text;
+  return maskBodyTokens(text, MASK, BODY_TOKEN_PATTERNS);
 }
 
 function decodeName(raw: string): string {

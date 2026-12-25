@@ -1,15 +1,24 @@
 import { isRecord, writeKey } from '../object-keys';
-import { type OwsBindings, type OwsTaskBinding, validateOwsArtifactBindings } from './bindings';
+import {
+  collectOwsCalls,
+  type OwsBindings,
+  type OwsTaskBinding,
+  validateOwsArtifactBindings,
+} from './bindings';
 import {
   createExecutionScope,
   ExecutionStoppedError as OwsStoppedError,
-  ExecutionTimeoutError as OwsTimeoutError,
   signalError as scopeSignalError,
   wait,
   withinScope,
 } from './execution-scope';
 import { evaluateOwsCondition, readOwsPath, resolveOwsValue } from './runtime-expression';
-import { normalizeOwsWorkflow, type OwsWorkflow, validateOwsProfile } from './workflow-profile';
+import {
+  findOwsPathIssues,
+  normalizeOwsWorkflow,
+  type OwsWorkflow,
+  validateOwsProfile,
+} from './workflow-profile';
 
 export const MAX_OWS_ITERATIONS = 1_000;
 export const MAX_OWS_EXECUTED_TASKS = 10_000;
@@ -57,6 +66,12 @@ export interface OwsBoundCallRequest {
 }
 
 export interface OwsCallDispatcher {
+  /**
+   * Throws when a call could never be sent (its saved request was renamed or
+   * deleted). Asked about every call before the first task runs, so a workflow
+   * never stops halfway through for that.
+   */
+  check?(call: Pick<OwsBoundCallRequest, 'binding' | 'method'>): void;
   dispatch(request: OwsBoundCallRequest): Promise<unknown>;
 }
 
@@ -97,6 +112,7 @@ function timeoutMs(value: unknown): number | undefined {
   return isRecord(value) && 'after' in value ? durationMs(value.after) : undefined;
 }
 
+const UNKNOWN_ERROR = 'Unknown OWS execution error.';
 const OWS_STOPPED = 'OWS workflow stopped.';
 const signalError = (signal: AbortSignal) => scopeSignalError(signal, OWS_STOPPED);
 
@@ -109,6 +125,8 @@ export async function executeOwsWorkflow(options: OwsExecutorOptions): Promise<O
       `OWS workflow is outside Restura's executable profile: ${profile.issues[0]?.message}`
     );
   }
+  const [pathIssue] = findOwsPathIssues(workflow);
+  if (pathIssue) throw new Error(`${pathIssue.path}: ${pathIssue.message}`);
   const bindingValidation = validateOwsArtifactBindings(workflow, options.bindings);
   if (!bindingValidation.ok) {
     throw new Error(bindingValidation.issues[0]?.message ?? 'Invalid OWS bindings artifact.');
@@ -121,6 +139,22 @@ export async function executeOwsWorkflow(options: OwsExecutorOptions): Promise<O
   }
   const variables = { ...options.variables };
   const steps: OwsExecutionStep[] = [];
+  for (const { taskPath, name, method } of collectOwsCalls(workflow)) {
+    const binding = options.bindings.tasks[taskPath];
+    if (!binding) continue;
+    try {
+      options.dispatcher.check?.({ binding, method });
+    } catch (cause) {
+      const error = cause instanceof Error ? cause.message : UNKNOWN_ERROR;
+      const now = Date.now();
+      const step: OwsExecutionStep = {
+        ...{ taskPath, name, kind: 'call', status: 'failed', error },
+        ...{ startedAt: now, completedAt: now },
+      };
+      options.onStep?.(step);
+      return { status: 'failed', steps: [step], variables, error };
+    }
+  }
   const documentTimeout = timeoutMs(workflow.timeout);
   const workflowTimeout =
     options.timeoutMs === undefined
@@ -265,8 +299,9 @@ export async function executeOwsWorkflow(options: OwsExecutorOptions): Promise<O
               try {
                 await executeList(taskValue.try, `${taskPath}/try`, signal, iteration);
               } catch (error) {
-                if (error instanceof OwsStoppedError || error instanceof OwsTimeoutError)
-                  throw error;
+                // Stop and the time limit of this block or one around it end the
+                // block. A step inside it that ran out of its own time just failed.
+                if (error instanceof OwsStoppedError || signal.aborted) throw error;
                 const catchConfig = taskValue.catch;
                 if (!isRecord(catchConfig)) throw error;
                 const errorName = typeof catchConfig.as === 'string' ? catchConfig.as : 'error';
@@ -287,7 +322,7 @@ export async function executeOwsWorkflow(options: OwsExecutorOptions): Promise<O
         );
       } catch (error) {
         step.status = error instanceof OwsStoppedError ? 'stopped' : 'failed';
-        step.error = error instanceof Error ? error.message : 'Unknown OWS execution error.';
+        step.error = error instanceof Error ? error.message : UNKNOWN_ERROR;
         step.completedAt = Date.now();
         steps.push(step);
         options.onStep?.(step);
@@ -311,7 +346,7 @@ export async function executeOwsWorkflow(options: OwsExecutorOptions): Promise<O
       status: error instanceof OwsStoppedError ? 'stopped' : 'failed',
       steps,
       variables,
-      error: error instanceof Error ? error.message : 'Unknown OWS execution error.',
+      error: error instanceof Error ? error.message : UNKNOWN_ERROR,
     };
   } finally {
     workflowScope.dispose();

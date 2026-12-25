@@ -166,7 +166,7 @@ describe('sseManager (web)', () => {
     mockExecute.mockResolvedValueOnce(new Response('{"error":"expired"}', { status: 401 }));
     sseManager.connect(id, URL_);
     await vi.advanceTimersByTimeAsync(0);
-    expect(messages(id).at(-1)).toBe('HTTP 401: {"error":"expired"}');
+    expect(messages(id).at(-1)).toBe('HTTP 401\n{"error":"expired"}');
   });
 
   it('a failed HTTP reply without a body still ends the attempt', async () => {

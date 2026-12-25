@@ -5,11 +5,13 @@ import type {
   StopReason,
 } from '@shared/protocol/ai/types';
 import type { AiLabProviderConfig } from '../types';
+import type { PlaygroundCellStatus } from './cellStatus';
 
 /** One Playground output cell: a model's streamed answer and its accounting. */
 export interface CellState {
   text: string;
-  status: 'streaming' | 'done' | 'error';
+  /** `waiting`: queued until one of the streams ahead of it ends. */
+  status: PlaygroundCellStatus;
   error?: string;
   promptTokens?: number;
   completionTokens?: number;

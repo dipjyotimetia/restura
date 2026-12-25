@@ -1,5 +1,9 @@
 import { CREDENTIAL_HEADER_NAMES } from '../protocol/credential-header-names';
-import { bodyTokenPatterns, headerDenylistRegex } from '../protocol/secret-patterns';
+import {
+  bodyTokenPatterns,
+  headerDenylistRegex,
+  maskBodyTokens,
+} from '../protocol/secret-patterns';
 import type { Response } from '../types/http';
 
 export type ResponseRetentionMode = 'metadata' | 'failures' | 'all';
@@ -56,8 +60,7 @@ function isCredentialHeader(name: string): boolean {
 }
 
 function redactText(value: string): { value: string; redacted: boolean } {
-  let text = value;
-  for (const pattern of BODY_TOKEN_PATTERNS) text = text.replace(pattern, MASK);
+  const text = maskBodyTokens(value, MASK, BODY_TOKEN_PATTERNS);
   return { value: text, redacted: text !== value };
 }
 

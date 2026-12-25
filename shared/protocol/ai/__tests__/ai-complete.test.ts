@@ -202,4 +202,45 @@ describe('runToCompletion — a stream cut off before the provider finished', ()
     expect(res.ok).toBe(true);
     expect(res.text).toBe('Hi');
   });
+
+  it('passes on how long the provider asked to wait', async () => {
+    const fetcher: Fetcher = async () => ({
+      status: 429,
+      statusText: 'Too Many Requests',
+      headers: { 'Retry-After': '2' },
+      body: null,
+      contentLengthHeader: null,
+      text: async () => 'slow down',
+    });
+    const res = await runToCompletion(makeSpec(), fetcher, async () => 'sk-fake');
+    expect(res.error).toMatchObject({ code: 'provider', retryAfterMs: 2000 });
+  });
+
+  it('says that a web page came back instead of a reply', async () => {
+    const cancel = vi.fn();
+    const page =
+      (headers: FetcherResponse['headers'], body: FetcherResponse['body']): Fetcher =>
+      async () => ({
+        status: 200,
+        statusText: 'OK',
+        headers,
+        body,
+        contentLengthHeader: null,
+        text: async () => '<html>Sign in</html>',
+      });
+    const key = async () => 'sk-fake';
+    const body = new ReadableStream<Uint8Array>({ cancel });
+    const html = page(new Headers({ 'content-type': 'text/html; charset=utf-8' }), body);
+    const res = await runToCompletion(makeSpec(), html, key);
+    expect(res.error?.message).toContain('answered with a web page');
+    expect(cancel).toHaveBeenCalled();
+    const flat = await runToCompletion(
+      makeSpec(),
+      page({ 'Content-Type': 'text/html' }, null),
+      key
+    );
+    expect(flat.error?.message).toContain('answered with a web page');
+    const bare = await runToCompletion(makeSpec(), page({}, null), key);
+    expect(bare.error?.message).toBe('No response body from provider.');
+  });
 });

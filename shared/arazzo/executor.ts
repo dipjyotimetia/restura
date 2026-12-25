@@ -15,23 +15,20 @@ import {
 } from '../ows/execution-scope';
 import { MAX_OWS_EXECUTED_TASKS, type OwsExecutionStatus } from '../ows/executor';
 import { checkJsonSchema, schemaErrorsText } from '../protocol/json-schema-check';
+import { retryAfterSeconds } from '../protocol/retry-after';
 import { evaluateCriteria } from './criterion';
 import type { ArazzoAction, ArazzoDocument, ArazzoStep, ArazzoWorkflow } from './document';
 import { errorText } from './document';
 import {
   actionTarget,
+  defaultSuccess,
   evaluateOutputs,
   firstMatching,
   resolveAddress,
   stepKind,
 } from './executor-steps';
 import { type ArazzoRuntimeContext, resolveArazzoValue } from './expression';
-import {
-  buildHttpRequest,
-  parseResponseBody,
-  resolvePayload,
-  retryAfterSeconds,
-} from './http-request';
+import { buildHttpRequest, parseResponseBody, resolvePayload } from './http-request';
 import {
   type ArazzoMessage,
   type ArazzoSubscription,
@@ -91,6 +88,8 @@ export interface ArazzoExecutionStep {
   /** Sub-workflow nesting depth (0 = the workflow that was run). */
   depth: number;
   error?: string;
+  /** Failed, but a retry or a goto of its `onFailure` carried the workflow on. */
+  recovered?: boolean;
   request?: { method: string; url: string; headers: Record<string, string>; body?: string };
   response?: ArazzoHttpResult;
   message?: {
@@ -288,6 +287,7 @@ export async function executeArazzoWorkflow(
             attempt,
             depth,
           };
+          const stepsBefore = steps.length;
           let outcome: StepOutcome;
           try {
             outcome = await runStep(
@@ -320,7 +320,9 @@ export async function executeArazzoWorkflow(
           if (outcome.context.statusCode !== undefined) lastStatusCode = outcome.context.statusCode;
           const criteria = outcome.error
             ? { passed: false, error: outcome.error }
-            : evaluateCriteria(step.successCriteria, outcome.context);
+            : step.successCriteria?.length
+              ? evaluateCriteria(step.successCriteria, outcome.context)
+              : defaultSuccess(record, step, outcome.context);
           if (criteria.passed) {
             const outputs = evaluateOutputs(step.outputs, outcome.context);
             stepOutputs[step.stepId] = { outputs };
@@ -339,8 +341,6 @@ export async function executeArazzoWorkflow(
           record.status = 'failed';
           record.error = criteria.error;
           record.completedAt = Date.now();
-          steps.push(record);
-          options.onStep?.(record);
           failureMessage = `Step '${step.stepId}' failed: ${criteria.error ?? 'success criteria not met'}`;
           const actions = effectiveActions(
             document,
@@ -359,13 +359,23 @@ export async function executeArazzoWorkflow(
             chosen = action;
             break;
           }
+          steps.push(record);
+          const retried = chosen?.type === 'retry';
+          next = retried ? index : actionTarget(chosen, workflow, index, 'end-failed');
+          if (typeof next === 'number') {
+            record.recovered = true;
+            // What failed inside a sub-workflow is recovered with it.
+            for (const inner of steps.slice(stepsBefore)) {
+              if (inner.status === 'failed') inner.recovered = true;
+            }
+          }
+          options.onStep?.(record);
           if (chosen?.type === 'retry') {
             const seconds =
               retryAfterSeconds(outcome.context.response?.headers) ?? chosen.retryAfter ?? 0;
             await wait(Math.min(seconds * 1000, MAX_RETRY_WAIT_MS), signal, STOPPED);
             continue;
           }
-          next = chosen ? actionTarget(chosen, workflow, index, 'end-failed') : 'end-failed';
           break;
         }
         if (next === 'end-success')

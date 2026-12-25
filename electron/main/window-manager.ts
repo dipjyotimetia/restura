@@ -260,7 +260,10 @@ function optionalLimiters(feature: string, load: () => KeyedRateLimiter[]): Keye
 
 function windowLimiters(): KeyedRateLimiter[] {
   return [
-    ...optionalLimiters('http', () => [require('./handlers/http-handler').httpRateLimiter]),
+    ...optionalLimiters('http', () => [
+      require('./handlers/http-handler').httpRateLimiter,
+      require('./handlers/http-handler').httpBulkRateLimiter,
+    ]),
     ...optionalLimiters('grpc', () => [
       require('./handlers/grpc-handler').grpcRateLimiter,
       require('./handlers/grpc-handler').grpcStreamRateLimiter,

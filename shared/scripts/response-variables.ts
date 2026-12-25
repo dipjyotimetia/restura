@@ -80,6 +80,16 @@ function sandboxSource(expression: string): string {
 })();`;
 }
 
+/** The error with its line counted in the expression, which is wrapped to run; none for one line. */
+function inExpressionLines(error: string, script: string, expression: string): string {
+  const linesBefore = script.slice(0, script.indexOf(expression)).split('\n').length - 1;
+  return error.replace(/ \(line (\d+)\)$/, (_, line: string) => {
+    const own = Number(line) - linesBefore;
+    const inside = expression.includes('\n') && own >= 1 && own <= expression.split('\n').length;
+    return inside ? ` (line ${own})` : '';
+  });
+}
+
 export interface ResponseVariableWrites {
   outcomes: ResponseVariableOutcome[];
   /** Every value set, whatever its scope: what the test script and later requests read. */
@@ -117,9 +127,10 @@ export async function evaluateResponseVariables(
   };
   for (const row of active) {
     const name = row.name.trim();
+    const script = sandboxSource(row.expression);
     const run = await runScript({
       options: { envVars: {}, libraries: false },
-      script: sandboxSource(row.expression),
+      script,
       context: { response },
       signal,
     });
@@ -136,7 +147,10 @@ export async function evaluateResponseVariables(
       continue;
     }
     const error =
-      run.environmentMutations?.error ?? run.errors[0] ?? 'the expression did not finish';
+      run.environmentMutations?.error ??
+      (run.errors[0] === undefined
+        ? 'the expression did not finish'
+        : inExpressionLines(run.errors[0], script, row.expression));
     writes.outcomes.push({ id: row.id, name, scope: row.scope, set: false, error });
     writes.logs.push({
       type: 'warn',

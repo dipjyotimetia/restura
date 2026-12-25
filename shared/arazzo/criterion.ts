@@ -18,7 +18,7 @@ import {
 export const MAX_REGEX_PATTERN_LENGTH = 512;
 export const MAX_REGEX_INPUT_LENGTH = 64 * 1024;
 
-/** RFC 9535 function extensions jsonpath-plus does not implement. */
+/** RFC 9535 function extensions, which are not implemented. */
 const JSONPATH_FUNCTION_PATTERN = /\b(count|length|match|search|value)\s*\(/;
 const QUANTIFIER_AT = /^(?:[*+]|\{\d+(?:,\d*)?\})/;
 

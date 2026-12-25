@@ -97,12 +97,14 @@ export interface RequestExecutorOptions {
   secretNames?: readonly string[];
   globalSettings: AppSettings;
   resolveVariables: (text: string, vars?: Record<string, string>) => string;
+  /** One of many requests of a run: see `ProxyTransportOptions.bulk`. */
+  bulk?: boolean;
   /** Cancels scripts and transport work owned by the caller. */
   signal?: AbortSignal;
   /** Collection-scoped variables, backing `pm.collectionVariables`. */
   collectionVars?: Record<string, string>;
   /** Current iteration's data-row, backing `pm.iterationData` (collection runner). */
-  iterationData?: Record<string, string>;
+  iterationData?: Record<string, unknown>;
   /** `pm.info` metadata. `requestName`/`requestId` default from `request` when omitted. */
   info?: { requestName?: string; requestId?: string; iteration?: number; iterationCount?: number };
   /** `pm.execution.location` metadata (collection/folder run context). */
@@ -460,7 +462,10 @@ export async function executeRequest(
     const onProgress =
       options.onResponseProgress ??
       (!isElectron() && proxyStreamsAccept(spec.headers ?? {}) ? ignoreProgress : undefined);
-    const sendOptions = signal ? { signal } : {};
+    const sendOptions = {
+      ...(signal ? { signal } : {}),
+      ...(options.bulk ? { bulk: true } : {}),
+    };
     const proxyResponse = options.download
       ? await executeProxiedDownload(
           spec,

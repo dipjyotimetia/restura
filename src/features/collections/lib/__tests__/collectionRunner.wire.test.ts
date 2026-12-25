@@ -80,7 +80,7 @@ function folder(
 
 async function run(
   collection: Collection,
-  opts: { dataRows?: Record<string, string>[]; folderId?: string; stopOnFailure?: boolean } = {}
+  opts: { dataRows?: Record<string, unknown>[]; folderId?: string; stopOnFailure?: boolean } = {}
 ) {
   useCollectionStore.setState({ collections: [collection], activeCollectionId: null });
   const runnables = flattenRunnables(
@@ -112,6 +112,66 @@ beforeEach(() => {
 });
 
 describe('collection run over the real registry (wire-level)', () => {
+  it('generates {{$guid}} and the like, in HTTP and GraphQL, also from a variable', async () => {
+    const field = (key: string, value: string) => ({ id: key, key, value, enabled: true });
+    const collection: Collection = {
+      id: 'c-dyn',
+      name: 'Dynamic',
+      variables: [field('trace', 'id-{{$randomInt}}')],
+      items: [
+        http('d1', 'Http', {
+          url: 'https://api.test/x/{{$guid}}',
+          headers: [field('X-Trace', '{{trace}}')],
+          params: [field('at', '{{$timestamp}}')],
+          body: { type: 'text', raw: '{{$randomBoolean}}' },
+          method: 'POST',
+        }),
+        http('d2', 'Gql', {
+          method: 'POST',
+          url: 'https://api.test/graphql?r={{$guid}}',
+          body: {
+            type: 'graphql',
+            raw: 'query { a }',
+            graphqlVariables: '{"id":"{{$guid}}"}',
+          },
+        }),
+      ],
+    };
+    await run(collection);
+    expect(sent).toHaveLength(2);
+    expect(sent[0]?.url).toMatch(/^https:\/\/api\.test\/x\/[0-9a-f-]{36}\?at=\d{10}$/);
+    expect(sent[0]?.headers['X-Trace']).toMatch(/^id-\d+$/);
+    expect(sent[0]?.data).toMatch(/^(true|false)$/);
+    expect(JSON.stringify(sent[1])).not.toContain('$guid');
+  });
+
+  it('sends line breaks of a data row, and gives scripts its types', async () => {
+    const field = (key: string, value: string) => ({ id: key, key, value, enabled: true });
+    const collection: Collection = {
+      id: 'c-rows',
+      name: 'Rows',
+      items: [
+        http('r1', 'Row', {
+          url: 'https://api.test/users/{{user}}/:id',
+          pathVariables: [{ id: 'p', key: 'id', value: '{{user}}', enabled: true }],
+          params: [field('u', '{{user}}'), field('n', '{{n}}'), field('deep', '{{deep}}')],
+          testScript: `pm.test('typed', () => {
+            pm.expect(pm.iterationData.get('n')).to.equal(5);
+            pm.expect(pm.iterationData.get('deep').on).to.equal(true);
+            pm.expect(pm.variables.get('n')).to.equal('5');
+          });`,
+        }),
+      ],
+    };
+    const result = await run(collection, {
+      dataRows: [{ user: 'bob\nline2', n: 5, deep: { on: true } }],
+    });
+    expect(sent[0]?.url).toBe(
+      'https://api.test/users/bob%0Aline2/bob%0Aline2?u=bob%0Aline2&n=5&deep=%7B"on":true%7D'
+    );
+    expect(result.requests[0]?.assertions).toEqual([{ name: 'typed', passed: true }]);
+  });
+
   it('sends a saved GraphQL request as a GraphQL envelope, not the raw query text', async () => {
     handler = () => ({ status: 200, body: { data: { hello: 'world' } } });
     const collection: Collection = {

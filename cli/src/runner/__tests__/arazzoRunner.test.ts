@@ -6,7 +6,9 @@ import { join } from 'node:path';
 import { FIXTURES, petCouponsRunnable } from '@shared/arazzo/__tests__/helpers';
 import { serializeArazzo } from '@shared/arazzo/document';
 import { createInMemoryMessageBus } from '@shared/arazzo/memory-bus';
+import Ajv2020 from 'ajv/dist/2020';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { JsonReporter } from '../../reporters/json';
 import type { Reporter, RequestRunResult, RunResult } from '../../reporters/types';
 import { runArazzoWorkflow } from '../arazzoRunner';
 import { executeHttp } from '../executors/http';
@@ -235,5 +237,80 @@ describe('restura workflow run (Arazzo) against a fixture server', () => {
     expect(readFileSync(join(FIXTURES, 'cross-protocol.arazzo.yaml'), 'utf8')).toContain(
       'arazzo: 1.1.0'
     );
+  });
+
+  it('reports a recovered step as passed, by attempt, in a file that fits the schema', async () => {
+    let calls = 0;
+    routes['GET /flaky'] = (_req, _body, res) => send(res, ++calls < 3 ? 503 : 200, {});
+    routes['GET /broken'] = (_req, _body, res) => send(res, 500, {});
+    const operation = (path: string) => ({
+      operationPath: `{$sourceDescriptions.api.url}#/paths/~1${path}/get`,
+    });
+    const dir = workspaceWith({
+      'api.yaml': JSON.stringify({
+        openapi: '3.0.3',
+        info: { title: 'a', version: '1' },
+        servers: [{ url: base }],
+        paths: { '/flaky': { get: { responses: {} } }, '/broken': { get: { responses: {} } } },
+      }),
+      'flow.arazzo.yaml': JSON.stringify({
+        arazzo: '1.0.1',
+        info: { title: 't', version: '1' },
+        sourceDescriptions: [{ name: 'api', url: './api.yaml', type: 'openapi' }],
+        workflows: [
+          {
+            workflowId: 'main',
+            steps: [
+              {
+                stepId: 'flaky',
+                ...operation('flaky'),
+                onFailure: [{ name: 'again', type: 'retry', retryAfter: 0, retryLimit: 5 }],
+              },
+              {
+                stepId: 'sub',
+                workflowId: 'inner',
+                onFailure: [{ name: 'go', type: 'goto', stepId: 'last' }],
+              },
+              { stepId: 'last', ...operation('flaky') },
+            ],
+          },
+          { workflowId: 'inner', steps: [{ stepId: 'broken', ...operation('broken') }] },
+        ],
+      }),
+    });
+    const record = recorder();
+    const { execution } = await runArazzoWorkflow(join(dir, 'flow.arazzo.yaml'), {
+      workflowId: 'main',
+      inputs: {},
+      timeoutMs: 5000,
+      allowLocalhost: true,
+      reporter: record.reporter,
+    });
+    expect(execution?.error).toBeUndefined();
+    const run = record.ended();
+    expect(run?.summary).toMatchObject({ total: 6, passed: 6, failed: 0, errored: 0 });
+    expect(
+      run?.requests.map(({ request, kind, status, recovered }) => [
+        request.request.name,
+        kind,
+        status,
+        recovered !== undefined,
+      ])
+    ).toEqual([
+      ['main/flaky', undefined, 503, true],
+      ['main/flaky (attempt 2)', undefined, 503, true],
+      ['main/flaky (attempt 3)', undefined, 200, false],
+      ['inner/broken', undefined, 500, true],
+      ['main/sub', 'workflow', 0, true],
+      ['main/last', undefined, 200, false],
+    ]);
+    const report = join(dir, 'report.json');
+    await new JsonReporter(report).onEnd(run as RunResult);
+    const schema = JSON.parse(
+      readFileSync(join(__dirname, '../../../../docs/cli/run-result.schema.json'), 'utf8')
+    );
+    const validate = new Ajv2020({ strict: true }).compile(schema);
+    validate(JSON.parse(readFileSync(report, 'utf8')));
+    expect(validate.errors ?? []).toEqual([]);
   });
 });

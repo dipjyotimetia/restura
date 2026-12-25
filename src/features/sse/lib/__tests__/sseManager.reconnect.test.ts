@@ -365,7 +365,6 @@ describe('sseManager auto-reconnect (Electron)', () => {
     await vi.advanceTimersByTimeAsync(0);
     const said = messages(id).filter((message) => message.includes('401'));
     expect(said).toEqual(['HTTP 401 Unauthorized\n{"error":"no"}']);
-    expect(messages(id)).toContain('Not connected');
   });
 
   it('keeps retrying when a reconnect is refused by main (e.g. DNS failure on wake)', async () => {

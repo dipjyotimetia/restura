@@ -116,6 +116,26 @@ describe('restura eval run (#1045)', () => {
     );
   });
 
+  it('names the cases and scorers of a file exported by the app readably', async () => {
+    const id = (n: number) => `e39ffa68-0000-4000-8000-00000000000${n}`;
+    const exported = file({
+      dataset: {
+        name: 'd',
+        cases: [
+          { id: id(1), vars: { word: 'hello' }, expected: 'other' },
+          { id: id(2), vars: {}, expected: '' },
+        ],
+      },
+      scorers: [{ id: id(3), kind: 'exact-match', expectedFrom: 'expected' }],
+    });
+    const { dependencies, written } = deps(exported, echoFetcher());
+    await evaluateEvalFile('/e.json', { junit: '/j.xml' }, dependencies);
+    expect(written['/j.xml']).toContain('name="Case 1 — word=hello"');
+    expect(written['/j.xml']).toContain('name="Case 2"');
+    expect(written['/j.xml']).toContain('<failure message="1 scorer(s) failed">exact-match');
+    expect(written['/j.xml']).not.toContain('e39ffa68');
+  });
+
   it('a lower threshold lets a partial pass through', async () => {
     const fetcher = echoFetcher((word) => (word === 'bye' ? 'nope' : word));
     const report = await evaluateEvalFile(

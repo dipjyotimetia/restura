@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { finalCellStatus } from '../lib/cellStatus';
+import { MAX_CONCURRENT_STREAMS } from '../lib/concurrencyPool';
 import { type LlmCallSpec, streamLlm } from '../lib/llmClient';
 import { applyCellEvent, type CellState } from '../lib/playgroundCell';
 import { StreamRunGuard } from '../lib/streamRunGuard';
@@ -76,11 +77,14 @@ export function usePlaygroundStreams() {
       Object.fromEntries(
         Object.entries(prev).map(([key, cell]) => [
           key,
-          cell.status === 'streaming'
+          cell.status === 'streaming' || cell.status === 'waiting'
             ? {
                 ...cell,
                 status: finalCellStatus(cell.status, 'cancelled'),
-                error: 'Stopped before completion',
+                error:
+                  cell.status === 'waiting'
+                    ? 'Stopped before it started'
+                    : 'Stopped before completion',
               }
             : cell,
         ])
@@ -93,65 +97,83 @@ export function usePlaygroundStreams() {
     const live = () => streams.isCurrent(generation);
     setActiveCount(jobs.length);
     setCells(
-      Object.fromEntries(jobs.map((j) => [j.key, { text: '', status: 'streaming' as const }]))
+      Object.fromEntries(
+        jobs.map((j, i) => [
+          j.key,
+          { text: '', status: i < MAX_CONCURRENT_STREAMS ? 'streaming' : 'waiting' } as CellState,
+        ])
+      )
     );
+    const queue = [...jobs];
+    const startNext = async (): Promise<void> => {
+      const job = live() ? queue.shift() : undefined;
+      if (!job) return;
+      setCells((prev) => {
+        const cell = prev[job.key];
+        return cell?.status === 'waiting'
+          ? { ...prev, [job.key]: { ...cell, status: 'streaming' } }
+          : prev;
+      });
+      await open(job);
+    };
 
     // Each stream is adopted as soon as it starts, not after every start
     // settles, so Stop reaches it. If one fails to start (e.g. hitting the
     // per-sender concurrency cap), the others still run and remain cancellable,
     // and the failed cell shows an error instead of stranding the UI in "Stop".
-    await Promise.all(
-      jobs.map(async ({ key, cfg, spec }) => {
-        let handle: Awaited<ReturnType<typeof streamLlm>>;
-        try {
-          handle = await streamLlm(spec, {
-            onChunk: (ev) => {
-              if (!live()) return;
-              if (ev.type === 'delta') {
-                queueDelta(key, ev.text);
-                return;
-              }
-              setCells((prev) => {
-                const next = applyCellEvent(prev[key], ev, cfg);
-                return next ? { ...prev, [key]: next } : prev;
-              });
-            },
-            onEnd: (reason) => {
-              if (!live()) return;
-              // Apply any buffered tail before finalising the cell status.
-              flushDeltas();
-              setActiveCount((c) => Math.max(0, c - 1));
-              setCells((prev) => {
-                const cell = prev[key];
-                if (!cell) return prev;
-                return {
-                  ...prev,
-                  [key]: {
-                    ...cell,
-                    status: finalCellStatus(cell.status, reason),
-                    ...(reason === 'cancelled' && cell.status !== 'error'
-                      ? { error: 'Stopped before completion' }
-                      : {}),
-                  },
-                };
-              });
-            },
-          });
-        } catch (cause) {
-          if (!live()) return;
-          // Stream never started: surface the error and release its activeCount slot.
-          setActiveCount((c) => Math.max(0, c - 1));
-          const message = cause instanceof Error ? cause.message : String(cause);
-          setCells((prev) => ({
-            ...prev,
-            [key]: { ...(prev[key] ?? { text: '' }), status: 'error', error: message },
-          }));
-          return;
-        }
-        // Stopped, unmounted or superseded while starting: cancel it now.
-        streams.adopt(generation, handle);
-      })
-    );
+    const open = async ({ key, cfg, spec }: StreamJob): Promise<void> => {
+      let handle: Awaited<ReturnType<typeof streamLlm>>;
+      try {
+        handle = await streamLlm(spec, {
+          onChunk: (ev) => {
+            if (!live()) return;
+            if (ev.type === 'delta') {
+              queueDelta(key, ev.text);
+              return;
+            }
+            setCells((prev) => {
+              const next = applyCellEvent(prev[key], ev, cfg);
+              return next ? { ...prev, [key]: next } : prev;
+            });
+          },
+          onEnd: (reason) => {
+            if (!live()) return;
+            // Apply any buffered tail before finalising the cell status.
+            flushDeltas();
+            setActiveCount((c) => Math.max(0, c - 1));
+            setCells((prev) => {
+              const cell = prev[key];
+              if (!cell) return prev;
+              return {
+                ...prev,
+                [key]: {
+                  ...cell,
+                  status: finalCellStatus(cell.status, reason),
+                  ...(reason === 'cancelled' && cell.status !== 'error'
+                    ? { error: 'Stopped before completion' }
+                    : {}),
+                },
+              };
+            });
+            void startNext();
+          },
+        });
+      } catch (cause) {
+        if (!live()) return;
+        // Stream never started: surface the error and release its activeCount slot.
+        setActiveCount((c) => Math.max(0, c - 1));
+        const message = cause instanceof Error ? cause.message : String(cause);
+        setCells((prev) => ({
+          ...prev,
+          [key]: { ...(prev[key] ?? { text: '' }), status: 'error', error: message },
+        }));
+        await startNext();
+        return;
+      }
+      // Stopped, unmounted or superseded while starting: cancel it now.
+      streams.adopt(generation, handle);
+    };
+    await Promise.all(jobs.slice(0, MAX_CONCURRENT_STREAMS).map(startNext));
   };
 
   return { cells, activeCount, start, stop };

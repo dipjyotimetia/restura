@@ -2,7 +2,6 @@ import { v4 as uuidv4 } from 'uuid';
 import type { ProtocolModule } from '@/features/registry/types';
 import { readPmRunContextOptions } from '@/features/scripts/lib/pmRunContextOptions';
 import { injectString } from '@/features/workflows/lib/variableHelpers';
-import { escapeRegExp } from '@/lib/shared/escapeRegExp';
 import { withoutSecretNames } from '@/lib/shared/resolveRequestScope';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { Response as ApiResponse, HttpRequest, Request } from '@/types';
@@ -22,27 +21,6 @@ function createDefaultHttpRequest(): HttpRequest {
     body: { type: 'none' },
     auth: { type: 'none' },
   };
-}
-
-/**
- * Default {{var}} resolver used when no caller-supplied resolver is provided.
- *
- * The legacy `executeRequest` API takes both an explicit `envVars` map *and*
- * a `resolveVariables(text, vars?)` callback. The two are intentionally
- * redundant: callers like `useHttpRequestPage` plug in a global resolver that
- * understands collection variables, environment variables, and dynamic
- * `$randomUuid`-style helpers. The registry contract only knows about a
- * flat variables map (`ctx.variables`), so we substitute a minimal resolver
- * here that walks the same map. Task 4.4+ will route registry calls through
- * the existing hooks, at which point this fallback gets exercised mainly by
- * synthetic / programmatic callers (e.g. tests, future scriptable runners).
- */
-function defaultResolveVariables(text: string, vars: Record<string, string>): string {
-  let result = text;
-  for (const [key, value] of Object.entries(vars)) {
-    result = result.replace(new RegExp(`{{${escapeRegExp(key)}}}`, 'g'), () => value);
-  }
-  return result;
 }
 
 function injectHttpVariables(
@@ -109,10 +87,11 @@ export const httpProtocol: ProtocolModule = {
       // reach Electron main so it materializes them at the wire (ADR-0007).
       ...(ctx.secretVariables ? { secretVariables: ctx.secretVariables } : {}),
       ...(ctx.secretNames ? { secretNames: ctx.secretNames } : {}),
+      // The registry has only the caller's flat map, not the environment store.
       // The second pass reads no secret: it could not tell a written token from
       // one a value brought in.
       resolveVariables: (text) =>
-        defaultResolveVariables(text, withoutSecretNames(variables, ctx.secretNames ?? [])),
+        injectString(text, withoutSecretNames(variables, ctx.secretNames ?? [])),
       ...(opts.collectionVars ? { collectionVars: opts.collectionVars } : {}),
       ...(opts.environmentVars ? { environmentVars: opts.environmentVars } : {}),
       ...(opts.iterationData ? { iterationData: opts.iterationData } : {}),
@@ -124,6 +103,7 @@ export const httpProtocol: ProtocolModule = {
       ...(opts.collectionId ? { scriptCollectionId: opts.collectionId } : {}),
       // Mid-flight cancellation (runner abort, Cancel in the response panel).
       signal: ctx.signal,
+      ...(ctx.bulk ? { bulk: true } : {}),
     });
     // Forward script results (pre-request + test) to the runner so the
     // Console panel sees logs/tests. `executeRequest` runs both scripts

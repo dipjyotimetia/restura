@@ -76,9 +76,14 @@ function buildMessages(system: string | undefined, userText: string): LlmChatMes
   return messages;
 }
 
-/** The user text for a case: its `prompt` var, else `input`, else the whole vars JSON. */
+/** What a case asks: its `prompt` variable, else `input`, else `question`. */
+export function casePrompt(vars: Record<string, string>): string | undefined {
+  return vars.prompt ?? vars.input ?? vars.question;
+}
+
+/** The user text for a case; one without a prompt sends its variables as JSON. */
 function caseUserText(vars: Record<string, string>): string {
-  return vars.prompt ?? vars.input ?? vars.question ?? JSON.stringify(vars);
+  return casePrompt(vars) ?? JSON.stringify(vars);
 }
 
 /** Run the arena end-to-end. Returns the raw pairwise matches for Elo folding. */

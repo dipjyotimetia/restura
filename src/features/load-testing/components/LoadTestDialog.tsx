@@ -1,6 +1,6 @@
 import { Gauge, Play, Square } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { v4 as uuidv4 } from 'uuid';
+import { useMemo, useState } from 'react';
+import { useStopToClose } from '@/components/shared/useStopToClose';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -13,7 +13,6 @@ import { TextField } from '@/components/ui/spatial';
 import { useNumberDraft, wholeNumber } from '@/hooks/useNumberDraft';
 import { computeLoadStats } from '@/lib/shared/loadStats';
 import { isElectron } from '@/lib/shared/platform';
-import { useLoadTestStore } from '@/store/useLoadTestStore';
 import type { LoadTestSetup } from '@/store/useUiStore';
 import type { HttpRequest } from '@/types';
 import { useLoadTest } from '../hooks/useLoadTest';
@@ -98,34 +97,13 @@ export function LoadTestDialog({ request, open, onClose, setup }: LoadTestDialog
       ]
     : [];
 
-  // Record each completed run once into the Runs panel's history.
-  const recordedRef = useRef(false);
-  const addRun = useLoadTestStore((s) => s.addRun);
   const handleRun = () => {
-    if (!request) return;
-    recordedRef.current = false;
-    start(request, { iterations, concurrency });
+    if (request) start(request, { iterations, concurrency });
   };
-  useEffect(() => {
-    if (!progress?.done || !stats || !request || recordedRef.current) return;
-    recordedRef.current = true;
-    addRun({
-      id: uuidv4(),
-      method: request.method,
-      url: request.url,
-      requestName: request.name || request.url,
-      request,
-      stats,
-      iterations,
-      concurrency,
-      stopped,
-      rps,
-      completedAt: Date.now(),
-    });
-  }, [progress?.done, stats, request, rps, addRun, iterations, concurrency, stopped]);
+  const { requestClose, notice } = useStopToClose(running, stop, onClose);
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={open} onOpenChange={(o) => !o && requestClose()}>
       <DialogContent className="max-w-xl">
         <DialogHeader icon={Gauge}>
           <DialogTitle>Load test</DialogTitle>
@@ -135,6 +113,7 @@ export function LoadTestDialog({ request, open, onClose, setup }: LoadTestDialog
         </DialogHeader>
 
         <div className="space-y-4">
+          {notice}
           <div className="grid grid-cols-[1fr_1fr_auto] items-end gap-x-3 gap-y-1.5">
             <label className="min-w-0" htmlFor="load-test-iterations">
               <span className="sp-label">Total requests</span>
@@ -225,6 +204,12 @@ export function LoadTestDialog({ request, open, onClose, setup }: LoadTestDialog
                 {progress.completed} / {progress.total} · {pct}%
                 {progress.done && (stopped ? ' · stopped' : ' · done')}
               </div>
+              {progress.throttled && (
+                <p role="status" className="text-sp-11 text-warning">
+                  Restura&rsquo;s own request limit is reached: waiting before sending more. These
+                  requests are not counted as errors.
+                </p>
+              )}
 
               {stats && (
                 <>

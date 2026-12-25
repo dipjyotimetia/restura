@@ -73,6 +73,7 @@ describe('ProviderSetupCard', () => {
 });
 
 describe('Composer', () => {
+  beforeEach(() => useAiChatStore.setState({ composerDraft: '' }));
   const box = () => screen.getByLabelText('Chat message');
 
   it('sends trimmed text on click and resets the box', () => {

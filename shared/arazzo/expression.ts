@@ -7,6 +7,7 @@
  */
 import { JSONPath } from 'jsonpath-plus';
 import { isRecord, readKey } from '../object-keys';
+import { findJsonPath, jsonPathProblem } from './json-path';
 
 export interface ArazzoHttpExchange {
   url?: string;
@@ -269,10 +270,14 @@ export function isSelectorObject(value: unknown): value is {
   );
 }
 
-/** Applies a JSONPath query in safe mode (no script evaluation). */
+/**
+ * Applies a JSONPath query. Paths outside RFC 9535 that older Restura versions
+ * ran (`$..[(@.length-1)]`) still go to jsonpath-plus, in its safe mode.
+ */
 export function queryJsonPath(value: unknown, path: string): unknown[] {
   const json = maybeParseJson(value);
   if (json === null || typeof json !== 'object') return [];
+  if (jsonPathProblem(path) === undefined) return findJsonPath(json, path);
   const result = JSONPath({ path, json, eval: 'safe', wrap: true }) as unknown;
   return Array.isArray(result) ? result : [];
 }

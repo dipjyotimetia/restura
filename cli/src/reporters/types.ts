@@ -61,6 +61,13 @@ export interface RequestRunResult {
   notSent?: boolean;
   /** A pre-request script called `pm.execution.skipRequest()`: nothing was sent. */
   skipped?: boolean;
+  /** What this row is when it is not a request: an Arazzo sub-workflow or message step. */
+  kind?: 'workflow' | 'kafka' | 'mqtt' | 'sse';
+  /**
+   * An Arazzo step that failed, for this reason, and that a retry or a goto of the
+   * workflow made up for: it counts as passed.
+   */
+  recovered?: string;
   /** `console.*` output of this request's scripts, pre-request first; absent when none. */
   consoleLogs?: ScriptConsoleLine[];
   /**

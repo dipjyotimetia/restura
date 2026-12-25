@@ -21,7 +21,7 @@
  */
 
 import { CREDENTIAL_HEADER_NAMES } from '../credential-header-names';
-import { bodyTokenPatterns, headerDenylistRegex } from '../secret-patterns';
+import { bodyTokenPatterns, headerDenylistRegex, maskBodyTokens } from '../secret-patterns';
 import { isLoopbackAddress, isRfc1918Address } from '../url-validation';
 import { readableProviderError } from './provider-error';
 import { isLocalProvider, type Provider } from './types';
@@ -61,11 +61,7 @@ export function redactHeaders(
 
 export function redactBody(body: string, mode: RedactionMode): string {
   if (mode === 'raw') return body;
-  let out = body;
-  for (const re of BODY_TOKEN_PATTERNS) {
-    out = out.replace(re, '[REDACTED]');
-  }
-  return out;
+  return maskBodyTokens(body, '[REDACTED]', BODY_TOKEN_PATTERNS);
 }
 
 export function redactEnvironment(

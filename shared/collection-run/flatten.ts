@@ -176,8 +176,10 @@ export function flattenCollection(
         item,
         folderPath: inherited.names,
         folderVariables: inherited.variables,
-        preRequestScript: combineScripts([...inherited.pre, req.preRequestScript]),
-        testScript: combineScripts([...inherited.test, req.testScript]),
+        preRequestScript: combineScripts([...inherited.pre, req.preRequestScript], {
+          levels: true,
+        }),
+        testScript: combineScripts([...inherited.test, req.testScript], { levels: true }),
         inheritedAuth: isNoAuth(item) ? NO_AUTH : inherited.auth,
         ...(blocked ? { blocked } : {}),
       });

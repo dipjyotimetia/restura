@@ -64,6 +64,11 @@ function MessageImpl({ message, onRetry }: Props) {
             {message.errorMessage}
           </div>
         )}
+        {message.status === 'done' && message.stopped && (
+          <div role="note" className="text-xs text-sp-muted [&:not(:first-child)]:mt-2">
+            Stopped before the reply was complete.
+          </div>
+        )}
         {message.status === 'done' && incomplete && (
           <div role="note" className="mt-2 text-xs text-warning">
             {incomplete}.{' '}

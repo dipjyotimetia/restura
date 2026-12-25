@@ -46,6 +46,28 @@ describe('redactHeaders', () => {
 });
 
 describe('redactBody', () => {
+  it('keeps the field names, so masked JSON is still JSON', () => {
+    const body = JSON.stringify({
+      access_token: 'aaaaaaaaaaaa',
+      password: 'BSECRET-hunter',
+      api_key: 'kkkkkkkkkkkk',
+      Authorization: 'Basic dXNlcjpwYXNzd29yZDEyMw==',
+      session: 'abc',
+    });
+    const out = redactBody(body, 'default');
+    expect(JSON.parse(out)).toEqual({
+      access_token: '[REDACTED]',
+      password: '[REDACTED]',
+      api_key: '[REDACTED]',
+      Authorization: '[REDACTED]',
+      session: 'abc',
+    });
+    expect(detectUnredactedSecrets(out)).toBe(false);
+    expect(redactBody('?X-Amz-Signature=abcdef0123456789&x=1', 'default')).toBe(
+      '?X-Amz-Signature=[REDACTED]&x=1'
+    );
+  });
+
   it('masks JWTs in body text', () => {
     const jwt =
       'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV_adQssw5c';

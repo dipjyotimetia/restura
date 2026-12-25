@@ -216,7 +216,10 @@ async function startMockServerNow(opts: {
         }
       })();
 
-      const route = matchRoute(routes, method, pathname);
+      // A server answers HEAD wherever it answers GET; Node leaves the body out.
+      const route =
+        matchRoute(routes, method, pathname) ??
+        (method === 'HEAD' ? matchRoute(routes, 'GET', pathname) : null);
       if (!route) {
         res.writeHead(404, jsonHeaders);
         res.end(JSON.stringify({ error: 'No matching mock route', method, path: pathname }));

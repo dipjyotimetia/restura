@@ -13,7 +13,7 @@ import { useHistoryStore } from '@/store/useHistoryStore';
 import { useMockStore } from '@/store/useMockStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useWorkflowStore } from '@/store/useWorkflowStore';
-import type { Collection, CollectionItem, OpenAPIDocument } from '@/types';
+import type { Collection, CollectionItem, MockRoute, OpenAPIDocument } from '@/types';
 import type { RunnerScope } from '../components/CollectionRunnerDialog';
 import type { SettingsTarget } from '../components/CollectionSettingsDialog';
 import type { ExportFormat } from '../components/SidebarCollectionsPanel';
@@ -297,34 +297,42 @@ export function useCollectionSidebarCommands() {
     const collection = useCollectionStore.getState().getCollectionById(collectionId);
     if (!collection) return;
     const historyRoutes = buildMockRoutes(collection, useHistoryStore.getState().history);
-    let specRouteCount = 0;
     let routes = historyRoutes;
+    let specRoutes: MockRoute[] = [];
     if (collection.contractSpec) {
       const loaded = await loadContractSpec(collection.contractSpec);
       if (loaded.ok) {
-        routes = mergeMockRoutes(
-          historyRoutes,
-          buildMockRoutesFromSpec(loaded.spec as OpenAPIDocument)
-        );
-        specRouteCount = routes.length - historyRoutes.length;
+        specRoutes = buildMockRoutesFromSpec(loaded.spec as OpenAPIDocument);
+        routes = mergeMockRoutes(historyRoutes, specRoutes);
       } else toast.warning(`Attached OpenAPI spec failed to load: ${loaded.error}`);
     }
     if (routes.length === 0) {
       toast.warning('No HTTP requests or OpenAPI spec to mock in this collection');
       return;
     }
-    const result = await api.mock.start({ collectionId, routes });
+    const result = await api.mock.start({
+      collectionId,
+      routes: routes.map(({ stub: _stub, ...route }) => route),
+    });
     if (!result.ok) {
       toast.error(`Failed to start mock server: ${result.error}`);
       return;
     }
     mockStore.setStatus(result.status);
-    mockStore.setRoutes(routes.map((route) => ({ method: route.method, path: route.path })));
+    mockStore.setRoutes(
+      routes.map(({ method, path, stub }) => ({ method, path, ...(stub ? { stub } : {}) }))
+    );
+    const stubs = routes.filter((route) => route.stub).length;
+    const fromSpec = routes.filter((route) => specRoutes.includes(route)).length;
+    const recorded = routes.length - stubs - fromSpec;
     toast.success(`Mock server running at ${result.status.baseUrl}`, {
-      description:
-        specRouteCount > 0
-          ? `${historyRoutes.length} from history · ${specRouteCount} from spec`
-          : `${result.status.routeCount} route${result.status.routeCount === 1 ? '' : 's'} · replays recorded responses`,
+      description: [
+        `${recorded} recorded`,
+        ...(fromSpec > 0 ? [`${fromSpec} from the spec`] : []),
+        ...(stubs > 0
+          ? [`${stubs} without a recorded response, answering with a placeholder`]
+          : []),
+      ].join(' · '),
     });
   }, []);
 

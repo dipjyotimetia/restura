@@ -9,6 +9,7 @@ type StreamEvent =
   | { type: 'tool_call'; id: string; name: string; input: string }
   | { type: 'usage'; usage: Record<string, unknown> }
   | { type: 'error'; message: string }
+  | { type: 'stop'; reason: 'end' }
   | { type: 'wait'; promise: Promise<void> };
 
 const h = vi.hoisted(() => ({
@@ -158,6 +159,7 @@ beforeEach(() => {
   h.toast.error.mockReset();
   h.toast.success.mockReset();
   h.toast.info.mockReset();
+  useAiChatStore.setState({ composerDraft: '' });
   useRequestStore.setState({ tabs: [], activeTabId: null });
   configure('anthropic');
 });
@@ -269,6 +271,23 @@ describe('ChatPanel chat flow', () => {
     expect(h.cancel).toHaveBeenCalledWith({ streamId: expect.any(String) });
     await act(async () => gate.resolve());
     await waitFor(() => expect(screen.getByRole('button', { name: 'Send' })).toBeInTheDocument());
+    expect(screen.getByText('Stopped before the reply was complete.')).toBeInTheDocument();
+  });
+
+  it('a reply that had already ended is not marked stopped', async () => {
+    const gate = deferred();
+    h.turns.push([
+      { type: 'delta', text: 'all' },
+      { type: 'stop', reason: 'end' },
+      { type: 'wait', promise: gate.promise },
+    ]);
+    render(<ChatPanel onClose={() => {}} />);
+    send('hi');
+    await waitFor(() => expect(activeMessages().at(-1)?.text).toBe('all'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop' }));
+    await act(async () => gate.resolve());
+    await waitFor(() => expect(activeMessages().at(-1)?.status).toBe('done'));
+    expect(screen.queryByText('Stopped before the reply was complete.')).toBeNull();
   });
 
   it('cancels an in-flight stream when the panel unmounts', async () => {
@@ -277,9 +296,16 @@ describe('ChatPanel chat flow', () => {
     const { unmount } = render(<ChatPanel onClose={() => {}} />);
     send('hi');
     await screen.findByRole('button', { name: 'Stop' });
+    fireEvent.change(screen.getByLabelText('Chat message'), { target: { value: 'next one' } });
     unmount();
     expect(h.cancel).toHaveBeenCalledTimes(1);
     await act(async () => gate.resolve());
+    // Opened again: the cut reply says so and the typed message is still there.
+    render(<ChatPanel onClose={() => {}} />);
+    expect(screen.getByLabelText('Chat message')).toHaveValue('next one');
+    await waitFor(() =>
+      expect(screen.getByText('Stopped before the reply was complete.')).toBeInTheDocument()
+    );
   });
 
   it('toggles agent actions and advertises tools only when on', async () => {

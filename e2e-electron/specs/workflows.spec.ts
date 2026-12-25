@@ -410,11 +410,15 @@ test.describe('Desktop workflows', () => {
 
     const editor = page.getByRole('dialog', { name: 'Workflow: graph-blocks' });
     await expect(editor.getByText('START')).toBeVisible();
+    // Values, waits and requests go into the container that is selected.
     await editor.getByRole('button', { name: 'Sequence', exact: true }).click();
     await editor.getByRole('button', { name: 'List' }).click();
     await editor.getByRole('button', { name: 'For each', exact: true }).click();
     await editor.getByRole('button', { name: 'Wait' }).click();
     await editor.getByRole('button', { name: /GET Workflow GET/ }).click();
+    await expect(editor.getByRole('list', { name: 'Blocks inside each1' })).toContainText(
+      'request1'
+    );
     await editor.getByRole('button', { name: 'Validate & save' }).click();
     await expect(editor.getByText('Saved as a validated workflow.')).toBeVisible();
 
@@ -429,11 +433,21 @@ test.describe('Desktop workflows', () => {
       getMonacoEditorValue(page, editor.locator('.monaco-editor:visible'))
     ).resolves.toContain('Workflow%20GET');
 
+    await editor.getByRole('tab', { name: 'Workflow JSON' }).click();
+    const withItems = JSON.parse(workflowJson);
+    withItems.do[1].sequence1.do[0].set1.set.value = ['a', 'b'];
+    await fillMonacoEditor(
+      page,
+      editor.locator('.monaco-editor:visible'),
+      JSON.stringify(withItems)
+    );
+    await editor.getByRole('button', { name: 'Validate & save' }).click();
     await editor.getByRole('button', { name: 'Run' }).click();
     const runDialog = page.getByRole('dialog', { name: /graph-blocks/ });
     await runDialog.getByRole('button', { name: 'Run workflow' }).click();
     await expectSuccess(runDialog);
-    expect(servers.http.requests().some((request) => request.path === '/json')).toBe(true);
+    // Once per item of the loop it was put into.
+    expect(servers.http.requests().filter((request) => request.path === '/json')).toHaveLength(2);
     await runDialog.getByRole('button', { name: 'Close' }).first().click();
   });
 

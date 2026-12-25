@@ -1,4 +1,4 @@
-import type { OwsBindings } from '@shared/ows/bindings';
+import { collectOwsCalls, type OwsBindings } from '@shared/ows/bindings';
 import { getGraphqlOperation } from '@shared/ows/graphql-operation';
 import type { OwsWorkflow } from '@shared/ows/workflow-profile';
 import type { CollectionItem, HttpRequest } from '@/types';
@@ -9,25 +9,6 @@ export interface WorkflowGraphqlMutation {
   name: string;
 }
 
-function visitCalls(list: unknown, path: string, callback: (taskPath: string) => void): void {
-  if (!Array.isArray(list)) return;
-  for (const [index, entry] of list.entries()) {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) continue;
-    const named = Object.entries(entry as Record<string, unknown>)[0];
-    if (!named) continue;
-    const [name, task] = named;
-    if (!task || typeof task !== 'object' || Array.isArray(task)) continue;
-    const value = task as Record<string, unknown>;
-    const taskPath = `${path}/${index}/${name}`;
-    if (value.call === 'http') callback(taskPath);
-    if ('do' in value) visitCalls(value.do, `${taskPath}/do`, callback);
-    if ('try' in value) visitCalls(value.try, `${taskPath}/try`, callback);
-    if (value.catch && typeof value.catch === 'object' && 'do' in value.catch) {
-      visitCalls((value.catch as { do?: unknown }).do, `${taskPath}/catch/do`, callback);
-    }
-  }
-}
-
 /** Find every saved GraphQL mutation before the runner is allowed to dispatch. */
 export function findWorkflowGraphqlMutations(
   workflow: OwsWorkflow,
@@ -35,11 +16,11 @@ export function findWorkflowGraphqlMutations(
   items: CollectionItem[]
 ): WorkflowGraphqlMutation[] {
   const mutations: WorkflowGraphqlMutation[] = [];
-  visitCalls(workflow.do, '/do', (taskPath) => {
+  for (const { taskPath } of collectOwsCalls(workflow)) {
     const binding = bindings.tasks[taskPath];
-    if (!binding || !('protocol' in binding) || binding.protocol !== 'graphql') return;
+    if (!binding || !('protocol' in binding) || binding.protocol !== 'graphql') continue;
     const request = findRequestByReference(items, binding.resourceId);
-    if (request?.type !== 'http') return;
+    if (request?.type !== 'http') continue;
     let operation: ReturnType<typeof getGraphqlOperation>;
     try {
       operation = getGraphqlOperation(request as HttpRequest);
@@ -50,6 +31,6 @@ export function findWorkflowGraphqlMutations(
     if (operation.kind === 'mutation') {
       mutations.push({ taskPath, name: operation.name ?? binding.resourceId });
     }
-  });
+  }
   return mutations;
 }

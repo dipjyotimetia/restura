@@ -28,19 +28,11 @@ import { executeRequest } from '@/features/http/lib/requestExecutor';
 import { reportTransportError } from '@/features/http/lib/transportOutcome';
 import type { ProtocolModule } from '@/features/registry/types';
 import { readPmRunContextOptions } from '@/features/scripts/lib/pmRunContextOptions';
-import { escapeRegExp } from '@/lib/shared/escapeRegExp';
+import { injectString } from '@/features/workflows/lib/variableHelpers';
 import { withoutSecretNames } from '@/lib/shared/resolveRequestScope';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { Response as ApiResponse, HttpRequest } from '@/types';
 import { graphqlProtocolMeta } from './protocolMeta';
-
-function defaultResolveVariables(text: string, vars: Record<string, string>): string {
-  let result = text;
-  for (const [key, value] of Object.entries(vars)) {
-    result = result.replace(new RegExp(`{{${escapeRegExp(key)}}}`, 'g'), () => value);
-  }
-  return result;
-}
 
 /**
  * Saved GraphQL requests retain the query document as `body.raw` and a
@@ -82,10 +74,11 @@ export const graphqlProtocol: ProtocolModule = {
         envVars: { ...variables },
         globalSettings,
         signal: ctx.signal,
+        ...(ctx.bulk ? { bulk: true } : {}),
         // The second pass reads no secret: it could not tell a written token from
         // one a value brought in.
         resolveVariables: (text) =>
-          defaultResolveVariables(text, withoutSecretNames(variables, ctx.secretNames ?? [])),
+          injectString(text, withoutSecretNames(variables, ctx.secretNames ?? [])),
         ...(ctx.secretVariables ? { secretVariables: ctx.secretVariables } : {}),
         ...(ctx.secretNames ? { secretNames: ctx.secretNames } : {}),
         ...(opts.collectionVars ? { collectionVars: opts.collectionVars } : {}),

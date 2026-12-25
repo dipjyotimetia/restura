@@ -3,6 +3,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { rowText } from '@shared/collection-run/data-rows';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import type { Reporter } from '../../reporters/types';
 import { loadIterationData } from '../dataLoader';
@@ -103,11 +104,13 @@ items:
     expect(outcome.errorMessage).toMatch(/no response/);
   });
 
-  it('--data JSON keeps nested values as JSON and tolerates a BOM, like the app', async () => {
+  it('--data JSON keeps its types for scripts, is text in {{variables}} and tolerates a BOM', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'restura-data-'));
     const file = join(dir, 'rows.json');
     writeFileSync(file, `﻿${JSON.stringify([{ payload: { a: 1 }, list: [1, 2], n: 3, '': 'x' }])}`);
-    expect(await loadIterationData(file)).toEqual([{ payload: '{"a":1}', list: '[1,2]', n: '3' }]);
+    const [row] = await loadIterationData(file);
+    expect(row).toEqual({ payload: { a: 1 }, list: [1, 2], n: 3 });
+    expect(rowText(row ?? {})).toEqual({ payload: '{"a":1}', list: '[1,2]', n: '3' });
   });
 
   it('a legacy _collection.yaml auth is inherited by requests with no auth of their own', async () => {

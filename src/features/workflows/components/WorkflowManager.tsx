@@ -303,6 +303,7 @@ export function WorkflowManager({
             onChange={(event) => setWorkflowName(event.target.value)}
             onKeyDown={(event) => isKeyPress(event, 'Enter') && create()}
           />
+          <SavedName typed={workflowName} saved={freeName(workflowName)} />
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowNewDialog(false)}>
               Cancel
@@ -325,6 +326,7 @@ export function WorkflowManager({
             onChange={(event) => setWorkflowName(event.target.value)}
             onKeyDown={(event) => isKeyPress(event, 'Enter') && rename()}
           />
+          <SavedName typed={workflowName} saved={normalizeWorkflowName(workflowName)} />
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditingWorkflow(null)}>
               Cancel
@@ -347,5 +349,15 @@ export function WorkflowManager({
         onConfirm={() => pendingDelete && removeWorkflow(pendingDelete.id)}
       />
     </div>
+  );
+}
+
+/** Workflow names are plain identifiers, so say what a typed one becomes. */
+function SavedName({ typed, saved }: { typed: string; saved: string }) {
+  if (!typed.trim() || typed.trim() === saved) return null;
+  return (
+    <p role="status" className="text-xs text-muted-foreground">
+      Saved as <b>{saved}</b>: names hold only a to z, 0 to 9 and dashes.
+    </p>
   );
 }

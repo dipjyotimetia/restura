@@ -1,10 +1,10 @@
+import { summarizeVars } from '@shared/ai-lab/summarizeVars';
 import { X } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Floater } from '@/components/ui/spatial';
 import { cn } from '@/lib/shared/utils';
 import { modelKey } from '../lib/modelOptions';
-import { summarizeVars } from '../lib/summarizeVars';
 import type { Dataset, DatasetCase, EvalCellResult, EvalRun } from '../types';
 import { CompletionBadges } from './CompletionBadges';
 import { labelForModel, type ModelStats } from './ReportSummary';

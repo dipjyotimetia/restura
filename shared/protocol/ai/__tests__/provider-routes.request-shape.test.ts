@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PROVIDER_ROUTES } from '../provider-routes';
+import { PROVIDER_ROUTES, resolveBaseUrl } from '../provider-routes';
 import type { ChatRequestSpec } from '../types';
 
 function spec(provider: ChatRequestSpec['provider'], extra?: Partial<ChatRequestSpec>) {
@@ -132,5 +132,34 @@ describe('Anthropic thinking replay', () => {
       { type: 'redacted_thinking', data: 'd' },
       { type: 'text', text: 'done' },
     ]);
+  });
+
+  it.each([
+    ['openai-compatible', 'http://127.0.0.1:1234/v1/', 'http://127.0.0.1:1234'],
+    ['openai-compatible', 'https://api.groq.com/openai/v1', 'https://api.groq.com/openai'],
+    ['openai-compatible', 'http://h/v10', 'http://h/v10'],
+    ['ollama', 'http://localhost:11434/v1', 'http://localhost:11434'],
+    ['anthropic', 'https://api.anthropic.com/v1', 'https://api.anthropic.com'],
+    ['azure-openai', 'https://r.openai.azure.com/openai/v1', 'https://r.openai.azure.com'],
+    ['gemini', 'https://g.test/v1beta', 'https://g.test'],
+    ['bedrock', 'https://b.test/v1', 'https://b.test/v1'],
+    ['openai', undefined, 'https://api.openai.com'],
+  ] as const)('%s: a base URL of %s means %s', (provider, given, expected) => {
+    expect(resolveBaseUrl(provider, given)).toBe(expected);
+  });
+
+  it('sends to one /v1 when the base URL already ends in it', () => {
+    const built = PROVIDER_ROUTES['openai-compatible'].buildRequest(
+      {
+        provider: 'openai-compatible',
+        model: 'm',
+        messages: [{ role: 'user', content: 'x' }],
+        apiKeyHandleId: '',
+        rawMode: false,
+        baseUrlOverride: 'http://127.0.0.1:1234/v1',
+      },
+      ''
+    );
+    expect(built.url).toBe('http://127.0.0.1:1234/v1/chat/completions');
   });
 });
