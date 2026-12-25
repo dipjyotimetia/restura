@@ -226,7 +226,7 @@ Please report security vulnerabilities privately as described in [SECURITY.md](S
 
 <div align="center">
 
-Released under the [MIT License](LICENSE) · Made by [dipjyotimetia](https://github.com/dipjyotimetia)
+Released under the [MIT License](LICENSE) · Made by [Dipjyoti Metia](https://dipjyoti.dev/)
 
 <sub>If Restura saves you a context-switch, a ⭐ helps other developers find it.</sub>
 
