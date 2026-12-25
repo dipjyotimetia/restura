@@ -519,7 +519,7 @@ class SseManager {
               // A refusal is in the log already, with its status and body.
               message: /^HTTP \d/.test(ev.reason ?? '')
                 ? 'Not connected'
-                : `Stream closed${ev.reason ? `: ${ev.reason}` : ''}`,
+                : (ev.answer ?? `Stream closed${ev.reason ? `: ${ev.reason}` : ''}`),
               fatal: ev.fatal === true,
             });
           },

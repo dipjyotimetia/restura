@@ -115,15 +115,6 @@ describe('sseManager (web)', () => {
     expect(messages(id)).toContain(`Connected to ${URL_}?k=[REDACTED]`);
   });
 
-  it('says so when the reply is no event stream, instead of a silent close', async () => {
-    mockExecute.mockResolvedValue(response(['{"a":1}'], { contentType: 'application/json' }));
-    sseManager.connect(id, URL_, {}, { autoReconnect: false });
-    await vi.advanceTimersByTimeAsync(0);
-    expect(messages(id).at(-1)).toMatch(
-      /^Stream closed: the server answered with application\/json, not with an event stream/
-    );
-  });
-
   it('streams events, tracks open state and reports a clean close', async () => {
     mockExecute.mockResolvedValue(
       response(['retry: 50\nid: 1\nevent: tick\ndata: a\n\n'], { contentType: 'text/plain' })
@@ -383,6 +374,15 @@ describe('sseManager (Electron)', () => {
     expect(conn(id).lastEventId).toBe('3');
     emit('sse:close', {});
     expect(messages(id).some((m) => m.startsWith('Reconnecting in 40 ms'))).toBe(true);
+  });
+
+  it('says what a reply that is no event stream was, as on the web', () => {
+    sseManager.connect(id, URL_);
+    emit('sse:open');
+    const answer = 'The server answered 200 with text/html, not with an event stream\n<h1>';
+    emit('sse:close', { reason: 'stream ended', fatal: true, answer });
+    expect(messages(id)).toEqual([`Connected to ${URL_}`, answer]);
+    expect(conn(id).status).toBe('disconnected');
   });
 
   it('closes without a reason or payload fields and reconnects', async () => {

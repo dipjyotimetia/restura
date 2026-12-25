@@ -40,7 +40,7 @@ interface BridgeLog {
 }
 
 function installFakeElectron(
-  opts: { sseConnectResult?: { success: boolean; error?: string } } = {}
+  opts: { sseAnswer?: string; sseConnectResult?: { success: boolean; error?: string } } = {}
 ) {
   const log: BridgeLog = { wsConnects: [], sseConnects: [], sseDisconnects: [] };
   const sockets = new Map<string, WebSocket>();
@@ -95,6 +95,11 @@ function installFakeElectron(
     }) => {
       log.sseConnects.push({ url: cfg.url, headers: cfg.headers, jsonBody: cfg.jsonBody });
       if (opts.sseConnectResult) return opts.sseConnectResult;
+      if (opts.sseAnswer) {
+        const reason = 'stream ended';
+        fire(`sse:close:${cfg.connectionId}`, { reason, fatal: true, answer: opts.sseAnswer });
+        return { success: true };
+      }
       const ac = new AbortController();
       sseAborts.set(cfg.connectionId, ac);
       const res = await fetch(cfg.url, {
@@ -496,6 +501,15 @@ describe('graphql-sse client (distinct connections)', () => {
     });
     const msgs = await run(sseServer.url, { protocol: 'graphql-sse' });
     expect(msgs.at(-1)).toMatchObject({ type: 'error', error: 'URL rejected by SSRF policy' });
+  });
+
+  it('fails on desktop when the answer was no event stream', async () => {
+    installFakeElectron({ sseAnswer: 'The server answered 200 with text/html' });
+    const msgs = await run(sseServer.url, { protocol: 'graphql-sse' });
+    expect(msgs.at(-1)).toMatchObject({
+      type: 'error',
+      error: 'The server answered 200 with text/html',
+    });
   });
 
   it('disconnects the IPC stream when cancelled', async () => {

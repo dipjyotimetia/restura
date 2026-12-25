@@ -472,18 +472,6 @@ describe('sse-handler close payload (#848 reconnect)', () => {
     expect(payload).toEqual({ reason: 'stream ended', lastEventId: '2', retry: 1500 });
   });
 
-  it('names the content type of a reply that is no event stream', async () => {
-    const payload = await closePayloadFor('json', {
-      status: 200,
-      headers: { 'content-type': 'application/json; charset=utf-8' },
-      body: '{"a":1}',
-    });
-    expect(payload).toMatchObject({
-      reason: expect.stringMatching(/^the server answered with application\/json, not with/),
-      fatal: true,
-    });
-  });
-
   it.each([
     ['204', 204, 'text/event-stream', 'stream ended'],
     ['a wrong content type', 200, 'application/json', 'stream ended'],
@@ -536,14 +524,18 @@ describe('sse-handler close payload (#848 reconnect)', () => {
   it('says what an answer without events was, and puts a broken-off stream in words', async () => {
     const errorOf = (id: string) =>
       mockEmitTo.mock.calls.find((c) => c[1] === `sse:error:${id}`)?.[2].message;
-    await closePayloadFor('page', {
+    const page = await closePayloadFor('page', {
       status: 200,
       headers: { 'content-type': 'text/html' },
       body: '<h1>Sign in</h1>',
     });
-    expect(errorOf('page')).toBe(
-      'The server answered 200 with text/html, not with an event stream\n<h1>Sign in</h1>'
-    );
+    expect(page).toEqual({
+      reason: 'stream ended',
+      fatal: true,
+      answer: 'The server answered 200 with text/html, not with an event stream\n<h1>Sign in</h1>',
+    });
+    // Not an error: that would fail a run which the web app and the CLI finish.
+    expect(mockEmitTo.mock.calls.some((c) => c[1] === 'sse:error:page')).toBe(false);
 
     const body = new ReadableStream({
       pull: (controller) => controller.error(new TypeError('terminated')),

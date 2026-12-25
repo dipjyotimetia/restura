@@ -94,6 +94,22 @@ describe('graphql-sse over the masked Worker stream (web)', () => {
     await vi.waitFor(() => expect(cancel).toHaveBeenCalled());
   });
 
+  it('fails on an answer that is no event stream, such as a login page', async () => {
+    const page = () =>
+      new Response('<h1>Sign in</h1>', {
+        headers: { 'content-type': 'text/html', 'x-restura-proxy': '1' },
+      });
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(async () => page())
+    );
+    const { sink, done } = collect();
+    subscribeGraphQLSse(OP, sink);
+    expect((await done).error).toBe(
+      'The server answered 200 with text/html, not with an event stream\n<h1>Sign in</h1>'
+    );
+  });
+
   it('still streams events from a marked upstream 200', async () => {
     vi.stubGlobal(
       'fetch',

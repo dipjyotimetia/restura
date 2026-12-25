@@ -1,8 +1,11 @@
+import { isReconnectableSseResponse } from '@shared/protocol/sse-parser';
+import { watchForPlainAnswer } from '@shared/protocol/sse-run';
 import { type ParsedSseEvent, SseStreamReader } from '@shared/protocol/sse-stream-reader';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { createSseDesktopAdapter } from '@/lib/shared/streaming/desktopStreamAdapter';
 import { openStreamSession } from '@/lib/shared/streaming/streamSession';
 import { executeProxiedStreamingRequest } from '@/lib/shared/transport';
+import type { SseClosePayload } from '../../../../electron/types/api/protocols';
 import type { MainSideHandshakeAuth } from './electronGraphQLSocket';
 import {
   operationPayload,
@@ -112,18 +115,26 @@ function viaProxy(
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
       const parser = new SseStreamReader();
+      const contentType = response.headers.get('content-type');
+      const isStream = isReconnectableSseResponse(response.status, contentType);
+      const plain = watchForPlainAnswer(response.status, contentType, isStream);
+      let events = 0;
       let complete = false;
       const onEvent = (e: ParsedSseEvent): void => {
+        events += 1;
         if (!done && !complete && handleEvent(e, sink) === 'complete') complete = true;
       };
       while (!complete) {
         const { done: eof, value } = await reader.read();
         if (eof) break;
-        parser.feed(decoder.decode(value, { stream: true }), onEvent);
+        const text = decoder.decode(value, { stream: true });
+        plain.feed(text);
+        parser.feed(text, onEvent);
       }
       parser.feed(decoder.decode(), onEvent);
       if (complete) await reader.cancel().catch(() => {});
-      settle(() => sink.complete());
+      const answer = plain.message(events);
+      settle(() => (answer ? sink.error(new Error(answer)) : sink.complete()));
     } catch (err) {
       if (controller.signal.aborted) return;
       settle(() => sink.error(err));
@@ -187,8 +198,9 @@ function viaElectron(
         error: (payload) => {
           lastError = (payload as { message?: string } | undefined)?.message ?? 'SSE error';
         },
-        close: () => {
-          settle(() => (lastError ? sink.error(new Error(lastError)) : sink.complete()));
+        close: (payload) => {
+          const failure = lastError ?? (payload as Partial<SseClosePayload> | undefined)?.answer;
+          settle(() => (failure ? sink.error(new Error(failure)) : sink.complete()));
         },
       },
     }
