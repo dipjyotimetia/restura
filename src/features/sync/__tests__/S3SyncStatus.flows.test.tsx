@@ -144,7 +144,10 @@ describe('S3SyncStatus', () => {
     useSyncStore.setState({
       bindings: { c1: binding },
       runtime: {
-        c1: { busy: false, secretConflicts: [{ id: '/request:A#0', kind: 'item', label: 'A' }] },
+        c1: {
+          busy: false,
+          secretConflicts: [{ id: '/request:A#0', kind: 'item', label: 'A', blanks: [] }],
+        },
       },
     });
     h.resolveApplyConflicts.mockImplementationOnce(async () => {
@@ -157,7 +160,7 @@ describe('S3SyncStatus', () => {
   });
 
   it('stays quiet while secret choices remain and reports a failed apply', async () => {
-    const secretConflicts = [{ id: '/request:A#0', kind: 'item' as const, label: 'A' }];
+    const secretConflicts = [{ id: '/request:A#0', kind: 'item' as const, label: 'A', blanks: [] }];
     useSyncStore.setState({
       bindings: { c1: binding },
       runtime: { c1: { busy: false, secretConflicts } },

@@ -163,6 +163,38 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Fixed
 
+- **A Git merge no longer loses a teammate's work without a word** (desktop).
+  **Unstage** and **Discard** are gone while a merge is open, a file with
+  conflict markers cannot be staged, and a merge commit is refused while one is
+  left. A request that one person deleted and the other changed can now be
+  deleted in the resolver, and a merge that conflicts in `opencollection.yml`
+  can be finished after a restart.
+- **Git merges ask less.** Two people adding requests no longer conflict in
+  Restura's own `.restura-managed-files.json`, nor in where workflow steps sit
+  on the canvas, and a request added to a folder the other person renamed goes
+  into the renamed folder.
+- **Git Sync commits workflows** saved next to the collection. One workflow used
+  to block Sync for good.
+- **Branches such as `fix/#123` or `renovate/foo@2`** can be switched to, merged,
+  pushed and synced. Every name Git allows works.
+- **A Git remote that does not answer** no longer leaves a dialog that says
+  "Detached HEAD, working tree clean": it says that Sync is still running and
+  offers **Cancel**, and a time-out is reported in words. Smaller fixes: conflicts
+  name the variable or header, merge commits leave out Git's `# Conflicts` note,
+  and a detached HEAD is no longer listed as a branch.
+- **Bucket sync follows renames.** A folder renamed on one device and edited on
+  another used to split in two, the second without its auth and variables, or ask
+  whether to delete the request. Open tabs stay linked to their requests.
+- **Bucket sync: taking the remote version keeps your own secrets** where nothing
+  about them changed, and says which ones you have to enter again. The only way
+  to keep a token used to be **Keep local**, which undid the other person's
+  changes for everyone. A wrong clock and expired credentials get their own
+  messages.
+- **Resolving a cloud-drive conflict copy asks once.** A second question about
+  "unsaved local changes" that nobody made could undo the choice. An edit made
+  while the first question is open is no longer lost.
+- **A folder collection's menu shows Git… and Sync to disk right after a start**
+  with an unreadable root file.
 - **A folder collection keeps `{{variable}}` in auth fields.** `{{token}}`,
   `Bearer {{token}}` and the like are saved, exported and synced as typed. Every
   save used to blank them, for the whole team, and Git Sync refused them.

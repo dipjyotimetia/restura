@@ -68,6 +68,20 @@ One request file with a conflict marker used to keep a whole folder closed on de
 
 Rejected: refusing every save while a file is unreadable (one broken file would hold all other edits back), and writing the held request under a second name (a duplicate once the file is fixed).
 
+## Amendment (2026-12-25): a save leaves other people's files alone
+
+A folder is shared through Git and written by hand and by other tools. Restura used to write the whole layout on every save, with file names made from request names. One edit renamed and reformatted every file, and after a restart it wrote a second copy of each.
+
+- **An item stays in its file** (`source-files.ts`) until it is renamed in the app. A rename makes a new name and keeps the ending (`.yml`).
+- **A file whose item did not change keeps its bytes** (`keep-content.ts`). Unchanged means that the file says what the app holds, or what Restura makes of the file when nobody edited it. This also keeps a literal credential in a file that nobody edited. It is taken out with the next edit of that request, and the save says so.
+- **An edit is applied to the file's own document**, so unknown keys and the order of keys survive. The result is read back, and the plain form is written if it does not give the edited request.
+- **`info.seq` changes only when the order on disk would be wrong**, and then only that line of a file.
+- **Comments in an edited file are lost.** js-yaml cannot keep them, and a parser that can is a new dependency.
+- **Staging and backups are in the system's temporary folder**, not next to the collection. The parent folder can be another drive, or read-only.
+- **A folder whose settings cannot be read lends no auth**: requests that inherit from it are refused until the file is fixed or the user chooses.
+
+Rejected: the item's file name inside the file (an id that other tools would drop), and rewriting files that hold names Windows reserves (`con.yaml`). Restura only stops making new ones.
+
 ## Consequences
 
 **Positive**

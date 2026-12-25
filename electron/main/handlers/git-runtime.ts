@@ -138,6 +138,10 @@ export const GIT_HARDENING_ARGS: readonly string[] = [
   'diff.external=',
   '-c',
   'safe.bareRepository=explicit',
+  // Not hardening: a request one person adds to a folder the other renamed belongs
+  // in the renamed folder. Git's default is to report that as a conflict.
+  '-c',
+  'merge.directoryRenames=true',
 ];
 
 /** Commands that may contact a remote and so run credential programs. */
