@@ -50,18 +50,17 @@ export function expiringLogin(
 ): LoginRefresh | undefined {
   const { requestId, auth: own = { type: 'none' } } = target;
   const inherited = requestId ? resolveInheritedAuthFor({ id: requestId, auth: own }) : undefined;
+  const storedAuth = resolveEffectiveAuth(own, inherited?.auth);
   let auth: AuthConfig;
   try {
-    auth = resolveAuthVariables(resolveEffectiveAuth(own, inherited?.auth), (text) =>
-      resolveRequestScopeText(text, scope, 'auth')
-    );
+    auth = resolveAuthVariables(storedAuth, (text) => resolveRequestScopeText(text, scope, 'auth'));
   } catch {
     return undefined;
   }
   if (!shouldRefreshOAuth2(auth)) return undefined;
   return async () => {
     try {
-      await refreshStreamAuth(auth, { storedAuth: own, ...(requestId ? { requestId } : {}) });
+      await refreshStreamAuth(auth, { storedAuth, ...(requestId ? { requestId } : {}) });
       return undefined;
     } catch (error) {
       return { ok: false, error: error instanceof Error ? error.message : String(error) };

@@ -180,6 +180,18 @@ describe('sseProtocol.startStream (web)', () => {
     await expect(start(req())).rejects.toThrow('SSE response has no body');
   });
 
+  it('finishes a run of a 204 as an answer without events', async () => {
+    mockExecute.mockResolvedValueOnce({ ok: true, status: 204, statusText: 'No', body: null });
+    const onTransportError = vi.fn();
+    const run = sseProtocol.runRequest(req(), {
+      signal: new AbortController().signal,
+      variables: {},
+      onTransportError,
+    });
+    await expect(run).resolves.toMatchObject({ status: 204, body: '' });
+    expect(onTransportError).not.toHaveBeenCalled();
+  });
+
   it('yields events as they arrive and ends when the stream ends', async () => {
     const c = controlled();
     mockExecute.mockResolvedValue(c.response);
@@ -372,6 +384,22 @@ describe('sseProtocol.startStream (Electron)', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('finishes a run of a 200 that is no event stream, as the web app and the CLI do', async () => {
+    connect.mockImplementationOnce(async () => {
+      emit('sse:open');
+      emit('sse:close', { reason: 'stream ended', fatal: true, answer: 'The server answered' });
+      return { success: true, status: 200, statusText: 'OK' };
+    });
+    const onTransportError = vi.fn();
+    const run = sseProtocol.runRequest(req(), {
+      signal: new AbortController().signal,
+      variables: {},
+      onTransportError,
+    });
+    await expect(run).resolves.toMatchObject({ status: 200, body: '' });
+    expect(onTransportError).not.toHaveBeenCalled();
   });
 
   it('throws when the bridge is unavailable', async () => {

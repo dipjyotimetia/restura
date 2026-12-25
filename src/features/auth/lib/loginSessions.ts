@@ -4,18 +4,25 @@ import { isRendererReadableSecret } from './readableSecret';
 
 type OAuth2Settings = NonNullable<AuthConfig['oauth2']>;
 
-/** What a token endpoint issued for a refresh; `refreshToken` is the one to use next. */
-export interface IssuedToken {
+/** An access token, for the one scope it was asked for. */
+interface AccessToken {
   accessToken: string;
-  refreshToken: string;
   tokenType?: string;
   expiresAt?: number;
 }
 
+/** What a token endpoint issued for a refresh; `refreshToken` is the one to use next. */
+interface IssuedToken extends AccessToken {
+  refreshToken: string;
+}
+
 export interface LoginSession {
-  newest: IssuedToken;
+  /** The refresh token to use next, whatever the scope. */
+  refreshToken: string;
   /** Every refresh token this login has had since the app started. */
   refreshTokens: Set<string>;
+  /** The newest access token of each scope ({@link scopeKey}) asked for. */
+  access: Map<string, AccessToken>;
 }
 
 const REFRESH_SKEW_MS = 60_000;
@@ -37,17 +44,25 @@ export function loginSession(auth: AuthConfig): LoginSession | undefined {
   return auth.oauth2 && sessions.get(loginKey(auth.oauth2));
 }
 
+/** A scope whatever the order of its names: one login can hold a token for each of several. */
+export function scopeKey(scope = ''): string {
+  return scope.split(/\s+/).filter(Boolean).sort().join(' ');
+}
+
 /** Record what the refresh of `o` returned. */
 export function rememberIssuedToken(o: OAuth2Settings, issued: IssuedToken): void {
+  const { refreshToken, ...access } = issued;
   const key = loginKey(o);
   const session = sessions.get(key) ?? {
-    newest: issued,
+    refreshToken,
     refreshTokens: new Set([unwrapSecret(o.refreshToken)]),
+    access: new Map(),
   };
-  session.newest = issued;
-  session.refreshTokens.add(issued.refreshToken);
+  session.refreshToken = refreshToken;
+  session.refreshTokens.add(refreshToken);
+  session.access.set(scopeKey(o.scope), access);
   sessions.set(key, session);
-  sessions.set(loginKey(o, issued.refreshToken), session);
+  sessions.set(loginKey(o, refreshToken), session);
 }
 
 export function shouldRefreshOAuth2(auth: AuthConfig, nowMs = Date.now()): boolean {
@@ -67,18 +82,19 @@ export function shouldRefreshOAuth2(auth: AuthConfig, nowMs = Date.now()): boole
 }
 
 /**
- * `auth` with an issued token in it. No `expiresAt` means that the token's
- * lifetime is unknown: the old, already passed expiry goes, or every send would
- * refresh again.
+ * An (almost) expired login with the newest tokens this session has for it; else
+ * `auth` itself. Where only other scopes were refreshed it gets the refresh token
+ * to use next and stays expired. A token without `expiresAt` has an unknown
+ * lifetime: the old, already passed expiry goes, or every send would refresh again.
  */
-export function withIssuedToken(auth: AuthConfig, issued: IssuedToken): AuthConfig {
-  const { expiresAt: _staleExpiry, ...rest } = auth.oauth2 as OAuth2Settings;
-  return { ...auth, oauth2: { ...rest, ...issued } };
-}
-
-/** An (almost) expired login with the newest token this session has for it; else `auth` itself. */
 export function withNewestToken(auth: AuthConfig, nowMs = Date.now()): AuthConfig {
   if (!shouldRefreshOAuth2(auth, nowMs)) return auth;
   const session = loginSession(auth);
-  return session ? withIssuedToken(auth, session.newest) : auth;
+  if (!session) return auth;
+  const { refreshToken } = session;
+  const o = auth.oauth2 as OAuth2Settings;
+  const access = session.access.get(scopeKey(o.scope));
+  if (!access) return { ...auth, oauth2: { ...o, refreshToken } };
+  const { expiresAt: _staleExpiry, ...rest } = o;
+  return { ...auth, oauth2: { ...rest, ...access, refreshToken } };
 }

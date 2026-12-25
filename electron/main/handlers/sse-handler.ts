@@ -177,6 +177,7 @@ async function readStream(
   const reader = body.getReader();
 
   let events = 0;
+  let answer: string | undefined;
   const onEvent = (e: ParsedSseEvent) => {
     events += 1;
     if (connections.get(connectionId, webContentsId) !== entry) return;
@@ -194,10 +195,7 @@ async function readStream(
       parser.feed(text, onEvent);
     }
     parser.feed(decoder.decode(), onEvent);
-    const message = plain.message(events);
-    if (message !== undefined && !entry.explicitlyClosed) {
-      connections.emit(connectionId, webContentsId, 'error', { message: entry.redact(message) });
-    }
+    answer = plain.message(events);
   } catch (err) {
     if (!entry.explicitlyClosed) {
       const message = entry.redact(streamFailure(err));
@@ -219,6 +217,7 @@ async function readStream(
       connections.emitAndRemove(connectionId, webContentsId, 'close', {
         reason: 'stream ended',
         ...(reconnectable ? {} : { fatal: true }),
+        ...(answer !== undefined ? { answer: entry.redact(answer) } : {}),
         ...(lastEventId !== undefined ? { lastEventId: entry.redact(lastEventId) } : {}),
         ...(retry !== undefined ? { retry } : {}),
       } satisfies SseClosePayload);

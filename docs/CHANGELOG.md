@@ -219,7 +219,10 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   (Auth0, Okta, Entra). Sending two requests at once, running a collection, a
   second GraphQL run or cancelling a send could spend a refresh token twice or
   lose the new one. A login is now refreshed once at a time and saved wherever it
-  is kept, also when the send is cancelled.
+  is kept, also when the send is cancelled. A request with a login of its own
+  leaves the collection's alone, an unsaved change in a tab leaves the saved
+  request alone, and requests that share a login but ask for different scopes
+  each keep their own access token.
 - **OAuth 2.0 for gRPC, WebSocket, SSE and MCP** refreshes an expired token before
   connecting, as HTTP does.
 - **OAuth 2.0 Client Authentication**: the client ID and secret can go in an HTTP
@@ -259,6 +262,12 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 - **Restarting keeps the message of a WebSocket, Socket.IO, Kafka or MQTT tab**,
   and an MQTT tab's subscriptions. Saving after a restart used to replace the
   saved message with an empty one.
+- **An SSE run answered with something other than an event stream** (a page, JSON,
+  or 204) finishes with its status and no events on desktop and the web, as in
+  `restura run`. A GraphQL subscription over SSE answered that way fails and says
+  what came back.
+- **The approval card for an agent's send** shows the `Content-Type` of each
+  form-data field.
 - **Streams and MCP say what went wrong**: an SSE or MCP address that answers
   with a web page or some other API's JSON is named as such, an SSE refusal
   shows its body once, a Socket.IO refusal shows the server's `data`, and a

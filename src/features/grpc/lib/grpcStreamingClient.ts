@@ -129,6 +129,7 @@ export async function startGrpcStream<TIn = unknown, TOut = unknown>(
       method: rawArgs.resolveVariables(authed.method),
       auth: await refreshStreamAuth(resolveAuthVariables(authed.auth, rawArgs.resolveVariables), {
         requestId: authed.id,
+        storedAuth: authed.auth,
       }),
     },
   };

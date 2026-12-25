@@ -280,6 +280,7 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
   );
   const { auth: effectiveAuth, warning } = await refreshForSend(resolvedAuth, {
     requestId: request.id,
+    storedAuth: request.auth,
     tokenFetch,
     ...(options.signal ? { signal: options.signal } : {}),
   });
