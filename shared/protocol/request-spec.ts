@@ -185,7 +185,9 @@ export function appendQueryPairs(
           ? `${encodeQueryComponent(k, true)}=${encodeQueryComponent(v, false)}`
           : `${k}=${v}`
     )
-    .join('&');
+    .join('&')
+    // URL parsing drops tabs and line breaks anywhere and spaces at the end.
+    .replace(/[\t\n\r]| +$/g, encodeURIComponent);
   const joiner = !base.includes('?') ? '?' : base.endsWith('?') || base.endsWith('&') ? '' : '&';
   return `${base}${joiner}${tail}${fragment}`;
 }

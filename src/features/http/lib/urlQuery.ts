@@ -39,7 +39,11 @@ function decodePart(text: string, isKey: boolean): string {
 // stays readable and {{vars}} tokens are untouched (the executor's
 // `encodeQueryComponent` applies the same rule on the wire).
 function encodePart(text: string, isKey: boolean): string {
-  const out = text.replace(/&/g, '%26').replace(/#/g, '%23');
+  const out = text
+    .replace(/&/g, '%26')
+    .replace(/#/g, '%23')
+    // The bar trims what is typed at its end; a value may end in spaces.
+    .replace(/ +$/, encodeURIComponent);
   return isKey ? out.replace(/=/g, '%3D') : out;
 }
 
@@ -59,11 +63,15 @@ export function parseQuery(query: string): Pair[] {
 }
 
 function serializeQuery(params: ReadonlyArray<Pick<KeyValue, 'key' | 'value'>>): string {
+  // `flag=`, not `flag`: that is how a param without a value is sent.
   return params
-    .map(({ key, value }) =>
-      value === '' ? encodePart(key, true) : `${encodePart(key, true)}=${encodePart(value, false)}`
-    )
+    .map(({ key, value }) => `${encodePart(key, true)}=${encodePart(value, false)}`)
     .join('&');
+}
+
+/** Whether both stand for the same text in the URL. */
+function sameInUrl(a: Pair | undefined, b: Pair | undefined): boolean {
+  return a !== undefined && b !== undefined && serializeQuery([a]) === serializeQuery([b]);
 }
 
 /** The text the URL bar shows: stored URL plus every enabled, keyed param. */
@@ -105,10 +113,7 @@ function matchPairs(
 
   for (const shown of [withValue, keyed]) {
     if (shown.length !== pairs.length) continue;
-    const edited = shown.filter((row, i) => {
-      const [was, is] = [params[row], pairs[i]];
-      return was?.key !== is?.key || was?.value !== is?.value;
-    });
+    const edited = shown.filter((row, i) => !sameInUrl(params[row], pairs[i]));
     if (edited.length > 1) continue;
     const [row] = edited;
     const was = row === undefined ? undefined : params[row];
@@ -134,9 +139,9 @@ function matchPairs(
 
 /**
  * Split URL-bar text into the stored `url` (no query) and an updated params
- * list. A row that is still in the URL keeps its id, description and position,
- * also while its key is being retyped; enabled rows no longer there are removed;
- * disabled rows and rows without a key are kept; new pairs are appended.
+ * list, in the order of the URL. A row that is still in the URL keeps its id and
+ * description, also while its key is being retyped; enabled rows no longer there
+ * are removed; disabled rows and rows without a key stay after the row they followed.
  * `previousUrl` is the URL `params` belong to: when the text is for another one,
  * a param with a different name is a new param, not a renamed row.
  */
@@ -146,25 +151,28 @@ export function applyUrlInput(
   makeId: () => string,
   previousUrl = input
 ): { url: string; params: KeyValue[] } {
-  const { base, query, hash } = splitUrl(input);
+  const { base, query, hash } = splitUrl(input.trim());
   const pairs = parseQuery(query);
   const matched = matchPairs(params, pairs, base === splitUrl(previousUrl).base);
 
-  const next: KeyValue[] = [];
-  params.forEach((row, index) => {
-    const pair = pairs[matched.get(index) ?? -1];
-    if (!pair) {
-      if (!row.enabled || !row.key) next.push(row);
-    } else if (pair.key === row.key && pair.value === row.value) next.push(row);
-    else if (pair.key || pair.value) next.push({ ...row, ...pair });
-  });
-  const used = new Set(matched.values());
+  const rowOf = new Map([...matched].map(([row, pair]) => [pair, row]));
+  // Each row with its old place, so the rows below find the one they followed.
+  const next: Array<{ row: KeyValue; was: number }> = [];
   pairs.forEach((pair, i) => {
-    if (used.has(i) || (!pair.key && !pair.value)) return;
-    next.push({ id: makeId(), key: pair.key, value: pair.value, enabled: true });
+    if (!pair.key && !pair.value) return;
+    const was = rowOf.get(i) ?? -1;
+    const row = params[was];
+    if (!row) next.push({ row: { id: makeId(), ...pair, enabled: true }, was });
+    else next.push({ row: sameInUrl(row, pair) ? row : { ...row, ...pair }, was });
+  });
+  params.forEach((row, was) => {
+    if (matched.has(was) || (row.enabled && row.key)) return;
+    let after = -1;
+    for (let i = was - 1; i >= 0 && after === -1; i--) after = next.findIndex((n) => n.was === i);
+    next.splice(after + 1, 0, { row, was });
   });
 
-  return { url: `${base}${hash}`, params: next };
+  return { url: `${base}${hash}`, params: next.map(({ row }) => row) };
 }
 
 /** A pasted URL-bar value that should be imported as a whole request. */
