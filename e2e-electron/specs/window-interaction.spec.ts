@@ -94,8 +94,8 @@ test.describe('Desktop window', () => {
       editor.locator('.view-lines').evaluate((el) => el.textContent?.replaceAll('\u00a0', ' '));
     await editor.locator('.view-lines').click();
     await page.keyboard.press('Control+A');
-    await page.keyboard.insertText('[1]');
-    await expect.poll(text).toBe('[1]');
+    await page.keyboard.insertText('11');
+    await expect.poll(text).toBe('11');
 
     await page.keyboard.press('Control+k');
     await expect(palette(page)).toBeVisible();
@@ -103,13 +103,13 @@ test.describe('Desktop window', () => {
     await expect(palette(page).getByRole('combobox')).toHaveValue('env');
     await page.keyboard.press('Escape');
     await expect(palette(page)).toHaveCount(0);
-    expect(await text()).toBe('[1]');
+    expect(await text()).toBe('11');
 
     await clickMenu(_electronApp.electronApp, 'Edit', 'Select All');
-    await page.keyboard.insertText('[2]');
-    await expect.poll(text).toBe('[2]');
+    await page.keyboard.insertText('22');
+    await expect.poll(text).toBe('22');
     await clickMenu(_electronApp.electronApp, 'Edit', 'Undo');
-    await expect.poll(text).toBe('[1]');
+    await expect.poll(text).toBe('11');
   });
 
   test('a right click in a field offers cut, copy and paste', async ({
@@ -154,6 +154,8 @@ test.describe('Desktop window', () => {
     await page.keyboard.insertText(`${servers.http.url}/echo?b=2`);
     await page.keyboard.press('Control+A');
     await page.keyboard.insertText(`${servers.http.url}/echo?a=1&b=2`);
+    // New tabs open on the section used last.
+    await page.getByRole('tab', { name: /^Params/ }).click();
     await page.getByRole('textbox', { name: 'Value, row 2' }).fill('2  ');
     await sendButton(page).click();
     await expect.poll(() => servers.http.requests().at(-1)?.path).toBe('/echo?a=1&b=2%20%20');

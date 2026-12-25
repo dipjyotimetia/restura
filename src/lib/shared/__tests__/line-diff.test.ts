@@ -31,7 +31,10 @@ describe('diffLines', () => {
 
   it('finds the shortest edit: either side rebuilds from the entries', () => {
     let seed = 7;
-    const random = (n: number) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
+    const random = (n: number) => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed % n;
+    };
     for (let round = 0; round < 200; round++) {
       const text = () =>
         Array.from({ length: random(12) + 1 }, () => 'abcd'.charAt(random(4))).join('\n');

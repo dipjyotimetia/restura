@@ -159,7 +159,11 @@ describe('GraphQLRequestBuilder error routing', () => {
 
   it('leaves a failed connection to the response pane, unless another tab is open', async () => {
     setRequest('{ ok }');
-    const refused = { ...response('connect ECONNREFUSED 127.0.0.1:9'), status: 0, statusText: 'Error' };
+    const refused = {
+      ...response('connect ECONNREFUSED 127.0.0.1:9'),
+      status: 0,
+      statusText: 'Error',
+    };
     mocks.run.mockResolvedValueOnce({ response: refused });
     render(<GraphQLRequestBuilder />);
     fireEvent.click(screen.getByRole('button', { name: 'Send GraphQL query' }));

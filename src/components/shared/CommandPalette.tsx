@@ -552,7 +552,11 @@ export default function CommandPalette({
   const filtered = useMemo(() => rankPaletteItems(allItems, query), [allItems, query]);
   const grouped = useMemo(() => {
     const groups = new Map<PaletteItem['group'], PaletteItem[]>();
-    for (const it of filtered) groups.set(it.group, [...(groups.get(it.group) ?? []), it]);
+    for (const it of filtered) {
+      const group = groups.get(it.group);
+      if (group) group.push(it);
+      else groups.set(it.group, [it]);
+    }
     return [...groups].map(([group, items]) => ({ group, items }));
   }, [filtered]);
 
