@@ -85,6 +85,7 @@ const STORAGE_TABLES = [
   'collectionRuns',
   'globals',
   'shareLinks',
+  'sidebarTree',
 ] as const;
 
 /** Valid table names for storage */

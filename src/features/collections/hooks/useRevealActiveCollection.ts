@@ -18,7 +18,16 @@ export function useRevealActiveCollection(
       `[data-item-type="collection"][data-item-id="${CSS.escape(activeCollectionId)}"]`
     );
     if (!row) return;
-    row.scrollIntoView?.({ block: 'nearest' });
     makeTabStop(row);
+    // Rows off screen have an estimated height (content-visibility), so the first
+    // scroll can miss: repeat it for the next frames, once real heights are known.
+    let frames = 4;
+    let frame = 0;
+    const reveal = () => {
+      row.scrollIntoView?.({ block: 'nearest' });
+      if (--frames > 0) frame = requestAnimationFrame(reveal);
+    };
+    reveal();
+    return () => cancelAnimationFrame(frame);
   }, [activeCollectionId, treeRef, makeTabStop]);
 }

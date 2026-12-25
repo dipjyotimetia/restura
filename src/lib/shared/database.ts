@@ -126,6 +126,7 @@ export class ResturaDB extends Dexie {
   arenaRuns!: Table<NamedEncryptedRecord, string>;
   collectionRuns!: Table<NamedEncryptedRecord, string>;
   shareLinks!: Table<NamedEncryptedRecord, string>;
+  sidebarTree!: Table<NamedEncryptedRecord, string>;
   metadata!: Table<MetadataRecord, string>;
 
   constructor() {
@@ -244,6 +245,11 @@ export class ResturaDB extends Dexie {
       // expiry and the delete token needed to revoke. Never the decryption
       // key. Encrypted like every other table. Additive only.
       shareLinks: 'id, name, updatedAt',
+    });
+
+    this.version(16).stores({
+      // Which collections and folders of the sidebar are open. Additive only.
+      sidebarTree: 'id, name, updatedAt',
     });
 
     // Another tab is upgrading the schema (or deleting the DB). Dexie would

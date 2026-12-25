@@ -64,6 +64,8 @@ interface SidebarCollectionsPanelProps {
   /** Offer "Try sample collection" in the empty state (default true). */
   offerSample?: boolean;
   collections: Collection[];
+  /** Search matches left out of `collections`. */
+  hiddenResults?: number;
   collapsedCollections: Set<string>;
   collapsedFolders: Set<string>;
   dropTargetId: string | null;
@@ -115,6 +117,7 @@ function makeCollectionTabStop(row: HTMLElement): void {
 export function SidebarCollectionsPanel({
   offerSample = true,
   collections,
+  hiddenResults = 0,
   collapsedCollections,
   collapsedFolders,
   dropTargetId,
@@ -420,6 +423,11 @@ export function SidebarCollectionsPanel({
               );
             })}
           </Stagger>
+        )}
+        {hiddenResults > 0 && (
+          <p role="status" className="px-3 py-2 text-sp-11 text-sp-dim">
+            {hiddenResults.toLocaleString('en-US')} more. Type more to narrow the search.
+          </p>
         )}
       </div>
     </TabsContent>
