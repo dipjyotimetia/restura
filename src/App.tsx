@@ -11,7 +11,6 @@ import { CaptureImportListener } from '@/components/shared/CaptureImportListener
 import { DeepLinkCoordinator } from '@/components/shared/DeepLinkCoordinator';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { RouteErrorBoundary } from '@/components/shared/RouteErrorBoundary';
-import { SavedDataNotice } from '@/components/shared/SavedDataNotice';
 import { StorageKeyUnavailableNotice } from '@/components/shared/StorageKeyUnavailableNotice';
 import { AppFrame } from '@/components/ui/app-frame';
 import { MotionProvider } from '@/components/ui/motion';
@@ -43,6 +42,12 @@ const AiLabWorkspace = lazyComponent(() => import('@/features/ai-lab/components/
 const McpControlBridge = lazyComponent(async () => {
   const m = await import('@/features/mcp-server/components/McpControlBridge');
   return { default: m.McpControlBridge };
+});
+
+// Checks what happened before it loaded, so it can come after the first paint.
+const SavedDataNotice = lazyComponent(async () => {
+  const m = await import('@/components/shared/SavedDataNotice');
+  return { default: m.SavedDataNotice };
 });
 
 // Desktop-only banners (auto-updater, OS keychain fallback): both render

@@ -7,7 +7,6 @@ import { CodeEditorSkeleton } from '@/components/shared/CodeEditorSkeleton';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/spatial';
 import { AiActionButton } from '@/features/ai/components/AiActionButton';
-import { registerScriptIntellisense } from '@/features/scripts/lib/scriptApiTypes';
 import { PRE_REQUEST_TEMPLATE, TEST_SCRIPT_TEMPLATE } from '@/features/scripts/lib/scriptTemplates';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { cn } from '@/lib/shared/utils';
@@ -212,7 +211,11 @@ export default function ScriptsEditor({
               onChange={setScript}
               language="javascript"
               height={fill ? '100%' : '350px'}
-              onEditorMount={() => void registerScriptIntellisense()}
+              onEditorMount={() =>
+                void import('@/features/scripts/lib/scriptApiTypes').then((m) =>
+                  m.registerScriptIntellisense()
+                )
+              }
             />
           </div>
         </>

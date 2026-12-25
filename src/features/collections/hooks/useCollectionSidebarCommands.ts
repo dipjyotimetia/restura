@@ -20,7 +20,6 @@ import type { SettingsTarget } from '../components/CollectionSettingsDialog';
 import type { ExportFormat } from '../components/SidebarCollectionsPanel';
 import { copyBrokerPresetSecrets, DUPLICATE_CREDENTIALS_FAILED } from '../lib/brokerPresets';
 import { duplicateCollection } from '../lib/itemFactory';
-import { buildMockRoutes, buildMockRoutesFromSpec, mergeMockRoutes } from '../lib/mockRoutes';
 import { isNameTaken, siblingNamesOfItem, uniqueName } from '../lib/names';
 
 /** One toast per export that lists every warning line (each names its items, #909). */
@@ -297,6 +296,9 @@ export function useCollectionSidebarCommands() {
     }
     const collection = useCollectionStore.getState().getCollectionById(collectionId);
     if (!collection) return;
+    const { buildMockRoutes, buildMockRoutesFromSpec, mergeMockRoutes } = await import(
+      '../lib/mockRoutes'
+    );
     const historyRoutes = buildMockRoutes(collection, useHistoryStore.getState().history);
     let routes = historyRoutes;
     let specRoutes: MockRoute[] = [];
