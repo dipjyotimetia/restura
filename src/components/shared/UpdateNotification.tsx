@@ -95,7 +95,7 @@ export function UpdateNotification(): ReactElement | null {
             ? `Update check failed`
             : res.updateAvailable
               ? `Update available${res.version ? ` — v${res.version}` : ''}`
-              : "You're up to date",
+              : (res.message ?? "You're up to date"),
         error: 'Update check failed',
       });
     };

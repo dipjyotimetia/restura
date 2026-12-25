@@ -306,5 +306,12 @@ describe('UpdateNotification', () => {
     });
     expect(updater.check).toHaveBeenCalledOnce();
     expect(toastMock.promise).toHaveBeenCalledOnce();
+    const { success } = toastMock.promise.mock.calls[0]?.[1] as {
+      success: (result: { updateAvailable: boolean; message?: string }) => string;
+    };
+    expect(success({ updateAvailable: false })).toBe("You're up to date");
+    expect(success({ updateAvailable: false, message: 'No check was made' })).toBe(
+      'No check was made'
+    );
   });
 });

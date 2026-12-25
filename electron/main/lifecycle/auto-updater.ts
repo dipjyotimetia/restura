@@ -60,6 +60,9 @@ function updatePipelineBusy(): boolean {
   );
 }
 
+const NO_UPDATER_MESSAGE =
+  'This copy of Restura cannot update itself, so no check was made. New versions are on github.com/dipjyotimetia/restura/releases.';
+
 const SIX_HOURS_MS = 6 * 60 * 60 * 1000;
 
 /** Updates are off in dev and when an operator opts out for air-gapped deploys. */
@@ -342,13 +345,16 @@ export function registerAutoUpdaterIPC(isDev: boolean): void {
     }
     try {
       const result: UpdateCheckResult | null = await autoUpdater.checkForUpdates();
-      const latestVersion = result?.updateInfo?.version;
+      // Null means no check was made: the updater is inactive for this install
+      // (an unpacked build, or an AppImage started outside its launcher).
+      if (result === null) {
+        return { updateAvailable: false, message: NO_UPDATER_MESSAGE };
+      }
       // electron-updater already applied the channel / downgrade rules; a plain
       // version inequality would report an older release as an update.
-      const updateAvailable = result?.isUpdateAvailable === true;
       return {
-        updateAvailable,
-        version: latestVersion,
+        updateAvailable: result.isUpdateAvailable === true,
+        version: result.updateInfo?.version,
       };
     } catch (error) {
       log.error('renderer update check failed', {
