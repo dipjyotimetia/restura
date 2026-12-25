@@ -171,6 +171,8 @@ export interface OpenAPIPathItem {
   options?: OpenAPIOperation;
   head?: OpenAPIOperation;
   trace?: OpenAPIOperation;
+  /** Overrides the document's `servers`. */
+  servers?: OpenAPIServer[];
   parameters?: OpenAPIParameter[];
 }
 
@@ -183,6 +185,8 @@ export interface OpenAPIOperation {
   requestBody?: OpenAPIRequestBody;
   responses?: Record<string, OpenAPIResponse>;
   security?: Array<Record<string, string[]>>;
+  /** Overrides the path's and the document's `servers`. */
+  servers?: OpenAPIServer[];
   consumes?: string[]; // Swagger 2.0 — overrides the document's `consumes`
   deprecated?: boolean;
 }
@@ -201,6 +205,8 @@ export interface OpenAPIParameter {
   style?: string;
   explode?: boolean;
   collectionFormat?: string; // Swagger 2.0
+  enum?: unknown[]; // Swagger 2.0
+  items?: OpenAPISchema; // Swagger 2.0
 }
 
 export interface OpenAPIRequestBody {
@@ -240,6 +246,7 @@ export interface OpenAPISchema {
   oneOf?: OpenAPISchema[];
   anyOf?: OpenAPISchema[];
   nullable?: boolean;
+  readOnly?: boolean;
 }
 
 export interface OpenAPIComponents {

@@ -179,7 +179,7 @@ export default function ImportDialog({
       );
     }
     const text = await file.text();
-    return processImportData(parseImportFileContent(text, file.name), type);
+    return processImportData(parseImportFileContent(text, file.name, type), type);
   };
 
   // Drops whatever is up for review. A source that fails, a new one and closing

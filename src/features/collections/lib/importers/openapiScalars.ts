@@ -1,3 +1,5 @@
+import { LosslessNumber } from '@/lib/shared/losslessJson';
+
 /**
  * YAML reads an unquoted `version: 1.0`, `swagger: 2.0`, `summary: 404` or
  * `tags: [2024]` as a number, where OpenAPI asks for text. The specs work in
@@ -9,8 +11,8 @@ const TEXT_LISTS = new Set(['tags', 'consumes', 'produces']);
 /** Sample data, where a number is a number. */
 const VALUE_FIELDS = new Set(['example', 'examples', 'default', 'enum', 'const']);
 
-const isScalar = (value: unknown): value is number | boolean =>
-  typeof value === 'number' || typeof value === 'boolean';
+const isScalar = (value: unknown): value is number | boolean | LosslessNumber =>
+  typeof value === 'number' || typeof value === 'boolean' || value instanceof LosslessNumber;
 
 function specVersion(value: unknown): unknown {
   if (typeof value !== 'number') return value;
@@ -26,7 +28,7 @@ function withoutBlankSchemas(properties: unknown): unknown {
 }
 
 function convert(node: unknown, seen: WeakMap<object, unknown>): unknown {
-  if (!node || typeof node !== 'object') return node;
+  if (!node || typeof node !== 'object' || node instanceof LosslessNumber) return node;
   const done = seen.get(node);
   if (done) return done;
   if (Array.isArray(node)) {
