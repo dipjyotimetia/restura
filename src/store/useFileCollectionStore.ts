@@ -29,7 +29,12 @@ import {
   withUnreadable,
 } from './lib/folderStatus';
 import { createFolderSyncActions } from './lib/folderSyncActions';
-import { hasLocalOnlySecrets } from './lib/localOnlySecrets';
+import {
+  forgetSecretsOnDisk,
+  hasLocalOnlySecrets,
+  noteRewrittenFiles,
+  readSecretsOnDisk,
+} from './lib/localOnlySecrets';
 import {
   loadOwsWorkspaceForCollection,
   saveOwsWorkspaceForCollection,
@@ -134,6 +139,7 @@ export const useFileCollectionStore = create<FileCollectionState>()(
 
       unregisterFileCollection: (collectionId) => {
         forgetItems(collectionId);
+        forgetSecretsOnDisk(collectionId);
         set((state) => {
           const { [collectionId]: _, ...rest } = state.fileCollections;
           return {
@@ -359,6 +365,7 @@ export async function loadCollectionFromDirectory(directoryPath: string): Promis
     if (startedClean && existing && !isCleanFileCollection(existing))
       return raiseReloadConflict(fileStore, existing, directoryPath);
     if (existing) collection.id = existing.collectionId;
+    const noteSecretsOnDisk = readSecretsOnDisk(collection);
 
     // Upsert into the collection store. This is also the reload primitive
     // (ConflictDialog "Load external", post-checkout reload), so it MUST replace
@@ -377,6 +384,7 @@ export async function loadCollectionFromDirectory(directoryPath: string): Promis
     } else {
       collectionStore.addCollection(collection);
     }
+    noteSecretsOnDisk();
     noteLoadedItems(useCollectionStore.getState().getCollectionById(collection.id), {
       itemFiles,
       unreadableFiles,
@@ -453,6 +461,7 @@ export async function saveCollectionToDirectory(
     );
   }
   if (result.success) {
+    if (itemFiles) noteRewrittenFiles(collection.id, itemFiles, result.rewrittenFiles ?? []);
     fileStore.markAsSynced(collection.id);
     notifySaveRedactions(collection.id, result.redactions);
     const saved = fileStore.getFileInfo(collection.id);

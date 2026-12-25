@@ -166,13 +166,13 @@ export function findHeldEdits(
  */
 export function folderView(
   collection: Collection,
-  status: FolderStatus = {},
+  status: FolderStatus | undefined,
   keepLocal = false
-): { itemFiles: ItemFiles; unreadable: string[] } {
-  const { itemFiles = {}, unreadableFiles = [] } = status;
+): { itemFiles: ItemFiles; unreadable: string[]; isOpen: boolean } {
+  const { itemFiles = {}, unreadableFiles = [] } = status ?? {};
   const unreadable = new Set(unreadableFiles.map(({ path }) => path));
   if (keepLocal) {
-    const edits = findHeldEdits(collection, status) ?? {};
+    const edits = findHeldEdits(collection, status ?? {}) ?? {};
     const edited = Object.keys(edits).flatMap((id) => (edits[id] && itemFiles[id]) || []);
     for (const path of [...unreadable]) {
       const isHeld = heldPaths([path]);
@@ -186,7 +186,7 @@ export function folderView(
       }
     }
   }
-  return { itemFiles, unreadable: [...unreadable] };
+  return { itemFiles, unreadable: [...unreadable], isOpen: status !== undefined };
 }
 
 const isIn = (held: string, file: string | undefined): boolean => heldPaths([held])(file ?? '');

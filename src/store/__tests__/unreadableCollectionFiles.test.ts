@@ -170,6 +170,7 @@ describe('files of a folder collection that cannot be read', () => {
     expect(lastView()).toEqual({
       itemFiles: { [users]: 'users.yaml' },
       unreadable: ['users.yaml'],
+      isOpen: true,
     });
     expect(useFileCollectionStore.getState().conflicts).toEqual([]);
 

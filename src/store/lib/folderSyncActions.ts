@@ -10,7 +10,7 @@ import { isCollectionSyncAllowed } from './collectionSyncAllowed';
 import { whenCollectionSyncGateReady } from './collectionSyncGate';
 import type { FolderStatus } from './folderStatus';
 import { isGitOpActive } from './gitOpMarker';
-import { hasLocalOnlySecrets } from './localOnlySecrets';
+import { hasLocalOnlySecrets, holdsSecrets } from './localOnlySecrets';
 
 /**
  * How an external change met unsaved local edits: adopted ('merged'), needs the
@@ -399,6 +399,7 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     // The merge is built from redacted content: adopting it would blank (or,
     // re-grafted, misdirect) a secret that exists only in memory. Fail closed.
     if (hasLocalOnlySecrets(collection)) return 'local-secrets';
+    if (holdsSecrets(collection)) return 'manual';
     if (result.status === 'conflicts' || !result.collection) return 'manual';
     const merged = result.collection as Collection;
     if (useCollectionStore.getState().getCollectionById(info.collectionId) !== collection) {
