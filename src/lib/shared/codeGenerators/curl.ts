@@ -1,6 +1,7 @@
 import {
   escapeShell,
   type GenerateOptions,
+  needsGloboff,
   proxyUrlOf,
   shellMethodWord,
   snippetProxy,
@@ -26,8 +27,7 @@ export const generateCurl = (options: GenerateOptions): string => {
   } catch {
     // Not a full URL yet: shown as typed.
   }
-  // curl expands `[1-3]` and `{a,b}` in a URL, so `?filter[name]=x` is an error.
-  if (/[[\]{}]/.test(target.replace(/^\w+:\/\/\[[^\]]*\]/, ''))) curl += ' --globoff';
+  if (needsGloboff(target)) curl += ' --globoff';
   curl += ` ${escapeShell(target)}`;
 
   Object.entries(resolvedHeaders).forEach(([key, value]) => {

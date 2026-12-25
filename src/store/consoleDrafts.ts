@@ -4,7 +4,7 @@
  */
 import { checkHttpMethod } from '@shared/protocol/http-method';
 import { v4 as uuidv4 } from 'uuid';
-import { escapeShell, shellMethodWord } from '@/lib/shared/codeGenerators/types';
+import { escapeShell, needsGloboff, shellMethodWord } from '@/lib/shared/codeGenerators/types';
 import {
   isConsoleCredentialHeader,
   isMaskedRow,
@@ -254,13 +254,15 @@ export function entryToCurl(entry: ConsoleEntry): string {
   // A curl command needs the real URL — `entry.request.url` may still be an
   // unresolved `{{var}}` template.
   const url = safe.resolvedUrl ?? safe.request.url;
-  const parts = [`curl -X ${shellMethodWord(safe.request.method)} ${escapeShell(url)}`];
+  const glob = needsGloboff(url) ? '--globoff ' : '';
+  const parts = [`curl -X ${shellMethodWord(safe.request.method)} ${glob}${escapeShell(url)}`];
   const { bodyType, formData } = safe.request;
   for (const [key, value] of Object.entries(safe.request.headers)) {
     if (isConsoleCredentialHeader(key)) continue;
     // curl writes the multipart Content-Type itself: only it knows the boundary.
     if (formData && key.toLowerCase() === 'content-type') continue;
-    parts.push(`-H ${escapeShell(`${key}: ${value}`)}`);
+    // `-H 'Key:'` tells curl to leave the header out; `Key;` sends it empty.
+    parts.push(`-H ${escapeShell(value === '' ? `${key};` : `${key}: ${value}`)}`);
   }
   for (const field of formData ?? []) {
     // `--form-string` keeps a leading `@` or `<` literal; `-F name=@file` uploads.

@@ -57,6 +57,10 @@ export function proxyUrlOf(proxy: ProxyConfig): string {
 
 export const escapeShell = (str: string): string => `'${str.replace(/'/g, "'\\''")}'`;
 
+/** curl expands `[1-3]` and `{a,b}` in a URL, so `?filter[name]=x` is an error without `--globoff`. */
+export const needsGloboff = (url: string): boolean =>
+  /[[\]{}]/.test(url.replace(/^\w+:\/\/\[[^\]]*\]/, ''));
+
 /**
  * Shell word for an HTTP method. RFC 9110 tchar includes `` ` | & $ ' # `` — a
  * stored extension method must never reach a pasted shell command unquoted
