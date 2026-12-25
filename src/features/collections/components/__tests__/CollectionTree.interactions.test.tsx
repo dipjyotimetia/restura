@@ -3,11 +3,11 @@ import { createRef } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import type { CollectionItem, HttpRequest } from '@/types';
+import { setRovingRow } from '../../lib/rovingRow';
 import {
   CollectionTreeItems,
   handleTreeKeyDown,
   indentOf,
-  setRovingRow,
   type TreeActions,
   type TreeState,
 } from '../CollectionTree';

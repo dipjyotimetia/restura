@@ -49,8 +49,11 @@ export const VariableInput = ({
   const internalRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   // Every scope the request resolves against (env, globals, collection,
-  // folders, script-set keys), not just the active environment.
-  const variables = useVariableDetails(variableScope);
+  // folders, script-set keys), not just the active environment. Kept once the
+  // picker was open, so it does not empty while it fades out.
+  const openedRef = useRef(false);
+  if (open) openedRef.current = true;
+  const variables = useVariableDetails(variableScope, openedRef.current);
 
   const checkVariableContext = (text: string, cursorPosition: number) => {
     const beforeCursor = text.slice(0, cursorPosition);

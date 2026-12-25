@@ -11,6 +11,7 @@ const monacoFake = vi.hoisted(() => {
       actions.push(a);
       return { dispose: () => {} };
     },
+    onDidDispose: () => {},
     getPosition: () => ({ lineNumber: 1, column: 1 }) as unknown,
     getModel: () => ({ getOffsetAt: () => 42 }) as unknown,
   };

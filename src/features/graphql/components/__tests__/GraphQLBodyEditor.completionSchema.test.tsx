@@ -27,7 +27,7 @@ vi.mock('@/components/shared/CodeEditor', async () => {
       useEffect(() => {
         if (language !== 'graphql') return;
         onModelChange?.(
-          { addAction: () => {} },
+          { addAction: () => ({ dispose: () => {} }), onDidDispose: () => {} },
           {
             KeyMod: { CtrlCmd: 1 },
             KeyCode: { Enter: 2 },

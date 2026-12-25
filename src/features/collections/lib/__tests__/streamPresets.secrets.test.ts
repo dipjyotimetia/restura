@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import { storeManyFrom } from '@/lib/shared/__tests__/storeManyFrom';
 
 /**
  * Desktop keychain handle conversion (`convertCollectionSecretsToHandles`) on
@@ -14,7 +15,7 @@ describe('convertCollectionSecretsToHandles on WebSocket / Socket.IO items', () 
     const store = vi.fn(async () => ({ ok: true as const, id: `h-${++n}` }));
     vi.doMock('@/lib/shared/platform', () => ({
       isElectron: () => true,
-      getElectronAPI: () => ({ secrets: { store } }),
+      getElectronAPI: () => ({ secrets: { store, storeMany: storeManyFrom(store) } }),
     }));
     const { convertCollectionSecretsToHandles } = await import('@/lib/shared/secretRef-migrations');
     const ws = {

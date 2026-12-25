@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  addEditorAction,
   disposeRetainedMonacoModelsForOwner,
   retainMonacoModel,
   syncEditorModelValue,
@@ -94,5 +95,24 @@ describe('syncEditorModelValue', () => {
     sync('a\r\nb', false);
     expect(model.getValue()).toBe('a\nb');
     expect(() => syncEditorModelValue({ getModel: () => null } as never, 'x', false)).not.toThrow();
+  });
+});
+
+describe('addEditorAction', () => {
+  it('takes the action out of Monaco when its editor is disposed, not before', () => {
+    const dispose = vi.fn();
+    let onDispose: (() => void) | undefined;
+    const editor = {
+      addAction: vi.fn(() => ({ dispose })),
+      onDidDispose: (listener: () => void) => {
+        onDispose = listener;
+      },
+    };
+    const action = { id: 'x', label: 'X', run: () => {} };
+    addEditorAction(editor as never, action);
+    expect(editor.addAction).toHaveBeenCalledWith(action);
+    expect(dispose).not.toHaveBeenCalled();
+    onDispose?.();
+    expect(dispose).toHaveBeenCalledOnce();
   });
 });

@@ -199,6 +199,7 @@ describe('CodeEditor Monaco lifecycle', () => {
         actions.push(a);
         return { dispose: vi.fn() };
       },
+      onDidDispose: vi.fn(),
     };
     const monaco = { Range: class {}, KeyMod: { CtrlCmd: 2048 }, KeyCode: { Enter: 3 } };
     render(<CodeEditor value="{}" />);
@@ -215,6 +216,34 @@ describe('CodeEditor Monaco lifecycle', () => {
     expect(seen[0]?.key).toBe('Enter');
     expect(seen[0]?.metaKey || seen[0]?.ctrlKey).toBe(true);
     expect(seen[0]?.defaultPrevented).toBe(false);
+  });
+
+  it('leaves no action behind in Monaco once an editor is disposed', () => {
+    const live = new Set<string>();
+    for (let i = 0; i < 5; i++) {
+      const onDispose: Array<() => void> = [];
+      const editor = {
+        getModel: () => ({ uri: { toString: () => 'inmemory://x' }, getValue: () => '{}' }),
+        updateOptions: vi.fn(),
+        layout: vi.fn(),
+        onDidChangeModelContent: () => ({ dispose: vi.fn() }),
+        onDidChangeModel: () => ({ dispose: vi.fn() }),
+        getAction: () => undefined,
+        addAction: ({ id }: { id: string }) => {
+          live.add(`${id}#${i}`);
+          return { dispose: () => live.delete(`${id}#${i}`) };
+        },
+        onDidDispose: (listener: () => void) => onDispose.push(listener),
+      };
+      const monaco = { Range: class {}, KeyMod: { CtrlCmd: 2048 }, KeyCode: { Enter: 3 } };
+      const { unmount } = render(<CodeEditor value="{}" />);
+      act(() => mocks.editorProps?.onMount(editor, monaco));
+      expect(live.size).toBe(1);
+      unmount();
+      // @monaco-editor/react disposes the editor on unmount.
+      for (const listener of onDispose) listener();
+      expect(live.size).toBe(0);
+    }
   });
 });
 

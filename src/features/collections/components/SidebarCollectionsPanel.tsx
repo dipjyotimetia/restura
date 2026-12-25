@@ -21,12 +21,12 @@ import type { Collection, MockServerStatus } from '@/types';
 import { useRevealActiveCollection } from '../hooks/useRevealActiveCollection';
 import { addSampleCollection } from '../lib/addSampleCollection';
 import { countRequests } from '../lib/countRequests';
+import { makeTabStop, setRovingRow } from '../lib/rovingRow';
 import { collapseAllTree, expandAllTree } from '../lib/treeEvents';
 import { CollectionMenu } from './CollectionMenu';
 import {
   CollectionTreeItems,
   handleTreeKeyDown,
-  setRovingRow,
   type TreeActions,
   type TreeState,
 } from './CollectionTree';
@@ -34,6 +34,7 @@ import { CollectionWorkspaceActions } from './CollectionWorkspaceActions';
 import type { ExportFormat } from './exportMenuItems';
 import { FileStatusBadge } from './FileStatusBadge';
 import { FolderNotices } from './FolderNotices';
+import { SearchLimitNote } from './SearchLimitNote';
 import { SidebarEmptyState } from './SidebarEmptyState';
 
 export type { ExportFormat } from './exportMenuItems';
@@ -42,6 +43,8 @@ interface SidebarCollectionsPanelProps {
   /** Offer "Try sample collection" in the empty state (default true). */
   offerSample?: boolean;
   collections: Collection[];
+  /** Search matches left out of `collections`. */
+  hiddenResults?: number;
   collapsedCollections: Set<string>;
   collapsedFolders: Set<string>;
   dropTargetId: string | null;
@@ -84,15 +87,10 @@ interface SidebarCollectionsPanelProps {
   onSetDropTarget: (id: string | null) => void;
 }
 
-function makeCollectionTabStop(row: HTMLElement): void {
-  const tree = row.closest('[role="tree"]');
-  if (!tree) return;
-  setRovingRow(Array.from(tree.querySelectorAll<HTMLElement>('[data-tree-row]')), row);
-}
-
 export function SidebarCollectionsPanel({
   offerSample = true,
   collections,
+  hiddenResults = 0,
   collapsedCollections,
   collapsedFolders,
   dropTargetId,
@@ -143,7 +141,7 @@ export function SidebarCollectionsPanel({
     const rows = Array.from(tree.querySelectorAll<HTMLElement>('[data-tree-row]'));
     if (!rows.some((row) => row.tabIndex === 0)) setRovingRow(rows, rows[0]);
   });
-  useRevealActiveCollection(treeRef, makeCollectionTabStop);
+  useRevealActiveCollection(treeRef, makeTabStop);
   return (
     <TabsContent
       value="collections"
@@ -410,6 +408,7 @@ export function SidebarCollectionsPanel({
             })}
           </Stagger>
         )}
+        <SearchLimitNote hidden={hiddenResults} />
       </div>
     </TabsContent>
   );

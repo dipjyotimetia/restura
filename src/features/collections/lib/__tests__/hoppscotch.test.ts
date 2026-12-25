@@ -2,6 +2,7 @@ import { findInheritedAuth } from '@shared/auth/inheritance';
 import { exportPostmanV21 } from '@shared/collections/postman';
 import { postmanBlockedReasonFor } from '@shared/collections/postman/auth-guard';
 import { describe, expect, it, vi } from 'vitest';
+import { storeManyFrom } from '@/lib/shared/__tests__/storeManyFrom';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import type { CollectionItem, HttpRequest } from '@/types';
 import {
@@ -760,10 +761,11 @@ describe('Hoppscotch unsupported auth below an authenticated parent', () => {
   it('keeps the marker through desktop secret-handle conversion', async () => {
     vi.resetModules();
     let n = 0;
+    const store = async () => ({ ok: true as const, id: `h-${++n}` });
     vi.doMock('@/lib/shared/platform', () => ({
       isElectron: () => true,
       getElectronAPI: () => ({
-        secrets: { store: async () => ({ ok: true as const, id: `h-${++n}` }) },
+        secrets: { store, storeMany: storeManyFrom(store) },
       }),
     }));
     try {

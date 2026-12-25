@@ -23,6 +23,19 @@ export function retainMonacoModel(
   models.set(path, model);
 }
 
+/**
+ * `editor.addAction` whose registration ends with the editor. Monaco keeps an
+ * added action in its global command registry until the returned disposable is
+ * disposed, also after the editor is gone, and with it the editor's whole DOM.
+ */
+export function addEditorAction(
+  editor: Monaco.editor.IStandaloneCodeEditor,
+  action: Monaco.editor.IActionDescriptor
+): void {
+  const registration = editor.addAction(action);
+  editor.onDidDispose(() => registration.dispose());
+}
+
 const sameText = (a: string, b: string): boolean =>
   a === b || a.replace(/\r\n?/g, '\n') === b.replace(/\r\n?/g, '\n');
 

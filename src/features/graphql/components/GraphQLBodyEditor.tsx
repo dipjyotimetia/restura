@@ -19,6 +19,7 @@ import { markVariablesEdited, nextAutoVariables } from '@/features/graphql/lib/v
 import { readVariablesText } from '@/features/graphql/lib/variablesText';
 import { useGraphQLErrorStore } from '@/features/graphql/store/useGraphQLErrorStore';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
+import { addEditorAction } from '@/lib/shared/monacoModelLifecycle';
 import { cn } from '@/lib/shared/utils';
 import { useActiveTab } from '@/store/selectors';
 import type { GraphQLImportedSchema } from '@/types';
@@ -153,7 +154,7 @@ export default function GraphQLBodyEditor({
         // Per-editor action (addCommand keybindings leak across editor instances).
         // Monaco swallows the keystroke, so the window-level send shortcut
         // doesn't also fire.
-        editor.addAction({
+        addEditorAction(editor, {
           id: 'restura.graphql.runOperationAtCursor',
           label: 'Run GraphQL operation under cursor',
           keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],

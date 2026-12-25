@@ -28,11 +28,14 @@ export function rankPaletteItems(items: readonly PaletteItem[], typed: string): 
     const found = match(item, query);
     return found ? [{ item, ...found }] : [];
   });
-  const best = Math.max(0, ...matches.map((m) => m.tier));
+  const best = matches.reduce((top, m) => Math.max(top, m.tier), 0);
   const kept = best > SCATTERED ? matches.filter((m) => m.tier > SCATTERED) : matches;
   const groups = new Map<PaletteItem['group'], typeof kept>();
-  for (const found of kept)
-    groups.set(found.item.group, [...(groups.get(found.item.group) ?? []), found]);
+  for (const found of kept) {
+    const group = groups.get(found.item.group);
+    if (group) group.push(found);
+    else groups.set(found.item.group, [found]);
+  }
   // Both sorts are stable: equal items and groups keep the order of the list.
   return [...groups.values()]
     .map((group) => group.sort((a, b) => b.tier - a.tier || b.score - a.score))

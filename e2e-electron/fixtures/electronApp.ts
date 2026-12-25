@@ -22,7 +22,7 @@ interface ElectronWorkerFixtures {
 }
 
 /** Launch the app with a fresh profile and get past its first-run screens. */
-export async function launchApp(env: Record<string, string> = {}) {
+export async function launchApp(env: Record<string, string> = {}, firstStart = true) {
   // macOS's os.tmpdir() is /var/folders/...; the desktop file boundary
   // correctly rejects system-root paths, including that location. Keep
   // the isolated profile under /tmp on POSIX so file-workspace IPC can be
@@ -60,7 +60,8 @@ export async function launchApp(env: Record<string, string> = {}) {
   // "Skip to workspace" dismisses the welcome screen; the tour no longer
   // auto-opens, but if it is open "Skip Tour" jumps to the final (privacy)
   // step, so finish with "Get Started". Each step is optional.
-  for (const name of ['Skip to workspace', 'Skip Tour', 'Get Started']) {
+  const steps = firstStart ? ['Skip to workspace', 'Skip Tour', 'Get Started'] : [];
+  for (const name of steps) {
     try {
       await page.getByRole('button', { name }).click({ timeout: 5_000 });
     } catch {

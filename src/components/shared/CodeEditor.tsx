@@ -10,7 +10,11 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { registerGraphQLLanguage } from '@/features/graphql/lib/monacoGraphql';
 import { jsonDefaults } from '@/lib/shared/monaco-setup';
-import { retainMonacoModel, syncEditorModelValue } from '@/lib/shared/monacoModelLifecycle';
+import {
+  addEditorAction,
+  retainMonacoModel,
+  syncEditorModelValue,
+} from '@/lib/shared/monacoModelLifecycle';
 import { cn } from '@/lib/shared/utils';
 import { findVariableTokens, tokenDisplayStatus } from '@/lib/shared/variableTokens';
 
@@ -221,7 +225,7 @@ export default function CodeEditor({
     // registered before onEditorMount / onModelChange so a feature's own
     // binding (GraphQL "run operation at cursor") overrides it.
     if (typeof editor.addAction === 'function' && monaco.KeyMod && monaco.KeyCode) {
-      editor.addAction({
+      addEditorAction(editor, {
         id: 'restura.sendShortcut',
         label: 'Send request',
         keybindings: [monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter],

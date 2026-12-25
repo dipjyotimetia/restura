@@ -163,12 +163,12 @@ function aad(iterations: number): Uint8Array<ArrayBuffer> {
 
 /* ------------------------------ manifest build ----------------------------- */
 
-function parseRowBlob(row: BackupRow): { state: unknown; version: unknown } | null {
+function parseRowBlob(row: BackupRow): { state: unknown; version: unknown; rows?: unknown } | null {
   if (typeof row.encryptedData !== 'string') return null;
   try {
     const parsed: unknown = JSON.parse(row.encryptedData);
     if (typeof parsed !== 'object' || parsed === null) return null;
-    return parsed as { state: unknown; version: unknown };
+    return parsed as { state: unknown; version: unknown; rows?: unknown };
   } catch {
     return null;
   }
@@ -208,6 +208,8 @@ export function describeRows(
     const blob = parseRowBlob(row);
     if (!blob) continue;
     count += countItems(blob.state);
+    // Entries with rows of their own (persistence/entryRows): the store's row lists them.
+    if (Array.isArray(blob.rows)) count += blob.rows.length;
     if (typeof blob.version === 'number') {
       const primary = persistName !== undefined && row.id === persistName;
       if (persistVersion === null || (primary && !versionIsPrimary)) {
