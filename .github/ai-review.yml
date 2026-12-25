@@ -1,0 +1,30 @@
+# Settings for .github/workflows/deep-review.yml. Read from the target branch, so
+# a pull request cannot change its own review. All keys:
+# https://github.com/dipjyotimetia/deep-review/blob/main/schemas/config.schema.json
+version: 1
+
+# The default list has CONTRIBUTING.md instead of REVIEW.md, and there is only
+# room for about 11 KB of conventions.
+rules:
+  - AGENTS.md
+  - REVIEW.md
+
+paths:
+  # Replaces the default list: its entries that matter here, then "Paths to skip"
+  # in REVIEW.md.
+  exclude:
+    - '**/node_modules/**'
+    - '**/dist/**'
+    - '**/*.min.js'
+    - '**/*.min.css'
+    - '**/*.map'
+    - '**/package-lock.json'
+    - docs/CAPABILITY_MATRIX.md
+    - shared/opencollection/spec-types.ts
+    - e2e/mocks/proto/gen/**
+    - '**/*.generated.ts'
+    - '**/*.snap'
+    - evals/harness/fixtures/**
+    - evals/harness/baselines/**
+    - .claude/metrics/**
+    - vendor/**
