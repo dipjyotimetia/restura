@@ -21,9 +21,7 @@ export interface CollectionFolderStatus {
 }
 
 export interface ElectronCollectionsAPI {
-  loadFromDirectory: (
-    path: string
-  ) => Promise<
+  loadFromDirectory: (path: string) => Promise<
     CollectionFolderStatus & {
       success: boolean;
       collection?: unknown;
