@@ -219,7 +219,7 @@ async function startMockServerNow(opts: {
       const route = matchRoute(routes, method, pathname);
       if (!route) {
         res.writeHead(404, jsonHeaders);
-        res.end(JSON.stringify({ error: 'No matching mock route', method, path: pathname }));
+        res.end(JSON.stringify({ error: 'No matching mock route' }));
         return;
       }
       if (route.delayMs && route.delayMs > 0) await delay(route.delayMs);
