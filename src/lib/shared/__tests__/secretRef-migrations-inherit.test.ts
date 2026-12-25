@@ -7,6 +7,7 @@ import { collectionSchema } from '@shared/schemas/app';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { importCurlCommand } from '@/features/collections/lib/importers/curl';
 import type { AuthConfig, Collection, CollectionItem } from '@/types';
+import { storeManyFrom } from './storeManyFrom';
 
 /**
  * #1226: desktop handle conversion must not turn an inheriting Postman request
@@ -32,7 +33,7 @@ async function loadConverter(
   );
   vi.doMock('../platform', () => ({
     isElectron: () => true,
-    getElectronAPI: () => ({ secrets: { store } }),
+    getElectronAPI: () => ({ secrets: { storeMany: storeManyFrom(store) } }),
   }));
   const { convertCollectionSecretsToHandles } = await import('../secretRef-migrations');
   return { convertCollectionSecretsToHandles, store };

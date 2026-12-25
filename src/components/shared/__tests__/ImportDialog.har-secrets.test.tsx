@@ -9,8 +9,13 @@ vi.mock('@/lib/shared/platform', async (importOriginal) => ({
   isElectron: () => true,
 }));
 const convert = vi.hoisted(() =>
-  vi.fn(async (collection: Collection) => ({ ...collection, description: 'converted' }))
+  vi.fn(async (collection: Collection, _onRefused?: (count: number) => void) => ({
+    ...collection,
+    description: 'converted',
+  }))
 );
+const toast = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn(), success: vi.fn() }));
+vi.mock('sonner', () => ({ toast }));
 vi.mock('@/lib/shared/secretRef-migrations', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/shared/secretRef-migrations')>()),
   convertCollectionSecretsToHandles: convert,
@@ -74,6 +79,18 @@ describe('ImportDialog HAR import with keychain storage', () => {
 
   it('stores the secrets in the keychain when that is ticked', async () => {
     expect((await importHar(true))?.description).toBe('converted');
+  });
+
+  it('says how many secrets the keychain did not take', async () => {
+    convert.mockImplementationOnce(async (collection, onRefused) => {
+      onRefused?.(1351);
+      return { ...collection, description: 'converted' };
+    });
+    await importHar(true);
+    expect(toast.warning).toHaveBeenCalledWith(
+      expect.stringMatching(/was imported$/),
+      expect.objectContaining({ description: expect.stringMatching(/^1351 secrets could not/) })
+    );
   });
 
   it('leaves the collection as it is otherwise', async () => {

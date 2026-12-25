@@ -24,6 +24,7 @@ import {
 import { importPostmanWithReport } from '@/features/collections/lib/importers/postman';
 import { describeImportWarning } from '@/features/collections/lib/importers/types';
 import { makeFolderItem } from '@/features/collections/lib/itemFactory';
+import { refusedSecretsMessage } from '@/lib/shared/secretBatch';
 import { convertCollectionSecretsToHandles } from '@/lib/shared/secretRef-migrations';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
@@ -479,7 +480,10 @@ const importCollection: ToolImpl<ControlToolInput<'import_collection'>> = async 
       // Credentials inside the imported document become desktop keychain
       // handles, so they are neither readable by the agent nor stored in
       // plaintext (no-op on web).
-      const collection = await convertCollectionSecretsToHandles(named);
+      const warnings = result.warnings.slice(0, 50).map(describeImportWarning);
+      const collection = await convertCollectionSecretsToHandles(named, (count) =>
+        warnings.unshift(refusedSecretsMessage(count))
+      );
       useCollectionStore.getState().addCollection(collection);
       grant((c) => setCollectionConsent(c, collection.id, 'edit'));
       // Imported environments are not added: they can carry credentials, and
@@ -490,7 +494,7 @@ const importCollection: ToolImpl<ControlToolInput<'import_collection'>> = async 
           collectionId: collection.id,
           name: collection.name,
           requestCount: countRequests(collection.items),
-          warnings: result.warnings.slice(0, 50).map(describeImportWarning),
+          warnings,
           skippedEnvironments: result.environments?.length ?? 0,
         },
         summary: `Imported “${collection.name}” (${countRequests(collection.items)} requests)`,

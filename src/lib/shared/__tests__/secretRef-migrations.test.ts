@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { AuthConfig } from '@/types';
+import type { SecretsStore } from '../secretBatch';
 import { migrateAuthConfigToSecretRef } from '../secretRef-migrations';
+import { storeManyFrom } from './storeManyFrom';
 
 describe('migrateAuthConfigToSecretRef', () => {
   it('keeps what an unset auth means: losing it would start inheriting', () => {
@@ -250,7 +252,7 @@ describe('migrateAuthConfigToSecretRef', () => {
 });
 
 describe('convertInlineSecretsToHandles — IPC failure degradation', () => {
-  it('keeps the inline value when secrets.store rejects (e.g. rate limit) instead of aborting', async () => {
+  it('keeps the inline value when a secret cannot be stored instead of aborting', async () => {
     vi.resetModules();
     // First store call succeeds, second rejects mid-conversion — the helper
     // must keep converting field-by-field, not throw and abort the caller's
@@ -261,7 +263,7 @@ describe('convertInlineSecretsToHandles — IPC failure degradation', () => {
       .mockRejectedValueOnce(new Error('Rate limit exceeded'));
     vi.doMock('../platform', () => ({
       isElectron: () => true,
-      getElectronAPI: () => ({ secrets: { store } }),
+      getElectronAPI: () => ({ secrets: { storeMany: storeManyFrom(store) } }),
     }));
     const { convertInlineSecretsToHandles } = await import('../secretRef-migrations');
 
@@ -292,7 +294,7 @@ describe('convertCollectionSecretsToHandles — Postman sidecar nested OAuth2 ro
     const store = vi.fn(async () => ({ ok: true as const, id: `h-${++n}` }));
     vi.doMock('../platform', () => ({
       isElectron: () => true,
-      getElectronAPI: () => ({ secrets: { store } }),
+      getElectronAPI: () => ({ secrets: { storeMany: storeManyFrom(store) } }),
     }));
     const { convertCollectionSecretsToHandles } = await import('../secretRef-migrations');
 
@@ -351,7 +353,7 @@ describe('convertCollectionSecretsToHandles — Postman sidecar nested OAuth2 ro
     const store = vi.fn(async () => ({ ok: false as const, error: 'denied' }));
     vi.doMock('../platform', () => ({
       isElectron: () => true,
-      getElectronAPI: () => ({ secrets: { store } }),
+      getElectronAPI: () => ({ secrets: { storeMany: storeManyFrom(store) } }),
     }));
     const { convertCollectionSecretsToHandles } = await import('../secretRef-migrations');
     const collection = {
@@ -373,5 +375,51 @@ describe('convertCollectionSecretsToHandles — Postman sidecar nested OAuth2 ro
     const out = await convertCollectionSecretsToHandles(collection as never);
     expect(JSON.stringify(out)).not.toContain('SEC-PLAIN');
     vi.doUnmock('../platform');
+  });
+});
+
+describe('convertCollectionSecretsToHandles — secrets the keychain refuses', () => {
+  const collection = {
+    id: 'c',
+    name: 'Col',
+    auth: { type: 'bearer', bearer: { token: 'kept' } },
+    items: [
+      {
+        id: 'f',
+        name: 'F',
+        type: 'folder',
+        items: [],
+        auth: { type: 'bearer', bearer: { token: 'no' } },
+      },
+    ],
+  } as never;
+
+  async function convert(store: SecretsStore) {
+    vi.resetModules();
+    vi.doMock('../platform', () => ({
+      isElectron: () => true,
+      getElectronAPI: () => ({ secrets: { storeMany: storeManyFrom(store) } }),
+    }));
+    const { convertCollectionSecretsToHandles } = await import('../secretRef-migrations');
+    const onRefused = vi.fn();
+    const converted = await convertCollectionSecretsToHandles(collection, onRefused);
+    // Nobody listening is fine too.
+    await convertCollectionSecretsToHandles(collection);
+    vi.doUnmock('../platform');
+    return { converted, onRefused };
+  }
+
+  it('are counted, and stay where they were', async () => {
+    const { converted, onRefused } = await convert(async ({ value }) =>
+      value === 'no' ? { ok: false, error: 'locked' } : { ok: true, id: 'h' }
+    );
+    expect(onRefused.mock.calls).toEqual([[1]]);
+    expect(converted.auth?.bearer?.token).toMatchObject({ kind: 'handle', id: 'h' });
+    expect(converted.items?.[0]?.auth?.bearer?.token).toBe('no');
+  });
+
+  it('are not mentioned when there are none', async () => {
+    const { onRefused } = await convert(async () => ({ ok: true, id: 'h' }));
+    expect(onRefused).not.toHaveBeenCalled();
   });
 });

@@ -4,6 +4,7 @@
 export const SECURITY_IPC = {
   secret: {
     store: 'secret:store',
+    storeMany: 'secret:store-many',
     delete: 'secret:delete',
     describe: 'secret:describe',
     list: 'secret:list',

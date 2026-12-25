@@ -40,6 +40,7 @@ import * as crypto from 'node:crypto';
 import { ipcMain } from 'electron';
 import { z } from 'zod';
 import { IPC } from '../../shared/channels';
+import { MAX_SECRETS_PER_CALL } from '../../shared/secret-batch';
 import { createKeyedRateLimiter, rateLimited } from '../ipc/ipc-rate-limiter';
 import { assertTrustedSender } from '../ipc/ipc-validators';
 import { createResilientStore } from '../storage/resilient-store';
@@ -108,6 +109,24 @@ export function storeSecretHandle(args: {
   };
   getStore().set(id, record);
   return { id };
+}
+
+/**
+ * Store new handles with one write of the file: it is rewritten whole each
+ * time, so an import's secrets one by one would rewrite it thousands of times.
+ */
+export function storeSecretHandles(secrets: ReadonlyArray<{ value: string; label?: string }>) {
+  const createdAt = Date.now();
+  const added = secrets.map(
+    ({ value, label }) =>
+      [
+        crypto.randomUUID(),
+        { value, createdAt, ...(label !== undefined ? { label } : {}) },
+      ] as const
+  );
+  const store = getStore();
+  store.store = { ...store.store, ...Object.fromEntries(added) };
+  return added.map(([id]) => id);
 }
 
 /**
@@ -217,6 +236,10 @@ const StoreInputSchema = z.object({
   id: z.uuid().optional(),
 });
 
+const StoreManyItemSchema = StoreInputSchema.pick({ value: true, label: true }).strict();
+// Items are checked one by one, so a single oversized secret does not refuse the rest.
+const StoreManySchema = z.array(z.unknown()).min(1).max(MAX_SECRETS_PER_CALL);
+
 const HandleIdSchema = z.object({
   id: z.uuid(),
 });
@@ -227,10 +250,8 @@ const CopyInputSchema = z.object({
   label: StoreInputSchema.shape.label,
 });
 
-// Generous budget: the SecretRef import migration
-// (src/lib/shared/secretRef-migrations.ts) stores one handle per sensitive
-// auth field in a tight loop when converting an imported collection, so a
-// legitimate burst can be large. 600/min still bounds a runaway renderer.
+// Bounds a runaway renderer. Importing a collection stores its secrets through
+// `secret:store-many`, so even a very large one takes a handful of calls.
 export const secretRateLimiter = createKeyedRateLimiter(600, 60_000);
 
 /**
@@ -288,6 +309,23 @@ export function registerSecretHandleIPC(): void {
     return { ok: true, id };
   });
 
+  handleSecretChannel(IPC.secret.storeMany, StoreManySchema, (items) => {
+    const parsed = items.map((item) => StoreManyItemSchema.safeParse(item));
+    const stored = storeSecretHandles(
+      parsed.flatMap((result) =>
+        result.success
+          ? [
+              {
+                value: result.data.value,
+                ...(result.data.label !== undefined ? { label: result.data.label } : {}),
+              },
+            ]
+          : []
+      )
+    );
+    return { ok: true, ids: parsed.map((result) => (result.success ? stored.shift() : null)) };
+  });
+
   handleSecretChannel(IPC.secret.delete, HandleIdSchema, ({ id }) => {
     // Main-owned records (S3 credentials, MCP OAuth tokens) are protected like
     // store/copy protect them: only the feature that owns one removes it.
@@ -339,6 +377,7 @@ export function registerSecretHandleIPC(): void {
 /** Tear down IPC handlers; idempotent. */
 export function unregisterSecretHandleIPC(): void {
   ipcMain.removeHandler(IPC.secret.store);
+  ipcMain.removeHandler(IPC.secret.storeMany);
   ipcMain.removeHandler(IPC.secret.delete);
   ipcMain.removeHandler(IPC.secret.describe);
   ipcMain.removeHandler(IPC.secret.list);
