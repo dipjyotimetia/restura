@@ -16,6 +16,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 function Harness({ focusOnClose = false }: { focusOnClose?: boolean }) {
   const [open, setOpen] = useState<'none' | 'form' | 'next' | 'confirm'>('none');
@@ -90,6 +91,35 @@ function Harness({ focusOnClose = false }: { focusOnClose?: boolean }) {
 const url = () => screen.getByLabelText('URL');
 
 describe('closing a dialog returns the focus', () => {
+  it('without popping up the tooltip of the button that gets it', async () => {
+    const WithTooltip = () => {
+      const [open, setOpen] = useState(false);
+      return (
+        <TooltipProvider delayDuration={0}>
+          <Tooltip>
+            <TooltipTrigger onKeyDown={() => setOpen(true)}>Report</TooltipTrigger>
+            <TooltipContent>Report a bug</TooltipContent>
+          </Tooltip>
+          <Dialog open={open} onOpenChange={setOpen}>
+            <DialogContent>
+              <DialogTitle>Form</DialogTitle>
+              <DialogDescription>A form</DialogDescription>
+            </DialogContent>
+          </Dialog>
+        </TooltipProvider>
+      );
+    };
+    render(<WithTooltip />);
+    const button = screen.getByRole('button', { name: 'Report' });
+    await userEvent.tab();
+    expect(await screen.findByRole('tooltip')).toBeInTheDocument();
+    await userEvent.keyboard('x');
+    expect(screen.getByRole('dialog', { name: 'Form' })).toBeInTheDocument();
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(button).toHaveFocus());
+    expect(screen.queryByRole('tooltip')).toBeNull();
+  });
+
   it('to the field that had it, past an autoFocus field', async () => {
     render(<Harness />);
     await userEvent.click(url());

@@ -152,6 +152,7 @@ test.describe('Desktop HTTP editing', () => {
       mimeType: 'application/json',
       buffer: Buffer.from(text),
     });
+    await dialog.getByRole('button', { name: /^Postman/ }).click();
     const input = dialog.locator('#file-upload-postman');
     const schema = 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json';
     const request = { name: 'List', request: { method: 'GET', url: 'https://api.test/list' } };

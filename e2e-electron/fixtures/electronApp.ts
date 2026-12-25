@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import {
@@ -21,8 +21,15 @@ interface ElectronWorkerFixtures {
   _electronApp: { electronApp: ElectronApplication; page: Page; userDataDir: string };
 }
 
+/** A profile that a test hands over a second time has had its first run. */
+const isNewProfile = (directory: string | undefined) =>
+  !directory || !existsSync(directory) || readdirSync(directory).length === 0;
+
 /** Launch the app with a fresh profile and get past its first-run screens. */
-export async function launchApp(env: Record<string, string> = {}, firstStart = true) {
+export async function launchApp(
+  env: Record<string, string> = {},
+  firstStart = isNewProfile(env.RESTURA_USER_DATA_DIR)
+) {
   // macOS's os.tmpdir() is /var/folders/...; the desktop file boundary
   // correctly rejects system-root paths, including that location. Keep
   // the isolated profile under /tmp on POSIX so file-workspace IPC can be
@@ -63,7 +70,9 @@ export async function launchApp(env: Record<string, string> = {}, firstStart = t
   const steps = firstStart ? ['Skip to workspace', 'Skip Tour', 'Get Started'] : [];
   for (const name of steps) {
     try {
-      await page.getByRole('button', { name }).click({ timeout: 5_000 });
+      await page
+        .getByRole('button', { name })
+        .click({ timeout: name === 'Skip to workspace' ? 5_000 : 1_000 });
     } catch {
       // Not shown (already dismissed or feature changed) — fine.
     }

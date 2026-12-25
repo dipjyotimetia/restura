@@ -13,6 +13,10 @@ import { type ComponentProps, useEffect, useId, useState } from 'react';
 const MENU = '[role="menu"]';
 const MARKER = 'data-return-focus';
 
+let returning = false;
+/** True while a dialog that closed gives the focus back: nothing should pop up for it. */
+export const isReturningFocus = (): boolean => returning;
+
 /** Openers of the dialogs that are open now, nearest first. */
 const openersOf = new Map<string, HTMLElement[]>();
 
@@ -67,7 +71,9 @@ function useReturnFocus(onCloseAutoFocus: ((event: Event) => void) | undefined) 
       const opener = openers.find((element) => element.isConnected);
       if (!opener) return;
       event.preventDefault();
+      returning = true;
       opener.focus({ preventScroll: true });
+      returning = false;
     },
   };
 }
