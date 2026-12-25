@@ -406,8 +406,8 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
   );
 
   const handleMoveToFolder = useCallback(
-    (collectionId: string, itemId: string, folderId: string) => {
-      guardedMove(collectionId, itemId, { parentId: folderId });
+    (collectionId: string, itemId: string, folderId: string | undefined) => {
+      guardedMove(collectionId, itemId, folderId ? { parentId: folderId } : {});
     },
     [guardedMove]
   );

@@ -1,3 +1,4 @@
+import { buildDisplayUrl } from '@/features/http/lib/urlQuery';
 import type { Collection, CollectionItem, HistoryItem } from '@/types';
 
 /**
@@ -64,7 +65,9 @@ export function historyTarget(item: Pick<HistoryItem, 'request' | 'resolvedUrl'>
   if (r.type === 'grpc') return r.service;
   if (r.type === 'kafka') return r.connection.bootstrapBrokers.join(', ');
   if (r.type === 'mqtt') return r.connection.brokerUrl;
-  return item.resolvedUrl ?? r.url;
+  const url = item.resolvedUrl ?? r.url;
+  // Its credentials were blanked when the entry was stored.
+  return 'params' in r && !url.includes('?') ? buildDisplayUrl(url, r.params ?? []) : url;
 }
 
 /** Message counts of a streaming-session entry (`↑ 3 · ↓ 12`), or undefined. */

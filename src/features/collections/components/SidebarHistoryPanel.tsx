@@ -175,6 +175,7 @@ export function SidebarHistoryPanel({
                         ? item.request.method
                         : protocolLabel(item.request.type)
                     } ${historyTarget(item)}`}
+                    title={historyTarget(item)}
                     className="absolute inset-0 rounded-sp-btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
                   />
                   <div className="pointer-events-none relative flex items-center gap-1.5 mb-1">
