@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { queryJsonPath } from '../expression';
-import { findJsonPath, JsonPathSyntaxError, jsonPathProblem } from '../json-path';
+import { readJsonPath } from '../json-path';
+
+const findJsonPath = (json: unknown, path: string) => readJsonPath(path).find?.(json);
 
 const json = {
   items: [
@@ -13,7 +15,7 @@ const json = {
   'odd key': { '"q"': 1 },
   same: { id: 1, name: 'ant', tags: ['a'], price: 5 },
 };
-const ids = (path: string) => findJsonPath(json, path).map((v) => (v as { id: number }).id);
+const ids = (path: string) => findJsonPath(json, path)?.map((v) => (v as { id: number }).id);
 
 describe('findJsonPath (RFC 9535)', () => {
   it.each([
@@ -89,17 +91,76 @@ describe('findJsonPath (RFC 9535)', () => {
     '$.items extra',
     "$['\\q']",
   ])('refuses %s', (path) => {
-    expect(() => findJsonPath(json, path)).toThrow(JsonPathSyntaxError);
-    expect(jsonPathProblem(path)).toContain(`JSONPath '${path}' is not valid at`);
+    const { find, problem } = readJsonPath(path);
+    expect(find).toBeUndefined();
+    expect(problem).toContain(`JSONPath '${path}' is not valid at`);
   });
 
-  it('has no problem with a valid path', () => {
-    expect(jsonPathProblem('$.items[?@.id == 2].name')).toBeUndefined();
+  it.each(['$.items[?@.id == 2].name', '$.items[0]', '$..id', '$.rows[?@.length == 2]'])(
+    'has no problem with %s',
+    (path) => {
+      expect(readJsonPath(path).problem).toBeUndefined();
+    }
+  );
+
+  it.each([
+    ['$.items.length', "'length' counts the items"],
+    ["$.items['length']", "'length' counts the items"],
+    ['$.items[?(@.tags.length > 0)]', "'length' counts the items"],
+    ['$.items[?(@.price == 5)]', 'Write [?@.a == 5]'],
+  ])('says that %s keeps its older meaning', (path, reason) => {
+    expect(readJsonPath(path).problem).toContain(reason);
   });
 });
 
 describe('queryJsonPath', () => {
   it('still reads a path only the earlier dialect allowed', () => {
     expect(queryJsonPath(json, '$.items[(@.length-1)].id')).toEqual([3]);
+  });
+
+  const cart = {
+    items: [
+      { id: 1, price: 5, tags: ['a'], ok: true, size: { w: 1 } },
+      { id: 2, price: '5', tags: [], ok: false, gone: null },
+    ],
+    limit: 1,
+    ids: [1, 2, 3],
+    byId: { '0': 'zero' },
+    "it's": 4,
+  };
+  const found = (path: string) =>
+    queryJsonPath(cart, path).map((v) => (v as { id?: number }).id ?? v);
+
+  it.each([
+    ['$.items[?(@.tags.length > 0)]', [1]],
+    ['$.items.length', [2]],
+    ['$.items[?(@.price==5)]', [1, 2]],
+    ['$.items[?(@.price <= 5 && @.gone == null)]', [1, 2]],
+    ['$.items[?(@.ok)]', [1]],
+    ["$.byId['0']", ['zero']],
+    ['$.byId[0]', ['zero']],
+  ])('gives %s the result it always had', (path, expected) => {
+    expect(found(path)).toEqual(expected);
+  });
+
+  it.each([
+    ['$.items[?@.price == 5]', [1]],
+    ['$.items[?@.ok]', [1, 2]],
+    ['$.items[?(@.ok) && @.id == 2]', [2]],
+    ['$.items[?@.tags[?(@ == "a")]]', [1]],
+    ['$.items[-1]', [2]],
+    ['$.ids[0, 2]', [1, 3]],
+    ['$.ids[ 1: 3 ]', [2, 3]],
+    ["$.items[0]['id',0]", [1]],
+    ['$["it\'s"]', [4]],
+    // The earlier evaluator stops at these with an error.
+    ['$.items[?(@.id > $.limit)]', [2]],
+    ['$.items[?(@.size.w == 1)]', [1]],
+  ])('reads %s, which older versions could not, as RFC 9535', (path, expected) => {
+    expect(found(path)).toEqual(expected);
+  });
+
+  it('still reports a length that cannot be read', () => {
+    expect(() => queryJsonPath(cart, '$.items[?(@.size.length > 0)]')).toThrow("reading 'length'");
   });
 });

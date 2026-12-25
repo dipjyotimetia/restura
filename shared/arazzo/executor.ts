@@ -325,11 +325,17 @@ export async function executeArazzoWorkflow(
             };
           }
           if (outcome.context.statusCode !== undefined) lastStatusCode = outcome.context.statusCode;
+          const successActions = effectiveActions(
+            document,
+            workflow.successActions,
+            step.onSuccess,
+            'successActions'
+          );
           const criteria = outcome.error
             ? { passed: false, error: outcome.error }
             : step.successCriteria?.length
               ? evaluateCriteria(step.successCriteria, outcome.context)
-              : defaultSuccess(record, step, outcome.context);
+              : defaultSuccess(record, successActions, outcome.context);
           if (criteria.passed) {
             const outputs = evaluateOutputs(step.outputs, outcome.context);
             stepOutputs[step.stepId] = { outputs };
@@ -338,10 +344,7 @@ export async function executeArazzoWorkflow(
             record.completedAt = Date.now();
             steps.push(record);
             options.onStep?.(record);
-            const action = firstMatching(
-              effectiveActions(document, workflow.successActions, step.onSuccess, 'successActions'),
-              outcome.context
-            );
+            const action = firstMatching(successActions, outcome.context);
             next = actionTarget(action, workflow, index, 'end-success');
             break;
           }

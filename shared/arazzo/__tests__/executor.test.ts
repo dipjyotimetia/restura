@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { ArazzoDocument, ArazzoStep } from '../document';
+import type { ArazzoAction, ArazzoDocument, ArazzoStep } from '../document';
 import {
   type ArazzoDispatcher,
   type ArazzoExecutorOptions,
@@ -459,6 +459,24 @@ describe('Arazzo executor: control flow', () => {
       })
     );
     expect(wanted.status).toBe('success');
+  });
+
+  it.each(['component', 'workflow'])('counts a %s success action for a status', async (from) => {
+    const action = { name: 'none', type: 'end', criteria: [{ condition: '$statusCode == 404' }] };
+    const entries = [{ reference: '$components.successActions.none' }];
+    const document = inline([
+      {
+        ...getPet('one', from === 'component' ? { onSuccess: entries } : {}),
+        successCriteria: undefined,
+      },
+      getPet('two'),
+    ]);
+    document.components = { successActions: { none: action as ArazzoAction } };
+    if (from === 'workflow') Object.assign(document.workflows[0]!, { successActions: entries });
+    const http = fakeHttp([() => json(404, {})]);
+    const result = await run({ document, workflowId: 'flow', dispatcher: dispatcherFrom(http) });
+    expect(result.status).toBe('success');
+    expect(result.steps.map((step) => step.stepId)).toEqual(['one']);
   });
 
   it('marks what failed inside a sub-workflow as recovered when its caller goes on', async () => {

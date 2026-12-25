@@ -232,7 +232,7 @@ function validateWorkflow(
   });
   const usesDependsOn = steps.some((step) => isRecord(step) && Array.isArray(step.dependsOn));
 
-  validateParameters(document, workflow.parameters, `${path}/parameters`, err);
+  validateParameters(document, workflow.parameters, `${path}/parameters`, err, warn);
   validateActions(
     document,
     workflow.successActions,
@@ -251,7 +251,7 @@ function validateWorkflow(
     err,
     warn
   );
-  validateOutputs(workflow.outputs, `${path}/outputs`, err);
+  validateOutputs(workflow.outputs, `${path}/outputs`, err, warn);
 
   steps.forEach((step, index) => {
     const at = `${path}/steps/${index}`;
@@ -386,6 +386,7 @@ function validateStep(
     step.parameters,
     `${path}/parameters`,
     err,
+    warn,
     typeof step.workflowId === 'string'
   );
   const body = step.requestBody;
@@ -418,10 +419,11 @@ function validateStep(
         checkSelectorValues(
           replacement?.value,
           `${path}/requestBody/replacements/${index}/value`,
-          err
+          err,
+          warn
         );
       }
-      checkSelectorValues(body.payload, `${path}/requestBody/payload`, err);
+      checkSelectorValues(body.payload, `${path}/requestBody/payload`, err, warn);
     }
   }
   validateCriteria(step.successCriteria, `${path}/successCriteria`, err, warn);
@@ -443,7 +445,7 @@ function validateStep(
     err,
     warn
   );
-  validateOutputs(step.outputs, `${path}/outputs`, err);
+  validateOutputs(step.outputs, `${path}/outputs`, err, warn);
 
   if (
     sources &&

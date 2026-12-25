@@ -6,7 +6,9 @@ const openCollectionItem = vi.hoisted(() => vi.fn());
 vi.mock('@/features/collections/lib/openCollectionItem', () => ({ openCollectionItem }));
 
 import { useCollectionStore } from '@/store/useCollectionStore';
+import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
+import { useRequestStore } from '@/store/useRequestStore';
 import CommandPalette from '../CommandPalette';
 import { GROUP_ROW_LIMIT, groupItems, type PaletteItem } from '../CommandPaletteParts';
 
@@ -70,8 +72,32 @@ describe('CommandPalette with a large collection', () => {
   });
 });
 
+describe('CommandPalette before anything is typed', () => {
+  it('lists the groups from the most to the least used', () => {
+    useHistoryStore.setState({
+      history: [{ id: 'h', timestamp: 1, request: request(1).request }] as never,
+    });
+    useEnvironmentStore.setState({
+      environments: [{ id: 'e', name: 'Staging', variables: [] }] as never,
+    });
+    useRequestStore.getState().createNewRequest('http');
+    useRequestStore.getState().createNewRequest('grpc');
+    render(<CommandPalette open onOpenChange={vi.fn()} />);
+    const groups = [...document.querySelectorAll('[id^="cmd-group-"]')].map((g) => g.textContent);
+    expect(groups).toEqual([
+      'Recent',
+      'Open tabs',
+      'Requests',
+      'Actions',
+      'New',
+      'Environments',
+      'Settings',
+    ]);
+  });
+});
+
 describe('groupItems', () => {
-  it('orders groups for display and numbers rows across them', () => {
+  it('puts the group of the first match first and numbers rows across groups', () => {
     const item = (group: PaletteItem['group'], id: string): PaletteItem => ({
       id,
       kind: 'action',
@@ -85,9 +111,9 @@ describe('groupItems', () => {
       item('Requests', 'b'),
     ]);
     expect(groups.map((g) => [g.group, g.start, g.hidden])).toEqual([
-      ['Requests', 0, 0],
-      ['Settings', 2, 0],
+      ['Settings', 0, 0],
+      ['Requests', 1, 0],
     ]);
-    expect(shown.map((i) => i.id)).toEqual(['a', 'b', 's']);
+    expect(shown.map((i) => i.id)).toEqual(['s', 'a', 'b']);
   });
 });

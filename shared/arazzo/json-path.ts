@@ -2,6 +2,10 @@
  * JSONPath as RFC 9535 writes it, without its function extensions: names,
  * wildcards, indexes, slices, `..` and `?` filters with comparisons, `&&`, `||`,
  * `!` and existence tests. Nothing in a path is ever run as code.
+ *
+ * Older Restura versions read paths with jsonpath-plus, which gives some RFC
+ * paths another meaning (see {@link OLDER_READING}). A path that jsonpath-plus
+ * can read keeps that meaning, so the parser also notes what kind of path it is.
  */
 import { isRecord, readKey } from '../object-keys';
 
@@ -11,8 +15,6 @@ type Query = (current: unknown, root: unknown) => unknown[];
 type Test = (current: unknown, root: unknown) => boolean;
 /** A comparison side: its value, or `undefined` for a path that found nothing. */
 type Side = (current: unknown, root: unknown) => unknown;
-
-export class JsonPathSyntaxError extends Error {}
 
 const childrenOf = (node: unknown): unknown[] =>
   Array.isArray(node) ? node : isRecord(node) ? Object.values(node) : [];
@@ -93,7 +95,20 @@ function compare(operator: string, left: unknown, right: unknown): boolean {
   }
 }
 
+/** What a path means in jsonpath-plus and not in RFC 9535, as a validation warning. */
+const OLDER_READING = {
+  length:
+    "'length' counts the items of a list here, as in older Restura versions; RFC 9535 reads it as a member name only.",
+  filter:
+    "a filter in parentheses compares as in older Restura versions ('5' equals 5, a missing member equals null, and [?(@.a)] needs a value that is not false, 0 or empty). Write [?@.a == 5], without parentheses, for RFC 9535.",
+};
+
 class PathParser {
+  /** Holds a form that jsonpath-plus cannot read: it finds nothing, or too little. */
+  rfcOnly = false;
+  readsLength = false;
+  hasOldFilter = false;
+  private inFilter = false;
   private at = 0;
   private readonly text: string;
 
@@ -111,7 +126,7 @@ class PathParser {
   }
 
   private fail(): never {
-    throw new JsonPathSyntaxError(
+    throw new Error(
       `JSONPath '${this.text}' is not valid at '${this.text.slice(this.at) || 'its end'}'.`
     );
   }
@@ -131,8 +146,13 @@ class PathParser {
     return true;
   }
 
+  /** jsonpath-plus runs a filter as an expression, which has its own reading of brackets. */
+  private markRfcOnly(): void {
+    if (!this.inFilter) this.rfcOnly = true;
+  }
+
   private space(): void {
-    this.match(/[ \t\n\r]*/);
+    if (this.match(/[ \t\n\r]+/)) this.markRfcOnly();
   }
 
   private segments(): { run: Query; singular: boolean } {
@@ -148,7 +168,7 @@ class PathParser {
         else {
           const name = this.match(/[A-Za-z_\u0080-\uffff][\w\u0080-\uffff-]*/);
           if (!name) this.fail();
-          segments.push({ descend, selectors: [byName(name[0])] });
+          segments.push({ descend, selectors: [this.named(name[0])] });
           if (!descend) continue;
         }
         singular = false;
@@ -173,38 +193,61 @@ class PathParser {
     return { run, singular };
   }
 
+  private named(name: string): Selector {
+    if (name === 'length') this.readsLength = true;
+    return byName(name);
+  }
+
   private bracket(): Selector[] {
     const selectors: Selector[] = [];
+    const kinds = new Set<boolean>();
     do {
       this.space();
+      kinds.add(/["']/.test(this.text[this.at] ?? ''));
       selectors.push(this.selector());
       this.space();
     } while (this.take(','));
     if (!this.take(']')) this.fail();
+    // Names and indexes in one bracket.
+    if (kinds.size > 1) this.markRfcOnly();
     return selectors;
   }
 
   private selector(): Selector {
     if (this.take('*')) return childrenOf;
     if (this.take('?')) {
-      const test = this.or();
+      const test = this.filter();
       return (node, root) => childrenOf(node).filter((child) => test(child, root));
     }
     const name = this.quoted();
-    if (name !== undefined) return byName(name);
+    if (name !== undefined) return this.named(name);
     const slice = this.match(/(-?\d+)?\s*:\s*(-?\d+)?(?:\s*:\s*(-?\d+)?)?/);
     if (slice) {
+      if (/\s/.test(slice[0])) this.markRfcOnly();
       const bound = (text: string | undefined) => (text === undefined ? undefined : Number(text));
       return bySlice(bound(slice[1]), bound(slice[2]), bound(slice[3]) ?? 1);
     }
     const index = this.match(/-?\d+/);
-    return index ? byIndex(Number(index[0])) : this.fail();
+    if (!index) this.fail();
+    if (index[0].startsWith('-')) this.markRfcOnly();
+    return byIndex(Number(index[0]));
+  }
+
+  private filter(): Test {
+    const [start, outer] = [this.at, this.inFilter];
+    this.inFilter = true;
+    const test = this.or();
+    this.inFilter = outer;
+    if (/^\(.*\)$/s.test(this.text.slice(start, this.at))) this.hasOldFilter = true;
+    else this.markRfcOnly();
+    return test;
   }
 
   private quoted(): string | undefined {
     const found = this.match(/"(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*'/);
     if (!found) return undefined;
     const [text] = found;
+    if (/['"\]\\]/.test(text.slice(1, -1))) this.markRfcOnly();
     const json =
       text[0] === '"'
         ? text
@@ -280,17 +323,29 @@ class PathParser {
   }
 }
 
-/** The values `path` finds in `json`. Throws {@link JsonPathSyntaxError} on a path outside the RFC. */
-export function findJsonPath(json: unknown, path: string): unknown[] {
-  return new PathParser(path).parse()(json, json);
-}
-
-/** Why `path` is not RFC 9535 (its function extensions count as such), or undefined. */
-export function jsonPathProblem(path: string): string | undefined {
+/**
+ * How to read `path`: `find` for RFC 9535 (absent outside it), `rfcOnly` where
+ * jsonpath-plus cannot read it, and why its result may not be the RFC's.
+ */
+export function readJsonPath(path: string): {
+  find?: (json: unknown) => unknown[];
+  rfcOnly?: boolean;
+  readsLength?: boolean;
+  problem?: string;
+} {
+  const parser = new PathParser(path);
+  let query: Query;
   try {
-    new PathParser(path).parse();
-    return undefined;
+    query = parser.parse();
   } catch (error) {
-    return (error as Error).message;
+    return { problem: (error as Error).message };
   }
+  const { rfcOnly, readsLength, hasOldFilter } = parser;
+  const older = readsLength ? 'length' : hasOldFilter ? 'filter' : undefined;
+  return {
+    find: (json) => query(json, json),
+    rfcOnly,
+    readsLength,
+    ...(older && !rfcOnly ? { problem: `JSONPath '${path}': ${OLDER_READING[older]}` } : {}),
+  };
 }

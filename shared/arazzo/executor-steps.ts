@@ -36,23 +36,21 @@ export function firstMatching(
 
 /**
  * A step that states no successCriteria. An HTTP step then needs a 2xx, as in OWS
- * workflows and collection runs, unless one of its `onSuccess` actions asks for
- * exactly this response.
+ * workflows and collection runs, unless one of its success actions asks for
+ * exactly this response. `actions` holds the effective ones: the step's, the
+ * workflow's, and those from `components`.
  */
 export function defaultSuccess(
   { kind }: { kind: ArazzoStepKind },
-  step: ArazzoStep,
+  actions: readonly ArazzoAction[],
   context: ArazzoRuntimeContext
 ): CriterionResult {
   const status = context.statusCode;
   if (kind !== 'http' || status === undefined || (status >= 200 && status < 300)) {
     return { passed: true };
   }
-  const expected = (step.onSuccess ?? []).some(
-    (action) =>
-      'criteria' in action &&
-      action.criteria?.length &&
-      evaluateCriteria(action.criteria, context).passed
+  const expected = actions.some(
+    (action) => action.criteria?.length && evaluateCriteria(action.criteria, context).passed
   );
   return expected
     ? { passed: true }
