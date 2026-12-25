@@ -4,6 +4,7 @@
  * script's completion promise is reported, and the sentinel read-backs.
  */
 import type { QuickJSContext, QuickJSHandle } from 'quickjs-emscripten';
+import { scriptLine } from './combine-scripts';
 import type { ScriptResult } from './script-executor-types';
 
 /**
@@ -119,11 +120,12 @@ export function userScriptSource(
  */
 export function completionErrorMessage(
   vm: QuickJSContext,
-  completion: { handle: QuickJSHandle; topLevelAwait: boolean }
+  completion: { handle: QuickJSHandle; topLevelAwait: boolean },
+  script: string
 ): string | undefined {
   const state = vm.getPromiseState(completion.handle);
   if (state.type === 'rejected') {
-    const message = describeQuickJsError(vm, state.error);
+    const message = describeQuickJsError(vm, state.error, script);
     state.error.dispose();
     return completion.topLevelAwait
       ? `Script execution error: ${message}`
@@ -139,7 +141,11 @@ export function completionErrorMessage(
 }
 
 /** A thrown value as people read errors: `ReferenceError: x is not defined (line 3)`. */
-export function describeQuickJsError(vm: QuickJSContext, handle: QuickJSHandle): string {
+export function describeQuickJsError(
+  vm: QuickJSContext,
+  handle: QuickJSHandle,
+  script: string
+): string {
   const errorValue: unknown = vm.dump(handle);
   if (typeof errorValue === 'string') return errorValue;
   const { name, message, stack } = (errorValue ?? {}) as Record<string, unknown>;
@@ -147,7 +153,7 @@ export function describeQuickJsError(vm: QuickJSContext, handle: QuickJSHandle):
   const text = typeof name === 'string' && name ? `${name}: ${message}` : message;
   // The first frame in the user's own script; library frames have other names.
   const line = typeof stack === 'string' ? /user-script\.js:(\d+)/.exec(stack)?.[1] : undefined;
-  return line ? `${text} (line ${line})` : text;
+  return line ? `${text} (${scriptLine(script, Number(line))})` : text;
 }
 
 /** Read `__pm_execution_state__` back into the typed sentinel shape. */

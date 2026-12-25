@@ -1,5 +1,5 @@
 /** Pure edits of the workflow canvas model that must keep its names valid. */
-import type { WorkflowBlock } from './owsFlowMapper';
+import type { WorkflowBlock, WorkflowBlockKind, WorkflowFlowModel } from './owsFlowMapper';
 
 /**
  * `prefixN` with the first number no sibling uses. No separator: a later step
@@ -30,4 +30,127 @@ export function renameSetKey(
   const entries = Object.entries(set);
   if (entries.length === 0) return { [nextKey]: null };
   return Object.fromEntries(entries.map(([key, value]) => [key === from ? nextKey : key, value]));
+}
+
+const PREFIX: Record<WorkflowBlockKind, string> = {
+  do: 'sequence',
+  for: 'each',
+  set: 'set',
+  try: 'try',
+  wait: 'wait',
+  call: 'request',
+};
+
+const draft = (name: string, kind: WorkflowBlockKind): WorkflowBlock => ({
+  id: `draft-${crypto.randomUUID()}`,
+  name,
+  kind,
+  position: { x: 0, y: 0 },
+});
+
+/** A path may not be empty, so a new container holds a step that does nothing useful yet. */
+const FILLER = {
+  wait: (name: string): WorkflowBlock => ({ ...draft(name, 'wait'), wait: { milliseconds: 0 } }),
+  item: (): WorkflowBlock => ({ ...draft('save1', 'set'), set: { last: '${.item}' } }),
+  recovery: (): WorkflowBlock => ({ ...draft('recover1', 'set'), set: { recovered: true } }),
+};
+
+function isFiller(block: WorkflowBlock): boolean {
+  const bare = JSON.stringify({ name: block.name, set: block.set, wait: block.wait });
+  return [FILLER.wait('wait1'), FILLER.wait('attempt1'), FILLER.item(), FILLER.recovery()].some(
+    ({ name, set, wait }) => JSON.stringify({ name, set, wait }) === bare
+  );
+}
+
+function allBlocks(blocks: readonly WorkflowBlock[]): WorkflowBlock[] {
+  return blocks.flatMap((block) => [
+    block,
+    ...allBlocks(block.children ?? []),
+    ...allBlocks(block.catchChildren ?? []),
+  ]);
+}
+
+/** A new block of `kind` with its defaults and a name nothing in `model` uses. */
+export function createBlock(model: WorkflowFlowModel, kind: WorkflowBlockKind): WorkflowBlock {
+  const block = draft(uniqueBlockName(allBlocks(model.blocks), PREFIX[kind]), kind);
+  switch (kind) {
+    case 'do':
+      return { ...block, children: [FILLER.wait('wait1')] };
+    case 'for':
+      return {
+        ...block,
+        for: { each: 'item', at: 'index', in: '${.value}' },
+        children: [FILLER.item()],
+      };
+    case 'try':
+      return {
+        ...block,
+        children: [FILLER.wait('attempt1')],
+        catchAs: 'error',
+        catchChildren: [FILLER.recovery()],
+      };
+    case 'set':
+      return { ...block, set: { value: null } };
+    case 'wait':
+      return { ...block, wait: { milliseconds: 0 } };
+    default:
+      return block;
+  }
+}
+
+/** `block` as the last step of the workflow. */
+export function appendBlock(model: WorkflowFlowModel, block: WorkflowBlock): WorkflowFlowModel {
+  const position = { x: 260, y: model.blocks.length * 140 + 100 };
+  return { ...model, blocks: [...model.blocks, { ...block, position }] };
+}
+
+export type ContainerPath = 'children' | 'catchChildren';
+
+/** The paths inside `block` that other blocks can go into. */
+export function containerPaths(
+  block: WorkflowBlock
+): ReadonlyArray<{ path: ContainerPath; label: string }> {
+  if (block.kind === 'do') return [{ path: 'children', label: 'in order' }];
+  if (block.kind === 'for') return [{ path: 'children', label: 'once per item' }];
+  if (block.kind !== 'try') return [];
+  return [
+    { path: 'children', label: 'as the attempt' },
+    { path: 'catchChildren', label: 'as the recovery' },
+  ];
+}
+
+function changePath(
+  model: WorkflowFlowModel,
+  id: string,
+  path: ContainerPath,
+  change: (blocks: WorkflowBlock[]) => WorkflowBlock[]
+): WorkflowFlowModel {
+  return {
+    ...model,
+    blocks: model.blocks.map((block) =>
+      block.id === id ? { ...block, [path]: change(block[path] ?? []) } : block
+    ),
+  };
+}
+
+/** Adds `block` to a path of the container `id`, in place of the step it started with. */
+export function addInside(
+  model: WorkflowFlowModel,
+  id: string,
+  path: ContainerPath,
+  block: WorkflowBlock
+): WorkflowFlowModel {
+  return changePath(model, id, path, (blocks) => [
+    ...blocks.filter((item) => !isFiller(item)),
+    block,
+  ]);
+}
+
+export function removeInside(
+  model: WorkflowFlowModel,
+  id: string,
+  path: ContainerPath,
+  childId: string
+): WorkflowFlowModel {
+  return changePath(model, id, path, (blocks) => blocks.filter((block) => block.id !== childId));
 }

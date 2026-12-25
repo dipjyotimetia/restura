@@ -111,7 +111,7 @@ export interface RequestExecutorOptions {
   /** Collection-scoped variables, backing `pm.collectionVariables`. */
   collectionVars?: Record<string, string>;
   /** Current iteration's data-row, backing `pm.iterationData` (collection runner). */
-  iterationData?: Record<string, string>;
+  iterationData?: Record<string, unknown>;
   /** `pm.info` metadata. `requestName`/`requestId` default from `request` when omitted. */
   info?: { requestName?: string; requestId?: string; iteration?: number; iterationCount?: number };
   /** `pm.execution.location` metadata (collection/folder run context). */

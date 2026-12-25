@@ -18,8 +18,8 @@ export const MAX_LIBRARY_LOAD_MS = 5_000;
  */
 export const QUICKJS_MAX_MEMORY_BYTES = 64 * 1024 * 1024;
 /**
- * Native (WASM) stack ceiling for sandboxed recursion. QuickJS's default
- * bounds it, but pin it so a build/default change can't silently remove the
- * cap. 1MB ≈ a few thousand frames.
+ * Native (WASM) stack ceiling for sandboxed recursion. It must stay well below
+ * the stack the WASM build itself has: QuickJS then reports a catchable
+ * "stack overflow", where running out of the real stack aborts the sandbox.
  */
-export const QUICKJS_MAX_STACK_BYTES = 1024 * 1024;
+export const QUICKJS_MAX_STACK_BYTES = 256 * 1024;

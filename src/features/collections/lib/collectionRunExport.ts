@@ -63,6 +63,17 @@ function onlySkippedTests(request: {
   );
 }
 
+type ReportedRequest = ReturnType<typeof collectionRunReport>['requests'][number];
+
+/** Why a row failed: its own error, each test and contract check that failed, or the answer. */
+function failureText(request: ReportedRequest): string {
+  if (request.error) return request.error;
+  const failed = request.assertions.filter((a) => !a.passed && !a.skipped);
+  if (failed.length > 0) return failed.map((a) => `${a.name}: ${a.error ?? 'failed'}`).join('; ');
+  if (request.status !== 'failed') return '';
+  return request.httpStatus ? `HTTP ${request.httpStatus}` : 'Request failed';
+}
+
 export function renderCollectionRunJUnit(run: CollectionRunResult): string {
   const report = collectionRunReport(run);
   const failures = report.requests.filter((request) => request.status === 'failed').length;
@@ -71,14 +82,15 @@ export function renderCollectionRunJUnit(run: CollectionRunResult): string {
   ).length;
   const cases = report.requests
     .map((request) => {
-      const attrs = `name="${escapeXml(request.itemName)}" classname="${escapeXml(request.protocol)}" time="${(
+      // CI tools drop a second test case of the same name.
+      const name =
+        run.iterations > 1 ? `${request.itemName} [iter ${request.iteration}]` : request.itemName;
+      const attrs = `name="${escapeXml(name)}" classname="${escapeXml(request.protocol)}" time="${(
         (request.durationMs ?? 0) / 1000
       ).toFixed(3)}"`;
       if (request.status === 'skipped') return `<testcase ${attrs}><skipped/></testcase>`;
       if (request.status === 'failed') {
-        const message =
-          request.error ?? request.assertions.find((a) => !a.passed)?.error ?? 'Request failed';
-        return `<testcase ${attrs}><failure message="${escapeXml(message)}"/></testcase>`;
+        return `<testcase ${attrs}><failure message="${escapeXml(failureText(request))}"/></testcase>`;
       }
       if (onlySkippedTests(request)) {
         return `<testcase ${attrs}><skipped message="${request.assertions.length} pm.test(s) skipped"/></testcase>`;
@@ -91,19 +103,14 @@ export function renderCollectionRunJUnit(run: CollectionRunResult): string {
   ).toFixed(3)}">${cases}</testsuite>\n`;
 }
 
-/** The request's own error, or each test and contract check that failed. */
-function errorCell(request: ReturnType<typeof collectionRunReport>['requests'][number]): string {
-  const failed = request.assertions.filter((a) => !a.passed && !a.skipped);
-  return request.error ?? failed.map((a) => `${a.name}: ${a.error ?? 'failed'}`).join('; ');
-}
-
 export function renderCollectionRunHtml(run: CollectionRunResult): string {
   const report = collectionRunReport(run);
+  const byIteration = run.iterations > 1;
   const rows = report.requests
     .map(
       (request) =>
-        `<tr><td>${escapeXml(request.itemName)}</td><td>${escapeXml(request.protocol)}</td><td>${escapeXml(request.status)}</td><td>${request.httpStatus ?? ''}</td><td>${request.durationMs ?? ''}</td><td>${escapeXml(errorCell(request))}</td></tr>`
+        `<tr>${byIteration ? `<td>${request.iteration + 1}</td>` : ''}<td>${escapeXml(request.itemName)}</td><td>${escapeXml(request.protocol)}</td><td>${escapeXml(request.status)}</td><td>${request.httpStatus ?? ''}</td><td>${request.durationMs ?? ''}</td><td>${escapeXml(failureText(request))}</td></tr>`
     )
     .join('');
-  return `<!doctype html><meta charset="utf-8"><title>${escapeXml(report.collection.scope)} — Restura run</title><style>body{font:14px system-ui;margin:2rem}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:.4rem;text-align:left}</style><h1>${escapeXml(report.collection.scope)}</h1><p>${report.summary.passed} passed · ${report.summary.failed} failed · ${report.durationMs}ms</p><table><thead><tr><th>Request</th><th>Protocol</th><th>Outcome</th><th>Status</th><th>ms</th><th>Error</th></tr></thead><tbody>${rows}</tbody></table>`;
+  return `<!doctype html><meta charset="utf-8"><title>${escapeXml(report.collection.scope)} — Restura run</title><style>body{font:14px system-ui;margin:2rem}table{border-collapse:collapse;width:100%}td,th{border:1px solid #ccc;padding:.4rem;text-align:left}</style><h1>${escapeXml(report.collection.scope)}</h1><p>${report.summary.passed} passed · ${report.summary.failed} failed · ${report.durationMs}ms</p><table><thead><tr>${byIteration ? '<th>Iteration</th>' : ''}<th>Request</th><th>Protocol</th><th>Outcome</th><th>Status</th><th>ms</th><th>Error</th></tr></thead><tbody>${rows}</tbody></table>`;
 }

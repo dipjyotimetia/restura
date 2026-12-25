@@ -74,6 +74,7 @@ const ChatMessageSchema = z.object({
   errorMessage: z.string().optional(),
   usage: UsageSchema.optional(),
   stopReason: StopReasonSchema.optional(),
+  stopped: z.boolean().optional(),
   contextDigest: z.string().max(600).optional(),
   contextRef: ContextRefSchema.optional(),
   rawMode: z.boolean().optional(),

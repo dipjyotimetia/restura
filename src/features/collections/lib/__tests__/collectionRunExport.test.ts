@@ -173,4 +173,32 @@ describe('collection run exports', () => {
       '<td>status is 200: expected 404 to equal 200; Contract: getPet: failed</td>'
     );
   });
+
+  it('tells the iterations apart and says why a row without a test failed', () => {
+    const [request] = run.requests;
+    if (!request) throw new Error('no request');
+    const { error: _error, ...rest } = request;
+    const rows: CollectionRunResult = {
+      ...run,
+      iterations: 2,
+      requests: [
+        { ...rest, httpStatus: 404 },
+        {
+          ...rest,
+          iteration: 1,
+          assertions: [{ name: 'has id', passed: false, error: 'expected 1 to equal 2' }],
+        },
+      ],
+    };
+    const xml = renderCollectionRunJUnit(rows);
+    expect(xml).toContain(
+      'name="Request [iter 0]" classname="http" time="0.000"><failure message="HTTP 404"/>'
+    );
+    expect(xml).toContain('name="Request [iter 1]"');
+    expect(xml).toContain('<failure message="has id: expected 1 to equal 2"/>');
+    const html = renderCollectionRunHtml(rows);
+    expect(html).toContain('<th>Iteration</th><th>Request</th>');
+    expect(html).toContain('<tr><td>1</td><td>Request</td>');
+    expect(html).toContain('<td>HTTP 404</td>');
+  });
 });

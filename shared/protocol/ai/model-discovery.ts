@@ -1,6 +1,7 @@
 import { enrichFromCatalog } from './model-catalog-enrich';
 import { listBedrockModels } from './model-discovery-bedrock';
 import { type DiscoverArgs, fetchJson } from './model-discovery-http';
+import { resolveBaseUrl } from './provider-routes';
 import { isLocalProvider } from './types';
 
 export type { DiscoverArgs } from './model-discovery-http';
@@ -85,7 +86,7 @@ export async function listModels(args: DiscoverArgs): Promise<DiscoveredModel[]>
 }
 
 async function listProviderModels(args: DiscoverArgs): Promise<DiscoveredModel[]> {
-  const base = args.baseUrl.replace(/\/+$/, '');
+  const base = resolveBaseUrl(args.provider, args.baseUrl);
   if (args.provider === 'ollama') {
     return fetchOllamaTags(base, args);
   }

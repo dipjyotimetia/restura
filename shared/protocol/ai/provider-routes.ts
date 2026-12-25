@@ -92,8 +92,15 @@ const GEMINI_DEFAULT_MAX_OUTPUT_TOKENS = 32_768;
 const OPENAI_DEFAULT_MAX_COMPLETION_TOKENS = 32_768;
 
 function baseUrl(spec: ChatRequestSpec): string {
-  return spec.baseUrlOverride?.replace(/\/+$/, '') ?? DEFAULT_BASE_URLS[spec.provider];
+  return resolveBaseUrl(spec.provider, spec.baseUrlOverride);
 }
+
+/** Every route adds its own version segment, but most providers document a base URL with it. */
+const VERSION_SUFFIX: Partial<Record<Provider, RegExp>> = {
+  'azure-openai': /\/openai\/v1$/,
+  gemini: /\/v1beta$/,
+  bedrock: /(?!)/,
+};
 
 /**
  * The effective base URL for a provider call — the override, or the provider's
@@ -101,7 +108,10 @@ function baseUrl(spec: ChatRequestSpec): string {
  * it's about to connect to (the SSRF guard validates this same host).
  */
 export function resolveBaseUrl(provider: Provider, baseUrlOverride?: string): string {
-  return baseUrlOverride?.replace(/\/+$/, '') ?? DEFAULT_BASE_URLS[provider];
+  return (
+    baseUrlOverride?.replace(/\/+$/, '').replace(VERSION_SUFFIX[provider] ?? /\/v1$/, '') ??
+    DEFAULT_BASE_URLS[provider]
+  );
 }
 
 /** OpenAI tools: [{ type:'function', function:{ name, description, parameters } }]. */

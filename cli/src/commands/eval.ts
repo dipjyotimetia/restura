@@ -4,6 +4,7 @@ import { batchBlocker, type EvalModelPort, runEvalCore } from '@shared/ai-lab/ev
 import { type EvalEndpoint, type EvalFile, EvalFileSchema } from '@shared/ai-lab/evalFile';
 import { evalPassOutcome } from '@shared/ai-lab/evalPassThreshold';
 import { selfJudgingScorer } from '@shared/ai-lab/judgePolicy';
+import { summarizeVars } from '@shared/ai-lab/summarizeVars';
 import type { EvalCellResult, ModelRef } from '@shared/ai-lab/types';
 import { runToCompletion } from '@shared/protocol/ai/ai-complete';
 import { BATCH_PRICE_FACTOR } from '@shared/protocol/ai/batch-results';
@@ -455,6 +456,17 @@ export async function evaluateEvalFile(
   return report;
 }
 
+/** The app names cases and scorers by UUID; a file written by hand uses real names. */
+const GENERATED_ID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+
+/** The case's own id, or its number and variables, as the app's report shows it. */
+function caseName(id: string, file: EvalFile): string {
+  const index = file.dataset.cases.findIndex((item) => item.id === id);
+  if (index < 0 || !GENERATED_ID.test(id)) return id;
+  const vars = summarizeVars(file.dataset.cases[index]?.vars ?? {}, 2, 20);
+  return `Case ${index + 1}${vars ? ` — ${vars}` : ''}`;
+}
+
 /** One `<testcase>` per case × model cell; scorer failures are `<failure>`, call errors `<error>`. */
 export function renderEvalJUnit(report: EvalRunReport, file: EvalFile): string {
   const label = (model: ModelRef) => {
@@ -462,7 +474,7 @@ export function renderEvalJUnit(report: EvalRunReport, file: EvalFile): string {
     return `${endpoint?.label ?? model.providerConfigId}/${model.model}`;
   };
   const cases = report.cells.map((cell) => {
-    const attrs = `classname="${escapeXml(label(cell.modelRef))}" name="${escapeXml(cell.caseId)}" time="${(cell.latencyMs / 1000).toFixed(3)}"`;
+    const attrs = `classname="${escapeXml(label(cell.modelRef))}" name="${escapeXml(caseName(cell.caseId, file))}" time="${(cell.latencyMs / 1000).toFixed(3)}"`;
     if (cell.error) {
       return `    <testcase ${attrs}><error message="${escapeXml(cell.error)}">${escapeXml(cell.error)}</error></testcase>`;
     }
@@ -471,7 +483,8 @@ export function renderEvalJUnit(report: EvalRunReport, file: EvalFile): string {
       const failed = cell.scores.filter((score) => !score.passed);
       const detail = failed
         .map(
-          (score) => `${score.scorerId} (${score.kind})${score.detail ? `: ${score.detail}` : ''}`
+          (score) =>
+            `${GENERATED_ID.test(score.scorerId) ? score.kind : `${score.scorerId} (${score.kind})`}${score.detail ? `: ${score.detail}` : ''}`
         )
         .join('\n');
       return `    <testcase ${attrs}><failure message="${escapeXml(`${failed.length} scorer(s) failed`)}">${escapeXml(detail)}</failure></testcase>`;

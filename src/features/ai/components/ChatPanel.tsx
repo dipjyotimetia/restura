@@ -239,7 +239,11 @@ export function ChatPanel({ onClose }: Props) {
     const iterator = consumeStream(streamId)[Symbol.asyncIterator]();
     setStreamingId(assistantMsgId);
     flushBufferRef.current = { msgId: assistantMsgId, buffer: '' };
-    cancelRef.current = () => void ai.cancel({ streamId });
+    let stopped = false;
+    cancelRef.current = () => {
+      stopped = true;
+      void ai.cancel({ streamId });
+    };
 
     // A rejected invoke (IPC failure, main-process throw) takes the same
     // cleanup path as a refusal; otherwise the panel stays locked "streaming".
@@ -254,7 +258,9 @@ export function ChatPanel({ onClose }: Props) {
       if (result.cancelled === true) {
         // Stopped before the stream started (e.g. during the provider DNS
         // lookup): end quietly, like a Stop mid-stream, not as an error.
-        useAiChatStore.getState().finalizeAssistantMessage(assistantMsgId);
+        useAiChatStore
+          .getState()
+          .finalizeAssistantMessage(assistantMsgId, undefined, undefined, true);
       } else {
         useAiChatStore
           .getState()
@@ -316,7 +322,11 @@ export function ChatPanel({ onClose }: Props) {
       // providers close without a trailing `[DONE]`; gating finalize on a
       // `done` event left those messages stuck "streaming".
       if (!errored) {
-        useAiChatStore.getState().finalizeAssistantMessage(assistantMsgId, lastUsage, lastStop);
+        // A reply that had already ended was not cut short by the stop.
+        const cutShort = stopped && lastStop === undefined;
+        useAiChatStore
+          .getState()
+          .finalizeAssistantMessage(assistantMsgId, lastUsage, lastStop, cutShort);
       }
       setStreamingId(null);
       cancelRef.current = null;

@@ -8,7 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Floater, Stat } from '@/components/ui/spatial';
 import { downloadBlob } from '@/lib/shared/file-utils';
 import { buildEffortSweep } from '../lib/effortSweep';
-import { computeElo } from '../lib/elo';
+import { computeElo, matchErrorText } from '../lib/elo';
 import { modelKey } from '../lib/modelOptions';
 import { newestFirst } from '../lib/newestFirst';
 import {
@@ -322,11 +322,15 @@ function ArenaReportDetail({
         <tbody>
           {leaderboard.map((entry, index) => (
             <tr key={entry.key} className="border-t border-sp-line">
-              <td className="py-1 text-sp-muted tabular-nums">{index + 1}</td>
+              <td className="py-1 text-sp-muted tabular-nums">
+                {entry.games > 0 ? index + 1 : '—'}
+              </td>
               <td className="truncate py-1 text-sp-text">
                 {run.modelLabels[entry.key] ?? entry.key}
               </td>
-              <td className="py-1 text-right tabular-nums">{Math.round(entry.rating)}</td>
+              <td className="py-1 text-right tabular-nums">
+                {entry.games > 0 ? Math.round(entry.rating) : 'not rated'}
+              </td>
               <td className="py-1 text-right text-sp-muted tabular-nums">
                 {entry.games > 0 ? `${entry.ciLow}–${entry.ciHigh}` : '—'}
               </td>
@@ -343,7 +347,7 @@ function ArenaReportDetail({
           {errored.map((m, index) => (
             <div key={`${m.a}-${m.b}-${index}`} className="text-destructive">
               {run.modelLabels[m.a] ?? m.a} vs {run.modelLabels[m.b] ?? m.b}
-              {m.error ? ` · ${m.error}` : ''}
+              {m.error ? ` · ${matchErrorText(m, run.modelLabels)}` : ''}
             </div>
           ))}
         </div>

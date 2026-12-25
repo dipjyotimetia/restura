@@ -74,8 +74,8 @@ describe('loadIterationData', () => {
     );
     const rows = await loadIterationData(file);
     expect(rows).toEqual([
-      { a: '1', b: 'two' },
-      { a: '2', b: 'three' },
+      { a: 1, b: 'two' },
+      { a: 2, b: 'three' },
     ]);
   });
 
@@ -94,7 +94,7 @@ describe('loadIterationData', () => {
   it('sniffs JSON in a file with a non-json extension (as the app does)', async () => {
     const file = join(dir, 'rows.txt');
     await writeFile(file, '  [{"a": 1}]');
-    expect(await loadIterationData(file)).toEqual([{ a: '1' }]);
+    expect(await loadIterationData(file)).toEqual([{ a: 1 }]);
   });
 
   it('reads a non-json extension as CSV when it does not start with [', async () => {

@@ -2,6 +2,7 @@ import { messageWithRootCause } from '@shared/protocol/error-chain';
 import { MAX_RESPONSE_SIZE } from '@shared/protocol/proxy-limits';
 import { SseParser } from '@shared/protocol/sse-parser';
 import type { Fetcher, FetcherResponse } from '@shared/protocol/types';
+import { retryAfterSeconds } from '../retry-after';
 import { ResponseTooLargeError, readBoundedText, readErrorPreview } from './bounded-read';
 import { lostConnectionMessage } from './provider-error';
 import { PROVIDER_ROUTES, type ProviderRouteContext } from './provider-routes';
@@ -64,6 +65,12 @@ export function refuseUnredactedSecrets(
 /** Provider-supplied error text can echo the auth header, even inside a 200 stream. */
 function scrubEvent(ev: ChatStreamEvent, apiKey: string): ChatStreamEvent {
   return ev.type === 'error' ? { ...ev, message: scrubSecretText(ev.message, apiKey) } : ev;
+}
+
+function headerText(headers: FetcherResponse['headers'], name: string): string {
+  if (headers instanceof Headers) return headers.get(name) ?? '';
+  const value = Object.entries(headers).find(([key]) => key.toLowerCase() === name)?.[1];
+  return String(value ?? '');
 }
 
 export async function* executeAiChat(
@@ -161,10 +168,25 @@ async function* executeAiChatInner(
     } catch {
       detail = '';
     }
+    const retryAfter = retryAfterSeconds(response.headers);
     yield {
       type: 'error',
       code: 'provider',
       message: `Provider ${response.status}: ${scrubProviderError(detail, apiKey, 500)}`,
+      ...(retryAfter === undefined ? {} : { retryAfterMs: retryAfter * 1000 }),
+    };
+    yield { type: 'done' };
+    return;
+  }
+
+  // A sign-in page or a wrong base URL answers 200 too, and holds no model reply.
+  if (/^text\/html\b/i.test(headerText(response.headers, 'content-type'))) {
+    await response.body?.cancel();
+    yield {
+      type: 'error',
+      code: 'provider',
+      message:
+        'The provider answered with a web page, not a model reply. Check the base URL, and whether a proxy or sign-in page is in the way.',
     };
     yield { type: 'done' };
     return;

@@ -1,3 +1,6 @@
+/** Playground streams one window may have open; the renderer queues the rest. */
+export const MAX_CONCURRENT_STREAMS = 6;
+
 // Shared bounded-concurrency worker pool. One implementation for the eval
 // runner, the baseline precompute, and the Arena — they all sweep a fixed task
 // list at a concurrency cap with cooperative cancellation. `work` receives the

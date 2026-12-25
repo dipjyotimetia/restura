@@ -23,6 +23,15 @@ describe('injectString', () => {
     expect(injectString('{{a.b}}', { 'a.b': 'ok' })).toBe('ok');
   });
 
+  it('generates dynamic values last, also those a value brought in, unless a variable has the name', () => {
+    expect(injectString('{{$timestamp}} {{at}}', { at: '{{ $timestamp }}' })).toMatch(
+      /^\d{10} \d{10}$/
+    );
+    expect(injectString('{{$guid}}', { $guid: 'mine' })).toBe('mine');
+    expect(injectString('{{$nope}}', {})).toBe('{{$nope}}');
+    expect(injectString('{{$guid}}{{s}}', { s: 'x' }, ['s'])).toMatch(/^[0-9a-f-]{36}x$/);
+  });
+
   it('leaves unresolved placeholders intact', () => {
     expect(injectString('{{missing}}', { other: 'x' })).toBe('{{missing}}');
   });

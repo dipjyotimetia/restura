@@ -58,6 +58,35 @@ export function splitParams(raw: unknown): Pick<HttpRequest, 'params' | 'pathVar
 }
 
 /**
+ * A request's URL and rows. A query written in the URL becomes rows, as it does for
+ * one typed in the app: rows can be edited, and a variable's value in them is
+ * escaped. A pair the file lists in both places is one row. A query with a name
+ * alone (`?flag`) stays in the URL, since a row would send it as `flag=`.
+ */
+export function urlAndParams(
+  rawUrl: unknown,
+  rawParams: unknown
+): Pick<HttpRequest, 'url' | 'params' | 'pathVariables'> {
+  const text = typeof rawUrl === 'string' ? rawUrl : '';
+  const rows = splitParams(rawParams);
+  const [, base = text, query = '', fragment = ''] = /^([^?#]*)\?([^#]*)(#.*)?$/s.exec(text) ?? [];
+  const pairs = query.split('&').filter(Boolean);
+  if (pairs.length === 0 || pairs.some((pair) => !/^[^=]+=/.test(pair))) {
+    return { url: text, ...rows };
+  }
+  const listed = rows.params.filter((row) => row.enabled);
+  const fromUrl = pairs.flatMap((pair) => {
+    const at = pair.indexOf('=');
+    const row = kvToInternal({ name: pair.slice(0, at), value: pair.slice(at + 1) });
+    const same = listed.findIndex((item) => item.key === row.key && item.value === row.value);
+    if (same === -1) return [row];
+    listed.splice(same, 1);
+    return [];
+  });
+  return { url: base + fragment, ...rows, params: [...fromUrl, ...rows.params] };
+}
+
+/**
  * Inverse of {@link splitParams}. Path variables travel as spec `type: path`
  * params; query rows keep the untyped shape (spec default `query`) earlier
  * exports wrote.

@@ -28,7 +28,7 @@ import { graphqlMethodFromOC } from './graphql-item';
 import { applyGraphQLExtension, GRAPHQL_EXTENSION_KEY } from './graphql-schema-extension';
 import { applyGrpcExtension, GRPC_EXTENSION_KEY } from './grpc-schema-extension';
 import { applyHttpExtension, HTTP_EXTENSION_KEY } from './http-settings-extension';
-import { kvListToInternal, splitParams } from './key-value';
+import { kvListToInternal, urlAndParams } from './key-value';
 import { mcpRootsFromOC, mcpStdioFromOC, mcpTransportFromOC } from './mcp-stdio-extension';
 import { MULTIPART_MIXED_BODY_KEY, multipartMixedFromOC } from './multipart-mixed-body';
 import { responseVariablesFromOC } from './response-variables';
@@ -280,9 +280,8 @@ function httpToInternal(item: Record<string, unknown>): HttpRequest {
     name,
     type: 'http',
     method: importMethod(http.method, name),
-    url: (http.url as string) ?? '',
     headers: kvListToInternal(http.headers),
-    ...splitParams(http.params),
+    ...urlAndParams(http.url, http.params),
     body: bodyToInternal(http.body, name),
     auth: authToInternal(http.auth),
     ...(scripts.preRequest ? { preRequestScript: scripts.preRequest } : {}),
@@ -308,9 +307,8 @@ function graphqlToHttpRequest(item: Record<string, unknown>): HttpRequest {
     name,
     type: 'http',
     method: graphqlMethodFromOC(gql.method),
-    url: (gql.url as string) ?? '',
     headers: kvListToInternal(gql.headers),
-    ...splitParams(gql.params),
+    ...urlAndParams(gql.url, gql.params),
     body: {
       type: 'graphql' as BodyType,
       raw: query,

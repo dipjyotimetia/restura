@@ -17,6 +17,7 @@ import type {
 } from './document';
 import { errorText } from './document';
 import { expressionTypeName, isSelectorObject } from './expression';
+import { jsonPathProblem } from './json-path';
 import { effectiveParameters, isReusable, resolveAction, resolveParameter } from './references';
 import type { ArazzoHttpTarget } from './sources';
 
@@ -178,6 +179,11 @@ export function validateCriteria(
           `${at}/condition`,
           `'${criterion.condition}' uses RFC 9535 function extensions, which are not supported; the criterion always fails.`
         );
+      } else {
+        const problem = criterion.condition.includes('{$')
+          ? undefined
+          : jsonPathProblem(criterion.condition);
+        if (problem) warn('nonstandard-jsonpath', `${at}/condition`, problem);
       }
     } else if (type === 'xpath') {
       err('unsupported-xpath', at, 'XPath criteria are not supported.');

@@ -120,6 +120,29 @@ describe('usePlaygroundStreams', () => {
     expect(llm.cancels).toContain('new');
   });
 
+  it('queues models past the limit and starts one as another ends or fails', async () => {
+    llm.fail.set('m1', 'refused');
+    const { result } = renderHook(() => usePlaygroundStreams());
+    const keys = Array.from({ length: 10 }, (_, i) => `m${i}`);
+    const waiting = () => keys.filter((key) => result.current.cells[key]?.status === 'waiting');
+    await act(() => result.current.start(keys.map(job)));
+    // m1 failed to start, so its place went to the first in the queue.
+    expect([...llm.handlers.keys()]).toEqual(['m0', 'm2', 'm3', 'm4', 'm5', 'm6']);
+    expect(waiting()).toEqual(['m7', 'm8', 'm9']);
+    expect(result.current.activeCount).toBe(9);
+    await act(async () => handlersFor('m0').onEnd('done'));
+    expect(result.current.cells.m7?.status).toBe('streaming');
+    expect(waiting()).toEqual(['m8', 'm9']);
+    act(() => result.current.stop());
+    expect(result.current.cells.m7?.error).toBe('Stopped before completion');
+    expect(result.current.cells.m9).toMatchObject({
+      status: 'error',
+      error: 'Stopped before it started',
+    });
+    await act(async () => handlersFor('m2').onEnd('done'));
+    expect(llm.handlers.has('m8')).toBe(false);
+  });
+
   it('ignores events it does not know and clears a pending flush on unmount', async () => {
     const { result, unmount } = renderHook(() => usePlaygroundStreams());
     await act(() => result.current.start([job('a')]));

@@ -477,6 +477,9 @@ export function DatasetEditor() {
   );
 }
 
+/** A value keeps its line breaks and shows up to eight of them. */
+const linesShown = (text: string) => Math.min(8, text.split('\n').length);
+
 /**
  * One case row (collapsed one-liner or expanded editor). Memoized with stable
  * parent callbacks so a keystroke in one case (or the dataset name) doesn't
@@ -564,14 +567,15 @@ const CaseRow = memo(function CaseRow({
               }
               className="w-1/3 font-mono text-sp-12"
             />
-            <Input
+            <Textarea
               aria-label="Variable value"
               placeholder="value"
+              rows={linesShown(v)}
               value={v}
               onChange={(e) =>
                 setVars(entries.map((pair, i) => (i === vi ? [pair[0], e.target.value] : pair)))
               }
-              className="flex-1 font-mono text-sp-12"
+              className="min-h-9 flex-1 resize-y font-mono text-sp-12"
             />
             <Button
               variant="ghost"
@@ -598,8 +602,10 @@ const CaseRow = memo(function CaseRow({
         <Label htmlFor={`dataset-case-${index}-expected`} className="sp-label">
           Expected (optional)
         </Label>
-        <Input
+        <Textarea
           id={`dataset-case-${index}-expected`}
+          rows={linesShown(c.expected ?? '')}
+          className="min-h-9 resize-y"
           value={c.expected ?? ''}
           onChange={(e) => onUpdate(c._key, { expected: e.target.value || undefined })}
         />

@@ -76,7 +76,7 @@ export interface ScriptRunContext {
    */
   globals?: Record<string, string>;
   /** Current iteration's data-row, backing `pm.iterationData`. */
-  iterationData: Record<string, string>;
+  iterationData: Record<string, unknown>;
   /** 0-based iteration index and total iteration count for `pm.info`. */
   iteration: number;
   iterationCount: number;

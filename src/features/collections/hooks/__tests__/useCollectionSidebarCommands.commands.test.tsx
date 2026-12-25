@@ -674,25 +674,24 @@ describe('useCollectionSidebarCommands', () => {
       );
       expect(m.toast.success).toHaveBeenCalledWith(
         'Mock server running at http://m',
-        expect.objectContaining({ description: '1 route · replays recorded responses' })
+        expect.objectContaining({ description: '1 recorded' })
       );
     });
 
-    it('pluralises the route description', async () => {
-      const api = mockApi({
-        start: vi.fn().mockResolvedValue({
-          ok: true,
-          status: { running: true, baseUrl: 'http://m', routeCount: 2 },
-        }),
-      });
+    it('says how many routes have no recorded response', async () => {
+      const api = mockApi();
       m.getElectronAPI.mockReturnValue(api);
-      withHistory();
       const { result } = setup();
       await act(() => result.current.handleToggleMock('c1'));
       expect(m.toast.success).toHaveBeenCalledWith(
         'Mock server running at http://m',
-        expect.objectContaining({ description: '2 routes · replays recorded responses' })
+        expect.objectContaining({
+          description: '0 recorded · 1 without a recorded response, answering with a placeholder',
+        })
       );
+      expect(useMockStore.getState().routes).toEqual([expect.objectContaining({ stub: true })]);
+      // Only the renderer needs to know.
+      expect(api.mock.start.mock.calls[0]?.[0].routes[0]).not.toHaveProperty('stub');
     });
 
     it('reports a start failure', async () => {
@@ -722,7 +721,7 @@ describe('useCollectionSidebarCommands', () => {
       await act(() => result.current.handleToggleMock('c1'));
       expect(m.toast.success).toHaveBeenCalledWith(
         'Mock server running at http://m',
-        expect.objectContaining({ description: '0 from history · 1 from spec' })
+        expect.objectContaining({ description: '0 recorded · 1 from the spec' })
       );
     });
 

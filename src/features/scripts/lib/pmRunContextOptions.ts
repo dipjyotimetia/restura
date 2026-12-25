@@ -13,7 +13,7 @@ export interface PmRunContextOptions {
   collectionVars?: Record<string, string>;
   /** The environment's own values: `pm.environment` reads only these (Postman). */
   environmentVars?: Record<string, string>;
-  iterationData?: Record<string, string>;
+  iterationData?: Record<string, unknown>;
   info?: Pick<PmRequestInfo, 'iteration' | 'iterationCount'>;
   location?: PmExecutionLocation;
   /**
@@ -41,7 +41,7 @@ export function readPmRunContextOptions(
     out.environmentVars = raw.environmentVars as Record<string, string>;
   }
   if (raw.iterationData && typeof raw.iterationData === 'object') {
-    out.iterationData = raw.iterationData as Record<string, string>;
+    out.iterationData = raw.iterationData as Record<string, unknown>;
   }
   if (raw.info && typeof raw.info === 'object') {
     out.info = raw.info as Pick<PmRequestInfo, 'iteration' | 'iterationCount'>;

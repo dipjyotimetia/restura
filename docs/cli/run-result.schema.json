@@ -313,6 +313,14 @@
           "const": true,
           "description": "A pre-request script called pm.execution.skipRequest()."
         },
+        "kind": {
+          "enum": ["workflow", "kafka", "mqtt", "sse"],
+          "description": "Arazzo runs: what the row is when it is not an HTTP request."
+        },
+        "recovered": {
+          "type": "string",
+          "description": "Arazzo runs: why the step failed before a retry or a goto of the workflow carried on. It counts as passed."
+        },
         "consoleLogs": {
           "type": "array",
           "items": {

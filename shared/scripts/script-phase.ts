@@ -63,7 +63,7 @@ export interface ScriptPhaseInput {
    */
   environmentVars?: Record<string, string> | undefined;
   collectionVars?: Record<string, string> | undefined;
-  iterationData?: Record<string, string> | undefined;
+  iterationData?: Record<string, unknown> | undefined;
   /** `eventName` is set from `phase`. */
   info?: Omit<PmRequestInfo, 'eventName'> | undefined;
   location?: PmExecutionLocation | undefined;
@@ -122,7 +122,7 @@ export function absorbGlobalsMutations(
     globalsAtStart: Record<string, string>;
     environmentVars?: Record<string, string> | undefined;
     collectionVars?: Record<string, string> | undefined;
-    iterationData?: Record<string, string> | undefined;
+    iterationData?: Record<string, unknown> | undefined;
   }
 ): void {
   const { start, after, globalsAtStart } = scopes;

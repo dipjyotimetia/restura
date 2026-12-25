@@ -1,3 +1,4 @@
+import { rowText } from '@shared/collection-run/data-rows';
 import {
   buildResponseEvidence,
   type ResponseEvidence,
@@ -276,7 +277,7 @@ async function runCollectionWithPool(
   const runAuth = createRunAuthSession(collection.id);
 
   const beginIteration = (iter: number, row: IterationRow): IterationHost<RunnableRequest> => {
-    const iterScope = scope.beginIteration(row);
+    const iterScope = scope.beginIteration(rowText(row));
 
     const step = async (runnable: RunnableRequest): Promise<StepOutcome> => {
       const protocolId = runnable.request.type;

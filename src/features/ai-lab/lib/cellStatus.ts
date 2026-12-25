@@ -1,4 +1,4 @@
-export type PlaygroundCellStatus = 'streaming' | 'done' | 'error';
+export type PlaygroundCellStatus = 'waiting' | 'streaming' | 'done' | 'error';
 
 /**
  * Final status of a Playground cell when its stream ends. A cell that already

@@ -121,12 +121,17 @@ function encodeValue(value: string, encode: boolean, keepToken?: (name: string) 
 
 /**
  * Escape the tabs and line breaks a variable's value brought into the path or the
- * query: URL parsing drops them without a word. Ones at the very end are layout.
+ * query: URL parsing drops them without a word. Ones at the very end are layout, and
+ * ones inside `{{ }}` belong to a variable that is filled in later.
  */
 function encodeLineBreaks(url: string): string {
   const end = url.trimEnd().length;
   const start = Math.min(pathBounds(url).start, end);
-  const middle = url.slice(start, end).replace(/[\t\n\r]/g, encodeURIComponent);
+  const middle = url
+    .slice(start, end)
+    .replace(/\{\{[^{}]*\}\}|[\t\n\r]/g, (found) =>
+      found.length > 1 ? found : encodeURIComponent(found)
+    );
   return url.slice(0, start) + middle + url.slice(end);
 }
 

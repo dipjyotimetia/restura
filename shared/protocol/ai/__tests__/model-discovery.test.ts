@@ -525,4 +525,16 @@ describe('testConnection', () => {
     });
     expect(result.ok).toBe(false);
   });
+
+  it('finds the models of a base URL that already ends in /v1', async () => {
+    const fetcher = jsonFetcher({
+      'http://127.0.0.1:1234/v1/models': { json: { data: [{ id: 'm' }] } },
+    });
+    const result = await testConnection({
+      provider: 'openai-compatible',
+      baseUrl: 'http://127.0.0.1:1234/v1',
+      fetcher,
+    });
+    expect(result).toEqual({ ok: true, modelCount: 1 });
+  });
 });

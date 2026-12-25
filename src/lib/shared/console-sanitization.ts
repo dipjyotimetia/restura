@@ -1,6 +1,6 @@
 import { isUrlHeaderName, scanUrlCredentials } from '@shared/collections/postman/text-redaction';
 import { CREDENTIAL_HEADER_NAMES } from '@shared/protocol/credential-header-names';
-import { bodyTokenPatterns, headerDenylistRegex } from '@shared/protocol/secret-patterns';
+import { headerDenylistRegex, maskBodyTokens } from '@shared/protocol/secret-patterns';
 import { isSecretFieldName } from '@shared/secrets/key-value-redaction';
 import type { ConsoleEntry, ConsoleFrame, ConsoleNativeDraft } from '@/store/useConsoleStore';
 
@@ -159,7 +159,7 @@ export function sanitizeConsoleText(value: string): string {
       text = redactJsonLikeFields(text);
     }
   }
-  for (const pattern of bodyTokenPatterns()) text = text.replace(pattern, CONSOLE_REDACTED);
+  text = maskBodyTokens(text, CONSOLE_REDACTED);
   // Cookies frequently reach connection/frame diagnostics as plain key=value text.
   return text.replace(
     /\b(?:session(?:id)?|sid|csrf|xsrf|auth(?:entication)?|access_token|refresh_token)=[^\s;,&"']+/gi,

@@ -430,6 +430,57 @@ describe('Arazzo executor: control flow', () => {
       'flaky#3:failed',
       'fallback#1:success',
     ]);
+    expect(result.steps.map((step) => step.recovered)).toEqual([true, true, true, undefined]);
+  });
+
+  it('needs a 2xx for an HTTP step that states no success criteria', async () => {
+    const bare = (extra: Partial<ArazzoStep> = {}) => ({
+      ...getPet('one', extra),
+      successCriteria: undefined,
+    });
+    const runBare = (step: ArazzoStep) =>
+      run({
+        document: inline([step]),
+        workflowId: 'flow',
+        dispatcher: dispatcherFrom(fakeHttp([() => json(404, {})])),
+      });
+    const plain = await runBare(bare());
+    expect(plain.status).toBe('failed');
+    expect(plain.error).toBe(
+      "Step 'one' failed: HTTP 404. A step without successCriteria needs a status from 200 to 299."
+    );
+    // An unconditional success action does not say that a 404 is wanted...
+    const always = await runBare(bare({ onSuccess: [{ name: 'stop', type: 'end' }] }));
+    expect(always.status).toBe('failed');
+    // ...one for exactly this status does.
+    const wanted = await runBare(
+      bare({
+        onSuccess: [{ name: 'none', type: 'end', criteria: [{ condition: '$statusCode == 404' }] }],
+      })
+    );
+    expect(wanted.status).toBe('success');
+  });
+
+  it('marks what failed inside a sub-workflow as recovered when its caller goes on', async () => {
+    const http = fakeHttp([
+      (_c, url) => (url.pathname.endsWith('/pet/2') ? json(200, {}) : json(500, {})),
+    ]);
+    const document = inline([
+      {
+        stepId: 'sub',
+        workflowId: 'inner',
+        onFailure: [{ name: 'go', type: 'goto', stepId: 'after' }],
+      } as ArazzoStep,
+      getPet('after', { parameters: [{ name: 'petId', in: 'path', value: 2 }] }),
+    ]);
+    document.workflows.push({ workflowId: 'inner', steps: [getPet('broken')] });
+    const result = await run({ document, workflowId: 'flow', dispatcher: dispatcherFrom(http) });
+    expect(result.status).toBe('success');
+    expect(result.steps.map((step) => [step.stepId, step.status, step.recovered])).toEqual([
+      ['broken', 'failed', true],
+      ['sub', 'failed', true],
+      ['after', 'success', undefined],
+    ]);
   });
 
   it('fails the workflow when a step fails with no failure action, and keeps outputs computed so far', async () => {
@@ -442,6 +493,7 @@ describe('Arazzo executor: control flow', () => {
     expect(result.status).toBe('failed');
     expect(result.error).toMatch(/Step 'one' failed: Criterion not met/);
     expect(result.steps).toHaveLength(1);
+    expect(result.steps[0]?.recovered).toBeUndefined();
   });
 
   it('applies workflow-level failure actions that steps cannot remove', async () => {

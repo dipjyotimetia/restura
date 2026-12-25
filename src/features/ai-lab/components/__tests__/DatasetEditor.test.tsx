@@ -58,6 +58,19 @@ describe('DatasetEditor', () => {
     ]);
   });
 
+  it('shows and keeps the line breaks of a value', async () => {
+    const id = add('Set', [{ id: 'a', vars: { note: 'multi\nline' }, expected: 'x\ny' }]);
+    open(id);
+    const value = screen.getByLabelText('Variable value');
+    expect(value).toHaveValue('multi\nline');
+    expect(value).toHaveAttribute('rows', '2');
+    set('Variable value', 'one\ntwo\nthree');
+    await click('Save dataset');
+    expect(lab().datasets[id]?.cases).toEqual([
+      { id: 'a', vars: { note: 'one\ntwo\nthree' }, expected: 'x\ny' },
+    ]);
+  });
+
   it('clears optional fields, and keeps the ids of the cases that stay', async () => {
     const turns = [{ role: 'user' as const, content: 'hi' }];
     const id = add('Set', [

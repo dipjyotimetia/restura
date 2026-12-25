@@ -123,6 +123,26 @@ describe('applyPathVariables', () => {
     ).toBe('https://h/a%20{{token}}%20b');
   });
 
+  it('escapes the tabs and line breaks a value brought in, which URL parsing drops', () => {
+    const none = { resolve: () => '' };
+    expect(applyPathVariables('https://h/a\nb?q=1\r\n2\t3', undefined, none)).toBe(
+      'https://h/a%0Ab?q=1%0D%0A2%093'
+    );
+    // Layout around the URL, and the host part, are left to URL parsing.
+    expect(applyPathVariables(' https://h\n/a?b\n', undefined, none)).toBe(' https://h\n/a?b\n');
+    expect(applyPathVariables('https://h\n', undefined, none)).toBe('https://h\n');
+    // A `{{name}}` left for later is not a value.
+    expect(applyPathVariables('https://h/{{\tid\n}}?a\tb', undefined, none)).toBe(
+      'https://h/{{\tid\n}}?a%09b'
+    );
+    expect(
+      applyPathVariables('https://h/:id', [{ key: 'id', value: '' }], {
+        resolve: () => 'a\nb',
+        encode: false,
+      })
+    ).toBe('https://h/a%0Ab');
+  });
+
   it('returns the URL unchanged when there are no rows', () => {
     expect(applyPathVariables('https://h/:id', [], { resolve: plain })).toBe('https://h/:id');
     expect(applyPathVariables('https://h/:id', undefined, { resolve: plain })).toBe(

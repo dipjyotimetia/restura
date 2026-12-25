@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useCallback, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { useAiChatStore } from '@/features/ai/store';
 import { isKeyPress } from '@/lib/shared/ime';
 import { modLabel } from '@/lib/shared/shortcuts';
 
@@ -12,7 +13,8 @@ interface Props {
 }
 
 export function Composer({ disabled, streaming, onSend, onStop }: Props) {
-  const [text, setText] = useState('');
+  const text = useAiChatStore((s) => s.composerDraft);
+  const setText = useAiChatStore((s) => s.setComposerDraft);
   const [rawMode, setRawMode] = useState(false);
 
   const send = useCallback(() => {
@@ -21,7 +23,7 @@ export function Composer({ disabled, streaming, onSend, onStop }: Props) {
     onSend(trimmed, rawMode);
     setText('');
     setRawMode(false); // raw mode never persists across messages
-  }, [text, rawMode, disabled, streaming, onSend]);
+  }, [text, setText, rawMode, disabled, streaming, onSend]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (isKeyPress(e, 'Enter') && (e.metaKey || e.ctrlKey)) {

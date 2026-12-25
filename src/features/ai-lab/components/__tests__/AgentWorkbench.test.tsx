@@ -142,6 +142,55 @@ describe('AgentWorkbench runs', () => {
     );
   });
 
+  it('sets the task and the model without touching JSON, and runs only with a task', async () => {
+    const user = userEvent.setup();
+    const provider = (id: string, label: string, models: string[]) =>
+      ({ id, label, models, provider: 'openai', isLocal: false, createdAt: 0 }) as never;
+    useAiLabStore.setState({
+      providers: { p1: provider('p1', 'First', ['a']), p2: provider('p2', 'Second', ['b']) },
+    });
+    const suite = () =>
+      JSON.parse((screen.getByLabelText('Agent suite JSON') as HTMLTextAreaElement).value);
+    render(<AgentWorkbench />);
+    const task = screen.getByRole('textbox', { name: 'Task' });
+    expect(task).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Run' })).toBeDisabled();
+    fireEvent.change(task, { target: { value: 'Find the cheapest order' } });
+    expect(suite().tasks[0].input).toEqual([{ type: 'text', text: 'Find the cheapest order' }]);
+    expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled();
+    fireEvent.change(task, { target: { value: '' } });
+    expect(screen.getByRole('button', { name: 'Run' })).toBeDisabled();
+
+    await user.click(screen.getByRole('tab', { name: 'Model' }));
+    const model = screen.getByRole('combobox', { name: 'Model' });
+    expect(model).toHaveTextContent('First · a');
+    await user.click(model);
+    await user.click(await screen.findByRole('option', { name: 'Second · b' }));
+    expect(suite().agents[0].model).toMatchObject({ providerId: 'p2', model: 'b' });
+  });
+
+  it('says where the other tasks are, and leaves a task with images to JSON', () => {
+    render(<AgentWorkbench />);
+    const show = (tasks: unknown[]) =>
+      fireEvent.change(screen.getByLabelText('Agent suite JSON'), {
+        target: { value: JSON.stringify({ ...SUITE, tasks }) },
+      });
+    const text = (id: string) => ({ id, input: [{ type: 'text', text: id }] });
+    show([text('one'), text('two')]);
+    expect(screen.getByText(/The first of 2 tasks/)).toBeVisible();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Task' }), { target: { value: 'new' } });
+    const { tasks } = JSON.parse(
+      (screen.getByLabelText('Agent suite JSON') as HTMLTextAreaElement).value
+    );
+    expect(tasks.map((task: { input: unknown }) => task.input)).toEqual([
+      [{ type: 'text', text: 'new' }],
+      [{ type: 'text', text: 'two' }],
+    ]);
+    show([{ id: 'two-parts', input: [...text('one').input, ...text('two').input] }]);
+    expect(screen.queryByRole('textbox', { name: 'Task' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled();
+  });
+
   it('creates a named approval policy from the guided checks step', async () => {
     const user = userEvent.setup();
     render(<AgentWorkbench />);
@@ -226,9 +275,9 @@ describe('AgentWorkbench runs', () => {
     });
 
     await user.click(screen.getByRole('tab', { name: 'Model' }));
-    expect(screen.getByText(/Primary model: provider\/model/)).toBeVisible();
+    expect(screen.getByText(/names model, which none of your providers has/)).toBeVisible();
     await user.click(screen.getByRole('tab', { name: 'Tools & grounding' }));
-    expect(screen.getByText(/Configure saved request and MCP tool sources/)).toBeVisible();
+    expect(screen.getByText(/This suite gives its agent 0 tools/)).toBeVisible();
     await user.click(screen.getByRole('tab', { name: 'Review & export' }));
     expect(screen.getByText(/Review the generated portable schema/)).toBeVisible();
     await user.click(screen.getByRole('tab', { name: 'Task' }));

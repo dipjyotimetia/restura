@@ -17,8 +17,9 @@ import { Textarea } from '@/components/ui/textarea';
 import { formatRelativeTime } from '@/lib/shared/console-format';
 import { useArenaRun } from '../hooks/useArenaRun';
 import { useModelSelection } from '../hooks/useModelSelection';
+import { casePrompt } from '../lib/arenaRunner';
 import { estimateArenaCost, formatCostEstimate } from '../lib/costEstimate';
-import { computeElo, unsettledPairs, winRateMatrix } from '../lib/elo';
+import { computeElo, matchErrorText, unsettledPairs, winRateMatrix } from '../lib/elo';
 import { newestFirst } from '../lib/newestFirst';
 import { plural } from '../lib/plural';
 import { METRIC_HELP } from '../lib/reliabilityFormat';
@@ -144,6 +145,8 @@ export function Arena() {
     return winRateMatrix(activeRun.modelKeys, activeRun.matches);
   }, [activeRun]);
 
+  const casesWithoutPrompt =
+    datasets[draft.datasetId]?.cases.filter((c) => casePrompt(c.vars) === undefined).length ?? 0;
   const judgeIsContestant = !!draft.judgeKey && selectedSet.has(draft.judgeKey);
   // Same rule as Evals (judgePolicy): a judge never grades its own answers.
   const canRun =
@@ -210,8 +213,17 @@ export function Arena() {
               </SelectContent>
             </Select>
             <p className="text-sp-11 text-sp-dim">
-              Each case&apos;s <code>prompt</code>/<code>input</code> var is sent to every model.
+              Each case&apos;s <code>prompt</code>, <code>input</code> or <code>question</code>{' '}
+              variable is sent to every model.
             </p>
+            {casesWithoutPrompt > 0 && (
+              <p role="alert" className="flex items-start gap-1.5 text-sp-11 text-warning">
+                <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
+                {plural(casesWithoutPrompt, 'case')} of this dataset{' '}
+                {casesWithoutPrompt === 1 ? 'has' : 'have'} none of these. The models would be sent
+                the variables as JSON text, with no question.
+              </p>
+            )}
           </div>
           <div className="space-y-1.5">
             <span className="sp-label">Contestants (≥ 2)</span>
@@ -418,7 +430,11 @@ export function Arena() {
                       {erroredMatches.length === 1 ? 'is' : 'are'} excluded from the ratings
                     </p>
                     <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sp-11 text-sp-muted">
-                      {[...new Set(erroredMatches.map((m) => m.error ?? 'unknown error'))]
+                      {[
+                        ...new Set(
+                          erroredMatches.map((m) => matchErrorText(m, activeRun.modelLabels))
+                        ),
+                      ]
                         .slice(0, 3)
                         .map((message) => (
                           <li key={message} className="break-words">
@@ -450,12 +466,14 @@ export function Arena() {
                         key={e.key}
                         className="border-b border-sp-line transition-colors hover:bg-sp-hover"
                       >
-                        <td className="py-2 pr-3 tabular-nums text-sp-muted">{i + 1}</td>
+                        <td className="py-2 pr-3 tabular-nums text-sp-muted">
+                          {e.games > 0 ? i + 1 : '—'}
+                        </td>
                         <td className="py-2 pr-3 truncate text-sp-text">
                           {activeRun.modelLabels[e.key] ?? e.key}
                         </td>
                         <td className="py-2 pr-3 text-right font-medium tabular-nums text-sp-text">
-                          {e.rating}
+                          {e.games > 0 ? e.rating : 'not rated'}
                         </td>
                         <td className="py-2 pr-3 text-right tabular-nums text-sp-muted">
                           {e.games > 0 ? `${e.ciLow}–${e.ciHigh}` : '—'}

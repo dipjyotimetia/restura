@@ -2,7 +2,6 @@ import {
   AGENT_SUITE_SCHEMA_VERSION,
   type AgentBundle,
   AgentBundleSchema,
-  type AgentSuite,
   AgentSuiteSchema,
   migrateAgentSuite,
   stripImportedAutoApprove,
@@ -11,9 +10,6 @@ import { Bot, Download, Play, Plus, Save, Square, Trash2, Upload } from 'lucide-
 import { useEffect, useRef, useState } from 'react';
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Input } from '@/components/ui/input';
-import { Textarea } from '@/components/ui/textarea';
 import { useMcpStore } from '@/features/mcp/store/useMcpStore';
 import { downloadBlob } from '@/lib/shared/file-utils';
 import { cn } from '@/lib/shared/utils';
@@ -30,24 +26,20 @@ import {
 import { useAiLabStore } from '../store/useAiLabStore';
 import { type AgentDraft, useAiLabUiStore } from '../store/useAiLabUiStore';
 import type { AiLabProviderConfig } from '../types';
+import {
+  BUILDER_STEPS,
+  type BuilderStep,
+  GuidedStep,
+  type NormalizedAgentSuite,
+  PLACEHOLDER_TASK,
+  taskText,
+} from './AgentGuidedStep';
 import { AgentTelemetrySettings } from './AgentTelemetrySettings';
 import { ToolApprovalDialog } from './ApprovalDialog';
-import { EffortSelect } from './GenerationOptions';
 
-type NormalizedAgentSuite = ReturnType<typeof migrateAgentSuite>;
 type NormalizedAgentBundle = AgentBundle & { suite: NormalizedAgentSuite };
 type DraftPayload =
   { bundle: false; value: NormalizedAgentSuite } | { bundle: true; value: NormalizedAgentBundle };
-type BuilderStep = 'task' | 'model' | 'tools' | 'checks' | 'review';
-
-const BUILDER_STEPS: Array<{ id: BuilderStep; label: string }> = [
-  { id: 'task', label: 'Task' },
-  { id: 'model', label: 'Model' },
-  { id: 'tools', label: 'Tools & grounding' },
-  { id: 'checks', label: 'Checks & budgets' },
-  { id: 'review', label: 'Review & export' },
-];
-
 /** Imported auto-approvals are dropped (as the CLI refuses them); say which. */
 function strippedNote(stripped: string[]): string {
   if (stripped.length === 0) return '';
@@ -74,7 +66,7 @@ function starterSuite(providers: Record<string, AiLabProviderConfig> = {}) {
         limits: { maxSteps: 12, maxWallTimeMs: 120_000, maxToolCalls: 24 },
       },
     ],
-    tasks: [{ id: 'case-1', input: [{ type: 'text' as const, text: 'Describe the task.' }] }],
+    tasks: [{ id: 'case-1', input: [{ type: 'text' as const, text: PLACEHOLDER_TASK }] }],
     graders: [],
     trials: 3,
     grounding: { sourceIds: [], maxBytes: 16_384 },
@@ -282,6 +274,11 @@ export function AgentWorkbench() {
     // Keep the raw JSON editable; source buttons become inactive until valid.
   }
 
+  // The starter's sample text is not a task; running it only spends money.
+  const needsTask =
+    guidedPayload?.bundle === false &&
+    guidedPayload.value.tasks.some((task) => taskText(task) === PLACEHOLDER_TASK);
+
   return (
     <div className="grid h-full min-h-0 grid-cols-[220px_minmax(0,1fr)] gap-pane">
       <aside className="sp-floater relative min-h-0 overflow-auto rounded-sp-panel p-3">
@@ -384,7 +381,13 @@ export function AgentWorkbench() {
                   Sending unredacted to cloud
                 </span>
               )}
-              <Button size="sm" variant="outline" onClick={run}>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={needsTask}
+                title={needsTask ? 'Write what the agent should do under Task first.' : undefined}
+                onClick={run}
+              >
                 <Play className="h-3.5 w-3.5" />
                 Run
               </Button>
@@ -528,165 +531,6 @@ export function AgentWorkbench() {
         )}
         <DiscardChangesDialog />
       </section>
-    </div>
-  );
-}
-
-function GuidedStep({
-  step,
-  suite,
-  sendUnredacted,
-  canSetUnredacted,
-  onSendUnredactedChange,
-  onChange,
-  onExport,
-}: {
-  step: BuilderStep;
-  suite: AgentSuite;
-  sendUnredacted: boolean;
-  /** Only a saved suite can carry the override; an unsaved one has no local identity yet. */
-  canSetUnredacted: boolean;
-  onSendUnredactedChange: (enabled: boolean) => void;
-  onChange: (update: (suite: NormalizedAgentSuite) => NormalizedAgentSuite) => void;
-  onExport: () => void;
-}) {
-  // `GuidedStep` receives a suite validated by AgentSuiteSchema, which requires one agent.
-  const agent = suite.agents[0]!;
-  if (step === 'task') {
-    return (
-      <div className="mt-3 grid gap-3 md:grid-cols-2">
-        <label className="text-sp-11 text-sp-muted">
-          Suite name
-          <Input
-            aria-label="Suite name"
-            value={suite.name}
-            onChange={(event) => onChange((current) => ({ ...current, name: event.target.value }))}
-            className="mt-1 h-8 text-xs text-sp-text"
-          />
-        </label>
-        <label className="text-sp-11 text-sp-muted">
-          Agent instructions
-          <Textarea
-            aria-label="Agent instructions"
-            value={agent.instructions}
-            onChange={(event) =>
-              onChange((current) => ({
-                ...current,
-                agents: current.agents.map((candidate, index) =>
-                  index === 0 ? { ...candidate, instructions: event.target.value } : candidate
-                ),
-              }))
-            }
-            className="mt-1 min-h-16 text-xs text-sp-text md:text-xs"
-          />
-        </label>
-      </div>
-    );
-  }
-  if (step === 'model') {
-    return (
-      <div className="mt-3 space-y-3">
-        <p className="text-sp-11 text-sp-muted">
-          Primary model: {agent.model.providerId}/{agent.model.model}. Configure provider
-          credentials in Models; suites never contain inline credentials.
-        </p>
-        <EffortSelect
-          id="agent-effort"
-          effort={agent.effort ?? ''}
-          onChange={(effort) =>
-            onChange((current) => ({
-              ...current,
-              agents: current.agents.map((candidate, index) => {
-                if (index !== 0) return candidate;
-                const { effort: _previous, ...rest } = candidate;
-                return effort ? { ...rest, effort } : rest;
-              }),
-            }))
-          }
-        />
-      </div>
-    );
-  }
-  if (step === 'tools') {
-    return (
-      <p className="mt-3 text-sp-11 text-sp-muted">
-        Configure saved request and MCP tool sources below, then select only sanitized grounding
-        evidence needed for this task.
-      </p>
-    );
-  }
-  if (step === 'checks') {
-    return (
-      <div className="mt-3 flex items-center justify-between gap-3 text-sp-11 text-sp-muted">
-        <div className="space-y-2">
-          <span>
-            Current limits: {agent.limits.maxSteps} steps · {agent.limits.maxWallTimeMs}ms wall time
-            · {suite.graders.length} graders.
-          </span>
-          <label
-            htmlFor="agent-send-unredacted"
-            className="flex items-start gap-2 text-sp-11 text-sp-text"
-          >
-            <Checkbox
-              id="agent-send-unredacted"
-              data-testid="agent-send-unredacted"
-              checked={sendUnredacted}
-              disabled={!canSetUnredacted}
-              onCheckedChange={(checked) => onSendUnredactedChange(checked === true)}
-            />
-            <span>
-              Send unredacted to cloud providers
-              <span className="block text-sp-11 text-sp-muted">
-                Off by default: calls are refused if the prompt still contains a secret. Kept on
-                this machine only, never in the suite JSON. Providers on this machine or your LAN
-                are not checked; a local-kind provider at a public host is.
-              </span>
-            </span>
-          </label>
-        </div>
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={() =>
-            onChange((current) => {
-              const id = 'desktop-approval';
-              const policies = current.policies ?? [];
-              const hasPolicy = policies.some((policy) => policy.id === id);
-              return {
-                ...current,
-                policies: hasPolicy
-                  ? policies
-                  : [
-                      ...policies,
-                      {
-                        id,
-                        name: 'Desktop approval',
-                        version: 1,
-                        autoApprove: [],
-                        ciEligible: false,
-                      },
-                    ],
-                agents: current.agents.map((candidate, index) =>
-                  index === 0 ? { ...candidate, policyId: id } : candidate
-                ),
-              };
-            })
-          }
-        >
-          Add approval policy
-        </Button>
-      </div>
-    );
-  }
-  return (
-    <div className="mt-3 flex items-center justify-between gap-3 text-sp-11 text-sp-muted">
-      <span>
-        Review the generated portable schema before committing it. Sensitive tools remain
-        approval-gated outside explicit read-only CI manifests.
-      </span>
-      <Button size="sm" variant="outline" onClick={onExport}>
-        Export portable suite
-      </Button>
     </div>
   );
 }
