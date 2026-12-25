@@ -20,6 +20,11 @@ export function prettyPrintJsonLossless(text: string, indent = 2): string | unde
   } catch {
     return undefined;
   }
+  return indentCutJson(text, indent);
+}
+
+/** The same without the check, for JSON that was cut short and no longer parses. */
+export function indentCutJson(text: string, indent = 2): string {
   const pad = ' '.repeat(indent);
   const out: string[] = [];
   let depth = 0;
@@ -29,7 +34,7 @@ export function prettyPrintJsonLossless(text: string, indent = 2): string | unde
   let justOpened = false;
 
   const newline = () => {
-    out.push('\n', pad.repeat(depth));
+    out.push('\n', pad.repeat(Math.max(0, depth)));
   };
 
   while (i < n) {
