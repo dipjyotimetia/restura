@@ -3,7 +3,6 @@ import {
   type ResponseEvidence,
   type ResponseRetentionMode,
 } from '@shared/collection-run/evidence';
-import { APP_SCOPE_POLICY, RunScope } from '@shared/collection-run/scope';
 import {
   type IterationHost,
   pickNextRequest,
@@ -26,7 +25,6 @@ import { protocolRunTraits } from '@/features/registry/modes';
 import { protocolRegistry } from '@/features/registry/registry';
 import type { ProtocolScriptResult } from '@/features/registry/types';
 import { isElectron } from '@/lib/shared/platform';
-import { buildValueMap, secretVariableNames } from '@/lib/shared/variableScopes';
 import {
   type Response as ApiResponse,
   type Collection,
@@ -37,6 +35,7 @@ import {
 import { createRunAuthSession } from './collectionRunnerAuth';
 import type { IterationRow } from './dataLoader';
 import type { RunnableRequest } from './flattenRunnables';
+import { requestSecretNames, requestStartVars, startRunScope } from './runScope';
 import { settleScriptPhases } from './runScriptPhases';
 
 /**
@@ -224,7 +223,6 @@ async function runCollectionWithPool(
     collection,
     scopeName,
     runnables,
-    baseVars,
     iterations,
     dataRows,
     delayMs,
@@ -260,13 +258,8 @@ async function runCollectionWithPool(
   // (`{{var}}` substitution and `pm.variables`). Mutations persist to
   // `useCollectionStore` as they happen, so later requests in the SAME run (and
   // future runs) see them, matching Postman's collection-runner semantics.
-  const collectionVars = buildValueMap({ collection: collection.variables });
-  const scope = new RunScope({
-    policy: APP_SCOPE_POLICY,
-    globals: { ...(options.globalVars ?? {}) },
-    environment: options.globalVars || options.environmentVars ? options.environmentVars : baseVars,
-    collection: collectionVars,
-  });
+  const scope = startRunScope(options);
+  const collectionVars = scope.collection;
 
   // `pm.environment`'s view (Postman: the environment scope only): the run's
   // environment plus the environment writes its scripts made so far. Without
@@ -334,9 +327,7 @@ async function runCollectionWithPool(
       // A token refreshed earlier in the run (owned or inherited) is reused.
       const inheritedAuth = runnable.inheritedAuth ?? collection.auth;
       const authed = runAuth.authed(runnable.request, inheritedAuth);
-      const requestVars = iterScope.requestVars(
-        buildValueMap({ folders: runnable.folderVariables })
-      );
+      const requestVars = requestStartVars(iterScope, runnable);
 
       let scripts: ProtocolScriptResult | undefined;
       let transportError: string | undefined;
@@ -344,10 +335,7 @@ async function runCollectionWithPool(
       const ctx = {
         signal,
         variables: requestVars,
-        secretNames: [
-          ...(options.secretNames ?? []),
-          ...secretVariableNames(collection.variables, ...(runnable.folderVariables ?? [])),
-        ],
+        secretNames: requestSecretNames(options, runnable),
         onScriptResult: (r: ProtocolScriptResult) => {
           scripts = r;
         },
