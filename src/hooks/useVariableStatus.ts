@@ -15,6 +15,7 @@ import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { runtimeVariablesKey, useRuntimeVariablesStore } from '@/store/useRuntimeVariablesStore';
+import type { Environment } from '@/types';
 
 /**
  * Returns a classifier for `{{var}}` references used by the variable-highlight
@@ -48,9 +49,14 @@ export function useVariableStatus(
 /**
  * Every variable the active request can reference, with its resolved value,
  * winning scope and secret flag — for hover cards and `{{` autocomplete.
+ * Pass `enabled: false` while nothing shows the list: a form can hold hundreds
+ * of fields, and each would build it again on every edit of a variable.
  */
-export function useVariableDetails(scope: VariableScope = 'request'): VariableDetail[] {
-  const inputs = useActiveScopeInputs(scope);
+export function useVariableDetails(
+  scope: VariableScope = 'request',
+  enabled = true
+): VariableDetail[] {
+  const inputs = useActiveScopeInputs(scope, enabled);
   return useMemo(() => describeVariables(inputs), [inputs]);
 }
 
@@ -62,19 +68,25 @@ export function useVariableDetails(scope: VariableScope = 'request'): VariableDe
  */
 export type VariableScope = 'request' | 'connection';
 
+const NO_ENVIRONMENTS: Environment[] = [];
+
 /** Scopes the active tab's request resolves against, matching the send path. */
-function useActiveScopeInputs(scope: VariableScope): ScopeInputs {
-  const environments = useEnvironmentStore((s) => s.environments);
+function useActiveScopeInputs(scope: VariableScope, enabled = true): ScopeInputs {
+  const environments = useEnvironmentStore((s) => (enabled ? s.environments : NO_ENVIRONMENTS));
   const activeEnvironmentId = useEnvironmentStore((s) => s.activeEnvironmentId);
-  const globals = useGlobalsStore((s) => s.vars);
-  const savedRequestId = useRequestStore((s) => tabScopeItemId(s.getActiveTab()));
-  const preRequestScript = useRequestStore((s) => s.getActiveTab()?.request.preRequestScript);
+  const globals = useGlobalsStore((s) => (enabled ? s.vars : undefined));
+  const savedRequestId = useRequestStore((s) =>
+    enabled ? tabScopeItemId(s.getActiveTab()) : undefined
+  );
+  const preRequestScript = useRequestStore((s) =>
+    enabled ? s.getActiveTab()?.request.preRequestScript : undefined
+  );
   const collection = useCollectionStore((s) =>
     savedRequestId ? s.getCollectionByItemId(savedRequestId) : undefined
   );
 
-  const runtime = useRuntimeVariablesStore(
-    (s) => s.byScope[runtimeVariablesKey(collection?.id, activeEnvironmentId)]
+  const runtime = useRuntimeVariablesStore((s) =>
+    enabled ? s.byScope[runtimeVariablesKey(collection?.id, activeEnvironmentId)] : undefined
   );
 
   const environmentChain = useMemo(() => {

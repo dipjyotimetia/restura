@@ -138,7 +138,7 @@ export default function CommandPalette({
   // modeOverride; in those modes RequestBuilder (which hosts the code-gen /
   // load-test dialogs) isn't mounted, so gate on the effective mode.
   const activeIsHttp = !activeTab?.modeOverride && activeTab?.request?.type === 'http';
-  const variables = useVariableDetails();
+  const variables = useVariableDetails('request', open);
   // On a narrow window the workspace forces a stacked layout; toggling the setting
   // there would write silently with no visible effect.
   const isNarrowWorkspace = useNarrowWorkspace();
