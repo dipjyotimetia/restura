@@ -43,6 +43,7 @@ import { cn } from '@/lib/shared/utils';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import type { CollectionItem } from '@/types';
 import { flatFolders } from '../lib/flatFolders';
+import { setRovingRow } from '../lib/rovingRow';
 import { LazyDropdownButton, useLazyContextMenu } from './lazyRowMenus';
 
 /**
@@ -104,13 +105,6 @@ export interface TreeKeyboardExtras {
   toggleCollectionCollapse?: (collectionId: string) => void;
   renameCollection?: (collectionId: string) => void;
   deleteCollection?: (collectionId: string) => void;
-}
-
-/** Roving tabindex: exactly one row in the tree is in the tab order. */
-export function setRovingRow(rows: readonly HTMLElement[], row: HTMLElement | undefined) {
-  if (!row) return;
-  for (const other of rows) if (other !== row && other.tabIndex !== -1) other.tabIndex = -1;
-  row.tabIndex = 0;
 }
 
 /**
