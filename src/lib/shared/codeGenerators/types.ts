@@ -1,6 +1,7 @@
 import { isInlineSecretRef } from '@shared/secrets/secret-ref';
 import { isManualProxyType } from '@shared/types/security';
 import type { HttpRequest, ProxyConfig, RequestSettings } from '@/types';
+import { prettyPrintJsonLossless } from '../losslessJson';
 
 export interface GenerateOptions {
   request: HttpRequest;
@@ -9,7 +10,7 @@ export interface GenerateOptions {
   resolvedParams: Record<string, string>;
   settings?: RequestSettings;
   /** Multipart fields for a form-data body (files carry their file name). */
-  formData?: Array<{ key: string; value: string; type: 'text' | 'file' }>;
+  formData?: Array<{ key: string; value: string; type: 'text' | 'file'; contentType?: string }>;
 }
 
 /** Printed instead of a proxy password that is masked or held as a handle/external ref. */
@@ -97,14 +98,16 @@ export const rubyString = (str: string): string =>
 /**
  * A JSON body as a JavaScript expression. Strict JSON is also a JavaScript
  * literal, so it is emitted as written (`object: true`); anything else — an
- * unresolved `{{var}}`, a lenient body — or a `__proto__` key (which a JS
- * object literal treats as the prototype) is a string literal of the exact
- * bytes (`object: false`), never a syntax error.
+ * unresolved `{{var}}`, a lenient body, a `__proto__` key (which a JS object
+ * literal treats as the prototype), a number JavaScript rounds or respells, a
+ * repeated key — is a string literal of the exact bytes (`object: false`).
  */
 export const jsonBodyExpression = (raw: string): { code: string; object: boolean } => {
   try {
-    JSON.parse(raw);
-    if (!raw.includes('__proto__'))
+    const survives =
+      JSON.stringify(JSON.parse(raw), null, 2) === prettyPrintJsonLossless(raw) &&
+      !raw.includes('__proto__');
+    if (survives)
       return {
         code: raw
           .trim()

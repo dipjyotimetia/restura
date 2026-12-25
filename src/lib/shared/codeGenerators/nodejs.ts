@@ -7,6 +7,9 @@ import {
   snippetProxy,
 } from './types';
 
+const isJsonContent = (headers: Record<string, string>): boolean =>
+  Object.entries(headers).some(([k, v]) => k.toLowerCase() === 'content-type' && /json/i.test(v));
+
 export const generateNodeJS = (options: GenerateOptions): string => {
   const { request, resolvedUrl, resolvedHeaders, resolvedParams, settings } = options;
 
@@ -39,8 +42,13 @@ export const generateNodeJS = (options: GenerateOptions): string => {
   }
 
   if (request.body.type !== 'none' && request.body.raw) {
-    // axios serialises an object `data` as JSON; anything else is sent as the string.
-    node += `  data: ${request.body.type === 'json' ? jsonBodyExpression(request.body.raw).code : `"${escapeJson(request.body.raw)}"`},\n`;
+    // axios serialises an object `data` as JSON.
+    const json = request.body.type === 'json' ? jsonBodyExpression(request.body.raw) : undefined;
+    node += `  data: ${json?.code ?? `"${escapeJson(request.body.raw)}"`},\n`;
+    if (!json?.object && isJsonContent(resolvedHeaders)) {
+      // With a JSON Content-Type axios quotes a string that isn't strict JSON.
+      node += `  transformRequest: [(data) => data],\n`;
+    }
   }
 
   if (settings?.timeout) node += `  timeout: ${settings.timeout},\n`;
