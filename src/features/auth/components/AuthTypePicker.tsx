@@ -29,8 +29,13 @@ function buttonsFor(
   unset: UnsetAuthChoice | undefined
 ): PickerButton[] {
   const selected = auth.type === option.value;
-  if (option.value !== 'none' || !unset) {
+  if (option.value !== 'none') {
     return [{ label: option.label, selected, next: withAuthType(auth, option.value) }];
+  }
+  if (!unset) {
+    // Written down also when nothing is above it yet: it may be saved into a
+    // collection that has an auth, or that gets one later.
+    return [{ label: option.label, selected, next: withUnsetAuth(auth, 'no-auth', false) }];
   }
   const button = (label: string, meaning: 'inherit' | 'no-auth'): PickerButton => ({
     label,
