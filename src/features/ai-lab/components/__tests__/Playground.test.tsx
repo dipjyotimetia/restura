@@ -163,10 +163,11 @@ describe('Playground run results', () => {
     });
     // onEnd flushes the buffered tail before finalising.
     expect(screen.getByText('Hello world!')).toBeInTheDocument();
-    expect(screen.getByText('3+5')).toBeInTheDocument();
+    expect(screen.getByText('3 tokens in')).toBeInTheDocument();
+    expect(screen.getByText('5 tokens out')).toBeInTheDocument();
     // Pricing unknown for this provider: cost is not guessed.
-    expect(screen.getByText('unknown')).toBeInTheDocument();
-    expect(screen.getByText('done')).toBeInTheDocument();
+    expect(screen.getByText('Cost unknown')).toBeInTheDocument();
+    expect(screen.queryByText('Running')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Run on 1 model/ })).toBeEnabled();
   });
 
@@ -179,7 +180,7 @@ describe('Playground run results', () => {
     });
     const box = await screen.findByLabelText(/Follow-up to 1 model/);
     fireEvent.change(box, { target: { value: 'Shorter please' } });
-    fireEvent.click(screen.getByRole('button', { name: /Send/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(starts).toHaveLength(2));
     expect(starts[1]!.spec.messages).toEqual([
       { role: 'system', content: 'Be brief.' },
@@ -207,9 +208,9 @@ describe('Playground run results', () => {
   });
 
   it.each([
-    ['ollama', true, false, 'free'],
+    ['ollama', true, false, 'Free'],
     ['openai-compatible', true, false, '$0.00120'],
-    ['openai-compatible', true, true, 'unknown'],
+    ['openai-compatible', true, true, 'Cost unknown'],
   ] as const)(
     'shows %s cost (pricingKnown=%s, costUnknown=%s) as %s',
     async (provider, pricingKnown, costUnknown, shown) => {
@@ -248,7 +249,7 @@ describe('Playground run results', () => {
       starts[0]!.handlers.onEnd('done');
     });
     expect(screen.getByText('rate limited')).toBeInTheDocument();
-    expect(screen.getByText('error')).toBeInTheDocument();
+    expect(screen.getByText('Error')).toBeInTheDocument();
   });
 
   it('marks a cancelled stream as stopped', async () => {
@@ -374,7 +375,7 @@ describe('Playground composition', () => {
 
   it('writes edits to the session draft', () => {
     render(<Playground />);
-    fireEvent.change(screen.getByLabelText('System'), { target: { value: 'sys' } });
+    fireEvent.change(screen.getByLabelText('System prompt'), { target: { value: 'sys' } });
     fireEvent.change(screen.getByLabelText('User prompt'), { target: { value: 'Use {{a}}' } });
     fireEvent.change(screen.getByLabelText(/Variables \(a\)/), { target: { value: '{"a":"1"}' } });
     fireEvent.change(screen.getByLabelText(/Max output tokens/), { target: { value: '42' } });
@@ -442,6 +443,13 @@ describe('Playground tools, temperature and tool results', () => {
     setDraft({ toolsText: '{not json' });
     render(<Playground />);
     expect(screen.getByRole('button', { name: /^Run on/ })).toBeDisabled();
+    // The error sits in the collapsed options, which open to show it.
+    expect(screen.getByRole('textbox', { name: /^Tools/ })).toBeVisible();
+  });
+
+  it('keeps the model options closed until one is set', () => {
+    render(<Playground />);
+    expect(screen.getByLabelText(/Max output tokens/)).not.toBeVisible();
   });
 
   it('sends tools, temperature and effort, then answers a tool call with a tool result', async () => {
@@ -466,7 +474,7 @@ describe('Playground tools, temperature and tool results', () => {
     });
     const box = await screen.findByLabelText(/Tool result to 1 model/);
     fireEvent.change(box, { target: { value: '{"t":21}' } });
-    fireEvent.click(screen.getByRole('button', { name: /Send/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }));
     await waitFor(() => expect(starts).toHaveLength(2));
     const messages = started(1).spec.messages as Array<Record<string, unknown>>;
     expect(messages.at(-2)).toMatchObject({

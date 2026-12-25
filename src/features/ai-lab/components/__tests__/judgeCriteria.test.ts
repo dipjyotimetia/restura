@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EvalCellResult, EvalRun, ScoreResult } from '../../types';
-import { judgeStats } from '../ReportView';
+import { judgeCriteria } from '../ReportSummary';
 
 function cell(scores: ScoreResult[]): EvalCellResult {
   return {
@@ -27,9 +27,9 @@ function run(cells: EvalCellResult[]): EvalRun {
   };
 }
 
-describe('judgeStats', () => {
-  it('aggregates per-criterion pass rates and averages variance only over sampled cells', () => {
-    const stats = judgeStats(
+describe('judgeCriteria', () => {
+  it('aggregates pass rates per criterion', () => {
+    const criteria = judgeCriteria(
       run([
         cell([
           {
@@ -37,7 +37,6 @@ describe('judgeStats', () => {
             kind: 'judge',
             passed: true,
             score: 0.8,
-            variance: 0.02,
             perCriterion: [
               { name: 'correctness', score: 0.8, pass: true, reasoning: '' },
               { name: 'safety', score: 0.9, pass: true, reasoning: '' },
@@ -50,7 +49,6 @@ describe('judgeStats', () => {
             kind: 'judge',
             passed: false,
             score: 0.4,
-            // no variance (samples = 1)
             perCriterion: [
               { name: 'correctness', score: 0.4, pass: false, reasoning: '' },
               { name: 'safety', score: 0.9, pass: true, reasoning: '' },
@@ -60,19 +58,16 @@ describe('judgeStats', () => {
       ])
     );
 
-    expect(stats.judged).toBe(2);
-    expect(stats.avgVariance).toBe(0.02); // only one of the two cells reported variance
-    expect(stats.criteria.find((c) => c.name === 'correctness')).toMatchObject({
+    expect(criteria.find((c) => c.name === 'correctness')).toMatchObject({
       passed: 1,
       total: 2,
     });
-    expect(stats.criteria.find((c) => c.name === 'safety')).toMatchObject({ passed: 2, total: 2 });
+    expect(criteria.find((c) => c.name === 'safety')).toMatchObject({ passed: 2, total: 2 });
   });
 
-  it('ignores non-judge scores and returns empty stats when there are none', () => {
-    const stats = judgeStats(run([cell([{ scorerId: 'r', kind: 'regex', passed: true }])]));
-    expect(stats.judged).toBe(0);
-    expect(stats.avgVariance).toBeNull();
-    expect(stats.criteria).toEqual([]);
+  it('ignores the scores of other scorers', () => {
+    expect(judgeCriteria(run([cell([{ scorerId: 'r', kind: 'regex', passed: true }])]))).toEqual(
+      []
+    );
   });
 });

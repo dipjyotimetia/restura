@@ -79,7 +79,7 @@ async function saveReport(report: ArenaReportEnvelope): Promise<boolean> {
   } catch (cause) {
     // The run itself is safe in the arena history; only the Reports-tab copy failed.
     useArenaLiveStore.setState({
-      persistenceError: `Report persistence failed: ${errorText(cause)}`,
+      persistenceError: `Could not save the report: ${errorText(cause)}`,
     });
     return false;
   }

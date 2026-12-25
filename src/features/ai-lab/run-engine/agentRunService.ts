@@ -41,6 +41,13 @@ interface AgentRunLiveState {
   pendingApproval: ApprovalRequest | null;
 }
 
+const RUN_STATUS_LABEL: Record<AgentSuiteReport['status'], string> = {
+  passed: 'Passed',
+  failed: 'Failed',
+  error: 'Error',
+  cancelled: 'Stopped',
+};
+
 const initialState: AgentRunLiveState = {
   running: false,
   status: 'Ready',
@@ -181,7 +188,7 @@ export function cancelAgentRun(): boolean {
   if (!jobId) return false;
   denyQueuedAgentApprovals();
   const cancelled = engine.cancel(jobId);
-  if (cancelled) useAgentRunLiveStore.setState({ status: 'CANCELLING…' });
+  if (cancelled) useAgentRunLiveStore.setState({ status: 'Stopping…' });
   return cancelled;
 }
 
@@ -226,7 +233,7 @@ async function finishAgentRun(
     }
     const name = typeof cause === 'object' && cause && 'name' in cause ? cause.name : undefined;
     useAgentRunLiveStore.setState({
-      status: name === 'AbortError' ? 'CANCELLED' : errorMessage(cause),
+      status: name === 'AbortError' ? RUN_STATUS_LABEL.cancelled : errorMessage(cause),
     });
   } finally {
     if (useAgentRunLiveStore.getState().activeJobId === jobId) {
@@ -268,10 +275,10 @@ async function completeAgentRun(
   engine.release(jobId);
   useAgentRunLiveStore.setState({
     completedReport: sanitized,
-    status: report.status.toUpperCase(),
+    status: RUN_STATUS_LABEL[report.status],
   });
   void queueTelemetry(report).catch(() => {
-    useAgentRunLiveStore.setState({ telemetryStatus: 'Telemetry export failed locally.' });
+    useAgentRunLiveStore.setState({ telemetryStatus: 'Telemetry export failed.' });
   });
   if (tooLarge) {
     useAgentRunLiveStore.setState({
@@ -300,8 +307,8 @@ async function queueTelemetry(report: AgentSuiteReport): Promise<void> {
   const failed = results.filter((result) => !result.ok || result.delivery.status === 'failed');
   useAgentRunLiveStore.setState({
     telemetryStatus: failed.length
-      ? `Telemetry export failed for ${failed.length}/${results.length} traces; retry by rerunning the suite.`
-      : `Telemetry exported ${results.length} trace${results.length === 1 ? '' : 's'}.`,
+      ? `Telemetry export failed for ${failed.length} of ${results.length} trials. Run the suite again to retry.`
+      : `Telemetry exported for ${results.length === 1 ? '1 trial' : `${results.length} trials`}.`,
   });
 }
 
@@ -312,7 +319,7 @@ async function persistReport(report: AgentEnvelope): Promise<boolean> {
     return true;
   } catch (cause) {
     useAgentRunLiveStore.setState({
-      persistenceError: `persistence failed: ${errorMessage(cause)}`,
+      persistenceError: `Could not save the report: ${errorMessage(cause)}`,
     });
     return false;
   }

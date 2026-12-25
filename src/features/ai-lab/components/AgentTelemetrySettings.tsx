@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useAiLabStore } from '../store/useAiLabStore';
+import { FieldLabel } from './FieldLabel';
 
 /** Opt-in metadata-only agent telemetry configuration. Credentials are stored
  * as main-process SecretRef handles and never enter persisted renderer state. */
@@ -21,7 +22,7 @@ export function AgentTelemetrySettings() {
   const [sampleRate, setSampleRate] = useState(String(configured?.sampleRate ?? 1));
   const [publicKey, setPublicKey] = useState('');
   const [secret, setSecret] = useState('');
-  const [message, setMessage] = useState('Disabled by default; content is never exported.');
+  const [message, setMessage] = useState('');
 
   const changeTarget = (nextTarget: 'langfuse' | 'otlp') => {
     setTarget(nextTarget);
@@ -96,84 +97,95 @@ export function AgentTelemetrySettings() {
   };
 
   return (
-    <details className="rounded-sp-card border border-sp-line bg-sp-surface p-3">
-      <summary className="cursor-pointer text-sp-11 font-semibold">Agent telemetry</summary>
-      <p className="mt-1 text-sp-11 text-sp-muted">
-        Model/tool metadata and aggregate scores only. Prompts, responses, URLs, bodies, headers and
-        errors stay local.
+    <details>
+      <summary className="sp-label cursor-pointer">Agent telemetry</summary>
+      <p className="mt-2 text-sp-12 text-sp-muted">
+        Sends model and tool names, timings and scores of your runs. Prompts, responses, URLs,
+        bodies, headers and errors stay on this machine.
       </p>
-      <div className="mt-3 grid gap-2 sm:grid-cols-2">
-        <label className="text-sp-11 text-sp-muted">
-          Target
+      <div className="mt-4 grid gap-4 sm:grid-cols-2">
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="telemetry-target">Target</FieldLabel>
           <select
+            id="telemetry-target"
             value={target}
             onChange={(event) => changeTarget(event.target.value as 'langfuse' | 'otlp')}
-            className="mt-1 h-8 text-xs"
+            className="block h-9 w-full rounded-sp-btn border border-sp-line bg-sp-field px-2 text-sp-13 text-sp-text outline-none focus-visible:border-sp-accent focus-visible:ring-1 focus-visible:ring-sp-accent"
           >
             <option value="langfuse">Langfuse</option>
-            <option value="otlp">Generic OTLP/HTTP</option>
+            <option value="otlp">OTLP over HTTP</option>
           </select>
-        </label>
-        <label className="text-sp-11 text-sp-muted">
-          Environment
+        </div>
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="telemetry-endpoint">
+            {target === 'langfuse' ? 'Langfuse base URL' : 'OTLP traces endpoint'}
+          </FieldLabel>
           <Input
-            value={environment}
-            onChange={(event) => setEnvironment(event.target.value)}
-            className="mt-1 h-8 text-xs"
-          />
-        </label>
-        <label className="text-sp-11 text-sp-muted">
-          {target === 'langfuse' ? 'Langfuse base URL' : 'OTLP traces endpoint'}
-          <Input
+            id="telemetry-endpoint"
             value={endpoint}
             onChange={(event) => setEndpoint(event.target.value)}
-            className="mt-1 h-8 text-xs"
           />
-        </label>
-        <label className="text-sp-11 text-sp-muted">
-          Sample rate (0–1)
-          <Input
-            value={sampleRate}
-            onChange={(event) => setSampleRate(event.target.value)}
-            inputMode="decimal"
-            className="mt-1 h-8 text-xs"
-          />
-        </label>
+        </div>
         {target === 'langfuse' && (
-          <label className="text-sp-11 text-sp-muted">
-            Public key
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="telemetry-public-key">Public key</FieldLabel>
             <Input
+              id="telemetry-public-key"
               value={publicKey}
               onChange={(event) => setPublicKey(event.target.value)}
-              className="mt-1 h-8 text-xs"
             />
-          </label>
+          </div>
         )}
-        <label className="text-sp-11 text-sp-muted">
-          {target === 'langfuse' ? 'Secret key' : 'Bearer token (optional)'}
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="telemetry-secret">
+            {target === 'langfuse' ? 'Secret key' : 'Bearer token (optional)'}
+          </FieldLabel>
           <Input
+            id="telemetry-secret"
             value={secret}
             onChange={(event) => setSecret(event.target.value)}
             type="password"
-            className="mt-1 h-8 text-xs"
           />
-        </label>
+        </div>
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="telemetry-environment">Environment name</FieldLabel>
+          <Input
+            id="telemetry-environment"
+            value={environment}
+            onChange={(event) => setEnvironment(event.target.value)}
+          />
+        </div>
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="telemetry-rate" help="1 sends every trial, 0.1 sends one in ten.">
+            Sample rate (0–1)
+          </FieldLabel>
+          <Input
+            id="telemetry-rate"
+            value={sampleRate}
+            onChange={(event) => setSampleRate(event.target.value)}
+            inputMode="decimal"
+          />
+        </div>
       </div>
-      <div className="mt-3 flex items-center gap-2">
-        <Button size="sm" onClick={() => void save()}>
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" onClick={() => void save()}>
           Enable telemetry
         </Button>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => {
-            setConfig(undefined);
-            setMessage('Disabled.');
-          }}
-        >
-          Disable
-        </Button>
-        <span className="text-sp-11 text-sp-muted">{message}</span>
+        {configured && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => {
+              setConfig(undefined);
+              setMessage('Telemetry is off.');
+            }}
+          >
+            Turn off telemetry
+          </Button>
+        )}
+        <span aria-live="polite" className="text-sp-12 text-sp-muted">
+          {message}
+        </span>
       </div>
     </details>
   );

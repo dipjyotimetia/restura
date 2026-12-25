@@ -1,18 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { formatAtK, formatReliability } from '../reliabilityFormat';
+import { formatReliability } from '../reliabilityFormat';
 
-describe('reliability formatting', () => {
-  it('formats pass@k as sorted percentages, not JSON', () => {
-    expect(formatAtK('pass@', { 3: 0.95, 1: 0.8 })).toBe('pass@1 80% · pass@3 95%');
+describe('formatReliability', () => {
+  it('gives sorted percentages for passing once and passing every time', () => {
+    expect(formatReliability({ 3: 0.95, 2: 0.8 }, { 2: 0.8, 3: 0.512 })).toEqual([
+      'Passes at least once: in 2 tries 80%, in 3 tries 95%',
+      'Passes every time: in 2 tries 80%, in 3 tries 51%',
+    ]);
   });
 
-  it('formats pass^k and the combined line', () => {
-    expect(formatReliability({ 1: 0.8 }, { 1: 0.8, 3: 0.512 })).toBe(
-      'pass@1 80% · pass^1 80% · pass^3 51%'
-    );
-  });
-
-  it('shows a dash when there are no values', () => {
-    expect(formatAtK('pass@', {})).toBe('pass@k —');
+  it('says nothing for a single try or no values', () => {
+    expect(formatReliability({ 1: 0.8 }, { 1: 0.8 })).toEqual([]);
+    expect(formatReliability({}, {})).toEqual([]);
   });
 });

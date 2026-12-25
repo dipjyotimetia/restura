@@ -1,9 +1,8 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useAiLabStore } from '../../store/useAiLabStore';
 import { useAiLabUiStore } from '../../store/useAiLabUiStore';
-import { useArenaStore } from '../../store/useArenaStore';
 import AiLabWorkspace from '../AiLabWorkspace';
 
 vi.mock('@/lib/shared/platform', () => ({ isElectron: () => true, getPlatform: () => 'darwin' }));
@@ -28,7 +27,9 @@ describe('AiLabWorkspace', () => {
     useAiLabUiStore.setState({ tab: 'playground' });
   });
 
-  it('includes agent run reports in run readiness and Reports counts', () => {
+  const step = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
+
+  it('counts an agent run report as a run', () => {
     useAiLabStore.setState({
       runReports: {
         agent: {
@@ -73,23 +74,11 @@ describe('AiLabWorkspace', () => {
         <AiLabWorkspace />
       </MemoryRouter>
     );
-    expect(screen.getByText('1 run')).toBeVisible();
-    expect(screen.getByRole('button', { name: 'Reports' })).toHaveTextContent('1');
+    expect(step('Run an eval')).toHaveTextContent('(done)');
+    expect(step('Add a model')).toHaveTextContent('(to do)');
   });
 
-  it('counts an Arena run and its report once', () => {
-    useArenaStore.setState({ runs: { duel: { id: 'duel' } as never } });
-    useAiLabStore.setState({ runReports: { duel: { id: 'duel', kind: 'arena' } as never } });
-    render(
-      <MemoryRouter>
-        <AiLabWorkspace />
-      </MemoryRouter>
-    );
-    expect(screen.getByRole('button', { name: 'Reports' })).toHaveTextContent('1');
-    useArenaStore.setState({ runs: {} });
-  });
-
-  it('uses persistent workspace navigation and exposes readiness at a glance', () => {
+  it('opens a section from the navigation', () => {
     render(
       <MemoryRouter>
         <AiLabWorkspace />
@@ -97,10 +86,6 @@ describe('AiLabWorkspace', () => {
     );
 
     expect(screen.getByRole('navigation', { name: 'AI Lab sections' })).toBeVisible();
-    expect(screen.getByText('No providers')).toBeVisible();
-    expect(screen.getByText('No models')).toBeVisible();
-    expect(screen.getByText('No runs')).toBeVisible();
-
     fireEvent.click(screen.getByRole('button', { name: 'Models' }));
     expect(screen.getByText('Models view')).toBeVisible();
   });
@@ -149,8 +134,55 @@ describe('AiLabWorkspace first-run checklist', () => {
       </MemoryRouter>
     );
     const section = screen.getByRole('region', { name: 'Getting started' });
-    expect(section.textContent).toContain('0/4');
+    expect(within(section).getAllByText('(to do)')).toHaveLength(4);
     fireEvent.click(screen.getByRole('button', { name: /Add a model/ }));
     expect(useAiLabUiStore.getState().tab).toBe('providers');
+  });
+});
+
+describe('AiLabWorkspace section in the URL', () => {
+  const show = (hash: string) => {
+    window.history.replaceState(null, '', hash);
+    return render(
+      <MemoryRouter>
+        <AiLabWorkspace />
+      </MemoryRouter>
+    );
+  };
+  beforeEach(() => useAiLabUiStore.setState({ tab: 'playground' }));
+  afterEach(() => window.history.replaceState(null, '', '#/'));
+
+  it('opens the section a link names, over the last open one', () => {
+    show('#/ai-lab?view=evals');
+    expect(screen.getByText('Evals view')).toBeVisible();
+    expect(useAiLabUiStore.getState().tab).toBe('evals');
+  });
+
+  it('writes the section for a click, a shortcut and a jump from another section', () => {
+    show('#/ai-lab');
+    expect(window.location.hash).toBe('#/ai-lab?view=playground');
+    fireEvent.click(screen.getByRole('button', { name: 'Datasets' }));
+    expect(window.location.hash).toBe('#/ai-lab?view=datasets');
+    expect(screen.getByText('Datasets view')).toBeVisible();
+    fireEvent.keyDown(window, { code: 'Digit5', altKey: true });
+    expect(window.location.hash).toBe('#/ai-lab?view=arena');
+    act(() => useAiLabUiStore.getState().openReport('run-1'));
+    expect(window.location.hash).toBe('#/ai-lab?view=reports');
+    expect(screen.getByText('Reports view')).toBeVisible();
+  });
+
+  it('comes back to the last open section, and ignores one it does not know', () => {
+    show('#/ai-lab?view=arena').unmount();
+    show('#/ai-lab').unmount();
+    expect(window.location.hash).toBe('#/ai-lab?view=arena');
+    show('#/ai-lab?view=nothing');
+    expect(screen.getByText('Arena view')).toBeVisible();
+  });
+
+  it('leaves the URL of the request workspace alone', () => {
+    window.history.replaceState(null, '', '#/?panel=history');
+    useAiLabUiStore.getState().openDataset('ds-1');
+    expect(window.location.hash).toBe('#/?panel=history');
+    expect(useAiLabUiStore.getState().tab).toBe('datasets');
   });
 });

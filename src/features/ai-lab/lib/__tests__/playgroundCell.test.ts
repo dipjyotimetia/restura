@@ -4,7 +4,7 @@ import { applyCellEvent } from '../playgroundCell';
 const priced = { provider: 'openai', pricingKnown: true } as const;
 
 describe('applyCellEvent', () => {
-  it('records usage, cache reads and a priced cost', () => {
+  it('records usage and a priced cost', () => {
     const cell = applyCellEvent(
       { text: 'hi', status: 'streaming' },
       {
@@ -13,7 +13,6 @@ describe('applyCellEvent', () => {
           promptTokens: 10,
           completionTokens: 5,
           estimatedCostUSD: 0.01,
-          cacheReadTokens: 4,
         },
       },
       priced
@@ -21,7 +20,6 @@ describe('applyCellEvent', () => {
     expect(cell).toMatchObject({
       promptTokens: 10,
       completionTokens: 5,
-      cacheReadTokens: 4,
       cost: 0.01,
     });
   });

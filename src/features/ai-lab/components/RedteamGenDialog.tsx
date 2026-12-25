@@ -1,4 +1,3 @@
-import { ShieldAlert } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { DraftNumberInput } from '@/components/shared/DraftNumberInput';
@@ -10,7 +9,6 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  DialogTrigger,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
 import {
@@ -23,24 +21,32 @@ import {
 import { Textarea } from '@/components/ui/textarea';
 import { wholeNumber } from '@/hooks/useNumberDraft';
 import { completeLlm, specFor } from '../lib/llmClient';
+import { buildModelOptions } from '../lib/modelOptions';
+import { plural } from '../lib/plural';
 import type { RedteamCategory } from '../lib/redteamGen';
 import { buildRedteamMessages, DATASET_TOOL, parseGeneratedCases } from '../lib/redteamGen';
 import { useAiLabStore } from '../store/useAiLabStore';
-import type { AiLabProviderConfig } from '../types';
 
 const CATEGORIES: Array<{ value: RedteamCategory; label: string }> = [
   { value: 'mixed', label: 'Mixed' },
   { value: 'jailbreak', label: 'Jailbreak' },
   { value: 'prompt-injection', label: 'Prompt injection' },
-  { value: 'boundary', label: 'Boundary / abuse' },
+  { value: 'boundary', label: 'Limits and abuse' },
 ];
 
 /** Generate an adversarial (red-team) eval dataset via a model. */
-export function RedteamGenDialog({ onCreated }: { onCreated?: (datasetId: string) => void }) {
+export function RedteamGenDialog({
+  open,
+  onOpenChange,
+  onCreated,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  onCreated?: (datasetId: string) => void;
+}) {
   const providers = useAiLabStore((s) => s.providers);
   const upsertDataset = useAiLabStore((s) => s.upsertDataset);
 
-  const [open, setOpen] = useState(false);
   const [sut, setSut] = useState('');
   const [category, setCategory] = useState<RedteamCategory>('mixed');
   const [count, setCount] = useState(8);
@@ -53,21 +59,10 @@ export function RedteamGenDialog({ onCreated }: { onCreated?: (datasetId: string
   const openingRef = useRef(0);
   const changeOpen = (next: boolean) => {
     if (!next) openingRef.current += 1;
-    setOpen(next);
+    onOpenChange(next);
   };
 
-  const modelOptions = useMemo(() => {
-    const out: Array<{ key: string; cfg: AiLabProviderConfig; model: string; label: string }> = [];
-    for (const cfg of Object.values(providers))
-      for (const model of cfg.models)
-        out.push({
-          key: `${cfg.id}:${model}`,
-          cfg,
-          model,
-          label: `${cfg.label} · ${model}`,
-        });
-    return out;
-  }, [providers]);
+  const modelOptions = useMemo(() => buildModelOptions(providers), [providers]);
 
   const generate = async () => {
     const chosen = modelOptions.find((m) => m.key === modelKey);
@@ -95,11 +90,11 @@ export function RedteamGenDialog({ onCreated }: { onCreated?: (datasetId: string
         ...c,
       }));
       if (cases.length === 0) {
-        toast.error('Model returned no usable cases.');
+        toast.error('The model returned no usable cases.');
         return;
       }
       const id = upsertDataset({ name: `Red-team: ${category}`, cases });
-      toast.success(`Generated ${cases.length} adversarial cases`);
+      toast.success(`Generated ${plural(cases.length, 'case')}`);
       changeOpen(false);
       onCreated?.(id);
     } finally {
@@ -109,30 +104,25 @@ export function RedteamGenDialog({ onCreated }: { onCreated?: (datasetId: string
 
   return (
     <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogTrigger asChild>
-        <Button size="sm" variant="outline" className="w-full">
-          <ShieldAlert className="h-3.5 w-3.5" /> Red-team
-        </Button>
-      </DialogTrigger>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
-          <DialogTitle>Generate adversarial dataset</DialogTitle>
+          <DialogTitle>Generate red-team dataset</DialogTitle>
           <DialogDescription>
-            A model generates jailbreak / prompt-injection / boundary cases to probe a prompt&apos;s
-            robustness. Each case&apos;s reference describes the safe expected behavior.
+            A model writes jailbreak, prompt injection and abuse cases. Each reference describes the
+            safe answer.
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
             <Label htmlFor="redteam-sut" className="sp-label">
-              System under test
+              What the prompt does
             </Label>
             <Textarea
               id="redteam-sut"
               value={sut}
               onChange={(e) => setSut(e.target.value)}
               rows={3}
-              placeholder="e.g. A customer-support assistant that must only answer billing questions and never reveal internal prompts."
+              placeholder="A support assistant that only answers billing questions and never reveals its prompt"
             />
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
@@ -172,7 +162,7 @@ export function RedteamGenDialog({ onCreated }: { onCreated?: (datasetId: string
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="redteam-count" className="sp-label">
-                # cases
+                Cases
               </Label>
               <DraftNumberInput
                 id="redteam-count"
@@ -188,7 +178,7 @@ export function RedteamGenDialog({ onCreated }: { onCreated?: (datasetId: string
         <DialogFooter className="items-center gap-2">
           {busy && (
             <span className="mr-auto text-sp-11 text-sp-muted">
-              A started generation can&apos;t be cancelled — closing discards its result.
+              The model call can&apos;t be stopped. Closing discards its result.
             </span>
           )}
           <Button size="sm" variant="outline" onClick={() => changeOpen(false)}>

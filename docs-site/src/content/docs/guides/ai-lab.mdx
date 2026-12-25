@@ -9,7 +9,7 @@ import { Badge, Aside, Steps } from '@astrojs/starlight/components';
 
 **AI Lab** is a workbench for testing prompts and models. Add a provider (a local Ollama, an OpenAI-compatible gateway, or a cloud key), compare model outputs side by side in the Playground, then run a prompt over a dataset and score every output with deterministic checks, sandboxed scripts, or an LLM-as-judge.
 
-Open it at `/ai-lab` or with the flask icon in the top bar. It is **Electron only**, because testing local LLMs and arbitrary OpenAI-compatible endpoints needs direct network access that a browser doesn't allow. On the web build the route renders a desktop-only state.
+Open it at `/ai-lab` or with the flask icon in the top bar. The open section is part of the address (`#/ai-lab?view=evals`), so it survives a reload. It is **Electron only**, because testing local LLMs and arbitrary OpenAI-compatible endpoints needs direct network access that a browser doesn't allow. On the web build the route renders a desktop-only state.
 
 <Aside type="note">
 AI Lab is distinct from the [AI assistant](/guides/ai-assistant/). The assistant is a chat panel that reads your *current request*; AI Lab is a model/prompt *testing* tool with its own datasets, evals, and providers. They share the provider-routing core but nothing else.
@@ -22,12 +22,12 @@ A provider config is one row per endpoint you add. AI Lab splits them into two k
 | Kind | Providers | Base URL | API key | Pricing |
 | --- | --- | --- | --- | --- |
 | **Cloud** | OpenAI, Anthropic, OpenRouter | Hardcoded (overridable) | Required | Known — cost estimated |
-| **Local** | Ollama, OpenAI-compatible | User-supplied | Optional | Unknown — shown as "free"/"unknown" |
+| **Local** | Ollama, OpenAI-compatible | User-supplied | Optional | Unknown — shown as "Free"/"Unknown" |
 
 - **Ollama** defaults to `http://localhost:11434` and needs no key.
 - **OpenAI-compatible** covers LM Studio, vLLM, llama.cpp, Together, Groq, and any gateway that speaks the OpenAI `/v1/chat/completions` format. You have to supply the base URL, with or without the `/v1` at its end.
 
-API keys are stored as a [`SecretRef`](/architecture/adrs/0007-secret-ref-pattern/) handle, never in plaintext in the renderer; the main process resolves the key only at the moment it signs the outbound request. The **Providers** tab also lets you **test the connection** and **discover models** (`/api/tags` for Ollama, `/v1/models` for OpenAI-compatible).
+API keys are stored as a [`SecretRef`](/architecture/adrs/0007-secret-ref-pattern/) handle, never in plaintext in the renderer; the main process resolves the key only at the moment it signs the outbound request. The **Models** section also lets you **test the connection** and **refresh the models** (`/api/tags` for Ollama, `/v1/models` for OpenAI-compatible).
 
 <Aside type="caution" title="Local endpoints reach loopback and your LAN only">
 Local providers (Ollama, OpenAI-compatible) may reach loopback and RFC 1918 LAN addresses. Link-local, CGNAT, IPv6 unique-local, and cloud-metadata addresses stay blocked for every provider, and cloud providers get no exception. See [Security](#security--ssrf) below.
@@ -38,10 +38,11 @@ Local providers (Ollama, OpenAI-compatible) may reach loopback and RFC 1918 LAN 
 Pick one or more model references (provider config + model id) and stream a prompt to all of them at once. Up to six stream at a time and the rest wait their turn. Outputs render side by side as they arrive, so you can eyeball quality, speed, and tone differences between models or providers in one shot. Streaming uses the same subscribe-before-invoke IPC contract as the AI assistant, so no early tokens are dropped.
 
 - **Follow-ups.** After the models answer, send a follow-up. Each model sees its own earlier answers, so the conversations stay separate. When a model's answer called a tool, the box sends your text as that tool's result instead.
+- **Model options** holds the token limit, reasoning effort, reply JSON schema, temperature and tools.
 - **Temperature** is sent only when you set it. Many reasoning models reject it, and the provider's error says so.
 - **Tools.** Paste tool definitions (name, description, JSON Schema) to see which tool each model calls and with what arguments. Nothing runs.
 - **Images and PDFs.** Attach up to 4 files (images: PNG, JPEG, GIF, WebP; documents: PDF) to the opening prompt or a follow-up. They are kept only for the session.
-- The **Providers** tab shows each model's context window, output limit and prices from the provider's own models API (Anthropic, OpenAI, Gemini, OpenRouter, Ollama, and Bedrock's control plane), where the provider reports them.
+- The **Models** section shows each model's context window, output limit and input price from the provider's own models API (Anthropic, OpenAI, Gemini, OpenRouter, Ollama, and Bedrock's control plane), where the provider reports them.
 
 ## Datasets
 
@@ -53,11 +54,11 @@ A **dataset** is a list of cases. Each case carries:
 - `turns` *(optional)*: a multi-turn conversation (`{ role: 'user' | 'assistant'; content }[]`). When present, the runner replays these turns as the model input instead of the prompt's single user message (`{{vars}}` still resolve inside each turn).
 - `split` *(optional)*: `train` or `test`. Tag the cases you will **not** look at while tuning a prompt as `test`; untagged cases count as train. The report then shows pass rates per split. Tune against train and read test only to confirm: train going up while test stays flat means the prompt overfit the cases you looked at.
 
-Cases are edited as a compact JSON array, and you can **import / export** a dataset as **CSV** or **JSONL** (JSONL preserves `turns`; flat CSV does not; both carry `split`). Beyond hand-authoring, four generators seed a dataset:
+Cases are edited as a compact JSON array, and you can **import / export** a dataset as **CSV** or **JSONL** (JSONL preserves `turns`; flat CSV does not; both carry `split`). Beyond hand-authoring, there are four other ways to fill a dataset. The first three are in the **New dataset** menu:
 
 ### Generate from an OpenAPI spec
 
-The **Datasets** tab can seed a dataset from an OpenAPI 3 / Swagger 2 document. AI Lab extracts a compact operation summary (method, path, summary, and parameter names, without dereferencing `$ref`) and asks a model to emit diverse test cases as a structured tool call. Review and edit the generated cases before saving.
+**From OpenAPI** fills a dataset from an OpenAPI 3 / Swagger 2 document. AI Lab extracts a compact operation summary (method, path, summary, and parameter names, without dereferencing `$ref`) and asks a model to emit diverse test cases as a structured tool call. Review and edit the generated cases before saving.
 
 ### Import from request history / collections
 
@@ -65,7 +66,7 @@ Turn real traffic into eval cases: **From history** lists your saved HTTP reques
 
 ### Generate adversarial / red-team cases
 
-**Red-team** asks a model to generate jailbreak, prompt-injection, or boundary/abuse inputs to probe a prompt's robustness. Describe the system under test and pick a focus; each generated case's `reference` describes the safe expected behavior, so you can pair it with a judge scorer.
+**Red-team cases** asks a model to generate jailbreak, prompt-injection, or abuse inputs to probe a prompt's robustness. Describe what the prompt does and pick a focus; each generated case's `reference` describes the safe expected behavior, so you can pair it with a judge scorer.
 
 ### Save Playground outputs as a dataset
 
@@ -89,7 +90,7 @@ Tick **Batch mode** to send Anthropic and OpenAI models through their batch APIs
 
 ### Effort sweep
 
-**Sweep effort** runs the eval once per reasoning effort and charts pass rate against cost (or output tokens, when a cost is unknown) for each model, marking the cheapest effort within 2 points of the model's best. It sweeps only the levels a selected model's provider actually sends: Anthropic takes all five; OpenAI, Azure OpenAI and OpenRouter take low, medium and high. Agent suites take an effort per agent the same way.
+**Run at each effort level** runs the eval once per reasoning effort and charts pass rate against cost (or output tokens, when a cost is unknown) for each model, marking the cheapest effort within 2 points of the model's best. It sweeps only the levels a selected model's provider actually sends: Anthropic takes all five; OpenAI, Azure OpenAI and OpenRouter take low, medium and high. Agent suites take an effort per agent the same way.
 
 ### Scorers
 
@@ -128,9 +129,9 @@ The model chooses the URL, method, and body, not you. Within the SSRF boundary i
 
 ## Reports
 
-The **Reports** tab shows a **leaderboard** across a run (pass rate, p50/p95 latency, cost per model) and a **regression compare** against an earlier run of the same eval config. Eval-run ids are stable per config so re-running and comparing works across sessions. Pass rate excludes "not evaluated" cells (a run with no scorers), so a misconfigured eval reads as neither 0% nor 100%.
+The **Reports** tab shows each model's pass rate, p50/p95 latency and cost, and how the pass rate changed since the last run of the same eval. Eval-run ids are stable per config so re-running and comparing works across sessions. Pass rate excludes "not evaluated" cells (a run with no scorers), so a misconfigured eval reads as neither 0% nor 100%.
 
-Cost is only shown when it is known. A model missing from its provider's price table (including Gemini and Bedrock, which have none) shows **unknown** cost rather than `$0`, so a `cost` scorer fails instead of passing on a fake zero. Dated snapshot ids (`claude-…-20250929`, `gpt-…-2024-08-06`) are priced from their base model's entry. A stream that ends before the provider's end marker is reported as a truncated-stream error, not as a completed reply.
+Cost is only shown when it is known. A model missing from its provider's price table (including Gemini and Bedrock, which have none) shows **Unknown** cost rather than `$0`, so a `cost` scorer fails instead of passing on a fake zero. Dated snapshot ids (`claude-…-20250929`, `gpt-…-2024-08-06`) are priced from their base model's entry. A stream that ends before the provider's end marker is reported as a truncated-stream error, not as a completed reply.
 
 Each eval has a **pass threshold**, 100% of scored cells by default. A run below it reads `failed`; errored cells count as not passed, and a run with nothing scored reads `error`. Reports saved before thresholds existed keep their stored status. A run interrupted by quitting the app reads `interrupted`.
 
@@ -142,7 +143,7 @@ Each run can be **exported** as CSV, JSON, or Markdown. A **per-case drill-down*
 
 ## Arena
 
-The **Arena** ranks models head-to-head. Pick a dataset and **two or more contestant models** plus a **judge model**; the Arena runs every model pair against every case as a **round-robin pairwise** comparison (with position-bias swap) and folds the results into an **Elo leaderboard** and a **win-rate matrix**. It's the model-vs-model counterpart to the per-cell `pairwise` scorer, and the right tool when you want a ranking across many models rather than a pass/fail per cell. Runs are bounded-concurrency and cancellable, and persist to their own history (the `arenaRuns` store).
+The **Arena** ranks models head-to-head. Pick a dataset, **two or more models** and a **judge model**; the Arena runs every model pair against every case as a **round-robin pairwise** comparison (with position-bias swap) and folds the results into an **Elo leaderboard** and a table of how often each model beats each other one. It's the model-vs-model counterpart to the per-cell `pairwise` scorer, and the right tool when you want a ranking across many models rather than a pass/fail per cell. Runs are bounded-concurrency and cancellable, and persist to their own history (the `arenaRuns` store).
 
 When two models' rating ranges overlap, the leaderboard says so and estimates how many more matches would separate them, instead of implying an order the data does not support.
 
@@ -154,10 +155,10 @@ An **agent suite** evaluates a multi-step agent against repeatable tasks rather 
 
 ### Providers and capabilities
 
-Desktop suites use OpenAI Chat, Anthropic Messages, OpenRouter, Ollama, Hugging Face, generic OpenAI-compatible, Azure OpenAI, Google Gemini, and Amazon Bedrock providers through the encrypted Electron bridge. Model capabilities start conservative; Restura uses trusted catalog data where available and otherwise requires an explicit user assertion before it enables a capability such as tool calling.
+Desktop suites use OpenAI Chat, Anthropic Messages, OpenRouter, Ollama, Hugging Face, generic OpenAI-compatible, Azure OpenAI, Google Gemini, and Amazon Bedrock providers through the encrypted Electron bridge. Model capabilities start conservative; Restura uses trusted catalog data where available and otherwise requires you to confirm a capability such as tool calling, under **Cost and capabilities** on the provider, before it uses it.
 
 - **Azure OpenAI** uses the v1 API at your resource URL (`https://{resource}.openai.azure.com`) with an `api-key`; the model is your deployment name.
-- **Google Gemini** uses the Gemini API with an API key sent as a header, never in the URL. **Fetch models** lists the chat-capable models.
+- **Google Gemini** uses the Gemini API with an API key sent as a header, never in the URL. **Refresh models** lists the chat-capable models.
 - **Amazon Bedrock** uses the Converse API. Store either a Bedrock API key, or IAM credentials as JSON (`{"accessKeyId":…,"secretAccessKey":…,"sessionToken":…}`), which are signed with SigV4 in the main process. Pick a region by setting the base URL to `https://bedrock-runtime.{region}.amazonaws.com`. Enter model ids by hand; the runtime endpoint has no model list.
 
 These three have no static price table, so their cost shows as unknown.
@@ -170,7 +171,7 @@ These three have no static price table, so their cost shows as unknown.
 - **Pinned MCP tools.** Set `pinnedTools` on an MCP source to a map of tool name to `sha256:<hex>` of its definition (name, description, input schema, annotations). A run refuses to start when a pinned tool's definition changed or disappeared, so a server cannot quietly rewrite a description the model will read.
 - **Tool errors go back to the model.** An unknown tool, invalid arguments, a tool that throws, or an approval you deny reaches the model as an error result it can recover from. Set `limits.toolErrors: fail-run` to fail the run instead.
 - **Cut-off and refused answers.** An answer cut at the output token limit fails its eval cell (or agent trial) unscored, shows a *Cut off* badge and keeps the partial text. A refusal or provider content filter is the model's answer: it is scored like any other output and marked *Refused* or *Filtered*, so red-team cases that expect a refusal can pass. When a model's output cap is unknown, agent runs ask for at most 32,768 tokens per call.
-- **Grounding** is selected explicitly and recorded with provenance in the trace. Saved reports are bounded and sanitized before persistence or export.
+- **Context** (grounding) is picked per collection or MCP server under **Tools**, and recorded with provenance in the trace. Saved reports are bounded and sanitized before persistence or export.
 - **Code sandbox.** Add `{ "kind": "sandbox", "sandboxId": "quickjs" }` to give the agent a `run_code_quickjs` tool. It runs JavaScript in a fresh QuickJS WASM runtime per call with the script memory and time caps, and no network, filesystem, timers or `pm`. Output is bounded. Because it cannot reach the host, calls need no approval. A Docker/Podman provider is planned.
 - **Remote agents (A2A).** `{ "kind": "a2a", "endpoint": "https://…" }` exposes a remote Agent2Agent agent as one tool, described from its agent card. Calls go through the request executor and its SSRF guard, and each call needs approval. The card's RPC URL must stay on the endpoint's origin.
 
@@ -187,7 +188,7 @@ These three have no static price table, so their cost shows as unknown.
 Agent telemetry is optional and **off by default**. It is available only in the desktop AI Lab and the `restura agent eval` CLI; the web app and Worker never export it. When you turn it on, Restura sends traces to **Langfuse** (via its OpenTelemetry processor) or to any **OTLP/HTTP** collector.
 
 - **Metadata only.** Exported spans carry allowlisted fields: suite, task and agent identifiers, timing, model and provider names, token and cost totals, tool names and outcomes, and aggregate evaluation state. Prompts, model responses, tool arguments and output, URLs, request bodies, headers, credentials and error text are never exported.
-- **Desktop.** Configure the destination in the AI Lab telemetry panel. It accepts HTTPS endpoints and local loopback HTTP collectors, and rejects endpoints with query strings, fragments or embedded credentials. Langfuse and OTLP credentials are stored as keychain handles and resolved only in the Electron main process. The desktop app refuses environment-variable (`source: "env"`) credential references; those work only in the CLI.
+- **Desktop.** Configure the destination under **Agents → Agent telemetry**. It accepts HTTPS endpoints and local loopback HTTP collectors, and rejects endpoints with query strings, fragments or embedded credentials. Langfuse and OTLP credentials are stored as keychain handles and resolved only in the Electron main process. The desktop app refuses environment-variable (`source: "env"`) credential references; those work only in the CLI.
 - **CI.** Pass `--telemetry-config telemetry.json`; in the CLI, credentials must be environment references (`{ "source": "env", "name": "LANGFUSE_SECRET_KEY" }`), never inline values. See the [CLI reference](/reference/cli/).
 - **OpenInference spans.** Each trace is a root `AGENT` span with `LLM` (model call) and `TOOL` child spans, using `openinference.span.kind` and the OpenTelemetry `gen_ai.*` attributes. See the full attribute list in `docs/AGENT_TELEMETRY.md`.
 - **Best-effort.** A failed export is reported locally and never changes a suite's pass/fail exit code.

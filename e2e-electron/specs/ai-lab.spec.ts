@@ -20,15 +20,15 @@ test.describe('Desktop AI Lab (local OpenAI-compatible provider)', () => {
     });
     try {
       // Models workspace → connect an openai-compatible provider pointed at the mock.
-      // Connect & save validates and discovers in one secure, handle-only flow.
+      // Connecting validates and discovers in one secure, handle-only flow.
       await page.getByRole('button', { name: 'Models', exact: true }).click();
-      await page.getByRole('combobox').first().click();
+      await page.getByRole('combobox', { name: 'Provider' }).click();
       await page.getByRole('option', { name: /OpenAI-compatible/i }).click();
-      await page.getByPlaceholder('e.g. Local Ollama').fill('Mock LLM');
+      await page.getByPlaceholder('Local Ollama').fill('Mock LLM');
       await page.getByPlaceholder('http://localhost:11434').fill(servers.http.url);
       // API key intentionally blank — local provider, no secret/keychain.
-      await page.getByRole('button', { name: 'Connect & save' }).click();
-      await expect(page.getByText('mock-model').first()).toBeVisible({
+      await page.getByRole('button', { name: 'Connect provider' }).click();
+      await expect(page.getByRole('heading', { name: 'mock-model' })).toBeVisible({
         timeout: 15_000,
       });
 

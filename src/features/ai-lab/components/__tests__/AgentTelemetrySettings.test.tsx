@@ -26,7 +26,9 @@ describe('AgentTelemetrySettings', () => {
 
   it('validates sampling before storing credentials', () => {
     render(<AgentTelemetrySettings />);
-    fireEvent.change(screen.getByLabelText('Sample rate (0–1)'), { target: { value: '2' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'Sample rate (0–1)' }), {
+      target: { value: '2' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Enable telemetry' }));
     expect(screen.getByText('Sampling must be a number from 0 to 1.')).toBeInTheDocument();
     expect(store).not.toHaveBeenCalled();
@@ -41,7 +43,7 @@ describe('AgentTelemetrySettings', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Enable telemetry' }));
     await waitFor(() => expect(useAiLabStore.getState().agentTelemetry?.target).toBe('otlp'));
     expect(useAiLabStore.getState().agentTelemetry).toMatchObject({ auth: { mode: 'none' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Disable' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Turn off telemetry' }));
     expect(useAiLabStore.getState().agentTelemetry).toBeUndefined();
   });
 

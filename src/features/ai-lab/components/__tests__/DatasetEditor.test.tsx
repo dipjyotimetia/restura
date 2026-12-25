@@ -21,6 +21,10 @@ const open = (id: string | null) => {
   return render(<DatasetEditor />);
 };
 const click = (name: string | RegExp) => userEvent.click(screen.getByRole('button', { name }));
+const choose = async (menu: string, item: string) => {
+  await click(menu);
+  await userEvent.click(await screen.findByRole('menuitem', { name: item }));
+};
 const pick = (name: string) => userEvent.click(screen.getByRole('radio', { name }));
 const set = (label: string | RegExp, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
@@ -35,16 +39,15 @@ describe('DatasetEditor', () => {
   it('creates a dataset, fills in a case and saves it', async () => {
     open(null);
     expect(screen.getByText(/Select or create a dataset/)).toBeInTheDocument();
-    await click('New dataset');
+    await choose('New dataset', 'Empty dataset');
     expect(await screen.findByText(/No cases yet/)).toBeInTheDocument();
     await click('Add case');
-    expect(screen.getByText('No variables yet.')).toBeInTheDocument();
     await click('Add variable');
     set('Variable name', 'q');
     set('Variable value', '1');
     set('Expected (optional)', 'e');
     set('Reference (optional)', 'r');
-    await pick('Test (held out)');
+    await pick('Test');
     set('Name', '  ');
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument();
     await click('Save dataset');
@@ -79,7 +82,7 @@ describe('DatasetEditor', () => {
     ]);
     open(id);
     await click('Remove case 2');
-    expect(screen.getByText(/Multi-turn conversation preserved/)).toBeInTheDocument();
+    expect(screen.getByText(/This case has a conversation/)).toBeInTheDocument();
     await userEvent.click(screen.getAllByRole('button', { name: 'Remove variable' })[0]!);
     set('Expected (optional)', '');
     set('Reference (optional)', '');
@@ -116,6 +119,29 @@ describe('DatasetEditor', () => {
     expect(screen.queryByLabelText('Variable name')).toBeNull();
   });
 
+  it('shows the first 50 cases, and a case added past them', async () => {
+    const id = add(
+      'Long',
+      Array.from({ length: 60 }, (_, i) => ({ id: `c${i}`, vars: { q: String(i) } }))
+    );
+    open(id);
+    expect(screen.queryByRole('button', { name: 'Expand case 51' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Show more (10 left)' }));
+    expect(screen.getByRole('button', { name: 'Expand case 60' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Add case' }));
+    expect(screen.getByRole('button', { name: 'Collapse case 61' })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['From OpenAPI', 'Generate dataset from OpenAPI'],
+    ['From history', 'Import dataset from history'],
+    ['Red-team cases', 'Generate red-team dataset'],
+  ])('opens %s from the New dataset menu', async (item, title) => {
+    open(null);
+    await choose('New dataset', item);
+    expect(await screen.findByRole('dialog', { name: title })).toBeInTheDocument();
+  });
+
   it('edits cases as JSON and refuses to save or leave text that is invalid', async () => {
     const id = add('Set', [{ id: 'a', vars: { q: '1' } }]);
     open(id);
@@ -144,13 +170,13 @@ describe('DatasetEditor', () => {
     set('Name', 'First edited');
     await click(/^Second/);
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByText('Cancel'));
-    await click('New dataset');
+    await choose('New dataset', 'Empty dataset');
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByText('Cancel'));
     expect(useAiLabUiStore.getState().datasetId).toBe(first);
     expect(Object.keys(lab().datasets)).toHaveLength(2);
 
     await click(/^Second/);
-    await click('Discard');
+    await click('Discard changes');
     await waitFor(() => expect(screen.getByLabelText('Name')).toHaveValue('Second'));
     expect(useAiLabUiStore.getState().datasetId).toBe(second);
   });
@@ -162,15 +188,17 @@ describe('DatasetEditor', () => {
     await userEvent.click(within(await screen.findByRole('alertdialog')).getByText('Cancel'));
     expect(lab().datasets[id]).toBeDefined();
     await click('Delete dataset');
-    await userEvent.click(within(await screen.findByRole('alertdialog')).getByText('Delete'));
+    await userEvent.click(
+      within(await screen.findByRole('alertdialog')).getByText('Delete dataset')
+    );
     await waitFor(() => expect(lab().datasets[id]).toBeUndefined());
     expect(screen.getByText(/Select or create a dataset/)).toBeInTheDocument();
   });
 
   it('exports under a safe file name, without the case ids', async () => {
     open(add('My set/1', [{ id: 'case-id', vars: { q: '1' } }]));
-    await click('JSONL');
-    await click('CSV');
+    await choose('Export', 'JSONL');
+    await choose('Export', 'CSV');
     expect(mocks.download.mock.calls.map((call) => call[1])).toEqual([
       'My_set_1.jsonl',
       'My_set_1.csv',

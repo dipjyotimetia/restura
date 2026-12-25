@@ -1,8 +1,8 @@
-import { ChevronUp, Plus } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Button } from '@/components/ui/button';
+import { HelpTip } from '@/components/ui/spatial';
 import { getElectronAPI } from '@/lib/shared/platform';
 import { syncAssistantProvider } from '../lib/assistantProvider';
 import { listModels, testConnection } from '../lib/llmClient';
@@ -39,7 +39,7 @@ export function ProviderManager() {
   useEffect(() => {
     if (!useAiLabStore.persist.hasHydrated()) return;
     if (syncAssistantProvider(providers) === 'cleared') {
-      toast.info('The assistant went back to its own provider settings.');
+      toast.info('The AI assistant went back to its own provider settings.');
     }
   }, [providers]);
   const modelOptions = useMemo(
@@ -53,10 +53,8 @@ export function ProviderManager() {
   const [removing, setRemoving] = useState<AiLabProviderConfig | null>(null);
 
   const { confirm: confirmRemove, DialogComponent: RemoveProviderDialog } = useConfirmDialog({
-    title: 'Remove provider',
-    description: removing
-      ? `Remove “${removing.label}”? Its keychain secret and model catalog will also be removed.`
-      : '',
+    title: removing ? `Remove ${removing.label}?` : '',
+    description: 'Its API key and model list are removed too.',
     confirmText: 'Remove provider',
     variant: 'destructive',
   });
@@ -64,7 +62,7 @@ export function ProviderManager() {
   const connect = async (draft: ProviderConnectionDraft): Promise<boolean> => {
     const electron = getElectronAPI();
     if (!electron) {
-      toast.error('Provider setup is only available in the desktop app.');
+      toast.error('Providers can only be added in the desktop app.');
       return false;
     }
     setConnecting(true);
@@ -97,7 +95,7 @@ export function ProviderManager() {
       });
       if (!result.ok) {
         updateProvider(config.id, { lastTest: { ok: false, at: Date.now(), error: result.error } });
-        toast.error(`Catalog refresh failed: ${result.error}`);
+        toast.error(`Could not refresh the models: ${result.error}`);
         return;
       }
       const { models, modelDetails } = splitDiscoveredModels(result.models);
@@ -109,7 +107,7 @@ export function ProviderManager() {
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       updateProvider(config.id, { lastTest: { ok: false, at: Date.now(), error: message } });
-      toast.error(`Catalog refresh failed: ${message}`);
+      toast.error(`Could not refresh the models: ${message}`);
     } finally {
       setBusy(null);
     }
@@ -127,7 +125,7 @@ export function ProviderManager() {
         updateProvider(config.id, {
           lastTest: { ok: true, at: Date.now(), modelCount: result.modelCount },
         });
-        toast.success(`Connected — ${plural(result.modelCount, 'model')} available`);
+        toast.success(`Connected to ${config.label} with ${plural(result.modelCount, 'model')}`);
       } else {
         updateProvider(config.id, { lastTest: { ok: false, at: Date.now(), error: result.error } });
         toast.error(`Connection failed: ${result.error}`);
@@ -208,21 +206,13 @@ export function ProviderManager() {
   return (
     <div className="grid h-full min-h-0 gap-pane grid-cols-[minmax(300px,360px)_minmax(0,1fr)] max-[1000px]:grid-cols-[300px_minmax(0,1fr)]">
       <aside className="sp-floater relative min-h-0 overflow-auto rounded-sp-panel p-3">
-        <div className="mb-3 flex items-center justify-between gap-2">
-          <div>
-            <h2 className="text-sp-13 font-semibold text-sp-text">Connections</h2>
-            <p className="text-sp-11 text-sp-muted">
-              {plural(providerList.length, 'provider')} · {plural(modelOptions.length, 'model')}
-            </p>
-          </div>
-          <Button
-            variant={showAdd ? 'ghost' : 'outline'}
-            size="sm"
-            onClick={() => setShowAdd(!showAdd)}
-          >
-            {showAdd ? <ChevronUp className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
-            {showAdd ? 'Hide' : 'Connect'}
-          </Button>
+        <div className="mb-3 flex min-h-7 items-center justify-between gap-2">
+          <h2 className="text-sp-14 font-semibold text-sp-text">Providers</h2>
+          {(providerList.length > 0 || !showAdd) && (
+            <Button variant="outline" size="sm" onClick={() => setShowAdd(!showAdd)}>
+              {showAdd ? 'Cancel' : 'Add provider'}
+            </Button>
+          )}
         </div>
 
         {showAdd && <ConnectProviderEditor connecting={connecting} onConnect={connect} />}
@@ -232,27 +222,20 @@ export function ProviderManager() {
           onTest={(config) => void test(config)}
           onDiscover={(config) => void discover(config)}
           onRemove={(config) => void handleRemove(config)}
-          onRequestConnect={() => setShowAdd(true)}
           onSaveCredentials={saveCredentials}
           onUpdateProvider={updateProvider}
         />
       </aside>
 
       <section className="sp-floater relative flex min-h-0 min-w-0 flex-col overflow-hidden rounded-sp-panel">
-        <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 px-4 pt-3 pb-1">
-          <div>
-            <h2 className="text-sp-13 font-semibold text-sp-text">Model catalog</h2>
-            <p className="mt-0.5 text-sp-11 text-sp-muted">
-              Search every discovered model. Favorites and recent models appear first in run
-              pickers.
-            </p>
+        <div className="flex shrink-0 flex-wrap items-center gap-3 px-4 pt-3">
+          <div className="mr-auto flex items-center gap-1">
+            <h2 className="text-sp-14 font-semibold text-sp-text">Models</h2>
+            <HelpTip label="Models">
+              Favorites and recent models come first when you pick a model for a run.
+            </HelpTip>
           </div>
-          <div className="flex shrink-0 items-center gap-2 text-sp-11 text-sp-muted">
-            <AssistantProviderPicker options={modelOptions} />
-            <span>{plural(favoriteModelKeys.length, 'favorite')}</span>
-            <span>·</span>
-            <span>{plural(modelOptions.length, 'model')}</span>
-          </div>
+          <AssistantProviderPicker options={modelOptions} />
         </div>
         <ModelCatalog
           options={modelOptions}

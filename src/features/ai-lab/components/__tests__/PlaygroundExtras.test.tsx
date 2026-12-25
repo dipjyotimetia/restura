@@ -47,12 +47,12 @@ describe('SamplingAndTools', () => {
         toolsError={null}
       />
     );
-    expect(screen.getByText(/Leave empty for the provider default/)).toBeTruthy();
-    expect(screen.getByText(/Nothing runs/)).toBeTruthy();
-    fireEvent.change(screen.getByLabelText('Temperature (optional)'), {
+    expect(screen.getByRole('button', { name: /About Temperature/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: /About Tools/ })).toBeTruthy();
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Temperature (optional)' }), {
       target: { value: '0.5' },
     });
-    fireEvent.change(screen.getByLabelText('Tools (optional JSON array)'), {
+    fireEvent.change(screen.getByRole('textbox', { name: /^Tools/ }), {
       target: { value: '[]' },
     });
     expect(onTemperatureText).toHaveBeenCalledWith('0.5');
@@ -68,7 +68,7 @@ describe('SamplingAndTools', () => {
       />
     );
     expect(screen.getByText('Temperature must be 0 to 2.').className).toContain('text-destructive');
-    expect(screen.getByLabelText('Tools (optional JSON array)').getAttribute('aria-invalid')).toBe(
+    expect(screen.getByRole('textbox', { name: /^Tools/ }).getAttribute('aria-invalid')).toBe(
       'true'
     );
   });
@@ -142,7 +142,7 @@ describe('FollowUpComposer', () => {
 
     rerender(<FollowUpComposer toolCallers={2} modelCount={2} onSend={onSend} />);
     const toolBox = screen.getByLabelText('Tool result to 2 models');
-    expect(toolBox.getAttribute('placeholder')).toContain('result of each tool call');
+    expect(toolBox.getAttribute('placeholder')).toContain('temperature');
     expect(screen.queryByRole('button', { name: /Attach/ })).toBeNull();
   });
 });
@@ -176,7 +176,7 @@ describe('CellThread', () => {
         ]}
       />
     );
-    expect(screen.getByText('Conversation so far (4)')).toBeTruthy();
+    expect(screen.getByText('Conversation so far')).toBeTruthy();
     expect(screen.getByText(/look \[chart\.png\]/)).toBeTruthy();
     expect(screen.getByText('called get_weather({"city":"Lima"})')).toBeTruthy();
     expect(screen.getByText('Tool result:')).toBeTruthy();

@@ -74,7 +74,7 @@ describe('runArena', () => {
         () => {},
         new AbortController().signal
       )
-    ).rejects.toThrow(/missing:ghost/);
+    ).rejects.toThrow(/provider of model "ghost" was removed/);
   });
 
   it('throws when the judge provider config is missing', async () => {
@@ -93,7 +93,7 @@ describe('runArena', () => {
         () => {},
         new AbortController().signal
       )
-    ).rejects.toThrow(/missing-judge:ghost/);
+    ).rejects.toThrow(/provider of the judge model "ghost" was removed/);
   });
 
   it('generates both contestants and preserves a consistent swapped-order winner', async () => {

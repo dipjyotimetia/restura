@@ -78,67 +78,77 @@ describe('ProviderManager capability overrides', () => {
   it('requires assertion confirmation, labels saved overrides, and resets them', () => {
     render(<ProviderManager />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Configure custom capabilities' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change custom capabilities' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Tool calling' }));
-    expect(screen.getByRole('button', { name: 'Save capability override' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Save capabilities' })).toBeDisabled();
 
     fireEvent.click(
       screen.getByRole('checkbox', {
-        name: 'I am asserting this model supports these features',
+        name: 'I confirm this model supports these capabilities',
       })
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Save capability override' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save capabilities' }));
 
-    expect(screen.getByText('user asserted')).toBeVisible();
+    expect(screen.getByText('Changed')).toBeInTheDocument();
     expect(useAiLabStore.getState().providers.cfg?.capabilityOverrides?.custom?.toolCalling).toBe(
       true
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Configure custom capabilities' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Reset to discovered defaults' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change custom capabilities' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to reported' }));
 
-    expect(screen.queryByText('user asserted')).not.toBeInTheDocument();
+    expect(screen.queryByText('Changed')).not.toBeInTheDocument();
     expect(useAiLabStore.getState().providers.cfg?.capabilityOverrides).toBeUndefined();
   });
 
   it('requires confirmation for local-zero cost and resets it to unknown', () => {
     render(<ProviderManager />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Configure cost classification' }));
-    expect(screen.getByRole('button', { name: 'Assert local zero cost' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Change cost' }));
+    expect(screen.getByRole('button', { name: 'Mark as free' })).toBeDisabled();
     fireEvent.click(
-      screen.getByRole('checkbox', { name: 'I assert this provider runs locally at zero cost' })
+      screen.getByRole('checkbox', {
+        name: 'I confirm this provider runs locally and charges nothing',
+      })
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Assert local zero cost' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mark as free' }));
 
-    expect(screen.getByText('local zero asserted')).toBeVisible();
+    expect(screen.getByText('Free')).toBeInTheDocument();
     expect(useAiLabStore.getState().providers.cfg?.costPolicy).toBe('local-zero');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Configure cost classification' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Reset cost to unknown' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change cost' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset to unknown' }));
 
-    expect(screen.queryByText('local zero asserted')).not.toBeInTheDocument();
+    expect(screen.queryByText('Free')).not.toBeInTheDocument();
     expect(useAiLabStore.getState().providers.cfg?.costPolicy).toBe('unknown');
+  });
+
+  it('shows the first ten models of a long list', () => {
+    useAiLabStore.getState().updateProvider('cfg', {
+      models: Array.from({ length: 12 }, (_, i) => `m${i}`),
+    });
+    render(<ProviderManager />);
+    const change = () => screen.getAllByRole('button', { name: /^Change m\d+ capabilities$/ });
+    expect(change()).toHaveLength(10);
+    fireEvent.click(screen.getByRole('button', { name: 'Show more (2 left)' }));
+    expect(change()).toHaveLength(12);
   });
 
   it('does not persist draft capability changes when the editor is closed', () => {
     render(<ProviderManager />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Configure custom capabilities' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change custom capabilities' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Tool calling' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Close capability editor' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
     expect(useAiLabStore.getState().providers.cfg?.capabilityOverrides).toBeUndefined();
   });
 
-  it('explains the desktop transport ceiling and does not offer unsupported assertions', () => {
+  it('offers only the capabilities the desktop app can use', () => {
     render(<ProviderManager />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Configure custom capabilities' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change custom capabilities' }));
 
-    expect(
-      screen.getByText(/desktop transport currently supports text and tool calling only/i)
-    ).toBeVisible();
     for (const unsupported of [
       'Structured output',
       'Reasoning controls',
@@ -149,8 +159,8 @@ describe('ProviderManager capability overrides', () => {
     ]) {
       expect(screen.queryByRole('checkbox', { name: unsupported })).not.toBeInTheDocument();
     }
-    expect(screen.getByRole('checkbox', { name: 'Tool calling' })).toBeVisible();
-    expect(screen.getByRole('checkbox', { name: 'Parallel tool calls' })).toBeVisible();
+    expect(screen.getByRole('checkbox', { name: 'Tool calling' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Parallel tool calls' })).toBeInTheDocument();
   });
 
   it('opens the edit form above the model list and moves to it', () => {
@@ -158,7 +168,7 @@ describe('ProviderManager capability overrides', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
     const name = screen.getByRole('textbox', { name: 'Provider name' });
     expect(name).toHaveFocus();
-    const models = screen.getByRole('button', { name: 'Configure custom capabilities' });
+    const models = screen.getByRole('button', { name: 'Change custom capabilities' });
     expect(name.compareDocumentPosition(models)).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   });
 
@@ -167,15 +177,15 @@ describe('ProviderManager capability overrides', () => {
     mocks.connectAndAddProvider.mockResolvedValue({ ok: true, modelCount: 2 });
     render(<ProviderManager />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Connect & save' }));
-    expect(mocks.toastError).toHaveBeenCalledWith('Give this provider a recognizable name.');
+    fireEvent.click(screen.getByRole('button', { name: 'Connect provider' }));
+    expect(mocks.toastError).toHaveBeenCalledWith('Enter a name for the provider.');
 
     fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Local models' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Connect & save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect provider' }));
 
     await waitFor(() => expect(mocks.connectAndAddProvider).toHaveBeenCalledOnce());
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Connected Local models with 2 models');
-    expect(screen.getByRole('button', { name: 'Connect' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Add provider' })).toBeInTheDocument();
   });
 
   it('records successful and failed connection tests and catalog refreshes', async () => {
@@ -187,21 +197,21 @@ describe('ProviderManager capability overrides', () => {
       .mockResolvedValueOnce({ ok: false, error: 'catalog offline' });
     render(<ProviderManager />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
     await waitFor(() => expect(mocks.testConnection).toHaveBeenCalledTimes(1));
-    expect(mocks.toastSuccess).toHaveBeenCalledWith('Connected — 3 models available');
+    expect(mocks.toastSuccess).toHaveBeenCalledWith('Connected to Gateway with 3 models');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
     await waitFor(() => expect(mocks.testConnection).toHaveBeenCalledTimes(2));
     expect(mocks.toastError).toHaveBeenCalledWith('Connection failed: offline');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh models' }));
     await waitFor(() => expect(mocks.listModels).toHaveBeenCalledTimes(1));
     expect(useAiLabStore.getState().providers.cfg?.models).toEqual(['new-model']);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh models' }));
     await waitFor(() => expect(mocks.listModels).toHaveBeenCalledTimes(2));
-    expect(mocks.toastError).toHaveBeenCalledWith('Catalog refresh failed: catalog offline');
+    expect(mocks.toastError).toHaveBeenCalledWith('Could not refresh the models: catalog offline');
   });
 
   it('edits provider fields and exercises dependent capability toggles', async () => {
@@ -215,7 +225,7 @@ describe('ProviderManager capability overrides', () => {
     expect(useAiLabStore.getState().providers.cfg?.label).toBe('Updated');
     expect(useAiLabStore.getState().providers.cfg?.baseUrl).toBeUndefined();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Configure custom capabilities' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change custom capabilities' }));
     const parallel = screen.getByRole('checkbox', { name: 'Parallel tool calls' });
     expect(parallel).toBeDisabled();
     fireEvent.click(screen.getByRole('checkbox', { name: 'Tool calling' }));
@@ -248,7 +258,7 @@ describe('ProviderManager capability overrides', () => {
     render(<ProviderManager />);
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Edit' })[0]!);
-    fireEvent.change(screen.getByLabelText('Replace API key'), { target: { value: 'new-key' } });
+    fireEvent.change(screen.getByLabelText('API key'), { target: { value: 'new-key' } });
     fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
 
     await waitFor(() => expect(mocks.replaceSecretHandle).toHaveBeenCalledOnce());
@@ -263,19 +273,23 @@ describe('ProviderManager capability overrides', () => {
     mocks.listModels.mockRejectedValue('refresh exploded');
     render(<ProviderManager />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Test' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Test connection' }));
     await waitFor(() =>
       expect(mocks.toastError).toHaveBeenCalledWith('Connection failed: test exploded')
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh models' }));
     await waitFor(() =>
-      expect(mocks.toastError).toHaveBeenCalledWith('Catalog refresh failed: refresh exploded')
+      expect(mocks.toastError).toHaveBeenCalledWith(
+        'Could not refresh the models: refresh exploded'
+      )
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Configure cost classification' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Change cost' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(
-      screen.queryByRole('checkbox', { name: 'I assert this provider runs locally at zero cost' })
+      screen.queryByRole('checkbox', {
+        name: 'I confirm this provider runs locally and charges nothing',
+      })
     ).not.toBeInTheDocument();
   });
 });
@@ -294,7 +308,7 @@ describe('ProviderManager assistant provider sync', () => {
     render(<ProviderManager />);
     await waitFor(() => expect(useAiChatStore.getState().sharedProvider).toBeNull());
     expect(mocks.toastInfo).toHaveBeenCalledWith(
-      'The assistant went back to its own provider settings.'
+      'The AI assistant went back to its own provider settings.'
     );
   });
 });

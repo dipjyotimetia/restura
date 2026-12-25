@@ -74,7 +74,7 @@ describe('useEvalRun', () => {
       await Promise.resolve();
     });
 
-    expect(result.current.persistenceError).toMatch(/report persistence failed.*quota/i);
+    expect(result.current.persistenceError).toMatch(/could not save the report.*quota/i);
     expect(result.current.pendingReport).toMatchObject({ kind: 'eval', status: 'passed' });
     expect(useAiLabStore.getState().runReports).toEqual({});
 

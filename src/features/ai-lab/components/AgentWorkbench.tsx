@@ -6,14 +6,15 @@ import {
   migrateAgentSuite,
   stripImportedAutoApprove,
 } from '@shared/agent-lab';
-import { Bot, Download, Play, Plus, Save, Square, Trash2, Upload } from 'lucide-react';
+import { Play, Plus, Square, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Button } from '@/components/ui/button';
-import { useMcpStore } from '@/features/mcp/store/useMcpStore';
+import { SubTabBar } from '@/components/ui/spatial';
+import { Textarea } from '@/components/ui/textarea';
+import { useUrlChoice } from '@/hooks/useUrlChoice';
 import { downloadBlob } from '@/lib/shared/file-utils';
 import { cn } from '@/lib/shared/utils';
-import { useCollectionStore } from '@/store/useCollectionStore';
 import {
   cancelAgentRun,
   dismissAgentReport,
@@ -28,7 +29,7 @@ import { type AgentDraft, useAiLabUiStore } from '../store/useAiLabUiStore';
 import type { AiLabProviderConfig } from '../types';
 import {
   BUILDER_STEPS,
-  type BuilderStep,
+  BUILDER_TABS,
   GuidedStep,
   type NormalizedAgentSuite,
   PLACEHOLDER_TASK,
@@ -36,6 +37,7 @@ import {
 } from './AgentGuidedStep';
 import { AgentTelemetrySettings } from './AgentTelemetrySettings';
 import { ToolApprovalDialog } from './ApprovalDialog';
+import { ShowMore, useShowMore } from './ShowMore';
 
 type NormalizedAgentBundle = AgentBundle & { suite: NormalizedAgentSuite };
 type DraftPayload =
@@ -43,7 +45,7 @@ type DraftPayload =
 /** Imported auto-approvals are dropped (as the CLI refuses them); say which. */
 function strippedNote(stripped: string[]): string {
   if (stripped.length === 0) return '';
-  return `. Auto-approvals beyond read were removed from policy ${stripped.join(', ')}; re-add them here if you trust this suite.`;
+  return `. Automatic approvals other than read were removed from policy ${stripped.join(', ')}. Add them back if you trust this suite.`;
 }
 
 function starterSuite(providers: Record<string, AiLabProviderConfig> = {}) {
@@ -85,8 +87,6 @@ export function AgentWorkbench() {
   const unredactedSuites = useAiLabStore((state) => state.agentUnredactedSuites);
   const setSuiteUnredacted = useAiLabStore((state) => state.setAgentSuiteUnredacted);
   const providers = useAiLabStore((state) => state.providers);
-  const collections = useCollectionStore((state) => state.collections);
-  const mcpConnections = useMcpStore((state) => state.connections);
   const openReport = useAiLabUiStore((state) => state.openReport);
   // Session store, not component state: switching sub-tabs unmounts this view.
   const storedDraft = useAiLabUiStore((state) => state.agentDraft);
@@ -101,15 +101,16 @@ export function AgentWorkbench() {
   const setDraft = (text: string) => setAgentDraft({ activeId, text, baseline });
   const { confirm: confirmDiscard, DialogComponent: DiscardChangesDialog } = useConfirmDialog({
     title: 'Discard unsaved changes?',
-    description: 'This agent suite has unsaved edits. Opening another one discards them.',
-    confirmText: 'Discard',
+    description: 'Your edits to this agent suite are not saved.',
+    confirmText: 'Discard changes',
     variant: 'destructive',
   });
   const mayReplaceDraft = async () => draft === baseline || (await confirmDiscard());
-  const [message, setMessage] = useState(
-    'Schema v3 · selected grounding is sanitized before it reaches a model'
-  );
-  const [builderStep, setBuilderStep] = useState<BuilderStep>('task');
+  const [notice, setNotice] = useState<{ text: string; failed: boolean } | null>(null);
+  const setMessage = (text: string) => setNotice({ text, failed: false });
+  const setFailure = (error: unknown) =>
+    setNotice({ text: error instanceof Error ? error.message : String(error), failed: true });
+  const [builderStep, setBuilderStep] = useUrlChoice('step', BUILDER_STEPS, 'task');
   const running = useAgentRunLiveStore((state) => state.running);
   const progress = useAgentRunLiveStore((state) => state.progress);
   const runStatus = useAgentRunLiveStore((state) => state.status);
@@ -134,10 +135,12 @@ export function AgentWorkbench() {
   const select = async (id: string) => {
     if (id === activeId || !(await mayReplaceDraft())) return;
     openDraft(id, suites[id]);
-    setMessage('Suite loaded');
+    setNotice(null);
   };
   const createSuite = async () => {
-    if (await mayReplaceDraft()) openDraft(null, starterSuite(providers));
+    if (!(await mayReplaceDraft())) return;
+    openDraft(null, starterSuite(providers));
+    setNotice(null);
   };
   const parseDraftPayload = (): DraftPayload => {
     const raw = JSON.parse(draft);
@@ -156,22 +159,22 @@ export function AgentWorkbench() {
     setSuiteUnredacted(id, false);
     return true;
   };
-  const OVERRIDE_CLEARED = 'The unredacted-cloud override was turned off for this suite id.';
+  const OVERRIDE_CLEARED = 'Sending unredacted was turned off, because the suite id changed.';
   const save = () => {
     try {
       const parsed = parseDraftPayload();
       if (parsed.bundle) {
         openDraft(null, parsed.value);
-        setMessage('Bundle schema-validated; export it to commit with your project');
+        setMessage('The bundle is valid. Bundles are not saved here, so export it to keep it.');
       } else {
         const suite = parsed.value;
         const cleared = releaseForeignOverride(suite.id);
         upsert(suite);
         openDraft(suite.id, suite);
-        setMessage(cleared ? `Saved. ${OVERRIDE_CLEARED}` : 'Saved and schema-validated');
+        setMessage(cleared ? `Saved. ${OVERRIDE_CLEARED}` : 'Saved');
       }
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
+      setFailure(error);
     }
   };
   const exportSuite = () => {
@@ -186,7 +189,7 @@ export function AgentWorkbench() {
       link.click();
       URL.revokeObjectURL(url);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
+      setFailure(error);
     }
   };
   const importSuite = async (file: File) => {
@@ -199,7 +202,7 @@ export function AgentWorkbench() {
         const parsed = { ...bundle.data, suite };
         setSuiteUnredacted(parsed.suite.id, false);
         openDraft(null, parsed);
-        setMessage(`Bundle imported and schema-validated${strippedNote(stripped)}`);
+        setMessage(`Bundle imported${strippedNote(stripped)}`);
       } else {
         const { suite: parsed, stripped } = stripImportedAutoApprove(
           migrateAgentSuite(AgentSuiteSchema.parse(raw))
@@ -207,10 +210,10 @@ export function AgentWorkbench() {
         setSuiteUnredacted(parsed.id, false);
         upsert(parsed);
         openDraft(parsed.id, parsed);
-        setMessage(`Imported and schema-validated${strippedNote(stripped)}`);
+        setMessage(`Imported${strippedNote(stripped)}`);
       }
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
+      setFailure(error);
     }
   };
   const run = () => {
@@ -224,30 +227,11 @@ export function AgentWorkbench() {
         setAgentDraft({ activeId: parsed.value.id, text: draft, baseline: draft });
       }
       const started = startAgentRun(parsed.value, providers);
-      if (!started)
-        setMessage('An agent run is already active. Cancel it before starting another.');
-      else if (cleared) setMessage(`Running. ${OVERRIDE_CLEARED}`);
-      else if (parsed.bundle) setMessage('Running deterministic fixture bundle');
+      if (!started) setFailure('Another agent run is active. Stop it first.');
+      else if (cleared) setMessage(OVERRIDE_CLEARED);
+      else setNotice(null);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : String(error));
-    }
-  };
-  const toggleGrounding = (sourceId: string) => {
-    try {
-      const parsed = parseDraftPayload();
-      const suite = parsed.bundle ? parsed.value.suite : parsed.value;
-      const grounding = suite.grounding;
-      const selected = new Set(grounding.sourceIds);
-      if (selected.has(sourceId)) selected.delete(sourceId);
-      else selected.add(sourceId);
-      const nextSuite = { ...suite, grounding: { ...grounding, sourceIds: [...selected] } };
-      const next = parsed.bundle ? { ...parsed.value, suite: nextSuite } : nextSuite;
-      setDraft(JSON.stringify(next, null, 2));
-      setMessage(`Grounding ${selected.has(sourceId) ? 'enabled' : 'disabled'} for ${sourceId}`);
-    } catch (error) {
-      setMessage(
-        `Fix suite JSON before selecting grounding: ${error instanceof Error ? error.message : String(error)}`
-      );
+      setFailure(error);
     }
   };
   const updateGuidedSuite = (
@@ -259,19 +243,15 @@ export function AgentWorkbench() {
     setDraft(
       JSON.stringify(payload.bundle ? { ...payload.value, suite: nextSuite } : nextSuite, null, 2)
     );
-    setMessage('Builder updated the portable suite');
   };
-  let selectedGrounding = new Set<string>();
   let guidedSuite: NormalizedAgentSuite | null = null;
   let guidedPayload: DraftPayload | null = null;
   try {
     const parsed = parseDraftPayload();
-    const suite = parsed.bundle ? parsed.value.suite : parsed.value;
-    selectedGrounding = new Set(suite.grounding.sourceIds);
-    guidedSuite = suite;
+    guidedSuite = parsed.bundle ? parsed.value.suite : parsed.value;
     guidedPayload = parsed;
   } catch {
-    // Keep the raw JSON editable; source buttons become inactive until valid.
+    // Keep the raw JSON editable; the builder comes back once it is valid.
   }
 
   // The starter's sample text is not a task; running it only spends money.
@@ -279,51 +259,13 @@ export function AgentWorkbench() {
     guidedPayload?.bundle === false &&
     guidedPayload.value.tasks.some((task) => taskText(task) === PLACEHOLDER_TASK);
 
+  const suiteList = useShowMore(Object.values(suites), 30);
+
   return (
     <div className="grid h-full min-h-0 grid-cols-[220px_minmax(0,1fr)] gap-pane">
-      <aside className="sp-floater relative min-h-0 overflow-auto rounded-sp-panel p-3">
-        <div className="mb-3 flex items-center justify-between">
-          <div>
-            <h2 className="text-sp-12 font-semibold">Agent suites</h2>
-            <p className="text-sp-11 text-sp-muted">Portable regression specs</p>
-          </div>
-          <Button
-            size="sm"
-            variant="ghost"
-            aria-label="New suite"
-            onClick={() => void createSuite()}
-          >
-            <Plus className="h-4 w-4" />
-          </Button>
-        </div>
-        <div className="space-y-1">
-          {Object.values(suites).map((suite) => (
-            <button
-              key={suite.id}
-              type="button"
-              onClick={() => void select(suite.id)}
-              className={cn(
-                'w-full rounded-sp-btn px-2 py-2 text-left text-sp-11 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent',
-                suite.id === activeId ? 'bg-sp-active' : 'hover:bg-sp-hover'
-              )}
-            >
-              <span className="block truncate font-medium">{suite.name}</span>
-              <span className="text-sp-11 text-sp-muted">
-                {suite.tasks.length} tasks · {suite.trials} trials
-              </span>
-            </button>
-          ))}
-        </div>
-      </aside>
-      <section className="sp-floater relative flex min-h-0 min-w-0 flex-col gap-3 overflow-auto rounded-sp-panel p-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <Bot className="h-4 w-4 text-sp-accent" />
-          <div className="mr-auto min-w-0">
-            <h2 className="text-sp-14 font-semibold">Agent Workbench</h2>
-            <p className="text-sp-11 text-sp-muted">
-              Models, MCP/tools, budgets, trials, graders and approvals in one versioned suite.
-            </p>
-          </div>
+      <aside className="sp-floater relative min-h-0 overflow-auto rounded-sp-panel p-2">
+        <div className="mb-1 flex items-center gap-1 pl-2">
+          <h2 className="sp-label mr-auto">Agent suites</h2>
           <input
             ref={fileRef}
             aria-label="Import agent suite"
@@ -336,195 +278,188 @@ export function AgentWorkbench() {
               event.target.value = '';
             }}
           />
-          <Button size="sm" variant="outline" onClick={() => fileRef.current?.click()}>
-            <Upload className="h-3.5 w-3.5" />
+          <Button size="sm" variant="ghost" onClick={() => fileRef.current?.click()}>
             Import
           </Button>
-          <Button size="sm" variant="outline" onClick={exportSuite}>
-            <Download className="h-3.5 w-3.5" />
-            Export
+          <Button
+            size="icon-sm"
+            variant="ghost"
+            aria-label="New suite"
+            title="New suite"
+            onClick={() => void createSuite()}
+          >
+            <Plus aria-hidden />
           </Button>
-          {activeId && (
-            <Button
-              size="sm"
-              variant="ghost"
-              aria-label="Delete suite"
-              onClick={() => {
-                remove(activeId);
-                // The deleted suite stays in the editor, now unsaved.
-                setAgentDraft({ activeId: null, text: draft, baseline: '' });
-              }}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-            </Button>
-          )}
-          {running ? (
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => {
-                // Cancelling denies any queued approval in the run service.
-                cancelAgentRun();
-              }}
-            >
-              <Square className="h-3.5 w-3.5" />
-              Cancel
-            </Button>
-          ) : (
-            <>
-              {guidedSuite && unredactedSuites?.[guidedSuite.id] === true && (
-                <span
-                  data-testid="agent-unredacted-badge"
-                  className="rounded-sp-btn border border-sp-line px-1.5 py-0.5 text-sp-11 text-sp-text"
-                  title="Secret check is off for cloud providers on this machine. Change it under Checks & budgets."
-                >
-                  Sending unredacted to cloud
-                </span>
+        </div>
+        <div className="space-y-1">
+          {suiteList.shown.map((suite) => (
+            <button
+              key={suite.id}
+              type="button"
+              aria-current={suite.id === activeId ? 'true' : undefined}
+              onClick={() => void select(suite.id)}
+              className={cn(
+                'block w-full truncate rounded-sp-btn px-2 py-2 text-left text-sp-13 text-sp-text transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent',
+                suite.id === activeId ? 'bg-sp-active' : 'hover:bg-sp-hover'
               )}
+            >
+              {suite.name}
+            </button>
+          ))}
+          <ShowMore hidden={suiteList.hidden} onClick={suiteList.showMore} />
+        </div>
+      </aside>
+      <section
+        aria-label="Agent suite"
+        className="sp-floater relative flex min-h-0 min-w-0 flex-col gap-4 overflow-auto rounded-sp-panel p-4 [&>*]:shrink-0"
+      >
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="mr-auto min-w-0 truncate text-sp-16 font-semibold">
+              {guidedSuite?.name ?? 'Agent suite'}
+            </h2>
+            {guidedSuite && unredactedSuites?.[guidedSuite.id] === true && (
+              <span
+                data-testid="agent-unredacted-badge"
+                className="rounded-sp-chip bg-warning/15 px-1.5 py-0.5 text-sp-11 text-warning"
+                title="Change this under Limits"
+              >
+                Sending unredacted to cloud providers
+              </span>
+            )}
+            {activeId && (
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Delete suite"
+                title="Delete suite"
+                onClick={() => {
+                  remove(activeId);
+                  // The deleted suite stays in the editor, now unsaved.
+                  setAgentDraft({ activeId: null, text: draft, baseline: '' });
+                }}
+              >
+                <Trash2 className="text-destructive" />
+              </Button>
+            )}
+            <Button size="sm" variant="outline" onClick={exportSuite}>
+              Export
+            </Button>
+            <Button size="sm" variant="outline" onClick={save}>
+              Save suite
+            </Button>
+            {running ? (
+              // Stopping denies any queued approval in the run service.
+              <Button size="sm" variant="destructive" onClick={() => cancelAgentRun()}>
+                <Square aria-hidden />
+                Stop
+              </Button>
+            ) : (
               <Button
                 size="sm"
-                variant="outline"
                 disabled={needsTask}
-                title={needsTask ? 'Write what the agent should do under Task first.' : undefined}
+                title={needsTask ? 'Write a task first.' : undefined}
                 onClick={run}
               >
-                <Play className="h-3.5 w-3.5" />
-                Run
+                <Play aria-hidden />
+                Run suite
               </Button>
-            </>
-          )}
-          <Button size="sm" onClick={save}>
-            <Save className="h-3.5 w-3.5" />
-            Save suite
-          </Button>
-        </div>
-        <div className="rounded-sp-card border border-sp-line bg-sp-surface p-3">
-          <div className="flex flex-wrap gap-1" role="tablist" aria-label="Guided suite builder">
-            {BUILDER_STEPS.map((step) => (
-              <button
-                key={step.id}
-                type="button"
-                className="sp-tab h-7 rounded-sp-btn px-2.5 text-sp-12 font-medium text-sp-muted transition-colors hover:text-sp-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent aria-selected:text-sp-text"
-                role="tab"
-                aria-selected={builderStep === step.id}
-                onClick={() => setBuilderStep(step.id)}
-              >
-                {step.label}
-              </button>
-            ))}
+            )}
           </div>
-          {guidedSuite && guidedPayload ? (
-            <GuidedStep
-              step={builderStep}
-              suite={guidedSuite}
-              sendUnredacted={unredactedSuites?.[guidedSuite.id] === true}
-              canSetUnredacted={
-                activeId !== null && activeId === guidedSuite.id && !!suites[activeId]
-              }
-              onSendUnredactedChange={(enabled) => setSuiteUnredacted(guidedSuite.id, enabled)}
-              onChange={(update) => updateGuidedSuite(guidedPayload, update)}
-              onExport={exportSuite}
-            />
-          ) : (
-            <p className="mt-3 text-sp-11 text-destructive">
-              Fix expert JSON to resume guided editing.
-            </p>
-          )}
+          {/* Always as tall as its buttons, so a run does not push the form down. */}
+          <div
+            className="mt-1 flex min-h-7 flex-wrap items-center gap-x-3 gap-y-1 text-sp-12 text-sp-muted"
+            role="status"
+          >
+            {notice && (
+              <span
+                className={cn(
+                  'max-h-20 overflow-auto whitespace-pre-wrap',
+                  notice.failed && 'text-destructive'
+                )}
+              >
+                {notice.text}
+              </span>
+            )}
+            {(running || completedReport || runStatus !== 'Ready') && <span>{runStatus}</span>}
+            {running && progress > 0 && (
+              <span className="tabular-nums">{Math.round(progress * 100)}%</span>
+            )}
+            {telemetryStatus && <span>{telemetryStatus}</span>}
+            {persistenceError && (
+              <>
+                <span className="text-destructive">{persistenceError}</span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => void retryAgentReportPersistence()}
+                >
+                  Retry save
+                </Button>
+              </>
+            )}
+            {persistenceError && completedReport && (
+              <>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() =>
+                    downloadBlob(
+                      JSON.stringify(completedReport, null, 2),
+                      `${completedReport.id}.agent-report.json`
+                    )
+                  }
+                >
+                  Export report
+                </Button>
+                <Button size="sm" variant="ghost" onClick={dismissAgentReport}>
+                  Dismiss
+                </Button>
+              </>
+            )}
+            {completedReport && (
+              <Button size="sm" variant="ghost" onClick={() => openReport(completedReport.id)}>
+                View report
+              </Button>
+            )}
+          </div>
         </div>
-        <details className="shrink-0 rounded-sp-card border border-sp-line bg-sp-surface">
-          <summary className="cursor-pointer px-3 py-2 text-sp-11 font-medium text-sp-muted">
-            Advanced JSON · schema-validated portable suite
-          </summary>
-          <textarea
+        {guidedSuite && guidedPayload ? (
+          <div>
+            <SubTabBar
+              tabs={BUILDER_TABS}
+              value={builderStep}
+              onChange={setBuilderStep}
+              className="px-0"
+            />
+            <div className="pt-4">
+              <GuidedStep
+                step={builderStep}
+                suite={guidedSuite}
+                sendUnredacted={unredactedSuites?.[guidedSuite.id] === true}
+                canSetUnredacted={
+                  activeId !== null && activeId === guidedSuite.id && !!suites[activeId]
+                }
+                onSendUnredactedChange={(enabled) => setSuiteUnredacted(guidedSuite.id, enabled)}
+                onChange={(update) => updateGuidedSuite(guidedPayload, update)}
+              />
+            </div>
+          </div>
+        ) : (
+          <p className="text-sp-12 text-destructive">
+            The suite JSON is not valid. Fix it below to use the form again.
+          </p>
+        )}
+        <details>
+          <summary className="sp-label cursor-pointer">Suite JSON</summary>
+          <Textarea
             aria-label="Agent suite JSON"
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
             spellCheck={false}
-            className="min-h-[18rem] w-full resize-y rounded-b-sp-card border-t border-sp-line bg-sp-field p-4 font-mono text-sp-11 leading-5 text-sp-text outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent"
+            className="mt-2 min-h-[18rem] resize-y font-mono text-sp-12"
           />
         </details>
-        <div className="rounded-sp-card border border-sp-line bg-sp-surface p-3">
-          <div className="mb-2 flex items-baseline justify-between gap-3">
-            <div>
-              <h3 className="text-sp-11 font-semibold">Selected grounding</h3>
-              <p className="text-sp-11 text-sp-muted">
-                Only these sanitized collection summaries or MCP catalogs are added as model
-                evidence.
-              </p>
-            </div>
-            <span className="text-sp-11 text-sp-muted">{selectedGrounding.size} selected</span>
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {collections.map((collection) => (
-              <Button
-                key={collection.id}
-                size="sm"
-                variant="outline"
-                className={cn(
-                  selectedGrounding.has(collection.id) && 'border-sp-accent/50 bg-sp-active'
-                )}
-                aria-pressed={selectedGrounding.has(collection.id)}
-                onClick={() => toggleGrounding(collection.id)}
-              >
-                Collection · {collection.name}
-              </Button>
-            ))}
-            {Object.values(mcpConnections).map((connection) => (
-              <Button
-                key={connection.id}
-                size="sm"
-                variant="outline"
-                className={cn(
-                  selectedGrounding.has(connection.id) && 'border-sp-accent/50 bg-sp-active'
-                )}
-                aria-pressed={selectedGrounding.has(connection.id)}
-                onClick={() => toggleGrounding(connection.id)}
-              >
-                MCP · {(connection.capabilities?.serverName ?? connection.url) || connection.id}
-              </Button>
-            ))}
-            {collections.length === 0 && Object.keys(mcpConnections).length === 0 && (
-              <span className="text-sp-11 text-sp-muted">
-                Create a collection or MCP connection to make it available for grounding.
-              </span>
-            )}
-          </div>
-        </div>
-        <div className="shrink-0 truncate text-sp-11 text-sp-muted" role="status">
-          {running || completedReport || runStatus !== 'Ready' ? runStatus : message}
-          {telemetryStatus ? ` · ${telemetryStatus}` : ''}
-          {persistenceError ? ` · ${persistenceError}` : ''}
-          {running && progress > 0 ? ` · ${Math.round(progress * 100)}%` : ''}
-          {persistenceError && (
-            <Button size="sm" variant="ghost" onClick={() => void retryAgentReportPersistence()}>
-              Retry save
-            </Button>
-          )}
-          {persistenceError && completedReport && (
-            <>
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() =>
-                  downloadBlob(
-                    JSON.stringify(completedReport, null, 2),
-                    `${completedReport.id}.agent-report.json`
-                  )
-                }
-              >
-                Export report
-              </Button>
-              <Button size="sm" variant="ghost" onClick={dismissAgentReport}>
-                Dismiss
-              </Button>
-            </>
-          )}
-          {completedReport && (
-            <Button size="sm" variant="ghost" onClick={() => openReport(completedReport.id)}>
-              View report
-            </Button>
-          )}
-        </div>
         <AgentTelemetrySettings />
         {pendingApproval && (
           <ToolApprovalDialog request={pendingApproval} onResolve={resolveAgentApproval} />

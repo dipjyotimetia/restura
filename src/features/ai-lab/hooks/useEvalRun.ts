@@ -214,7 +214,7 @@ function start(config: EvalConfig): void {
       useEvalLiveStore.setState({ pendingReport: null, persistenceError: null });
     } catch (cause) {
       useEvalLiveStore.setState({
-        persistenceError: `Report persistence failed: ${cause instanceof Error ? cause.message : String(cause)}`,
+        persistenceError: `Could not save the report: ${cause instanceof Error ? cause.message : String(cause)}`,
       });
     }
   };
@@ -297,7 +297,7 @@ async function retrySave(): Promise<boolean> {
     return true;
   } catch (cause) {
     useEvalLiveStore.setState({
-      persistenceError: `Report persistence failed: ${cause instanceof Error ? cause.message : String(cause)}`,
+      persistenceError: `Could not save the report: ${cause instanceof Error ? cause.message : String(cause)}`,
     });
     return false;
   }

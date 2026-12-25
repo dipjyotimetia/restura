@@ -2,7 +2,6 @@ import type { migrateAgentSuite } from '@shared/agent-lab';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -10,22 +9,30 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { HelpTip } from '@/components/ui/spatial';
 import { Textarea } from '@/components/ui/textarea';
+import { useMcpStore } from '@/features/mcp/store/useMcpStore';
+import { useCollectionStore } from '@/store/useCollectionStore';
 import { buildModelOptions, modelKey } from '../lib/modelOptions';
+import { plural } from '../lib/plural';
 import { useAiLabStore } from '../store/useAiLabStore';
+import { FieldLabel } from './FieldLabel';
 import { EffortSelect } from './GenerationOptions';
+import { SendUnredactedField } from './SendUnredactedField';
+import { ShowMore, useShowMore } from './ShowMore';
 
 export type NormalizedAgentSuite = ReturnType<typeof migrateAgentSuite>;
 type AgentTask = NormalizedAgentSuite['tasks'][number];
 type AgentModel = NormalizedAgentSuite['agents'][number]['model'];
-export type BuilderStep = 'task' | 'model' | 'tools' | 'checks' | 'review';
+type SuiteUpdate = (update: (suite: NormalizedAgentSuite) => NormalizedAgentSuite) => void;
 
-export const BUILDER_STEPS: Array<{ id: BuilderStep; label: string }> = [
-  { id: 'task', label: 'Task' },
-  { id: 'model', label: 'Model' },
-  { id: 'tools', label: 'Tools & grounding' },
-  { id: 'checks', label: 'Checks & budgets' },
-  { id: 'review', label: 'Review & export' },
+export const BUILDER_STEPS = ['task', 'model', 'tools', 'limits'] as const;
+export type BuilderStep = (typeof BUILDER_STEPS)[number];
+export const BUILDER_TABS: ReadonlyArray<{ value: BuilderStep; label: string }> = [
+  { value: 'task', label: 'Task' },
+  { value: 'model', label: 'Model' },
+  { value: 'tools', label: 'Tools' },
+  { value: 'limits', label: 'Limits' },
 ];
 
 /** What a new suite asks until its author writes a task. */
@@ -54,10 +61,13 @@ function AgentModelSelect({
   const key = modelKey({ providerConfigId: model.providerId, model: model.model });
   const known = options.some((option) => option.key === key);
   return (
-    <div className="space-y-1">
-      <Label htmlFor="agent-model" className="text-sp-11 text-sp-muted">
+    <div className="space-y-1.5">
+      <FieldLabel
+        htmlFor="agent-model"
+        help="A suite names its model. It never holds your provider keys."
+      >
         Model
-      </Label>
+      </FieldLabel>
       <Select
         value={known ? key : ''}
         onValueChange={(next) => {
@@ -76,14 +86,70 @@ function AgentModelSelect({
           ))}
         </SelectContent>
       </Select>
-      <p className="text-sp-11 text-sp-muted">
-        {options.length === 0
-          ? 'No models yet. Connect a provider under Models.'
-          : known
-            ? 'Provider keys stay under Models; a suite never holds them.'
-            : `The suite names ${model.model}, which none of your providers has. Pick one to run it here.`}
-      </p>
+      {options.length === 0 ? (
+        <p className="text-sp-12 text-sp-muted">No models yet. Connect a provider under Models.</p>
+      ) : (
+        !known && (
+          <p className="text-sp-12 text-warning">
+            The suite names {model.model}, which none of your providers has. Pick one to run it
+            here.
+          </p>
+        )
+      )}
     </div>
+  );
+}
+
+/** Collections and MCP servers whose request or tool list goes into the prompt. */
+function ContextPicker({
+  selectedIds,
+  onToggle,
+}: {
+  selectedIds: readonly string[];
+  onToggle: (id: string) => void;
+}) {
+  const collections = useCollectionStore((state) => state.collections);
+  const connections = useMcpStore((state) => state.connections);
+  const sources = [
+    ...collections.map(({ id, name }) => ({ id, name, kind: 'Collection' })),
+    ...Object.values(connections).map((connection) => ({
+      id: connection.id,
+      name: (connection.capabilities?.serverName ?? connection.url) || connection.id,
+      kind: 'MCP server',
+    })),
+  ];
+  const { shown, hidden, showMore } = useShowMore(sources, 20);
+  return (
+    <fieldset className="space-y-1.5">
+      <legend className="contents">
+        <FieldLabel help="Adds the names, methods and URLs of a collection's requests, or a server's tool list, to the prompt. Headers, bodies and credentials are left out.">
+          Context
+        </FieldLabel>
+      </legend>
+      {sources.length === 0 && (
+        <p className="text-sp-12 text-sp-muted">
+          Create a collection or MCP connection to use it here.
+        </p>
+      )}
+      <div>
+        {shown.map(({ id, name, kind }) => (
+          <label
+            key={id}
+            htmlFor={`agent-context-${id}`}
+            className="flex w-fit cursor-pointer items-center gap-2 py-1 text-sp-12 text-sp-text"
+          >
+            <Checkbox
+              id={`agent-context-${id}`}
+              checked={selectedIds.includes(id)}
+              onCheckedChange={() => onToggle(id)}
+            />
+            <span>{name}</span>
+            <span className="text-sp-muted">{kind}</span>
+          </label>
+        ))}
+      </div>
+      <ShowMore hidden={hidden} onClick={showMore} />
+    </fieldset>
   );
 }
 
@@ -94,7 +160,6 @@ export function GuidedStep({
   canSetUnredacted,
   onSendUnredactedChange,
   onChange,
-  onExport,
 }: {
   step: BuilderStep;
   suite: NormalizedAgentSuite;
@@ -102,8 +167,7 @@ export function GuidedStep({
   /** Only a saved suite can carry the override; an unsaved one has no local identity yet. */
   canSetUnredacted: boolean;
   onSendUnredactedChange: (enabled: boolean) => void;
-  onChange: (update: (suite: NormalizedAgentSuite) => NormalizedAgentSuite) => void;
-  onExport: () => void;
+  onChange: SuiteUpdate;
 }) {
   // `GuidedStep` receives a suite validated by AgentSuiteSchema, which requires one agent.
   const agent = suite.agents[0]!;
@@ -111,13 +175,14 @@ export function GuidedStep({
   const text = task && taskText(task);
   if (step === 'task') {
     return (
-      <div className="mt-3 grid gap-3 md:grid-cols-2">
+      <div className="space-y-4">
         {text !== undefined && (
-          <label className="text-sp-11 text-sp-muted md:col-span-2">
-            Task
+          <div className="space-y-1.5">
+            <FieldLabel htmlFor="agent-task">Task</FieldLabel>
             <Textarea
-              aria-label="Task"
-              placeholder="What the agent should do, for example: find the cheapest order over $50."
+              id="agent-task"
+              placeholder="Find the cheapest order over $50"
+              rows={3}
               value={text === PLACEHOLDER_TASK ? '' : text}
               onChange={(event) => {
                 const next = event.target.value || PLACEHOLDER_TASK;
@@ -128,28 +193,19 @@ export function GuidedStep({
                   ),
                 }));
               }}
-              className="mt-1 min-h-16 text-xs text-sp-text md:text-xs"
             />
             {suite.tasks.length > 1 && (
-              <span className="mt-1 block">
-                The first of {suite.tasks.length} tasks. Edit the others in Advanced JSON below.
-              </span>
+              <p className="text-sp-12 text-sp-muted">
+                This is the first of {suite.tasks.length} tasks. Edit the others in the suite JSON.
+              </p>
             )}
-          </label>
+          </div>
         )}
-        <label className="text-sp-11 text-sp-muted">
-          Suite name
-          <Input
-            aria-label="Suite name"
-            value={suite.name}
-            onChange={(event) => onChange((current) => ({ ...current, name: event.target.value }))}
-            className="mt-1 h-8 text-xs text-sp-text"
-          />
-        </label>
-        <label className="text-sp-11 text-sp-muted">
-          Agent instructions
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="agent-instructions">Agent instructions</FieldLabel>
           <Textarea
-            aria-label="Agent instructions"
+            id="agent-instructions"
+            rows={3}
             value={agent.instructions}
             onChange={(event) =>
               onChange((current) => ({
@@ -159,15 +215,22 @@ export function GuidedStep({
                 ),
               }))
             }
-            className="mt-1 min-h-16 text-xs text-sp-text md:text-xs"
           />
-        </label>
+        </div>
+        <div className="space-y-1.5">
+          <FieldLabel htmlFor="agent-suite-name">Suite name</FieldLabel>
+          <Input
+            id="agent-suite-name"
+            value={suite.name}
+            onChange={(event) => onChange((current) => ({ ...current, name: event.target.value }))}
+          />
+        </div>
       </div>
     );
   }
   if (step === 'model') {
     return (
-      <div className="mt-3 space-y-3">
+      <div className="space-y-4">
         <AgentModelSelect
           model={agent.model}
           onChange={(model) =>
@@ -198,43 +261,44 @@ export function GuidedStep({
   }
   if (step === 'tools') {
     return (
-      <p className="mt-3 text-sp-11 text-sp-muted">
-        This suite gives its agent{' '}
-        {agent.tools.length === 1 ? '1 tool' : `${agent.tools.length} tools`}. Add saved requests
-        and MCP servers as tools under <code>tools</code> in Advanced JSON below. Selected
-        grounding, also below, only adds text to the prompt.
-      </p>
+      <div className="space-y-6">
+        <div className="space-y-1.5">
+          <FieldLabel help="Tools that only read run on their own. Every other tool asks for your approval, unless the suite's policy approves it.">
+            Tools
+          </FieldLabel>
+          <p className="text-sp-12 text-sp-text">
+            The agent has {plural(agent.tools.length, 'tool')}. Add saved requests and MCP servers
+            under <code>tools</code> in the suite JSON.
+          </p>
+        </div>
+        <ContextPicker
+          selectedIds={suite.grounding.sourceIds}
+          onToggle={(id) =>
+            onChange((current) => {
+              const { sourceIds } = current.grounding;
+              return {
+                ...current,
+                grounding: {
+                  ...current.grounding,
+                  sourceIds: sourceIds.includes(id)
+                    ? sourceIds.filter((candidate) => candidate !== id)
+                    : [...sourceIds, id],
+                },
+              };
+            })
+          }
+        />
+      </div>
     );
   }
-  if (step === 'checks') {
-    return (
-      <div className="mt-3 flex items-center justify-between gap-3 text-sp-11 text-sp-muted">
-        <div className="space-y-2">
-          <span>
-            Current limits: {agent.limits.maxSteps} steps · {agent.limits.maxWallTimeMs}ms wall time
-            · {suite.graders.length} graders.
-          </span>
-          <label
-            htmlFor="agent-send-unredacted"
-            className="flex items-start gap-2 text-sp-11 text-sp-text"
-          >
-            <Checkbox
-              id="agent-send-unredacted"
-              data-testid="agent-send-unredacted"
-              checked={sendUnredacted}
-              disabled={!canSetUnredacted}
-              onCheckedChange={(checked) => onSendUnredactedChange(checked === true)}
-            />
-            <span>
-              Send unredacted to cloud providers
-              <span className="block text-sp-11 text-sp-muted">
-                Off by default: calls are refused if the prompt still contains a secret. Kept on
-                this machine only, never in the suite JSON. Providers on this machine or your LAN
-                are not checked; a local-kind provider at a public host is.
-              </span>
-            </span>
-          </label>
-        </div>
+  return (
+    <div className="space-y-6">
+      <p className="text-sp-12 text-sp-text">
+        Each trial can take {plural(agent.limits.maxSteps, 'step')} and{' '}
+        {plural(agent.limits.maxWallTimeMs / 1000, 'second')}. The suite has{' '}
+        {plural(suite.graders.length, 'grader')}. Change these in the suite JSON.
+      </p>
+      <div className="flex items-center gap-1">
         <Button
           size="sm"
           variant="outline"
@@ -266,18 +330,18 @@ export function GuidedStep({
         >
           Add approval policy
         </Button>
+        <HelpTip label="approval policy">
+          Every tool that does more than read asks for your approval, and the suite cannot run in
+          CI.
+        </HelpTip>
       </div>
-    );
-  }
-  return (
-    <div className="mt-3 flex items-center justify-between gap-3 text-sp-11 text-sp-muted">
-      <span>
-        Review the generated portable schema before committing it. Sensitive tools remain
-        approval-gated outside explicit read-only CI manifests.
-      </span>
-      <Button size="sm" variant="outline" onClick={onExport}>
-        Export portable suite
-      </Button>
+      <SendUnredactedField
+        id="agent-send-unredacted"
+        checked={sendUnredacted}
+        disabled={!canSetUnredacted}
+        onChange={onSendUnredactedChange}
+        scope={`This choice stays on this machine and is never in the suite JSON.${canSetUnredacted ? '' : ' Save the suite before you turn it on.'}`}
+      />
     </div>
   );
 }

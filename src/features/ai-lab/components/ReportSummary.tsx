@@ -1,8 +1,6 @@
-import { ArrowDown, ArrowUp, Download, Trash2 } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { Button } from '@/components/ui/button';
-import { Stat } from '@/components/ui/spatial';
-import { formatRelativeTime } from '@/lib/shared/console-format';
+import { ArrowDown, ArrowUp } from 'lucide-react';
+import { Fragment, type ReactNode } from 'react';
+import { HelpTip } from '@/components/ui/spatial';
 import { percentile } from '@/lib/shared/loadStats';
 import { cn } from '@/lib/shared/utils';
 import { modelKey, parseModelKey } from '../lib/modelOptions';
@@ -97,160 +95,129 @@ export function statsBySplit(run: EvalRun, dataset: Dataset | undefined): SplitS
   return [...groups.values()];
 }
 
-export interface JudgeStats {
-  /** Number of judge score instances across the run's cells. */
-  judged: number;
-  /** Mean variance of judge scores across self-consistency samples (null if none sampled). */
-  avgVariance: number | null;
-  criteria: { name: string; passed: number; total: number }[];
+export interface CriterionStats {
+  name: string;
+  passed: number;
+  total: number;
 }
 
-/** Aggregate per-criterion pass rates + judge stability across a run's judge scores. */
-export function judgeStats(run: EvalRun): JudgeStats {
-  const byCriterion = new Map<string, { passed: number; total: number }>();
-  let varianceSum = 0;
-  let varianceCount = 0;
-  let judged = 0;
+/** Pass rate of each judge criterion across a run's results. */
+export function judgeCriteria(run: EvalRun): CriterionStats[] {
+  const byCriterion = new Map<string, CriterionStats>();
   for (const cell of run.cells) {
     for (const score of cell.scores) {
       if (score.kind !== 'judge') continue;
-      judged++;
-      if (typeof score.variance === 'number') {
-        varianceSum += score.variance;
-        varianceCount++;
-      }
       for (const criterion of score.perCriterion ?? []) {
-        const current = byCriterion.get(criterion.name) ?? { passed: 0, total: 0 };
+        const current = byCriterion.get(criterion.name) ?? {
+          name: criterion.name,
+          passed: 0,
+          total: 0,
+        };
         current.total++;
         if (criterion.pass) current.passed++;
         byCriterion.set(criterion.name, current);
       }
     }
   }
-  return {
-    judged,
-    avgVariance: varianceCount ? varianceSum / varianceCount : null,
-    criteria: [...byCriterion.entries()].map(([name, stats]) => ({ name, ...stats })),
-  };
+  return [...byCriterion.values()];
 }
 
 interface ReportSummaryProps {
   run: EvalRun;
   stats: ModelStats[];
   previousStatsByKey: Map<string, ModelStats>;
-  judge: JudgeStats;
+  criteria: CriterionStats[];
   /** Per-split pass rates; empty when the dataset holds nothing out. */
   splits?: SplitStats[];
   hasPreviousRun: boolean;
-  onExport: (format: 'csv' | 'json' | 'md') => void;
-  onDelete: () => void;
+  /** Export and delete. */
+  actions?: ReactNode;
   children?: ReactNode;
 }
 
-/** Eval report header, model statistics, judge summary, and export controls. */
+const passRate = ({ passed, total }: { passed: number; total: number }) =>
+  total === 0 ? 'Not scored' : `${((passed / total) * 100).toFixed(0)}% (${passed}/${total})`;
+
+const HEAD = 'py-2 pr-3 font-medium';
+const CELL = 'py-2 pr-3 tabular-nums';
+
+/** Eval report header, one row per model, and the judge's criteria. */
 export function ReportSummary({
   run,
   stats,
   previousStatsByKey,
-  judge,
+  criteria,
   splits = [],
   hasPreviousRun,
-  onExport,
-  onDelete,
+  actions,
   children,
 }: ReportSummaryProps) {
-  const rate = (s: { passed: number; total: number }) =>
-    s.total === 0 ? '—' : `${((s.passed / s.total) * 100).toFixed(0)}% (${s.passed}/${s.total})`;
+  const splitByKey = new Map(splits.map((split) => [split.key, split]));
+  const latency = (model: ModelStats, ms: number) =>
+    model.batched ? 'Batch mode' : `${Math.round(ms)}ms`;
   return (
-    <div className="space-y-4">
-      <div className="flex items-center justify-between gap-2">
+    <div className="space-y-6">
+      <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 className="truncate text-sp-13 font-semibold text-sp-text">{run.configName}</h2>
-          <p className="truncate text-sp-11 text-sp-muted">
-            {formatRelativeTime(run.startedAt)}
-            {run.datasetName ? ` · ${run.datasetName}` : ''}
-            {run.batched ? ' · batch mode' : ''}
-          </p>
+          <h2 className="truncate text-sp-14 font-semibold text-sp-text">{run.configName}</h2>
+          {run.datasetName && (
+            <p className="truncate text-sp-12 text-sp-muted">{run.datasetName}</p>
+          )}
         </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <Button variant="outline" size="sm" onClick={() => onExport('csv')} title="Export CSV">
-            <Download className="h-3.5 w-3.5" /> CSV
-          </Button>
-          <Button variant="outline" size="sm" onClick={() => onExport('json')} title="Export JSON">
-            JSON
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => onExport('md')}
-            title="Export Markdown"
-          >
-            MD
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Delete run"
-            title="Delete run"
-            onClick={onDelete}
-          >
-            <Trash2 className="h-3.5 w-3.5 text-destructive" />
-          </Button>
-        </div>
+        {actions}
       </div>
 
       <div className="overflow-x-auto">
-        <table className="w-full text-sp-12">
+        <table className="w-full text-sp-12" aria-label="Results by model">
           <thead>
             <tr className="border-b border-sp-line text-left text-sp-11 text-sp-muted">
-              <th className="py-2 pr-3 font-medium">Model</th>
-              <th className="py-2 pr-3 font-medium">Pass rate</th>
-              <th className="py-2 pr-3 font-medium">Δ vs prev</th>
-              <th className="py-2 pr-3 font-medium">p50</th>
-              <th className="py-2 pr-3 font-medium">p95</th>
-              <th className="py-2 pr-3 font-medium">Cost</th>
+              <th className={HEAD}>Model</th>
+              <th className={HEAD}>Pass rate</th>
+              {splits.length > 0 && (
+                <>
+                  <th className={HEAD}>Train</th>
+                  <th className={HEAD}>
+                    <span className="inline-flex items-center gap-1">
+                      Test
+                      <HelpTip label="Test">
+                        Cases you kept aside while tuning. If train goes up and test does not, the
+                        prompt fits only the cases you looked at.
+                      </HelpTip>
+                    </span>
+                  </th>
+                </>
+              )}
+              {hasPreviousRun && <th className={HEAD}>Since last run</th>}
+              <th className={HEAD}>p50 latency</th>
+              <th className={HEAD}>p95 latency</th>
+              <th className={HEAD}>Cost</th>
             </tr>
           </thead>
           <tbody className="text-sp-text">
             {stats.map((model) => {
-              const previous = previousStatsByKey.get(model.key);
-              const delta = previous ? model.passRate - previous.passRate : null;
+              const split = splitByKey.get(model.key);
               return (
                 <tr key={model.key} className="border-b border-sp-line">
-                  <td className="py-2 pr-3 font-medium">{model.label}</td>
-                  <td className="py-2 pr-3 tabular-nums">
-                    {(model.passRate * 100).toFixed(0)}% ({model.passed}/{model.total})
-                  </td>
-                  <td className="py-2 pr-3">
-                    {delta === null || delta === 0 ? (
-                      <span className="text-sp-muted">—</span>
-                    ) : (
-                      <span
-                        className={cn(
-                          'inline-flex items-center gap-0.5 tabular-nums',
-                          delta > 0 ? 'text-success' : 'text-destructive'
-                        )}
-                      >
-                        {delta > 0 ? (
-                          <ArrowUp className="h-3 w-3" />
-                        ) : (
-                          <ArrowDown className="h-3 w-3" />
-                        )}
-                        {Math.abs(delta * 100).toFixed(0)}%
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-2 pr-3 tabular-nums">
-                    {model.batched ? 'batched' : `${Math.round(model.p50)}ms`}
-                  </td>
-                  <td className="py-2 pr-3 tabular-nums">
-                    {model.batched ? 'batched' : `${Math.round(model.p95)}ms`}
-                  </td>
-                  <td className="py-2 pr-3 tabular-nums">
+                  <td className="py-2 pr-3">{model.label}</td>
+                  <td className={cn(CELL, 'text-sp-14 font-semibold')}>{passRate(model)}</td>
+                  {splits.length > 0 && (
+                    <>
+                      <td className={CELL}>{split && passRate(split.train)}</td>
+                      <td className={CELL}>{split && passRate(split.test)}</td>
+                    </>
+                  )}
+                  {hasPreviousRun && (
+                    <td className={CELL}>
+                      <Delta model={model} previous={previousStatsByKey.get(model.key)} />
+                    </td>
+                  )}
+                  <td className={CELL}>{latency(model, model.p50)}</td>
+                  <td className={CELL}>{latency(model, model.p95)}</td>
+                  <td className={CELL}>
                     {model.cost === null
-                      ? '—'
+                      ? 'Unknown'
                       : model.cost === 0
-                        ? 'free'
+                        ? 'Free'
                         : `$${model.cost.toFixed(4)}`}
                   </td>
                 </tr>
@@ -260,76 +227,50 @@ export function ReportSummary({
         </table>
       </div>
 
-      {splits.length > 0 && (
-        <div className="space-y-2 border-t border-sp-line pt-3">
-          <h3 className="sp-label">Train vs held-out test</h3>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sp-12" aria-label="Pass rate by split">
-              <thead>
-                <tr className="border-b border-sp-line text-left text-sp-11 text-sp-muted">
-                  <th className="py-2 pr-3 font-medium">Model</th>
-                  <th className="py-2 pr-3 font-medium">Train</th>
-                  <th className="py-2 pr-3 font-medium">Test</th>
-                </tr>
-              </thead>
-              <tbody className="text-sp-text">
-                {splits.map((split) => (
-                  <tr key={split.key} className="border-b border-sp-line">
-                    <td className="py-2 pr-3 font-medium">{split.label}</td>
-                    <td className="py-2 pr-3 tabular-nums">{rate(split.train)}</td>
-                    <td className="py-2 pr-3 tabular-nums">{rate(split.test)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="text-sp-11 text-sp-muted">
-            Tune against train; read test only to confirm. Train up with test flat means the prompt
-            overfit the cases you looked at.
-          </p>
-        </div>
-      )}
-
-      {judge.judged > 0 && judge.criteria.length > 0 && (
-        <div className="space-y-2 border-t border-sp-line pt-3">
-          <h3 className="sp-label">Judge criteria</h3>
-          <div className="flex flex-wrap gap-x-6 gap-y-3">
-            {judge.criteria.map((criterion) => {
-              const rate = criterion.total ? criterion.passed / criterion.total : 0;
-              return (
-                <Stat
-                  key={criterion.name}
-                  label={criterion.name}
-                  value={
-                    <span
-                      className={rate >= 1 ? 'text-success' : rate === 0 ? 'text-destructive' : ''}
-                    >
-                      {(rate * 100).toFixed(0)}%{' '}
-                      <span className="text-sp-muted">
-                        ({criterion.passed}/{criterion.total})
-                      </span>
-                    </span>
-                  }
-                />
-              );
-            })}
-            {judge.avgVariance !== null && (
-              <Stat
-                label="Avg variance"
-                value={judge.avgVariance.toFixed(3)}
-                title="Mean variance of judge scores across self-consistency samples (lower = more stable)"
-              />
-            )}
-          </div>
-        </div>
+      {criteria.length > 0 && (
+        <section>
+          <h3 className="sp-label mb-1">Judge criteria</h3>
+          <dl className="grid w-fit grid-cols-[auto_auto] gap-x-6 gap-y-1 text-sp-12">
+            {criteria.map((criterion) => (
+              <Fragment key={criterion.name}>
+                <dt className="text-sp-text">{criterion.name}</dt>
+                <dd
+                  className={cn(
+                    'tabular-nums',
+                    criterion.total > 0 && criterion.passed === 0
+                      ? 'text-destructive'
+                      : 'text-sp-text'
+                  )}
+                >
+                  {passRate(criterion)}
+                </dd>
+              </Fragment>
+            ))}
+          </dl>
+        </section>
       )}
 
       {children}
-      {hasPreviousRun && (
-        <p className="text-sp-11 text-sp-muted">
-          Δ compares against the previous run of this eval.
-        </p>
-      )}
     </div>
+  );
+}
+
+/** Pass-rate change in points; nothing for a model the previous run did not have. */
+function Delta({ model, previous }: { model: ModelStats; previous: ModelStats | undefined }) {
+  if (!previous) return null;
+  const points = Math.round((model.passRate - previous.passRate) * 100);
+  if (points === 0) return <span className="text-sp-muted">No change</span>;
+  const Arrow = points > 0 ? ArrowUp : ArrowDown;
+  return (
+    <span
+      className={cn(
+        'inline-flex items-center gap-0.5',
+        points > 0 ? 'text-success' : 'text-destructive'
+      )}
+    >
+      <Arrow className="size-3" aria-hidden />
+      <span className="sr-only">{points > 0 ? 'Up' : 'Down'}</span>
+      {Math.abs(points)}%
+    </span>
   );
 }

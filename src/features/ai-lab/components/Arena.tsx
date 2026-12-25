@@ -1,10 +1,9 @@
-import { AlertTriangle, Play, Square, Trash2, Trophy } from 'lucide-react';
+import { Play, Square, Trash2 } from 'lucide-react';
 import { useCallback, useMemo } from 'react';
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
 import ResizableLayout from '@/components/shared/ResizableLayout';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
-import { Label } from '@/components/ui/label';
+import { Progress } from '@/components/ui/progress';
 import {
   Select,
   SelectContent,
@@ -18,18 +17,21 @@ import { formatRelativeTime } from '@/lib/shared/console-format';
 import { useArenaRun } from '../hooks/useArenaRun';
 import { useModelSelection } from '../hooks/useModelSelection';
 import { casePrompt } from '../lib/arenaRunner';
-import { estimateArenaCost, formatCostEstimate } from '../lib/costEstimate';
+import { estimateArenaCost } from '../lib/costEstimate';
 import { computeElo, matchErrorText, unsettledPairs, winRateMatrix } from '../lib/elo';
 import { newestFirst } from '../lib/newestFirst';
 import { plural } from '../lib/plural';
-import { METRIC_HELP } from '../lib/reliabilityFormat';
 import { useAiLabStore } from '../store/useAiLabStore';
 import { useAiLabUiStore } from '../store/useAiLabUiStore';
 import { useArenaStore } from '../store/useArenaStore';
-import type { ModelRef } from '../types';
+import type { ArenaRun, ModelRef } from '../types';
+import { ArenaLeaderboard } from './ArenaLeaderboard';
+import { CostEstimateLine } from './CostEstimateLine';
 import { EmptyState } from './EmptyState';
+import { CONCURRENCY_HELP } from './EvalDraftEditor';
+import { FieldLabel } from './FieldLabel';
 import { ModelChecklist } from './ModelChecklist';
-import { StatusChip } from './StatusChip';
+import { SendUnredactedField } from './SendUnredactedField';
 
 /**
  * Background tint for a win-rate cell: green above 50%, red below, intensity
@@ -43,6 +45,18 @@ function winRateTint(rate: number): string {
   const token = rate >= 0.5 ? 'var(--color-success)' : 'var(--color-danger)';
   return `color-mix(in srgb, ${token} ${percent}%, transparent)`;
 }
+
+/** Why a run in the picker has no complete ranking. */
+const runStateText = (run: ArenaRun) =>
+  run.interrupted
+    ? 'interrupted'
+    : run.status === 'cancelled'
+      ? 'stopped'
+      : run.status === 'partial'
+        ? 'some matches failed'
+        : run.status === 'error'
+          ? 'failed'
+          : 'running';
 
 export function Arena() {
   const providers = useAiLabStore((s) => s.providers);
@@ -111,11 +125,11 @@ export function Arena() {
   }, [runs, sortedRuns, arenaRunId, lastRunId]);
 
   const { confirm: confirmDeleteRun, DialogComponent: DeleteRunDialog } = useConfirmDialog({
-    title: 'Delete arena run',
+    title: 'Delete arena run?',
     description: activeRun
-      ? `Delete the "${activeRun.datasetName}" arena run (${plural(activeRun.matches.length, 'match', 'matches')})? This cannot be undone.`
+      ? `The "${activeRun.datasetName}" run and its report cannot be restored.`
       : '',
-    confirmText: 'Delete',
+    confirmText: 'Delete run',
     variant: 'destructive',
   });
 
@@ -133,7 +147,6 @@ export function Arena() {
     () => activeRun?.matches.filter((m) => m.winner === 'error') ?? [],
     [activeRun]
   );
-  const scoredMatchCount = (activeRun?.matches.length ?? 0) - erroredMatches.length;
 
   const leaderboard = useMemo(() => {
     if (!activeRun) return [];
@@ -177,19 +190,13 @@ export function Arena() {
     selectedSet,
     providers,
   ]);
-  const estimatedMatches = (() => {
-    const cases = datasets[draft.datasetId]?.cases.length ?? 0;
-    return cases * ((selectedSet.size * (selectedSet.size - 1)) / 2);
-  })();
   const runDisabledReason = !draft.datasetId
     ? 'Pick a dataset.'
     : selectedSet.size < 2
-      ? 'Select at least two contestant models.'
+      ? 'Select at least two models.'
       : !draft.judgeKey
         ? 'Pick a judge model.'
-        : judgeIsContestant
-          ? 'The judge is also a contestant. Pick a judge that is not competing.'
-          : null;
+        : null;
 
   return (
     <>
@@ -197,9 +204,12 @@ export function Arena() {
         {/* Config pane. */}
         <Floater className="relative mr-3 flex min-h-0 flex-1 flex-col gap-4 overflow-auto p-4 [&>*]:shrink-0">
           <div className="space-y-1.5">
-            <Label htmlFor="arena-dataset" className="sp-label">
+            <FieldLabel
+              htmlFor="arena-dataset"
+              help="Every model gets the prompt, input or question variable of each case."
+            >
               Dataset
-            </Label>
+            </FieldLabel>
             <Select value={draft.datasetId} onValueChange={(v) => patchDraft({ datasetId: v })}>
               <SelectTrigger id="arena-dataset">
                 <SelectValue placeholder="Select a dataset" />
@@ -207,50 +217,36 @@ export function Arena() {
               <SelectContent>
                 {Object.values(datasets).map((d) => (
                   <SelectItem key={d.id} value={d.id}>
-                    {d.name} ({d.cases.length})
+                    {d.name}
                   </SelectItem>
                 ))}
               </SelectContent>
             </Select>
-            <p className="text-sp-11 text-sp-dim">
-              Each case&apos;s <code>prompt</code>, <code>input</code> or <code>question</code>{' '}
-              variable is sent to every model.
-            </p>
             {casesWithoutPrompt > 0 && (
-              <p role="alert" className="flex items-start gap-1.5 text-sp-11 text-warning">
-                <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
+              <p role="alert" className="text-sp-11 text-warning">
                 {plural(casesWithoutPrompt, 'case')} of this dataset{' '}
-                {casesWithoutPrompt === 1 ? 'has' : 'have'} none of these. The models would be sent
-                the variables as JSON text, with no question.
+                {casesWithoutPrompt === 1 ? 'has' : 'have'} no prompt, input or question variable.
+                The models would get the variables as JSON text, with no question.
               </p>
             )}
           </div>
           <div className="space-y-1.5">
-            <span className="sp-label">Contestants (≥ 2)</span>
-            <p className="text-sp-11 text-sp-dim">
-              The models that compete: each answers every case, and the judge picks a winner per
-              pair.
-            </p>
+            <FieldLabel help="Every model answers every case, and the judge picks the better answer of each pair.">
+              Models
+            </FieldLabel>
             <ModelChecklist
               models={checklistEntries}
               selected={selectedSet}
               onToggle={toggle}
               onChangeSelected={setSelected}
-              emptyText="No models are ready to compete."
-              emptyAction={
-                <Button variant="outline" size="sm" onClick={() => setTab('providers')}>
-                  Open Models
-                </Button>
-              }
+              onOpenModels={() => setTab('providers')}
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="arena-judge" className="sp-label">
-              Judge model
-            </Label>
+            <FieldLabel htmlFor="arena-judge">Judge model</FieldLabel>
             <Select value={draft.judgeKey} onValueChange={(v) => patchDraft({ judgeKey: v })}>
               <SelectTrigger id="arena-judge">
-                <SelectValue placeholder="Select a judge" />
+                <SelectValue placeholder="Select a model" />
               </SelectTrigger>
               <SelectContent>
                 {modelOptions.map((m) => (
@@ -261,17 +257,14 @@ export function Arena() {
               </SelectContent>
             </Select>
             {judgeIsContestant && (
-              <p className="flex items-start gap-1.5 text-sp-11 text-destructive">
-                <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
-                The judge is also a contestant. Models tend to prefer their own answers, so Arena
-                and Evals both refuse a judge that is being tested. Pick a different judge.
+              <p role="alert" className="text-sp-11 text-destructive">
+                The judge is one of the models being compared, and models tend to prefer their own
+                answers. Pick a different judge.
               </p>
             )}
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="arena-system" className="sp-label">
-              System prompt (optional)
-            </Label>
+            <FieldLabel htmlFor="arena-system">System prompt (optional)</FieldLabel>
             <Textarea
               id="arena-system"
               value={draft.system}
@@ -279,106 +272,70 @@ export function Arena() {
               rows={2}
             />
           </div>
-          <div className="space-y-1">
-            <div className="flex items-center gap-3">
-              <span className="sp-label">Concurrency</span>
-              <Stepper
-                value={draft.concurrency}
-                onChange={(v) => patchDraft({ concurrency: v })}
-                min={1}
-                max={16}
-                ariaLabel="Concurrency"
-              />
-            </div>
-            <p className="text-sp-11 text-sp-dim">
-              Parallel model calls — lower it if your provider rate-limits.
-            </p>
-          </div>
-          <div className="flex items-start gap-2">
-            <Checkbox
-              id="arena-send-unredacted"
-              className="mt-px"
-              data-testid="arena-send-unredacted"
-              checked={draft.sendUnredactedToCloud === true}
-              onCheckedChange={(checked) => patchDraft({ sendUnredactedToCloud: checked === true })}
+          <div className="space-y-1.5">
+            <FieldLabel help={CONCURRENCY_HELP}>Concurrency</FieldLabel>
+            <Stepper
+              value={draft.concurrency}
+              onChange={(v) => patchDraft({ concurrency: v })}
+              min={1}
+              max={16}
+              className="h-9"
+              ariaLabel="Concurrency"
             />
-            <div className="space-y-0.5">
-              <Label
-                htmlFor="arena-send-unredacted"
-                className="block leading-4 text-sp-12 text-sp-text"
-              >
-                Send unredacted to cloud providers
-              </Label>
-              <p className="text-sp-11 text-sp-dim">
-                Off by default: calls (contestants and judge) are refused if a case still contains a
-                secret. Providers on this machine or your LAN are not checked; a local-kind provider
-                at a public host is.
-              </p>
-            </div>
           </div>
-          {estimatedMatches > 0 && (
-            <div className="flex items-center justify-between rounded-sp-btn bg-sp-surface-lo px-3 py-2 text-sp-11">
-              <span
-                className="text-sp-muted"
-                title="Every contestant is compared with every other contestant on each case"
-              >
-                Planned round robin
-                <span className="block text-sp-11 text-sp-dim">
-                  Every pair of models, on every case
-                </span>
-              </span>
-              <span className="font-medium tabular-nums text-sp-text">
-                {plural(estimatedMatches, 'judged match', 'judged matches')}
-              </span>
-            </div>
-          )}
-          {costEstimate && (
-            <p className="text-sp-11 text-sp-muted" data-testid="arena-cost-estimate">
-              Estimated cost: {formatCostEstimate(costEstimate)}
-            </p>
-          )}
-          {running ? (
-            <Button variant="destructive" size="cta" onClick={stop} className="w-full">
-              <Square className="h-3.5 w-3.5" /> Stop
-            </Button>
-          ) : (
-            <Button variant="cta" size="cta" onClick={run} disabled={!canRun} className="w-full">
-              <Play className="h-3.5 w-3.5" /> Run arena
-            </Button>
-          )}
-          {!running && runDisabledReason && (
-            <p className="text-sp-11 text-sp-muted">{runDisabledReason}</p>
-          )}
-          {progress && (
-            <div className="flex items-center justify-between gap-2">
-              <StatusChip state={progress.phase === 'done' ? 'done' : 'running'} />
-              <span className="text-sp-12 text-sp-muted">
-                {progress.phase === 'generating'
-                  ? 'Generating answers'
-                  : progress.phase === 'judging'
-                    ? 'Judging pairs'
-                    : 'Done'}{' '}
-                · {progress.completed}/{progress.total}
-              </span>
-            </div>
-          )}
-          {error && <p className="text-sp-12 text-destructive">{error}</p>}
-          {persistenceError && <p className="text-sp-12 text-sp-muted">{persistenceError}</p>}
-          {pendingReport && !running && (
-            <div className="flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => void retrySave()}>
-                Retry report save
+          <SendUnredactedField
+            id="arena-send-unredacted"
+            checked={draft.sendUnredactedToCloud === true}
+            onChange={(sendUnredactedToCloud) => patchDraft({ sendUnredactedToCloud })}
+            scope="This choice is not saved."
+          />
+          <div className="space-y-2">
+            {running ? (
+              <Button variant="destructive" size="cta" onClick={stop} className="w-full">
+                <Square className="h-3.5 w-3.5" /> Stop
               </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                title="Discard the unsaved report so you can start a new run"
-                onClick={dismissPendingReport}
-              >
-                Discard report
+            ) : (
+              <Button variant="cta" size="cta" onClick={run} disabled={!canRun} className="w-full">
+                <Play className="h-3.5 w-3.5" /> Run arena
               </Button>
-            </div>
-          )}
+            )}
+            {!running && costEstimate && (
+              <CostEstimateLine estimate={costEstimate} testId="arena-cost-estimate" />
+            )}
+            {!running && runDisabledReason && (
+              <p className="text-sp-12 text-sp-muted">{runDisabledReason}</p>
+            )}
+            {progress && progress.phase !== 'done' && (
+              <>
+                <div className="flex justify-between gap-3 text-sp-12 text-sp-muted tabular-nums">
+                  <span>
+                    {progress.phase === 'generating' ? 'Getting answers' : 'Judging pairs'}
+                  </span>
+                  <span>
+                    {progress.completed} of {progress.total}
+                  </span>
+                </div>
+                <Progress value={(progress.completed / Math.max(1, progress.total)) * 100} />
+              </>
+            )}
+            {error && <p className="text-sp-12 text-destructive">{error}</p>}
+            {persistenceError && <p className="text-sp-12 text-destructive">{persistenceError}</p>}
+            {pendingReport && !running && (
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" onClick={() => void retrySave()}>
+                  Retry report save
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  title="Discard the unsaved report so you can start a new run"
+                  onClick={dismissPendingReport}
+                >
+                  Discard report
+                </Button>
+              </div>
+            )}
+          </div>
         </Floater>
 
         {/* Leaderboard + matrix. */}
@@ -387,14 +344,13 @@ export function Arena() {
             <div className="mb-4 flex items-center gap-1.5">
               <Select value={activeRun?.id ?? ''} onValueChange={(id) => setArenaRunId(id || null)}>
                 <SelectTrigger className="w-72" aria-label="Arena run">
-                  <SelectValue placeholder="Select a run…" />
+                  <SelectValue placeholder="Select a run" />
                 </SelectTrigger>
                 <SelectContent>
                   {sortedRuns.map((r) => (
                     <SelectItem key={r.id} value={r.id}>
-                      {r.datasetName} · {plural(r.modelKeys.length, 'model')} ·{' '}
-                      {formatRelativeTime(r.startedAt)}
-                      {r.status !== 'done' ? ` · ${r.interrupted ? 'interrupted' : r.status}` : ''}
+                      {r.datasetName} ({formatRelativeTime(r.startedAt)}
+                      {r.status === 'done' ? '' : `, ${runStateText(r)}`})
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -413,84 +369,36 @@ export function Arena() {
             </div>
           )}
           {activeRun && leaderboard.length > 0 ? (
-            <div className="space-y-5">
+            <div className="space-y-6">
+              {erroredMatches.length > 0 && (
+                <div role="alert" className="rounded-sp-btn bg-destructive/10 px-3 py-2 text-sp-12">
+                  <p className="text-destructive">
+                    {plural(erroredMatches.length, 'match', 'matches')} failed and{' '}
+                    {erroredMatches.length === 1 ? 'is' : 'are'} left out of the ratings.
+                  </p>
+                  <ul className="mt-1 list-disc space-y-0.5 pl-4 text-sp-text">
+                    {[
+                      ...new Set(
+                        erroredMatches.map((m) => matchErrorText(m, activeRun.modelLabels))
+                      ),
+                    ]
+                      .slice(0, 3)
+                      .map((message) => (
+                        <li key={message} className="break-words">
+                          {message}
+                        </li>
+                      ))}
+                  </ul>
+                </div>
+              )}
               <div>
-                <h3 className="sp-label mb-2">
-                  Leaderboard — {activeRun.datasetName} (
-                  {plural(scoredMatchCount, 'scored match', 'scored matches')})
-                </h3>
-                {erroredMatches.length > 0 && (
-                  <div
-                    role="alert"
-                    className="mb-3 rounded-sp-btn border border-destructive/40 bg-sp-surface-lo px-3 py-2 text-sp-12"
-                  >
-                    <p className="flex items-center gap-1.5 font-medium text-destructive">
-                      <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden />
-                      {plural(erroredMatches.length, 'match', 'matches')} errored and{' '}
-                      {erroredMatches.length === 1 ? 'is' : 'are'} excluded from the ratings
-                    </p>
-                    <ul className="mt-1 list-disc space-y-0.5 pl-5 text-sp-11 text-sp-muted">
-                      {[
-                        ...new Set(
-                          erroredMatches.map((m) => matchErrorText(m, activeRun.modelLabels))
-                        ),
-                      ]
-                        .slice(0, 3)
-                        .map((message) => (
-                          <li key={message} className="break-words">
-                            {message}
-                          </li>
-                        ))}
-                    </ul>
-                  </div>
-                )}
-                <table className="w-full text-sp-12">
-                  <thead>
-                    <tr className="border-b border-sp-line text-left text-sp-11 text-sp-muted">
-                      <th className="py-2 pr-3 font-medium">#</th>
-                      <th className="py-2 pr-3 font-medium">Model</th>
-                      <th className="py-2 pr-3 text-right font-medium">
-                        <abbr title={METRIC_HELP.elo} className="cursor-help no-underline">
-                          Rating
-                        </abbr>
-                      </th>
-                      <th className="py-2 pr-3 text-right font-medium">95% range</th>
-                      <th className="py-2 pr-3 text-right font-medium">W</th>
-                      <th className="py-2 pr-3 text-right font-medium">L</th>
-                      <th className="py-2 pr-3 text-right font-medium">T</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {leaderboard.map((e, i) => (
-                      <tr
-                        key={e.key}
-                        className="border-b border-sp-line transition-colors hover:bg-sp-hover"
-                      >
-                        <td className="py-2 pr-3 tabular-nums text-sp-muted">
-                          {e.games > 0 ? i + 1 : '—'}
-                        </td>
-                        <td className="py-2 pr-3 truncate text-sp-text">
-                          {activeRun.modelLabels[e.key] ?? e.key}
-                        </td>
-                        <td className="py-2 pr-3 text-right font-medium tabular-nums text-sp-text">
-                          {e.games > 0 ? e.rating : 'not rated'}
-                        </td>
-                        <td className="py-2 pr-3 text-right tabular-nums text-sp-muted">
-                          {e.games > 0 ? `${e.ciLow}–${e.ciHigh}` : '—'}
-                        </td>
-                        <td className="py-2 pr-3 text-right tabular-nums">{e.wins}</td>
-                        <td className="py-2 pr-3 text-right tabular-nums">{e.losses}</td>
-                        <td className="py-2 pr-3 text-right tabular-nums">{e.ties}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                <ArenaLeaderboard entries={leaderboard} labels={activeRun.modelLabels} />
                 <UnsettledHint pairs={unsettledPairs(leaderboard)} labels={activeRun.modelLabels} />
               </div>
 
               {matrix && (
                 <div>
-                  <h3 className="sp-label mb-2">Win-rate (row vs column)</h3>
+                  <h3 className="sp-label mb-2">How often the row beats the column</h3>
                   <div className="overflow-auto">
                     <table className="border-separate border-spacing-0.5 text-sp-11">
                       <thead>
@@ -522,13 +430,14 @@ export function Arena() {
                                       : undefined
                                   }
                                 >
-                                  {r === c ? (
-                                    <span className="text-sp-dim">—</span>
-                                  ) : rate === null || rate === undefined ? (
-                                    <span className="text-sp-dim">·</span>
-                                  ) : (
-                                    `${Math.round(rate * 100)}%`
-                                  )}
+                                  {r !== c &&
+                                    (rate === null || rate === undefined ? (
+                                      <span className="text-sp-muted">
+                                        {cell?.ties ? 'Tied' : 'No result'}
+                                      </span>
+                                    ) : (
+                                      `${Math.round(rate * 100)}%`
+                                    ))}
                                 </td>
                               );
                             })}
@@ -541,11 +450,7 @@ export function Arena() {
               )}
             </div>
           ) : (
-            <EmptyState
-              fill
-              icon={Trophy}
-              message="Pick a dataset, two or more contestant models, and a judge, then run a round-robin to rank them with a 95% range for each rating."
-            />
+            <EmptyState message="Run the arena to rank your models against each other." />
           )}
         </Floater>
       </ResizableLayout>
@@ -565,22 +470,14 @@ function UnsettledHint({
 }) {
   if (pairs.length === 0) return null;
   return (
-    <div
-      role="note"
-      className="mt-2 rounded-sp-btn bg-sp-surface-lo px-3 py-2 text-sp-12 text-sp-muted"
-    >
-      <p className="font-medium text-sp-text">Needs more matches</p>
-      <ul className="mt-1 list-disc pl-4">
-        {pairs.map((p) => (
-          <li key={`${p.higher}|${p.lower}`}>
-            {labels[p.higher] ?? p.higher} and {labels[p.lower] ?? p.lower} have overlapping 95%
-            ranges, so their order is not settled.{' '}
-            {p.moreGames === undefined
-              ? 'They are tied so far.'
-              : `About ${p.moreGames} more ${p.moreGames === 1 ? 'game' : 'games'} each should separate them if the gap holds.`}
-          </li>
-        ))}
-      </ul>
-    </div>
+    <ul className="mt-3 space-y-1 text-sp-12 text-sp-muted">
+      {pairs.map((p) => (
+        <li key={`${p.higher}|${p.lower}`}>
+          {labels[p.higher] ?? p.higher} and {labels[p.lower] ?? p.lower} are too close to rank.
+          {p.moreGames !== undefined &&
+            ` About ${plural(p.moreGames, 'more match', 'more matches')} each should separate them.`}
+        </li>
+      ))}
+    </ul>
   );
 }

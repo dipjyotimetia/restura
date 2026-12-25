@@ -4,14 +4,14 @@ import type { AiLabModelDetail, AiLabProviderConfig, ModelRef } from '../types';
 /**
  * One selectable provider+model pair, flattened from the provider configs.
  * Built identically by Playground / EvalBuilder / Arena — kept here so the
- * label rules ("provider · friendly model name") can't drift between tabs.
+ * label rules ("friendly model name (provider)") can't drift between tabs.
  */
 export interface ModelOption {
   /** `providerConfigId:model` — the selection key used across the AI Lab. */
   key: string;
   cfg: AiLabProviderConfig;
   model: string;
-  /** Full label incl. provider, e.g. "OpenRouter · Claude 3.5 Sonnet". */
+  /** Full label incl. provider, e.g. "Claude 3.5 Sonnet (OpenRouter)". */
   label: string;
   /** Model-only label for contexts already grouped by provider. */
   shortLabel: string;
@@ -27,8 +27,10 @@ export interface ModelOptionCuration {
   recentModelKeys?: readonly string[];
 }
 
+const modelLabel = (cfg: AiLabProviderConfig, name: string) => `${name} (${cfg.label})`;
+
 /**
- * Canonical "provider · friendly model name" label for a model ref — the same
+ * Canonical "friendly model name (provider)" label for a model ref — the same
  * rule buildModelOptions applies, exported so run snapshots (useEvalRun) can't
  * drift from what the checklists and reports show. Falls back to the bare
  * model id when the provider no longer exists.
@@ -39,7 +41,7 @@ export function modelLabelFor(
 ): string {
   const cfg = providers[ref.providerConfigId];
   if (!cfg) return ref.model;
-  return `${cfg.label} · ${cfg.modelDetails?.[ref.model]?.label ?? ref.model}`;
+  return modelLabel(cfg, cfg.modelDetails?.[ref.model]?.label ?? ref.model);
 }
 
 export function buildModelOptions(
@@ -62,7 +64,7 @@ export function buildModelOptions(
         key,
         cfg,
         model,
-        label: `${cfg.label} · ${shortLabel}`,
+        label: modelLabel(cfg, shortLabel),
         shortLabel,
         isFavorite,
         recentRank: isFavorite ? null : (recentRanks.get(key) ?? null),
@@ -75,7 +77,11 @@ export function buildModelOptions(
     const aRecent = a.recentRank ?? Number.POSITIVE_INFINITY;
     const bRecent = b.recentRank ?? Number.POSITIVE_INFINITY;
     if (aRecent !== bRecent) return aRecent - bRecent;
-    return a.label.localeCompare(b.label, undefined, { sensitivity: 'base' });
+    const base = { sensitivity: 'base' } as const;
+    return (
+      a.cfg.label.localeCompare(b.cfg.label, undefined, base) ||
+      a.shortLabel.localeCompare(b.shortLabel, undefined, base)
+    );
   });
 }
 
