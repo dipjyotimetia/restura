@@ -141,11 +141,9 @@ describe('importCurlCommand', () => {
       ['plain', 'a;b', 'text'],
       ['f', '', 'file'],
     ]);
-    expect(warnings).toContainEqual({
-      kind: 'unsupported-option',
-      option: '-F meta=…;type=application/json',
-    });
-    expect(warnings).toContainEqual(expect.objectContaining({ path: 'a;b.png' }));
+    expect(body.formData?.[0]?.contentType).toBe('application/json');
+    expect(body.formData?.[3]).toMatchObject({ fileName: 'a;b.png', contentType: 'image/png' });
+    expect(warnings).toEqual([expect.objectContaining({ path: 'a;b.png' })]);
   });
 
   it.each([

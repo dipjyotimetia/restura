@@ -1,3 +1,8 @@
+/** A command copied from documentation: comment lines above it and a `$ ` prompt. */
+export function withoutShellPrompt(source: string): string {
+  return source.replace(/^(?:\s*#[^\n]*\n)+/, '').replace(/^\s*[$%]\s+(?=curl)/i, '');
+}
+
 /** Splits a pasted POSIX-shell cURL command into its words, as the shell would. */
 
 const ANSI_C_SIMPLE_ESCAPES: Readonly<Record<string, string>> = {

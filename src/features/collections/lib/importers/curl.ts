@@ -1,7 +1,8 @@
 import type { ProxyAuthScheme } from '@shared/types/security';
 import { v4 as uuid } from 'uuid';
-import type { AuthConfig, HttpRequest, KeyValue, RequestSettings } from '@/types';
-import { lexPosix } from './curlLexer';
+import type { HttpRequest, KeyValue, RequestSettings } from '@/types';
+import { type CurlAuthOptions, curlAuth } from './curlAuth';
+import { lexPosix, withoutShellPrompt } from './curlLexer';
 import { type Credentials, parseProxy, splitCredentials, withProxyCredentials } from './curlProxy';
 import { coerceHttpMethod, type ImportResult, type ImportWarning } from './types';
 
@@ -217,7 +218,7 @@ export function parseCurlCommand(source: string): {
   result: ImportResult;
   explicitSettings: Partial<RequestSettings>;
 } {
-  const tokens = lexPosix(source);
+  const tokens = lexPosix(withoutShellPrompt(source));
   if (!/^curl(?:\.exe)?$/i.test(tokens[0] ?? '')) {
     throw new Error('Expected one POSIX cURL command beginning with "curl".');
   }
@@ -231,6 +232,8 @@ export function parseCurlCommand(source: string): {
     value: string;
     enabled: boolean;
     type: 'text' | 'file';
+    fileName?: string;
+    contentType?: string;
   }> = [];
   let method: string | undefined;
   let url: string | undefined;
@@ -246,7 +249,8 @@ export function parseCurlCommand(source: string): {
   let userAgent: string | undefined;
   let referer: string | undefined;
   let credentials: Credentials | undefined;
-  let authScheme: 'basic' | 'digest' | 'ntlm' = 'basic';
+  let authScheme: CurlAuthOptions['scheme'] = 'basic';
+  let awsSigV4: string | undefined;
   let bearer: string | undefined;
   let cookie: string | undefined;
   let proxyUser: Credentials | undefined;
@@ -330,7 +334,11 @@ export function parseCurlCommand(source: string): {
       case 'basic':
       case 'digest':
       case 'ntlm':
+      case 'negotiate':
         authScheme = name;
+        break;
+      case 'aws-sigv4':
+        awsSigV4 = value;
         break;
       case 'oauth2-bearer':
         bearer = value;
@@ -386,8 +394,9 @@ export function parseCurlCommand(source: string): {
         const reference = literal ? '' : formValue.charAt(0);
         const filePath = reference === '@' ? part.content : undefined;
         const contentPath = reference === '<' ? part.content : undefined;
-        if (part.options && !filePath && !contentPath) {
-          warnings.push({ kind: 'unsupported-option', option: `${flag} ${key}=…${part.options}` });
+        const { contentType, fileName, rest } = formPartOptions(part.options);
+        if (rest && !contentPath) {
+          warnings.push({ kind: 'unsupported-option', option: `${flag} ${key}=…${rest}` });
         }
         if (filePath) warnings.push({ kind: 'unresolved-file', option: flag, path: filePath });
         if (contentPath)
@@ -398,6 +407,8 @@ export function parseCurlCommand(source: string): {
           value: filePath || contentPath ? '' : part.content,
           enabled: true,
           type: filePath ? 'file' : 'text',
+          ...(filePath ? { fileName: fileName ?? filePath.split(/[\\/]/).pop() ?? '' } : {}),
+          ...(contentType ? { contentType } : {}),
         });
         break;
       }
@@ -545,7 +556,10 @@ export function parseCurlCommand(source: string): {
         : sendsBody
           ? { type: dataBodyType(findHeader('Content-Type')?.value, hasJson), raw: joinData() }
           : { type: 'none' },
-    auth: buildAuth(bearer, credentials, authScheme),
+    auth: curlAuth(
+      { bearer, credentials, scheme: authScheme, awsSigV4, host: urlHost, headers },
+      warnings
+    ),
     settings: { timeout: 0, followRedirects: false, maxRedirects: 5, verifySsl: true, ...settings },
   };
   return {
@@ -575,18 +589,6 @@ function dataBodyType(contentType: string | undefined, json: boolean): HttpReque
   // Any other explicit type: text travels with the request's own Content-Type
   // header, which always wins over a body type's default.
   return 'text';
-}
-
-function buildAuth(
-  bearer: string | undefined,
-  credentials: Credentials | undefined,
-  scheme: 'basic' | 'digest' | 'ntlm'
-): AuthConfig {
-  if (bearer !== undefined) return { type: 'bearer', bearer: { token: bearer } };
-  if (!credentials) return { type: 'none' };
-  if (scheme === 'digest') return { type: 'digest', digest: credentials };
-  if (scheme === 'ntlm') return { type: 'ntlm', ntlm: credentials };
-  return { type: 'basic', basic: credentials };
 }
 
 function positiveInt(value: string, option: string): number {
@@ -620,6 +622,22 @@ function parseFormPart(value: string): { content: string; options?: string } {
   const options = /;\s*(?:type|filename|headers|encoder)=/i.exec(text);
   if (options) return { content: text.slice(0, options.index), options: text.slice(options.index) };
   return { content: text === value ? value : (text.split(';', 1)[0] ?? '') };
+}
+
+/** `;type=` and `;filename=` of a `-F` field; `rest` holds what has no Restura equivalent. */
+function formPartOptions(options = ''): { contentType?: string; fileName?: string; rest: string } {
+  const out: { contentType?: string; fileName?: string } = {};
+  // `;type=text/plain;charset=utf-8`: what follows a type without a name of its own belongs to it.
+  const rest = options.replace(
+    /;\s*(type|filename)=("(?:[^"\\]|\\.)*"|(?:[^;]|;(?!\s*(?:type|filename|headers|encoder)=))*)/gi,
+    (_all, name: string, raw: string) => {
+      const value = /^".*"$/s.test(raw) ? raw.slice(1, -1).replace(/\\(["\\])/g, '$1') : raw.trim();
+      if (name.toLowerCase() === 'type') out.contentType = value;
+      else out.fileName = value;
+      return '';
+    }
+  );
+  return { ...out, rest: rest.trim() };
 }
 
 /** Split a query string into rows without decoding values (see the caller). */
