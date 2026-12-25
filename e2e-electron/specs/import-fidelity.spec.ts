@@ -19,7 +19,7 @@ async function pickFile(
 ) {
   await page.getByRole('button', { name: 'Import collection' }).click();
   const dialog = importDialog(page);
-  await dialog.getByRole('button').filter({ hasText: format }).first().click();
+  await dialog.getByRole('button', { name: new RegExp(`^${format}`) }).click();
   await dialog.locator(`#file-upload-${id}`).setInputFiles({
     name,
     mimeType: 'application/octet-stream',
@@ -208,7 +208,7 @@ test.describe('Imported files are sent as the other tool sends them', () => {
       `curl '${servers.http.url}/echo?from=sigv4' --aws-sigv4 'aws:amz:eu-west-1:execute-api' -u 'AKIDEXAMPLE:example'\n`
     );
     await confirmImport(page);
-    await openAndSend(page, 'GET /echo');
+    await openAndSend(page, `GET ${new URL(servers.http.url).hostname}`);
 
     await expect.poll(() => servers.http.requests().length).toBeGreaterThan(0);
     expect(servers.http.requests()[0]!.headers.authorization).toMatch(
