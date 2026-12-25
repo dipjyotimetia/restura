@@ -29,6 +29,7 @@ import type {
   Request,
   Response,
 } from '@/types';
+import { capHistory } from './lib/capHistory';
 import { toHistorySession } from './lib/historySession';
 import { tabScopeItemId } from './lib/tabs';
 import { useCollectionStore } from './useCollectionStore';
@@ -69,9 +70,6 @@ interface HistoryState {
   ) => Array<{ service: string; method: string; timestamp: number }>;
 }
 
-// Fallback cap for when settings have no value (e.g. pre-migration persisted
-// state). Live cap is read from useSettingsStore.settings.maxHistoryItems.
-const DEFAULT_MAX_HISTORY_ITEMS = 100;
 const DEFAULT_PAGE_SIZE = 20;
 
 /** Persisted schema version: `persist` and the newer-row guard both read it. */
@@ -456,7 +454,6 @@ export const useHistoryStore = create<HistoryState>()(
           if (settings.autoSaveHistory === false) {
             return state;
           }
-          const cap = Math.max(1, settings.maxHistoryItems ?? DEFAULT_MAX_HISTORY_ITEMS);
 
           const itemId = originItemId ?? scopeItemIdOf(request);
           const newItem: HistoryItem = {
@@ -476,16 +473,7 @@ export const useHistoryStore = create<HistoryState>()(
             timestamp: Date.now(),
           };
 
-          // The cap evicts the oldest entries, but never a favorite.
-          const favorites = new Set(state.favorites);
-          const history = [newItem, ...state.history].filter(
-            (item, index) => index < cap || favorites.has(item.id)
-          );
-          const kept = new Set(history.map((item) => item.id));
-          return {
-            history,
-            favorites: state.favorites.filter((id) => kept.has(id)),
-          };
+          return capHistory([newItem, ...state.history], state.favorites, settings.maxHistoryItems);
         }),
 
       removeHistoryItem: (id) =>

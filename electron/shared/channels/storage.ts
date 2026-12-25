@@ -9,6 +9,14 @@ export const STORAGE_IPC = {
     clear: 'store:clear',
     has: 'store:has',
   },
+  // The renderer's database and the encrypted store files: damage and copies.
+  savedData: {
+    report: 'saved-data:report',
+    dismiss: 'saved-data:dismiss',
+    restart: 'saved-data:restart',
+    deleteCopies: 'saved-data:delete-copies',
+    resetFiles: 'saved-data:reset-files',
+  },
   collection: {
     loadDirectory: 'collection:load-directory',
     saveDirectory: 'collection:save-directory',
@@ -47,6 +55,7 @@ export const STORAGE_IPC = {
 } as const;
 
 export const STORAGE_EVENT = {
+  savedDataFileReset: 'saved-data:file-reset',
   collectionFileChanged: 'collection:file-changed',
   collectionSyncConflicts: 'collection:sync-conflicts',
 } as const;

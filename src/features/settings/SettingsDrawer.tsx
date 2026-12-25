@@ -186,7 +186,7 @@ export default function SettingsDrawer({
             open={confirmResetOpen}
             onOpenChange={setConfirmResetOpen}
             title="Reset all settings?"
-            description="Every preference returns to its default. Collections, environments, history and secrets are not affected."
+            description="Every preference returns to its default, except whether crash and error reports are sent. Collections, environments, history and secrets are not affected."
             confirmText="Reset"
             variant="destructive"
             onConfirm={() => {

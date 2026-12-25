@@ -320,6 +320,15 @@ describe('auto-updater configuration', () => {
     expect(updaterMock.autoUpdater.downloadUpdate).not.toHaveBeenCalled();
   });
 
+  it('says no check was made when this install has no updater', async () => {
+    registerAutoUpdaterIPC(false);
+    updaterMock.autoUpdater.checkForUpdates.mockResolvedValueOnce(null);
+    expect(await electronMock.ipcHandlers.get('updater:check')?.()).toEqual({
+      updateAvailable: false,
+      message: expect.stringContaining('cannot update itself'),
+    });
+  });
+
   it('reports an update only when electron-updater says one is available', async () => {
     setupAutoUpdater(() => null, false);
     registerAutoUpdaterIPC(false);

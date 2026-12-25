@@ -120,6 +120,7 @@ export const integrationApi: IntegrationApi = {
   },
   secrets: {
     store: invoke<ElectronAPI['secrets']['store']>(IPC.secret.store),
+    storeMany: invoke<ElectronAPI['secrets']['storeMany']>(IPC.secret.storeMany),
     delete: (id) => ipcRenderer.invoke(IPC.secret.delete, { id }),
     describe: (id) => ipcRenderer.invoke(IPC.secret.describe, { id }),
     list: invoke<ElectronAPI['secrets']['list']>(IPC.secret.list),

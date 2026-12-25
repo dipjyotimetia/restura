@@ -274,6 +274,30 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 - **Browser sign-ins** (OAuth device code, MCP OAuth) can be finished and
   cancelled.
 - **Clear all data and Restore** take effect on desktop.
+- **Requests carry no tracing headers** (desktop). With crash reports on, the
+  Sentry SDK added `sentry-trace` and `baggage` to every request you sent.
+- **Damaged or unreadable saved data is announced** (desktop). Restura used to
+  start empty without a word. It now says so, keeps the damaged files, and can
+  restore the copy it makes at every start.
+- **Changes that cannot be saved are announced**, for example on a full disk,
+  and are saved by themselves once there is room. Quitting before that asks first.
+- **A damaged keychain-secrets or vault file** is named when it is replaced by an
+  empty one, with where the original was kept.
+- **Large imports** store every secret in the OS keychain when you ask for it, and
+  say how many could not be stored. Beyond 600 they silently stayed in the collection.
+- **`restura://` links** open the installed app on macOS and Linux. A collection
+  link shows the collection, an environment link no longer switches your active
+  environment, and a link that cannot be read says so.
+- **Starting and stopping the desktop app.** Log-out, shutdown and `kill` save the
+  last edits like Quit does; starting twice in a row opens one window; a data folder
+  Restura cannot write to is named instead of nothing happening; a window no longer
+  comes back with its title bar off screen.
+- **Check for updates** says when this copy of Restura cannot update itself. It
+  used to answer "You're up to date".
+- **Privacy.** Clear all data and Secure delete also remove the request log, lowering
+  **Max history items** deletes the entries over it within seconds, and Reset to
+  defaults no longer turns crash reports back on.
+- After a crash right after Ctrl+S, the open tab shows the saved request.
 
 ## [1.21.0] - 2026-12-09
 

@@ -10,6 +10,7 @@ import { installProcessGuards, reportFeatureFailures } from './lifecycle/process
 import { installQuitGuard } from './lifecycle/quit-guard';
 import { logRequest } from './lifecycle/request-logger';
 import { endSentrySessionForQuit, initSentry } from './lifecycle/sentry';
+import { quitOnSignals, quitWithoutInstanceLock } from './lifecycle/startup-checks';
 import { hasRecordedConsentSync, readConsentSync } from './lifecycle/telemetry-consent';
 import { isSameDocumentReload } from './security/app-navigation';
 import { primeStdioConsentMacKey } from './security/mcp-stdio-consent';
@@ -17,9 +18,10 @@ import { primeStoreKeys } from './security/store-keys';
 import { trustSystemCertificates } from './security/system-trust';
 import { isVisualizerSandboxUrl, VISUALIZER_SANDBOX_CSP } from './security/visualizer-sandbox';
 import {
-  createMainWindow,
+  createStartupWindow,
   getActiveWindow,
   getOrCreateWindow,
+  openWindowAfterStartup,
   RENDERER_DIR,
 } from './window-manager';
 
@@ -105,12 +107,12 @@ if (!isMcpServerMode) {
   const gotTheLock = app.requestSingleInstanceLock();
   if (!gotTheLock) {
     quittingAtStartup = true;
-    app.quit();
+    void quitWithoutInstanceLock();
   } else {
     // Register deep-link handler before app.whenReady() so open-url / second-instance
     // events can fire even before the window is created
     // (requires single-instance lock to be requested before calling this)
-    registerDeepLinkHandler(getMainWindow, () => getOrCreateWindow(isDev));
+    registerDeepLinkHandler(getMainWindow, () => openWindowAfterStartup(isDev));
   }
 }
 
@@ -250,6 +252,7 @@ function setupSecurityMeasures(): void {
 
 app.whenReady().then(async () => {
   if (quittingAtStartup) return;
+  quitOnSignals();
   if (isMcpServerMode) {
     // Headless: no window, no tray, no auto-updater, no store keys (the shim
     // opens no store — priming would cost a keychain prompt per agent launch).
@@ -332,7 +335,7 @@ app.whenReady().then(async () => {
   // that registered it goes away (collection-manager → bindRendererCleanup), so
   // closing one window never tears down another window's watchers / git
   // allowlist. The global cleanup runs only on quit (running feature dispose).
-  createMainWindow(isDev);
+  createStartupWindow(isDev);
   log.info('startup window created', {
     failedFeatures: startupFailures.map((failure) => failure.feature),
   });

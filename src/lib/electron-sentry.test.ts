@@ -11,7 +11,11 @@ beforeEach(() => {
 async function load(
   isElectronValue: boolean,
   errorsEnabled: boolean,
-  options: { sentryImportFails?: boolean; hydrated?: boolean } = {}
+  options: {
+    sentryImportFails?: boolean;
+    hydrated?: boolean;
+    savedData?: () => Promise<{ problem: unknown; optedOutOfErrorReports: boolean }>;
+  } = {}
 ) {
   let subscriber: ((s: { settings: { telemetry?: { errorsEnabled?: boolean } } }) => void) | null =
     null;
@@ -34,10 +38,21 @@ async function load(
     }),
   }));
 
+  vi.doMock('@/lib/shared/persistence/savedDataCheck', () => ({
+    checkSavedData:
+      options.savedData ?? (async () => ({ problem: null, optedOutOfErrorReports: true })),
+  }));
+
   const setConsentMock = vi.fn().mockResolvedValue({ ok: true });
   vi.doMock('@/store/useSettingsStore', () => ({
     useSettingsStore: {
-      getState: () => ({ settings: { telemetry: { errorsEnabled: currentEnabled } } }),
+      getState: () => ({
+        settings: { telemetry: { errorsEnabled: currentEnabled } },
+        updateSettings: (updates: { telemetry: { errorsEnabled: boolean } }) => {
+          currentEnabled = updates.telemetry.errorsEnabled;
+          subscriber?.({ settings: updates });
+        },
+      }),
       subscribe: (cb: typeof subscriber) => {
         subscriber = cb;
         return () => {};
@@ -132,7 +147,7 @@ describe('initElectronSentry', () => {
     const result = await load(true, true, { hydrated: false });
     await result.initElectronSentry();
     result.finishHydration(true);
-    expect(result.setConsentMock).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(result.setConsentMock).toHaveBeenCalledTimes(1));
     expect(result.setConsentMock).toHaveBeenCalledWith(true);
   });
 
@@ -150,6 +165,23 @@ describe('initElectronSentry', () => {
     result.setConsentMock.mockClear();
     cb({ settings: { telemetry: { errorsEnabled: true } } });
     expect(result.setConsentMock).not.toHaveBeenCalled();
+  });
+
+  // Lost or unreadable settings hydrate as the defaults, which send reports.
+  it('keeps an earlier opt-out when the saved settings are gone', async () => {
+    const savedData = async () => ({ problem: { kind: 'lost' }, optedOutOfErrorReports: true });
+    const result = await load(true, true, { savedData });
+    await result.initElectronSentry();
+    await vi.waitFor(() => expect(result.setConsentMock).toHaveBeenCalled());
+    expect(result.setConsentMock.mock.calls).toEqual([[false]]);
+  });
+
+  it('goes by the settings when main cannot be asked', async () => {
+    const savedData = async () => Promise.reject(new Error('no answer'));
+    const result = await load(true, true, { savedData });
+    await result.initElectronSentry();
+    await vi.waitFor(() => expect(result.setConsentMock).toHaveBeenCalledWith(true));
+    expect(result.logWarnMock).toHaveBeenCalledOnce();
   });
 
   it('pushes updated consent when the store changes mid-session', async () => {

@@ -71,7 +71,12 @@ const deliver = (payload: object) => h.handler?.({ deliveryId: `d${++delivery}`,
 
 const events: Array<{ type: string; detail: unknown }> = [];
 const record = (e: Event) => events.push({ type: e.type, detail: (e as CustomEvent).detail });
-const EVENTS = ['restura:deep-link-import', 'restura:open-environments', 'restura:open-settings'];
+const EVENTS = [
+  'restura:deep-link-import',
+  'restura:open-environments',
+  'restura:open-settings',
+  'restura:reveal-collection',
+];
 
 beforeEach(() => {
   h.electron = true;
@@ -122,21 +127,31 @@ describe('DeepLinkCoordinator link kinds', () => {
     expect(h.acknowledge).toHaveBeenCalledTimes(1);
   });
 
-  it('activates a known environment and refuses an unknown one', () => {
+  it('shows a known environment without making it active, and refuses an unknown one', () => {
     h.environments = [{ id: 'env-1' }];
     render(<DeepLinkCoordinator />);
     deliver({ kind: 'environment', id: 'env-1' });
-    expect(h.setActiveEnvironment).toHaveBeenCalledWith('env-1');
+    expect(h.setActiveEnvironment).not.toHaveBeenCalled();
     expect(events.map((e) => e.type)).toEqual(['restura:open-environments']);
     deliver({ kind: 'environment', id: 'env-2' });
     expect(h.toastError).toHaveBeenCalledTimes(1);
   });
 
-  it('activates a known collection and refuses an unknown one', () => {
+  it('says so when a link cannot be read', () => {
+    render(<DeepLinkCoordinator />);
+    deliver({ kind: 'unreadable' });
+    expect(h.toastError.mock.calls).toEqual([
+      ['This link could not be read', expect.objectContaining({ description: expect.any(String) })],
+    ]);
+    expect(h.acknowledge).toHaveBeenCalledTimes(1);
+  });
+
+  it('reveals a known collection and refuses an unknown one', () => {
     h.collections = { c1: { id: 'c1', items: [] } };
     render(<DeepLinkCoordinator />);
     deliver({ kind: 'collection', id: 'c1' });
     expect(h.setActiveCollection).toHaveBeenCalledWith('c1');
+    expect(events).toEqual([{ type: 'restura:reveal-collection', detail: 'c1' }]);
     deliver({ kind: 'collection', id: 'nope' });
     expect(h.toastError).toHaveBeenCalledTimes(1);
   });

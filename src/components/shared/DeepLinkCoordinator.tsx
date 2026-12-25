@@ -3,6 +3,8 @@ import type { CollectionItem } from '@shared/types/collection';
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { openCollectionItem } from '@/features/collections/lib/openCollectionItem';
+import { revealCollection } from '@/features/collections/lib/treeEvents';
+import { showEnvironment } from '@/features/environments/lib/showEnvironment';
 import { requestShareImport } from '@/features/share/lib/shareEvents';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { useCollectionStore } from '@/store/useCollectionStore';
@@ -26,20 +28,26 @@ function dispatch(name: string, detail?: unknown): void {
 
 function applyDeepLink(payload: DeepLinkPayload): boolean {
   switch (payload.kind) {
+    case 'unreadable':
+      toast.error('This link could not be read', {
+        description: 'It may be incomplete, or made for a newer version. Nothing was opened.',
+      });
+      return true;
     case 'import':
       dispatch('restura:deep-link-import', { url: payload.url, format: payload.format });
       return true;
     case 'environment': {
-      const state = useEnvironmentStore.getState();
-      if (!state.environments.some((environment) => environment.id === payload.id)) return false;
-      state.setActiveEnvironment(payload.id);
-      dispatch('restura:open-environments');
+      const { environments } = useEnvironmentStore.getState();
+      if (!environments.some((environment) => environment.id === payload.id)) return false;
+      // Shown, not made active: that would change what the next Send uses.
+      showEnvironment(payload.id);
       return true;
     }
     case 'collection': {
       const state = useCollectionStore.getState();
       if (!state.getCollectionById(payload.id)) return false;
       state.setActiveCollection(payload.id);
+      revealCollection(payload.id);
       return true;
     }
     case 'request': {

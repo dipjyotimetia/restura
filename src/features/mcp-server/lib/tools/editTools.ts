@@ -476,10 +476,10 @@ const importCollection: ToolImpl<ControlToolInput<'import_collection'>> = async 
     fingerprint: fingerprint(['import', input.format, input.content, input.name]),
     run: async () => {
       const named = input.name ? { ...result.collection, name: input.name } : result.collection;
-      // Credentials inside the imported document become desktop keychain
-      // handles, so they are neither readable by the agent nor stored in
-      // plaintext (no-op on web).
-      const collection = await convertCollectionSecretsToHandles(named);
+      // Credentials in the imported document become desktop keychain handles, so they are
+      // neither readable by the agent nor stored in plaintext (no-op on web).
+      const notes: string[] = [];
+      const collection = await convertCollectionSecretsToHandles(named, (m) => notes.push(m));
       useCollectionStore.getState().addCollection(collection);
       grant((c) => setCollectionConsent(c, collection.id, 'edit'));
       // Imported environments are not added: they can carry credentials, and
@@ -490,7 +490,7 @@ const importCollection: ToolImpl<ControlToolInput<'import_collection'>> = async 
           collectionId: collection.id,
           name: collection.name,
           requestCount: countRequests(collection.items),
-          warnings: result.warnings.slice(0, 50).map(describeImportWarning),
+          warnings: [...notes, ...result.warnings.slice(0, 50).map(describeImportWarning)],
           skippedEnvironments: result.environments?.length ?? 0,
         },
         summary: `Imported “${collection.name}” (${countRequests(collection.items)} requests)`,

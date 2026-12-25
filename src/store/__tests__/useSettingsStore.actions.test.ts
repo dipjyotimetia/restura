@@ -123,3 +123,15 @@ describe('persist migrate', () => {
     expect(await migrate(null, 2)).toBeNull();
   });
 });
+
+describe('resetSettings', () => {
+  it('puts preferences back but never turns error reports on again', () => {
+    store().updateSettings({ theme: 'light', telemetry: { errorsEnabled: false } });
+    store().resetSettings();
+    expect(settings().theme).not.toBe('light');
+    expect(settings().telemetry).toEqual({ errorsEnabled: false });
+    store().updateSettings({ telemetry: { errorsEnabled: true } });
+    store().resetSettings();
+    expect(settings().telemetry).toEqual({ errorsEnabled: true });
+  });
+});

@@ -37,3 +37,10 @@ test('the mac cask matches the architectures electron-builder builds', () => {
   // cask an `on_intel` block before this assertion is relaxed.
   assert.deepEqual(dmg.arch, ['arm64']);
 });
+
+// Without this the packages do not claim the scheme: no MimeType in the Linux
+// .desktop file, no CFBundleURLTypes on macOS, and browsers cannot open links.
+test('the installed app registers restura:// links', () => {
+  const builder = JSON.parse(readFileSync(path.join(ROOT, 'electron-builder.json'), 'utf8'));
+  assert.ok(builder.protocols.some((protocol) => protocol.schemes.includes('restura')));
+});

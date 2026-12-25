@@ -220,7 +220,15 @@ export const useSettingsStore = create<SettingsState>()(
           },
         })),
 
-      resetSettings: () => set({ settings: defaultSettings }),
+      // A choice about what leaves the device is not a preference to reset: turning
+      // error reports back on is for the user to do.
+      resetSettings: () =>
+        set((state) => ({
+          settings: {
+            ...defaultSettings,
+            telemetry: { errorsEnabled: state.settings.telemetry?.errorsEnabled !== false },
+          },
+        })),
 
       setProxyEnabled: (enabled) =>
         set((state) => ({

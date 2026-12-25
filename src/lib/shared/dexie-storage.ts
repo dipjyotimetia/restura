@@ -18,6 +18,11 @@ import {
 } from './persistence/backup';
 import { createEntryRows } from './persistence/entryRows';
 import {
+  holdFailedWrite,
+  resetFailedWritesForTests,
+  writeLanded,
+} from './persistence/failedWrites';
+import {
   captureWriteGate,
   hydrationAllows,
   registerGatedStorage,
@@ -26,7 +31,7 @@ import {
   type WriteGate,
 } from './persistence/hydrationGate';
 import { trackPersistWrite } from './persistence/pendingWrites';
-import { signalQuarantine } from './persistence/storageEvents';
+import { isDbClosed, signalQuarantine, signalReadFailed } from './persistence/storageEvents';
 import {
   activeKeyProvider,
   getEncryptionKey,
@@ -109,6 +114,7 @@ export function __resetDexieStorageStateForTests(): void {
   resetEncryptionCaches();
   resetWriteCoordinationForTests();
   readFailed.clear();
+  resetFailedWritesForTests();
   resetHydrationGateForTests();
 }
 
@@ -281,6 +287,7 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
     } catch (error) {
       readFailed.add(failKey(name));
       signalKeyUnavailable(error);
+      if (!(error instanceof StorageKeyUnavailableError)) signalReadFailed();
       console.error(`Failed to get item ${name} from Dexie:`, error);
       return null;
     }
@@ -315,78 +322,72 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
   };
 
   const unchanged = createUnchangedWrites(() => getTable(tableName));
-  const write = async (
-    name: string,
-    value: StorageValue<T>,
-    echo: boolean,
-    generation: number
-  ): Promise<void> => {
-    try {
-      const plan = entryRows?.plan(name, value);
-      const jsonString = plan ? plan.json : JSON.stringify(value);
-      if (await unchanged.alreadyStored(name, jsonString)) return;
+  /** One change to a row; `value: null` is a delete. Its gate travels with it (never shared). */
+  type Change = { value: StorageValue<T> | null; gate: WriteGate; seq: number };
+  /** Per row, the newest change handed to the write queue. */
+  const newest = new Map<string, number>();
+  let lastSeq = 0;
 
-      // Encrypt only if configured AND the active provider actually encrypts
-      // (PlaintextKeyProvider does not). getItem tolerates plaintext rows: it
-      // gates decryption on the "ENC:" prefix (encryption.ts isEncrypted()).
-      const encrypts = encrypt && activeKeyProvider()?.isEncrypted() !== false;
-      const seal = async (json: string): Promise<string> =>
-        encrypts ? encryptValue(json, await getEncryptionKey()) : json;
-      const dataToStore = await seal(jsonString);
-
-      // A freeze or peer change can land while we were encrypting.
-      const mayWrite = () =>
-        !isPersistenceFrozen() &&
-        !isPeerStale(failKey(name)) &&
-        rowWriteBlockReason(failKey(name)) === undefined &&
-        !supersededByPeer(name, generation);
-      if (!mayWrite()) return;
-      if (!(entryRows && plan)) {
-        await getTable(tableName).put(createStorageRecord(name, dataToStore));
-      } else if (!(await entryRows.commit(name, plan, dataToStore, seal, mayWrite))) return;
-      unchanged.remember(name, jsonString, dataToStore);
-      broadcastWrite(tableName, name, echo);
-    } catch (error) {
-      // Log and swallow — persistence is best-effort. Re-throwing escapes
-      // zustand's persist middleware as an unhandled rejection in test
-      // environments without IndexedDB (jsdom + fake-indexeddb races on
-      // module-load cookie hydration). Mirrors getItem/removeItem above.
-      if (
-        error instanceof Error &&
-        (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED')
-      ) {
-        window.dispatchEvent(new CustomEvent('restura:storage-quota-exceeded', { bubbles: true }));
-      }
-      signalKeyUnavailable(error);
-      console.error(`Failed to set item ${name} in Dexie:`, error);
-    }
+  const enqueue = (name: string, value: StorageValue<T> | null, gate: WriteGate) => {
+    const change = { value, gate, seq: ++lastSeq };
+    newest.set(name, change.seq);
+    return serializedWrite<Change>(failKey(name), change, applyTo(name));
   };
-
-  /** One queued change; `value: null` is a delete. Its gate travels with it (never shared). */
-  type PendingChange = { value: StorageValue<T> | null; gate: WriteGate };
   const applyTo =
     (name: string) =>
-    ({ value, gate }: PendingChange): Promise<void> =>
-      value === null
-        ? remove(name, gate.echo, gate.generation)
-        : write(name, value, gate.echo, gate.generation);
-
-  const remove = async (name: string, echo: boolean, generation: number): Promise<void> => {
-    try {
-      if (
-        isPersistenceFrozen() ||
-        isPeerStale(failKey(name)) ||
-        rowWriteBlockReason(failKey(name)) !== undefined ||
-        supersededByPeer(name, generation)
-      ) {
-        return;
+    async (change: Change): Promise<void> => {
+      try {
+        // Not the newest: a held write, retried after a later change was made.
+        if (newest.get(name) === change.seq) await apply(name, change);
+        writeLanded(failKey(name));
+      } catch (error) {
+        // Swallowed: re-throwing escapes zustand's persist middleware as an
+        // unhandled rejection. The change is held and written again instead.
+        console.error(`Failed to write item ${name} to Dexie:`, error);
+        signalKeyUnavailable(error);
+        // Both have a notice of their own, and only a reload helps.
+        if (error instanceof StorageKeyUnavailableError || isDbClosed()) return;
+        holdFailedWrite(failKey(name), () =>
+          serializedWrite<Change>(failKey(name), change, applyTo(name))
+        );
       }
+    };
+
+  /** A freeze, a newer schema or a peer's write means this change must not reach disk. */
+  const mustNotWrite = (name: string, gate: WriteGate): boolean =>
+    isPersistenceFrozen() ||
+    isPeerStale(failKey(name)) ||
+    rowWriteBlockReason(failKey(name)) !== undefined ||
+    supersededByPeer(name, gate.generation);
+
+  const apply = async (name: string, { value, gate }: Change): Promise<void> => {
+    if (value === null) {
+      if (mustNotWrite(name, gate)) return;
       await getTable(tableName).delete(name);
       await entryRows?.clear(name);
-      broadcastWrite(tableName, name, echo);
-    } catch (error) {
-      console.error(`Failed to remove item ${name} from Dexie:`, error);
+      broadcastWrite(tableName, name, gate.echo);
+      return;
     }
+    const plan = entryRows?.plan(name, value);
+    const jsonString = plan ? plan.json : JSON.stringify(value);
+    if (await unchanged.alreadyStored(name, jsonString)) return;
+
+    // Encrypt only if configured AND the active provider actually encrypts
+    // (PlaintextKeyProvider does not). getItem tolerates plaintext rows: it
+    // gates decryption on the "ENC:" prefix (encryption.ts isEncrypted()).
+    const encrypts = encrypt && activeKeyProvider()?.isEncrypted() !== false;
+    const seal = async (json: string): Promise<string> =>
+      encrypts ? encryptValue(json, await getEncryptionKey()) : json;
+    const dataToStore = await seal(jsonString);
+
+    // Checked here because any of them can happen while we were encrypting.
+    const mayWrite = () => !mustNotWrite(name, gate);
+    if (!mayWrite()) return;
+    if (!(entryRows && plan)) {
+      await getTable(tableName).put(createStorageRecord(name, dataToStore));
+    } else if (!(await entryRows.commit(name, plan, dataToStore, seal, mayWrite))) return;
+    unchanged.remember(name, jsonString, dataToStore);
+    broadcastWrite(tableName, name, gate.echo);
   };
 
   /**
@@ -428,7 +429,7 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
   const setGated = async (name: string, value: StorageValue<T>, gate: WriteGate) => {
     if (typeof window === 'undefined') return;
     if (!(await mayChange(name, 'write', gate))) return;
-    await serializedWrite<PendingChange>(failKey(name), { value, gate }, applyTo(name));
+    await enqueue(name, value, gate);
   };
 
   const removeNow = async (name: string): Promise<void> => {
@@ -436,7 +437,7 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
     const gate = captureWriteGate(failKey(name));
     if (!(await mayChange(name, 'remove', gate))) return;
     // Same queue as writes, so a delete cannot be overtaken by an older write.
-    await serializedWrite<PendingChange>(failKey(name), { value: null, gate }, applyTo(name));
+    await enqueue(name, null, gate);
   };
 
   const storage: PersistStorage<T> = {
@@ -480,45 +481,6 @@ export const dexieStorageAdapters = Object.fromEntries(
 ) as Record<StorageTableName, () => PersistStorage<unknown>>;
 
 /**
- * Check if Dexie storage is available and healthy
- */
-export async function checkDexieStorageHealth(): Promise<{
-  available: boolean;
-  healthy: boolean;
-  error?: string;
-}> {
-  if (typeof window === 'undefined') {
-    return { available: false, healthy: false, error: 'Not in browser environment' };
-  }
-
-  try {
-    if (!('indexedDB' in window)) {
-      return { available: false, healthy: false, error: 'IndexedDB not available' };
-    }
-
-    // Try to open the database
-    await db.open();
-
-    // Check if we can read/write
-    await db.metadata.put({ key: 'health-check', value: Date.now().toString() });
-    const result = await db.metadata.get('health-check');
-    await db.metadata.delete('health-check');
-
-    if (!result) {
-      return { available: true, healthy: false, error: 'Read/write test failed' };
-    }
-
-    return { available: true, healthy: true };
-  } catch (error) {
-    return {
-      available: true,
-      healthy: false,
-      error: error instanceof Error ? error.message : 'Unknown error',
-    };
-  }
-}
-
-/**
  * Clear all Dexie storage (for logout/reset)
  */
 export async function clearDexieStorage(): Promise<void> {
@@ -537,6 +499,9 @@ export async function clearDexieStorage(): Promise<void> {
         api.secrets.clear(),
         api.externalSecrets?.clear(),
         api.vault.clear(),
+        // Every request sent, with its URL, and the kept copies of the database.
+        api.log.clear(),
+        api.savedData.deleteCopies(),
       ]);
     }
   }

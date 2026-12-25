@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Floater } from '@/components/ui/spatial';
@@ -238,7 +239,14 @@ export default function ImportDialog({
 
   // Only the desktop app shows the checkbox; elsewhere this returns its input.
   const withStoredSecrets = async (collection: Collection) =>
-    storeSecretsAsHandles ? convertCollectionSecretsToHandles(collection) : collection;
+    storeSecretsAsHandles
+      ? convertCollectionSecretsToHandles(collection, (description) =>
+          toast.warning(`"${collection.name}" was imported`, {
+            duration: Infinity,
+            description,
+          })
+        )
+      : collection;
 
   const commitPendingImport = async (outcome: PendingOutcome) => {
     assertValidEnvironments('kind' in outcome ? [outcome.environment] : outcome.environments);

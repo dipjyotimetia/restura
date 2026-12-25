@@ -26,6 +26,31 @@ const getStoreCtor = () => require('electron-store').default;
 
 export const MAX_CORRUPT_BACKUPS = 3;
 
+/** A store whose unreadable file was set aside, so everything in it is missing. */
+export interface ResetStoreFile {
+  store: string;
+  /** File name of the kept original, next to the store. */
+  keptAs: string;
+}
+
+const resetFiles: ResetStoreFile[] = [];
+const resetListeners = new Set<(file: ResetStoreFile) => void>();
+
+/** Stores reset since the app started; they open on first use, so more can follow. */
+export function listResetStoreFiles(): readonly ResetStoreFile[] {
+  return resetFiles;
+}
+
+export function onStoreFileReset(listener: (file: ResetStoreFile) => void): () => void {
+  resetListeners.add(listener);
+  return () => resetListeners.delete(listener);
+}
+
+function announceReset(file: ResetStoreFile): void {
+  resetFiles.push(file);
+  for (const listener of resetListeners) listener(file);
+}
+
 export interface ResilientStoreOptions {
   name: string;
   encryptionKey?: string;
@@ -68,7 +93,7 @@ function backupName(base: string, when: Date): string {
   return `${base}.corrupt-${when.toISOString().replace(/[:.]/g, '-')}.json`;
 }
 
-function backupUnreadableFile(file: string): void {
+function backupUnreadableFile(file: string): string {
   const dir = path.dirname(file);
   const base = path.basename(file, path.extname(file));
   const prefix = `${base}.corrupt-`;
@@ -109,6 +134,7 @@ function backupUnreadableFile(file: string): void {
       // Best-effort pruning.
     }
   }
+  return target;
 }
 
 function open(options: ResilientStoreOptions): ResilientStore {
@@ -128,8 +154,9 @@ export function createResilientStore<T = ResilientStore>(options: ResilientStore
       store: options.name,
       reason: err instanceof Error ? err.constructor.name : 'unknown',
     });
+    let keptAs: string;
     try {
-      backupUnreadableFile(resolveStorePath(options));
+      keptAs = backupUnreadableFile(resolveStorePath(options));
     } catch (backupErr) {
       // Refuse to open (and thereby overwrite) a file we could not preserve.
       log.error('could not back up unreadable store file; leaving it in place', {
@@ -138,6 +165,7 @@ export function createResilientStore<T = ResilientStore>(options: ResilientStore
       });
       throw err;
     }
+    announceReset({ store: options.name, keptAs });
     return open(options) as T;
   }
 }

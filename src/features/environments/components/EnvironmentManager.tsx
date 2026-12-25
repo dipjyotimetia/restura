@@ -23,6 +23,7 @@ import { cn } from '@/lib/shared/utils';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import type { Environment, KeyValue } from '@/types';
 import { duplicateEnvironment, subEnvironmentDeleteRefusal } from '../lib/environmentActions';
+import { useShownEnvironment } from '../lib/showEnvironment';
 
 interface EnvironmentManagerProps {
   open: boolean;
@@ -228,6 +229,7 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
     setSelectedEnvId(id);
     setView('env');
   };
+  useShownEnvironment(selectEnv);
   const [deleteDialogOpen, setDeleteDialogOpen] = useState(false);
   const [envToDelete, setEnvToDelete] = useState<string | null>(null);
 

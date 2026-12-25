@@ -16,6 +16,7 @@ import { coerceToInlineSecret, isInlineSecretRef } from '@shared/secrets/secret-
 import type { AuthConfig, Collection, CollectionItem, HttpRequest, Request } from '@/types';
 import { SECRET_FIELDS_BY_AUTH_BLOCK } from './auth-secret-fields';
 import { getElectronAPI, isElectron } from './platform';
+import { createSecretBatcher, refusedSecretsMessage, type SecretsStore } from './secretBatch';
 
 type SecretBlock = keyof typeof SECRET_FIELDS_BY_AUTH_BLOCK;
 
@@ -160,11 +161,10 @@ const SENSITIVE_AUTH_PATHS: ReadonlyArray<[keyof AuthConfig, readonly string[]]>
  */
 export async function convertInlineSecretsToHandles(
   auth: AuthConfig | undefined,
-  labelPrefix: string
+  labelPrefix: string,
+  store = desktopSecretBatcher()?.store
 ): Promise<AuthConfig | undefined> {
-  if (!auth || !isElectron()) return auth;
-  const api = getElectronAPI();
-  if (!api?.secrets?.store) return auth;
+  if (!auth || !store) return auth;
 
   const next = JSON.parse(JSON.stringify(auth)) as AuthConfig;
   for (const [method, fields] of SENSITIVE_AUTH_PATHS) {
@@ -172,11 +172,7 @@ export async function convertInlineSecretsToHandles(
     if (!block) continue;
     for (const field of fields) {
       const label = `${labelPrefix}/${method}.${field}`;
-      const handle = await inlineSecretToHandle(
-        (args) => api.secrets.store(args),
-        block[field],
-        label
-      );
+      const handle = await inlineSecretToHandle(store, block[field], label);
       if (handle) block[field] = handle;
     }
   }
@@ -196,16 +192,10 @@ async function inlineSecretToHandle(
         ? (current as { value: string }).value
         : '';
   if (plaintext === '') return undefined;
-  // A rejected invoke (e.g. the secret channel's rate limit on a very
-  // large import burst) must degrade exactly like `!result.ok`: keep the
-  // inline value and move on. Letting it throw would abort the whole
-  // import via Promise.all and orphan every handle already stored.
-  try {
-    const result = await store({ value: plaintext, label });
-    return result.ok ? { kind: 'handle', id: result.id, label } : undefined;
-  } catch {
-    return undefined;
-  }
+  // A refused secret stays inline (and is counted, see `onRefused`): failing
+  // here would abort the whole import and orphan every handle already stored.
+  const result = await store({ value: plaintext, label });
+  return result.ok ? { kind: 'handle', id: result.id, label } : undefined;
 }
 
 /** A request's own proxy password (a pasted `curl -x http://user:pass@…`) as a handle. */
@@ -277,17 +267,32 @@ function ancestorForChildren(
  * (`<collection>/<folder>/...`), not the request's.
  */
 export async function convertCollectionSecretsToHandles(
-  collection: Collection
+  collection: Collection,
+  /** Gets a message for the user when the keychain store refused some; those stay in place. */
+  onRefused?: (message: string) => void
 ): Promise<Collection> {
   if (!isElectron()) return collection;
-  const api = getElectronAPI();
-  const store: SecretsStore | undefined = api?.secrets?.store
-    ? (args) => api.secrets.store(args)
-    : undefined;
+  const batcher = desktopSecretBatcher();
+  const converted = await convertCollection(collection, batcher?.store);
+  const refused = batcher?.refused() ?? 0;
+  if (refused > 0) onRefused?.(refusedSecretsMessage(refused));
+  return converted;
+}
+
+function desktopSecretBatcher() {
+  const secrets = isElectron() ? getElectronAPI()?.secrets : undefined;
+  return secrets && createSecretBatcher((batch) => secrets.storeMany(batch));
+}
+
+async function convertCollection(
+  collection: Collection,
+  store: SecretsStore | undefined
+): Promise<Collection> {
   // An ancestor's auth is converted before its children so they can reuse it.
   const auth = await convertInlineSecretsToHandles(
     collection.auth,
-    `${collection.name}/<collection>`
+    `${collection.name}/<collection>`,
+    store
   );
   const ancestor = ancestorForChildren(collection, collection.auth, auth, undefined);
   const items = await Promise.all(
@@ -309,7 +314,11 @@ async function convertItemSecretsToHandles(
 ): Promise<CollectionItem> {
   if (item.type === 'folder') {
     // Folder-level default auth carries secrets too (mirrors collection.auth).
-    const auth = await convertInlineSecretsToHandles(item.auth, `${prefix}/${item.name}/<folder>`);
+    const auth = await convertInlineSecretsToHandles(
+      item.auth,
+      `${prefix}/${item.name}/<folder>`,
+      store
+    );
     const ancestor = ancestorForChildren(item, item.auth, auth, inherited);
     const items = await Promise.all(
       (item.items ?? []).map((sub) =>
@@ -331,18 +340,13 @@ async function convertItemSecretsToHandles(
     const auth =
       inherited && isConfiguredAuth(req.auth) && sameAuth(req.auth, inherited.original)
         ? (structuredClone(inherited.converted) as AuthConfig)
-        : await convertInlineSecretsToHandles(req.auth, `${prefix}/${item.name}`);
+        : await convertInlineSecretsToHandles(req.auth, `${prefix}/${item.name}`, store);
     if (auth) {
       return { ...item, request: { ...req, auth } as typeof item.request, ...bag };
     }
   }
   return { ...item, ...bag };
 }
-
-type SecretsStore = (args: {
-  value: string;
-  label: string;
-}) => Promise<{ ok: true; id: string } | { ok: false; error: string }>;
 
 /**
  * Convert one Postman auth parameter value (v2.1 `[{ key, value }]` entry or
@@ -384,12 +388,8 @@ async function credentialToHandle(
   // A non-string credential (number, boolean, object) cannot become a handle
   // and must not persist in plaintext either: blank it.
   if (typeof value !== 'string') return '';
-  try {
-    const result = await store({ value, label });
-    return result.ok ? { kind: 'handle', id: result.id, label } : '';
-  } catch {
-    return '';
-  }
+  const result = await store({ value, label });
+  return result.ok ? { kind: 'handle', id: result.id, label } : '';
 }
 
 /**
