@@ -231,7 +231,8 @@ export function buildExportFile(
   return {
     filename: `restura-console-${ts}.sh`,
     mimeType: 'text/x-shellscript',
-    contents: `#!/usr/bin/env bash\nset -euo pipefail\n\n${entriesToCurlBatch(entries)}\n`,
+    // No `-e`: one request that fails must not keep the others from running.
+    contents: `#!/usr/bin/env bash\nset -uo pipefail\n\n${entriesToCurlBatch(entries)}\n`,
     excludedEntries: entries.filter((entry) => !isHttpExportCompatible(entry)).length,
   };
 }
