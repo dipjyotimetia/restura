@@ -240,7 +240,7 @@ export function useCollectionRun() {
         const show = () => {
           if (!isCurrent()) return;
           lastEmit.current = performance.now();
-          setProgress(p);
+          setProgress({ ...p, results: [...p.results] });
         };
         const wait = lastEmit.current + 100 - performance.now();
         if (p.done || wait <= 0) show();

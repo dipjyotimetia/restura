@@ -147,7 +147,8 @@ export interface RunProgress {
   completed: number;
   total: number;
   current?: { itemName: string; iteration: number };
-  results: CollectionRequestResult[];
+  /** The run's own list, which keeps growing: copy it to keep this state. */
+  results: readonly CollectionRequestResult[];
   done: boolean;
   /** How the run ended; only on the last (`done`) update. */
   outcome?: CollectionRunResult['outcome'];
@@ -252,7 +253,7 @@ async function runCollectionWithPool(
       completed: results.length,
       total,
       ...(current ? { current } : {}),
-      results: [...results],
+      results,
       done,
       ...(outcome ? { outcome } : {}),
     });
