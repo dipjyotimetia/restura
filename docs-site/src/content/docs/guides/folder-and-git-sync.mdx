@@ -45,7 +45,7 @@ For a git-backed collection, the **Sync** button in the desktop Git dialog does 
 In order, Sync:
 
 1. Saves the collection to its folder, if it has edits that are only in the app so far. When the files also changed on disk, Sync stops and asks you to resolve that conflict first.
-2. Checks that the changed paths are collection files. Other changed paths are refused and listed, so Sync never commits them for you. That includes a [file Restura cannot read](/guides/collections/#files-restura-cannot-read), for example one with conflict markers.
+2. Checks that the changed paths are collection files or workflows that Restura saved in `workflows/`. Other changed paths are refused and listed, so Sync never commits them for you. That includes a [file Restura cannot read](/guides/collections/#files-restura-cannot-read), for example one with conflict markers.
 3. Scans the collection for inline secrets.
 4. Commits the collection files (the optional **Sync note** becomes part of the commit message).
 5. Fetches, then fast-forwards, or merges through the structured conflict resolver when history diverged.

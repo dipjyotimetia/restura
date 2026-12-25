@@ -106,12 +106,17 @@ The Git dialog supports status and diffs, staging, commits, branches, fetch/pull
 1. **Fetch** to refresh remote-tracking branches.
 2. Under **Branches**, select a non-current local or remote branch and choose **Merge branch**. Restura pins the merge to the commit shown when you selected it, so a moving remote ref cannot silently change the operation.
 3. If Git reports conflicts, choose each file under **Merge interrupted**:
-   - OpenCollection YAML gets field-level choices for mapping values. Lists remain atomic, avoiding surprising item-by-item merges.
+   - OpenCollection YAML gets field-level choices. Headers, params and variables are listed by name, one row each; other lists are taken as a whole.
    - Other text files show base, local, and incoming versions with an editable result.
+   - A request that one person deleted and the other changed can be kept or deleted.
    - Binary, oversized, and symlink conflicts offer whole-file choices. Submodules must be resolved with Git outside Restura.
 4. When all conflicts are resolved, review the merge message and choose **Commit merge**. This is an ordinary non-fast-forward Git commit, so configured signing still applies.
 
 You can close the dialog or restart Restura during a conflict; reopening **Git…** reconstructs the merge from Git’s metadata and index. **Abort merge** restores the exact pre-merge state after confirmation.
+
+During a merge the dialog offers no **Unstage** or **Discard**, because either would drop the other person's changes to that file. **Stage** still marks a file as resolved after you fixed it in a text editor, but not while it has conflict markers.
+
+Restura merges two of its own files without asking: the list of files it manages (`.restura-managed-files.json`) and the positions of workflow steps on the canvas. If both of you moved the same step, yours stays.
 
 Restura runs Git with repository hooks disabled (`core.hooksPath` set to the null device) and `diff.external` turned off, so hooks such as husky or commitlint do not run for commits, merges or pulls made from Restura's Git dialog; run them from a terminal if you rely on them. Restura's file access also refuses paths inside `.git/`.
 
@@ -121,12 +126,14 @@ Merging requires a clean working tree and an attached branch. Restura will not s
 
 **Sync** at the top of the Git dialog runs the whole round trip for the current branch:
 
-1. Sync commits only collection files: the root `opencollection.yml`, request files and folder metadata that Restura can load, Restura's `.restura-managed-files.json` ownership manifest (file names and hashes only), plus collection YAML files you deleted. Symbolic links are never committed. If anything else in the collection folder changed (for example a `.env` file, or a YAML file that is not a valid collection file), Sync stops and lists those paths. Remove them, add them to `.gitignore`, or commit them yourself.
+1. Sync commits only collection files: the root `opencollection.yml`, request files and folder metadata that Restura can load, Restura's `.restura-managed-files.json` ownership manifest (file names and hashes only), the three files of each [workflow](/guides/workflows/) in `workflows/`, plus collection YAML files you deleted. Symbolic links are never committed. If anything else in the collection folder changed (for example a `.env` file, or a YAML file that is not a valid collection file), Sync stops and lists those paths. Remove them, add them to `.gitignore`, or commit them yourself.
 2. It scans the collection for inline secrets (tokens, passwords, secret variables stored as plain values). If it finds any, Sync stops and reports how many, never the values. Move them to the secret vault or an environment and try again. Otherwise it commits the changes as `Sync from Restura: N changes`, plus the optional note you typed.
 3. It fetches the branch's remote, taken from the branch's Git config (`branch.<name>.remote`, `pushRemote`, `remote.pushDefault`). If you are only behind, it fast-forwards. If both sides have new commits, it starts a merge with the same structured resolver described above. When there are conflicts, Sync pauses: resolve them, then choose **Continue sync**, which commits the merge and pushes. If the collection is a subfolder of a larger repository, a merge needs the rest of the repository to be clean: Sync checks this before it commits anything and lists the files outside the collection that have changes.
 4. Before pushing, it scans the collection files in every commit that would be pushed, including commits you made outside Restura and the merge commit, and refuses to push if any of them contains an inline secret. Removing the secret in a later commit is not enough, because the earlier commit would still be pushed: rewrite the unpushed history first (amend, interactive rebase, or `git reset --soft` to the remote branch and sync again). If more than 200 commits would be pushed, Sync refuses rather than scanning part of the history; push that history yourself from a terminal, then use Sync again. A branch without an upstream is published with `--set-upstream`. If the push is rejected because the remote moved, Restura fetches again and tells you to sync once more. Other push errors are shown as reported by the remote.
 
 If no remote is configured, Sync offers **Add remote and sync**. Only `https://`, `ssh://` and `git@host:path` URLs are accepted; local paths, `file://` and other transports are refused, both when adding a remote and for every URL of an existing remote. Sync refuses a detached HEAD, a branch whose upstream is a local branch, and any in-progress rebase, cherry-pick or revert. If the commit fails (for example, no `user.name` is configured), Sync unstages its changes and reports the error. Errors are shown with credentials in URLs and access tokens removed; fix authentication in your credential manager or SSH agent.
+
+While Sync, Fetch, Pull or Push waits for the remote, the dialog says so and offers **Cancel**, also after you closed and reopened it. Restura gives up on a remote that does not answer within 60 seconds. Cancelling loses nothing: a commit that Sync already made stays on your computer.
 
 Sync is available in the desktop app only. It does not need the cloud collection-sync setting; it is an extension of the local Git feature. The CLI has no Sync command: it reads a checked-out repository, which you sync with your own `git`.
 
@@ -144,7 +151,7 @@ Restura never writes, renames or deletes such a file:
 - **Commit** and **Sync** in the Git dialog refuse to commit the file, and say why. A damaged file that your remote already has does not block **Sync**, so it can bring a teammate's fix.
 - Folder sync does not merge outside changes into unsaved edits while a file cannot be read. It asks you to choose instead.
 
-Only the root `opencollection.yml` has to be readable. If it is not, the folder does not open, the message names the line, and Restura does not save over it.
+Only the root `opencollection.yml` has to be readable. If it is not, the folder does not open, the message names the line, and Restura does not save over it. A folder that was open before stays in the sidebar as it was, and **Git…** still works there: when a merge left the conflict, choose **Resolve in Git…** in the notice.
 
 YAML files that are not requests, such as an API description, are ignored as before. The [CLI](/reference/cli/#supported-collection-formats) does not skip a damaged file: the run fails.
 

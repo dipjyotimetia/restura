@@ -175,6 +175,26 @@ describe.skipIf(!gitAvailable)('a merge never loses the other side without a wor
     expect(JSON.parse(read(LAYOUT)).nodes).toEqual({ a: { x: 5, y: 0 }, b: { x: 9, y: 0 } });
   });
 
+  it('a request added to a folder the other person renamed goes into the renamed folder', async () => {
+    const old = read('users/old.yaml');
+    const users = read(USERS);
+    const outcome = await merge(
+      { 'users/new.yaml': requestYaml('https://new.example', 'New') },
+      {
+        'people/get-users.yaml': users,
+        'people/old.yaml': old,
+        [USERS]: null,
+        'users/old.yaml': null,
+      }
+    );
+    expect(outcome.kind).toBe('ready-to-commit');
+    expect(git('ls-files', 'users', 'people').split('\n')).toEqual([
+      'people/get-users.yaml',
+      'people/new.yaml',
+      'people/old.yaml',
+    ]);
+  });
+
   it('suggests a commit message without the note Git adds about conflicts', async () => {
     const outcome = await bothChangeUsers();
     if (outcome.kind !== 'conflicted') throw new Error('expected a conflict');
