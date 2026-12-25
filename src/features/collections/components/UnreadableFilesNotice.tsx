@@ -1,13 +1,17 @@
 import type { ItemFiles } from '@shared/opencollection/item-files';
-import { FOLDER_META, type UnreadableFile } from '@shared/opencollection/unreadable-files';
+import {
+  FOLDER_META,
+  hasConflictMarkers,
+  type UnreadableFile,
+} from '@shared/opencollection/unreadable-files';
 import { AlertTriangle, FileSearch, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { revealCollectionFile } from '@/store/lib/fileCollectionShell';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import {
   openCollectionFromDirectory,
-  revealCollectionFile,
   useFileCollectionStore,
 } from '@/store/useFileCollectionStore';
 import type { CollectionItem } from '@/types';
@@ -48,7 +52,14 @@ function namesByFile(
  * The files of a folder collection that Restura could not read. It stays until
  * they are fixed: a reload after the fix clears it.
  */
-export function UnreadableFilesNotice({ collectionId }: { collectionId: string }) {
+export function UnreadableFilesNotice({
+  collectionId,
+  onGit,
+}: {
+  collectionId: string;
+  /** Opens the Git dialog, where a paused merge is resolved. */
+  onGit?: () => void;
+}) {
   const info = useFileCollectionStore((state) => state.fileCollections[collectionId]);
   const collection = useCollectionStore((state) =>
     state.collections.find(({ id }) => id === collectionId)
@@ -121,6 +132,11 @@ export function UnreadableFilesNotice({ collectionId }: { collectionId: string }
           onClick={() => setShowAll(!showAll)}
         >
           {showAll ? 'Show fewer' : `Show ${files.length - SHOWN} more`}
+        </Button>
+      )}
+      {onGit && files.some(hasConflictMarkers) && (
+        <Button variant="outline" size="sm" className="mt-1 h-6 px-1.5 text-sp-11" onClick={onGit}>
+          Resolve in Git…
         </Button>
       )}
       <p className="mt-1 text-sp-muted">

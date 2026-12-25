@@ -1,4 +1,7 @@
 import { isSecretFieldName, isSecretVariableName } from '../../secrets/key-value-redaction';
+import { REFERENCE_ONLY_VALUE } from '../../secrets/reference-only';
+
+export { REFERENCE_ONLY_VALUE };
 
 /**
  * String-level credential redaction for the `_postman` sidecar (ADR 0034):
@@ -10,13 +13,6 @@ import { isSecretFieldName, isSecretVariableName } from '../../secrets/key-value
  */
 
 export type Counter = { n: number } | undefined;
-
-/**
- * A value made only of `{{name}}` references, `:` and whitespace: pointers, not
- * secrets. Names follow `shared/variables/tokens.ts` (`{{my key}}`, no line break,
- * not blank). Any literal character outside a reference fails it.
- */
-export const REFERENCE_ONLY_VALUE = /^\s*(?:\{\{(?!\s*\}\})[^{}\r\n\u2028\u2029]+\}\}[\s:]*)+$/;
 
 function isSecretText(value: string): boolean {
   const v = value.trim();

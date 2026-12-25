@@ -4,13 +4,11 @@ import { deleteCollectionWithCleanup } from '@/features/collections/lib/deleteCo
 import { loadContractSpec } from '@/features/contracts/lib/specLoader';
 import { countCollectionInlineSecrets } from '@/lib/shared/collection-secret-redaction';
 import { getElectronAPI } from '@/lib/shared/platform';
+import { openCollectionInExplorer } from '@/store/lib/fileCollectionShell';
+import { showConflicts } from '@/store/lib/folderConflicts';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
-import {
-  openCollectionInExplorer,
-  syncFileCollection,
-  useFileCollectionStore,
-} from '@/store/useFileCollectionStore';
+import { syncFileCollection, useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import { useMockStore } from '@/store/useMockStore';
 import { useRequestStore } from '@/store/useRequestStore';
@@ -370,6 +368,11 @@ export function useCollectionSidebarCommands() {
   }, []);
 
   const handleSyncCollection = useCallback(async (collectionId: string) => {
+    const info = useFileCollectionStore.getState().getFileInfo(collectionId);
+    if (info?.syncState === 'conflict') {
+      showConflicts(collectionId);
+      return;
+    }
     const result = await syncFileCollection(collectionId);
     if (!result.success) toast.error('Collection sync failed', { description: result.error });
   }, []);

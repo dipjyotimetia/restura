@@ -3,6 +3,7 @@
  * still has conflict markers, or that Restura cannot read for another reason.
  */
 
+import { readFile } from 'node:fs/promises';
 import {
   loadCollectionDirectory,
   UnreadableFileError,
@@ -10,9 +11,56 @@ import {
 import {
   CONFLICT_MARKER,
   describeUnreadable,
+  hasConflictMarkers,
   type UnreadableFile,
 } from '@shared/opencollection/unreadable-files';
-import { GitError, listPaths, runGit } from './git-runtime';
+import { GitError, listPaths, resolveWithin, runGit } from './git-runtime';
+
+/**
+ * During a merge the index holds the other side's work and which conflicts are
+ * open. Taking a file out of it, or restoring it from HEAD, would drop that
+ * side without a word, and the merge commit would then push the loss.
+ */
+export async function assertNoMerge(dir: string, action: 'discard' | 'unstage'): Promise<void> {
+  const mergeHead = await runGit(dir, ['rev-parse', '-q', '--verify', 'MERGE_HEAD']).catch(
+    () => ''
+  );
+  if (!mergeHead.trim()) return;
+  throw new GitError(
+    `Cannot ${action} files during a merge: the other side's changes to them would be lost. Resolve the conflicts and commit the merge, or abort it.`,
+    'merge-in-progress'
+  );
+}
+
+/** Staging an unmerged file calls it resolved: refuse one that still has the markers in it. */
+export async function assertNoConflictMarkers(dir: string, paths: string[]): Promise<void> {
+  const raw = await runGit(dir, ['ls-files', '-u', '-z', '--', ...paths]);
+  const unmerged = new Set(
+    raw
+      .split('\0')
+      .filter(Boolean)
+      .map((record) => record.slice(record.indexOf('\t') + 1))
+  );
+  const marked: string[] = [];
+  for (const file of unmerged) {
+    const text = await readFile(resolveWithin(dir, file), 'utf8').catch(() => '');
+    if (CONFLICT_MARKER.test(text)) marked.push(file);
+  }
+  if (marked.length === 0) return;
+  throw new GitError(
+    `Nothing was staged. These files still have Git conflict markers: ${listPaths(marked)}. Resolve the conflicts first.`,
+    'invalid-collection-file'
+  );
+}
+
+/** Check a merge commit: no conflict may be left, not even in a file nobody staged. */
+export async function assertMergeReadable(
+  dir: string,
+  unreadable: readonly UnreadableFile[]
+): Promise<void> {
+  await assertStagedReadable(dir, unreadable);
+  await assertNoneIncluded(dir, unreadable.filter(hasConflictMarkers), ['status', '--porcelain']);
+}
 
 /** Check a commit of the paths named, of everything (`all`), or of what is staged. */
 export async function assertCommitReadable(
@@ -30,7 +78,7 @@ export async function assertCommitReadable(
 }
 
 /** Check a commit of what is staged, given what cannot be read in the folder. */
-export async function assertStagedReadable(
+async function assertStagedReadable(
   dir: string,
   unreadable: readonly UnreadableFile[]
 ): Promise<void> {

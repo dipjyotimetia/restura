@@ -2,6 +2,7 @@ import { protocolSecretValueSchema } from '@shared/protocol/secret-value-schema'
 import type { ProtocolSecretRef, ProtocolSecretValue } from '@shared/protocol/types';
 import { type ZodType, z } from 'zod';
 import { externalSecretProviderSchema } from './external-secret-profile';
+import { isLiteralText, isReferenceOnly } from './reference-only';
 
 /**
  * SecretRef — discriminated union representing a secret value that may be
@@ -119,15 +120,24 @@ export function describeSecret(value: SecretValue | undefined): string {
  *  - inline → empty inline (preserves shape, drops value)
  *  - handle → handle (already opaque)
  *  - string → empty string
+ *  - only `{{variable}}` references (`Bearer {{token}}`) → kept: a pointer, not a secret
  *
  * Use this in exporters, log redactors, and the MCP server's
  * tool-input/output payloads.
  */
 export function redactSecret(value: SecretValue | undefined): SecretValue {
   if (value === undefined) return '';
-  if (typeof value === 'string') return '';
-  if (value.kind === 'inline') return { kind: 'inline', value: '' };
+  if (typeof value === 'string') return isReferenceOnly(value) ? value : '';
+  if (value.kind === 'inline' && !isReferenceOnly(value.value)) {
+    return { kind: 'inline', value: '' };
+  }
   return value;
+}
+
+/** Whether {@link redactSecret} would remove anything: a non-empty inline literal. */
+export function holdsPlaintext(value: SecretValue | undefined): boolean {
+  if (isSecretHandle(value) || isExternalSecretRef(value)) return false;
+  return isLiteralText(unwrapSecret(value));
 }
 
 /** Wrap a plain string into an inline SecretRef. Used at migration boundaries. */

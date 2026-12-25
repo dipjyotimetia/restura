@@ -26,6 +26,7 @@ export const GIT_IPC = {
     mergeComplete: 'git:merge:complete',
     sync: 'git:sync',
     setRemote: 'git:remote:set',
+    cancel: 'git:cancel',
     worktreeFingerprint: 'git:worktree:fingerprint',
   },
 } as const;

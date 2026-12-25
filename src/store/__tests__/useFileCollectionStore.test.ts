@@ -740,11 +740,12 @@ describe('file collection operations', () => {
       loadCollectionFromDirectory,
       saveCollectionToDirectory,
       syncFileCollection,
-      selectCollectionDirectory,
       exportCollectionToFiles,
-      openCollectionInExplorer,
       initFileCollectionWatcher,
     } = await import('../useFileCollectionStore');
+    const { openCollectionInExplorer, selectCollectionDirectory } = await import(
+      '../lib/fileCollectionShell'
+    );
     const collection = { id: 'c1', name: 'Demo', items: [] };
 
     await expect(loadCollectionFromDirectory('/tmp/demo')).resolves.toMatchObject({
@@ -782,10 +783,11 @@ describe('file collection operations', () => {
       useFileCollectionStore,
       saveCollectionToDirectory,
       syncFileCollection,
-      selectCollectionDirectory,
       exportCollectionToFiles,
-      openCollectionInExplorer,
     } = await import('../useFileCollectionStore');
+    const { openCollectionInExplorer, selectCollectionDirectory } = await import(
+      '../lib/fileCollectionShell'
+    );
     const { useCollectionStore } = await import('../useCollectionStore');
     const collection = { id: 'c1', name: 'Demo', items: [] };
     const saveToDirectory = vi

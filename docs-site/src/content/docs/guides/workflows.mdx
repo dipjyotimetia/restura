@@ -60,7 +60,7 @@ Open a collection's **Workflows** sidebar tab to edit OWS JSON, the **Inputs & v
 
 In the **Graph** tab, add blocks from the palette, drag them to arrange the view, and edit them in the inspector. **Undo / Redo** (`Cmd/Ctrl+Z`, `Cmd/Ctrl+Shift+Z`) step through graph edits. A whole drag, or all the typing in one field, counts as a single step, and panning or zooming is never recorded. Select a block and press `Delete` / `Backspace` (or **Delete block** in the inspector) to remove it. Use the full-screen button for more room. Edits stay a draft until **Validate & save**; quitting the desktop app with an unsaved draft asks whether to save it.
 
-Desktop filesystem projects watch the workspace root; OWS artifacts therefore show up in the existing Git status, diff, stage, and commit views. The CLI discovers and validates the same artifacts and executes the safe HTTP profile through its existing HTTP executor.
+Desktop filesystem projects watch the workspace root; OWS artifacts therefore show up in the existing Git status, diff, stage, and commit views, and one-click **Sync** commits them with the collection. The CLI discovers and validates the same artifacts and executes the safe HTTP profile through its existing HTTP executor.
 
 <Aside title="Removed behavior">
 Legacy Restura workflow envelopes, the proprietary DAG/canvas nodes, QuickJS transforms/templates/displays, and custom protocol exchanges are not supported.

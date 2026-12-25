@@ -192,6 +192,10 @@ export interface ElectronGitAPI {
   ) => Promise<
     { ok: true; result: { remote: string } } | { ok: false; error: string; code?: string }
   >;
+  /** Stop a command that waits on the remote; `cancelled` is false when none is running. */
+  cancel: (
+    directoryPath: string
+  ) => Promise<{ ok: true; cancelled: boolean } | { ok: false; error: string; code?: string }>;
   /** Hash of the collection folder's files (path + content); null when too large to tell. */
   worktreeFingerprint: (
     directoryPath: string

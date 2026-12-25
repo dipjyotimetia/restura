@@ -2,6 +2,7 @@
 import * as fsp from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
+import { postmanBlockedReasonFor } from '@shared/collections/postman/auth-guard';
 import { addItem, moveItem, updateItem } from '@shared/collections/tree-edit';
 import type { UnreadableFile } from '@shared/opencollection/unreadable-files';
 import type { Collection, CollectionItem } from '@shared/types';
@@ -174,7 +175,7 @@ describe('a folder collection with files that cannot be read', () => {
       expect.objectContaining({ path: 'team/new.yaml', kind: 'not-loaded' }),
     ]);
     // What was deleted in the app is gone; what it never showed is not.
-    expect(await list()).not.toContain('orders.yaml');
+    expect(await list()).not.toContain('orders.yml');
     expect(await list()).toEqual(expect.arrayContaining(['team/_folder.yaml', 'team/new.yaml']));
     expect(await manifest()).toEqual(
       expect.arrayContaining(['team/_folder.yaml', 'team/new.yaml'])
@@ -198,8 +199,7 @@ describe('a folder collection with files that cannot be read', () => {
     expect(await read('users/get.yml')).toBe(CONFLICT);
     expect(await list()).toEqual([
       'opencollection.yml',
-      'orders-2.yaml',
-      'people/_folder.yaml',
+      'orders-2.yml',
       'users/_folder.yaml',
       'users/get.yml',
     ]);
@@ -212,28 +212,28 @@ describe('a folder collection with files that cannot be read', () => {
     const { collection, itemFiles } = await load();
     const users = find(collection!.items, 'Users');
     const edited = updateItem(collection!, users.id, { name: 'Users 2' });
-    await write('people/users.yaml', CONFLICT);
+    await write('users/get.yml', CONFLICT);
     // Seen by a load and by two saves: none of them forgets it.
     await load();
     for (let i = 0; i < 2; i += 1) {
-      const held = await save(edited, { itemFiles: itemFiles!, unreadable: ['people/users.yaml'] });
+      const held = await save(edited, { itemFiles: itemFiles!, unreadable: ['users/get.yml'] });
       expect(held).toMatchObject({ success: true, heldItems: [users.id] });
-      expect(await manifest()).toContain('people/users.yaml');
+      expect(await manifest()).toContain('users/get.yml');
     }
-    expect(await read('people/users.yaml')).toBe(CONFLICT);
+    expect(await read('users/get.yml')).toBe(CONFLICT);
 
-    await write('people/users.yaml', request('Fixed'));
-    const spared = await save(edited, { itemFiles: itemFiles!, unreadable: ['people/users.yaml'] });
+    await write('users/get.yml', request('Fixed'));
+    const spared = await save(edited, { itemFiles: itemFiles!, unreadable: ['users/get.yml'] });
     expect(spared).toMatchObject({ unreadableFiles: [{ kind: 'not-loaded' }] });
-    expect(await read('people/users.yaml')).toBe(request('Fixed'));
+    expect(await read('users/get.yml')).toBe(request('Fixed'));
     // Keep local: the window releases the file.
     const kept = await save(edited, { itemFiles: spared.itemFiles!, unreadable: [] });
     expect(kept).toMatchObject({ success: true, heldItems: [], unreadableFiles: [] });
     expect(await list()).toEqual([
       'opencollection.yml',
-      'orders.yaml',
-      'people/_folder.yaml',
-      'people/users-2.yaml',
+      'orders.yml',
+      'users/_folder.yaml',
+      'users/users-2.yml',
     ]);
     expect(await manifest()).toEqual(await list());
   });
@@ -266,9 +266,9 @@ describe('a folder collection with files that cannot be read', () => {
     await save(renamed, { itemFiles: saved.itemFiles!, unreadable: [] });
     expect(await list()).toEqual([
       'opencollection.yml',
-      'orders.yaml',
+      'orders.yml',
       'staff/_folder.yaml',
-      'staff/users.yaml',
+      'staff/get.yml',
     ]);
   });
 
@@ -302,9 +302,9 @@ describe('a folder collection with files that cannot be read', () => {
     expect(await list()).toEqual([
       'added.yaml',
       'opencollection.yml',
-      'orders-2.yaml',
-      'people/_folder.yaml',
-      'people/users.yaml',
+      'orders-2.yml',
+      'users/_folder.yaml',
+      'users/get.yml',
     ]);
   });
 
@@ -413,6 +413,37 @@ describe('a folder collection with files that cannot be read', () => {
         unreadable: ['opencollection.yml'],
       })
     ).toMatchObject({ success: true, unreadableFiles: [] });
+  });
+
+  it('lends no credential to requests under settings it could not read, or replaces them', async () => {
+    await write('opencollection.yml', `${ROOT}request:\n  auth: { type: bearer, token: ROOT }\n`);
+    const settings =
+      'info:\n  name: People\n  seq: 3\nrequest:\n  auth: { type: basic, username: ann }\n';
+    await write('users/_folder.yaml', `<<<<<<< HEAD\n${settings}`);
+    const loaded = await load();
+    const collection = loaded.collection!;
+    const users = find(collection.items, 'Users');
+    const requestId = users.request!.id;
+    expect(postmanBlockedReasonFor(collection, requestId, 'Restura')).toBe(
+      'not sent: users/_folder.yaml cannot be read, so the auth of the folder "users" is not known; ' +
+        'Restura will not send another credential in its place. Fix the file, or choose an auth or ' +
+        '"No Auth" for the request.'
+    );
+    // The choice is the user's, and requests outside the folder go out as before.
+    const own = { type: 'none' as const, inherit: false };
+    expect(postmanBlockedReasonFor(collection, requestId, 'Restura', own)).toBeUndefined();
+    const orders = find(collection.items, 'Orders').request!.id;
+    expect(postmanBlockedReasonFor(collection, orders, 'Restura')).toBeUndefined();
+
+    // Fixed since. "Keep local" is about the request that was edited, not about the settings.
+    await write('users/_folder.yaml', settings);
+    const edited = updateItem(collection, users.id, {
+      request: { ...users.request!, url: 'https://edited.test' } as typeof users.request,
+    });
+    const saved = await save(edited, { itemFiles: loaded.itemFiles!, unreadable: [] });
+    expect(saved).toMatchObject({ success: true, heldItems: [] });
+    expect(await read('users/_folder.yaml')).toBe(settings);
+    expect(await read('users/get.yml')).toContain('https://edited.test');
   });
 
   it('protects files in a sub-folder that was closed and can be listed again', async () => {

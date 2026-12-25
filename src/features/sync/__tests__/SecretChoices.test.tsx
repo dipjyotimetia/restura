@@ -15,8 +15,8 @@ vi.mock('@/features/collections/lib/openCollectionItem', () => ({
 }));
 
 const conflicts = [
-  { id: '/request:Login#0', kind: 'item' as const, label: 'Login' },
-  { id: '/removed:request:Old#0', kind: 'removed' as const, label: 'Old' },
+  { id: '/request:Login#0', kind: 'item' as const, label: 'Login', blanks: [] },
+  { id: '/removed:request:Old#0', kind: 'removed' as const, label: 'Old', blanks: [] },
 ];
 
 describe('secret conflict choices (D1)', () => {
@@ -37,8 +37,13 @@ describe('secret conflict choices (D1)', () => {
 
   it('groups each item in its own labelled radiogroup with an escaped radio name', () => {
     const twins = [
-      { id: '/folder:a/request:b#0', kind: 'item' as const, label: 'Login' },
-      { id: '/folder:a%2Frequest%3Ab#0', kind: 'item' as const, label: 'Login' },
+      { id: '/folder:a/request:b#0', kind: 'item' as const, label: 'Login', blanks: [] },
+      {
+        id: '/folder:a%2Frequest%3Ab#0',
+        kind: 'item' as const,
+        label: 'Login',
+        blanks: [],
+      },
     ];
     render(<SecretConflictChoices conflicts={twins} onApply={vi.fn()} />);
     const groups = screen.getAllByRole('radiogroup', { name: 'Choice for Login' });
@@ -53,6 +58,18 @@ describe('secret conflict choices (D1)', () => {
     fireEvent.click(second?.[0] as HTMLElement);
     expect(first?.[1]).toBeChecked();
     expect(second?.[0]).toBeChecked();
+  });
+
+  it('says what each choice costs: which secrets, or whose changes', () => {
+    const lost = { ...conflicts[0], id: 'x', label: 'Pay', blanks: ['auth.bearer.token'] };
+    render(<SecretConflictChoices conflicts={[...conflicts, lost as never]} onApply={vi.fn()} />);
+    const choices = (label: string) =>
+      screen.getByRole('radiogroup', { name: `Choice for ${label}` }).textContent;
+    expect(choices('Login')).toBe(
+      'Take remote (your secrets stay)Keep local (undoes the remote change)'
+    );
+    expect(choices('Pay')).toContain('Take remote (enter again: auth.bearer.token)');
+    expect(choices('Old')).toBe('Accept removalKeep local copy');
   });
 
   it('offers keep-all and take-all', () => {

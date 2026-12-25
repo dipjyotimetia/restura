@@ -11,6 +11,7 @@ import { ShareLinkDialogHost } from '@/features/share/components/ShareLinkEntryP
 import { useElectronMenuExport } from '@/hooks/useElectronMenu';
 import { redactCollectionSecrets } from '@/lib/shared/collection-secret-redaction';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
+import { hideConflict, useConflictOnScreen } from '@/store/lib/folderConflicts';
 import { selectFavoriteIds, selectHistoryCount, useActiveTabField } from '@/store/selectors';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { isElectronEnvironment, useFileCollectionStore } from '@/store/useFileCollectionStore';
@@ -218,9 +219,12 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
   });
 
   // File collection state
-  const conflicts = useFileCollectionStore((state) => state.conflicts);
-  const isFileCollection = useFileCollectionStore((state) => state.isFileCollection);
-  const activeConflict = conflicts.length > 0 ? conflicts[0] : null;
+  // Subscribed, not read through the store's (stable) function: the menus differ,
+  // and the store fills in only after the first render.
+  const fileCollectionIds = useFileCollectionStore(
+    useShallow((state) => Object.keys(state.fileCollections))
+  );
+  const activeConflict = useConflictOnScreen();
 
   // Filter collections based on search query — nested folders included, so a
   // request deep in a folder is found and only the path to it is shown.
@@ -543,7 +547,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
             dropTargetId={dropTargetId}
             hasDraggedItem={() => dragItemRef.current !== null}
             isElectron={isElectronEnvironment()}
-            isFileCollection={isFileCollection}
+            isFileCollection={(collectionId) => fileCollectionIds.includes(collectionId)}
             mockStatus={mockStatus}
             renamingCollectionId={commands.renamingCollectionId}
             collectionRenameValue={commands.collectionRenameValue}
@@ -670,14 +674,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
         )}
         {/* Lazy (desktop file collections only): mounted only while a conflict exists. */}
         {activeConflict && (
-          <ConflictDialog
-            conflict={activeConflict}
-            onClose={() =>
-              useFileCollectionStore
-                .getState()
-                .removeConflict(activeConflict.collectionId, activeConflict.itemId)
-            }
-          />
+          <ConflictDialog conflict={activeConflict} onClose={() => hideConflict(activeConflict)} />
         )}
 
         <ConfirmDialog

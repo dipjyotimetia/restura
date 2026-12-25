@@ -2165,7 +2165,7 @@ describe('collection redaction characterization', () => {
                     {
                       "name": "X-Ref",
                       "secret": true,
-                      "value": "",
+                      "value": "{{ref}}",
                     },
                     {
                       "name": "accept",

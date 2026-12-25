@@ -115,7 +115,7 @@ export function McpAuthPanel({
         onChange={(type) => {
           if (type !== '' && type !== 'inherit' && type !== 'none')
             onChange(authForType(type, auth));
-          else if (!unset) onChange({ type: 'none' });
+          else if (!unset) onChange({ type: 'none', inherit: false });
           else {
             const meaning = type === 'inherit' ? 'inherit' : 'no-auth';
             onChange(withUnsetAuth({ type: 'none' }, meaning, unset.pinInherit));

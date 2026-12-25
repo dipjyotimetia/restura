@@ -17,6 +17,13 @@ export const FOLDER_META = '_folder.yaml';
 /** The first line of a conflict that Git left in a file. */
 export const CONFLICT_MARKER = /^<{7}(?: |$)/m;
 
+/** The reason given for such a file. */
+export const CONFLICT_REASON = 'it still has Git conflict markers (<<<<<<<)';
+
+export function hasConflictMarkers(file: UnreadableFile): boolean {
+  return file.reason === CONFLICT_REASON;
+}
+
 /** One line: file name, line and reason. Never file content. */
 export function describeUnreadable({ path, line, reason, kind }: UnreadableFile): string {
   if (kind === 'yaml') {

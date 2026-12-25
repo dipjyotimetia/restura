@@ -3,6 +3,7 @@ import { lstat, readdir, readFile } from 'node:fs/promises';
 import { basename, join, relative, sep } from 'node:path';
 import { JSON_SCHEMA, load, type YAMLException } from 'js-yaml';
 import type { z } from 'zod';
+import { unknownAuthType } from '../../collections/postman/auth-guard';
 import { isRecord } from '../../object-keys';
 import type { OpenCollection } from '../schemas';
 import {
@@ -15,8 +16,10 @@ import {
   websocketRequestSchema,
 } from '../schemas';
 import { parseOpenCollectionYAML, serializeOpenCollectionYAML } from '../serializer';
+import { compareSiblings } from '../sibling-order';
 import {
   CONFLICT_MARKER,
+  CONFLICT_REASON,
   describeUnreadable,
   FOLDER_META,
   type UnreadableFile,
@@ -144,8 +147,7 @@ function parseYaml(path: string, raw: string): unknown {
   const marker = CONFLICT_MARKER.exec(raw);
   if (marker) {
     const line = raw.slice(0, marker.index).split('\n').length;
-    const reason = 'it still has Git conflict markers (<<<<<<<)';
-    throw new UnreadableFileError({ path, line, kind: 'yaml', reason });
+    throw new UnreadableFileError({ path, line, kind: 'yaml', reason: CONFLICT_REASON });
   }
   try {
     return load(raw, { schema: JSON_SCHEMA });
@@ -216,17 +218,18 @@ async function readItems(dir: string, walk: Walk, rootFile?: string): Promise<un
     report(walk, new UnreadableFileError({ path, kind: 'io', reason: ioReason(error) }));
     return [];
   }
-  // Track each item alongside the source filename so we can break sort ties
-  // deterministically. `readdir` order varies across filesystems; pinning the
-  // tie-break to alphabetical filename keeps CI output stable across OSes.
-  const indexed: Array<{ item: unknown; sortName: string }> = [];
+  const indexed: Array<{ item: object; seq: number | undefined; sortName: string }> = [];
+  const add = (item: object, sortName: string) => {
+    const { info } = item as { info?: { seq?: number } };
+    indexed.push({ item, seq: info?.seq, sortName });
+  };
 
   for (const entry of entries) {
     const fullPath = join(dir, entry.name);
 
     if (entry.isDirectory()) {
       const folder = await readFolder(fullPath, walk);
-      if (folder) indexed.push({ item: folder, sortName: entry.name });
+      if (folder) add(folder, entry.name);
       continue;
     }
 
@@ -241,20 +244,10 @@ async function readItems(dir: string, walk: Walk, rootFile?: string): Promise<un
     if (!item) continue;
     walk.managedFiles.push(relativePath);
     walk.itemFiles.set(item, relativePath);
-    indexed.push({ item, sortName: entry.name });
+    add(item, entry.name);
   }
 
-  // Primary sort: info.seq ascending (missing → MAX_SAFE_INTEGER).
-  // Secondary sort: filename ascending. Together this gives deterministic
-  // output regardless of the underlying filesystem's readdir order.
-  indexed.sort((a, b) => {
-    const sa = (a.item as { info?: { seq?: number } })?.info?.seq ?? Number.MAX_SAFE_INTEGER;
-    const sb = (b.item as { info?: { seq?: number } })?.info?.seq ?? Number.MAX_SAFE_INTEGER;
-    if (sa !== sb) return sa - sb;
-    return a.sortName.localeCompare(b.sortName);
-  });
-
-  return indexed.map((entry) => entry.item);
+  return indexed.sort(compareSiblings).map((entry) => entry.item);
 }
 
 function report(walk: Walk, error: unknown): void {
@@ -295,7 +288,11 @@ async function readFolder(dir: string, walk: Walk): Promise<object | null> {
     hasMeta = true;
   } catch (error) {
     // Missing is fine: the folder is then named after its directory.
-    if (error instanceof UnreadableFileError) walk.unreadableFiles.push(error.file);
+    if (error instanceof UnreadableFileError) {
+      walk.unreadableFiles.push(error.file);
+      // It may have an auth of its own: nothing in it may take one from further up.
+      meta = { ...meta, request: { auth: { type: 'none', unsupported: unknownAuthType(path) } } };
+    }
   }
   const items = await readItems(dir, walk);
   if (!hasMeta && items.length === 0) return null;

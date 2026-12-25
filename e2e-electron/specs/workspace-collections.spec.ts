@@ -41,6 +41,8 @@ const postman = (baseUrl: string, name = NAME) =>
   );
 
 async function importCollection(page: Page, baseUrl: string, name = NAME) {
+  // The sidebar keeps the panel the previous spec chose.
+  await page.getByRole('tab', { name: 'Collections', exact: true }).click();
   await page.getByRole('button', { name: 'Import collection' }).click();
   const dialog = page.getByRole('dialog', { name: 'Import collection' });
   // The dialog keeps the format the previous spec chose.

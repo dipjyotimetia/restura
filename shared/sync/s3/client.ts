@@ -426,6 +426,9 @@ export interface S3Client {
 
 const textDecoder = new TextDecoder();
 
+const CLOCK_CODES = new Set(['RequestTimeTooSkewed', 'RequestExpired']);
+const EXPIRED_CODES = new Set(['ExpiredToken', 'ExpiredTokenException', 'TokenRefreshRequired']);
+
 export function s3ErrorFor(
   status: number,
   body: Uint8Array,
@@ -440,6 +443,21 @@ export function s3ErrorFor(
   }
   const code = parseS3ErrorCode(textDecoder.decode(body.subarray(0, 64 * 1024)));
   const tag = code ? `${status} ${code}` : String(status);
+  // These come as 400 or 403, depending on the provider.
+  if (code && CLOCK_CODES.has(code)) {
+    return new S3Error(
+      'access-denied',
+      `The bucket refused the request because the clock is wrong (${tag}). Set the date and time of this computer (or of your Restura server), then try again.`,
+      status
+    );
+  }
+  if (code && EXPIRED_CODES.has(code)) {
+    return new S3Error(
+      'access-denied',
+      `The credentials for this bucket have expired (${tag}). Enter new ones, then try again.`,
+      status
+    );
+  }
   if (status === 401 || status === 403) {
     return new S3Error(
       'access-denied',

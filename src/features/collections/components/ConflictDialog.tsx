@@ -143,7 +143,9 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
     <Dialog open={!!conflict} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader icon={AlertTriangle} tone="warning">
-          <DialogTitle>File changed on disk</DialogTitle>
+          <DialogTitle>
+            {conflict.unsavedOnly ? 'Unsaved changes' : 'File changed on disk'}
+          </DialogTitle>
           <DialogDescription>
             {/* The store words this for what changed the disk and whether sync archives. */}
             {conflict.message ??
@@ -160,22 +162,24 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
             </div>
           </div>
 
-          <div className="grid grid-cols-2 gap-4 text-sm">
-            <div className="space-y-1">
-              <div className="font-medium">Your version</div>
-              <div className="flex items-center gap-1 text-muted-foreground">
-                <Clock className="h-3 w-3" />
-                {formatTime(conflict.localModified)}
+          {!conflict.unsavedOnly && (
+            <div className="grid grid-cols-2 gap-4 text-sm">
+              <div className="space-y-1">
+                <div className="font-medium">Your version</div>
+                <div className="flex items-center gap-1 text-muted-foreground">
+                  <Clock className="h-3 w-3" />
+                  {formatTime(conflict.localModified)}
+                </div>
+              </div>
+              <div className="space-y-1">
+                <div className="font-medium">External version</div>
+                <div className="flex items-center gap-1 text-muted-foreground">
+                  <Clock className="h-3 w-3" />
+                  {formatTime(conflict.externalModified)}
+                </div>
               </div>
             </div>
-            <div className="space-y-1">
-              <div className="font-medium">External version</div>
-              <div className="flex items-center gap-1 text-muted-foreground">
-                <Clock className="h-3 w-3" />
-                {formatTime(conflict.externalModified)}
-              </div>
-            </div>
-          </div>
+          )}
         </div>
 
         <DialogFooter>

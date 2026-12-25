@@ -150,3 +150,9 @@ sealed by the keychain fails closed while the keychain is unavailable: its
 store stays unopened that session instead of being reset or regenerated
 (`electron/main/security/encrypted-key.ts`). Linux `basic_text` storage is
 reported as plaintext in the keychain status.
+
+**Update 2026-12-25:** A value made only of `{{variable}}` references, with an
+optional scheme word before it (`Bearer {{token}}`), is not an inline secret.
+Every redactor keeps it (`shared/secrets/reference-only.ts`); before, each had
+its own rule, and folder saves, exports and sync blanked it. The resolution
+rules above do not change.

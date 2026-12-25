@@ -249,3 +249,27 @@ describe('authHasPlaintextSecret', () => {
     expect(authHasPlaintextSecret({ type: 'bearer', bearer: { token: '' } })).toBe(false);
   });
 });
+
+describe('values of only {{variable}} references', () => {
+  const auth = {
+    type: 'oauth2',
+    bearer: { token: 'Bearer {{token}}' },
+    oauth2: { clientSecret: { kind: 'inline', value: '{{a}}{{b}}' } },
+  };
+
+  it('are kept and not reported: they hold no secret', () => {
+    expect(redactAuthForExport(auth)).toEqual(auth);
+    expect(authHasPlaintextSecret(auth)).toBe(false);
+    const variables = [{ key: 'mine', value: '{{other}}', secret: true }];
+    expect(redactSecretVariablesForExport(variables)).toEqual(variables);
+  });
+
+  it('lose their protection with one literal character', () => {
+    const literal = { type: 'bearer', bearer: { token: { kind: 'inline', value: 'x{{token}}' } } };
+    expect(redactAuthForExport(literal)).toEqual({
+      type: 'bearer',
+      bearer: { token: { kind: 'inline', value: '' } },
+    });
+    expect(authHasPlaintextSecret(literal)).toBe(true);
+  });
+});

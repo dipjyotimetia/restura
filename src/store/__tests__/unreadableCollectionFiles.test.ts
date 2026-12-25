@@ -8,6 +8,7 @@ vi.mock('sonner', () => ({ toast: { warning, error: vi.fn(), success: vi.fn() } 
 
 vi.mock('@/features/sync/persistedBindings', () => ({ hasBucketBinding: async () => false }));
 
+import { revealCollectionFile } from '../lib/fileCollectionShell';
 import { useCollectionStore } from '../useCollectionStore';
 import {
   exportCollectionToFiles,
@@ -15,7 +16,6 @@ import {
   keepLocalVersion,
   loadCollectionFromDirectory,
   restoreFileCollectionWatchers,
-  revealCollectionFile,
   syncFileCollection,
   useFileCollectionStore,
 } from '../useFileCollectionStore';
@@ -170,6 +170,7 @@ describe('files of a folder collection that cannot be read', () => {
     expect(lastView()).toEqual({
       itemFiles: { [users]: 'users.yaml' },
       unreadable: ['users.yaml'],
+      isOpen: true,
     });
     expect(useFileCollectionStore.getState().conflicts).toEqual([]);
 

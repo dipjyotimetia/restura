@@ -85,6 +85,7 @@ export const integrationApi: IntegrationApi = {
         url,
         ...(name !== undefined ? { name } : {}),
       }),
+    cancel: (directoryPath) => ipcRenderer.invoke(IPC.git.cancel, { directoryPath }),
     worktreeFingerprint: (directoryPath) =>
       ipcRenderer.invoke(IPC.git.worktreeFingerprint, { directoryPath }),
   },

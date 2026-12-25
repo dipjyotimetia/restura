@@ -7,10 +7,11 @@ import {
 import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
-import { GitChangeGroup } from '@/components/shared/GitChangeGroup';
+import { GitChangeGroup, isUnmerged } from '@/components/shared/GitChangeGroup';
 import { GitMergeResolver } from '@/components/shared/GitMergeResolver';
 import { GitSyncBar } from '@/components/shared/GitSyncBar';
 import { GitUnsavedNotice } from '@/components/shared/GitUnsavedNotice';
+import { GitWaiting } from '@/components/shared/GitWaiting';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -94,7 +95,9 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
   const outsideChanges = status?.outsideChanges ?? 0;
 
   const localBranches = branches.filter((b) => !b.isRemote);
-  const stagedFiles = changedFiles.filter((file) => file.staged !== '.' && file.staged !== '?');
+  const stagedFiles = changedFiles.filter(
+    (file) => file.staged !== '.' && file.staged !== '?' && !isUnmerged(file)
+  );
   const unstagedFiles = changedFiles.filter((file) => file.staged === '?' || file.unstaged !== '.');
   const currentBranch = localBranches.find((branch) => branch.isCurrent);
   const mergeBranches = branches.filter(
@@ -255,6 +258,10 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
 
         <div className="flex-1 min-h-0 overflow-auto p-4 space-y-5">
           {error && <p className="text-sp-12 text-warning font-mono">{error}</p>}
+          <GitWaiting
+            directoryPath={activeDirectoryPath}
+            reading={!status && !error && !notARepo}
+          />
 
           {notARepo ? (
             /* Directory isn't a git repo yet — offer to initialise it (the local
@@ -271,274 +278,288 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
               </Button>
             </section>
           ) : (
-            <>
-              {mergeState?.phase === 'blocked' && (
-                <section className="rounded-sp-btn border border-warning/30 bg-warning/5 p-3">
-                  <div className="text-sp-12 font-medium text-warning">
-                    Finish the active {mergeState.operation} first
-                  </div>
-                  <p className="mt-1 text-sp-11-5 text-sp-muted">
-                    Restura will not alter a merge while another Git operation is active.
-                  </p>
+            // Without an answer from Git there is nothing true to show.
+            status && (
+              <>
+                {mergeState?.phase === 'blocked' && (
+                  <section className="rounded-sp-btn border border-warning/30 bg-warning/5 p-3">
+                    <div className="text-sp-12 font-medium text-warning">
+                      Finish the active {mergeState.operation} first
+                    </div>
+                    <p className="mt-1 text-sp-11-5 text-sp-muted">
+                      Restura will not alter a merge while another Git operation is active.
+                    </p>
+                  </section>
+                )}
+
+                {mergeState?.phase === 'conflicted' && (
+                  <GitMergeResolver
+                    state={mergeState}
+                    busy={busy}
+                    getConflict={getMergeConflict}
+                    resolveConflict={resolveMergeConflict}
+                    onBusyChange={setBusy}
+                  />
+                )}
+
+                {mergeActive && (
+                  <section className="space-y-2 rounded-sp-btn border border-sp-line p-3">
+                    <div className="sp-label">
+                      {mergeState?.phase === 'ready-to-commit'
+                        ? 'Merge ready to commit'
+                        : 'Merge controls'}
+                    </div>
+                    {mergeState?.phase === 'ready-to-commit' && (
+                      <>
+                        <textarea
+                          value={mergeMessage}
+                          onChange={(event) => setMergeMessage(event.target.value)}
+                          aria-label="Merge commit message"
+                          rows={2}
+                          className="w-full resize-none rounded-sp-btn border border-sp-line bg-sp-field px-2.5 py-2 font-mono text-sp-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
+                        />
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          disabled={busy || !mergeMessage.trim()}
+                          onClick={() => void handleCompleteMerge()}
+                        >
+                          Commit merge
+                        </Button>
+                      </>
+                    )}
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy}
+                      onClick={() => setConfirmAbort(true)}
+                      className="ml-2 text-danger hover:bg-danger/10 hover:text-danger"
+                    >
+                      Abort merge
+                    </Button>
+                  </section>
+                )}
+
+                {gitSyncAvailable && (
+                  <GitSyncBar
+                    mergeState={mergeState}
+                    busy={busy}
+                    mergeMessage={mergeMessage}
+                    onBusyChange={setBusy}
+                    sync={saveAndSync}
+                    setRemote={setRemote}
+                  />
+                )}
+
+                <section className="rounded-sp-btn border border-sp-line p-2.5 flex items-center gap-3 text-sp-12 font-mono">
+                  <span className="text-sp-text">{status.branch ?? 'Detached HEAD'}</span>
+                  <span className="text-sp-dim">{currentBranch?.upstream ?? 'No upstream'}</span>
+                  <span className="ml-auto text-sp-muted">
+                    ↑{status?.ahead ?? 0} ↓{status?.behind ?? 0}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy || mergeActive}
+                    onClick={() => void handleSync('fetch')}
+                    className="h-6 px-2 text-sp-accent"
+                  >
+                    Fetch
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy || mergeActive || !status?.clean}
+                    onClick={() => void handleSync('pull')}
+                    className="h-6 px-2 text-sp-accent"
+                  >
+                    Pull
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={busy || mergeActive}
+                    onClick={() => void handleSync('push')}
+                    className="h-6 px-2 text-sp-accent"
+                  >
+                    Push
+                  </Button>
                 </section>
-              )}
 
-              {mergeState?.phase === 'conflicted' && (
-                <GitMergeResolver
-                  state={mergeState}
-                  busy={busy}
-                  getConflict={getMergeConflict}
-                  resolveConflict={resolveMergeConflict}
-                  onBusyChange={setBusy}
-                />
-              )}
-
-              {mergeActive && (
-                <section className="space-y-2 rounded-sp-btn border border-sp-line p-3">
-                  <div className="sp-label">
-                    {mergeState?.phase === 'ready-to-commit'
-                      ? 'Merge ready to commit'
-                      : 'Merge controls'}
-                  </div>
-                  {mergeState?.phase === 'ready-to-commit' && (
+                {/* Changes + commit */}
+                <section className="space-y-2">
+                  <div className="sp-label">Changes ({changedFiles.length})</div>
+                  <GitUnsavedNotice
+                    directoryPath={activeDirectoryPath}
+                    busy={busy || mergeActive}
+                    onSaved={() => void refresh()}
+                  />
+                  {outsideChanges > 0 && (
+                    <p className="text-sp-12 text-sp-muted">
+                      {outsideChanges} changed file{outsideChanges === 1 ? '' : 's'} elsewhere in
+                      this repository. Commit or stash {outsideChanges === 1 ? 'it' : 'them'} with
+                      your Git client before you pull or merge.
+                    </p>
+                  )}
+                  {mergeActive && changedFiles.length > 0 && (
+                    <p className="text-sp-12 text-sp-muted">
+                      Files cannot be unstaged or discarded during a merge: that would drop the
+                      other side’s changes to them. Abort the merge to go back.
+                    </p>
+                  )}
+                  {changedFiles.length === 0 ? (
+                    <p className="text-sp-12 text-sp-dim font-mono">
+                      {outsideChanges > 0 ? 'No changes in this collection' : 'Working tree clean'}
+                    </p>
+                  ) : (
                     <>
+                      <GitChangeGroup
+                        title="Staged"
+                        files={stagedFiles}
+                        busy={busy}
+                        merging={mergeActive}
+                        onAction={handleFileAction}
+                        onDiff={handleDiff}
+                        onDiscard={setDiscardTarget}
+                      />
+                      <GitChangeGroup
+                        title="Unstaged"
+                        files={unstagedFiles}
+                        busy={busy}
+                        merging={mergeActive}
+                        onAction={handleFileAction}
+                        onDiff={handleDiff}
+                        onDiscard={setDiscardTarget}
+                      />
                       <textarea
-                        value={mergeMessage}
-                        onChange={(event) => setMergeMessage(event.target.value)}
-                        aria-label="Merge commit message"
+                        value={message}
+                        onChange={(e) => setMessage(e.target.value)}
+                        aria-label="Commit message"
+                        placeholder="Commit message"
                         rows={2}
-                        className="w-full resize-none rounded-sp-btn border border-sp-line bg-sp-field px-2.5 py-2 font-mono text-sp-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
+                        className="w-full px-2.5 py-2 rounded-sp-btn bg-sp-field border border-sp-line text-sp-12 font-mono focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong resize-none"
                       />
                       <Button
                         variant="outline"
                         size="sm"
-                        disabled={busy || !mergeMessage.trim()}
-                        onClick={() => void handleCompleteMerge()}
+                        disabled={
+                          busy || mergeActive || !message.trim() || stagedFiles.length === 0
+                        }
+                        onClick={handleCommit}
                       >
-                        Commit merge
+                        <GitCommitIcon className="h-3.5 w-3.5" />
+                        Commit index ({stagedFiles.length} file{stagedFiles.length === 1 ? '' : 's'}
+                        )
                       </Button>
                     </>
                   )}
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy}
-                    onClick={() => setConfirmAbort(true)}
-                    className="ml-2 text-danger hover:bg-danger/10 hover:text-danger"
-                  >
-                    Abort merge
-                  </Button>
                 </section>
-              )}
 
-              {gitSyncAvailable && (
-                <GitSyncBar
-                  mergeState={mergeState}
-                  busy={busy}
-                  mergeMessage={mergeMessage}
-                  onBusyChange={setBusy}
-                  sync={saveAndSync}
-                  setRemote={setRemote}
-                />
-              )}
-
-              <section className="rounded-sp-btn border border-sp-line p-2.5 flex items-center gap-3 text-sp-12 font-mono">
-                <span className="text-sp-text">{status?.branch ?? 'Detached HEAD'}</span>
-                <span className="text-sp-dim">{currentBranch?.upstream ?? 'No upstream'}</span>
-                <span className="ml-auto text-sp-muted">
-                  ↑{status?.ahead ?? 0} ↓{status?.behind ?? 0}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy || mergeActive}
-                  onClick={() => void handleSync('fetch')}
-                  className="h-6 px-2 text-sp-accent"
-                >
-                  Fetch
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy || mergeActive || !status?.clean}
-                  onClick={() => void handleSync('pull')}
-                  className="h-6 px-2 text-sp-accent"
-                >
-                  Pull
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={busy || mergeActive}
-                  onClick={() => void handleSync('push')}
-                  className="h-6 px-2 text-sp-accent"
-                >
-                  Push
-                </Button>
-              </section>
-
-              {/* Changes + commit */}
-              <section className="space-y-2">
-                <div className="sp-label">Changes ({changedFiles.length})</div>
-                <GitUnsavedNotice
-                  directoryPath={activeDirectoryPath}
-                  busy={busy || mergeActive}
-                  onSaved={() => void refresh()}
-                />
-                {outsideChanges > 0 && (
-                  <p className="text-sp-12 text-sp-muted">
-                    {outsideChanges} changed file{outsideChanges === 1 ? '' : 's'} elsewhere in this
-                    repository. Commit or stash {outsideChanges === 1 ? 'it' : 'them'} with your Git
-                    client before you pull or merge.
-                  </p>
+                {visibleDiff && (
+                  <section className="space-y-2">
+                    <div className="sp-label">File diff: {visibleDiff.path}</div>
+                    <pre className="max-h-56 overflow-auto rounded-sp-btn border border-sp-line p-2 text-sp-11-5 font-mono whitespace-pre-wrap">
+                      {visibleDiff.text}
+                    </pre>
+                  </section>
                 )}
-                {changedFiles.length === 0 ? (
-                  <p className="text-sp-12 text-sp-dim font-mono">
-                    {outsideChanges > 0 ? 'No changes in this collection' : 'Working tree clean'}
-                  </p>
-                ) : (
-                  <>
-                    <GitChangeGroup
-                      title="Staged"
-                      files={stagedFiles}
-                      busy={busy}
-                      onAction={handleFileAction}
-                      onDiff={handleDiff}
-                      onDiscard={setDiscardTarget}
-                    />
-                    <GitChangeGroup
-                      title="Unstaged"
-                      files={unstagedFiles}
-                      busy={busy}
-                      onAction={handleFileAction}
-                      onDiff={handleDiff}
-                      onDiscard={setDiscardTarget}
-                    />
-                    <textarea
-                      value={message}
-                      onChange={(e) => setMessage(e.target.value)}
-                      aria-label="Commit message"
-                      placeholder="Commit message"
-                      rows={2}
-                      className="w-full px-2.5 py-2 rounded-sp-btn bg-sp-field border border-sp-line text-sp-12 font-mono focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong resize-none"
-                    />
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      disabled={busy || mergeActive || !message.trim() || stagedFiles.length === 0}
-                      onClick={handleCommit}
-                    >
-                      <GitCommitIcon className="h-3.5 w-3.5" />
-                      Commit index ({stagedFiles.length} file{stagedFiles.length === 1 ? '' : 's'})
-                    </Button>
-                  </>
-                )}
-              </section>
 
-              {visibleDiff && (
+                {/* Branches */}
                 <section className="space-y-2">
-                  <div className="sp-label">File diff: {visibleDiff.path}</div>
-                  <pre className="max-h-56 overflow-auto rounded-sp-btn border border-sp-line p-2 text-sp-11-5 font-mono whitespace-pre-wrap">
-                    {visibleDiff.text}
-                  </pre>
-                </section>
-              )}
-
-              {/* Branches */}
-              <section className="space-y-2">
-                <div className="sp-label">Branches</div>
-                <div className="rounded-sp-btn border border-sp-line max-h-40 overflow-auto p-1">
-                  {localBranches.map((b) => (
+                  <div className="sp-label">Branches</div>
+                  <div className="rounded-sp-btn border border-sp-line max-h-40 overflow-auto p-1">
+                    {localBranches.map((b) => (
+                      <Button
+                        key={b.name}
+                        variant="ghost"
+                        size="sm"
+                        disabled={busy || mergeActive || b.isCurrent}
+                        onClick={() => handleCheckout(b.name)}
+                        className="h-auto w-full justify-start gap-2 px-2 py-1.5 disabled:cursor-default disabled:opacity-100"
+                      >
+                        {b.isCurrent ? (
+                          <Check className="h-3.5 w-3.5 text-sp-accent shrink-0" />
+                        ) : (
+                          <span className="w-3.5 shrink-0" />
+                        )}
+                        <span
+                          className={cn(
+                            'font-mono text-sp-12 truncate',
+                            b.isCurrent ? 'text-sp-text' : 'text-sp-muted'
+                          )}
+                        >
+                          {b.name}
+                        </span>
+                      </Button>
+                    ))}
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <select
+                      value={mergeSource}
+                      onChange={(event) => setMergeSource(event.target.value)}
+                      aria-label="Merge source"
+                      disabled={
+                        busy || mergeActive || mergeState?.phase === 'blocked' || !status?.clean
+                      }
+                      className="h-7 min-w-0 flex-1 rounded-sp-btn border border-sp-line bg-sp-field px-2 font-mono text-sp-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong disabled:opacity-50"
+                    >
+                      <option value="">Select branch to merge</option>
+                      {mergeBranches.map((branch) => (
+                        <option key={branch.name} value={branch.name}>
+                          {branch.name}
+                        </option>
+                      ))}
+                    </select>
                     <Button
-                      key={b.name}
                       variant="ghost"
                       size="sm"
-                      disabled={busy || mergeActive || b.isCurrent}
-                      onClick={() => handleCheckout(b.name)}
-                      className="h-auto w-full justify-start gap-2 px-2 py-1.5 disabled:cursor-default disabled:opacity-100"
+                      disabled={
+                        busy ||
+                        mergeActive ||
+                        mergeState?.phase === 'blocked' ||
+                        !status?.clean ||
+                        !mergeSource
+                      }
+                      onClick={() => void handleStartMerge()}
+                      className="text-sp-accent"
                     >
-                      {b.isCurrent ? (
-                        <Check className="h-3.5 w-3.5 text-sp-accent shrink-0" />
-                      ) : (
-                        <span className="w-3.5 shrink-0" />
-                      )}
-                      <span
-                        className={cn(
-                          'font-mono text-sp-12 truncate',
-                          b.isCurrent ? 'text-sp-text' : 'text-sp-muted'
-                        )}
-                      >
-                        {b.name}
-                      </span>
+                      Merge branch
                     </Button>
-                  ))}
-                </div>
-                <div className="flex items-center gap-2">
-                  <select
-                    value={mergeSource}
-                    onChange={(event) => setMergeSource(event.target.value)}
-                    aria-label="Merge source"
-                    disabled={
-                      busy || mergeActive || mergeState?.phase === 'blocked' || !status?.clean
-                    }
-                    className="h-7 min-w-0 flex-1 rounded-sp-btn border border-sp-line bg-sp-field px-2 font-mono text-sp-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong disabled:opacity-50"
-                  >
-                    <option value="">Select branch to merge</option>
-                    {mergeBranches.map((branch) => (
-                      <option key={branch.name} value={branch.name}>
-                        {branch.name}
-                      </option>
-                    ))}
-                  </select>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={
-                      busy ||
-                      mergeActive ||
-                      mergeState?.phase === 'blocked' ||
-                      !status?.clean ||
-                      !mergeSource
-                    }
-                    onClick={() => void handleStartMerge()}
-                    className="text-sp-accent"
-                  >
-                    Merge branch
-                  </Button>
-                </div>
-                <div className="flex items-center gap-2">
-                  <input
-                    value={newBranch}
-                    onChange={(e) => setNewBranch(e.target.value)}
-                    aria-label="New branch name"
-                    placeholder="new-branch-name"
-                    className="flex-1 h-7 px-2 rounded-sp-btn bg-sp-field border border-sp-line text-sp-12 font-mono focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
-                  />
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    disabled={busy || mergeActive || !newBranch.trim()}
-                    onClick={handleCreateBranch}
-                    className="text-sp-muted"
-                  >
-                    Create
-                  </Button>
-                </div>
-              </section>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <input
+                      value={newBranch}
+                      onChange={(e) => setNewBranch(e.target.value)}
+                      aria-label="New branch name"
+                      placeholder="new-branch-name"
+                      className="flex-1 h-7 px-2 rounded-sp-btn bg-sp-field border border-sp-line text-sp-12 font-mono focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
+                    />
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={busy || mergeActive || !newBranch.trim()}
+                      onClick={handleCreateBranch}
+                      className="text-sp-muted"
+                    >
+                      Create
+                    </Button>
+                  </div>
+                </section>
 
-              {/* Recent commits */}
-              <section className="space-y-2">
-                <div className="sp-label">Recent commits</div>
-                <div className="space-y-1">
-                  {log.map((c) => (
-                    <div key={c.sha} className="flex items-baseline gap-2 text-sp-12">
-                      <span className="font-mono text-sp-dim">{c.abbreviatedSha}</span>
-                      <span className="text-sp-text truncate">{c.subject}</span>
-                    </div>
-                  ))}
-                </div>
-              </section>
-            </>
+                {/* Recent commits */}
+                <section className="space-y-2">
+                  <div className="sp-label">Recent commits</div>
+                  <div className="space-y-1">
+                    {log.map((c) => (
+                      <div key={c.sha} className="flex items-baseline gap-2 text-sp-12">
+                        <span className="font-mono text-sp-dim">{c.abbreviatedSha}</span>
+                        <span className="text-sp-text truncate">{c.subject}</span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              </>
+            )
           )}
         </div>
       </DialogContent>

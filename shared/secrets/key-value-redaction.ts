@@ -21,6 +21,7 @@
  */
 
 import { CREDENTIAL_HEADER_NAMES } from '@shared/protocol/credential-header-names';
+import { isLiteralValue } from './reference-only';
 
 export interface SecretableRow {
   key: string;
@@ -183,8 +184,9 @@ export function isSecretVariableName(name: string): boolean {
   return isSecretFieldName(name);
 }
 
-function rowIsSecret(row: SecretableRow): boolean {
-  return row.secret === true || isSecretFieldName(row.key);
+/** A value of only `{{variable}}` references names where the secret is, and holds none. */
+function rowHoldsSecret(row: SecretableRow): boolean {
+  return isLiteralValue(row.value) && (row.secret === true || isSecretFieldName(row.key));
 }
 
 /** Blank the value of every secret-bearing row; non-secret rows pass through. */
@@ -192,11 +194,11 @@ export function redactSecretKeyValues<T extends SecretableRow>(
   rows: readonly T[] | undefined
 ): T[] | undefined {
   if (!rows) return rows as T[] | undefined;
-  return rows.map((row) => (rowIsSecret(row) && row.value !== '' ? { ...row, value: '' } : row));
+  return rows.map((row) => (rowHoldsSecret(row) ? { ...row, value: '' } : row));
 }
 
 /** Count secret-bearing rows that still hold a non-empty plaintext value. */
 export function countSecretKeyValues(rows: readonly SecretableRow[] | undefined): number {
   if (!rows) return 0;
-  return rows.reduce((n, row) => (rowIsSecret(row) && row.value !== '' ? n + 1 : n), 0);
+  return rows.reduce((n, row) => (rowHoldsSecret(row) ? n + 1 : n), 0);
 }

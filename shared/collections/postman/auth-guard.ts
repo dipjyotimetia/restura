@@ -87,6 +87,22 @@ const ORIGIN_LABEL: Readonly<Record<string, string>> = {
   opencollection: 'OpenCollection',
 };
 
+const UNREADABLE_FILE = 'unreadable-file:';
+
+/** The "type" for the auth of a folder whose settings file could not be read: it is not known. */
+export function unknownAuthType(settingsFile: string): string {
+  return `${UNREADABLE_FILE}${settingsFile}`;
+}
+
+/** The settings file that could not be read, when that is why the auth of `node` is not known. */
+export function unreadSettingsFile(node: object): string | undefined {
+  return unreadFileOf(hasUnsupportedPostmanAuth(node) ?? '');
+}
+
+function unreadFileOf(type: string): string | undefined {
+  return type.startsWith(UNREADABLE_FILE) ? type.slice(UNREADABLE_FILE.length) : undefined;
+}
+
 /** Tool label + bare type for an unsupported type; importers namespace theirs (`bruno:x`). */
 function sourceOfType(type: string): { label: string; type: string } {
   for (const [origin, label] of Object.entries(ORIGIN_LABEL)) {
@@ -133,6 +149,14 @@ export function postmanAuthBlock(
 /** The user-facing reason for a block; `sender` names who refuses ("the CLI", "Restura"). */
 export function describePostmanAuthBlock(block: PostmanAuthBlock, sender: string): string {
   const from = block.owner ? ` (inherited from "${block.owner}")` : '';
+  const unreadFile = unreadFileOf(block.type);
+  if (unreadFile) {
+    return (
+      `not sent: ${unreadFile} cannot be read, so the auth of the folder "${block.owner ?? ''}" is not ` +
+      `known; ${sender} will not send another credential in its place. Fix the file, or choose an ` +
+      'auth or "No Auth" for the request.'
+    );
+  }
   const { label, type } = sourceOfType(block.type);
   return (
     `not sent: ${label} auth type "${type}"${from} is not supported by Restura (imported as no auth); ` +

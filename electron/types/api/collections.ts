@@ -21,24 +21,36 @@ export interface CollectionFolderStatus {
 }
 
 export interface ElectronCollectionsAPI {
-  loadFromDirectory: (
-    path: string
-  ) => Promise<CollectionFolderStatus & { success: boolean; collection?: unknown; error?: string }>;
+  loadFromDirectory: (path: string) => Promise<
+    CollectionFolderStatus & {
+      success: boolean;
+      collection?: unknown;
+      error?: string;
+      /** The folder is not there (any more). */
+      missing?: true;
+    }
+  >;
   saveToDirectory: (
     collection: unknown,
     path: string,
     /** What this window last knew about the folder, so a save spares what it never saw. */
-    view?: { itemFiles: Record<string, string>; unreadable: string[] }
+    view?: { itemFiles: Record<string, string>; unreadable: string[]; isOpen?: boolean }
   ) => Promise<
     CollectionFolderStatus & {
       success: boolean;
       error?: string;
+      /** The folder is not there (any more). */
+      missing?: true;
       /** Ids of items that were not written because their file cannot be read. */
       heldItems?: string[];
+      /** Files that have other content now, relative to the folder. */
+      rewrittenFiles?: string[];
       /** Present when the save left something out. Item names only, never values. */
       redactions?: {
         credentialsRemovedFrom: string[];
         addressesBlankedIn: string[];
+        /** Their file held a credential, which this save took out. */
+        removedFromFile?: string[];
       };
     }
   >;
@@ -57,7 +69,7 @@ export interface ElectronCollectionsAPI {
     path: string,
     childName: string
   ) => Promise<{ exists: boolean; nonEmpty: boolean }>;
-  watchDirectory: (path: string) => Promise<{ success: boolean; error?: string }>;
+  watchDirectory: (path: string) => Promise<{ success: boolean; error?: string; missing?: true }>;
   unwatchDirectory: (path: string) => Promise<{ success: boolean; error?: string }>;
   selectDirectory: () => Promise<{ canceled: boolean; filePaths?: string[] }>;
   /** Open a collection's folder, or show one file of it in its folder. */
@@ -85,12 +97,15 @@ export interface ElectronCollectionsAPI {
    */
   mergeExternal: (
     collection: unknown,
-    directoryPath: string
+    directoryPath: string,
+    /** The file of each item, as the last load or save gave it. */
+    itemFiles?: Record<string, string>
   ) => Promise<
     | {
         success: true;
         status: 'unchanged' | 'merged' | 'conflicts';
         collection?: unknown;
+        itemFiles?: Record<string, string>;
         conflictPaths?: string[];
         /** Acknowledge with ackMergeExternal once `collection` is adopted. */
         mergeId?: string;
