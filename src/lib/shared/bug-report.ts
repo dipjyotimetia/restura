@@ -48,20 +48,26 @@ function trimDiagnosticText(value: string): string {
   return value.replace(/\s+/g, ' ').trim().slice(0, MAX_DIAGNOSTIC_TEXT_LENGTH);
 }
 
-/** Removes URL query, credentials, and fragment before diagnostics leave the app. */
+/**
+ * A URL the user called, as far as a public issue may show it: scheme and host.
+ * Secrets sit in paths too (`/bot<token>/`, webhook URLs), marked as secret or not.
+ */
+function hostOnly(rawUrl: string): string {
+  const [, scheme = '', authority = '', rest = ''] =
+    /^([a-z][a-z\d+.-]*:\/\/)?([^/?#]*)(.*)$/is.exec(rawUrl) ?? [];
+  const host = authority.slice(authority.lastIndexOf('@') + 1);
+  return `${scheme}${host}${rest === '' || rest === '/' ? rest : '/…'}`;
+}
+
+/** The app's own address: script URLs in a stack trace say where an error came from. */
+const isAppUrl = (rawUrl: string): boolean =>
+  typeof window !== 'undefined' && rawUrl.startsWith(`${window.location.origin}/`);
+
+/** Leaves only the host of any URL but the app's own, before diagnostics leave the app. */
 export function sanitizeBugReportText(value: string): string {
-  const withSafeUrls = value.replace(/https?:\/\/[^\s)'"`]+/g, (rawUrl) => {
-    try {
-      const url = new URL(rawUrl);
-      url.username = '';
-      url.password = '';
-      url.search = '';
-      url.hash = '';
-      return url.toString();
-    } catch {
-      return rawUrl.replace(/[?#][^\s)'"`]*/, '');
-    }
-  });
+  const withSafeUrls = value.replace(/\b(?!file:)[a-z][a-z\d+.-]*:\/\/[^\s)'"`]+/gi, (rawUrl) =>
+    isAppUrl(rawUrl) ? rawUrl.replace(/[?#].*$/, '') : hostOnly(rawUrl)
+  );
 
   return trimDiagnosticText(withSafeUrls)
     .replace(
@@ -127,7 +133,7 @@ function formatDiagnostics(diagnostics: BugReportDiagnostics): string {
   });
   const requests = (diagnostics.requestLogs ?? []).map((entry) => {
     const suffix = entry.error ? ` — ${sanitizeBugReportText(entry.error)}` : '';
-    return `- ${entry.protocol.toUpperCase()} ${entry.method} ${sanitizeBugReportText(entry.url)} → ${entry.status} (${entry.durationMs}ms)${suffix}`;
+    return `- ${entry.protocol.toUpperCase()} ${entry.method} ${sanitizeBugReportText(hostOnly(entry.url))} → ${entry.status} (${entry.durationMs}ms)${suffix}`;
   });
 
   return [
