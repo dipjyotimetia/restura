@@ -41,7 +41,7 @@ const workflow: OwsStoredWorkflow = {
 };
 
 const row = (path: string) => {
-  const item = screen.getByText(path, { selector: 'code' }).closest('li');
+  const item = screen.getByTitle(path).closest('li');
   if (!item) throw new Error(`no row for ${path}`);
   return within(item);
 };
@@ -101,6 +101,11 @@ describe('WorkflowExecutor', () => {
       row(PATH).getByText('Iteration 2: Saved request "Get" returned 500.')
     ).toBeInTheDocument();
     expect(row('/do/2/after').getByText('not run')).toBeInTheDocument();
+    expect(screen.getByText('Run failed')).toHaveAttribute('role', 'status');
+    // A block is listed by its name, set in under the block it is part of.
+    expect(row(PATH).getByText('get')).toBeInTheDocument();
+    expect(screen.getByTitle(PATH).closest('li')).toHaveStyle({ marginLeft: '16px' });
+    expect(screen.getByTitle('/do/2/after').closest('li')).toHaveStyle({ marginLeft: '0px' });
   });
 
   it('counts the runs of a loop that went well, and tells its owner when it is closed', async () => {
@@ -109,6 +114,7 @@ describe('WorkflowExecutor', () => {
     render(<WorkflowExecutor workflow={workflow} open onOpenChange={onOpenChange} />);
     fireEvent.click(screen.getByRole('button', { name: 'Run workflow' }));
     expect(await row(PATH).findByText('success (3 runs)')).toBeInTheDocument();
+    expect(await screen.findByText('Run succeeded')).toHaveAttribute('role', 'status');
     expect(screen.queryByRole('alert')).toBeNull();
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(onOpenChange).toHaveBeenCalledWith(false);
@@ -189,7 +195,7 @@ describe('WorkflowExecutor', () => {
     expect(runRequest).not.toHaveBeenCalled();
 
     press('Run workflow');
-    press('Confirm & run');
+    press('Run mutations');
     await vi.waitFor(() => expect(runRequest).toHaveBeenCalledTimes(1));
     expect(await row('/do/0/drop').findByText('success')).toBeInTheDocument();
   });

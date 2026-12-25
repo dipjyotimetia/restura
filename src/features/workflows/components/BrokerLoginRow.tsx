@@ -7,6 +7,7 @@ import {
 } from '@shared/arazzo/broker-login';
 import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { HelpTip } from '@/components/ui/spatial';
 import { getElectronAPI } from '@/lib/shared/platform';
 import type { ArazzoStoredBrokerLogin } from '@/store/useArazzoWorkflowStore';
 import { type ArazzoLoginDraft, draftLogin, savedSecretFits } from '../lib/arazzoBrokerLogins';
@@ -115,14 +116,14 @@ export function BrokerLoginRow({
   };
 
   return (
-    <li className="space-y-2 rounded-sp-card border border-sp-line bg-sp-surface p-3">
-      <div className="flex items-baseline justify-between gap-2">
-        <span className="font-medium">{server.key}</span>
-        <span className="text-xs text-muted-foreground">
-          {server.protocol.toUpperCase()} · {server.host}
-          {server.requiresAuth ? ' · requires a login' : ''}
-          {saved ? ` · saved${saved.hasPassword ? ' with password' : ''}` : ''}
-        </span>
+    <li className="space-y-2 rounded-sp-card bg-sp-surface-lo p-3">
+      <div className="flex flex-wrap items-baseline gap-x-3">
+        <h3 className="font-medium">{server.key}</h3>
+        <span className="text-xs text-muted-foreground">{kafka ? 'Kafka' : 'MQTT'}</span>
+        <code className="text-xs text-muted-foreground">{server.host}</code>
+        {server.requiresAuth && !saved && (
+          <span className="ml-auto text-xs text-warning">Login required</span>
+        )}
       </div>
       <div className="grid grid-cols-3 max-sm:grid-cols-1 gap-2">
         {kafka ? (
@@ -234,24 +235,30 @@ export function BrokerLoginRow({
             />
           </Field>
         </fieldset>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          Client certificates are offered for TLS servers only (AsyncAPI protocol{' '}
-          {kafka ? 'kafka-secure' : 'mqtts or secure-mqtt'}).
-        </p>
-      )}
+      ) : null}
       {serverProblem ? (
         <p className="text-xs text-destructive" role="alert">
           {serverProblem}
         </p>
       ) : null}
-      <div className="flex justify-end gap-2">
+      <div className="flex items-center gap-2">
+        <div className="mr-auto flex items-center gap-1 text-xs text-muted-foreground">
+          {!secure && (
+            <>
+              No client certificate
+              <HelpTip label={`client certificates for ${server.key}`}>
+                Client certificates need a TLS server. Use the AsyncAPI protocol{' '}
+                {kafka ? 'kafka-secure' : 'mqtts or secure-mqtt'}.
+              </HelpTip>
+            </>
+          )}
+        </div>
         {saved ? (
           <Button variant="outline" size="sm" disabled={busy} onClick={onRemove}>
-            Remove
+            Remove login
           </Button>
         ) : null}
-        <Button size="sm" disabled={busy} onClick={onSave}>
+        <Button variant="outline" size="sm" disabled={busy} onClick={onSave}>
           Save login
         </Button>
       </div>

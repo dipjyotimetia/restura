@@ -76,9 +76,7 @@ describe('WorkflowManager Arazzo import', () => {
     expect(toast.success).toHaveBeenCalledWith(
       'Imported Arazzo "Order to shipment across HTTP, Kafka and MQTT"'
     );
-    expect(
-      screen.queryByText('Chain saved requests, passing values from one response into the next.')
-    ).toBeNull();
+    expect(screen.queryByText('No workflows yet.')).toBeNull();
     expect(screen.getByText('Order to shipment across HTTP, Kafka and MQTT')).toBeInTheDocument();
     // The input is cleared so the same file can be picked again.
     expect(importInput().value).toBe('');
@@ -132,7 +130,7 @@ describe('WorkflowManager Arazzo import', () => {
       new File(['a: [unclosed'], 'shop.openapi.yaml'),
     ]);
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/^Import failed — /))
+      expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/^Import failed: /))
     );
     expect(arazzoDocs()).toEqual([]);
   });
@@ -160,7 +158,7 @@ describe('WorkflowManager OWS workflows', () => {
 
     await user.upload(importInput(), new File(['{ nope'], 'bad.json'));
     await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/^Import failed — /))
+      expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/^Import failed: /))
     );
     expect(names()).toEqual(['shared-flow']);
   });
@@ -168,9 +166,9 @@ describe('WorkflowManager OWS workflows', () => {
   it('creates a workflow with Enter and ignores a blank name', async () => {
     const user = userEvent.setup();
     const handlers = renderManager();
-    await user.click(screen.getAllByRole('button', { name: 'New workflow' })[0] as HTMLElement);
-    const dialog = await screen.findByRole('dialog', { name: 'Create workflow' });
-    const input = within(dialog).getByRole('textbox', { name: 'Workflow name' });
+    await user.click(screen.getByRole('button', { name: 'New workflow' }));
+    const form = await screen.findByRole('form', { name: 'Create workflow' });
+    const input = within(form).getByRole('textbox', { name: 'Workflow name' });
     await user.type(input, '   {Enter}');
     expect(names()).toEqual([]);
     await user.clear(input);
@@ -187,8 +185,6 @@ describe('WorkflowManager OWS workflows', () => {
     });
     seed('plain');
     const handlers = renderManager();
-    expect(screen.getByText('1 bound call')).toBeInTheDocument();
-    expect(screen.getByText('0 bound calls')).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Run workflow orders' }));
     expect(handlers.onRunWorkflow).toHaveBeenCalledWith(
@@ -201,16 +197,16 @@ describe('WorkflowManager OWS workflows', () => {
 
     await user.click(screen.getByRole('button', { name: 'Workflow actions for orders' }));
     await user.click(await screen.findByRole('menuitem', { name: /Rename/ }));
-    await screen.findByRole('dialog', { name: 'Rename workflow' });
+    await screen.findByRole('form', { name: 'Rename workflow' });
     await user.keyboard('{Escape}');
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('form')).toBeNull());
 
     await user.click(screen.getByRole('button', { name: 'Workflow actions for plain' }));
     await user.click(await screen.findByRole('menuitem', { name: /Rename/ }));
-    const dialog = await screen.findByRole('dialog', { name: 'Rename workflow' });
-    await user.clear(within(dialog).getByRole('textbox'));
-    await user.type(within(dialog).getByRole('textbox'), 'Plain V2{Enter}');
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const form = await screen.findByRole('form', { name: 'Rename workflow' });
+    await user.clear(within(form).getByRole('textbox'));
+    await user.type(within(form).getByRole('textbox'), 'Plain V2{Enter}');
+    await waitFor(() => expect(screen.queryByRole('form')).toBeNull());
     expect(names()).toEqual(['orders', 'plain-v2']);
 
     const createObjectURL = vi.fn((_blob: Blob) => 'blob:ows');
@@ -239,7 +235,9 @@ describe('WorkflowManager OWS workflows', () => {
     await user.click(screen.getByRole('button', { name: 'Workflow actions for plain-v2' }));
     await user.click(await screen.findByRole('menuitem', { name: /Delete/ }));
     await user.click(
-      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' })
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Delete workflow',
+      })
     );
     expect(names()).toEqual(['orders']);
   });
@@ -259,19 +257,19 @@ describe('WorkflowManager OWS workflows', () => {
     renderManager();
     await user.click(screen.getByRole('button', { name: 'Workflow actions for orders' }));
     await user.click(await screen.findByRole('menuitem', { name: /Rename/ }));
-    const dialog = await screen.findByRole('dialog', { name: 'Rename workflow' });
-    const input = within(dialog).getByRole('textbox');
+    const form = await screen.findByRole('form', { name: 'Rename workflow' });
+    const input = within(form).getByRole('textbox');
     await user.clear(input);
     await user.type(input, '  {Enter}');
     expect(renameWorkflow).not.toHaveBeenCalled();
     await user.clear(input);
     await user.type(input, 'next');
-    const save = within(dialog).getByRole('button', { name: 'Save' });
+    const save = within(form).getByRole('button', { name: 'Rename workflow' });
     await user.click(save);
-    expect(toast.error).toHaveBeenCalledWith('Rename failed — reserved name');
+    expect(toast.error).toHaveBeenCalledWith('Rename failed: reserved name');
     await user.click(save);
-    expect(toast.error).toHaveBeenLastCalledWith('Rename failed — invalid workflow name');
-    // The dialog stays open so the name can be fixed.
-    expect(screen.getByRole('dialog', { name: 'Rename workflow' })).toBeInTheDocument();
+    expect(toast.error).toHaveBeenLastCalledWith('Rename failed: invalid workflow name');
+    // The form stays open so the name can be fixed.
+    expect(screen.getByRole('form', { name: 'Rename workflow' })).toBeInTheDocument();
   });
 });

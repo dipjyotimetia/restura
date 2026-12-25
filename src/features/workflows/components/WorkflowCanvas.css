@@ -23,103 +23,6 @@
   --xy-minimap-mask-background-color: var(--sp-surface-lo);
   --xy-minimap-node-background-color: color-mix(in oklab, var(--sp-accent) 55%, var(--sp-surface));
   --xy-minimap-node-stroke-color: var(--sp-accent);
-
-  border-color: var(--sp-line);
-}
-
-.workflow-canvas__palette,
-.workflow-canvas__inspector {
-  overflow: auto;
-}
-
-.workflow-canvas__section-label {
-  margin: 0 0 8px;
-  color: var(--sp-text-muted);
-  font-size: 12px;
-  font-weight: 500;
-}
-
-.workflow-canvas__palette-group {
-  display: grid;
-  gap: 4px;
-}
-
-.workflow-canvas__palette-button,
-.workflow-canvas__request-button {
-  display: flex;
-  height: auto;
-  min-height: 52px;
-  width: 100%;
-  justify-content: flex-start;
-  gap: 10px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-sp-btn);
-  padding: 7px 8px;
-  color: var(--sp-text);
-  text-align: left;
-}
-
-.workflow-canvas__request-button {
-  min-height: 38px;
-  align-items: center;
-  padding: 6px 8px;
-  font-size: 11px;
-}
-
-.workflow-canvas__palette-button:hover,
-.workflow-canvas__request-button:hover {
-  border-color: var(--sp-line-strong);
-  background: var(--sp-hover-bg);
-  color: var(--sp-text);
-}
-
-.workflow-canvas__palette-button--compact {
-  min-height: 44px;
-}
-
-.workflow-canvas__palette-button > span:last-child {
-  min-width: 0;
-}
-
-.workflow-canvas__palette-button b {
-  display: block;
-  font-size: 12px;
-  font-weight: 550;
-  line-height: 16px;
-}
-
-.workflow-canvas__palette-button small {
-  display: block;
-  overflow: hidden;
-  color: var(--sp-text-dim);
-  font-size: 11px;
-  line-height: 14px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.workflow-canvas__palette-icon {
-  display: grid;
-  width: 30px;
-  height: 30px;
-  flex: 0 0 30px;
-  place-items: center;
-  border: 1px solid var(--sp-line);
-  border-radius: var(--radius-sp-btn);
-  background: var(--sp-surface-lo);
-  color: var(--sp-accent);
-}
-
-.workflow-canvas__request-method {
-  min-width: 33px;
-  border-radius: var(--radius-sp-chip);
-  background: color-mix(in oklab, var(--color-method-get) 16%, transparent);
-  color: var(--color-method-get);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 20px;
-  text-align: center;
 }
 
 .workflow-canvas__surface {
@@ -132,9 +35,15 @@
   background: var(--wf-node-bg);
   box-shadow: var(--shadow-elevation-2);
   color: var(--sp-text);
-  font-family: var(--font-mono);
-  font-size: 11px;
-  letter-spacing: 0.015em;
+  font-size: 12px;
+}
+
+.workflow-canvas__node-label {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
 }
 
 .workflow-canvas__surface .react-flow__node.selected,
@@ -150,33 +59,6 @@
   border-radius: 15px;
   background: var(--sp-solid);
   color: var(--sp-text-muted);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
-
-.workflow-canvas__surface .workflow-canvas__node--do {
-  border-color: var(--sp-accent);
-}
-
-.workflow-canvas__surface .workflow-canvas__node--for {
-  border-color: var(--color-info);
-}
-
-.workflow-canvas__surface .workflow-canvas__node--try {
-  border-color: var(--color-proto-mcp);
-}
-
-.workflow-canvas__surface .workflow-canvas__node--set {
-  border-color: var(--color-proto-gql);
-}
-
-.workflow-canvas__surface .workflow-canvas__node--wait {
-  border-color: var(--color-warning);
-}
-
-.workflow-canvas__surface .workflow-canvas__node--call {
-  border-color: var(--color-success);
 }
 
 .workflow-canvas__surface .react-flow__controls {
@@ -202,22 +84,4 @@
   .workflow-canvas__surface .react-flow__minimap {
     display: none;
   }
-}
-
-.workflow-canvas__empty-inspector {
-  margin-top: 20px;
-  color: var(--sp-text-dim);
-  font-size: 12px;
-  line-height: 18px;
-}
-
-.workflow-canvas__advanced-note {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 22px;
-  padding-top: 14px;
-  border-top: 1px solid var(--sp-line);
-  color: var(--sp-text-dim);
-  font-size: 11px;
 }

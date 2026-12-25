@@ -103,7 +103,7 @@ describe('ArazzoBrokerLoginsDialog saved logins and failures', () => {
     const user = userEvent.setup();
     render(<ArazzoBrokerLoginsDialog stored={{ ...shop(), sources: {} }} onClose={onClose} />);
     expect(
-      screen.getByText("This document's AsyncAPI sources declare no Kafka or MQTT servers.")
+      screen.getByText("This file's AsyncAPI sources have no Kafka or MQTT servers.")
     ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Done' }));
     await user.keyboard('{Escape}');
@@ -124,10 +124,11 @@ describe('ArazzoBrokerLoginsDialog saved logins and failures', () => {
     const user = userEvent.setup();
     render(<ArazzoBrokerLoginsDialog stored={stored} onClose={vi.fn()} />);
 
-    expect(
-      screen.getByText('KAFKA · localhost:9092 · requires a login · saved with password')
-    ).toBeInTheDocument();
-    expect(screen.getByText('MQTT · localhost:1883 · saved')).toBeInTheDocument();
+    expect(screen.getByText('localhost:9092')).toBeInTheDocument();
+    expect(screen.getByText('localhost:1883')).toBeInTheDocument();
+    // Both are saved, so neither still asks for a login.
+    expect(screen.queryByText('Login required')).toBeNull();
+    expect(screen.getAllByRole('button', { name: 'Remove login' })).toHaveLength(2);
     const [kafkaPassword, mqttPassword] = screen.getAllByLabelText('Password');
     expect(kafkaPassword).toHaveAttribute('placeholder', 'Saved');
     expect(mqttPassword).toHaveAttribute('placeholder', '');
@@ -140,7 +141,7 @@ describe('ArazzoBrokerLoginsDialog saved logins and failures', () => {
       screen.getAllByLabelText('User name').map((input) => (input as HTMLInputElement).value)
     ).toEqual(['svc', 'device']);
 
-    await user.click(screen.getAllByRole('button', { name: 'Remove' })[0] as HTMLElement);
+    await user.click(screen.getAllByRole('button', { name: 'Remove login' })[0] as HTMLElement);
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith('Removed the login for shopEvents.kafka')
     );
@@ -261,8 +262,17 @@ describe('ArazzoBrokerLoginsDialog mechanisms and TLS', () => {
     const user = userEvent.setup();
     render(<ArazzoBrokerLoginsDialog stored={stored} onClose={vi.fn()} />);
     expect(screen.queryByLabelText('CA certificate')).not.toBeInTheDocument();
-    expect(screen.getByText(/AsyncAPI protocol kafka-secure/)).toBeInTheDocument();
-    expect(screen.getByText(/AsyncAPI protocol mqtts or secure-mqtt/)).toBeInTheDocument();
+    for (const [server, protocol] of [
+      ['shopEvents.kafka', 'kafka-secure'],
+      ['shopEvents.mqtt', 'mqtts or secure-mqtt'],
+    ]) {
+      await user.click(
+        screen.getByRole('button', { name: `About client certificates for ${server}` })
+      );
+      expect(await screen.findByRole('tooltip')).toHaveTextContent(
+        `AsyncAPI protocol ${protocol}.`
+      );
+    }
     await user.selectOptions(screen.getByLabelText('SASL mechanism'), '');
     await user.click(screen.getAllByRole('button', { name: 'Save login' })[0] as HTMLElement);
     await waitFor(() =>

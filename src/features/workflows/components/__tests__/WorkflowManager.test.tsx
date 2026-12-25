@@ -9,23 +9,20 @@ describe('WorkflowManager empty state', () => {
     useWorkflowStore.setState({ workflows: [] });
   });
 
-  it('explains workflows and offers a New workflow button that opens the create dialog', async () => {
+  it('offers a New workflow button that names the workflow in the list', async () => {
     const user = userEvent.setup();
     render(
       <WorkflowManager collectionId="c1" onSelectWorkflow={vi.fn()} onRunWorkflow={vi.fn()} />
     );
-    expect(
-      screen.getByText('Chain saved requests, passing values from one response into the next.')
-    ).toBeInTheDocument();
-    expect(screen.queryByText('No workflows yet')).toBeNull();
-    // The header icon button and the empty-state button share the name; the latter has text.
-    const button = screen
-      .getAllByRole('button', { name: 'New workflow' })
-      .find((b) => b.textContent?.includes('New workflow'));
-    expect(button).toBeDefined();
-    await user.click(button as HTMLElement);
-    expect(await screen.findByRole('dialog', { name: 'Create workflow' })).toBeInTheDocument();
-    expect(screen.getByRole('textbox', { name: 'Workflow name' })).toBeInTheDocument();
+    expect(screen.getByText('No workflows yet.')).toBeInTheDocument();
+    const button = screen.getByRole('button', { name: 'New workflow' });
+    await user.click(button);
+    // No dialog before the editor's own.
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Workflow name' })).toHaveFocus();
+    await user.keyboard('{Escape}');
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(button).toHaveFocus();
   });
 });
 
@@ -44,9 +41,9 @@ describe('WorkflowManager names', () => {
       <WorkflowManager collectionId="c1" onSelectWorkflow={vi.fn()} onRunWorkflow={vi.fn()} />
     );
     await user.click(screen.getByRole('button', { name: 'New workflow' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Create workflow' });
-    await user.type(within(dialog).getByRole('textbox', { name: 'Workflow name' }), 'my  FLOW');
-    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+    const form = await screen.findByRole('form', { name: 'Create workflow' });
+    await user.type(within(form).getByRole('textbox', { name: 'Workflow name' }), 'my  FLOW');
+    await user.click(within(form).getByRole('button', { name: 'Create workflow' }));
     expect(names()).toEqual(['my-flow', 'my-flow-2']);
   });
 
@@ -58,9 +55,9 @@ describe('WorkflowManager names', () => {
       <WorkflowManager collectionId="c1" onSelectWorkflow={vi.fn()} onRunWorkflow={vi.fn()} />
     );
     await user.click(screen.getByRole('button', { name: 'New workflow' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Create workflow' });
-    await user.type(within(dialog).getByRole('textbox', { name: 'Workflow name' }), 'My Flow');
-    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+    const form = await screen.findByRole('form', { name: 'Create workflow' });
+    await user.type(within(form).getByRole('textbox', { name: 'Workflow name' }), 'My Flow');
+    await user.click(within(form).getByRole('button', { name: 'Create workflow' }));
     expect(names()).toEqual(['my-flow', 'my-flow-2', 'my-flow-3']);
   });
 
@@ -73,12 +70,24 @@ describe('WorkflowManager names', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Workflow actions for other' }));
     await user.click(await screen.findByRole('menuitem', { name: /Rename/ }));
-    const dialog = await screen.findByRole('dialog', { name: 'Rename workflow' });
-    const input = within(dialog).getByRole('textbox');
+    const form = await screen.findByRole('form', { name: 'Rename workflow' });
+    const input = within(form).getByRole('textbox');
     await user.clear(input);
     await user.type(input, 'My Flow');
-    await user.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await user.click(within(form).getByRole('button', { name: 'Rename workflow' }));
     expect(names()).toEqual(['my-flow', 'other']);
+  });
+
+  it('moves on to a new name when a rename is left open', async () => {
+    const user = userEvent.setup();
+    render(
+      <WorkflowManager collectionId="c1" onSelectWorkflow={vi.fn()} onRunWorkflow={vi.fn()} />
+    );
+    await user.click(screen.getByRole('button', { name: 'Workflow actions for my-flow' }));
+    await user.click(await screen.findByRole('menuitem', { name: /Rename/ }));
+    await user.click(screen.getByRole('button', { name: 'New workflow' }));
+    expect(screen.queryByRole('form', { name: 'Rename workflow' })).toBeNull();
+    expect(screen.getByRole('textbox', { name: 'Workflow name' })).toHaveFocus();
   });
 
   it('opens New workflow empty after a cancelled rename', async () => {
@@ -90,9 +99,10 @@ describe('WorkflowManager names', () => {
     );
     await user.click(screen.getByRole('button', { name: 'Workflow actions for other' }));
     await user.click(await screen.findByRole('menuitem', { name: /Rename/ }));
-    await screen.findByRole('dialog', { name: 'Rename workflow' });
+    await screen.findByRole('form', { name: 'Rename workflow' });
     await user.keyboard('{Escape}');
+    expect(screen.getByRole('button', { name: 'Edit workflow other' })).toHaveFocus();
     await user.click(await screen.findByRole('button', { name: 'New workflow' }));
-    expect(within(await screen.findByRole('dialog')).getByRole('textbox')).toHaveValue('');
+    expect(screen.getByRole('textbox')).toHaveValue('');
   });
 });
