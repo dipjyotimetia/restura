@@ -1,7 +1,7 @@
 import { redactUrlCredentialsForStorage } from '@shared/collections/postman/text-redaction';
 import { PROXY_STREAM_MARKER_HEADER } from '@shared/protocol/proxy-limits';
 import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
-import { isReconnectableSseResponse } from '@shared/protocol/sse-parser';
+import { isReconnectableSseResponse, notAnEventStream } from '@shared/protocol/sse-parser';
 import { bufferSseEvent, flushSseEvents, useSseStore } from '@/features/sse/store/useSseStore';
 import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
 import { ipcErrorMessage } from '@/lib/shared/ipcErrorMessage';
@@ -415,7 +415,11 @@ class SseManager {
           // Reader already released or has no cancel.
         }
       };
-      const onEvent = (e: ParsedSseEvent) => this.onEvent(connectionId, attempt, e);
+      let anyEvent = false;
+      const onEvent = (e: ParsedSseEvent) => {
+        anyEvent = true;
+        this.onEvent(connectionId, attempt, e);
+      };
       const sync = () =>
         this.syncStreamState(
           connectionId,
@@ -434,7 +438,12 @@ class SseManager {
       sync();
 
       release();
-      this.endAttempt(connectionId, attempt, { message: 'Stream closed', fatal: !reconnectable });
+      const reason =
+        !anyEvent && notAnEventStream(response.status, response.headers.get('content-type'));
+      this.endAttempt(connectionId, attempt, {
+        message: reason ? `Stream closed: ${reason}` : 'Stream closed',
+        fatal: !reconnectable,
+      });
     } catch (error) {
       clearTimeout(timeoutId);
       release();

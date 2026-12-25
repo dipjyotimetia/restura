@@ -1,6 +1,6 @@
 import { executeHttpProxyStreaming } from '@shared/protocol/http-proxy';
 import { RedirectPolicyError } from '@shared/protocol/redirect-follower';
-import { isReconnectableSseResponse } from '@shared/protocol/sse-parser';
+import { isReconnectableSseResponse, notAnEventStream } from '@shared/protocol/sse-parser';
 import { readSseErrorBody } from '@shared/protocol/sse-run';
 import { withoutProxyWording } from '@shared/protocol/transport-failure';
 import type { Fetcher } from '@shared/protocol/types';
@@ -149,7 +149,8 @@ function discardBody(body: ReadableStream<Uint8Array> | null | undefined): void 
 async function readStream(
   entry: ActiveSse,
   body: ReadableStream<Uint8Array> | null,
-  reconnectable: boolean
+  reconnectable: boolean,
+  notAStream: string | undefined
 ): Promise<void> {
   const { connectionId, webContentsId } = entry;
   if (!body) {
@@ -167,7 +168,9 @@ async function readStream(
   const parser = new SseParser();
   const reader = body.getReader();
 
+  let anyEvent = false;
   const onEvent = (e: ParsedSseEvent) => {
+    anyEvent = true;
     if (connections.get(connectionId, webContentsId) !== entry) return;
     // A server reflecting a main-resolved credential back (graphql-sse, #882)
     // must not hand it to the renderer. Identity for plain SSE.
@@ -200,7 +203,7 @@ async function readStream(
       const lastEventId = parser.getLastEventId();
       const retry = parser.getReconnectionTime();
       connections.emitAndRemove(connectionId, webContentsId, 'close', {
-        reason: 'stream ended',
+        reason: (!anyEvent && notAStream) || 'stream ended',
         ...(reconnectable ? {} : { fatal: true }),
         ...(lastEventId !== undefined ? { lastEventId: entry.redact(lastEventId) } : {}),
         ...(retry !== undefined ? { retry } : {}),
@@ -421,7 +424,8 @@ export function registerSseHandlerIPC(): void {
       void readStream(
         entry,
         response.body ?? null,
-        isReconnectableSseResponse(response.status, contentType ?? null)
+        isReconnectableSseResponse(response.status, contentType ?? null),
+        notAnEventStream(response.status, contentType ?? null)
       ).finally(transport.close);
       return {
         success: true,

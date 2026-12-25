@@ -226,6 +226,17 @@ function parseEventBlock(block: string): ParsedBlock {
  */
 export function isReconnectableSseResponse(status: number, contentType: string | null): boolean {
   if (status < 200 || status >= 300 || status === 204) return false;
-  const mime = (contentType ?? '').split(';')[0]?.trim().toLowerCase();
-  return mime === 'text/event-stream';
+  return mimeOf(contentType) === 'text/event-stream';
+}
+
+const mimeOf = (contentType: string | null) =>
+  (contentType ?? '').split(';')[0]?.trim().toLowerCase();
+
+/**
+ * Why a successful reply shows no events: it is not an event stream. Undefined
+ * for a stream, and for 204, the server's way to end one.
+ */
+export function notAnEventStream(status: number, contentType: string | null): string | undefined {
+  if (status === 204 || isReconnectableSseResponse(status, contentType)) return undefined;
+  return `the server answered with ${mimeOf(contentType) || 'no content type'}, not with an event stream (text/event-stream). Open this address in an HTTP tab to see the reply`;
 }
