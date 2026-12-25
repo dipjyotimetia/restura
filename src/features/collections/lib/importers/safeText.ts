@@ -8,7 +8,7 @@ export const MAX_IMPORT_TEXT_BYTES = 16 * 1024 * 1024;
 export const MAX_YAML_NODE_VISITS = 1_000_000;
 
 /** {@link YAML_IMPORT_SCHEMA}, with integers a double would round read as `LosslessNumber`. */
-export const YAML_LOSSLESS_IMPORT_SCHEMA = YAML_IMPORT_SCHEMA.withTags(
+const YAML_LOSSLESS_IMPORT_SCHEMA = YAML_IMPORT_SCHEMA.withTags(
   defineScalarTag<unknown>(intCoreTag.tagName, {
     ...intCoreTag,
     represent: String,

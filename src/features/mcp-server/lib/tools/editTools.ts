@@ -8,7 +8,6 @@
 import { canCreateCollection, canEdit, setCollectionConsent } from '@shared/mcp-server/consent';
 import { type ControlToolInput, MAX_AGENT_SCRIPT_CHARS } from '@shared/mcp-server/control-tools';
 import { listResponseVariables } from '@shared/scripts/response-variable-rows';
-import { load } from 'js-yaml';
 import { v4 as uuidv4 } from 'uuid';
 import { deleteCollectionWithCleanup } from '@/features/collections/lib/deleteCollection';
 import {
@@ -21,10 +20,7 @@ import {
   validateImportedCollection,
 } from '@/features/collections/lib/importers';
 import { importPostmanWithReport } from '@/features/collections/lib/importers/postman';
-import {
-  parseJsonBounded,
-  YAML_LOSSLESS_IMPORT_SCHEMA,
-} from '@/features/collections/lib/importers/safeText';
+import { loadYamlBounded, parseJsonBounded } from '@/features/collections/lib/importers/safeText';
 import { describeImportWarning } from '@/features/collections/lib/importers/types';
 import { makeFolderItem } from '@/features/collections/lib/itemFactory';
 import { convertCollectionSecretsToHandles } from '@/lib/shared/secretRef-migrations';
@@ -411,9 +407,7 @@ async function parseImport(
     data = parseJsonBounded(content, format);
   } catch {
     if (format !== 'openapi') throw new Error(`The ${format} document is not valid JSON.`);
-    // json: true makes duplicate keys an error rather than a silent override;
-    // the import schema (no custom tags) cannot instantiate objects.
-    data = load(content, { json: true, schema: YAML_LOSSLESS_IMPORT_SCHEMA });
+    data = loadYamlBounded(content, format);
   }
   switch (format) {
     case 'postman':

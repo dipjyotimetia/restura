@@ -65,7 +65,7 @@ export function BugReportDialog({
       setIncludeDiagnostics(Boolean(diagnostics));
       setValidationError('');
     }
-  }, [open, screenshot, diagnostics]);
+  }, [open, diagnostics]);
 
   useEffect(() => {
     if (open) setSubmitting(false);
