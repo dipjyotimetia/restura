@@ -702,6 +702,8 @@ describe('execute tools', () => {
       'Collection “Orders”',
       'Environment “staging”',
       'No scripts',
+      'Headers:\n  Authorization: (value hidden)\n  X-Trace: abc\n  X-Api-Key: (value hidden)',
+      'Body (json), 28 characters:\n  {"password":"hunter2","q":1}',
     ]);
 
     const data = ok<{
