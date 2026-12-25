@@ -12,6 +12,7 @@ import { internalToOC } from './from-internal';
 import type { PlacedItem } from './item-files';
 import { type CollectionLayout, compact } from './layout';
 import type { OpenCollection } from './schemas';
+import { ocText } from './spec-body';
 import { ocToInternal } from './to-internal';
 
 type Document = Record<string, unknown>;
@@ -79,11 +80,51 @@ function applyEdit(onDisk: unknown, before: unknown, after: unknown): unknown {
   const known = Object.keys(before);
   if (known.length > 0 && !known.some((key) => key in onDisk)) return after;
   const result: Document = {};
+  // The spec's `disabled` says the same as Restura's `enabled`: not both of them.
+  const isSwitched = before.enabled !== after.enabled;
   for (const key of new Set([...Object.keys(onDisk), ...Object.keys(after)])) {
     if (key in after) result[key] = applyEdit(onDisk[key], before[key], after[key]);
-    else if (!(key in before)) result[key] = onDisk[key];
+    else if (!(key in before) && !(key === 'disabled' && isSwitched)) result[key] = onDisk[key];
   }
   return result;
+}
+
+/** The params of the file as they are read: a row per query pair, with the keys the file has on it. */
+function splitRows(onDisk: unknown, read: unknown): unknown {
+  if (!Array.isArray(onDisk) || !Array.isArray(read)) return read;
+  const left = onDisk.filter(isRecord);
+  // From the end: the rows of the URL's query come before those of the file.
+  return read
+    .toReversed()
+    .map((row: Document) => {
+      const index = left.findLastIndex(
+        ({ name, type }) => ocText(name) === row.name && (type === 'path') === (row.type === 'path')
+      );
+      const own = left[index];
+      if (!own) return row;
+      left.splice(index, 1);
+      const { value, nameOnly } = row;
+      return {
+        ...own,
+        value: ocText(own.value) === value ? own.value : value,
+        ...(nameOnly === true && { nameOnly }),
+      };
+    })
+    .toReversed();
+}
+
+/**
+ * `onDisk` with the query where Restura writes it, once that or the rest of the
+ * URL was edited: `url` and `params` say it together, so they cannot be merged one by one.
+ */
+function withSplitQuery(onDisk: Document, before: Document, after: Document): Document {
+  const kind = 'graphql' in before ? 'graphql' : 'http';
+  const [own, was, next] = [onDisk[kind], before[kind], after[kind]];
+  if (!isRecord(own) || !isRecord(was) || !isRecord(next)) return onDisk;
+  if (isSame([was.url, was.params], [next.url, next.params])) return onDisk;
+  const { params, ...rest } = own;
+  const split = 'params' in was && { params: splitRows(params, was.params) };
+  return { ...onDisk, [kind]: { ...rest, url: was.url, ...split } };
 }
 
 /** An edited request, with the keys its file has and Restura does not model. */
@@ -91,7 +132,9 @@ function keepUnknownKeys(onDisk: Document, edited: Document): Document {
   const before = asResturaWritesIt(onDisk);
   if (!before) return edited;
   // The rest of the file may hold a credential in a key Restura does not know.
-  const merged = redactOcBag(applyEdit(onDisk, before, edited)) as Document;
+  const merged = redactOcBag(
+    applyEdit(withSplitQuery(onDisk, before, edited), before, edited)
+  ) as Document;
   const read = asResturaWritesIt(merged);
   return read && isSameContent(read, edited) ? merged : edited;
 }

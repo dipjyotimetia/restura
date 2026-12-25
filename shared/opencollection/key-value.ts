@@ -1,6 +1,6 @@
 import { v4 as uuid } from 'uuid';
 import { dropRepeatedQuery } from '../collections/query-rows';
-import { appendQueryPairs, collectQueryPairs } from '../protocol/request-spec';
+import { appendQueryPairs, type QueryPair } from '../protocol/request-spec';
 import type { HttpRequest, KeyValue } from '../types';
 import { isOcRowEnabled, ocText } from './spec-body';
 
@@ -22,6 +22,7 @@ export function kvFromInternal(k: KeyValue): unknown {
   // disabled rather than vanishing on re-import. (The OC httpHeader/httpParam
   // schema carries `enabled`, defaulting to true.)
   if (k.enabled === false) out.enabled = false;
+  if (k.nameOnly && k.value === '') out.nameOnly = true;
   if (k.description) out.description = k.description;
   return out;
 }
@@ -39,6 +40,7 @@ export function kvToInternal(kv: unknown): KeyValue {
     value: ocText(k.value),
     enabled: isOcRowEnabled(k),
   };
+  if (k.nameOnly === true && out.value === '') out.nameOnly = true;
   if (typeof k.description === 'string') out.description = k.description;
   return out;
 }
@@ -49,21 +51,41 @@ export function kvListToInternal(rows: unknown): KeyValue[] {
 }
 
 /**
+ * A query name without `=` that a URL holds as it is, `{{…}}` included: writing it
+ * escapes nothing, so reading it back gives the same name.
+ */
+const PLAIN_NAME = /^(?:[^&=#{}%\s]|%[0-9A-Fa-f]{2}|\{\{[^{}&=#\r\n]+\}\})+$/;
+
+interface Query {
+  url: string;
+  params: KeyValue[];
+}
+
+/** `url` without its query, and that query as rows. */
+function queryToRows(url: string): Query {
+  const [, base = url, query = '', fragment = ''] = /^([^?#]*)\?([^#]*)(#.*)?$/s.exec(url) ?? [];
+  const params = query
+    .split('&')
+    .filter(Boolean)
+    .map((part): KeyValue => {
+      const at = part.indexOf('=');
+      return at === -1
+        ? kvToInternal({ name: part, nameOnly: true })
+        : kvToInternal({ name: part.slice(0, at), value: part.slice(at + 1) });
+    });
+  return { url: base + fragment, params };
+}
+
+/**
  * A query written in the URL as rows, as for one typed in the app: rows can be
  * edited, and a variable's value in them is escaped. Pairs, or plain names alone
- * (the inverse of {@link urlFromInternal}); a mix of both stays in the URL.
+ * (the inverse of {@link queryFromInternal}); a mix of both stays in the URL.
  */
-function urlQueryToRows(url: string): Pick<HttpRequest, 'url' | 'params'> {
-  const [, base = '', query = '', fragment = ''] = /^([^?#]*)\?([^#]*)(#.*)?$/s.exec(url) ?? [];
-  const parts = query.split('&').filter(Boolean);
-  const isPairs = parts.every((part) => /^[^=]+=/.test(part));
-  if (parts.length === 0 || !(isPairs || /^[\w.&-]+$/.test(query))) return { url, params: [] };
-  const params = parts.map((part): KeyValue => {
-    if (!isPairs) return { id: uuid(), key: part, value: '', enabled: true, nameOnly: true };
-    const at = part.indexOf('=');
-    return kvToInternal({ name: part.slice(0, at), value: part.slice(at + 1) });
-  });
-  return { url: base + fragment, params };
+function urlQueryToRows(url: string): Query {
+  const split = queryToRows(url);
+  const isPairs = split.params.every((row) => !row.nameOnly && row.key);
+  const isNames = split.params.every((row) => row.nameOnly && PLAIN_NAME.test(row.key));
+  return split.params.length > 0 && (isPairs || isNames) ? split : { url, params: [] };
 }
 
 /**
@@ -89,28 +111,32 @@ export function splitParams(
   };
 }
 
-/** A query name without `=`: a params row cannot say so, so the file keeps it in the URL. */
-const isUrlFlag = (row: KeyValue) => row.enabled && row.nameOnly === true && row.value === '';
-
-/** The URL of the file: `url` with the query names typed without `=`. */
-export function urlFromInternal(request: Pick<HttpRequest, 'url' | 'params'>): string {
-  const flags = collectQueryPairs((request.params ?? []).filter(isUrlFlag), () => '');
-  return appendQueryPairs(request.url, flags);
-}
+/** A query name without `=`: other tools know it only from the URL, so the file has it there. */
+const isUrlName = (row: KeyValue) =>
+  row.enabled && row.nameOnly === true && row.value === '' && PLAIN_NAME.test(row.key);
 
 /**
- * Inverse of {@link splitParams}. Path variables travel as spec `type: path`
- * params; query rows keep the untyped shape (spec default `query`) earlier
- * exports wrote.
+ * Inverse of {@link splitParams}: the `url` and `params` of the file. Path variables
+ * travel as spec `type: path` params; query rows keep the untyped shape (spec
+ * default `query`) earlier exports wrote.
  */
-export function paramsFromInternal(
-  request: Pick<HttpRequest, 'params' | 'pathVariables'>
-): unknown[] {
-  return [
-    ...(request.params ?? []).filter((row) => !isUrlFlag(row)).map(kvFromInternal),
-    ...(request.pathVariables ?? []).map((row) => ({
-      ...(kvFromInternal(row) as Record<string, unknown>),
-      type: 'path',
-    })),
-  ];
+export function queryFromInternal(request: Pick<HttpRequest, 'url' | 'params' | 'pathVariables'>): {
+  url: string;
+  params: unknown[];
+} {
+  const rows = request.params ?? [];
+  const names = rows.filter(isUrlName).map(({ key }): QueryPair => [key, '', 'name-only']);
+  let url = appendQueryPairs(request.url, names, { encode: false });
+  let listed = rows.filter((row) => !isUrlName(row));
+  // A name in both places reads as one row (see `dropRepeatedQuery`): list all of them.
+  if (dropRepeatedQuery(url, listed).url !== url) {
+    const own = queryToRows(request.url);
+    url = own.url;
+    listed = [...own.params, ...rows];
+  }
+  const pathRows = (request.pathVariables ?? []).map((row) => ({
+    ...(kvFromInternal(row) as Record<string, unknown>),
+    type: 'path',
+  }));
+  return { url, params: [...listed.map(kvFromInternal), ...pathRows] };
 }

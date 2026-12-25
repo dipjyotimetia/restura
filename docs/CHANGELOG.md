@@ -213,7 +213,8 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   credential** from the requests in it.
 - **Collections on a mounted drive, share or USB stick can be saved**, and a
   read-only folder or a full disk is reported in plain words. A folder that was
-  moved or unplugged says so, with **Locate…**.
+  moved or unplugged says so, with **Locate…**. Once it is back, Restura loads
+  what others changed there, or asks, before it saves again.
 - **OAuth 2.0 logins with rotating refresh tokens** no longer end by themselves
   (Auth0, Okta, Entra). Sending two requests at once, running a collection, a
   second GraphQL run or cancelling a send could spend a refresh token twice or
@@ -468,7 +469,7 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   defaults no longer turns crash reports back on.
 - After a crash right after Ctrl+S, the open tab shows the saved request.
 - **Imports send what the other tool sends.** Bruno queries go out once instead
-  of twice, and a zip with a top folder keeps its collection settings. HAR
+  of twice, with the URL's values, and a zip with a top folder keeps its collection settings. HAR
   uploads import as fields and files. Postman keeps the GraphQL operation name
   and the OAuth 2.0 header prefix, and a file that is no Postman collection is
   refused instead of imported empty. Insomnia keeps folder headers, token
