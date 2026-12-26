@@ -48,7 +48,7 @@ describe('RequestSettingsEditor — per-request proxy', () => {
 
   it('web: flags the proxy and TLS settings as desktop-only instead of silently dropping them', () => {
     renderEditor();
-    const badge = screen.getByRole('note', { name: 'Desktop only feature' });
+    const badge = screen.getByRole('button', { name: 'Desktop only feature' });
     expect(badge.closest('section')).toContainElement(
       screen.getByRole('switch', { name: 'Custom proxy for this request' })
     );
@@ -59,7 +59,7 @@ describe('RequestSettingsEditor — per-request proxy', () => {
     platform.electron = true;
     renderEditor();
     expect(screen.getByRole('switch', { name: 'Custom proxy for this request' })).toBeVisible();
-    expect(screen.queryByRole('note', { name: 'Desktop only feature' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Desktop only feature' })).toBeNull();
   });
 
   it('sets the sign-in method, keeping the password it cannot show', () => {

@@ -167,7 +167,6 @@ export function OptionToggle({
 }) {
   return (
     <div className="flex min-h-7 items-center gap-2 text-sp-12 text-sp-text">
-      {/* biome-ignore lint/a11y/noLabelWithoutControl: the switch is a button inside ToggleField */}
       <label className="flex items-center gap-2">
         <ToggleField
           size="sm"

@@ -79,7 +79,6 @@ export function KafkaTopicInspector({
         <div className="space-y-1">
           <div className="flex items-center justify-between gap-3">
             <h4 className="sp-label">Config</h4>
-            {/* biome-ignore lint/a11y/noLabelWithoutControl: the switch is a button inside ToggleField */}
             <label className="flex items-center gap-2 text-sp-12 text-sp-muted">
               <ToggleField
                 size="sm"

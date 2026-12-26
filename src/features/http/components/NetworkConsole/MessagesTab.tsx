@@ -251,18 +251,14 @@ export default function MessagesTab() {
             ) : grouped ? (
               grouped.map((group) => (
                 <div key={group.id}>
-                  <div
-                    role="heading"
-                    aria-level={3}
-                    className="sticky top-0 z-[1] flex items-center gap-2 px-3 py-1 bg-sp-solid border-b border-border/60 text-sp-11 text-muted-foreground"
-                  >
+                  <h3 className="sticky top-0 z-[1] flex items-center gap-2 px-3 py-1 bg-sp-solid border-b border-border/60 text-sp-11 text-muted-foreground">
                     <span className="shrink-0">
                       {group.items[0] ? protocolLabel(group.items[0].protocol) : ''}
                     </span>
                     <span className="truncate font-mono" title={group.id}>
                       {group.id}
                     </span>
-                  </div>
+                  </h3>
                   <LogRows
                     items={group.items}
                     Row={MessageRow}

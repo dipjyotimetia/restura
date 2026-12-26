@@ -137,8 +137,11 @@ export default function SseClient() {
 
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  // biome-ignore lint/correctness/useExhaustiveDependencies: activeConnectionId is the reset trigger
-  useEffect(() => setSelectedId(null), [activeConnectionId]);
+  const [selectedFor, setSelectedFor] = useState(activeConnectionId);
+  if (selectedFor !== activeConnectionId) {
+    setSelectedFor(activeConnectionId);
+    setSelectedId(null);
+  }
   const [codeOpen, setCodeOpen] = useState(false);
   const cleartextGuard = useCleartextCredentialsGuard();
 

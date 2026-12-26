@@ -117,6 +117,8 @@ export function McpInvokeForm({
   if (tab === 'prompts' && prompt)
     return (
       <InvokePromptForm
+        // Another prompt starts from its own saved arguments.
+        key={prompt.name}
         prompt={prompt}
         live={live}
         connected={connected}
@@ -473,14 +475,7 @@ function InvokePromptForm({
   onArgumentsChange?: ((args: Record<string, string>) => void) | undefined;
   onComplete?: McpInvokeFormProps['onCompletePrompt'] | undefined;
 }) {
-  const [args, setArgs] = useState<Record<string, string>>({});
-  const initialArgumentsRef = useRef(initialArguments);
-  initialArgumentsRef.current = initialArguments;
-
-  // biome-ignore lint/correctness/useExhaustiveDependencies: re-seed when another prompt is chosen.
-  useEffect(() => {
-    setArgs(initialArgumentsRef.current ?? {});
-  }, [prompt.name]);
+  const [args, setArgs] = useState<Record<string, string>>(initialArguments ?? {});
 
   const fields = prompt.arguments ?? [];
 

@@ -38,8 +38,7 @@ export function AdminTable({
             <tr key={row.key}>
               {row.cells.map((cell, index) => (
                 <td
-                  // biome-ignore lint/suspicious/noArrayIndexKey: cells follow the fixed columns
-                  key={index}
+                  key={columns[index]?.label}
                   className={cn('py-0.5 pr-4', columns[index]?.numeric && 'text-right')}
                 >
                   {cell}
