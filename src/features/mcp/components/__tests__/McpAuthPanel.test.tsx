@@ -305,7 +305,7 @@ describe('McpConnectionPanel auth section', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: 'Options (1)' }));
     const tab = screen.getByRole('tab', { name: /^Auth/ });
-    expect(tab).toHaveTextContent('bearer');
+    expect(tab).toHaveAttribute('title', 'Uses auth');
     expect(screen.queryByTestId('mcp-auth-panel')).toBeNull();
     fireEvent.click(tab);
     expect(screen.getByTestId('mcp-auth-panel')).toBeInTheDocument();

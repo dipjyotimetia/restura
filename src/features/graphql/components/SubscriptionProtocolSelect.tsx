@@ -8,7 +8,7 @@ import {
 import { GRAPHQL_SUBSCRIPTION_PROTOCOLS, type GraphQLSubscriptionProtocol } from '@/types';
 
 export const SUBSCRIPTION_PROTOCOL_LABELS: Record<GraphQLSubscriptionProtocol, string> = {
-  auto: 'Auto (negotiate WebSocket)',
+  auto: 'Auto (WebSocket)',
   'graphql-transport-ws': 'graphql-transport-ws',
   'subscriptions-transport-ws': 'subscriptions-transport-ws (legacy Apollo)',
   'graphql-sse': 'graphql-sse (Server-Sent Events)',
@@ -36,7 +36,7 @@ export function SubscriptionProtocolSelect({
       >
         <SelectTrigger
           aria-label="Subscription protocol"
-          className="h-7 w-72 bg-sp-surface-lo border-sp-line text-sp-12 font-mono"
+          className="h-7 w-72 bg-sp-surface-lo border-sp-line text-sp-12"
         >
           <SelectValue />
         </SelectTrigger>

@@ -1,10 +1,11 @@
 'use client';
 
 import { listGraphQLOperations } from '@shared/graphql/operations';
-import { AlertCircle, CheckCircle2, ChevronDown, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import type * as Monaco from 'monaco-editor';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CodeEditorSkeleton } from '@/components/shared/CodeEditorSkeleton';
+import { ShowMore } from '@/components/shared/ShowMore';
 import { registerGraphQLCompletionProvider } from '@/features/graphql/lib/completionProvider';
 import { setupDebouncedDiagnostics } from '@/features/graphql/lib/diagnosticsProvider';
 import { buildErrorMarkers, sentLocationToRange } from '@/features/graphql/lib/graphqlErrors';
@@ -27,7 +28,7 @@ import { GraphQLOperationPicker } from './GraphQLOperationPicker';
 
 const CodeEditor = lazyComponent(
   () => import('@/components/shared/CodeEditor'),
-  <CodeEditorSkeleton className="h-[260px]" />
+  <CodeEditorSkeleton className="h-full rounded-none border-0" />
 );
 
 let completionProviderRegistered = false;
@@ -235,31 +236,6 @@ export default function GraphQLBodyEditor({
 
   return (
     <div className="flex h-full min-h-0 flex-1 flex-col">
-      {/* Validation errors banner */}
-      {validationErrors.length > 0 && (
-        <div
-          className="mx-3 mt-2 mb-1 px-2 py-1.5 rounded-sp-btn border text-sp-11 font-mono"
-          style={{
-            background: 'color-mix(in srgb, var(--color-danger) 8%, transparent)',
-            borderColor: 'color-mix(in srgb, var(--color-danger) 25%, transparent)',
-            color: 'var(--color-danger)',
-          }}
-        >
-          {validationErrors.slice(0, 3).map((error, i) => (
-            <div key={i} className="flex items-start gap-1.5">
-              <AlertCircle className="h-3 w-3 mt-0.5 shrink-0" />
-              <span>{error}</span>
-            </div>
-          ))}
-          {validationErrors.length > 3 && (
-            <div className="text-sp-dim mt-1">
-              …and {validationErrors.length - 3} more error
-              {validationErrors.length - 3 === 1 ? '' : 's'}
-            </div>
-          )}
-        </div>
-      )}
-
       {onSelectOperation && (
         <GraphQLOperationPicker
           operations={operationState.operations}
@@ -268,28 +244,31 @@ export default function GraphQLBodyEditor({
         />
       )}
 
-      {/* Query editor — rendered inside a CodeEditorFrame-like dark surface */}
       {/* The query always keeps most of the height; Variables gives way first. */}
-      <div className="min-h-0 shrink-0 grow basis-3/5 p-2">
-        <div
-          className="rounded-sp-card border border-sp-line overflow-hidden h-full"
-          style={{ background: 'var(--sp-code)' }}
-        >
-          <CodeEditor
-            frameless
-            value={query}
-            onChange={onQueryChange}
-            language="graphql"
-            height="100%"
-            ariaLabel="GraphQL query"
-            onModelChange={handleQueryModelChange}
-            {...(activeTabId ? { path: `tab-${activeTabId}-graphql-query` } : {})}
-            {...(activeTabId ? { modelOwner: activeTabId } : {})}
-          />
-        </div>
+      <div className="min-h-0 shrink-0 grow basis-3/5 overflow-hidden bg-sp-code">
+        <CodeEditor
+          frameless
+          value={query}
+          onChange={onQueryChange}
+          language="graphql"
+          height="100%"
+          ariaLabel="GraphQL query"
+          onModelChange={handleQueryModelChange}
+          {...(activeTabId ? { path: `tab-${activeTabId}-graphql-query` } : {})}
+          {...(activeTabId ? { modelOwner: activeTabId } : {})}
+        />
       </div>
 
-      {/* Variables strip — chevron + sp-label + valid/invalid tag */}
+      {/* Below the editor, so the query does not move while it is being typed. */}
+      {validationErrors.length > 0 && (
+        <div className="max-h-28 shrink-0 space-y-1 overflow-auto px-3 py-2 text-sp-12 text-danger">
+          <ShowMore items={validationErrors.map((message, i) => ({ i, message }))} limit={3}>
+            {({ i, message }) => <p key={i}>{message}</p>}
+          </ShowMore>
+        </div>
+      )}
+
+      {/* Variables strip */}
       <div
         className={cn(
           'flex flex-col border-t border-sp-line',
@@ -308,45 +287,22 @@ export default function GraphQLBodyEditor({
             <ChevronRight className="h-3 w-3 text-sp-dim" />
           )}
           <span className="sp-label">Variables</span>
-          <span className="text-sp-dim text-sp-11 font-mono">·</span>
-          <span
-            className="inline-flex items-center gap-1 sp-label"
-            style={{
-              color: variablesValid ? 'var(--color-success)' : 'var(--color-danger)',
-            }}
-          >
-            {variablesValid ? (
-              <CheckCircle2 className="h-3 w-3" />
-            ) : (
-              <AlertCircle className="h-3 w-3" />
-            )}
-            {variablesValid ? 'valid' : 'invalid'}
-          </span>
-          {extractedVariables.length > 0 && (
-            <span className="ml-auto text-sp-dim text-sp-10 font-mono">
-              {extractedVariables.length} detected
-            </span>
-          )}
+          {!variablesValid && <span className="text-sp-12 text-danger">Invalid JSON</span>}
         </button>
 
         {showVariables && (
-          <div className="min-h-0 flex-1 px-2 pb-2">
-            <div
-              className="h-full rounded-sp-card border border-sp-line overflow-hidden"
-              style={{ background: 'var(--sp-code)' }}
-            >
-              <CodeEditor
-                frameless
-                value={variables}
-                onChange={handleUserVariablesChange}
-                language="json"
-                height="100%"
-                ariaLabel="GraphQL variables"
-                formatOnMount={false}
-                {...(activeTabId ? { path: `tab-${activeTabId}-graphql-variables` } : {})}
-                {...(activeTabId ? { modelOwner: activeTabId } : {})}
-              />
-            </div>
+          <div className="min-h-0 flex-1 overflow-hidden bg-sp-code">
+            <CodeEditor
+              frameless
+              value={variables}
+              onChange={handleUserVariablesChange}
+              language="json"
+              height="100%"
+              ariaLabel="GraphQL variables"
+              formatOnMount={false}
+              {...(activeTabId ? { path: `tab-${activeTabId}-graphql-variables` } : {})}
+              {...(activeTabId ? { modelOwner: activeTabId } : {})}
+            />
           </div>
         )}
       </div>

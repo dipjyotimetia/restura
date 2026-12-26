@@ -11,6 +11,7 @@ import { useUnresolvedVariables } from '@/components/shared/UnresolvedVariablesC
 import { Button } from '@/components/ui/button';
 import { Floater, SubTabBar, SubTabPanel } from '@/components/ui/spatial';
 import { AuthTab } from '@/features/auth/components/AuthTab';
+import { useInheritedAuth } from '@/features/auth/components/InheritedAuthHint';
 import { grpcTabRuns } from '@/features/grpc/hooks/grpcTabRuns';
 import { useGrpcReflection } from '@/features/grpc/hooks/useGrpcReflection';
 import { useGrpcSchemaDrift } from '@/features/grpc/hooks/useGrpcSchemaDrift';
@@ -85,6 +86,8 @@ const validations = createTabState<GrpcValidationState>(INITIAL_VALIDATION_STATE
 const retryAttempts = createTabState(1);
 const retryDelays = createTabState(0);
 const compressions = createTabState(false);
+/** Stands in while no request is open, so the auth lookup always runs. */
+const NO_REQUEST: Pick<GrpcRequest, 'id' | 'auth'> = { id: '', auth: { type: 'none' } };
 
 function GrpcRequestBuilder() {
   const currentRequest = useActiveRequest('grpc');
@@ -219,7 +222,10 @@ function GrpcRequestBuilder() {
     ...(currentRequest?.method && { currentMethodName: currentRequest.method }),
   });
 
-  const subTabs = grpcSubTabs(currentRequest, {
+  const inheritedAuth = useInheritedAuth(currentRequest ?? NO_REQUEST);
+  // An inherited auth still goes out with the request, so mark it too.
+  const usesAuth = (currentRequest?.auth.type ?? 'none') !== 'none' || inheritedAuth !== undefined;
+  const subTabs = grpcSubTabs(currentRequest, usesAuth, {
     count: streamingMessages.length,
     dropped: streamLog.dropped,
   });

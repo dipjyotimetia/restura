@@ -1,7 +1,7 @@
 'use client';
 
 import { hasResponseVariables } from '@shared/scripts/response-variable-rows';
-import { CheckCircle } from 'lucide-react';
+import { AlignLeft } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
@@ -10,8 +10,10 @@ import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
 import { TargetBarPortal } from '@/components/shared/TargetBarSlot';
 import { useUnresolvedVariables } from '@/components/shared/UnresolvedVariablesChip';
+import { Button } from '@/components/ui/button';
 import { Floater, type SubTab, SubTabBar, SubTabPanel } from '@/components/ui/spatial';
 import { AuthTab } from '@/features/auth/components/AuthTab';
+import { useInheritedAuth } from '@/features/auth/components/InheritedAuthHint';
 import {
   mirrorGraphQLCallToConsole,
   mirrorSubscriptionMessage,
@@ -57,7 +59,6 @@ import { useEffectiveGraphQLSchema } from '@/features/graphql/lib/useEffectiveGr
 import {
   type ParsedVariablesText,
   parseVariablesText,
-  readVariablesText,
   restoreBareVariables,
 } from '@/features/graphql/lib/variablesText';
 import {
@@ -93,7 +94,6 @@ import {
 } from '../lib/builderActions';
 import { GraphQLCodeDialog } from './GraphQLCodeDialog';
 import { GraphQLMethodToggle } from './GraphQLMethodToggle';
-import { GraphQLQueryToolbar } from './GraphQLQueryToolbar';
 import { GraphQLSchemaHint } from './GraphQLSchemaHint';
 import { GraphQLScriptsTab } from './GraphQLScriptsTab';
 import { GraphQLSubscriptionErrors } from './GraphQLSubscriptionErrors';
@@ -103,17 +103,16 @@ import { GraphQLVariablesTab } from './GraphQLVariablesTab';
 import { LoadSchemaDialog } from './LoadSchemaDialog';
 import SchemaExplorer from './SchemaExplorer';
 import { SubscriptionAuthNotice } from './SubscriptionAuthNotice';
-import {
-  SUBSCRIPTION_PROTOCOL_LABELS,
-  SubscriptionProtocolSelect,
-} from './SubscriptionProtocolSelect';
+import { SubscriptionProtocolSelect } from './SubscriptionProtocolSelect';
 
 const REPLACE_IMPORTED_CONFIRM = {
-  title: 'Replace imported schema?',
-  description:
-    'This request uses a schema you loaded by hand. Introspecting the endpoint will replace it with whatever the server returns (introspection may be disabled).',
-  confirmText: 'Replace',
+  title: 'Replace the loaded schema?',
+  description: 'The schema you loaded is replaced with the one the server returns.',
+  confirmText: 'Replace schema',
 } as const;
+
+/** Stands in while no request is open, so the auth lookup always runs. */
+const NO_REQUEST: Pick<HttpRequest, 'id' | 'auth'> = { id: '', auth: { type: 'none' } };
 
 const GraphQLBodyEditor = lazyComponent(() => import('./GraphQLBodyEditor'));
 
@@ -142,6 +141,7 @@ function GraphQLRequestBuilder() {
   const schemaLoading = useGraphQLSchemaStore((s) =>
     cacheKey ? (s.loading[cacheKey] ?? false) : false
   );
+  const inheritedAuth = useInheritedAuth(currentRequest ?? NO_REQUEST);
   const { run: runViaRegistry, abort: abortRun } = useRequestRunner();
   const [selectedTab, setActiveTab] = useState<TabValue>('query');
   // Schema explorer is hidden by default so the query editor gets the full
@@ -207,8 +207,11 @@ function GraphQLRequestBuilder() {
     selectedTab === 'subscription' && !isSubscription ? 'query' : selectedTab;
 
   const activeHeaderCount = httpRequest.headers.filter((h) => h.enabled && h.key).length;
-  const detectedVarCount = Object.keys(readVariablesText(graphqlVariables) ?? {}).length;
-  const queryBytes = new Blob([query]).size;
+  const hasScripts = Boolean(
+    httpRequest.preRequestScript?.trim() ||
+      httpRequest.testScript?.trim() ||
+      hasResponseVariables(httpRequest)
+  );
 
   const handleSubscribe = async (
     operationName = operationState.operationName,
@@ -538,25 +541,28 @@ function GraphQLRequestBuilder() {
       }
       return;
     }
-    toast.error('Introspection failed — kept the imported schema', {
+    toast.error('Introspection failed, so the loaded schema stays', {
       description: result?.error ?? 'Unknown error',
     });
   };
 
   const tabs: SubTab<TabValue>[] = [
-    { value: 'query', label: 'Query', ...(operationType ? { badge: operationType } : {}) },
+    { value: 'query', label: 'Query' },
+    { value: 'variables', label: 'Variables' },
+    { value: 'headers', label: 'Headers', count: activeHeaderCount },
     {
-      value: 'variables',
-      label: 'Variables',
-      ...(detectedVarCount > 0 ? { count: detectedVarCount } : {}),
+      value: 'auth',
+      label: 'Auth',
+      // An inherited auth still goes out with the request, so mark it too.
+      ...(httpRequest.auth.type !== 'none' || inheritedAuth
+        ? { dot: true, title: 'Uses auth' }
+        : {}),
     },
     {
-      value: 'headers',
-      label: 'Headers',
-      ...(activeHeaderCount > 0 ? { count: activeHeaderCount } : {}),
+      value: 'scripts',
+      label: 'Scripts',
+      ...(hasScripts ? { dot: true, title: 'Has scripts' } : {}),
     },
-    { value: 'auth', label: 'Auth' },
-    { value: 'scripts', label: 'Scripts' },
     ...(isSubscription
       ? ([
           {
@@ -600,11 +606,6 @@ function GraphQLRequestBuilder() {
           onCode={() => setCodeOpen(true)}
           runLabel={runButtonLabel(operationType)}
           operationType={operationType}
-          actionTitle={
-            isSubscription
-              ? `Subscribe via ${SUBSCRIPTION_PROTOCOL_LABELS[httpRequest.graphqlSubscriptionProtocol ?? 'auto']}`
-              : `HTTP ${graphqlMethodOf(httpRequest)}`
-          }
           isSubscription={isSubscription}
           isSubscribed={isSubscribed}
           isLoading={isLoading}
@@ -623,9 +624,9 @@ function GraphQLRequestBuilder() {
             onFieldSelect={handleFieldSelect}
             onRefresh={() => void handleRefreshSchema()}
             onImport={() => setLoadSchemaOpen(true)}
+            onDownload={handleDownloadSDL}
             onClearImported={handleClearImportedSchema}
             loading={schemaLoading}
-            loaded={Boolean(schemaResult?.success)}
             error={schemaResult && !schemaResult.success ? schemaResult.error : undefined}
             importedFrom={importedSchema ? describeSchemaProvenance(importedSchema) : undefined}
           />
@@ -643,30 +644,27 @@ function GraphQLRequestBuilder() {
             onChange={setActiveTab}
             right={
               activeTab === 'query' ? (
-                <GraphQLQueryToolbar
-                  queryBytes={queryBytes}
-                  canPrettify={Boolean(query.trim())}
-                  canDownloadSDL={Boolean(executableSchema)}
-                  onPrettify={handlePrettify}
-                  onLoadSchema={() => setLoadSchemaOpen(true)}
-                  onDownloadSDL={handleDownloadSDL}
-                />
-              ) : activeTab === 'auth' && httpRequest.auth.type !== 'none' ? (
-                <CheckCircle className="h-3 w-3 text-success" aria-hidden="true" />
-              ) : activeTab === 'scripts' &&
-                (httpRequest.preRequestScript?.trim() ||
-                  httpRequest.testScript?.trim() ||
-                  hasResponseVariables(httpRequest)) ? (
-                <CheckCircle className="h-3 w-3 text-success" aria-hidden="true" />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 gap-1 px-2 text-sp-11 text-sp-muted"
+                  onClick={handlePrettify}
+                  disabled={!query.trim()}
+                >
+                  <AlignLeft className="h-3 w-3" aria-hidden="true" />
+                  <span className="@max-[600px]:sr-only">Format query</span>
+                </Button>
               ) : null
             }
           />
 
           {/* Tab content */}
           <SubTabPanel tabKey={activeTab} className="flex flex-1 min-h-0 flex-col overflow-hidden">
-            {activeTab === 'query' && !executableSchema && !schemaLoading && (
+            {activeTab === 'query' && !executableSchema && !showSchema && (
               <GraphQLSchemaHint
                 failed={Boolean(schemaResult && !schemaResult.success)}
+                loading={schemaLoading}
                 canIntrospect={Boolean(httpRequest.url)}
                 onShowDetails={() => setShowSchema(true)}
                 onIntrospect={() => void handleRefreshSchema()}
@@ -697,11 +695,6 @@ function GraphQLRequestBuilder() {
 
             {activeTab === 'headers' && (
               <div className="p-3 overflow-auto h-full">
-                <p className="text-sp-12 text-sp-muted mb-3">
-                  Content-Type: application/json (POST) and a GraphQL-over-HTTP Accept header are
-                  set automatically unless you add your own. Auth header is injected from the Auth
-                  tab.
-                </p>
                 <KeyValueTable
                   key={activeTabId}
                   items={httpRequest.headers}
@@ -746,7 +739,6 @@ function GraphQLRequestBuilder() {
                 <GraphQLSubscriptionLog
                   messages={subscriptionLog.messages}
                   dropped={subscriptionLog.dropped}
-                  isSubscribed={isSubscribed}
                   exportName={`${operationState.operationName ?? 'graphql'}-subscription`}
                   exportMeta={{ protocol: 'graphql', url: httpRequest.url }}
                   onClear={() => setSubscriptionLog(emptySubscriptionLog)}

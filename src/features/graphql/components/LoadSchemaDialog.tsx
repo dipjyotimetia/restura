@@ -1,6 +1,6 @@
 'use client';
 
-import { AlertCircle, Upload } from 'lucide-react';
+import { Upload } from 'lucide-react';
 import { useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -78,16 +78,16 @@ export function LoadSchemaDialog({ open, onOpenChange, onLoad }: LoadSchemaDialo
         <DialogHeader>
           <DialogTitle>Load GraphQL schema</DialogTitle>
           <DialogDescription>
-            For endpoints with introspection disabled. Choose a .graphql / .graphqls SDL file or an
-            introspection JSON result, or paste either below. The schema is saved with this request
-            and drives autocomplete, validation and the schema explorer.
+            Choose or paste an SDL file or an introspection JSON result. It is saved with this
+            request.
           </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-2">
+          <div>
             <label
               htmlFor={fileInputId}
+              title=".graphql, .graphqls, .gql or .json"
               className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-sp-btn border border-sp-line text-sp-12 font-medium text-sp-text cursor-pointer hover:bg-sp-hover"
             >
               <Upload className="h-3.5 w-3.5" />
@@ -104,7 +104,6 @@ export function LoadSchemaDialog({ open, onOpenChange, onLoad }: LoadSchemaDialo
                 void handleFile(file);
               }}
             />
-            <span className="text-sp-11 text-sp-dim">.graphql, .graphqls, .gql or .json</span>
           </div>
 
           <Textarea
@@ -114,26 +113,15 @@ export function LoadSchemaDialog({ open, onOpenChange, onLoad }: LoadSchemaDialo
               setText(e.target.value);
               if (error) setError(null);
             }}
-            placeholder={
-              'type Query {\n  hello: String\n}\n\n…or paste an introspection JSON result'
-            }
+            placeholder={'type Query {\n  hello: String\n}'}
             spellCheck={false}
             className="font-mono text-sp-12 min-h-[220px]"
           />
 
           {error && (
-            <div
-              role="alert"
-              className="flex items-start gap-1.5 px-2 py-1.5 rounded-sp-btn border text-sp-11 font-mono"
-              style={{
-                background: 'color-mix(in srgb, var(--color-danger) 8%, transparent)',
-                borderColor: 'color-mix(in srgb, var(--color-danger) 25%, transparent)',
-                color: 'var(--color-danger)',
-              }}
-            >
-              <AlertCircle className="h-3 w-3 mt-0.5 shrink-0" />
-              <span className="whitespace-pre-wrap break-words">{error}</span>
-            </div>
+            <p role="alert" className="whitespace-pre-wrap break-words text-sp-12 text-danger">
+              {error}
+            </p>
           )}
         </div>
 
@@ -142,7 +130,7 @@ export function LoadSchemaDialog({ open, onOpenChange, onLoad }: LoadSchemaDialo
             Cancel
           </Button>
           <Button size="sm" onClick={() => tryLoad(text)} disabled={!text.trim()}>
-            Load
+            Load schema
           </Button>
         </DialogFooter>
       </DialogContent>

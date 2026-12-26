@@ -139,7 +139,7 @@ export function browserDirectGrpcAuthMetadata(auth: AuthConfig): Record<string, 
 export function assertBrowserCanReadGrpcAuth(auth: AuthConfig): void {
   if (!grpcAuthNeedsMainSideApply(auth)) return;
   throw new Error(
-    'This credential uses a stored secret handle. Server-streaming uses a direct ' +
-      'connection that cannot read it — switch the credential to an inline value.'
+    'This credential is a secret stored in the keychain. Server-streaming in the browser ' +
+      'cannot read it. Type the credential instead, or use the desktop app.'
   );
 }

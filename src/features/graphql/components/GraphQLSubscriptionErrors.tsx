@@ -69,22 +69,20 @@ export function GraphQLSubscriptionErrors({ messages, tabId }: GraphQLSubscripti
   return (
     <section
       aria-label="Subscription errors"
-      className="mb-3 overflow-hidden rounded-sp-card border border-destructive/20 bg-destructive/5"
+      className="mb-3 overflow-hidden rounded-sp-card bg-destructive/5"
     >
-      <div className="flex items-center px-3 pt-2 sp-label">
-        {entries.length} error{entries.length === 1 ? '' : 's'} in events
-      </div>
+      <div className="px-3 pt-2 sp-label">Errors</div>
       <div className="max-h-56 overflow-auto">
         <GraphQLErrorsPanel items={items} tabId={tabId} onSelectPath={inspect} />
       </div>
       {inspected && (
-        <div className="border-t border-destructive/20">
-          <div className="flex items-center justify-between px-3 pt-1.5">
-            <span className="sp-label">Event payload</span>
+        <div>
+          <div className="flex items-center justify-between px-3 pt-2">
+            <span className="sp-label">Message with the error</span>
             <button
               type="button"
               onClick={() => setInspected(null)}
-              aria-label="Close payload"
+              aria-label="Close message"
               className="inline-flex size-5 items-center justify-center rounded-sp-chip text-sp-dim hover:text-sp-text hover:bg-sp-hover"
             >
               <X className="h-3 w-3" />

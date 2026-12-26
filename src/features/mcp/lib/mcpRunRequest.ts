@@ -84,7 +84,7 @@ export const MCP_RATE_LIMIT_RETRY_DELAYS_MS: readonly number[] = [1000, 2000];
 
 /** Refusal for stdio requests — the runner never launches local processes. */
 export const MCP_RUNNER_STDIO_MESSAGE =
-  "stdio MCP servers aren't supported in the collection runner yet — run it from the request tab.";
+  "stdio MCP servers aren't supported in the collection runner yet. Run it from the request tab.";
 
 /**
  * True for the desktop IPC rate limiter's rejection (`Rate limit exceeded`,
@@ -298,7 +298,7 @@ async function callPooled(
       const delay = delays[attempt];
       if (delay === undefined) {
         throw new Error(
-          `MCP rate limit exceeded — gave up after ${attempt + 1} attempts. Slow the run down (add a delay between requests) and try again.`
+          `MCP rate limit exceeded. Gave up after ${attempt + 1} attempts. Slow the run down (add a delay between requests) and try again.`
         );
       }
       await sleep(delay, ctx.signal);

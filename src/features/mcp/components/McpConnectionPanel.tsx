@@ -146,7 +146,11 @@ export function McpConnectionPanel({
     isStdio
       ? { value: 'launch', label: 'Launch' }
       : { value: 'headers', label: 'Headers', count: headerCount },
-    { value: 'auth', label: 'Auth', ...(auth.type !== 'none' ? { badge: auth.type } : {}) },
+    {
+      value: 'auth',
+      label: 'Auth',
+      ...(auth.type !== 'none' ? { dot: true, title: 'Uses auth' } : {}),
+    },
     ...(roots ? [{ value: 'roots' as const, label: 'Roots', count: roots.count }] : []),
   ];
   // The transport decides between Headers and Launch: show the one that is there.

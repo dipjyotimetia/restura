@@ -68,8 +68,7 @@ export interface GrpcSchemaSource {
   snapshot?: GrpcSchemaSnapshot;
 }
 
-const NO_SCHEMA =
-  'gRPC-Web needs the service schema — run server reflection or upload a .proto first.';
+const NO_SCHEMA = 'gRPC-Web needs the service schema. Load the services or upload a .proto first.';
 
 /** Build a registry that can resolve `service/method`, trying each source in turn. */
 export function registryForGrpcWeb(

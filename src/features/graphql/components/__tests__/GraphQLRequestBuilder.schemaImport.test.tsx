@@ -50,7 +50,7 @@ function activeRequest(): HttpRequest {
 const fetchSchema = vi.fn();
 
 function openLoadDialog() {
-  fireEvent.click(screen.getByRole('button', { name: 'Load schema' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Load schema file' }));
   return screen.getByRole('dialog');
 }
 
@@ -72,7 +72,7 @@ describe('GraphQLRequestBuilder — load schema', () => {
     fireEvent.change(within(dialog).getByRole('textbox', { name: /schema source/i }), {
       target: { value: SDL },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Load' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Load schema' }));
 
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(activeRequest().graphqlSchema).toMatchObject({ source: 'sdl' });
@@ -80,7 +80,7 @@ describe('GraphQLRequestBuilder — load schema', () => {
 
     // The explorer opens on a successful load.
     expect(screen.getByText('Account')).toBeTruthy();
-    expect(screen.getByText('IMPORTED')).toBeTruthy();
+    expect(screen.getByText('From pasted SDL')).toBeTruthy();
   });
 
   it('accepts a pasted introspection JSON result', async () => {
@@ -91,7 +91,7 @@ describe('GraphQLRequestBuilder — load schema', () => {
     fireEvent.change(within(dialog).getByRole('textbox', { name: /schema source/i }), {
       target: { value: json },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Load' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Load schema' }));
 
     await waitFor(() => expect(activeRequest().graphqlSchema?.source).toBe('introspection'));
     expect(activeRequest().graphqlSchema?.sdl).toContain('viewer: Account');
@@ -104,7 +104,7 @@ describe('GraphQLRequestBuilder — load schema', () => {
     fireEvent.change(within(dialog).getByRole('textbox', { name: /schema source/i }), {
       target: { value: 'type Query { viewer( }' },
     });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Load' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Load schema' }));
 
     expect(within(dialog).getByRole('alert').textContent).toMatch(/Syntax Error.*line 1/);
     expect(activeRequest().graphqlSchema).toBeUndefined();
@@ -177,7 +177,7 @@ describe('GraphQLRequestBuilder — load schema', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Refresh schema' }));
     const confirmAgain = await screen.findByRole('alertdialog');
-    fireEvent.click(within(confirmAgain).getByRole('button', { name: 'Replace' }));
+    fireEvent.click(within(confirmAgain).getByRole('button', { name: 'Replace schema' }));
 
     await waitFor(() => expect(fetchSchema).toHaveBeenCalledTimes(1));
     await waitFor(() => expect(activeRequest().graphqlSchema).toBeUndefined());
@@ -200,7 +200,7 @@ describe('GraphQLRequestBuilder — load schema', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Refresh schema' }));
     const confirm = await screen.findByRole('alertdialog');
-    fireEvent.click(within(confirm).getByRole('button', { name: 'Replace' }));
+    fireEvent.click(within(confirm).getByRole('button', { name: 'Replace schema' }));
     await waitFor(() => expect(fetchSchema).toHaveBeenCalledTimes(1));
 
     // Not cleared while introspection is in flight.
@@ -217,9 +217,9 @@ describe('GraphQLRequestBuilder — load schema', () => {
     });
 
     expect(activeRequest().graphqlSchema).toEqual(imported);
-    expect(screen.getByText('IMPORTED')).toBeTruthy();
+    expect(screen.getByText('From pasted SDL')).toBeTruthy();
     expect(vi.mocked(toast.error)).toHaveBeenCalledWith(
-      expect.stringMatching(/kept the imported schema/i),
+      'Introspection failed, so the loaded schema stays',
       expect.objectContaining({ description: 'Introspection is disabled' })
     );
   });

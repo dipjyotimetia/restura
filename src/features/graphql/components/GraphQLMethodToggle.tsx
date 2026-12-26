@@ -15,8 +15,8 @@ interface GraphQLMethodToggleProps {
 
 /**
  * URL-bar method chip for GraphQL. Click to switch between POST (JSON body)
- * and GET (query params, queries only — GraphQL-over-HTTP). Subscriptions run
- * over WebSocket, so they show a static SUB chip instead.
+ * and GET (query params, queries only; GraphQL-over-HTTP). Subscriptions have
+ * no HTTP method to choose, so they show none.
  */
 export function GraphQLMethodToggle({
   method,
@@ -25,15 +25,7 @@ export function GraphQLMethodToggle({
   operationName,
   onChange,
 }: GraphQLMethodToggleProps) {
-  const base =
-    'inline-flex items-center justify-center px-3 h-7 font-mono text-sp-12 font-bold tabular-nums rounded-sp-btn shrink-0';
-  if (isSubscription) {
-    return (
-      <div className={cn(base, 'bg-info/15 text-info')} aria-label="GraphQL subscription">
-        SUB
-      </div>
-    );
-  }
+  if (isSubscription) return null;
   // Same operation as Send runs: the picker's selection.
   const refusal = method === 'GET' ? getRefusalReason(query, operationName) : null;
   const next: GraphQLHttpMethod = method === 'GET' ? 'POST' : 'GET';
@@ -45,12 +37,11 @@ export function GraphQLMethodToggle({
       title={
         refusal ??
         (method === 'GET'
-          ? 'GET — query, variables and operationName go in the URL (queries only). Click for POST.'
-          : 'POST — JSON body. Click for GET (queries only, cache-friendly).')
+          ? 'GET sends the query in the URL (queries only). Click for POST.'
+          : 'POST sends a JSON body. Click for GET (queries only).')
       }
       className={cn(
-        base,
-        'transition-colors',
+        'inline-flex h-7 shrink-0 items-center justify-center rounded-sp-btn px-3 font-mono text-sp-12 font-bold transition-colors',
         refusal
           ? 'bg-destructive/15 text-destructive'
           : method === 'GET'
