@@ -185,10 +185,12 @@ function HistoryRow({
         >
           {status === 0 ? 'Failed' : status}
         </span>
-        {/* The host gives way first: rows of one server differ in the path. */}
-        <span className="flex min-w-0 flex-1 font-mono text-xs text-foreground">
-          <span className="min-w-0 shrink-[1000] truncate">{host}</span>
-          <span className="min-w-0 truncate">{path}</span>
+        {/* The path tells rows of one server apart, so the host gets only the room it leaves. */}
+        <span className="flex min-w-0 flex-1 gap-1.5 font-mono text-xs text-foreground">
+          {path && <span className="min-w-0 truncate">{path}</span>}
+          <span className={cn('min-w-0 truncate', path && 'shrink-[1000] text-sp-muted')}>
+            {host}
+          </span>
         </span>
         {isFavorite && (
           <Star className="size-3 shrink-0 fill-warning text-warning group-hover:invisible group-has-focus-visible:invisible pointer-coarse:hidden" />
