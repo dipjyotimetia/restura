@@ -1,9 +1,7 @@
 import { AlertTriangle, FilePlus2, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -15,7 +13,12 @@ import { Stepper } from '@/components/ui/spatial';
 import { Textarea } from '@/components/ui/textarea';
 import type { EvalDraft, EvalTargetMode } from '../store/useAiLabUiStore';
 import type { Dataset, EvalConfig } from '../types';
+import { FieldLabel } from './FieldLabel';
 import { ModelChecklist, type ModelChecklistEntry } from './ModelChecklist';
+import { SendUnredactedField } from './SendUnredactedField';
+
+export const CONCURRENCY_HELP =
+  'How many model calls run at once. Lower it if a provider limits your rate.';
 
 interface EvalDraftEditorProps {
   draft: EvalDraft;
@@ -100,9 +103,7 @@ export function EvalDraftEditor({
     <div className="space-y-4">
       {savedConfigs.length > 0 && (
         <div className="space-y-1.5">
-          <Label htmlFor="eval-saved" className="sp-label">
-            Saved evals
-          </Label>
+          <FieldLabel htmlFor="eval-saved">Saved evals</FieldLabel>
           <div className="flex items-center gap-1.5">
             <Select
               value={savedConfig ? draft.configId : ''}
@@ -112,7 +113,7 @@ export function EvalDraftEditor({
               }}
             >
               <SelectTrigger id="eval-saved" className="flex-1">
-                <SelectValue placeholder="Load a saved eval…" />
+                <SelectValue placeholder="Select a saved eval" />
               </SelectTrigger>
               <SelectContent>
                 {savedConfigs.map((config) => (
@@ -126,7 +127,7 @@ export function EvalDraftEditor({
               variant="ghost"
               size="icon-sm"
               aria-label="New eval"
-              title="Start a new eval"
+              title="New eval"
               onClick={onNew}
             >
               <FilePlus2 className="h-3.5 w-3.5" />
@@ -146,9 +147,7 @@ export function EvalDraftEditor({
         </div>
       )}
       <div className="space-y-1.5">
-        <Label htmlFor="eval-name" className="sp-label">
-          Eval name
-        </Label>
+        <FieldLabel htmlFor="eval-name">Eval name</FieldLabel>
         <Input
           id="eval-name"
           value={draft.name}
@@ -156,9 +155,7 @@ export function EvalDraftEditor({
         />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="eval-system" className="sp-label">
-          System
-        </Label>
+        <FieldLabel htmlFor="eval-system">System prompt</FieldLabel>
         <Textarea
           id="eval-system"
           value={draft.system}
@@ -167,9 +164,12 @@ export function EvalDraftEditor({
         />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="eval-user" className="sp-label">
-          User prompt ({'{{var}}'} from dataset)
-        </Label>
+        <FieldLabel
+          htmlFor="eval-user"
+          help={'Write {{name}} to insert a variable from each case of the dataset.'}
+        >
+          User prompt
+        </FieldLabel>
         <Textarea
           id="eval-user"
           value={draft.user}
@@ -178,9 +178,7 @@ export function EvalDraftEditor({
         />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="eval-dataset" className="sp-label">
-          Dataset
-        </Label>
+        <FieldLabel htmlFor="eval-dataset">Dataset</FieldLabel>
         <Select value={draft.datasetId} onValueChange={(datasetId) => onPatchDraft({ datasetId })}>
           <SelectTrigger id="eval-dataset">
             <SelectValue placeholder="Select a dataset" />
@@ -188,60 +186,49 @@ export function EvalDraftEditor({
           <SelectContent>
             {Object.values(datasets).map((dataset) => (
               <SelectItem key={dataset.id} value={dataset.id}>
-                {dataset.name} ({dataset.cases.length})
+                {dataset.name}
               </SelectItem>
             ))}
           </SelectContent>
         </Select>
       </div>
       <div className="space-y-1.5">
-        <span className="sp-label">Models</span>
+        <FieldLabel>Models</FieldLabel>
         <ModelChecklist
           models={checklistEntries}
           selected={selectedSet}
           onToggle={onToggleModel}
           onChangeSelected={onChangeSelectedModels}
-          emptyText="No models are ready for this eval."
-          emptyAction={
-            <Button variant="outline" size="sm" onClick={onOpenModels}>
-              Open Models
-            </Button>
-          }
+          onOpenModels={onOpenModels}
         />
       </div>
-      <div className="space-y-1">
-        <div className="flex items-center gap-3">
-          <span className="sp-label">Concurrency</span>
+      <div className="flex flex-wrap gap-x-6 gap-y-4">
+        <div className="space-y-1.5">
+          <FieldLabel help={CONCURRENCY_HELP}>Concurrency</FieldLabel>
           <Stepper
             value={draft.concurrency}
             onChange={(concurrency) => onPatchDraft({ concurrency })}
             min={1}
             max={16}
+            className="h-9"
             ariaLabel="Concurrency"
           />
         </div>
-        <p className="text-sp-11 text-sp-dim">
-          Parallel model calls — lower it if your provider rate-limits.
-        </p>
-      </div>
-      <div className="space-y-1">
-        <div className="flex items-center gap-3">
-          <Label htmlFor="eval-pass-threshold" className="sp-label">
+        <div className="space-y-1.5">
+          <FieldLabel
+            htmlFor="eval-pass-threshold"
+            help="How many of the scored results must pass for the run to pass."
+          >
             Pass threshold (%)
-          </Label>
+          </FieldLabel>
           <PassThresholdInput
             value={draft.passThresholdPct}
             onChange={(passThresholdPct) => onPatchDraft({ passThresholdPct })}
           />
         </div>
-        <p className="text-sp-11 text-sp-dim">
-          Share of scored cells that must pass for the run to read passed. 100 = every scored cell.
-        </p>
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="eval-score-target" className="sp-label">
-          Score target
-        </Label>
+        <FieldLabel htmlFor="eval-score-target">Score target</FieldLabel>
         <Select
           value={draft.targetMode}
           onValueChange={(targetMode) => onPatchDraft({ targetMode: targetMode as EvalTargetMode })}
@@ -250,30 +237,19 @@ export function EvalDraftEditor({
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem value="text">Model output (text)</SelectItem>
+            <SelectItem value="text">Model output</SelectItem>
             <SelectItem value="http">Execute as HTTP request</SelectItem>
             <SelectItem value="graphql">Execute as GraphQL request</SelectItem>
           </SelectContent>
         </Select>
         {draft.targetMode !== 'text' && <HttpExecutionWarning />}
       </div>
-      <div className="flex items-start gap-2">
-        <Checkbox
-          id="eval-send-unredacted"
-          className="mt-px"
-          checked={draft.sendUnredactedToCloud === true}
-          onCheckedChange={(checked) => onPatchDraft({ sendUnredactedToCloud: checked === true })}
-        />
-        <div className="space-y-0.5">
-          <Label htmlFor="eval-send-unredacted" className="block leading-4 text-sp-12 text-sp-text">
-            Send unredacted to cloud providers
-          </Label>
-          <p className="text-sp-11 text-sp-dim">
-            Off by default: calls are refused if the prompt still contains a secret. Providers on
-            this machine or your LAN are not checked; a local-kind provider at a public host is.
-          </p>
-        </div>
-      </div>
+      <SendUnredactedField
+        id="eval-send-unredacted"
+        checked={draft.sendUnredactedToCloud === true}
+        onChange={(sendUnredactedToCloud) => onPatchDraft({ sendUnredactedToCloud })}
+        scope="This choice is saved with the eval."
+      />
     </div>
   );
 }
@@ -282,13 +258,12 @@ function HttpExecutionWarning() {
   return (
     <div
       role="alert"
-      className="flex items-start gap-2 rounded-sp-btn border border-warning/40 bg-warning/10 px-3 py-2 text-sp-11 text-sp-text"
+      className="flex items-start gap-2 rounded-sp-btn bg-warning/10 px-3 py-2 text-sp-12 text-sp-text"
     >
-      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden />
+      <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden />
       <p>
-        Each cell sends the model-authored request to the live endpoint (through the same SSRF guard
-        as normal requests) and scores the real upstream response. Only run against endpoints you
-        trust.
+        Restura sends every request the model writes to the live endpoint and scores the response.
+        The network checks are the same as for your own requests. Only use endpoints you trust.
       </p>
     </div>
   );

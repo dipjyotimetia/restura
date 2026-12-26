@@ -314,7 +314,7 @@ export function adaptArenaRunReport(run: ArenaRun): AiLabReportEnvelope {
   const base = {
     id: run.id,
     kind: 'arena' as const,
-    name: `Arena · ${run.datasetName}`,
+    name: `Arena: ${run.datasetName}`,
     startedAt: run.startedAt,
     finishedAt: run.finishedAt ?? run.startedAt,
     payload: run,

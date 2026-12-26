@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import type { JudgeAnchor } from '../types';
+import { FieldLabel } from './FieldLabel';
 
 interface JudgeAnchorsEditorProps {
   anchors: JudgeAnchor[] | undefined;
@@ -21,24 +22,26 @@ export function JudgeAnchorsEditor({ anchors, onChange }: JudgeAnchorsEditorProp
 
   return (
     <div className="space-y-2" data-testid="judge-anchors-editor">
-      <span className="sp-label">Calibration anchors</span>
+      <FieldLabel help="Answers with the score they deserve. The judge sees them on every call.">
+        Scored examples
+      </FieldLabel>
       {list.map((anchor, index) => (
-        <div key={index} className="space-y-1.5 border-l border-sp-line pl-3">
+        <div key={index} className="space-y-1.5">
           <div className="flex items-center gap-2">
             <DraftNumberInput
               className="w-20"
               step={0.1}
               min={0}
               max={1}
-              aria-label={`Anchor ${index + 1} score`}
-              title="Score this example deserves (0-1)"
+              aria-label={`Example ${index + 1} score, 0 to 1`}
               value={anchor.score}
               toSaved={clamp01}
               onValueChange={(score) => update(index, { score })}
             />
             <Input
               className="flex-1"
-              placeholder="why this score (optional)"
+              aria-label={`Example ${index + 1} reason`}
+              placeholder="Why this score (optional)"
               value={anchor.note ?? ''}
               onChange={(event) => {
                 const { note: _drop, ...rest } = anchor;
@@ -56,8 +59,8 @@ export function JudgeAnchorsEditor({ anchors, onChange }: JudgeAnchorsEditorProp
             <Button
               variant="ghost"
               size="icon-sm"
-              aria-label={`Remove anchor ${index + 1}`}
-              title="Remove anchor"
+              aria-label={`Remove example ${index + 1}`}
+              title="Remove example"
               onClick={() => {
                 const next = list.filter((_, current) => current !== index);
                 onChange(next.length > 0 ? next : undefined);
@@ -68,7 +71,8 @@ export function JudgeAnchorsEditor({ anchors, onChange }: JudgeAnchorsEditorProp
           </div>
           <Textarea
             rows={2}
-            placeholder="example output"
+            aria-label={`Example ${index + 1} answer`}
+            placeholder="Answer"
             value={anchor.output}
             onChange={(event) => update(index, { output: event.target.value })}
           />
@@ -79,7 +83,7 @@ export function JudgeAnchorsEditor({ anchors, onChange }: JudgeAnchorsEditorProp
         size="sm"
         onClick={() => onChange([...list, { output: '', score: 0.5 }])}
       >
-        <Plus className="h-3.5 w-3.5" /> Add anchor
+        <Plus className="h-3.5 w-3.5" /> Add example
       </Button>
     </div>
   );

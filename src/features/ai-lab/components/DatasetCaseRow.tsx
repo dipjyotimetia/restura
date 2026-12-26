@@ -2,11 +2,11 @@ import { ChevronDown, ChevronRight, Plus, X } from 'lucide-react';
 import { memo } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Floater, Segmented } from '@/components/ui/spatial';
+import { Segmented } from '@/components/ui/spatial';
 import { Textarea } from '@/components/ui/textarea';
 import { caseSummary, type EditableCase } from '../lib/datasetDraft';
 import { useVarRows } from '../lib/useVarRows';
+import { FieldLabel } from './FieldLabel';
 
 /** A value keeps its line breaks and shows up to eight of them. */
 const linesShown = (text: string) => Math.min(8, text.split('\n').length);
@@ -48,20 +48,20 @@ export const DatasetCaseRow = memo(function DatasetCaseRow({
 
   if (!isOpen) {
     return (
-      <Floater className="flex items-center gap-2 px-3 py-2">
+      <div className="flex items-center gap-2 rounded-sp-card bg-sp-surface-lo px-3 py-1.5 hover:bg-sp-hover">
         <button
           type="button"
           onClick={() => onToggle(c._key)}
-          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          className="flex min-w-0 flex-1 items-center gap-2 self-stretch text-left"
           aria-expanded={false}
           aria-label={`Expand case ${index + 1}`}
         >
           <ChevronRight className="h-3.5 w-3.5 shrink-0 text-sp-muted" />
-          <span className="shrink-0 text-sp-12 font-semibold text-sp-text">Case {index + 1}</span>
+          <span className="shrink-0 text-sp-12 font-medium text-sp-text">Case {index + 1}</span>
           <span className="truncate text-sp-11 text-sp-muted">{caseSummary(c)}</span>
         </button>
         {removeButton}
-      </Floater>
+      </div>
     );
   }
 
@@ -70,28 +70,27 @@ export const DatasetCaseRow = memo(function DatasetCaseRow({
   const dupKeys = [...keyCounts.entries()].filter(([k, n]) => k && n > 1).map(([k]) => k);
 
   return (
-    <Floater className="space-y-2.5 p-3">
+    <div className="space-y-4 rounded-sp-card bg-sp-surface-lo px-3 py-1.5 pb-4">
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => onToggle(c._key)}
-          className="flex items-center gap-2 text-left"
+          className="flex flex-1 items-center gap-2 self-stretch text-left"
           aria-expanded
           aria-label={`Collapse case ${index + 1}`}
         >
           <ChevronDown className="h-3.5 w-3.5 text-sp-muted" />
-          <span className="text-sp-12 font-semibold text-sp-text">Case {index + 1}</span>
+          <span className="text-sp-12 font-medium text-sp-text">Case {index + 1}</span>
         </button>
         {removeButton}
       </div>
       <div className="space-y-1.5">
-        <span className="sp-label">Variables</span>
-        {entries.length === 0 && <p className="text-sp-11 text-sp-muted">No variables yet.</p>}
+        <FieldLabel>Variables</FieldLabel>
         {entries.map(([k, v], vi) => (
           <div key={vi} className="flex items-center gap-2">
             <Input
               aria-label="Variable name"
-              placeholder="key"
+              placeholder="Name"
               value={k}
               onChange={(e) =>
                 setVars(entries.map((pair, i) => (i === vi ? [e.target.value, pair[1]] : pair)))
@@ -100,7 +99,7 @@ export const DatasetCaseRow = memo(function DatasetCaseRow({
             />
             <Textarea
               aria-label="Variable value"
-              placeholder="value"
+              placeholder="Value"
               rows={linesShown(v)}
               value={v}
               onChange={(e) =>
@@ -121,8 +120,8 @@ export const DatasetCaseRow = memo(function DatasetCaseRow({
         ))}
         {dupKeys.length > 0 && (
           <p className="text-sp-11 text-warning">
-            Duplicate variable {dupKeys.length === 1 ? 'name' : 'names'} ({dupKeys.join(', ')}) —
-            only the last value survives.
+            Duplicate variable {dupKeys.length === 1 ? 'name' : 'names'} ({dupKeys.join(', ')}).
+            Only the last value is kept.
           </p>
         )}
         <Button variant="ghost" size="sm" onClick={() => setVars([...entries, ['', '']])}>
@@ -130,9 +129,7 @@ export const DatasetCaseRow = memo(function DatasetCaseRow({
         </Button>
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor={`dataset-case-${index}-expected`} className="sp-label">
-          Expected (optional)
-        </Label>
+        <FieldLabel htmlFor={`dataset-case-${index}-expected`}>Expected (optional)</FieldLabel>
         <Textarea
           id={`dataset-case-${index}-expected`}
           rows={linesShown(c.expected ?? '')}
@@ -142,9 +139,7 @@ export const DatasetCaseRow = memo(function DatasetCaseRow({
         />
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor={`dataset-case-${index}-reference`} className="sp-label">
-          Reference (optional)
-        </Label>
+        <FieldLabel htmlFor={`dataset-case-${index}-reference`}>Reference (optional)</FieldLabel>
         <Textarea
           id={`dataset-case-${index}-reference`}
           rows={2}
@@ -153,7 +148,9 @@ export const DatasetCaseRow = memo(function DatasetCaseRow({
         />
       </div>
       <div className="space-y-1.5">
-        <span className="sp-label block">Split</span>
+        <FieldLabel help="Tune a prompt on train cases and check it on test cases you have not looked at. Reports show both pass rates. Untagged counts as train.">
+          Split
+        </FieldLabel>
         <Segmented<'train' | 'test' | 'untagged'>
           size="sm"
           ariaLabel={`Case ${index + 1} split`}
@@ -164,19 +161,15 @@ export const DatasetCaseRow = memo(function DatasetCaseRow({
           options={[
             { value: 'untagged', label: 'Untagged' },
             { value: 'train', label: 'Train' },
-            { value: 'test', label: 'Test (held out)' },
+            { value: 'test', label: 'Test' },
           ]}
         />
-        <p className="text-sp-11 text-sp-muted">
-          Tune a prompt against train cases and read the held-out test cases only to confirm; train
-          up with test flat means the prompt overfit. Untagged counts as train.
-        </p>
       </div>
       {c.turns !== undefined && (
         <p className="text-sp-11 text-sp-muted">
-          Multi-turn conversation preserved — edit turns in JSON mode.
+          This case has a conversation. Edit its turns in JSON mode.
         </p>
       )}
-    </Floater>
+    </div>
   );
 });

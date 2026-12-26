@@ -1,4 +1,3 @@
-import { MessageSquare } from 'lucide-react';
 import {
   Select,
   SelectContent,
@@ -14,7 +13,7 @@ const OWN = '__assistant-own__';
 
 /**
  * Pick which AI Lab model the assistant chats with: providers are set up once,
- * here, and the assistant uses them (all nine kinds). "Assistant settings"
+ * here, and the assistant uses them (all nine kinds). "The one in Settings"
  * hands it back to the providers configured in Settings → AI.
  */
 export function AssistantProviderPicker({ options }: { options: ModelOption[] }) {
@@ -22,11 +21,11 @@ export function AssistantProviderPicker({ options }: { options: ModelOption[] })
   const setSharedProvider = useAiChatStore((s) => s.setSharedProvider);
   const value = shared ? `${shared.labConfigId}:${shared.model}` : OWN;
   const known = !shared || options.some((o) => o.key === value);
+  if (options.length === 0 && !shared) return null;
   return (
     <div className="flex items-center gap-2">
-      <MessageSquare className="h-3.5 w-3.5 text-sp-muted" aria-hidden="true" />
-      <label htmlFor="assistant-provider" className="text-sp-11 text-sp-muted">
-        Assistant uses
+      <label htmlFor="assistant-provider" className="sp-label">
+        AI assistant model
       </label>
       <Select
         value={value}
@@ -39,14 +38,14 @@ export function AssistantProviderPicker({ options }: { options: ModelOption[] })
           if (option) setSharedProvider(assistantRefFor(option.cfg, option.model));
         }}
       >
-        <SelectTrigger id="assistant-provider" className="h-7 w-[240px] text-sp-11">
+        <SelectTrigger id="assistant-provider" className="h-8 w-60">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value={OWN}>Its own settings (Settings → AI)</SelectItem>
+          <SelectItem value={OWN}>The one in Settings</SelectItem>
           {!known && shared && (
             <SelectItem value={value}>
-              {shared.label} · {shared.model}
+              {shared.model} ({shared.label})
             </SelectItem>
           )}
           {options.map((o) => (

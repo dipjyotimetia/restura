@@ -1,11 +1,16 @@
-import { Code2, Database, Download, Plus, Rows3, Trash2, Upload } from 'lucide-react';
+import { ChevronDown, Plus, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
 import ResizableLayout from '@/components/shared/ResizableLayout';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { Floater, Segmented } from '@/components/ui/spatial';
 import { Textarea } from '@/components/ui/textarea';
 import { downloadBlob } from '@/lib/shared/file-utils';
@@ -26,9 +31,11 @@ import { useAiLabUiStore } from '../store/useAiLabUiStore';
 import type { DatasetCase } from '../types';
 import { DatasetCaseRow } from './DatasetCaseRow';
 import { EmptyState } from './EmptyState';
+import { FieldLabel } from './FieldLabel';
 import { ImportFromHistoryDialog } from './ImportFromHistoryDialog';
 import { OpenApiGenDialog } from './OpenApiGenDialog';
 import { RedteamGenDialog } from './RedteamGenDialog';
+import { ShowMore, useShowMore } from './ShowMore';
 
 // JSON-mode reparse debounce — a keystroke updates the textarea immediately,
 // but re-parsing + resyncing the canonical `cases` array is deferred so a
@@ -70,6 +77,7 @@ export function DatasetEditor() {
   // View-local: fine to reset on unmount, unlike the edit buffer.
   const [jsonError, setJsonError] = useState<string | null>(null);
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
+  const [source, setSource] = useState<'openapi' | 'history' | 'redteam' | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const reparseTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // Snapshot of jsonText as seeded on entering JSON mode; if it's unchanged on
@@ -85,24 +93,24 @@ export function DatasetEditor() {
   const cases = draft?.cases ?? [];
 
   const { confirm: confirmDelete, DialogComponent: DeleteDatasetDialog } = useConfirmDialog({
-    title: 'Delete dataset',
+    title: 'Delete dataset?',
     description: active
-      ? `Delete "${active.name}" and all ${plural(active.cases.length, 'case')}? This cannot be undone.`
+      ? `"${active.name}" and its ${plural(active.cases.length, 'case')} cannot be restored.`
       : '',
-    confirmText: 'Delete',
+    confirmText: 'Delete dataset',
     variant: 'destructive',
   });
   const { confirm: confirmDiscard, DialogComponent: DiscardChangesDialog } = useConfirmDialog({
     title: 'Discard unsaved changes?',
-    description: `"${draft?.name || 'This dataset'}" has unsaved edits. Switching now discards them.`,
-    confirmText: 'Discard',
+    description: `Your edits to "${draft?.name || 'this dataset'}" are not saved.`,
+    confirmText: 'Discard changes',
     variant: 'destructive',
   });
 
   const { confirm: confirmReplace, DialogComponent: ReplaceCasesDialog } = useConfirmDialog({
     title: 'Replace all cases?',
-    description: `Importing a file replaces the ${plural(cases.length, 'case')} in "${draft?.name || 'this dataset'}". This cannot be undone.`,
-    confirmText: 'Replace',
+    description: `The file replaces the ${plural(cases.length, 'case')} in "${draft?.name || 'this dataset'}". They cannot be restored.`,
+    confirmText: 'Replace cases',
     variant: 'destructive',
   });
 
@@ -129,6 +137,8 @@ export function DatasetEditor() {
     [confirmDiscard, setActiveId]
   );
 
+  const caseList = useShowMore(cases, 50, activeId ?? '');
+
   // Case mutations go through the store's functional updater (marks dirty);
   // all stable so the memoized CaseRow only re-renders the row that changed.
   const updateCase = useCallback(
@@ -143,6 +153,7 @@ export function DatasetEditor() {
   const addCase = () => {
     const c: EditableCase = { _key: crypto.randomUUID(), vars: {} };
     updateCases((prev) => [...prev, c]);
+    caseList.showAll();
     setExpandedKeys((prev) => new Set(prev).add(c._key));
   };
   const toggleExpanded = useCallback(
@@ -191,7 +202,7 @@ export function DatasetEditor() {
     const res = flushJsonReparse(draft.jsonText);
     if (!res.ok) {
       // Don't silently drop invalid JSON when leaving the JSON tab.
-      toast.error(`Invalid cases JSON: ${res.error}`);
+      toast.error(`Invalid JSON: ${res.error}`);
       return;
     }
     patchDraft({ mode: 'structured' });
@@ -212,7 +223,7 @@ export function DatasetEditor() {
     if (draft.mode === 'json' && draft.jsonText !== jsonSeedRef.current) {
       const res = flushJsonReparse(draft.jsonText);
       if (!res.ok) {
-        toast.error(`Invalid cases JSON: ${res.error}`);
+        toast.error(`Invalid JSON: ${res.error}`);
         return;
       }
       sourceCases = res.cases;
@@ -280,118 +291,153 @@ export function DatasetEditor() {
     }
   };
 
-  const datasetList = useMemo(() => Object.values(datasets), [datasets]);
+  const datasetList = useShowMore(
+    useMemo(() => Object.values(datasets), [datasets]),
+    30
+  );
+  // switchTo, not setActiveId: the dirty guard covers new datasets too.
+  const sourceProps = (kind: NonNullable<typeof source>) => ({
+    open: source === kind,
+    onOpenChange: (open: boolean) => setSource(open ? kind : null),
+    onCreated: (id: string) => void switchTo(id),
+  });
 
   return (
     <>
       <ResizableLayout defaultSplit={24} minSplit={18} maxSplit={45} gutter>
-        {/* Dataset list — master pane. */}
+        {/* Dataset list. */}
         <Floater className="relative mr-3 flex min-h-0 flex-1 flex-col gap-2 overflow-auto [&>*]:shrink-0 p-3">
-          <Button variant="secondary" size="sm" onClick={() => void createNew()} className="w-full">
-            <Plus className="h-3.5 w-3.5" /> New dataset
-          </Button>
-          {/* switchTo, not setActiveId: the dirty guard covers new datasets too. */}
-          <OpenApiGenDialog onCreated={(id) => void switchTo(id)} />
-          <RedteamGenDialog onCreated={(id) => void switchTo(id)} />
-          <ImportFromHistoryDialog onCreated={(id) => void switchTo(id)} />
-          {datasetList.length > 0 && <div className="mt-1 border-t border-sp-line" />}
-          {datasetList.map((d) => (
-            <button
-              type="button"
-              key={d.id}
-              onClick={() => void switchTo(d.id)}
-              className={cn(
-                'flex w-full items-center justify-between gap-2 rounded-sp-btn px-2.5 py-2 text-left text-sp-13 text-sp-text transition-colors',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent',
-                activeId === d.id ? 'bg-sp-active' : 'hover:bg-sp-hover'
-              )}
-            >
-              <span className="truncate">
-                {d.name}
-                {activeId === d.id && dirty && (
-                  <span className="text-sp-accent" title="Unsaved changes">
-                    {' '}
-                    •
-                  </span>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" size="sm" className="w-full">
+                <Plus aria-hidden /> New dataset <ChevronDown aria-hidden />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="start">
+              <DropdownMenuItem onSelect={() => void createNew()}>Empty dataset</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setSource('openapi')}>
+                From OpenAPI
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setSource('history')}>
+                From history
+              </DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => setSource('redteam')}>
+                Red-team cases
+              </DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          <div className="space-y-1">
+            {datasetList.shown.map((d) => (
+              <button
+                type="button"
+                key={d.id}
+                aria-current={activeId === d.id ? 'true' : undefined}
+                onClick={() => void switchTo(d.id)}
+                className={cn(
+                  'block w-full truncate rounded-sp-btn px-2.5 py-2 text-left text-sp-13 text-sp-text transition-colors',
+                  'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent',
+                  activeId === d.id ? 'bg-sp-active' : 'hover:bg-sp-hover'
                 )}
-              </span>
-              <span className="shrink-0 text-sp-12 text-sp-muted tabular-nums">
-                {d.cases.length}
-              </span>
-            </button>
-          ))}
+              >
+                {d.name}
+              </button>
+            ))}
+          </div>
+          <ShowMore hidden={datasetList.hidden} onClick={datasetList.showMore} />
         </Floater>
 
-        {/* Editor — detail pane, fills the window. */}
+        {/* Editor. */}
         <Floater className="relative min-h-0 flex-1 overflow-auto p-4">
           {active && draft && draft.datasetId === active.id ? (
-            <div className="flex flex-col gap-3">
-              <div className="flex items-end gap-2">
-                <div className="flex-1 space-y-1.5">
-                  <Label htmlFor="dataset-name" className="sp-label">
-                    Name
-                  </Label>
+            <div className="space-y-6">
+              <div className="space-y-1.5">
+                <div className="flex items-center gap-3">
+                  <FieldLabel htmlFor="dataset-name">Name</FieldLabel>
+                  {dirty && <span className="text-sp-11 text-warning">Unsaved changes</span>}
+                </div>
+                <div className="flex items-center gap-2">
                   <Input
                     id="dataset-name"
+                    className="min-w-0 flex-1"
                     value={draft.name}
                     onChange={(e) => patchDraft({ name: e.target.value, dirty: true })}
                   />
+                  <Button className="h-9" onClick={save}>
+                    Save dataset
+                  </Button>
+                  <Button
+                    size="icon"
+                    className="size-9"
+                    variant="ghost"
+                    aria-label="Delete dataset"
+                    title="Delete dataset"
+                    onClick={() => void handleDeleteClick()}
+                  >
+                    <Trash2 className="text-destructive" />
+                  </Button>
                 </div>
-                <Button
-                  size="icon-sm"
-                  variant="ghost"
-                  aria-label="Delete dataset"
-                  title="Delete dataset"
-                  onClick={() => void handleDeleteClick()}
-                >
-                  <Trash2 className="h-3.5 w-3.5 text-destructive" />
-                </Button>
               </div>
-              <div className="flex flex-col gap-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="sp-label">Cases ({cases.length})</span>
-                  <div className="flex items-center gap-2">
-                    {cases.length > COLLAPSE_THRESHOLD && mode === 'structured' && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() =>
-                          setExpandedKeys((prev) =>
-                            prev.size > 0 ? new Set() : new Set(cases.map((c) => c._key))
-                          )
-                        }
-                      >
-                        {expandedKeys.size > 0 ? 'Collapse all' : 'Expand all'}
-                      </Button>
-                    )}
-                    <Segmented<EditMode>
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="sp-label mr-auto">Cases ({cases.length})</span>
+                  {cases.length > COLLAPSE_THRESHOLD && mode === 'structured' && (
+                    <Button
+                      variant="ghost"
                       size="sm"
-                      ariaLabel="Case editor mode"
-                      value={mode}
-                      onChange={setMode}
-                      options={[
-                        {
-                          value: 'structured',
-                          label: 'Structured',
-                          icon: <Rows3 className="h-3 w-3" />,
-                        },
-                        { value: 'json', label: 'JSON', icon: <Code2 className="h-3 w-3" /> },
-                      ]}
-                    />
-                  </div>
+                      onClick={() =>
+                        setExpandedKeys((prev) =>
+                          prev.size > 0 ? new Set() : new Set(cases.map((c) => c._key))
+                        )
+                      }
+                    >
+                      {expandedKeys.size > 0 ? 'Collapse all' : 'Expand all'}
+                    </Button>
+                  )}
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    aria-label="Import dataset file"
+                    accept=".jsonl,.csv,.json,.ndjson,text/csv"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void onImportFile(f);
+                      e.target.value = '';
+                    }}
+                  />
+                  <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
+                    Import file
+                  </Button>
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button variant="outline" size="sm">
+                        Export <ChevronDown aria-hidden />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem onSelect={() => exportCases('jsonl')}>
+                        JSONL
+                      </DropdownMenuItem>
+                      <DropdownMenuItem onSelect={() => exportCases('csv')}>CSV</DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                  <Segmented<EditMode>
+                    size="sm"
+                    ariaLabel="Case editor mode"
+                    value={mode}
+                    onChange={setMode}
+                    options={[
+                      { value: 'structured', label: 'Structured' },
+                      { value: 'json', label: 'JSON' },
+                    ]}
+                  />
                 </div>
                 {mode === 'structured' ? (
                   <div className="space-y-2">
                     {cases.length === 0 && (
-                      <Floater
-                        radius="panel"
-                        elevation="inset"
-                        className="px-3 py-4 text-center text-sp-12 text-sp-muted"
-                      >
-                        No cases yet — add one below, or switch to JSON mode to paste an array.
-                      </Floater>
+                      <p className="text-sp-12 text-sp-muted">No cases yet.</p>
                     )}
-                    {cases.map((c, ci) => (
+                    {caseList.shown.map((c, ci) => (
                       <DatasetCaseRow
                         key={c._key}
                         c={c}
@@ -402,13 +448,17 @@ export function DatasetEditor() {
                         onToggle={toggleExpanded}
                       />
                     ))}
-                    <Button variant="secondary" size="sm" onClick={addCase}>
-                      <Plus className="h-3.5 w-3.5" /> Add case
-                    </Button>
+                    <div className="flex gap-2">
+                      <Button variant="outline" size="sm" onClick={addCase}>
+                        <Plus aria-hidden /> Add case
+                      </Button>
+                      <ShowMore hidden={caseList.hidden} onClick={caseList.showMore} />
+                    </div>
                   </div>
                 ) : (
                   <>
                     <Textarea
+                      aria-label="Cases JSON"
                       value={draft.jsonText}
                       onChange={(e) => onJsonChange(e.target.value)}
                       className="min-h-[24rem] resize-none font-mono text-sp-13"
@@ -419,45 +469,16 @@ export function DatasetEditor() {
                   </>
                 )}
               </div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Button variant="cta" size="cta" onClick={save}>
-                  Save dataset
-                </Button>
-                {dirty && <span className="text-sp-11 text-sp-accent">Unsaved changes</span>}
-                <span className="mx-1 h-4 w-px bg-sp-line" />
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  aria-label="Import dataset file"
-                  accept=".jsonl,.csv,.json,.ndjson,text/csv"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) void onImportFile(f);
-                    e.target.value = '';
-                  }}
-                />
-                <Button variant="outline" size="sm" onClick={() => fileInputRef.current?.click()}>
-                  <Upload className="h-3.5 w-3.5" /> Import file
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => exportCases('jsonl')}>
-                  <Download className="h-3.5 w-3.5" /> JSONL
-                </Button>
-                <Button variant="outline" size="sm" onClick={() => exportCases('csv')}>
-                  <Download className="h-3.5 w-3.5" /> CSV
-                </Button>
-              </div>
             </div>
           ) : (
-            <EmptyState
-              fill
-              icon={Database}
-              message="Select or create a dataset to edit its cases."
-            />
+            <EmptyState message="Select or create a dataset." />
           )}
         </Floater>
       </ResizableLayout>
 
+      <OpenApiGenDialog {...sourceProps('openapi')} />
+      <ImportFromHistoryDialog {...sourceProps('history')} />
+      <RedteamGenDialog {...sourceProps('redteam')} />
       <DeleteDatasetDialog />
       <DiscardChangesDialog />
       <ReplaceCasesDialog />

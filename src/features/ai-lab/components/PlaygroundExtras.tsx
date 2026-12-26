@@ -1,5 +1,5 @@
 import type { ChatAttachment } from '@shared/protocol/ai/types';
-import { FileText, Image as ImageIcon, Paperclip, Send, X } from 'lucide-react';
+import { Paperclip, Send, X } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -9,9 +9,8 @@ import { Textarea } from '@/components/ui/textarea';
 import { occurrenceKeys } from '@/lib/shared/occurrenceKeys';
 import type { LlmChatMessage } from '../lib/llmClient';
 import { MAX_ATTACHMENTS, readAttachment } from '../lib/playgroundConversation';
-
-const TEMPERATURE_HELP =
-  'Leave empty for the provider default. Current Claude and OpenAI reasoning models reject a temperature; the provider error says so.';
+import { plural } from '../lib/plural';
+import { FieldLabel } from './FieldLabel';
 
 /** Temperature and the tool definitions offered to every model. */
 export function SamplingAndTools({
@@ -32,9 +31,12 @@ export function SamplingAndTools({
   return (
     <>
       <div className="space-y-1.5">
-        <Label htmlFor="playground-temperature" className="sp-label">
+        <FieldLabel
+          htmlFor="playground-temperature"
+          help="Current Claude and OpenAI reasoning models refuse a request that sets a temperature."
+        >
           Temperature (optional)
-        </Label>
+        </FieldLabel>
         <Input
           id="playground-temperature"
           type="number"
@@ -42,19 +44,20 @@ export function SamplingAndTools({
           max={2}
           step={0.1}
           className="w-40"
-          placeholder="provider default"
+          placeholder="Provider default"
           value={temperatureText}
           onChange={(e) => onTemperatureText(e.target.value)}
           aria-invalid={!!temperatureError}
         />
-        <p className={`text-sp-11 ${temperatureError ? 'text-destructive' : 'text-sp-dim'}`}>
-          {temperatureError ?? TEMPERATURE_HELP}
-        </p>
+        {temperatureError && <p className="text-sp-11 text-destructive">{temperatureError}</p>}
       </div>
       <div className="space-y-1.5">
-        <Label htmlFor="playground-tools" className="sp-label">
-          Tools (optional JSON array)
-        </Label>
+        <FieldLabel
+          htmlFor="playground-tools"
+          help="A model may call these tools, but nothing runs. Your follow-up is sent as the tool's result."
+        >
+          Tools, as a JSON array (optional)
+        </FieldLabel>
         <Textarea
           id="playground-tools"
           value={toolsText}
@@ -64,10 +67,7 @@ export function SamplingAndTools({
           placeholder='[{"name":"get_weather","description":"…","inputSchema":{"type":"object","properties":{}}}]'
           aria-invalid={!!toolsError}
         />
-        <p className={`text-sp-11 ${toolsError ? 'text-destructive' : 'text-sp-dim'}`}>
-          {toolsError ??
-            'Models see these tools and may call them. Nothing runs: answer a call with a follow-up, which is sent as the tool result.'}
-        </p>
+        {toolsError && <p className="text-sp-11 text-destructive">{toolsError}</p>}
       </div>
     </>
   );
@@ -126,13 +126,8 @@ export function AttachmentPicker({
             ([key, file], index) => (
               <li
                 key={key}
-                className="inline-flex items-center gap-1 rounded-sp-btn border border-sp-line px-1.5 py-0.5 text-sp-11 text-sp-text"
+                className="inline-flex items-center gap-1 rounded-sp-chip bg-sp-surface-lo px-1.5 py-0.5 text-sp-11 text-sp-text"
               >
-                {file.kind === 'image' ? (
-                  <ImageIcon className="h-3 w-3" aria-hidden />
-                ) : (
-                  <FileText className="h-3 w-3" aria-hidden />
-                )}
                 <span className="max-w-[10rem] truncate">{file.name}</span>
                 <button
                   type="button"
@@ -151,7 +146,7 @@ export function AttachmentPicker({
   );
 }
 
-const models = (n: number) => `${n} ${n === 1 ? 'model' : 'models'}`;
+const models = (n: number) => plural(n, 'model');
 
 /** What the composer sends: a tool result to models that called a tool, a user turn to the rest. */
 export function followUpLabel(toolCallers: number, modelCount: number): string {
@@ -180,7 +175,7 @@ export function FollowUpComposer({
     setAttachments([]);
   };
   return (
-    <div className="mt-3 space-y-2 rounded-sp-card border border-sp-line bg-sp-surface p-3">
+    <div className="mt-6 space-y-2">
       <Label htmlFor="playground-follow-up" className="sp-label">
         {followUpLabel(toolCallers, modelCount)}
       </Label>
@@ -189,11 +184,7 @@ export function FollowUpComposer({
         value={text}
         onChange={(e) => setText(e.target.value)}
         rows={2}
-        placeholder={
-          toolCallers > 0
-            ? 'Sent as the result of each tool call, e.g. {"temperature": 21}'
-            : 'Ask a follow-up; each model sees its own earlier answers'
-        }
+        {...(toolCallers > 0 ? { placeholder: '{"temperature": 21}' } : {})}
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
@@ -229,9 +220,7 @@ export function CellThread({ messages }: { messages: LlmChatMessage[] }) {
   if (!turns.some((m) => m.role === 'assistant')) return null;
   return (
     <details className="mb-2 text-sp-11">
-      <summary className="cursor-pointer text-sp-muted">
-        Conversation so far ({turns.length})
-      </summary>
+      <summary className="cursor-pointer text-sp-muted">Conversation so far</summary>
       <ol className="mt-1 space-y-1">
         {occurrenceKeys(turns, (m) => `${m.role}:${m.toolCallId ?? ''}:${m.content.length}`).map(
           ([key, m]) => (

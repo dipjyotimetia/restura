@@ -125,6 +125,7 @@ describe('AgentWorkbench runs', () => {
       agentUnredactedSuites: {},
     });
     useAiLabUiStore.setState({ tab: 'agents', reportRunId: null, agentDraft: null });
+    window.history.replaceState(null, '', '#/');
     useCollectionStore.setState({ collections: [], activeCollectionId: null });
     useMcpStore.setState({ connections: {}, activeConnectionId: null });
   });
@@ -155,18 +156,18 @@ describe('AgentWorkbench runs', () => {
     render(<AgentWorkbench />);
     const task = screen.getByRole('textbox', { name: 'Task' });
     expect(task).toHaveValue('');
-    expect(screen.getByRole('button', { name: 'Run' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Run suite' })).toBeDisabled();
     fireEvent.change(task, { target: { value: 'Find the cheapest order' } });
     expect(suite().tasks[0].input).toEqual([{ type: 'text', text: 'Find the cheapest order' }]);
-    expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Run suite' })).toBeEnabled();
     fireEvent.change(task, { target: { value: '' } });
-    expect(screen.getByRole('button', { name: 'Run' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Run suite' })).toBeDisabled();
 
     await user.click(screen.getByRole('tab', { name: 'Model' }));
     const model = screen.getByRole('combobox', { name: 'Model' });
-    expect(model).toHaveTextContent('First · a');
+    expect(model).toHaveTextContent('a (First)');
     await user.click(model);
-    await user.click(await screen.findByRole('option', { name: 'Second · b' }));
+    await user.click(await screen.findByRole('option', { name: 'b (Second)' }));
     expect(suite().agents[0].model).toMatchObject({ providerId: 'p2', model: 'b' });
 
     fireEvent.change(screen.getByLabelText('Agent suite JSON'), {
@@ -183,7 +184,7 @@ describe('AgentWorkbench runs', () => {
       });
     const text = (id: string) => ({ id, input: [{ type: 'text', text: id }] });
     show([text('one'), text('two')]);
-    expect(screen.getByText(/The first of 2 tasks/)).toBeVisible();
+    expect(screen.getByText(/This is the first of 2 tasks/)).toBeVisible();
     fireEvent.change(screen.getByRole('textbox', { name: 'Task' }), { target: { value: 'new' } });
     const { tasks } = JSON.parse(
       (screen.getByLabelText('Agent suite JSON') as HTMLTextAreaElement).value
@@ -194,14 +195,14 @@ describe('AgentWorkbench runs', () => {
     ]);
     show([{ id: 'two-parts', input: [...text('one').input, ...text('two').input] }]);
     expect(screen.queryByRole('textbox', { name: 'Task' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'Run' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Run suite' })).toBeEnabled();
   });
 
   it('creates a named approval policy from the guided checks step', async () => {
     const user = userEvent.setup();
     render(<AgentWorkbench />);
 
-    await user.click(screen.getByRole('tab', { name: 'Checks & budgets' }));
+    await user.click(screen.getByRole('tab', { name: 'Limits' }));
     await user.click(screen.getByRole('button', { name: 'Add approval policy' }));
     await user.click(screen.getByRole('button', { name: 'Add approval policy' }));
 
@@ -220,7 +221,7 @@ describe('AgentWorkbench runs', () => {
     render(<AgentWorkbench />);
     const json = () => (screen.getByLabelText('Agent suite JSON') as HTMLTextAreaElement).value;
 
-    await user.click(screen.getByRole('tab', { name: 'Checks & budgets' }));
+    await user.click(screen.getByRole('tab', { name: 'Limits' }));
     const box = screen.getByRole('checkbox', { name: /send unredacted to cloud providers/i });
     // Unsaved suite: the override cannot be set until the suite exists locally.
     expect(box).toBeDisabled();
@@ -263,7 +264,7 @@ describe('AgentWorkbench runs', () => {
     fireEvent.change(editor, { target: { value: JSON.stringify(SUITE) } });
     await user.click(screen.getByRole('button', { name: /save suite/i }));
     expect(useAiLabStore.getState().agentUnredactedSuites).toEqual({});
-    expect(screen.getByText(/override was turned off/i)).toBeInTheDocument();
+    expect(screen.getByText(/unredacted was turned off/i)).toBeInTheDocument();
   });
 
   it('renders each guided builder step and edits bundle-contained suites', async () => {
@@ -282,10 +283,10 @@ describe('AgentWorkbench runs', () => {
 
     await user.click(screen.getByRole('tab', { name: 'Model' }));
     expect(screen.getByText(/No models yet/)).toBeVisible();
-    await user.click(screen.getByRole('tab', { name: 'Tools & grounding' }));
-    expect(screen.getByText(/This suite gives its agent 0 tools/)).toBeVisible();
-    await user.click(screen.getByRole('tab', { name: 'Review & export' }));
-    expect(screen.getByText(/Review the generated portable schema/)).toBeVisible();
+    await user.click(screen.getByRole('tab', { name: 'Tools' }));
+    expect(screen.getByText(/The agent has 0 tools/)).toBeVisible();
+    await user.click(screen.getByRole('tab', { name: 'Limits' }));
+    expect(screen.getByText(/2 steps and\s+1 second\./)).toBeVisible();
     await user.click(screen.getByRole('tab', { name: 'Task' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Suite name' }), {
       target: { value: 'Updated nested suite' },
@@ -319,7 +320,7 @@ describe('AgentWorkbench runs', () => {
     fireEvent.change(screen.getByRole('textbox', { name: 'Agent instructions' }), {
       target: { value: 'Update the primary agent' },
     });
-    await user.click(screen.getByRole('tab', { name: 'Checks & budgets' }));
+    await user.click(screen.getByRole('tab', { name: 'Limits' }));
     await user.click(screen.getByRole('button', { name: 'Add approval policy' }));
 
     const updated = JSON.parse(
@@ -348,11 +349,11 @@ describe('AgentWorkbench runs', () => {
       target: { value: JSON.stringify(SUITE) },
     });
 
-    await user.click(screen.getByRole('button', { name: 'Run' }));
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    await user.click(screen.getByRole('button', { name: 'Run suite' }));
+    await user.click(screen.getByRole('button', { name: 'Stop' }));
     await act(async () => resolve(PARTIAL_REPORT));
 
-    expect(await screen.findByRole('status')).toHaveTextContent('CANCELLED');
+    expect(await screen.findByRole('status')).toHaveTextContent('Stopped');
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
     expect(useAgentRunLiveStore.getState().completedReport).toMatchObject({
       status: 'cancelled',
@@ -377,7 +378,7 @@ describe('AgentWorkbench runs', () => {
       target: { value: JSON.stringify(SUITE) },
     });
 
-    await user.click(screen.getByRole('button', { name: 'Run' }));
+    await user.click(screen.getByRole('button', { name: 'Run suite' }));
 
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
     const reports = useAiLabStore.getState().runReports;
@@ -449,7 +450,7 @@ describe('AgentWorkbench runs', () => {
       target: { value: JSON.stringify(bundle) },
     });
 
-    await user.click(screen.getByRole('button', { name: 'Run' }));
+    await user.click(screen.getByRole('button', { name: 'Run suite' }));
 
     await waitFor(() => expect(runDesktopAgentBundle).toHaveBeenCalledOnce());
     expect(runDesktopAgentBundle).toHaveBeenCalledWith(
@@ -477,7 +478,8 @@ describe('AgentWorkbench runs', () => {
       target: { value: JSON.stringify(bundle) },
     });
 
-    await user.click(screen.getByRole('button', { name: 'Collection · Orders' }));
+    await user.click(screen.getByRole('tab', { name: 'Tools' }));
+    await user.click(screen.getByRole('checkbox', { name: /^Orders/ }));
 
     const parsed = JSON.parse(
       (screen.getByLabelText('Agent suite JSON') as HTMLTextAreaElement).value
@@ -487,7 +489,7 @@ describe('AgentWorkbench runs', () => {
       grounding: { sourceIds: ['orders'], maxBytes: 16_384 },
     });
 
-    await user.click(screen.getByRole('button', { name: 'Collection · Orders' }));
+    await user.click(screen.getByRole('checkbox', { name: /^Orders/ }));
     expect(
       JSON.parse((screen.getByLabelText('Agent suite JSON') as HTMLTextAreaElement).value).suite
         .grounding.sourceIds
@@ -504,7 +506,8 @@ describe('AgentWorkbench runs', () => {
     fireEvent.change(screen.getByLabelText('Agent suite JSON'), {
       target: { value: JSON.stringify(SUITE) },
     });
-    await user.click(screen.getByRole('button', { name: 'Collection · Orders' }));
+    await user.click(screen.getByRole('tab', { name: 'Tools' }));
+    await user.click(screen.getByRole('checkbox', { name: /^Orders/ }));
     expect(
       JSON.parse((screen.getByLabelText('Agent suite JSON') as HTMLTextAreaElement).value)
     ).toMatchObject({
@@ -538,7 +541,7 @@ describe('AgentWorkbench runs', () => {
     });
     await user.click(screen.getByRole('button', { name: 'Save suite' }));
     expect(useAiLabStore.getState().agentSuites.bundle).toBeUndefined();
-    expect(screen.getByRole('status')).toHaveTextContent('Bundle schema-validated');
+    expect(screen.getByRole('status')).toHaveTextContent('The bundle is valid');
   });
 
   it('exports both normalized suites and bundles', async () => {
@@ -613,11 +616,7 @@ describe('AgentWorkbench runs', () => {
     );
   });
 
-  it('reports malformed draft errors from save, export, run, and grounding controls', async () => {
-    useCollectionStore.setState({
-      collections: [{ id: 'orders', name: 'Orders', items: [] }],
-      activeCollectionId: 'orders',
-    });
+  it('reports malformed draft errors from save, export and run, and hides the form', async () => {
     const user = userEvent.setup();
     render(<AgentWorkbench />);
     fireEvent.change(screen.getByLabelText('Agent suite JSON'), { target: { value: '{' } });
@@ -626,10 +625,9 @@ describe('AgentWorkbench runs', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/expected property name/i);
     await user.click(screen.getByRole('button', { name: 'Export' }));
     expect(screen.getByRole('status')).toHaveTextContent(/expected property name/i);
-    await user.click(screen.getByRole('button', { name: 'Run' }));
+    await user.click(screen.getByRole('button', { name: 'Run suite' }));
     expect(screen.getByRole('status')).toHaveTextContent(/expected property name/i);
-    await user.click(screen.getByRole('button', { name: 'Collection · Orders' }));
-    expect(screen.getByRole('status')).toHaveTextContent(/fix suite json/i);
+    expect(screen.getByText(/The suite JSON is not valid/)).toBeVisible();
   });
 
   it('selects and removes saved suites and renders MCP grounding choices', async () => {
@@ -665,7 +663,8 @@ describe('AgentWorkbench runs', () => {
     expect((screen.getByLabelText('Agent suite JSON') as HTMLTextAreaElement).value).toContain(
       'suite-1'
     );
-    expect(screen.getByRole('button', { name: 'MCP · Catalog' })).toBeVisible();
+    await user.click(screen.getByRole('tab', { name: 'Tools' }));
+    expect(screen.getByRole('checkbox', { name: /^Catalog/ })).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Delete suite' }));
     expect(useAiLabStore.getState().agentSuites['suite-1']).toBeUndefined();
   });
@@ -688,19 +687,19 @@ describe('AgentWorkbench runs', () => {
     });
     useAgentRunLiveStore.setState({
       running: false,
-      status: 'PERSISTENCE ERROR',
+      status: 'Error',
       persistenceError: 'quota',
       completedReport: { id: 'report-1' } as never,
     });
     const user = userEvent.setup();
     render(<AgentWorkbench />);
     fireEvent.change(screen.getByLabelText('Import agent suite'), { target: { files: [] } });
-    expect(screen.getByRole('button', { name: 'MCP · profile' })).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'MCP · profile' }));
+    await user.click(screen.getByRole('tab', { name: 'Tools' }));
+    await user.click(screen.getByRole('checkbox', { name: /^profile/ }));
     expect((screen.getByLabelText('Agent suite JSON') as HTMLTextAreaElement).value).toContain(
       '"profile"'
     );
-    expect(screen.getByRole('status')).toHaveTextContent('PERSISTENCE ERROR · quota');
+    expect(screen.getByRole('status')).toHaveTextContent(/Error.*quota/);
     expect(screen.getByRole('button', { name: 'Retry save' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'View report' })).toBeVisible();
   });
@@ -739,9 +738,9 @@ describe('AgentWorkbench runs', () => {
     fireEvent.change(screen.getByLabelText('Agent suite JSON'), {
       target: { value: JSON.stringify(SUITE) },
     });
-    await user.click(screen.getByRole('button', { name: 'Run' }));
+    await user.click(screen.getByRole('button', { name: 'Run suite' }));
     expect(
-      await screen.findByRole('alertdialog', { name: 'Tool approval required' })
+      await screen.findByRole('alertdialog', { name: 'Allow this tool call?' })
     ).toHaveTextContent('write');
     await user.click(
       screen.getByRole('button', { name: approved ? 'Approve tool call' : 'Deny tool call' })
@@ -781,15 +780,13 @@ describe('AgentWorkbench runs', () => {
       target: { value: JSON.stringify(SUITE) },
     });
 
-    await user.click(screen.getByRole('button', { name: 'Run' }));
-    expect(
-      await screen.findByRole('alertdialog', { name: 'Tool approval required' })
-    ).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Run suite' }));
+    expect(await screen.findByRole('alertdialog', { name: 'Allow this tool call?' })).toBeVisible();
     // The modal dialog makes the page inert to the pointer; cancel the run directly.
-    fireEvent.click(screen.getByRole('button', { name: 'Cancel', hidden: true }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop', hidden: true }));
 
     await waitFor(() => expect(decision).toBe('denied'));
-    expect(screen.queryByRole('alertdialog', { name: 'Tool approval required' })).toBeNull();
+    expect(screen.queryByRole('alertdialog', { name: 'Allow this tool call?' })).toBeNull();
   });
 
   it('keeps a pending approval across a tab switch (unmount and remount)', async () => {
@@ -823,15 +820,15 @@ describe('AgentWorkbench runs', () => {
     fireEvent.change(screen.getByLabelText('Agent suite JSON'), {
       target: { value: JSON.stringify(SUITE) },
     });
-    await user.click(screen.getByRole('button', { name: 'Run' }));
-    await screen.findByRole('alertdialog', { name: 'Tool approval required' });
+    await user.click(screen.getByRole('button', { name: 'Run suite' }));
+    await screen.findByRole('alertdialog', { name: 'Allow this tool call?' });
 
     first.unmount();
     expect(decision).toBeUndefined();
 
     render(<AgentWorkbench />);
     expect(
-      await screen.findByRole('alertdialog', { name: 'Tool approval required' })
+      await screen.findByRole('alertdialog', { name: 'Allow this tool call?' })
     ).toHaveTextContent('write');
     await user.click(screen.getByRole('button', { name: 'Approve tool call' }));
     await waitFor(() => expect(decision).toBe('approved'));
@@ -856,9 +853,9 @@ describe('AgentWorkbench runs', () => {
       target: { value: JSON.stringify(bundle) },
     });
 
-    await user.click(screen.getByRole('button', { name: 'Run' }));
+    await user.click(screen.getByRole('button', { name: 'Run suite' }));
 
-    expect(await screen.findByRole('status')).toHaveTextContent('FAILED');
+    expect(await screen.findByRole('status')).toHaveTextContent('Failed');
     expect(useAgentRunLiveStore.getState().completedReport?.payload.status).toBe('failed');
   });
 
@@ -872,14 +869,14 @@ describe('AgentWorkbench runs', () => {
     fireEvent.change(screen.getByLabelText('Agent suite JSON'), {
       target: { value: JSON.stringify(SUITE) },
     });
-    await user.click(screen.getByRole('button', { name: 'Run' }));
+    await user.click(screen.getByRole('button', { name: 'Run suite' }));
     first.unmount();
 
     render(<AgentWorkbench />);
-    expect(screen.getByRole('button', { name: 'Cancel' })).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Stop' }));
     await act(async () => resolve(REPORT));
-    expect(await screen.findByRole('status')).toHaveTextContent('CANCELLED');
+    expect(await screen.findByRole('status')).toHaveTextContent('Stopped');
   });
 
   it('rejects a concurrent start', () => {
@@ -898,7 +895,7 @@ describe('AgentWorkbench runs', () => {
     fireEvent.change(screen.getByLabelText('Agent suite JSON'), {
       target: { value: JSON.stringify(SUITE) },
     });
-    await user.click(screen.getByRole('button', { name: 'Run' }));
+    await user.click(screen.getByRole('button', { name: 'Run suite' }));
     view.unmount();
     await act(async () => resolve(REPORT));
 
@@ -925,7 +922,7 @@ describe('AgentWorkbench runs', () => {
     fireEvent.change(screen.getByLabelText('Agent suite JSON'), {
       target: { value: JSON.stringify(SUITE) },
     });
-    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Run suite' }));
     first.unmount();
     await act(async () => resolveRun(REPORT));
     await waitFor(() => expect(save).toHaveBeenCalledOnce());
@@ -945,7 +942,7 @@ describe('AgentWorkbench runs', () => {
     fireEvent.change(screen.getByLabelText('Agent suite JSON'), {
       target: { value: JSON.stringify(SUITE) },
     });
-    await userEvent.click(screen.getByRole('button', { name: 'Run' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Run suite' }));
     view.unmount();
     await act(async () => resolve(REPORT));
     runDesktopAgentSuite.mockImplementationOnce(() => new Promise(() => {}));
@@ -963,9 +960,11 @@ describe('AgentWorkbench runs', () => {
     fireEvent.change(screen.getByLabelText('Agent suite JSON'), {
       target: { value: JSON.stringify(SUITE) },
     });
-    await user.click(screen.getByRole('button', { name: 'Run' }));
+    await user.click(screen.getByRole('button', { name: 'Run suite' }));
 
-    expect(await screen.findByRole('status')).toHaveTextContent(/persistence failed.*quota/i);
+    expect(await screen.findByRole('status')).toHaveTextContent(
+      /could not save the report.*quota/i
+    );
     expect(screen.getByRole('button', { name: 'View report' })).toBeVisible();
     await user.click(screen.getByRole('button', { name: 'Retry save' }));
     await waitFor(() => expect(save).toHaveBeenCalledTimes(2));
@@ -1005,7 +1004,7 @@ describe('AgentWorkbench runs', () => {
       expect(json()).toContain('Half written');
 
       await user.click(screen.getByRole('button', { name: /Other suite/ }));
-      await user.click(await screen.findByRole('button', { name: 'Discard' }));
+      await user.click(await screen.findByRole('button', { name: 'Discard changes' }));
       await waitFor(() => expect(json()).toContain('Other suite'));
     });
 

@@ -1,10 +1,7 @@
 import { REASONING_EFFORTS } from '@shared/protocol/ai/types';
-import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { type EffortChoice, isEffortChoice } from '../lib/generationOptions';
-
-const EFFORT_HELP =
-  'Sent to Claude, OpenAI, Azure OpenAI and OpenRouter; other providers ignore it. Lower effort on a newer model often matches an older model at high effort for less.';
+import { FieldLabel } from './FieldLabel';
 
 /**
  * Reasoning effort and "reply must match this JSON Schema" controls, shared by
@@ -26,12 +23,15 @@ export function GenerationOptions({
   schemaError: string | null;
 }) {
   return (
-    <div className="space-y-3">
+    <>
       <EffortSelect id={`${idPrefix}-effort`} effort={effort} onChange={onEffortChange} />
       <div className="space-y-1.5">
-        <Label htmlFor={`${idPrefix}-schema`} className="sp-label">
-          Reply must match JSON Schema (optional)
-        </Label>
+        <FieldLabel
+          htmlFor={`${idPrefix}-schema`}
+          help="The provider is asked for JSON that fits this schema. Bedrock ignores it."
+        >
+          Reply JSON schema (optional)
+        </FieldLabel>
         <Textarea
           id={`${idPrefix}-schema`}
           value={schemaText}
@@ -42,16 +42,11 @@ export function GenerationOptions({
           aria-invalid={schemaError ? true : undefined}
           className="font-mono text-xs md:text-xs"
         />
-        {schemaError ? (
+        {schemaError && (
           <p className="text-sp-11 text-destructive">Invalid schema: {schemaError}</p>
-        ) : (
-          <p className="text-sp-11 text-sp-dim">
-            Uses the provider&apos;s structured output, so the reply is valid JSON for this schema.
-            Bedrock ignores it.
-          </p>
         )}
       </div>
-    </div>
+    </>
   );
 }
 
@@ -67,18 +62,20 @@ export function EffortSelect({
 }) {
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={id} className="sp-label">
+      <FieldLabel
+        htmlFor={id}
+        help="Used by Claude, OpenAI, Azure OpenAI and OpenRouter. Other providers ignore it."
+      >
         Reasoning effort
-      </Label>
+      </FieldLabel>
       <select
         id={id}
         value={effort}
-        title={EFFORT_HELP}
         onChange={(event) => {
           const value = event.target.value;
           if (isEffortChoice(value)) onChange(value);
         }}
-        className="block h-8 w-40 rounded-sp-btn border border-sp-line bg-sp-field px-2 text-sp-12 text-sp-text outline-none focus-visible:border-sp-accent focus-visible:ring-1 focus-visible:ring-sp-accent"
+        className="block h-9 w-40 rounded-sp-btn border border-sp-line bg-sp-field px-2 text-sp-12 text-sp-text outline-none focus-visible:border-sp-accent focus-visible:ring-1 focus-visible:ring-sp-accent"
       >
         <option value="">Provider default</option>
         {REASONING_EFFORTS.map((level) => (
@@ -87,7 +84,6 @@ export function EffortSelect({
           </option>
         ))}
       </select>
-      <p className="text-sp-11 text-sp-dim">{EFFORT_HELP}</p>
     </div>
   );
 }

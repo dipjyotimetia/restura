@@ -55,7 +55,7 @@ const FIRST_MODEL: ModelRef = { providerConfigId: 'provider-1', model: 'reasonin
 const MODEL_OPTIONS = [
   {
     key: 'provider-1:reasoning:model',
-    label: 'Test provider · Reasoning model',
+    label: 'Reasoning model (Test provider)',
     model: 'reasoning:model',
     shortLabel: 'Reasoning model',
   },
@@ -69,10 +69,10 @@ const SCORER_OPTION_LABELS: Record<ScorerKind, string> = {
   'json-schema': 'JSON schema',
   latency: 'Latency under (ms)',
   cost: 'Cost under (USD)',
-  script: 'Script (pm.test)',
-  judge: 'LLM-as-judge',
+  script: 'Script',
+  judge: 'LLM judge',
   'tool-call': 'Tool call',
-  pairwise: 'Pairwise (vs reference)',
+  pairwise: 'Better than the reference',
 };
 
 function addScorer(kind: ScorerKind) {
@@ -124,7 +124,9 @@ describe('EvalBuilder parts', () => {
       />
     );
 
-    expect(screen.getByRole('alert')).toHaveTextContent(/same SSRF guard/i);
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      /network checks are the same as for your own requests/i
+    );
     fireEvent.change(screen.getByLabelText('Eval name'), { target: { value: 'Updated' } });
     expect(onPatchDraft).toHaveBeenCalledWith({ name: 'Updated' });
     fireEvent.click(screen.getByRole('button', { name: 'Open Models' }));
@@ -143,7 +145,7 @@ describe('EvalBuilder parts', () => {
       />
     );
 
-    fireEvent.change(screen.getByPlaceholderText('text to find'), { target: { value: 'new' } });
+    fireEvent.change(screen.getByPlaceholderText('Text to find'), { target: { value: 'new' } });
     expect(onChange).toHaveBeenCalledWith([{ id: 'contains-1', kind: 'contains', needle: 'new' }]);
     fireEvent.click(screen.getByRole('button', { name: 'Remove scorer' }));
     expect(onChange).toHaveBeenLastCalledWith([]);
@@ -243,22 +245,22 @@ describe('EvalBuilder parts', () => {
       />
     );
 
-    fireEvent.change(screen.getByPlaceholderText('pattern'), { target: { value: 'answer\\d+' } });
-    fireEvent.click(screen.getByRole('option', { name: 'vs case.reference' }));
+    fireEvent.change(screen.getByPlaceholderText('Pattern'), { target: { value: 'answer\\d+' } });
+    fireEvent.click(screen.getByRole('option', { name: "The case's reference" }));
     fireEvent.change(screen.getByDisplayValue('{}'), { target: { value: '{"type":"string"}' } });
     fireEvent.change(screen.getByDisplayValue('100'), { target: { value: '0' } });
     fireEvent.change(screen.getByDisplayValue('1'), { target: { value: '0.25' } });
     fireEvent.change(screen.getByDisplayValue('old script'), {
       target: { value: 'pm.test("ok", () => {})' },
     });
-    fireEvent.change(screen.getByPlaceholderText(/expected tool name/i), {
+    fireEvent.change(screen.getByLabelText(/expected tool name/i), {
       target: { value: 'search' },
     });
-    fireEvent.change(screen.getByPlaceholderText(/args JSON schema/i), {
+    fireEvent.change(screen.getByLabelText(/arguments JSON schema/i), {
       target: { value: '{"type":"object"}' },
     });
-    fireEvent.click(screen.getByRole('option', { name: 'Test provider · Reasoning model' }));
-    fireEvent.click(screen.getByRole('checkbox', { name: /swap positions/i }));
+    fireEvent.click(screen.getByRole('option', { name: 'Reasoning model (Test provider)' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Judge in both orders' }));
 
     expect(onChange).toHaveBeenLastCalledWith(
       expect.arrayContaining([
@@ -295,23 +297,29 @@ describe('EvalBuilder parts', () => {
       />
     );
 
-    fireEvent.change(screen.getByPlaceholderText('criterion name'), {
+    fireEvent.change(screen.getByLabelText('Criterion name'), {
       target: { value: 'safety' },
     });
-    fireEvent.change(screen.getByPlaceholderText('rubric for this criterion'), {
+    fireEvent.change(screen.getByLabelText('Criterion rubric'), {
       target: { value: 'Does not cause harm?' },
     });
     fireEvent.change(screen.getByLabelText('Criterion weight'), {
       target: { value: '0' },
     });
-    fireEvent.click(screen.getByRole('checkbox', { name: /gate/i }));
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Must pass' }));
     fireEvent.click(screen.getByRole('button', { name: /add criterion/i }));
-    expect(screen.getAllByPlaceholderText('criterion name')).toHaveLength(2);
+    expect(screen.getAllByLabelText('Criterion name')).toHaveLength(2);
     fireEvent.click(screen.getAllByRole('button', { name: 'Remove criterion' })[1]!);
-    fireEvent.change(screen.getByLabelText(/pass ≥/i), { target: { value: '0' } });
-    fireEvent.change(screen.getByLabelText('samples'), { target: { value: '7' } });
-    expect(screen.getByText(/×5 judge calls per cell\./)).toBeVisible();
-    fireEvent.change(screen.getByLabelText('samples'), { target: { value: '0' } });
+    fireEvent.change(screen.getByRole('spinbutton', { name: /^Pass score/ }), {
+      target: { value: '0' },
+    });
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Judge runs per result' }), {
+      target: { value: '7' },
+    });
+    expect(onChange).toHaveBeenLastCalledWith([expect.objectContaining({ samples: 5 })]);
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Judge runs per result' }), {
+      target: { value: '0' },
+    });
 
     expect(onChange).toHaveBeenLastCalledWith([
       expect.objectContaining({
@@ -333,11 +341,11 @@ describe('EvalBuilder parts', () => {
         running={false}
         progress={{ completed: 2, total: 3, cells: [], done: true }}
         error={null}
-        persistenceError="Report persistence failed"
+        persistenceError="Could not save the report"
         lastRunId="run-1"
         hasPendingReport
         passCount={1}
-        runDisabledReason="Pick a dataset to run."
+        runDisabledReason="Pick a dataset."
         onRun={onRun}
         onStop={onStop}
         onRetrySave={onRetrySave}
@@ -347,7 +355,7 @@ describe('EvalBuilder parts', () => {
     const { rerender } = render(controls);
 
     expect(screen.getByRole('button', { name: 'Run eval' })).toBeDisabled();
-    expect(screen.getByText('2/3')).toBeVisible();
+    expect(screen.getByText('2 of 3 done')).toBeVisible();
     fireEvent.click(screen.getByRole('button', { name: 'Retry report save' }));
     fireEvent.click(screen.getByRole('button', { name: 'View report' }));
     expect(onRetrySave).toHaveBeenCalledOnce();
@@ -394,7 +402,7 @@ describe('EvalBuilder parts', () => {
     const status = screen.getByTestId('eval-run-status');
     expect(status).toHaveAttribute('role', 'status');
     expect(status).toHaveAttribute('aria-live', 'polite');
-    expect(status).toHaveTextContent('Eval running: 2 of 5 cells complete, 1 passed');
+    expect(status).toHaveTextContent('Eval running: 2 of 5 results in, 1 passed');
   });
 
   it('offers Export for CLI when idle and enabled, and hides it while running (#1045)', () => {
@@ -418,9 +426,7 @@ describe('EvalBuilder parts', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Export for CLI' }));
     expect(onExportForCli).toHaveBeenCalledOnce();
 
-    rerender(
-      <EvalRunControls {...props} running={false} runDisabledReason="Pick a dataset to run." />
-    );
+    rerender(<EvalRunControls {...props} running={false} runDisabledReason="Pick a dataset." />);
     expect(screen.getByRole('button', { name: 'Export for CLI' })).toBeDisabled();
 
     rerender(<EvalRunControls {...props} running runDisabledReason={null} />);

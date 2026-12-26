@@ -37,8 +37,8 @@ describe('ToolApprovalDialog', () => {
     const user = userEvent.setup();
     render(<Harness onResolve={vi.fn()} />);
     await user.click(screen.getByRole('button', { name: 'Run' }));
-    const dialog = await screen.findByRole('alertdialog', { name: 'Tool approval required' });
-    expect(dialog).toHaveTextContent('write_file');
+    const dialog = await screen.findByRole('alertdialog', { name: 'Allow this tool call?' });
+    expect(dialog).toHaveTextContent('write_file can change data.');
     expect(screen.getByRole('button', { name: 'Deny tool call' })).toHaveFocus();
   });
 

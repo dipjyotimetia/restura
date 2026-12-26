@@ -22,12 +22,31 @@ describe('EffortSweepChart', () => {
       points: [point('low', 0.5, 0.004), point('high', 1, 0.25)],
     };
     render(<EffortSweepChart sweep={sweep} />);
-    expect(screen.getByRole('heading', { name: /quality against cost/i })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Pass rate by effort level' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: /pass rate against cost/i })).toBeInTheDocument();
-    expect(screen.getAllByText('Model A').length).toBeGreaterThan(1);
+    expect(screen.getAllByText('Model A')).toHaveLength(2);
     expect(screen.getByText('$0.0040')).toBeInTheDocument();
     expect(screen.getAllByText('$0.25').length).toBeGreaterThan(0);
-    expect(screen.getByText(/lowest effort near the best score/)).toBeInTheDocument();
+    expect(screen.getByText(/Lowest near the best pass rate/)).toBeInTheDocument();
+  });
+
+  it('names the models only when there are several, and marks a single point', () => {
+    const { container } = render(
+      <EffortSweepChart
+        sweep={{
+          efforts: ['low', 'high'],
+          axis: 'cost',
+          points: [
+            point('low', 0.5, 0.004),
+            point('high', 1, 0.25),
+            { ...point('high', 0.75, 0.1), modelKey: 'p:b', label: 'Model B' },
+          ],
+        }}
+      />
+    );
+    expect(container.querySelectorAll('[data-mark]')).toHaveLength(3);
+    // Once in the legend, once in the table.
+    expect(screen.getAllByText('Model B')).toHaveLength(2);
   });
 
   it('labels a tokens axis and unknown costs', () => {
@@ -40,8 +59,10 @@ describe('EffortSweepChart', () => {
         }}
       />
     );
-    expect(screen.getByText(/x-axis shows tokens/)).toBeInTheDocument();
-    expect(screen.getByText('unknown')).toBeInTheDocument();
+    expect(
+      screen.getByRole('img', { name: /pass rate against output tokens/i })
+    ).toBeInTheDocument();
+    expect(screen.getByText('Unknown')).toBeInTheDocument();
     expect(screen.getAllByText('1.5K').length).toBeGreaterThan(0);
   });
 

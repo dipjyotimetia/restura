@@ -1,10 +1,5 @@
-import { CheckCircle2, KeyRound, Pencil, RefreshCw, Server, Trash2, XCircle } from 'lucide-react';
 import { useState } from 'react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Floater } from '@/components/ui/spatial';
-import { formatRelativeTime } from '@/lib/shared/console-format';
-import { cn } from '@/lib/shared/utils';
 import { plural } from '../lib/plural';
 import { effectiveProviderBaseUrl } from '../lib/providerPolicy';
 import type { AiLabProviderConfig } from '../types';
@@ -16,7 +11,6 @@ interface ProviderCatalogProps {
   busy: { id: string; action: 'test' | 'discover' } | null;
   onDiscover: (config: AiLabProviderConfig) => void;
   onRemove: (config: AiLabProviderConfig) => void;
-  onRequestConnect: () => void;
   onSaveCredentials: (
     config: AiLabProviderConfig,
     draft: ProviderCredentialDraft
@@ -30,7 +24,6 @@ export function ProviderCatalog({
   busy,
   onDiscover,
   onRemove,
-  onRequestConnect,
   onSaveCredentials,
   onTest,
   onUpdateProvider,
@@ -49,104 +42,70 @@ export function ProviderCatalog({
 
   return (
     <div className="space-y-2">
-      {providers.length === 0 && (
-        <button
-          type="button"
-          className="w-full rounded-sp-card border border-dashed border-sp-line-strong p-5 text-center transition-colors hover:bg-sp-hover"
-          onClick={onRequestConnect}
-        >
-          <Server className="mx-auto h-6 w-6 text-sp-dim" />
-          <span className="mt-2 block text-sp-12 text-sp-text">Connect your first provider</span>
-        </button>
-      )}
       {providers.map((config) => {
         const isEditing = editingProviderId === config.id;
-        const connected = config.lastTest?.ok;
+        const busyWith = busy?.id === config.id ? busy.action : null;
         return (
-          <Floater key={config.id} className="p-3">
-            <div className="flex items-start gap-2">
-              <span
-                className={cn(
-                  'mt-1.5 h-2 w-2 shrink-0 rounded-full',
-                  connected === true
-                    ? 'bg-success'
-                    : connected === false
-                      ? 'bg-destructive'
-                      : 'bg-sp-dim'
-                )}
-                aria-hidden
-              />
-              <div className="min-w-0 flex-1">
-                <div className="flex min-w-0 items-center gap-1.5">
-                  <h3 className="truncate text-sp-12 font-medium text-sp-text">{config.label}</h3>
-                  {config.isLocal && <Badge variant="success">local</Badge>}
-                  {config.apiKeyHandleId && (
-                    <KeyRound className="h-3 w-3 text-sp-muted" aria-label="Key stored" />
-                  )}
-                </div>
-                <p
-                  className="mt-0.5 truncate text-sp-11 text-sp-muted"
-                  title={effectiveProviderBaseUrl(config)}
-                >
-                  {effectiveProviderBaseUrl(config)}
-                </p>
-                <div className="mt-1 flex flex-wrap items-center gap-x-2 text-sp-11 text-sp-muted">
-                  <span>{plural(config.models.length, 'model')}</span>
-                  {config.lastDiscoveredAt && (
-                    <span>updated {formatRelativeTime(config.lastDiscoveredAt)}</span>
-                  )}
-                </div>
-                {config.lastTest && !config.lastTest.ok && (
-                  <p
-                    className="mt-1 line-clamp-2 text-sp-11 text-destructive"
-                    title={config.lastTest.error}
-                  >
-                    {config.lastTest.error ?? 'Connection failed'}
-                  </p>
-                )}
-              </div>
+          <section
+            key={config.id}
+            aria-label={config.label}
+            className="rounded-sp-card bg-sp-surface-lo p-3 text-sp-12"
+          >
+            <div className="flex items-baseline gap-2">
+              <h3 className="mr-auto truncate text-sp-13 font-medium text-sp-text">
+                {config.label}
+              </h3>
+              <span className="shrink-0 text-sp-muted">
+                {plural(config.models.length, 'model')}
+              </span>
             </div>
+            <p
+              className="mt-0.5 truncate font-mono text-sp-11 text-sp-muted"
+              title={effectiveProviderBaseUrl(config)}
+            >
+              {effectiveProviderBaseUrl(config)}
+            </p>
+            {config.lastTest && !config.lastTest.ok && (
+              <p className="mt-1 line-clamp-2 text-destructive" title={config.lastTest.error}>
+                {config.lastTest.error ?? 'Connection failed'}
+              </p>
+            )}
 
-            <div className="mt-2 grid grid-cols-2 gap-1 border-t border-sp-line pt-2">
+            <div className="mt-2 grid grid-cols-2 gap-1">
               <Button
                 variant="ghost"
                 size="sm"
-                disabled={busy?.id === config.id}
+                className="justify-start"
+                disabled={busyWith !== null}
                 onClick={() => onTest(config)}
               >
-                {busy?.id === config.id && busy.action === 'test' ? (
-                  <RefreshCw className="h-3 w-3 animate-spin" />
-                ) : connected ? (
-                  <CheckCircle2 className="h-3 w-3 text-success" />
-                ) : (
-                  <XCircle className="h-3 w-3" />
-                )}
-                Test
+                {busyWith === 'test' ? 'Testing…' : 'Test connection'}
               </Button>
               <Button
                 variant="ghost"
                 size="sm"
-                disabled={busy?.id === config.id}
+                className="justify-start"
+                disabled={busyWith !== null}
                 onClick={() => onDiscover(config)}
               >
-                <RefreshCw
-                  className={cn(
-                    'h-3 w-3',
-                    busy?.id === config.id && busy.action === 'discover' && 'animate-spin'
-                  )}
-                />
-                Refresh
+                {busyWith === 'discover' ? 'Refreshing…' : 'Refresh models'}
               </Button>
               <Button
                 variant="ghost"
                 size="sm"
+                className="justify-start"
                 disabled={savingCredentials}
                 onClick={() => setEditingProviderId(isEditing ? null : config.id)}
               >
-                <Pencil className="h-3 w-3" /> Edit
+                Edit
               </Button>
-              <Button variant="ghost" size="sm" onClick={() => onRemove(config)}>
-                <Trash2 className="h-3 w-3 text-destructive" /> Remove
+              <Button
+                variant="ghost"
+                size="sm"
+                className="justify-start text-destructive"
+                onClick={() => onRemove(config)}
+              >
+                Remove
               </Button>
             </div>
 
@@ -161,7 +120,7 @@ export function ProviderCatalog({
             )}
 
             <CapabilityOverrides config={config} onUpdateProvider={onUpdateProvider} />
-          </Floater>
+          </section>
         );
       })}
     </div>

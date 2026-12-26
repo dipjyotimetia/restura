@@ -74,10 +74,10 @@ export function ApprovalDialog({
         onEscapeKeyDown={() => resolve('denied')}
       >
         <AlertDialogHeader>
-          <AlertDialogTitle className="text-sp-13">{title}</AlertDialogTitle>
-          <AlertDialogDescription className="text-sp-11">{description}</AlertDialogDescription>
+          <AlertDialogTitle className="text-sp-14">{title}</AlertDialogTitle>
+          <AlertDialogDescription className="text-sp-12">{description}</AlertDialogDescription>
         </AlertDialogHeader>
-        <pre className="max-h-48 overflow-auto rounded-sp-btn border border-sp-line bg-sp-surface-lo p-3 font-mono text-sp-11 text-sp-text">
+        <pre className="max-h-48 overflow-auto rounded-sp-btn bg-sp-surface-lo p-3 font-mono text-sp-12 text-sp-text">
           {details}
         </pre>
         <AlertDialogFooter className="gap-2">
@@ -91,6 +91,16 @@ export function ApprovalDialog({
   );
 }
 
+const PERMISSION_TEXT: Record<ApprovalRequest['permissionClass'], string> = {
+  read: 'can read data',
+  network: 'can send requests',
+  mutation: 'can change data',
+  credential: 'can use credentials',
+  filesystem: 'can read and write files',
+  process: 'can start programs',
+  destructive: 'can delete or overwrite data',
+};
+
 /** Agent Lab: asks before the agent runs a tool that can change something. */
 export function ToolApprovalDialog({
   request,
@@ -101,8 +111,13 @@ export function ToolApprovalDialog({
 }) {
   return (
     <ApprovalDialog
-      title="Tool approval required"
-      description={`${request.permissionClass} tool · ${request.toolName}`}
+      title="Allow this tool call?"
+      description={
+        <>
+          <span className="font-mono">{request.toolName}</span>{' '}
+          {PERMISSION_TEXT[request.permissionClass]}.
+        </>
+      }
       details={JSON.stringify(request.arguments, null, 2)}
       approveLabel="Approve tool call"
       denyLabel="Deny tool call"

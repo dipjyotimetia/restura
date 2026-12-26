@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
+import { writeUrlChoice } from '@/hooks/useUrlChoice';
 import type { DatasetDraft, EditableCase } from '../lib/datasetDraft';
 import type { EffortChoice } from '../lib/generationOptions';
 import type { AiToolDef, ScorerConfig } from '../types';
@@ -11,16 +12,32 @@ import type { AiToolDef, ScorerConfig } from '../types';
  * app restart intentionally starts fresh.
  *
  * Holds three kinds of state:
- *  1. the active sub-tab (so leaving /ai-lab and coming back doesn't reset
- *     you to Playground),
+ *  1. the last open section (so leaving /ai-lab and coming back doesn't reset
+ *     you to Playground). The section is also in the URL (`#/ai-lab?view=evals`),
+ *     which wins while the AI Lab is open,
  *  2. cross-tab selection handoffs ("View report" jumps to Reports with the
  *     run selected; dataset dialogs select the dataset they created),
  *  3. form drafts for Playground / Evals / Arena, which used to be component
  *     state and evaporated on every tab switch.
  */
 
-export type AiLabTab =
-  'playground' | 'agents' | 'datasets' | 'evals' | 'arena' | 'reports' | 'providers';
+export const AI_LAB_TABS = [
+  'playground',
+  'agents',
+  'datasets',
+  'evals',
+  'arena',
+  'reports',
+  'providers',
+] as const;
+
+export type AiLabTab = (typeof AI_LAB_TABS)[number];
+
+/** Puts the section in the URL, unless a toast's action asked for it from another route. */
+function atTab(tab: AiLabTab): { tab: AiLabTab } {
+  if (window.location.hash.startsWith('#/ai-lab')) writeUrlChoice('view', tab);
+  return { tab };
+}
 
 export type EvalTargetMode = 'text' | 'http' | 'graphql';
 
@@ -174,17 +191,17 @@ interface AiLabUiState {
 
 export const useAiLabUiStore = create<AiLabUiState>()((set) => ({
   tab: 'playground',
-  setTab: (tab) => set({ tab }),
+  setTab: (tab) => set(atTab(tab)),
 
   reportRunId: null,
   setReportRunId: (id) => set({ reportRunId: id, reportDrillCaseId: null }),
   reportDrillCaseId: null,
   setReportDrillCaseId: (id) => set({ reportDrillCaseId: id }),
-  openReport: (runId) => set({ reportRunId: runId, reportDrillCaseId: null, tab: 'reports' }),
+  openReport: (runId) => set({ reportRunId: runId, reportDrillCaseId: null, ...atTab('reports') }),
 
   datasetId: null,
   setDatasetId: (id) => set({ datasetId: id }),
-  openDataset: (datasetId) => set({ datasetId, tab: 'datasets' }),
+  openDataset: (datasetId) => set({ datasetId, ...atTab('datasets') }),
 
   datasetDraft: null,
   setDatasetDraft: (draft) => set({ datasetDraft: draft }),

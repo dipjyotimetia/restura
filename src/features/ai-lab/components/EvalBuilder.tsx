@@ -11,7 +11,7 @@ import { downloadBlob } from '@/lib/shared/file-utils';
 import { useCmdEnterRun } from '../hooks/useCmdEnterRun';
 import { useEvalRun } from '../hooks/useEvalRun';
 import { useModelSelection } from '../hooks/useModelSelection';
-import { estimateEvalCost, formatCostEstimate } from '../lib/costEstimate';
+import { estimateEvalCost } from '../lib/costEstimate';
 import { sweepEffortsFor } from '../lib/effortSweep';
 import { draftFromConfig, evalConfigFromDraft } from '../lib/evalDraft';
 import { selfJudgingScorer } from '../lib/judgePolicy';
@@ -20,16 +20,16 @@ import { useAiLabStore } from '../store/useAiLabStore';
 import { useAiLabUiStore } from '../store/useAiLabUiStore';
 import type { EvalCellResult, EvalConfig, ModelRef, ScorerConfig } from '../types';
 import { BatchModeToggle } from './BatchModeToggle';
-import { EmptyState } from './EmptyState';
 import { EvalDraftEditor } from './EvalDraftEditor';
 import { EvalRunControls } from './EvalRunControls';
 import { EvalToolsEditor } from './EvalToolsEditor';
 import { EffortSelect } from './GenerationOptions';
 import { SCORER_LABEL, ScorerEditor } from './ScorerEditor';
+import { ShowMore, useShowMore } from './ShowMore';
 import { VerdictChip } from './VerdictChip';
 
 const selfJudgingReason = (scorer: { kind: 'judge' | 'pairwise'; judgeModel: ModelRef }) =>
-  `The ${SCORER_LABEL[scorer.kind]} scorer's judge (${scorer.judgeModel.model}) is also a model under test; pick a different judge.`;
+  `The ${SCORER_LABEL[scorer.kind]} scorer uses ${scorer.judgeModel.model} as the judge, which is also being tested. Pick a different judge.`;
 
 export function EvalBuilder() {
   const providers = useAiLabStore((state) => state.providers);
@@ -67,9 +67,9 @@ export function EvalBuilder() {
   // Select value, the delete affordance, and the confirm copy).
   const savedConfig = evalConfigs[draft.configId];
   const { confirm: confirmDeleteConfig, DialogComponent: DeleteConfigDialog } = useConfirmDialog({
-    title: 'Delete saved eval',
-    description: `Delete the saved eval "${savedConfig?.name ?? draft.name}"? Past runs in Reports are kept.`,
-    confirmText: 'Delete',
+    title: `Delete "${savedConfig?.name ?? draft.name}"?`,
+    description: 'Its past runs stay in Reports.',
+    confirmText: 'Delete eval',
     variant: 'destructive',
   });
 
@@ -155,9 +155,7 @@ export function EvalBuilder() {
       selectedModelRefs.map((ref) => providers[ref.providerConfigId]?.provider)
     );
     if (efforts.length === 0) {
-      toast.error(
-        'None of the selected models takes an effort setting, so there is nothing to sweep.'
-      );
+      toast.error('None of the selected models has an effort setting.');
       return;
     }
     run(efforts);
@@ -239,7 +237,7 @@ export function EvalBuilder() {
     [progress]
   );
   const runDisabledReason = !draft.datasetId
-    ? 'Pick a dataset to run.'
+    ? 'Pick a dataset.'
     : selectedModelRefs.length === 0
       ? 'Select at least one model.'
       : unconfiguredJudgeScorer
@@ -284,6 +282,7 @@ export function EvalBuilder() {
             hasPendingReport={!!pendingReport}
             passCount={passCount}
             runDisabledReason={runDisabledReason}
+            costEstimate={costEstimate}
             onRun={() => run()}
             onSweepEffort={sweepEffort}
             sweepRemaining={sweepRemaining}
@@ -293,17 +292,21 @@ export function EvalBuilder() {
             onOpenReport={openReport}
           />
         </Floater>
-        <Floater className="relative flex min-h-0 flex-1 flex-col overflow-auto p-4 [&>*]:shrink-0">
-          <ScorerEditor
-            scorers={scorers}
-            modelOptions={modelOptions}
-            firstModelRef={firstModelRef}
-            onChange={setScorers}
-          />
-          <div className="mt-4 border-t border-sp-line pt-4">
-            <EvalToolsEditor tools={draft.tools} onChange={(tools) => patchDraft({ tools })} />
+        <Floater className="relative flex min-h-0 flex-1 flex-col gap-8 overflow-auto p-4 [&>*]:shrink-0">
+          <div>
+            <ScorerEditor
+              scorers={scorers}
+              modelOptions={modelOptions}
+              firstModelRef={firstModelRef}
+              onChange={setScorers}
+            />
           </div>
-          <div className="mt-4 border-t border-sp-line pt-4">
+          <EvalToolsEditor
+            tools={draft.tools}
+            required={scorers.some((scorer) => scorer.kind === 'tool-call')}
+            onChange={(tools) => patchDraft({ tools })}
+          />
+          <div className="space-y-4">
             <EffortSelect
               id="eval-effort"
               effort={draft.effort ?? ''}
@@ -317,35 +320,42 @@ export function EvalBuilder() {
               onChange={(batch) => patchDraft({ batch })}
             />
           </div>
-          {costEstimate && (
-            <p className="mt-3 text-sp-11 text-sp-muted" data-testid="eval-cost-estimate">
-              Estimated cost before you run: {formatCostEstimate(costEstimate)}
-            </p>
-          )}
           {progress && progress.cells.length > 0 && (
-            <div className="mt-4 space-y-2 border-t border-sp-line pt-4">
-              <span className="sp-label">Live results</span>
-              <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(280px,1fr))]">
-                {progress.cells.map((cell) => {
-                  const key = modelKey(cell.modelRef);
-                  return (
-                    <LiveCellCard
-                      key={`${cell.caseId}:${key}`}
-                      cell={cell}
-                      label={labelByModel[key] ?? cell.modelRef.model}
-                    />
-                  );
-                })}
-              </div>
-            </div>
-          )}
-          {!progress && (
-            <EmptyState message="Configure the eval on the left and run it to watch results stream in here." />
+            <LiveResults cells={progress.cells} labelByModel={labelByModel} />
           )}
         </Floater>
       </ResizableLayout>
       <DeleteConfigDialog />
     </>
+  );
+}
+
+/** Results in the order they come in. The report has them all in dataset order. */
+function LiveResults({
+  cells,
+  labelByModel,
+}: {
+  cells: EvalCellResult[];
+  labelByModel: Record<string, string>;
+}) {
+  const { shown, hidden, showMore } = useShowMore(cells, 12);
+  return (
+    <section aria-label="Live results" className="space-y-3">
+      <h3 className="sp-label">Live results</h3>
+      <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(280px,1fr))]">
+        {shown.map((cell) => {
+          const key = modelKey(cell.modelRef);
+          return (
+            <LiveCellCard
+              key={`${cell.caseId}:${key}`}
+              cell={cell}
+              label={labelByModel[key] ?? cell.modelRef.model}
+            />
+          );
+        })}
+      </div>
+      <ShowMore hidden={hidden} onClick={showMore} />
+    </section>
   );
 }
 
@@ -363,19 +373,18 @@ const LiveCellCard = memo(function LiveCellCard({
   label: string;
 }) {
   return (
-    <Floater className="flex flex-col gap-2 p-3">
+    <div className="flex flex-col gap-2 rounded-sp-card bg-sp-surface-lo p-3">
       <div className="flex items-center justify-between gap-2">
         <span className="truncate text-sp-12 font-medium text-sp-text">{label}</span>
         <VerdictChip passed={cell.passed} notEvaluated={cell.notEvaluated} />
       </div>
-      <div className="text-sp-11 text-sp-muted tabular-nums">{Math.round(cell.latencyMs)}ms</div>
-      <div className="max-h-28 overflow-auto whitespace-pre-wrap rounded-sp-btn bg-sp-surface-lo p-2 text-sp-11 text-sp-text">
+      <div className="max-h-28 overflow-auto whitespace-pre-wrap text-sp-12 text-sp-text">
         {cell.error ? (
           <span className="text-destructive">{cell.error}</span>
         ) : (
-          cell.output || <span className="text-sp-muted">(empty)</span>
+          cell.output || <span className="text-sp-muted">Empty</span>
         )}
       </div>
-    </Floater>
+    </div>
   );
 });

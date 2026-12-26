@@ -21,7 +21,7 @@ function setup(schemaError: string | null) {
 describe('GenerationOptions', () => {
   it('passes effort and schema edits up, ignoring unknown effort values', () => {
     const { onEffortChange, onSchemaTextChange } = setup(null);
-    const select = screen.getByLabelText('Reasoning effort') as HTMLSelectElement;
+    const select = screen.getByRole('combobox', { name: 'Reasoning effort' }) as HTMLSelectElement;
     fireEvent.change(select, { target: { value: 'high' } });
     expect(onEffortChange).toHaveBeenCalledWith('high');
     const bogus = document.createElement('option');
@@ -29,14 +29,19 @@ describe('GenerationOptions', () => {
     select.appendChild(bogus);
     fireEvent.change(select, { target: { value: 'turbo' } });
     expect(onEffortChange).toHaveBeenCalledTimes(1);
-    fireEvent.change(screen.getByLabelText(/JSON Schema/), { target: { value: '{}' } });
+    fireEvent.change(screen.getByRole('textbox', { name: /JSON schema/ }), {
+      target: { value: '{}' },
+    });
     expect(onSchemaTextChange).toHaveBeenCalledWith('{}');
-    expect(screen.getByText(/structured output/)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /About Reply JSON schema/ })).toBeInTheDocument();
   });
 
   it('shows a schema error and marks the box invalid', () => {
     setup('Unexpected token');
     expect(screen.getByText('Invalid schema: Unexpected token')).toBeInTheDocument();
-    expect(screen.getByLabelText(/JSON Schema/)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('textbox', { name: /JSON schema/ })).toHaveAttribute(
+      'aria-invalid',
+      'true'
+    );
   });
 });

@@ -7,6 +7,7 @@ import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import { useAiLabStore } from '../../store/useAiLabStore';
 import { ImportFromHistoryDialog } from '../ImportFromHistoryDialog';
+import { DialogHarness } from './dialogHarness';
 
 vi.mock('sonner', () => ({ toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() } }));
 
@@ -67,8 +68,8 @@ beforeEach(() => {
 });
 
 function openDialog(onCreated = vi.fn()) {
-  render(<ImportFromHistoryDialog onCreated={onCreated} />);
-  fireEvent.click(screen.getByRole('button', { name: /from history/i }));
+  render(<DialogHarness Dialog={ImportFromHistoryDialog} onCreated={onCreated} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Open dialog' }));
   return onCreated;
 }
 
@@ -79,8 +80,6 @@ describe('ImportFromHistoryDialog', () => {
     expect(boxes).toHaveLength(2);
     expect(screen.getByText('POST https://api.example.com/a')).toBeTruthy();
     expect(screen.getByText('POST https://api.example.com/orders')).toBeTruthy();
-    expect(screen.getByText('history')).toBeTruthy();
-    expect(screen.getByText('collection')).toBeTruthy();
   });
 
   it('shows what will be redacted, goes back, and saves a named dataset', () => {

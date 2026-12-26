@@ -33,7 +33,7 @@ describe('ModelCatalog', () => {
       />
     );
 
-    fireEvent.change(screen.getByRole('searchbox', { name: 'Search model catalog' }), {
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Search models' }), {
       target: { value: 'image' },
     });
 

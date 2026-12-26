@@ -58,7 +58,7 @@ export function normalizeCase(c: unknown): EditableCase {
 export function parseCases(text: string): ParseResult {
   try {
     const arr = JSON.parse(text) as unknown;
-    if (!Array.isArray(arr)) return { ok: false, error: 'not an array' };
+    if (!Array.isArray(arr)) return { ok: false, error: 'the cases must be an array' };
     return { ok: true, cases: arr.map(normalizeCase) };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
@@ -93,9 +93,9 @@ export function draftFromDataset(dataset: Dataset, mode: EditMode): DatasetDraft
 export function caseSummary(c: EditableCase): string {
   const varPairs = summarizeVars(c.vars, 3, 24);
   const parts: string[] = [varPairs || 'no variables'];
-  if (c.expected) parts.push('expected ✓');
-  if (c.reference) parts.push('reference ✓');
+  if (c.expected) parts.push('expected value');
+  if (c.reference) parts.push('reference');
   if (c.turns) parts.push(plural(c.turns.length, 'turn'));
-  if (c.split === 'test') parts.push('held-out');
-  return parts.join(' · ');
+  if (c.split === 'test') parts.push('test');
+  return parts.join(', ');
 }

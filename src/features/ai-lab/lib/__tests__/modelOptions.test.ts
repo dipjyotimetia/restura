@@ -41,9 +41,9 @@ describe('buildModelOptions', () => {
     };
 
     expect(buildModelOptions(providers).map((option) => option.label)).toEqual([
-      'Alpha · alpha',
-      'Alpha · Zulu',
-      'Zulu · Beta',
+      'alpha (Alpha)',
+      'Zulu (Alpha)',
+      'Beta (Zulu)',
     ]);
   });
 });

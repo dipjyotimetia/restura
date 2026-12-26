@@ -148,24 +148,13 @@ export function estimateArenaCost(args: {
   return acc.result();
 }
 
-function formatTokenCount(tokens: number): string {
-  if (tokens >= 1_000_000) return `${(tokens / 1_000_000).toFixed(1)}M`;
-  if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}K`;
-  return String(tokens);
-}
-
-/** One line for the UI, e.g. "≈ $0.42 for 120 calls (≈ 96K tokens, …)". */
+/** One line for the UI, e.g. "About $0.42 for 120 model calls". */
 export function formatCostEstimate(estimate: CostEstimate): string {
-  const tokens = formatTokenCount(estimate.inputTokens + estimate.outputTokens);
-  const unpricedCount = estimate.unpricedModels.length;
-  const amount = estimate.usd < 0.01 ? estimate.usd.toFixed(4) : estimate.usd.toFixed(2);
-  const usd =
-    estimate.usd === 0 && unpricedCount === 0
-      ? '$0'
-      : `${unpricedCount > 0 ? '≥' : '≈'} $${amount}`;
-  const unpriced =
-    unpricedCount === 0
-      ? ''
-      : `; no price for ${unpricedCount === 1 ? '1 model' : `${unpricedCount} models`}`;
-  return `${usd} for ${estimate.calls.toLocaleString()} calls (≈ ${tokens} tokens, assuming ~${ASSUMED_OUTPUT_TOKENS}-token replies${unpriced})`;
+  const calls = `for ${estimate.calls.toLocaleString()} model ${estimate.calls === 1 ? 'call' : 'calls'}`;
+  const amount = `$${estimate.usd < 0.01 ? estimate.usd.toFixed(4) : estimate.usd.toFixed(2)}`;
+  const unpriced = estimate.unpricedModels.length;
+  if (unpriced > 0) {
+    return `At least ${amount} ${calls}. ${unpriced === 1 ? '1 model has' : `${unpriced} models have`} no known price.`;
+  }
+  return estimate.usd === 0 ? `$0 ${calls}` : `About ${amount} ${calls}`;
 }
