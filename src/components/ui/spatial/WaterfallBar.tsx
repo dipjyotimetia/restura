@@ -40,18 +40,13 @@ export function makeSegments(input: Record<string, number>): WaterfallSegment[] 
 export function WaterfallBar({ segments, width = 220, height = 8, className }: WaterfallBarProps) {
   const total = segments.reduce((s, x) => s + x.ms, 0);
   if (total <= 0) {
-    return (
-      <div
-        className={cn('rounded-full bg-sp-surface-lo border border-sp-line', className)}
-        style={{ width, height }}
-      />
-    );
+    return <div className={cn('bg-sp-surface-lo', className)} style={{ width, height }} />;
   }
   return (
     <div
       role="img"
       aria-label={`Timing waterfall: ${segments.map((s) => `${s.label} ${s.ms}ms`).join(', ')}`}
-      className={cn('inline-flex overflow-hidden rounded-full border border-sp-line', className)}
+      className={cn('inline-flex overflow-hidden', className)}
       style={{ width, height }}
     >
       {segments.map((s) => (

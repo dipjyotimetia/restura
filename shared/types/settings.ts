@@ -83,8 +83,6 @@ export interface AppSettings {
   // Semantic-assertion judge (rs.judge in test scripts). Desktop-only for now
   // (web has no /api/ai route). See src/lib/shared/judgeBridge.ts.
   judge?: JudgeSettings;
-  // Web native-app banner dismissal; the banner is shown again after this timestamp.
-  nativeAppDownloadBannerDismissedUntil?: number;
   // gRPC request JSON keys the method's input type doesn't define (#944):
   // `warn` (default) lints them live and sends without them, `block` refuses
   // the send, `off` drops them silently.
@@ -180,5 +178,3 @@ export const SPATIAL_ACCENT_PRESETS: ReadonlyArray<SpatialAccent> = [
 
 // Alias for backwards compatibility and clarity
 export type GlobalSettings = AppSettings;
-
-export type ActivePanel = 'collections' | 'history' | 'workflows' | 'runs';

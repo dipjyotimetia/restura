@@ -1,15 +1,4 @@
-import {
-  Copy,
-  CornerLeftUp,
-  FilePlus,
-  Folder,
-  FolderPlus,
-  MoreVertical,
-  Pencil,
-  Play,
-  Settings2,
-  Trash2,
-} from 'lucide-react';
+import { MoreVertical } from 'lucide-react';
 import { type ComponentType, type CSSProperties, type ReactNode, useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import {
@@ -96,7 +85,6 @@ function DeleteMenuItem({
         multi ? actions.deleteSelected(collectionId) : actions.deleteItem(collectionId, item.id)
       }
     >
-      <Trash2 className="mr-2 h-3.5 w-3.5" />
       {multi ? `Delete selected (${selectedCount})` : 'Delete'}
     </kit.Item>
   );
@@ -107,24 +95,19 @@ export function FolderMenuItems(props: RowMenuItemsProps) {
   return (
     <>
       <kit.Item className="text-xs" onClick={() => actions.runFolder(collectionId, item.id)}>
-        <Play className="mr-2 h-3.5 w-3.5" />
         Run folder
       </kit.Item>
       <kit.Separator />
       <kit.Item className="text-xs" onClick={() => actions.addRequest(collectionId, item.id)}>
-        <FilePlus className="mr-2 h-3.5 w-3.5" />
         New request
       </kit.Item>
       <kit.Item className="text-xs" onClick={() => actions.addFolder(collectionId, item.id)}>
-        <FolderPlus className="mr-2 h-3.5 w-3.5" />
         New subfolder
       </kit.Item>
       <kit.Item className="text-xs" onClick={() => actions.startRename(item.id, item.name)}>
-        <Pencil className="mr-2 h-3.5 w-3.5" />
         Rename
       </kit.Item>
       <kit.Item className="text-xs" onClick={() => actions.openFolderSettings(collectionId, item)}>
-        <Settings2 className="mr-2 h-3.5 w-3.5" />
         Folder settings
       </kit.Item>
       <kit.Separator />
@@ -138,11 +121,9 @@ export function RequestMenuItems(props: RowMenuItemsProps) {
   return (
     <>
       <kit.Item className="text-xs" onClick={() => actions.startRename(item.id, item.name)}>
-        <Pencil className="mr-2 h-3.5 w-3.5" />
         Rename
       </kit.Item>
       <kit.Item className="text-xs" onClick={() => actions.duplicateItem(collectionId, item)}>
-        <Copy className="mr-2 h-3.5 w-3.5" />
         Duplicate
       </kit.Item>
       <MoveToFolderMenu kit={kit} collectionId={collectionId} itemId={item.id} actions={actions} />
@@ -197,10 +178,7 @@ function MoveToFolderMenu({
 
   return (
     <kit.Sub>
-      <kit.SubTrigger className="text-xs">
-        <Folder className="mr-2 h-3.5 w-3.5" />
-        Move to folder
-      </kit.SubTrigger>
+      <kit.SubTrigger className="text-xs">Move to folder</kit.SubTrigger>
       <kit.SubContent>
         {inFolder && (
           <>
@@ -208,7 +186,6 @@ function MoveToFolderMenu({
               className="text-xs"
               onClick={() => actions.moveToFolder(collectionId, itemId, undefined)}
             >
-              <CornerLeftUp className="mr-2 h-3.5 w-3.5 shrink-0" />
               Out of all folders
             </kit.Item>
             <kit.Separator />
@@ -221,7 +198,6 @@ function MoveToFolderMenu({
             style={{ paddingLeft: 8 + depth * 12 }}
             onClick={() => actions.moveToFolder(collectionId, itemId, id)}
           >
-            <Folder className="mr-2 h-3.5 w-3.5 shrink-0" />
             {name}
           </kit.Item>
         ))}

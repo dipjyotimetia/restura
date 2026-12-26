@@ -95,6 +95,12 @@ function renderDialog(target: SettingsTarget | null, onClose = vi.fn()) {
 
 const user = () => userEvent.setup();
 
+/** Opens the help beside the tabs and returns its text. */
+async function help(u: ReturnType<typeof user>, about: string): Promise<HTMLElement> {
+  await u.click(screen.getByRole('button', { name: `About ${about}` }));
+  return screen.findByRole('tooltip');
+}
+
 const pressedAuthType = () =>
   within(screen.getByRole('group', { name: 'Authentication type' }))
     .queryAllByRole('button', { pressed: true })
@@ -121,13 +127,12 @@ describe('CollectionSettingsDialog', () => {
     const u = user();
     const { onClose } = renderDialog({ scope: 'collection', collection });
     await u.click(screen.getByRole('tab', { name: 'Docs' }));
-    await u.type(screen.getByPlaceholderText('What does this API do?'), ' more');
+    await u.type(screen.getByLabelText('Description (Markdown)'), ' more');
     await u.click(screen.getByRole('button', { name: 'Cancel' }));
 
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByText('Discard unsaved settings changes?')).toBeInTheDocument();
     expect(
-      screen.getByText('Your edits to the collection settings will be lost.')
+      screen.getByText('Discard your changes to the collection settings?')
     ).toBeInTheDocument();
 
     await u.click(screen.getByRole('button', { name: 'Discard changes' }));
@@ -140,15 +145,18 @@ describe('CollectionSettingsDialog', () => {
     await u.click(screen.getByRole('button', { name: 'Bearer' }));
     // Escape on the main dialog goes through onOpenChange(false) → requestClose.
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
-    expect(await screen.findByText('Discard unsaved settings changes?')).toBeInTheDocument();
+    expect(
+      await screen.findByText('Discard your changes to the collection settings?')
+    ).toBeInTheDocument();
 
-    const prompt = screen.getByRole('alertdialog');
-    await u.click(
-      Array.from(prompt.querySelectorAll('button')).find((b) => b.textContent === 'Cancel')!
-    );
+    // Asked inside the dialog, which stays open around it.
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    await u.click(screen.getByRole('button', { name: 'Keep editing' }));
 
     await waitFor(() =>
-      expect(screen.queryByText('Discard unsaved settings changes?')).not.toBeInTheDocument()
+      expect(
+        screen.queryByText('Discard your changes to the collection settings?')
+      ).not.toBeInTheDocument()
     );
     expect(onClose).not.toHaveBeenCalled();
     expect(pressedAuthType()).toEqual(['Bearer']);
@@ -170,21 +178,21 @@ describe('CollectionSettingsDialog', () => {
       expect(pressedAuthType()).toEqual(['No Auth']);
       await u.click(screen.getByRole('button', { name: 'Bearer' }));
       await u.type(screen.getByPlaceholderText(/token/i), 'abc');
-      await u.click(screen.getByRole('button', { name: 'Save' }));
+      await u.click(screen.getByRole('button', { name: 'Save settings' }));
       expect(mocks.updateCollection.mock.calls[0]?.[1].auth).toEqual({
         type: 'bearer',
         bearer: { token: { kind: 'inline', value: 'abc' } },
       });
 
       await u.click(screen.getByRole('button', { name: 'No Auth' }));
-      await u.click(screen.getByRole('button', { name: 'Save' }));
+      await u.click(screen.getByRole('button', { name: 'Save settings' }));
       expect(mocks.updateCollection.mock.calls[1]?.[1].auth).toBeUndefined();
     });
 
     const openFolder = (extra: Partial<CollectionItem>) =>
       renderDialog({ scope: 'folder', collectionId: 'c1', item: folder(extra) });
     const savedAuth = async (u: ReturnType<typeof user>) => {
-      await u.click(screen.getByRole('button', { name: 'Save' }));
+      await u.click(screen.getByRole('button', { name: 'Save settings' }));
       return mocks.updateCollectionItem.mock.calls.at(-1)?.[2].auth;
     };
 
@@ -231,7 +239,7 @@ describe('CollectionSettingsDialog', () => {
       expect(screen.queryByRole('button', { name: /Inherit/ })).not.toBeInTheDocument();
       await u.click(screen.getByRole('button', { name: 'No Auth' }));
       expect(pressedAuthType()).toEqual(['No Auth']);
-      await u.click(screen.getByRole('button', { name: 'Save' }));
+      await u.click(screen.getByRole('button', { name: 'Save settings' }));
       expect(mocks.updateCollection.mock.calls[0]?.[1].auth).toEqual({
         type: 'none',
         inherit: false,
@@ -243,19 +251,26 @@ describe('CollectionSettingsDialog', () => {
     it('shows all five tabs with collection-specific copy', async () => {
       const u = user();
       renderDialog({ scope: 'collection', collection });
-      expect(screen.getByText('Collection settings — Shop')).toBeInTheDocument();
       expect(
-        screen.getByText(/Default auth for every request in this collection/)
+        screen.getByRole('dialog', { name: 'Collection settings for Shop' })
       ).toBeInTheDocument();
+      expect(await help(u, 'collection auth')).toHaveTextContent(
+        /every request in this collection that has no auth of its own/
+      );
       for (const tab of ['Auth', 'Variables', 'Scripts', 'Docs', 'Contract']) {
         expect(screen.getByRole('tab', { name: tab })).toBeInTheDocument();
       }
       await u.click(screen.getByRole('tab', { name: 'Variables' }));
-      expect(screen.getByText(/Collection variables are available/)).toBeInTheDocument();
-      expect(screen.getByText(/Mark a variable local/)).toBeInTheDocument();
+      const variablesHelp = await help(u, 'collection variables');
+      expect(variablesHelp).toHaveTextContent(/override environment and global variables/);
+      expect(variablesHelp).toHaveTextContent(/Mark a variable local/);
       await u.click(screen.getByRole('tab', { name: 'Scripts' }));
-      expect(screen.getByText(/before folder- and request-level scripts/)).toBeInTheDocument();
-      expect(screen.queryByText('Promote to collection')).not.toBeInTheDocument();
+      expect(await help(u, 'collection scripts')).toHaveTextContent(
+        /before the scripts of its folder and the request itself/
+      );
+      await u.click(screen.getByRole('tab', { name: 'Docs' }));
+      expect(screen.queryByRole('button', { name: /^About/ })).not.toBeInTheDocument();
+      expect(screen.queryByText('Move contract to collection')).not.toBeInTheDocument();
     });
 
     it('seeds drafts from the stored collection and saves them back unchanged', async () => {
@@ -277,7 +292,7 @@ describe('CollectionSettingsDialog', () => {
       await u.click(screen.getByRole('tab', { name: 'Contract' }));
       expect(screen.getByLabelText('OpenAPI spec URL')).toHaveValue('https://s/openapi.yaml');
 
-      await u.click(screen.getByRole('button', { name: 'Save' }));
+      await u.click(screen.getByRole('button', { name: 'Save settings' }));
 
       await waitFor(() => expect(onClose).toHaveBeenCalled());
       expect(mocks.loadContractSpec).toHaveBeenCalledWith(seeded.contractSpec);
@@ -299,7 +314,7 @@ describe('CollectionSettingsDialog', () => {
       });
       await u.click(screen.getByRole('tab', { name: 'Scripts' }));
       await u.type(screen.getByLabelText('Pre-request script'), '   ');
-      await u.click(screen.getByRole('button', { name: 'Save' }));
+      await u.click(screen.getByRole('button', { name: 'Save settings' }));
 
       expect(mocks.loadContractSpec).not.toHaveBeenCalled();
       expect(mocks.updateCollection).toHaveBeenCalledWith('c2', {
@@ -329,11 +344,11 @@ describe('CollectionSettingsDialog', () => {
       await u.type(screen.getByLabelText('Test script'), 'ok()');
 
       await u.click(screen.getByRole('tab', { name: 'Docs' }));
-      const docs = screen.getByPlaceholderText('What does this API do?');
+      const docs = screen.getByLabelText('Description (Markdown)');
       await u.clear(docs);
       await u.type(docs, '# Shop API');
 
-      await u.click(screen.getByRole('button', { name: 'Save' }));
+      await u.click(screen.getByRole('button', { name: 'Save settings' }));
 
       expect(mocks.updateCollection).toHaveBeenCalledTimes(1);
       const [id, updates] = mocks.updateCollection.mock.calls[0] ?? [];
@@ -364,7 +379,7 @@ describe('CollectionSettingsDialog', () => {
       await u.click(screen.getByRole('button', { name: 'Delete variable' }));
       await u.click(screen.getByRole('button', { name: 'Delete' }));
       await waitFor(() => expect(screen.queryByLabelText('variable key')).not.toBeInTheDocument());
-      await u.click(screen.getByRole('button', { name: 'Save' }));
+      await u.click(screen.getByRole('button', { name: 'Save settings' }));
       expect(mocks.updateCollection).toHaveBeenCalledWith(
         'c1',
         expect.objectContaining({ variables: undefined })
@@ -377,7 +392,7 @@ describe('CollectionSettingsDialog', () => {
       await u.click(screen.getByRole('tab', { name: 'Variables' }));
       await u.click(screen.getByRole('button', { name: /Add variable/ }));
       await u.type(screen.getByLabelText('variable key'), '  ');
-      await u.click(screen.getByRole('button', { name: 'Save' }));
+      await u.click(screen.getByRole('button', { name: 'Save settings' }));
 
       expect(mocks.toastError).toHaveBeenCalledWith('Collection variables must have a name');
       expect(mocks.updateCollection).not.toHaveBeenCalled();
@@ -396,7 +411,7 @@ describe('CollectionSettingsDialog', () => {
           ],
         },
       });
-      await u.click(screen.getByRole('button', { name: 'Save' }));
+      await u.click(screen.getByRole('button', { name: 'Save settings' }));
       expect(mocks.toastError).toHaveBeenCalledWith('Collection variable names must be unique');
       expect(mocks.updateCollection).not.toHaveBeenCalled();
     });
@@ -408,10 +423,10 @@ describe('CollectionSettingsDialog', () => {
       await u.click(screen.getByRole('radio', { name: 'Preview' }));
 
       expect(await screen.findByTestId('md-preview')).toHaveTextContent('# Hi');
-      expect(screen.queryByPlaceholderText('What does this API do?')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Description (Markdown)')).not.toBeInTheDocument();
 
       await u.click(screen.getByRole('radio', { name: 'Write' }));
-      expect(screen.getByPlaceholderText('What does this API do?')).toHaveValue('# Hi');
+      expect(screen.getByLabelText('Description (Markdown)')).toHaveValue('# Hi');
     });
 
     it('requires a URL before saving a URL contract', async () => {
@@ -421,7 +436,7 @@ describe('CollectionSettingsDialog', () => {
       expect(screen.queryByLabelText('OpenAPI spec URL')).not.toBeInTheDocument();
       await u.click(screen.getByRole('option', { name: 'From URL' }));
       await u.type(screen.getByLabelText('OpenAPI spec URL'), '   ');
-      await u.click(screen.getByRole('button', { name: 'Save' }));
+      await u.click(screen.getByRole('button', { name: 'Save settings' }));
 
       expect(mocks.toastError).toHaveBeenCalledWith('Complete the contract source before saving');
       expect(mocks.loadContractSpec).not.toHaveBeenCalled();
@@ -437,9 +452,9 @@ describe('CollectionSettingsDialog', () => {
       await u.click(screen.getByRole('tab', { name: 'Contract' }));
       await u.click(screen.getByRole('option', { name: 'From URL' }));
       await u.type(screen.getByLabelText('OpenAPI spec URL'), ' https://x/spec.yaml ');
-      await u.click(screen.getByRole('button', { name: 'Save' }));
+      await u.click(screen.getByRole('button', { name: 'Save settings' }));
 
-      const validating = screen.getByRole('button', { name: 'Validating…' });
+      const validating = screen.getByRole('button', { name: 'Checking contract…' });
       expect(validating).toBeDisabled();
       resolve({ ok: true });
 
@@ -461,7 +476,7 @@ describe('CollectionSettingsDialog', () => {
       fireEvent.change(screen.getByLabelText('Inline OpenAPI spec'), {
         target: { value: 'openapi: 3.0.0' },
       });
-      await u.click(screen.getByRole('button', { name: 'Save' }));
+      await u.click(screen.getByRole('button', { name: 'Save settings' }));
 
       await waitFor(() =>
         expect(mocks.toastError).toHaveBeenCalledWith('Contract could not be loaded', {
@@ -475,7 +490,7 @@ describe('CollectionSettingsDialog', () => {
       });
       expect(mocks.updateCollection).not.toHaveBeenCalled();
       expect(onClose).not.toHaveBeenCalled();
-      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+      expect(screen.getByRole('button', { name: 'Save settings' })).toBeEnabled();
     });
 
     it('requires inline content before saving an inline contract', async () => {
@@ -483,7 +498,7 @@ describe('CollectionSettingsDialog', () => {
       renderDialog({ scope: 'collection', collection });
       await u.click(screen.getByRole('tab', { name: 'Contract' }));
       await u.click(screen.getByRole('option', { name: 'Inline (paste)' }));
-      await u.click(screen.getByRole('button', { name: 'Save' }));
+      await u.click(screen.getByRole('button', { name: 'Save settings' }));
       expect(mocks.toastError).toHaveBeenCalledWith('Complete the contract source before saving');
     });
 
@@ -500,7 +515,7 @@ describe('CollectionSettingsDialog', () => {
       expect(screen.getByLabelText('Inline OpenAPI spec')).toHaveValue('openapi: 3.0.0');
       await u.click(screen.getByRole('option', { name: 'No contract' }));
       expect(screen.queryByLabelText('Inline OpenAPI spec')).not.toBeInTheDocument();
-      await u.click(screen.getByRole('button', { name: 'Save' }));
+      await u.click(screen.getByRole('button', { name: 'Save settings' }));
 
       expect(mocks.loadContractSpec).not.toHaveBeenCalled();
       expect(mocks.updateCollection).toHaveBeenCalledWith(
@@ -515,22 +530,27 @@ describe('CollectionSettingsDialog', () => {
     it('shows only auth, variables and scripts with folder copy', async () => {
       const u = user();
       renderDialog({ scope: 'folder', collectionId: 'c1', item: folder() });
-      expect(screen.getByText('Folder settings — Orders')).toBeInTheDocument();
-      expect(screen.getByText(/nearest folder wins\)/)).toBeInTheDocument();
+      expect(
+        screen.getByRole('dialog', { name: 'Folder settings for Orders' })
+      ).toBeInTheDocument();
+      expect(await help(u, 'folder auth')).toHaveTextContent(/nearest folder wins/);
       expect(screen.queryByRole('tab', { name: 'Docs' })).not.toBeInTheDocument();
       expect(screen.queryByRole('tab', { name: 'Contract' })).not.toBeInTheDocument();
-      expect(screen.queryByText('Promote to collection')).not.toBeInTheDocument();
+      expect(screen.queryByText('Move contract to collection')).not.toBeInTheDocument();
 
       await u.click(screen.getByRole('tab', { name: 'Variables' }));
-      expect(screen.getByText(/Folder variables are available/)).toBeInTheDocument();
-      expect(screen.queryByText(/Mark a variable local/)).not.toBeInTheDocument();
+      const variablesHelp = await help(u, 'folder variables');
+      expect(variablesHelp).toHaveTextContent(/override collection, environment and global/);
+      expect(variablesHelp).not.toHaveTextContent(/Mark a variable local/);
       await u.click(screen.getByRole('button', { name: /Add variable/ }));
       expect(
         screen.queryByRole('button', { name: 'Keep local (exclude from export)' })
       ).not.toBeInTheDocument();
 
       await u.click(screen.getByRole('tab', { name: 'Scripts' }));
-      expect(screen.getByText(/after collection-level scripts/)).toBeInTheDocument();
+      expect(await help(u, 'folder scripts')).toHaveTextContent(
+        /after the scripts of the collection/
+      );
     });
 
     it('saves folder drafts to the folder item without docs or contract', async () => {
@@ -544,7 +564,7 @@ describe('CollectionSettingsDialog', () => {
       await u.click(screen.getByRole('tab', { name: 'Variables' }));
       await u.click(screen.getByRole('button', { name: /Add variable/ }));
       await u.type(screen.getByLabelText('variable key'), 'id');
-      await u.click(screen.getByRole('button', { name: 'Save' }));
+      await u.click(screen.getByRole('button', { name: 'Save settings' }));
 
       expect(mocks.updateCollection).not.toHaveBeenCalled();
       expect(mocks.updateCollectionItem).toHaveBeenCalledWith('c1', 'f1', {
@@ -559,7 +579,7 @@ describe('CollectionSettingsDialog', () => {
     it('saves a bare folder with everything cleared', async () => {
       const u = user();
       renderDialog({ scope: 'folder', collectionId: 'c1', item: folder() });
-      await u.click(screen.getByRole('button', { name: 'Save' }));
+      await u.click(screen.getByRole('button', { name: 'Save settings' }));
       expect(mocks.updateCollectionItem).toHaveBeenCalledWith('c1', 'f1', {
         auth: undefined,
         preRequestScript: undefined,
@@ -573,7 +593,7 @@ describe('CollectionSettingsDialog', () => {
       renderDialog({ scope: 'folder', collectionId: 'c1', item: folder() });
       await u.click(screen.getByRole('tab', { name: 'Variables' }));
       await u.click(screen.getByRole('button', { name: /Add variable/ }));
-      await u.click(screen.getByRole('button', { name: 'Save' }));
+      await u.click(screen.getByRole('button', { name: 'Save settings' }));
       expect(mocks.toastError).toHaveBeenCalledWith('Folder variables must have a name');
       expect(mocks.updateCollectionItem).not.toHaveBeenCalled();
     });
@@ -590,7 +610,7 @@ describe('CollectionSettingsDialog', () => {
           ],
         }),
       });
-      await u.click(screen.getByRole('button', { name: 'Save' }));
+      await u.click(screen.getByRole('button', { name: 'Save settings' }));
       expect(mocks.toastError).toHaveBeenCalledWith('Folder variable names must be unique');
     });
 
@@ -602,14 +622,14 @@ describe('CollectionSettingsDialog', () => {
         collectionId: 'c1',
         item: folder({ contractSpec }),
       });
-      expect(screen.getByText(/legacy contract attachment/)).toBeInTheDocument();
-      await u.click(screen.getByRole('button', { name: 'Promote to collection' }));
+      expect(screen.getByText(/This folder has its own contract/)).toBeInTheDocument();
+      await u.click(screen.getByRole('button', { name: 'Move contract to collection' }));
 
       expect(mocks.updateCollection).toHaveBeenCalledWith('c1', { contractSpec });
       expect(mocks.updateCollectionItem).toHaveBeenCalledWith('c1', 'f1', {
         contractSpec: undefined,
       });
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('Folder contract promoted to the collection');
+      expect(mocks.toastSuccess).toHaveBeenCalledWith('Contract moved to the collection');
       expect(onClose).toHaveBeenCalledTimes(1);
     });
 
@@ -618,9 +638,7 @@ describe('CollectionSettingsDialog', () => {
       renderDialog({ scope: 'folder', collectionId: 'c1', item: folder() });
       await u.click(screen.getByRole('button', { name: 'Bearer' }));
       await u.click(screen.getByRole('button', { name: 'Cancel' }));
-      expect(
-        screen.getByText('Your edits to the folder settings will be lost.')
-      ).toBeInTheDocument();
+      expect(screen.getByText('Discard your changes to the folder settings?')).toBeInTheDocument();
     });
   });
 
@@ -664,7 +682,7 @@ describe('CollectionSettingsDialog script permissions', () => {
     expect(jar).not.toBeChecked();
 
     await u.click(vault);
-    await u.click(screen.getByRole('button', { name: 'Save' }));
+    await u.click(screen.getByRole('button', { name: 'Save settings' }));
 
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(useSettingsStore.getState().settings.collectionScriptPermissions).toEqual({
@@ -686,7 +704,9 @@ describe('CollectionSettingsDialog script permissions', () => {
     await u.click(jar);
     await u.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onClose).not.toHaveBeenCalled();
-    expect(screen.getByText('Discard unsaved settings changes?')).toBeInTheDocument();
+    expect(
+      screen.getByText('Discard your changes to the collection settings?')
+    ).toBeInTheDocument();
   });
 
   it('has no permission switches at folder scope', async () => {

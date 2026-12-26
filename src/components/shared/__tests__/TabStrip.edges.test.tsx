@@ -58,11 +58,11 @@ describe('TabStrip display names', () => {
     openTab({ name: 'My call', url: 'https://ignored.example.com/x' });
     render(<TabStrip />);
     expect(tabNames()).toEqual([
-      'New WebSocket Request',
+      'New WebSocket request',
       'api.example.com/users',
       'api.example.com',
       '{{base}}/orders',
-      'New Request',
+      'New request',
       'My call',
     ]);
   });
@@ -163,7 +163,7 @@ describe('TabStrip context menu', () => {
     expect(useRequestStore.getState().tabs).toHaveLength(1);
   });
 
-  it('pluralises Close All over several dirty tabs plus a live one; Keep open backs out', async () => {
+  it('pluralises Close all over several dirty tabs plus a live one; Keep open backs out', async () => {
     const user = userEvent.setup();
     openTab({ name: 'One', isDirty: true });
     openTab({ name: 'Two', isDirty: true });
@@ -197,7 +197,7 @@ describe('TabStrip context menu', () => {
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog).toHaveTextContent('Close 2 tabs?');
     expect(dialog).toHaveTextContent('2 live connections will be disconnected.');
-    await user.click(within(dialog).getByRole('button', { name: 'Disconnect & close' }));
+    await user.click(within(dialog).getByRole('button', { name: 'Close 2 tabs' }));
     expect(useRequestStore.getState().tabs).toHaveLength(0);
   });
 

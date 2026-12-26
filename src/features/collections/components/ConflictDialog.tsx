@@ -1,6 +1,5 @@
 'use client';
 
-import { Clock, FileText } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { GitMergeResolver } from '@/components/shared/GitMergeResolver';
@@ -70,7 +69,7 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
                     }
                   }}
                 >
-                  Keep both (not a conflict)
+                  Keep both files
                 </Button>
               </div>
             ))}
@@ -78,7 +77,7 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
           <GitMergeResolver
             state={{ conflicts: details }}
             title="Conflicting files"
-            description="Restura keeps the cloud drive's conflict copy until you resolve it; resolving writes the merged file and removes the copy."
+            description="When you resolve a conflict, the merged file is saved and the cloud drive's conflict copy is deleted."
             busy={isLoading}
             onBusyChange={setIsLoading}
             getConflict={async (id) =>
@@ -149,16 +148,15 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
           <DialogDescription>
             {/* The store words this for what changed the disk and whether sync archives. */}
             {conflict.message ??
-              'The file has been modified externally while you were editing. Choose how to resolve this conflict.'}
+              'The file changed on disk while you were editing it. Choose which version to keep.'}
           </DialogDescription>
         </DialogHeader>
 
         <div className="space-y-4 py-4">
-          <div className="flex items-start gap-3 p-3 rounded-sp-btn bg-sp-surface-lo">
-            <FileText className="h-4 w-4 mt-0.5 text-muted-foreground" />
-            <div className="flex-1 min-w-0">
-              <div className="font-medium truncate">{conflict.itemName}</div>
-              <div className="text-xs text-muted-foreground truncate">{conflict.filePath}</div>
+          <div className="min-w-0">
+            <div className="truncate font-medium">{conflict.itemName}</div>
+            <div className="truncate font-mono text-xs text-muted-foreground">
+              {conflict.filePath}
             </div>
           </div>
 
@@ -166,17 +164,11 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
             <div className="grid grid-cols-2 gap-4 text-sm">
               <div className="space-y-1">
                 <div className="font-medium">Your version</div>
-                <div className="flex items-center gap-1 text-muted-foreground">
-                  <Clock className="h-3 w-3" />
-                  {formatTime(conflict.localModified)}
-                </div>
+                <div className="text-muted-foreground">{formatTime(conflict.localModified)}</div>
               </div>
               <div className="space-y-1">
-                <div className="font-medium">External version</div>
-                <div className="flex items-center gap-1 text-muted-foreground">
-                  <Clock className="h-3 w-3" />
-                  {formatTime(conflict.externalModified)}
-                </div>
+                <div className="font-medium">Version on disk</div>
+                <div className="text-muted-foreground">{formatTime(conflict.externalModified)}</div>
               </div>
             </div>
           )}
@@ -188,7 +180,7 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
           </Button>
           <Button onClick={handleKeepLocal} disabled={isLoading}>
             {/* After git, Keep local saves nothing: no "Saving" state. */}
-            {isLoading && conflict.origin !== 'git' ? 'Saving...' : 'Keep local'}
+            {isLoading && conflict.origin !== 'git' ? 'Saving…' : 'Keep local'}
           </Button>
         </DialogFooter>
       </DialogContent>

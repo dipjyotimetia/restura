@@ -71,7 +71,7 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
     );
 
   // The name the tab shows: a default-named tab reads as its host + path.
-  const suggestedName = tab ? tabDisplayName(tab) : 'New Request';
+  const suggestedName = tab ? tabDisplayName(tab) : 'New request';
   const [selectedCollectionId, setSelectedCollectionId] = useState(() => onlyId(collections));
   const [selectedFolderId, setSelectedFolderId] = useState('');
   const [newCollectionName, setNewCollectionName] = useState('');
@@ -177,7 +177,7 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
       if (broker.strippedUserinfo) toast.warning(USERINFO_STRIPPED_WARNING);
       // Credentials go to the preset's secure-storage scope, never the item.
       void broker.persistSecrets().catch(() => {
-        toast.error('Saved without credentials — re-enter them after opening the preset');
+        toast.error('Saved without credentials. Enter them again after opening the request.');
       });
     }
     // The open tab now IS the saved request: carry the saved name onto it so

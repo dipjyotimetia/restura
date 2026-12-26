@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { DESKTOP_RELEASES_URL } from '@/components/shared/WebNativeDownloadBanner';
+import { DESKTOP_RELEASES_URL } from '@/components/shared/DesktopOnlyBadge';
 import { Button } from '@/components/ui/button';
 import { Floater } from '@/components/ui/spatial';
 import { hasCapability } from '@/lib/shared/capabilityHere';

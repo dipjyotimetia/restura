@@ -44,7 +44,7 @@ async function exportV3(page: Page) {
   await page.getByRole('menuitem', { name: 'Export' }).hover();
   await page.getByRole('menuitem', { name: 'Postman v3 (folder / zip)' }).hover();
   await page.getByRole('menuitem', { name: 'Postman v3 (folder / zip)' }).click();
-  await page.getByRole('button', { name: 'Export redacted' }).click();
+  await page.getByRole('button', { name: 'Export without secrets' }).click();
 }
 
 test.describe('Desktop Postman v3 export', () => {

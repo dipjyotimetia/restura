@@ -1,6 +1,6 @@
 import { AlertCircle, ArrowDown, Download, Pause, Play, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { DESKTOP_RELEASES_URL as DESKTOP_APP_DOWNLOAD_URL } from '@/components/shared/WebNativeDownloadBanner';
+import { DESKTOP_RELEASES_URL as DESKTOP_APP_DOWNLOAD_URL } from '@/components/shared/DesktopOnlyBadge';
 import {
   DropdownMenu,
   DropdownMenuContent,

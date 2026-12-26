@@ -28,14 +28,11 @@ describe('useSidebarWorkflows', () => {
   });
 
   const idsFor = (query: string) =>
-    renderHook(() =>
-      useSidebarWorkflows(collections, query)
-    ).result.current.workflowCollections.map((c) => c.id);
+    renderHook(() => useSidebarWorkflows(collections, query)).result.current.map((c) => c.id);
 
-  it('counts workflows and Arazzo files per collection', () => {
+  it('lists every collection without a search', () => {
     const { result } = renderHook(() => useSidebarWorkflows(collections, ''));
-    expect(result.current.workflowCounts).toEqual({ c1: 2, c2: 1 });
-    expect(result.current.workflowCollections).toBe(collections);
+    expect(result.current).toBe(collections);
   });
 
   it('finds a collection by a workflow name, not by its requests', () => {

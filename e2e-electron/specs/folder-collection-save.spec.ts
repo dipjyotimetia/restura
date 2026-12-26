@@ -33,8 +33,8 @@ test.describe('saving a folder collection somebody else wrote', () => {
   async function open(electronApp: ElectronApplication, page: Page) {
     await pickFolder(electronApp, directory);
     await page.getByRole('button', { name: 'Open from folder' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Browse' }).click();
-    await page.getByRole('dialog').getByRole('button', { name: 'Open', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Choose folder' }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Open collection' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
   }
   async function syncToDisk(page: Page) {

@@ -54,57 +54,32 @@ it('counts a script result that arrived while the console was closed as the newe
   expect(networkConsoleProps.last?.liveScriptsNewer).toBe(true);
 });
 
-describe('ConsoleToggle summary', () => {
-  it('shows a zero total and no status classes when empty', () => {
+describe('ConsoleToggle', () => {
+  const toggle = () => screen.getByRole('button', { name: /^Console/ });
+
+  it('shows the icon alone while nothing failed', () => {
+    useConsoleStore.setState({ entries: [entry(200, 1), entry(302, 0), entry(0, 0, 'grpc')] });
     render(<ConsoleToggle />);
-    expect(screen.getByText('0 total entries')).toBeInTheDocument();
-    expect(screen.queryByText(/last:/)).toBeNull();
-    expect(screen.queryByText(/ ok$/)).toBeNull();
+    expect(toggle()).toHaveAccessibleName('Console');
+    expect(toggle()).toHaveTextContent('');
   });
 
   it('says so when capture is paused', () => {
     useConsoleStore.setState({ captureEnabled: false });
     render(<ConsoleToggle />);
-    expect(screen.getByText('paused')).toBeInTheDocument();
+    expect(toggle()).toHaveTextContent('Paused');
+    expect(toggle()).toHaveAccessibleName('Console, paused');
     act(() => useConsoleStore.setState({ captureEnabled: true }));
-    expect(screen.queryByText('paused')).toBeNull();
+    expect(toggle()).toHaveAccessibleName('Console');
   });
 
-  it('counts ok / redirect / errored entries and shows the newest status', () => {
-    useConsoleStore.setState({
-      entries: [entry(201, 2_000), entry(200, 10_000), entry(302, 0), entry(404, 0), entry(0, 0)],
-    });
+  it('counts 4xx, 5xx and requests without a response as failed', () => {
+    useConsoleStore.setState({ entries: [entry(201, 2_000), entry(404, 1), entry(0, 0)] });
     render(<ConsoleToggle />);
-    expect(screen.getByText('5 total entries')).toBeInTheDocument();
-    expect(screen.getByText('2 ok')).toBeInTheDocument();
-    expect(screen.getByText('1 redirect')).toBeInTheDocument();
-    expect(screen.getByText('2 errored')).toBeInTheDocument();
-    expect(screen.getByText('2 err')).toBeInTheDocument();
-    expect(screen.getByText(/last:/)).toHaveTextContent('last: 201 · just now');
-  });
-
-  it('labels a network failure as ERR and omits zero classes', () => {
-    useConsoleStore.setState({ entries: [entry(0, 30_000)] });
-    render(<ConsoleToggle />);
-    expect(screen.getByText(/last:/)).toHaveTextContent('last: ERR · 30s ago');
-    expect(screen.queryByText('0 ok')).toBeNull();
-    expect(screen.queryByText('0 redirect')).toBeNull();
-  });
-
-  it.each([
-    [5 * 60_000, '5m ago'],
-    [3 * 3_600_000, '3h ago'],
-    [2 * 86_400_000, '2d ago'],
-  ])('formats a %ims-old last entry as "%s"', (age, label) => {
-    useConsoleStore.setState({ entries: [entry(200, age)] });
-    render(<ConsoleToggle />);
-    expect(screen.getByText(/last:/)).toHaveTextContent(`last: 200 · ${label}`);
-  });
-
-  it('maps gRPC status codes to HTTP-like classes', () => {
-    useConsoleStore.setState({ entries: [entry(0, 0, 'grpc')] });
-    render(<ConsoleToggle />);
-    expect(screen.getByText('1 ok')).toBeInTheDocument();
+    expect(toggle()).toHaveTextContent('2 failed');
+    expect(toggle()).toHaveAccessibleName('Console, 2 failed requests');
+    act(() => useConsoleStore.setState({ entries: [entry(500, 0)] }));
+    expect(toggle()).toHaveAccessibleName('Console, 1 failed request');
   });
 
   it('expands on click into the NetworkConsole, forwarding only provided props', () => {
@@ -117,7 +92,7 @@ describe('ConsoleToggle summary', () => {
       </>
     );
     expect(screen.queryByTestId('network-console')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Console/ }));
+    fireEvent.click(toggle());
     expect(useConsoleStore.getState().isExpanded).toBe(true);
     expect(screen.getByTestId('network-console')).toBeInTheDocument();
     expect(networkConsoleProps.last).toEqual({
@@ -126,9 +101,9 @@ describe('ConsoleToggle summary', () => {
       tests,
       onClearScripts,
     });
-    const toggle = screen.getByRole('button', { name: /Console/ });
-    expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    fireEvent.click(toggle);
+    expect(toggle()).toHaveAttribute('aria-expanded', 'true');
+    expect(toggle()).toHaveAttribute('aria-controls', 'console-drawer-body');
+    fireEvent.click(toggle());
     expect(screen.queryByTestId('network-console')).toBeNull();
     act(() => useConsoleStore.getState().setExpanded(true));
     unmount();

@@ -8,17 +8,17 @@ import {
 } from 'react';
 import { useOverflowFade } from '@/lib/shared/useOverflowFade';
 import { cn } from '@/lib/shared/utils';
-import { onTintText } from './tint';
 
 export interface SubTab<T extends string> {
   value: T;
   label: string;
-  /** Shown as a pill only when greater than 0. */
+  /** Shown only when greater than 0. */
   count?: number;
+  /** A short word after the label, e.g. `Custom`. */
   badge?: string;
-  /** The badge reports a failure. */
+  /** It reports a failure. */
   badgeFailed?: boolean;
-  /** The badge only repeats what the panel shows: drop it when the pane is narrow. */
+  /** It only repeats what the panel shows: drop it when the pane is narrow. */
   badgeOptional?: boolean;
   /** Native tooltip, e.g. a keyboard-shortcut hint ("Alt+1"). */
   title?: string;
@@ -174,34 +174,15 @@ export function SubTabBar<T extends string>({
             >
               <span>{t.label}</span>
               {typeof t.count === 'number' && t.count > 0 && (
-                <span
-                  className={cn(
-                    'inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-sp-chip text-sp-10 font-mono font-bold tabular-nums transition-colors',
-                    selected
-                      ? 'bg-[var(--sp-accent-tint-33)]'
-                      : 'bg-sp-surface-lo text-sp-dim group-hover:text-sp-muted'
-                  )}
-                  style={selected ? { color: onTintText('var(--sp-accent-ink)') } : undefined}
-                >
-                  {t.count}
-                </span>
+                <span className="text-sp-11 tabular-nums text-sp-dim">{t.count}</span>
               )}
               {t.badge && (
                 <span
                   className={cn(
-                    'inline-flex items-center h-4 px-1.5 rounded-sp-chip text-sp-10 font-mono font-semibold transition-colors',
+                    'text-sp-11',
                     t.badgeOptional && '@max-[540px]:hidden',
-                    t.badgeFailed
-                      ? 'bg-danger/15 text-danger'
-                      : selected
-                        ? 'bg-[var(--sp-accent-tint-15)]'
-                        : 'bg-sp-surface-lo text-sp-dim group-hover:text-sp-muted'
+                    t.badgeFailed ? 'text-danger' : 'text-sp-dim'
                   )}
-                  style={
-                    selected && !t.badgeFailed
-                      ? { color: onTintText('var(--sp-accent-ink)') }
-                      : undefined
-                  }
                 >
                   {t.badge}
                 </span>
@@ -212,10 +193,7 @@ export function SubTabBar<T extends string>({
       </div>
       {right && (
         <div
-          className={cn(
-            'flex shrink-0 items-center gap-2',
-            stacked && 'w-full justify-end border-t border-sp-line/50 py-1'
-          )}
+          className={cn('flex shrink-0 items-center gap-2', stacked && 'w-full justify-end pb-1')}
         >
           <div ref={rightRef} className="inline-flex items-center gap-2">
             {right}

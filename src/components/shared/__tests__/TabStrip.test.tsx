@@ -104,11 +104,7 @@ describe('TabStrip', () => {
     // assistive tech and skipped by Tab. Delete closes; Shift+F10 opens the
     // tab's menu (Open as…, Save).
     expect(tab).toHaveAttribute('aria-keyshortcuts', 'Delete Shift+F10');
-    for (const name of [
-      'Save changes to collection',
-      /^Open as another protocol/,
-      /close new request/i,
-    ]) {
+    for (const name of ['Save changes to collection', /close new request/i]) {
       const button = screen.getByLabelText(name);
       expect(button).toHaveAttribute('aria-hidden', 'true');
       expect(button).toHaveAttribute('tabindex', '-1');

@@ -41,7 +41,7 @@ describe('ImportPendingReview', () => {
     renderReview();
     expect(screen.getByText(/1 request$/)).toBeInTheDocument();
     expect(screen.queryByText(/Detected format/)).not.toBeInTheDocument();
-    expect(screen.queryByText(/will be retained/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/warning/)).not.toBeInTheDocument();
     expect(screen.queryByRole('radio')).not.toBeInTheDocument();
   });
 
@@ -85,7 +85,7 @@ describe('ImportPendingReview', () => {
 
   it('uses the singular for one warning', () => {
     renderReview({ warnings: [warning('a')] });
-    expect(screen.getByText(/1 warning will be retained/)).toBeInTheDocument();
+    expect(screen.getByText('1 warning')).toBeInTheDocument();
   });
 
   it('keeps duplicate warnings as separate rows and caps the preview', () => {
@@ -99,10 +99,10 @@ describe('ImportPendingReview', () => {
       warning('f'),
     ];
     renderReview({ warnings });
-    expect(screen.getByText(/7 warnings will be retained/)).toBeInTheDocument();
+    expect(screen.getByText('7 warnings')).toBeInTheDocument();
     expect(screen.getAllByText(/Unknown body shape in "dup"/)).toHaveLength(2);
     expect(screen.queryByText(/"e"/)).not.toBeInTheDocument();
-    expect(screen.getByText(/and 2 more, listed after import/)).toBeInTheDocument();
+    expect(screen.getByText('And 2 more, listed after import')).toBeInTheDocument();
   });
 
   it('shows environment-only imports without dropped-secret notice when none dropped', () => {

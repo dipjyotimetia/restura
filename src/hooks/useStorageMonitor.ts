@@ -129,7 +129,9 @@ export function useStorageMonitor(options: UseStorageMonitorOptions = {}) {
       const removed = pruneOldHistory(toRemove);
       if (removed > 0) {
         // Data was silently deleted on the user's behalf — surface it.
-        toast.info(`Storage almost full — removed ${removed} oldest history items to free space`);
+        toast.info(
+          `Storage is almost full: the ${removed} oldest history items were deleted to free space`
+        );
         await checkStorage(); // Recheck after pruning
       }
     }

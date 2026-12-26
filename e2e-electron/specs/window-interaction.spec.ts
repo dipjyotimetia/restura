@@ -54,14 +54,14 @@ test.describe('Desktop window', () => {
     try {
       await clickMenu(_electronApp.electronApp, 'File', 'Close Tab');
       await expect(page.getByRole('alertdialog')).toBeVisible();
-      for (const name of ['Keep open', 'Save…', 'Discard']) {
+      for (const name of ['Keep open', 'Save to collection…', 'Close without saving']) {
         await expect.poll(() => onScreen(page, name), name).toBe(true);
       }
       // Behind the dialog the menu opens no tab and does not move the focus.
       const tabs = await page.locator('[role="tab"][aria-keyshortcuts]').count();
       await clickMenu(_electronApp.electronApp, 'File', 'New Request');
       await expect(page.locator('[role="tab"][aria-keyshortcuts]')).toHaveCount(tabs);
-      await page.getByRole('button', { name: 'Discard', exact: true }).click();
+      await page.getByRole('button', { name: 'Close without saving', exact: true }).click();
     } finally {
       await resize(before.width, before.height);
     }

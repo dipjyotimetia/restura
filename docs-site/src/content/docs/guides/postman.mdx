@@ -49,7 +49,7 @@ Newman cannot run v3 collections. For Newman or CI on v2.1 tooling, export **Pos
 
 ## Postman v2.1 export
 
-**Postman v2.1 (single file · Newman)** writes one `.json` file.
+**Postman v2.1 (single file, for Newman)** writes one `.json` file.
 
 - **Round trip.** The export restores the `_postman` sidecar: saved responses / examples, `protocolProfileBehavior`, extra events and unsupported auth.
 - **Auth.** basic, bearer, apikey, oauth1, oauth2, digest, awsv4 and ntlm are exported. Inline auth secrets follow the [include-secrets prompt](/guides/import-export/#secret-redaction-on-export) (excluded means blanked, included means written). Secret variables and keychain or other external secret handles are always exported empty.

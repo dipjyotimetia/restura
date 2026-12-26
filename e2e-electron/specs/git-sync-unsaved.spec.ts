@@ -48,8 +48,8 @@ test('Git Sync commits and pushes an edit saved only in the app', async ({
     dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [picked] });
   }, directory);
   await page.getByRole('button', { name: 'Open from folder' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Browse' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Open', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Choose folder' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Open collection' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.getByRole('treeitem', { name: 'GET Get users', exact: true }).click();
   await expect(url(page)).toHaveValue('https://local.example/users');

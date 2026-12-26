@@ -153,7 +153,7 @@ describe('SaveToCollectionDialog', () => {
     });
     const tabId = useRequestStore.getState().createNewRequest('http');
     render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
-    expect(screen.getByLabelText('Request name')).toHaveValue('New Request');
+    expect(screen.getByLabelText('Request name')).toHaveValue('New request');
     // The collection picker is a Radix Select trigger (role combobox).
     expect(screen.getByLabelText('Collection')).toHaveAttribute('role', 'combobox');
   });

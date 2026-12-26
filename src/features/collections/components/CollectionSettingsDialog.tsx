@@ -5,13 +5,12 @@ import {
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { InlineConfirm } from '@/components/shared/InlineConfirm';
 import KeyValueEditor from '@/components/shared/KeyValueEditor';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -25,7 +24,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { Segmented } from '@/components/ui/spatial';
+import { HelpTip, Segmented } from '@/components/ui/spatial';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { AuthTab } from '@/features/auth/components/AuthTab';
@@ -60,8 +59,8 @@ const MarkdownPreview = lazyComponent(() => import('@/components/shared/Markdown
  * could view or edit them.
  *
  * Scope differences:
- *  - collection → Auth · Variables · Scripts · Docs · Contract
- *  - folder     → Auth · Scripts (contracts are collection-scoped)
+ *  - collection: auth, variables, scripts, docs and contract
+ *  - folder: auth, variables and scripts (contracts are collection-scoped)
  */
 
 export type SettingsTarget =
@@ -72,6 +71,28 @@ interface Props {
   target: SettingsTarget | null;
   onClose: () => void;
 }
+
+type SettingsTab = 'auth' | 'variables' | 'scripts' | 'docs' | 'contract';
+
+/** Which requests a tab reaches, and what wins when several scopes set the same thing. */
+const TAB_HELP: Record<SettingsTarget['scope'], Partial<Record<SettingsTab, string>>> = {
+  collection: {
+    auth: 'Used by every request in this collection that has no auth of its own.',
+    variables:
+      'Use them as {{name}} in every request of this collection. They override environment and global variables; folder variables override them. Mark a variable local to keep it out of exports.',
+    scripts:
+      'They run for every request in a collection run, before the scripts of its folder and the request itself.',
+    contract:
+      'Each response is checked against the OpenAPI spec, with the result on its Contract tab and in collection runs. The mock server also uses the spec for its routes.',
+  },
+  folder: {
+    auth: 'Used by requests in this folder that have no auth of their own, in place of the collection auth. The nearest folder wins.',
+    variables:
+      'Use them as {{name}} in every request in this folder. They override collection, environment and global variables. The nearest folder wins.',
+    scripts:
+      'They run for every request in this folder in a collection run, after the scripts of the collection.',
+  },
+};
 
 type ContractSource = 'none' | ContractSpecSource['source'];
 
@@ -137,6 +158,7 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
   const [contractUrl, setContractUrl] = useState(seeded.contractUrl);
   const [contractInline, setContractInline] = useState(seeded.contractInline);
   const [saving, setSaving] = useState(false);
+  const [tab, setTab] = useState<SettingsTab>('auth');
   const [discardOpen, setDiscardOpen] = useState(false);
 
   const dirty =
@@ -242,57 +264,57 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
           ...(isCollection ? {} : { inheritLabel: 'Inherit from parent' }),
           pinInherit: unsupportedAuth !== undefined || isNoAuth(source, { type: 'none' }),
         };
+  const help = TAB_HELP[target.scope][tab];
   const legacyFolderContract = target.scope === 'folder' ? target.item.contractSpec : undefined;
 
   const promoteFolderContract = () => {
     if (target.scope !== 'folder' || !legacyFolderContract) return;
     updateCollection(target.collectionId, { contractSpec: legacyFolderContract });
     updateCollectionItem(target.collectionId, target.item.id, { contractSpec: undefined });
-    toast.success('Folder contract promoted to the collection');
+    toast.success('Contract moved to the collection');
     onClose();
   };
 
   return (
     <Dialog open onOpenChange={(open) => !open && requestClose()}>
-      <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col">
+      <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>
-            {isCollection ? 'Collection settings' : 'Folder settings'} — {name}
+            {isCollection ? 'Collection settings' : 'Folder settings'} for {name}
           </DialogTitle>
-          <DialogDescription className="sr-only">
-            Configure default auth, variables, scripts, and contract spec
-            {isCollection ? ', and documentation' : ''} for {name}.
-          </DialogDescription>
         </DialogHeader>
 
         {legacyFolderContract && (
-          <div className="rounded-sp-btn border border-warning/40 bg-warning/10 p-3 text-xs">
+          <div className="rounded-sp-btn bg-warning/10 p-3 text-xs">
             <p className="text-muted-foreground">
-              This folder contains a legacy contract attachment. Contracts are now configured at
-              collection scope.
+              This folder has its own contract. Contracts are now set on the collection.
             </p>
             <Button className="mt-2" size="sm" variant="outline" onClick={promoteFolderContract}>
-              Promote to collection
+              Move contract to collection
             </Button>
           </div>
         )}
 
-        <Tabs defaultValue="auth" className="flex-1 min-h-0 flex flex-col">
-          <TabsList className="self-start">
-            <TabsTrigger value="auth">Auth</TabsTrigger>
-            <TabsTrigger value="variables">Variables</TabsTrigger>
-            <TabsTrigger value="scripts">Scripts</TabsTrigger>
-            {isCollection && <TabsTrigger value="docs">Docs</TabsTrigger>}
-            {isCollection && <TabsTrigger value="contract">Contract</TabsTrigger>}
-          </TabsList>
+        <Tabs
+          value={tab}
+          onValueChange={(next) => setTab(next as SettingsTab)}
+          className="flex-1 min-h-0 flex flex-col"
+        >
+          <div className="flex items-center gap-1">
+            <TabsList>
+              <TabsTrigger value="auth">Auth</TabsTrigger>
+              <TabsTrigger value="variables">Variables</TabsTrigger>
+              <TabsTrigger value="scripts">Scripts</TabsTrigger>
+              {isCollection && <TabsTrigger value="docs">Docs</TabsTrigger>}
+              {isCollection && <TabsTrigger value="contract">Contract</TabsTrigger>}
+            </TabsList>
+            {help && (
+              <HelpTip label={`${isCollection ? 'collection' : 'folder'} ${tab}`}>{help}</HelpTip>
+            )}
+          </div>
 
           <div className="flex-1 min-h-0 overflow-y-auto py-3">
             <TabsContent value="auth" className="mt-0 space-y-2">
-              <p className="text-xs text-muted-foreground">
-                {isCollection
-                  ? 'Default auth for every request in this collection that has no auth of its own.'
-                  : 'Default auth for requests in this folder (overrides the collection default; nearest folder wins).'}
-              </p>
               <AuthTab
                 request={{
                   id: target.scope === 'collection' ? target.collection.id : target.item.id,
@@ -321,43 +343,28 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
               />
             </TabsContent>
 
-            {
-              <TabsContent value="variables" className="mt-0 space-y-2">
-                <p className="text-xs text-muted-foreground">
-                  {isCollection
-                    ? 'Collection variables are available as {{name}} in every request of this collection. They override the active environment and globals; folder variables override them.'
-                    : 'Folder variables are available as {{name}} in every request inside this folder. They override collection, environment and global values; the nearest folder wins.'}
-                  {isCollection && ' Mark a variable local to keep it out of exports.'}
-                </p>
-                <KeyValueEditor
-                  items={variables}
-                  onAdd={() =>
-                    setVariables((prev) => [
-                      ...prev,
-                      { id: uuidv4(), key: '', value: '', enabled: true },
-                    ])
-                  }
-                  onUpdate={(id, updates) =>
-                    setVariables((prev) =>
-                      prev.map((v) => (v.id === id ? { ...v, ...updates } : v))
-                    )
-                  }
-                  onDelete={(id) => setVariables((prev) => prev.filter((v) => v.id !== id))}
-                  keyPlaceholder="variable"
-                  valuePlaceholder="value"
-                  addButtonText="Add variable"
-                  itemType="variable"
-                  enablePrivate={isCollection}
-                />
-              </TabsContent>
-            }
+            <TabsContent value="variables" className="mt-0">
+              <KeyValueEditor
+                items={variables}
+                onAdd={() =>
+                  setVariables((prev) => [
+                    ...prev,
+                    { id: uuidv4(), key: '', value: '', enabled: true },
+                  ])
+                }
+                onUpdate={(id, updates) =>
+                  setVariables((prev) => prev.map((v) => (v.id === id ? { ...v, ...updates } : v)))
+                }
+                onDelete={(id) => setVariables((prev) => prev.filter((v) => v.id !== id))}
+                keyPlaceholder="variable"
+                valuePlaceholder="value"
+                addButtonText="Add variable"
+                itemType="variable"
+                enablePrivate={isCollection}
+              />
+            </TabsContent>
 
             <TabsContent value="scripts" className="mt-0 space-y-2">
-              <p className="text-xs text-muted-foreground">
-                {isCollection
-                  ? 'Run for every request in a collection run, before folder- and request-level scripts.'
-                  : 'Run for every descendant request in a collection run, after collection-level scripts.'}
-              </p>
               <ScriptsEditor
                 preRequestScript={preRequestScript}
                 testScript={testScript}
@@ -375,9 +382,9 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
             {isCollection && (
               <TabsContent value="docs" className="mt-0 space-y-2">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-xs text-muted-foreground">
-                    Markdown description — shown in the generated API docs.
-                  </p>
+                  <Label htmlFor="collection-description" className="text-xs">
+                    Description (Markdown)
+                  </Label>
                   <Segmented
                     size="sm"
                     value={docsPreview ? 'preview' : 'write'}
@@ -395,9 +402,9 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
                   </div>
                 ) : (
                   <Textarea
+                    id="collection-description"
                     value={description}
                     onChange={(e) => setDescription(e.target.value)}
-                    placeholder="What does this API do?"
                     className="min-h-[200px] font-mono text-xs"
                   />
                 )}
@@ -406,11 +413,6 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
 
             {isCollection && (
               <TabsContent value="contract" className="mt-0 space-y-3">
-                <p className="text-xs text-muted-foreground">
-                  Attach an OpenAPI spec. Each response is checked against it, with the result on
-                  the response&apos;s Contract tab and in collection runs. It is also used to
-                  generate mock server routes.
-                </p>
                 <Label htmlFor="collection-contract-source" className="text-xs">
                   Contract source
                 </Label>
@@ -450,27 +452,27 @@ function TargetSettingsDialog({ target, onClose }: Props & { target: SettingsTar
           </div>
         </Tabs>
 
-        <DialogFooter>
-          <Button variant="ghost" onClick={requestClose}>
-            Cancel
-          </Button>
-          <Button onClick={() => void handleSave()} disabled={saving}>
-            {saving ? 'Validating…' : 'Save'}
-          </Button>
-        </DialogFooter>
+        {discardOpen ? (
+          <InlineConfirm
+            open
+            onOpenChange={setDiscardOpen}
+            title={`Discard your changes to the ${isCollection ? 'collection' : 'folder'} settings?`}
+            confirmText="Discard changes"
+            cancelText="Keep editing"
+            variant="destructive"
+            onConfirm={onClose}
+          />
+        ) : (
+          <DialogFooter>
+            <Button variant="ghost" onClick={requestClose}>
+              Cancel
+            </Button>
+            <Button onClick={() => void handleSave()} disabled={saving}>
+              {saving ? 'Checking contract…' : 'Save settings'}
+            </Button>
+          </DialogFooter>
+        )}
       </DialogContent>
-      <ConfirmDialog
-        open={discardOpen}
-        onOpenChange={setDiscardOpen}
-        title="Discard unsaved settings changes?"
-        description={`Your edits to the ${isCollection ? 'collection' : 'folder'} settings will be lost.`}
-        confirmText="Discard changes"
-        variant="destructive"
-        onConfirm={() => {
-          setDiscardOpen(false);
-          onClose();
-        }}
-      />
     </Dialog>
   );
 }

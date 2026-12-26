@@ -47,6 +47,14 @@ export function useOverflowing<T extends HTMLElement>(
   return [isOverflowing, ref];
 }
 
+/** The icon buttons after the last tab: one size, so they read as a pair. */
+export const STRIP_BUTTON = cn(
+  'inline-flex size-7 shrink-0 items-center justify-center rounded-sp-btn pointer-coarse:size-9',
+  'text-sp-muted transition-colors hover:bg-sp-hover hover:text-sp-text',
+  'data-[state=open]:bg-sp-hover data-[state=open]:text-sp-text',
+  'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
+);
+
 interface TabBarOverflowMenuProps {
   tabs: RequestTab[];
   activeTabId: string | null;
@@ -64,25 +72,15 @@ export function TabBarOverflowMenu({
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <button
-          type="button"
-          aria-label="Show all tabs"
-          title="All tabs"
-          className={cn(
-            '-ml-2 mr-2 inline-flex items-center justify-center size-7 shrink-0',
-            'rounded-sp-btn text-sp-muted',
-            'hover:bg-sp-hover hover:text-sp-text transition-colors',
-            'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
-          )}
-        >
-          <List className="size-3.5" aria-hidden="true" />
+        <button type="button" aria-label="Show all tabs" title="All tabs" className={STRIP_BUTTON}>
+          <List className="size-4" aria-hidden="true" />
         </button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" sideOffset={10} className="max-h-[60vh] overflow-y-auto">
+      <DropdownMenuContent align="end" sideOffset={6} className="max-h-[60vh] overflow-y-auto">
         {tabs.map((t) => (
           <DropdownMenuItem
             key={t.id}
-            className={cn('gap-2', t.id === activeTabId && 'bg-sp-active font-medium')}
+            className={cn('gap-2', t.id === activeTabId && 'bg-sp-active')}
             onClick={() => onSelect(t.id)}
           >
             <ProtoChip

@@ -1,4 +1,5 @@
-import { cloneElement, type KeyboardEvent, type ReactElement, useRef, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
+import { type KeyboardEvent, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import {
   DropdownMenu,
@@ -11,31 +12,26 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { envColorFor } from '@/features/environments/lib/envColor';
 import { isKeyPress } from '@/lib/shared/ime';
+import { cn } from '@/lib/shared/utils';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 
 /** From this many environments on, the list has a filter box. */
 const FILTER_FROM = 10;
 
-interface EnvironmentQuickSwitchProps {
-  /** The control that opens the switcher (the top-bar pill, the status-bar item). */
-  trigger: ReactElement<{ onClick?: () => void }>;
-  onOpenManager: () => void;
-  align?: 'start' | 'center' | 'end';
-  side?: 'top' | 'bottom';
-}
+const TRIGGER_CLASSES = cn(
+  'inline-flex h-7 max-w-56 shrink-0 items-center gap-1.5 rounded-sp-btn px-2 max-sm:max-w-28 pointer-coarse:h-9',
+  'text-sp-12 text-sp-muted transition-colors hover:bg-sp-hover hover:text-sp-text',
+  'data-[state=open]:bg-sp-hover data-[state=open]:text-sp-text',
+  'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent'
+);
 
 /**
- * Environment quick switch shared by the top-bar pill and the status bar, so
- * both behave the same: a menu of environments with the full manager one item
- * away. With no environments yet, the trigger opens the manager directly so
- * the create flow stays one click.
+ * The environment switch at the end of the tab row, next to the requests it
+ * changes: a menu of environments with the full manager one item away. With no
+ * environments yet it opens the manager directly, so the create flow stays one
+ * click.
  */
-export function EnvironmentQuickSwitch({
-  trigger,
-  onOpenManager,
-  align = 'center',
-  side = 'bottom',
-}: EnvironmentQuickSwitchProps) {
+export function EnvironmentQuickSwitch({ onOpenManager }: { onOpenManager: () => void }) {
   const { environments, activeEnvironmentId, setActiveEnvironment } = useEnvironmentStore(
     useShallow((s) => ({
       environments: s.environments,
@@ -47,7 +43,33 @@ export function EnvironmentQuickSwitch({
   const [query, setQuery] = useState('');
   const filterRef = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
-  if (environments.length === 0) return cloneElement(trigger, { onClick: onOpenManager });
+
+  const active = environments.find((env) => env.id === activeEnvironmentId);
+  const name = active?.name ?? 'No environment';
+  const label = `Switch environment (current: ${name})`;
+  const triggerContent = (
+    <>
+      {/* Only the dot is coloured: env colours are too light for text on a light canvas. */}
+      {active && (
+        <span
+          className="block size-1.5 shrink-0 rounded-full"
+          style={{ background: envColorFor(active) }}
+          aria-hidden="true"
+        />
+      )}
+      <span className={cn('truncate', active && 'text-sp-text')} title={name}>
+        {name}
+      </span>
+      <ChevronDown className="size-3 shrink-0" aria-hidden="true" />
+    </>
+  );
+  if (environments.length === 0) {
+    return (
+      <button type="button" aria-label={label} className={TRIGGER_CLASSES} onClick={onOpenManager}>
+        {triggerContent}
+      </button>
+    );
+  }
 
   const needle = query.trim().toLowerCase();
   const shown = environments.filter((env) => env.name.toLowerCase().includes(needle));
@@ -79,10 +101,13 @@ export function EnvironmentQuickSwitch({
 
   return (
     <DropdownMenu open={open} onOpenChange={changeOpen}>
-      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+      <DropdownMenuTrigger asChild>
+        <button type="button" aria-label={label} className={TRIGGER_CLASSES}>
+          {triggerContent}
+        </button>
+      </DropdownMenuTrigger>
       <DropdownMenuContent
-        align={align}
-        side={side}
+        align="end"
         sideOffset={6}
         className="flex min-w-[200px] flex-col overflow-hidden"
         onKeyDownCapture={typeIntoFilter}
@@ -125,5 +150,17 @@ export function EnvironmentQuickSwitch({
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+/** Announces a switch made anywhere: this menu, the palette, the manager, a script. */
+export function EnvironmentAnnouncer() {
+  const name = useEnvironmentStore(
+    (s) => s.environments.find((env) => env.id === s.activeEnvironmentId)?.name
+  );
+  return (
+    <span role="status" className="sr-only">
+      {`Environment: ${name ?? 'No environment'}`}
+    </span>
   );
 }

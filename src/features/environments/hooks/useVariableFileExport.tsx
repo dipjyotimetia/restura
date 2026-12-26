@@ -41,7 +41,7 @@ function save(result: VariableExportResult, name: string, scope: 'environment' |
 /**
  * Export an environment or the workspace globals as a Postman variable file.
  * When the file would carry plaintext credentials, the collection export's
- * secrets dialog asks first, and "Export redacted" is the default (#916).
+ * secrets dialog asks first, and "Export without secrets" is the default (#916).
  */
 export function useVariableFileExport(): {
   exportEnvironment: (environment: Environment, environments: readonly Environment[]) => void;
@@ -79,7 +79,7 @@ export function useVariableFileExport(): {
     <ExportSecretsDialog
       open
       secretCount={pending.secretCount}
-      redactedHint="Redacted exports keep every variable but blank the credential values."
+      redactedHint="Without them, every variable is kept and the secret values are blank."
       onCancel={() => setPending(null)}
       onExport={(includeSecrets) => {
         setPending(null);

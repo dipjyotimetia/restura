@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, Folder } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { type DragEvent, type KeyboardEvent, type MouseEvent, memo, type RefObject } from 'react';
 import { RequestChip, requestChipProps } from '@/components/ui/spatial';
 import { handleRenameKeys } from '@/lib/shared/renameKeys';
@@ -237,7 +237,6 @@ const FolderRow = memo(function FolderRow({
   actions,
 }: FolderRowProps) {
   const indent = indentOf(depth);
-  const childCount = item.items?.length ?? 0;
 
   const handleClick = (e: MouseEvent) => {
     e.stopPropagation();
@@ -314,7 +313,6 @@ const FolderRow = memo(function FolderRow({
         ) : (
           <ChevronDown className="h-3 w-3 shrink-0 text-sp-muted" />
         )}
-        <Folder className="h-3 w-3 shrink-0 text-primary/60" />
         {isRenaming ? (
           <RenameInput
             actions={actions}
@@ -324,16 +322,9 @@ const FolderRow = memo(function FolderRow({
             ariaLabel="Rename folder"
           />
         ) : (
-          <>
-            <span className="truncate" title={item.name}>
-              {item.name}
-            </span>
-            {isCollapsed && childCount > 0 && (
-              <span className="ml-auto shrink-0 text-sp-11 tabular-nums text-sp-dim">
-                {childCount}
-              </span>
-            )}
-          </>
+          <span className="truncate" title={item.name}>
+            {item.name}
+          </span>
         )}
       </div>
       {contextMenu.menu}
@@ -426,7 +417,7 @@ const RequestRow = memo(function RequestRow({
         className={cn(
           'flex items-center gap-1.5 rounded-sp-btn px-1.5 py-1 pr-6 pointer-coarse:py-2.5 pointer-coarse:pr-9 text-left text-sp-11-5 hover:bg-sp-hover focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-ring cursor-grab active:cursor-grabbing',
           isDropTarget && 'border-t-2 border-primary',
-          isActive && 'bg-sp-active font-medium',
+          isActive && 'bg-sp-active',
           isSelected && 'bg-primary/10'
         )}
         // Explicit width: the row's paint containment would clip a full-width,

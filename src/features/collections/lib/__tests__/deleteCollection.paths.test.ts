@@ -66,9 +66,7 @@ describe('collectItemIds', () => {
 
 describe('describeCollectionDeletion', () => {
   it('has a generic text for an unknown collection', () => {
-    expect(describeCollectionDeletion('nope')).toBe(
-      'Delete this collection? This action cannot be undone.'
-    );
+    expect(describeCollectionDeletion('nope')).toBe("Delete this collection? You can't undo this.");
   });
 
   it('pluralises requests, workflows and environments', () => {

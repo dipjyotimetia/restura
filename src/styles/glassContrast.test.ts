@@ -82,25 +82,34 @@ describe.each(['light', 'dark'] as const)('glass panes, %s theme', (theme) => {
     expect(tint(name, theme).alpha).toBeGreaterThanOrEqual(0.94);
   });
 
-  it('muted text reaches 4.5:1 on the bare canvas (top bar, status bar)', () => {
+  it('muted text reaches 4.5:1 on the bare canvas (top bar, tab row)', () => {
     const bg = CANVAS[theme];
     expect(
       ratio(over(TEXT[theme], textAlpha('--sp-text-muted', theme), bg), bg)
     ).toBeGreaterThanOrEqual(4.5);
   });
 
+  const colours = [
+    ...css.matchAll(
+      /--color-((?:method|proto|success|warning|danger|info)[a-z-]*): light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\);/g
+    ),
+  ].map((m) => {
+    const n = Number.parseInt((m[theme === 'light' ? 2 : 3] as string).slice(1), 16);
+    return { name: m[1] as string, rgb: [(n >> 16) & 255, (n >> 8) & 255, n & 255] as Rgb };
+  });
+
   it('status and method colours reach 4.5:1 on the pane', () => {
-    const tokens = [
-      ...css.matchAll(
-        /--color-((?:method|proto|success|warning|danger|info)[a-z-]*): light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\);/g
-      ),
-    ];
-    expect(tokens.length).toBeGreaterThanOrEqual(20);
-    for (const m of tokens) {
-      const n = Number.parseInt((m[theme === 'light' ? 2 : 3] as string).slice(1), 16);
-      expect(ratio([(n >> 16) & 255, (n >> 8) & 255, n & 255], pane), m[1]).toBeGreaterThanOrEqual(
-        4.5
-      );
+    expect(colours.length).toBeGreaterThanOrEqual(20);
+    for (const { name, rgb } of colours) {
+      expect(ratio(rgb, pane), name).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('danger and warning reach 4.5:1 on the bare canvas (the console button)', () => {
+    const status = colours.filter(({ name }) => name === 'danger' || name === 'warning');
+    expect(status).toHaveLength(2);
+    for (const { name, rgb } of status) {
+      expect(ratio(rgb, CANVAS[theme]), name).toBeGreaterThanOrEqual(4.5);
     }
   });
 });

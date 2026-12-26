@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, GitBranch } from 'lucide-react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import { TabsContent } from '@/components/ui/tabs';
 import type { OwsStoredWorkflow } from '@/store/useWorkflowStore';
 import type { Collection } from '@/types';
@@ -12,7 +12,6 @@ interface SidebarWorkflowsPanelProps {
   /** The list is narrowed by the search box, so an empty one means "no match". */
   isSearching: boolean;
   collapsedGroups: Set<string>;
-  workflowCounts: Record<string, number>;
   onRunWorkflow: (workflow: OwsStoredWorkflow) => void;
   onSelectWorkflow: (workflow: OwsStoredWorkflow) => void;
   onToggleGroup: (collectionId: string) => void;
@@ -23,7 +22,6 @@ export function SidebarWorkflowsPanel({
   collections,
   isSearching,
   collapsedGroups,
-  workflowCounts,
   onRunWorkflow,
   onSelectWorkflow,
   onToggleGroup,
@@ -32,13 +30,7 @@ export function SidebarWorkflowsPanel({
     <TabsContent value="workflows" className="flex-1 overflow-auto px-1 pt-2 pb-1 mt-0">
       {collections.length === 0 ? (
         <SidebarEmptyState
-          icon={GitBranch}
-          title={isSearching ? 'No workflows found' : 'No collections yet'}
-          hint={
-            isSearching
-              ? 'Try a different search term'
-              : 'Create a collection first to add workflows'
-          }
+          title={isSearching ? 'No matching workflows' : 'Workflows are kept in a collection.'}
           {...(!isSearching &&
             onNewCollection && {
               action: { label: 'New collection', onClick: onNewCollection },
@@ -63,9 +55,6 @@ export function SidebarWorkflowsPanel({
                     <ChevronDown className="h-3 w-3 shrink-0 text-sp-muted" aria-hidden="true" />
                   )}
                   <span className="truncate">{collection.name}</span>
-                  <span className="ml-auto shrink-0 text-sp-11 tabular-nums text-sp-dim">
-                    {workflowCounts[collection.id] ?? 0}
-                  </span>
                 </button>
                 {!isGroupCollapsed && (
                   <WorkflowManager

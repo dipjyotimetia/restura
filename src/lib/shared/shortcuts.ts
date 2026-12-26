@@ -51,7 +51,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   },
   {
     id: 'toggle-console',
-    label: 'Toggle network console',
+    label: 'Toggle console',
     group: 'General',
     desktop: 'mod+shift+c',
     // Ctrl/Cmd+Shift+C is the browser's DevTools element picker.
@@ -66,7 +66,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   },
   {
     id: 'send',
-    label: 'Send request (cancels while one is in flight)',
+    label: 'Send or cancel request',
     group: 'Request',
     desktop: 'mod+enter',
     web: 'mod+enter',

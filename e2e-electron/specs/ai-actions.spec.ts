@@ -100,7 +100,7 @@ test.describe('Desktop AI inline actions + Agent Mode', () => {
     await configureLocalAi(page, servers.http.url);
 
     try {
-      await page.getByRole('button', { name: 'Toggle AI chat' }).click();
+      await page.getByRole('button', { name: 'Toggle AI assistant' }).click();
       await page.getByRole('button', { name: 'Agent mode' }).click();
 
       const goal = page.getByRole('textbox', { name: 'Agent goal' });

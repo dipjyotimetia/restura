@@ -60,22 +60,23 @@ function readable(path: string): string {
 //
 // Connection-mode tabs (WebSocket, Socket.IO, Kafka, MQTT) ride a default HTTP
 // placeholder request named "New Request"; title them after their mode
-// ("New WebSocket Request"), matching "New SSE Request" / "New gRPC Request",
+// ("New WebSocket request"), matching "New SSE request" / "New gRPC request",
 // until a socket has an address of its own (kept in its protocol's store).
+// The stored default names are data; only the title is in sentence case.
 export function tabDisplayName(tab: Pick<RequestTab, 'id' | 'request' | 'modeOverride'>): string {
   const { request } = tab;
   const name = request.name.trim();
-  if (!name || !DEFAULT_REQUEST_NAMES.has(name)) return name || 'New Request';
+  if (!name || !DEFAULT_REQUEST_NAMES.has(name)) return name || 'New request';
   const mode = tab.modeOverride;
   if (name === 'New Request' && mode && isConnectionMode(mode)) {
     const address = mode === 'graphql' ? '' : sourceUrlOf(tab).trim();
     return address && address !== ECHO_URLS.websocket
       ? hostAndPath(address)
-      : `New ${MODE_DESCRIPTORS[mode].label} Request`;
+      : `New ${MODE_DESCRIPTORS[mode].label} request`;
   }
   const url = request.url?.trim() ?? '';
   const defaultUrl = DEFAULT_REQUEST_URLS.get(name) ?? '';
-  return url && url !== defaultUrl ? hostAndPath(url) : name;
+  return url && url !== defaultUrl ? hostAndPath(url) : name.replace(/Request$/, 'request');
 }
 
 function hostAndPath(url: string): string {

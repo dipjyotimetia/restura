@@ -1,9 +1,17 @@
 import { diffCollectionRuns } from '@shared/collection-run/run-diff';
-import { CheckCircle2, Download, MinusCircle, Play, XCircle } from 'lucide-react';
+import { CheckCircle2, ChevronDown, MinusCircle, Play, XCircle } from 'lucide-react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { RequestChip } from '@/components/ui/spatial';
+import { HelpTip, RequestChip } from '@/components/ui/spatial';
+import { formatRelativeTime } from '@/lib/shared/console-format';
 import { downloadBlob } from '@/lib/shared/file-utils';
 import { cn } from '@/lib/shared/utils';
 import {
@@ -19,6 +27,19 @@ function StatusIcon({ status }: { status: CollectionRequestResult['status'] }) {
   return <MinusCircle className="h-3.5 w-3.5 text-warning shrink-0" />;
 }
 
+/** What was kept of a response. */
+function evidenceLine(evidence: NonNullable<CollectionRequestResult['evidence']>): string {
+  if (evidence.unavailable) {
+    return evidence.binary ? 'Binary response body not kept.' : 'Response body not kept.';
+  }
+  const changes = [
+    evidence.truncated ? 'cut short' : '',
+    evidence.redacted ? 'secrets redacted' : '',
+  ].filter(Boolean);
+  const size = `${evidence.contentType || 'text'}, ${evidence.sizeBytes} bytes`;
+  return changes.length > 0 ? `${size} (${changes.join(', ')})` : size;
+}
+
 function RequestRow({ r, onRerun }: { r: CollectionRequestResult; onRerun?: () => void }) {
   return (
     <div className="px-3 py-2 space-y-1">
@@ -32,8 +53,8 @@ function RequestRow({ r, onRerun }: { r: CollectionRequestResult; onRerun?: () =
         {r.httpStatus != null && (
           <span
             className={cn(
-              'font-mono text-sp-11 font-bold px-1 py-0.5 rounded-sp-chip',
-              r.status === 'success' ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'
+              'font-mono text-sp-11 font-semibold',
+              r.status === 'success' ? 'text-success' : 'text-danger'
             )}
           >
             {r.httpStatus}
@@ -56,7 +77,7 @@ function RequestRow({ r, onRerun }: { r: CollectionRequestResult; onRerun?: () =
               <span className={cn(a.passed ? 'text-muted-foreground' : 'text-danger')}>
                 {a.name}
                 {a.skipped ? ' (skipped)' : ''}
-                {a.error ? ` — ${a.error}` : ''}
+                {a.error ? `: ${a.error}` : ''}
               </span>
             </div>
           ))}
@@ -64,13 +85,7 @@ function RequestRow({ r, onRerun }: { r: CollectionRequestResult; onRerun?: () =
       )}
       {r.evidence && (
         <div className="pl-6 space-y-1 text-sp-11 text-muted-foreground">
-          <p>
-            {r.evidence.unavailable
-              ? r.evidence.binary
-                ? 'Response evidence unavailable: binary body was not retained.'
-                : 'Response evidence was not retained.'
-              : `${r.evidence.contentType || 'text'} · ${r.evidence.sizeBytes} bytes${r.evidence.truncated ? ' · excerpt truncated' : ''}${r.evidence.redacted ? ' · redacted' : ''}`}
-          </p>
+          <p>{evidenceLine(r.evidence)}</p>
           {r.evidence.excerpt !== undefined && (
             <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded-sp-btn bg-sp-surface-lo p-2 font-mono">
               {r.evidence.excerpt}
@@ -89,7 +104,7 @@ function RequestRow({ r, onRerun }: { r: CollectionRequestResult; onRerun?: () =
 
 /** What differs between a request here and in the compared run, in words. */
 function comparisonLine(r: CollectionRequestResult, other?: CollectionRequestResult): string {
-  if (!other) return 'No matching request in comparison run.';
+  if (!other) return 'Not in the other run.';
   const changes: string[] = [];
   if (other.httpStatus !== r.httpStatus) {
     changes.push(`status ${other.httpStatus ?? 'none'} → ${r.httpStatus ?? 'none'}`);
@@ -98,24 +113,33 @@ function comparisonLine(r: CollectionRequestResult, other?: CollectionRequestRes
   if (other.evidence?.hash !== r.evidence?.hash) changes.push('different response body');
   if (changes.length === 0) return 'Same status and response.';
   const delta = (r.durationMs ?? 0) - (other.durationMs ?? 0);
-  const speed = delta === 0 ? '' : ` · ${Math.abs(delta)} ms ${delta > 0 ? 'slower' : 'faster'}`;
+  const speed = delta === 0 ? '' : `, ${Math.abs(delta)} ms ${delta > 0 ? 'slower' : 'faster'}`;
   return `Changed: ${changes.join(', ')}${speed}`;
 }
 
 const OUTCOME = { success: 'passed', failed: 'failed', skipped: 'skipped' } as const;
 
-export function CollectionRunDetail({
-  run,
-  onClose,
-  onRerun,
-  comparisonRun,
-}: {
+interface CollectionRunDetailProps {
   run: CollectionRunResult | null;
+  /** Runs of the same collection, offered for comparison. */
+  otherRuns?: readonly CollectionRunResult[];
   onClose: () => void;
   onRerun?: (requestIds: string[]) => void;
-  comparisonRun?: CollectionRunResult | null;
-}) {
-  if (!run) return null;
+}
+
+export function CollectionRunDetail({ run, ...props }: CollectionRunDetailProps) {
+  return run ? <OpenRunDetail key={run.id} run={run} {...props} /> : null;
+}
+
+function OpenRunDetail({
+  run,
+  otherRuns = [],
+  onClose,
+  onRerun,
+}: CollectionRunDetailProps & { run: CollectionRunResult }) {
+  const [comparisonId, setComparisonId] = useState('');
+  const comparable = otherRuns.filter((other) => other.id !== run.id);
+  const comparisonRun = comparable.find((other) => other.id === comparisonId);
 
   // Group by iteration so data-driven runs read clearly.
   const byIteration = new Map<number, CollectionRequestResult[]>();
@@ -135,104 +159,108 @@ export function CollectionRunDetail({
 
   return (
     <Dialog
-      open={run !== null}
+      open
       onOpenChange={(open) => {
         if (!open) onClose();
       }}
     >
       <DialogContent className="max-w-2xl h-[80vh] flex flex-col">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-3">
-            <span>{run.scopeName}</span>
-            <span className="text-xs font-mono font-normal text-muted-foreground">
-              <span className="text-success">{run.summary.passed} passed</span>
-              {' · '}
-              <span className="text-danger">{run.summary.failed} failed</span>
-              {run.summary.skipped > 0 && (
-                <>
-                  {' · '}
-                  <span className="text-warning">{run.summary.skipped} skipped</span>
-                </>
-              )}
-              {run.outcome === 'aborted' && (
-                <>
-                  {' · '}
-                  <span className="text-warning">stopped</span>
-                </>
-              )}
-              {' · '}
-              {run.durationMs}ms
+          <DialogTitle>{run.scopeName}</DialogTitle>
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-sp-12 text-sp-muted">
+            <span className="text-success">{run.summary.passed} passed</span>
+            <span className={cn(run.summary.failed > 0 && 'text-danger')}>
+              {run.summary.failed} failed
             </span>
-          </DialogTitle>
-          <div className="flex flex-wrap gap-1.5 pt-1">
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 text-sp-11"
-              onClick={() =>
-                onRerun?.(run.requests.filter((r) => r.status === 'failed').map((r) => r.itemId))
-              }
-              disabled={run.summary.failed === 0}
-            >
-              <Play className="h-3 w-3" /> Rerun failed
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 text-sp-11"
-              onClick={() =>
-                downloadBlob(renderCollectionRunJson(run), `restura-run-${run.id}.json`)
-              }
-            >
-              <Download className="h-3 w-3" /> JSON
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 text-sp-11"
-              onClick={() =>
-                downloadBlob(
-                  renderCollectionRunJUnit(run),
-                  `restura-run-${run.id}.xml`,
-                  'application/xml'
-                )
-              }
-            >
-              <Download className="h-3 w-3" /> JUnit
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 text-sp-11"
-              onClick={() =>
-                downloadBlob(
-                  renderCollectionRunHtml(run),
-                  `restura-run-${run.id}.html`,
-                  'text/html'
-                )
-              }
-            >
-              <Download className="h-3 w-3" /> HTML
-            </Button>
+            {run.summary.skipped > 0 && (
+              <span className="text-warning">{run.summary.skipped} skipped</span>
+            )}
+            {run.outcome === 'aborted' && <span className="text-warning">Stopped</span>}
+            <span className="font-mono tabular-nums">{run.durationMs}ms</span>
+            <div className="ml-auto flex items-center gap-1.5">
+              {onRerun && run.summary.failed > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() =>
+                    onRerun(run.requests.filter((r) => r.status === 'failed').map((r) => r.itemId))
+                  }
+                >
+                  Rerun failed requests
+                </Button>
+              )}
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button variant="outline" size="sm">
+                    Export results
+                    <ChevronDown aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      downloadBlob(renderCollectionRunJson(run), `restura-run-${run.id}.json`)
+                    }
+                  >
+                    JSON
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      downloadBlob(
+                        renderCollectionRunJUnit(run),
+                        `restura-run-${run.id}.xml`,
+                        'application/xml'
+                      )
+                    }
+                  >
+                    JUnit
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onSelect={() =>
+                      downloadBlob(
+                        renderCollectionRunHtml(run),
+                        `restura-run-${run.id}.html`,
+                        'text/html'
+                      )
+                    }
+                  >
+                    HTML
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
           </div>
-          {comparisonRun && (
-            <p className="text-sp-11 text-muted-foreground">
-              Comparing with {comparisonRun.scopeName}; missing, redacted, or truncated evidence is
-              inconclusive.
-            </p>
+          {comparable.length > 0 && (
+            <div className="flex items-center gap-2 pt-1 text-sp-12 text-sp-muted">
+              <label htmlFor="run-comparison">Compare with</label>
+              <HelpTip label="comparing runs">
+                A response that was not kept, was cut short or was redacted cannot be compared.
+              </HelpTip>
+              <select
+                id="run-comparison"
+                value={comparisonId}
+                onChange={(event) => setComparisonId(event.target.value)}
+                className="h-7 min-w-0 flex-1 rounded-sp-btn border border-sp-line bg-sp-field px-2 text-sp-12 text-sp-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+              >
+                <option value="">No other run</option>
+                {comparable.map((other) => (
+                  <option key={other.id} value={other.id}>
+                    {`${other.scopeName}, ${formatRelativeTime(other.startedAt)}`}
+                  </option>
+                ))}
+              </select>
+            </div>
           )}
-          {comparisonRun && comparisonRun.id !== run.id && (
-            <RunDiffSummary run={run} comparisonRun={comparisonRun} />
-          )}
+          {comparisonRun && <RunDiffSummary run={run} comparisonRun={comparisonRun} />}
         </DialogHeader>
-        <ScrollArea className="flex-1 border border-sp-line rounded-sp-card">
+        <ScrollArea className="flex-1">
           {iterations.map((iter) => (
             <div
               key={iter}
               className="[contain-intrinsic-height:auto_60px] [content-visibility:auto]"
             >
               {showIterationHeaders && (
-                <div className="sticky top-0 bg-sp-solid px-3 py-1 text-sp-11 font-mono font-semibold text-muted-foreground">
+                <div className="sticky top-0 bg-sp-solid px-3 py-1 text-sp-11 font-medium text-muted-foreground">
                   Iteration {iter + 1}
                 </div>
               )}
@@ -276,7 +304,7 @@ function RunDiffSummary({
   return (
     <section
       aria-label="What changed between the runs"
-      className="rounded-sp-btn border border-border/60 bg-sp-surface-lo p-2 text-sp-11"
+      className="rounded-sp-btn bg-sp-surface-lo p-2 text-sp-11"
     >
       <p className="font-medium text-foreground">{diff.headline}</p>
       {diff.setup.length > 0 && (

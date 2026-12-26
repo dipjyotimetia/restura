@@ -26,6 +26,7 @@ const show = () =>
   );
 
 beforeEach(() => {
+  window.history.replaceState(null, '', '#/ai-lab');
   menu.clear();
   window.electron = {
     isElectron: true,

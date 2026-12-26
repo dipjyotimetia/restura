@@ -26,21 +26,19 @@ describe('RunResultRow', () => {
       { name: 'b', passed: false },
       { name: 'c', passed: true, skipped: true },
     ];
-    expect(row({ assertions })).toContain('1/3 ✗ · 1 skipped');
-    expect(row({ assertions: assertions.slice(0, 2) })).toMatch(/1\/2 ✗(?! ·)/);
+    expect(row({ assertions })).toContain('1 of 3 tests passed, 1 skipped');
+    expect(row({ assertions: assertions.slice(0, 2) })).toMatch(/1 of 2 tests passed(?!,)/);
     const [passed, , skipped] = assertions as [never, never, never];
-    expect(row({ assertions: [passed, skipped] })).toContain('1/2 ✓ · 1 skipped');
+    expect(row({ assertions: [passed, skipped] })).toContain('1 of 2 tests passed, 1 skipped');
   });
 
   it('shows time and status, and the iteration only when asked', () => {
     expect(row({ durationMs: 12, httpStatus: 200 })).toContain('12ms200');
     expect(screen.queryByText('#2')).toBeNull();
-    expect(row({ status: 'failed', httpStatus: 500, error: 'boom' }, true)).toMatch(/#2-500boom/);
+    expect(row({ status: 'failed', httpStatus: 500, error: 'boom' }, true)).toMatch(/#2500boom/);
   });
 
   it('says why a request was skipped', () => {
-    expect(row({ status: 'skipped', skippedReason: 'Not supported' })).toContain(
-      'skip-Not supported'
-    );
+    expect(row({ status: 'skipped', skippedReason: 'Not supported' })).toContain('Not supported');
   });
 });

@@ -282,7 +282,7 @@ describe('useCollectionSidebarCommands', () => {
       const { result } = setup();
       await act(() => result.current.performExport(col(), 'postman-v21'));
       expect(m.toast.warning).toHaveBeenCalledWith(
-        `This export format doesn't support workflows — 1 workflow in "Col" was not included.`
+        `This format cannot hold workflows: 1 workflow in "Col" was not exported.`
       );
     });
 
@@ -298,7 +298,7 @@ describe('useCollectionSidebarCommands', () => {
       const { result } = setup();
       await act(() => result.current.performExport(col(), 'postman-v21'));
       expect(m.toast.warning).toHaveBeenCalledWith(
-        `This export format doesn't support workflows — 2 workflows in "Col" were not included.`
+        `This format cannot hold workflows: 2 workflows in "Col" were not exported.`
       );
     });
 
@@ -619,9 +619,7 @@ describe('useCollectionSidebarCommands', () => {
     it('refuses on web', async () => {
       const { result } = setup();
       await act(() => result.current.handleToggleMock('c1'));
-      expect(m.toast.error).toHaveBeenCalledWith(
-        'Mock server is only available in the desktop app'
-      );
+      expect(m.toast.error).toHaveBeenCalledWith('The mock server needs the desktop app');
     });
 
     it('stops a running server for this collection', async () => {
@@ -677,7 +675,7 @@ describe('useCollectionSidebarCommands', () => {
       expect(m.toast.success).toHaveBeenCalledWith(
         'Mock server running at http://m',
         expect.objectContaining({
-          description: '1 recorded · 2 without a recorded response, answering with a placeholder',
+          description: '1 recorded, 2 without a recorded response, answering with a placeholder',
         })
       );
     });
@@ -690,7 +688,7 @@ describe('useCollectionSidebarCommands', () => {
       expect(m.toast.success).toHaveBeenCalledWith(
         'Mock server running at http://m',
         expect.objectContaining({
-          description: '0 recorded · 3 without a recorded response, answering with a placeholder',
+          description: '3 without a recorded response, answering with a placeholder',
         })
       );
       expect(useMockStore.getState().routes.map((route) => route.stub)).toEqual([true, true, true]);
@@ -725,7 +723,7 @@ describe('useCollectionSidebarCommands', () => {
       await act(() => result.current.handleToggleMock('c1'));
       expect(m.toast.success).toHaveBeenCalledWith(
         'Mock server running at http://m',
-        expect.objectContaining({ description: '0 recorded · 1 from the spec' })
+        expect.objectContaining({ description: '1 from the spec' })
       );
     });
 

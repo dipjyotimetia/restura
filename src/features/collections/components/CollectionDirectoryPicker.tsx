@@ -1,7 +1,6 @@
 'use client';
 
 import { SyncChannelInUseError } from '@shared/sync/types';
-import { FolderOpen, FolderPlus, GitBranch } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -57,7 +56,7 @@ interface CollectionDirectoryPickerProps {
 function openErrorText(error: string | undefined): string {
   if (!error) return 'Failed to load collection';
   return /is not valid YAML|^Could not read /.test(error)
-    ? `${error}. Fix that file in a text editor, or move it out of the folder, then choose Open again.`
+    ? `${error}. Fix that file in a text editor, or move it out of the folder, then choose Open collection again.`
     : error;
 }
 
@@ -131,7 +130,7 @@ export function CollectionDirectoryPicker({
           onOpenChange(false);
           resetState();
         } else {
-          setError(result.error || 'Cloned workspace could not be opened');
+          setError(result.error || 'The cloned collection could not be opened');
         }
       } else if (mode === 'save' && collectionId) {
         const result = await exportToFiles(collectionId, directoryPath);
@@ -193,7 +192,7 @@ export function CollectionDirectoryPicker({
           <DialogHeader>
             <DialogTitle>File collections</DialogTitle>
             <DialogDescription>
-              File-based collections are only available in the desktop app.
+              Collections kept in a folder need the desktop app.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -214,29 +213,19 @@ export function CollectionDirectoryPicker({
     >
       <DialogContent className="sm:max-w-[500px]">
         <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            {mode === 'open' ? (
-              <>
-                <FolderOpen className="h-5 w-5" />
-                Open collection from folder
-              </>
-            ) : mode === 'clone' ? (
-              <>
-                <GitBranch className="h-5 w-5" /> Clone OpenCollection workspace
-              </>
-            ) : (
-              <>
-                <FolderPlus className="h-5 w-5" />
-                Save collection to folder
-              </>
-            )}
+          <DialogTitle>
+            {mode === 'open'
+              ? 'Open collection from folder'
+              : mode === 'clone'
+                ? 'Clone collection from Git'
+                : 'Save collection to folder'}
           </DialogTitle>
           <DialogDescription>
             {mode === 'open'
-              ? 'Select a folder containing a collection to open. The folder must contain an opencollection.yml file.'
+              ? 'The folder must contain an opencollection.yml file.'
               : mode === 'clone'
-                ? 'Clone into a new folder. Restura opens it only after validating its OpenCollection workspace.'
-                : 'Select a folder to save this collection as YAML files for Git version control.'}
+                ? 'The repository must contain an opencollection.yml file.'
+                : `“${collectionId ? getCollectionById(collectionId)?.name : ''}” is saved as YAML files that you can keep in Git.`}
           </DialogDescription>
         </DialogHeader>
 
@@ -252,7 +241,7 @@ export function CollectionDirectoryPicker({
                 className="flex-1"
               />
               <Button variant="outline" onClick={handleSelectDirectory}>
-                Browse
+                Choose folder
               </Button>
             </div>
           </div>
@@ -288,12 +277,6 @@ export function CollectionDirectoryPicker({
             </div>
           )}
 
-          {mode === 'save' && collectionId && (
-            <div className="p-3 rounded-sp-btn bg-sp-surface-lo text-sm">
-              Saving: <span className="font-medium">{getCollectionById(collectionId)?.name}</span>
-            </div>
-          )}
-
           {error && (
             <div role="alert" className="text-sm text-danger">
               {error}
@@ -306,9 +289,12 @@ export function CollectionDirectoryPicker({
             Cancel
           </Button>
           {mode === 'open' && !directoryPath && (
-            <Button onClick={handleCreateNew} disabled={isLoading || !collectionName.trim()}>
-              <FolderPlus className="h-4 w-4" />
-              Create new
+            <Button
+              variant="outline"
+              onClick={handleCreateNew}
+              disabled={isLoading || !collectionName.trim()}
+            >
+              Create collection
             </Button>
           )}
           <Button
@@ -322,10 +308,10 @@ export function CollectionDirectoryPicker({
             {isLoading
               ? 'Loading…'
               : mode === 'open'
-                ? 'Open'
+                ? 'Open collection'
                 : mode === 'clone'
                   ? 'Clone and open'
-                  : 'Save'}
+                  : 'Save collection'}
           </Button>
         </DialogFooter>
       </DialogContent>

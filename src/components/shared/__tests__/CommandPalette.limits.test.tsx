@@ -49,9 +49,8 @@ describe('CommandPalette with a large collection', () => {
     render(<CommandPalette open onOpenChange={vi.fn()} />);
     expect(requestRows()).toHaveLength(GROUP_ROW_LIMIT);
     expect(screen.getByText('650 more. Type to find them.')).toBeInTheDocument();
-    // The other groups stay within reach, and the footer counts every match.
+    // The other groups stay within reach.
     expect(screen.getByRole('option', { name: /Toggle sidebar/ })).toBeInTheDocument();
-    expect(screen.getByText(/^7\d\d results$/)).toBeInTheDocument();
   });
 
   it('finds and opens a request that is not among the drawn rows', () => {

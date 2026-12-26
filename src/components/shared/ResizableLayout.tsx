@@ -149,7 +149,7 @@ export default function ResizableLayout({
         )}
         onPointerDown={handleResizeStart}
         onDoubleClick={() => commitSplit(defaultSplit)}
-        title="Drag to resize · double-click to reset"
+        title="Drag to resize. Double-click to reset."
         onKeyDown={(e) => {
           // Shift for a coarse step; Home/End jump to the limits (WAI-ARIA splitter).
           const step = e.shiftKey ? 15 : 5;

@@ -147,7 +147,9 @@ describe('useStorageMonitor', () => {
       seedHistory(30);
       renderHook(() => useStorageMonitor());
       await waitFor(() => expect(mocks.toastInfo).toHaveBeenCalled());
-      expect(mocks.toastInfo.mock.calls[0]?.[0]).toMatch(/removed 10 oldest/);
+      expect(mocks.toastInfo.mock.calls[0]?.[0]).toMatch(
+        /the 10 oldest history items were deleted/
+      );
       expect(useHistoryStore.getState().history.length).toBeLessThan(30);
     });
 

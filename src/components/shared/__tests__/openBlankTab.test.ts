@@ -10,6 +10,6 @@ describe('openBlankTab', () => {
     const id = openBlankTab(mode);
     const tab = useRequestStore.getState().tabs.find((t) => t.id === id);
     expect(tab?.isDirty).toBeFalsy();
-    expect(tab && tabDisplayName(tab)).toMatch(/^New .*Request$/);
+    expect(tab && tabDisplayName(tab)).toMatch(/^New (\w+ )?request$/);
   });
 });

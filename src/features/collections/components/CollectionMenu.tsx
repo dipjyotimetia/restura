@@ -1,19 +1,4 @@
-import {
-  Copy,
-  Download,
-  FilePlus,
-  FileText,
-  FolderOpen,
-  FolderPlus,
-  GitBranch,
-  HardDrive,
-  MoreVertical,
-  Pencil,
-  Play,
-  Settings2,
-  Square,
-  Trash2,
-} from 'lucide-react';
+import { MoreVertical } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -91,16 +76,13 @@ export function CollectionMenu({
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onClick={() => onRun(collection.id)} className="text-xs">
-          <Play className="mr-2 h-3.5 w-3.5" />
           Run collection
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => onAddRequest(collection.id)} className="text-xs">
-          <FilePlus className="mr-2 h-3.5 w-3.5" />
           New request
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => onAddFolder(collection.id)} className="text-xs">
-          <FolderPlus className="mr-2 h-3.5 w-3.5" />
           New folder
         </DropdownMenuItem>
         <DropdownMenuSeparator />
@@ -108,23 +90,17 @@ export function CollectionMenu({
           onClick={() => onStartRename(collection.id, collection.name)}
           className="text-xs"
         >
-          <Pencil className="mr-2 h-3.5 w-3.5" />
           Rename
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => onDuplicate(collection.id)} className="text-xs">
-          <Copy className="mr-2 h-3.5 w-3.5" />
           Duplicate
         </DropdownMenuItem>
         <DropdownMenuItem onClick={() => onOpenDocs(collection)} className="text-xs">
-          <FileText className="mr-2 h-3.5 w-3.5" />
           View API docs
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         <DropdownMenuSub>
-          <DropdownMenuSubTrigger className="text-xs">
-            <Download className="mr-2 h-3.5 w-3.5" />
-            Export
-          </DropdownMenuSubTrigger>
+          <DropdownMenuSubTrigger className="text-xs">Export</DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             {EXPORT_MENU_ITEMS.map(({ format, label }) => (
               <DropdownMenuItem
@@ -143,39 +119,25 @@ export function CollectionMenu({
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => onToggleMock(collection.id)} className="text-xs">
-              {isMockRunning ? (
-                <>
-                  <Square className="mr-2 h-3.5 w-3.5" />
-                  Stop mock server
-                </>
-              ) : (
-                <>
-                  <Play className="mr-2 h-3.5 w-3.5" />
-                  Start mock server
-                </>
-              )}
+              {isMockRunning ? 'Stop mock server' : 'Start mock server'}
             </DropdownMenuItem>
             {isFileCollection ? (
               <>
                 <DropdownMenuItem onClick={() => onGit(collection)} className="text-xs">
-                  <GitBranch className="mr-2 h-3.5 w-3.5" />
                   Git…
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   onClick={() => onOpenInExplorer(collection.id)}
                   className="text-xs"
                 >
-                  <FolderOpen className="mr-2 h-3.5 w-3.5" />
                   {revealInFileManagerLabel()}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onSync(collection.id)} className="text-xs">
-                  <HardDrive className="mr-2 h-3.5 w-3.5" />
                   Sync to disk
                 </DropdownMenuItem>
               </>
             ) : (
               <DropdownMenuItem onClick={() => onSaveToFiles(collection.id)} className="text-xs">
-                <HardDrive className="mr-2 h-3.5 w-3.5" />
                 Save as files
               </DropdownMenuItem>
             )}
@@ -183,7 +145,6 @@ export function CollectionMenu({
         )}
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => onOpenSettings(collection)} className="text-xs">
-          <Settings2 className="mr-2 h-3.5 w-3.5" />
           Collection settings
         </DropdownMenuItem>
         <DropdownMenuSeparator />
@@ -191,7 +152,6 @@ export function CollectionMenu({
           onClick={() => onDelete(collection.id)}
           className="text-destructive focus:text-destructive text-xs"
         >
-          <Trash2 className="mr-2 h-3.5 w-3.5" />
           Delete
         </DropdownMenuItem>
       </DropdownMenuContent>

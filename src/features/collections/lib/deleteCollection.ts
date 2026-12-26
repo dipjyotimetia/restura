@@ -25,7 +25,7 @@ const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ?
  */
 export function describeCollectionDeletion(collectionId: string): string {
   const collection = useCollectionStore.getState().getCollectionById(collectionId);
-  if (!collection) return 'Delete this collection? This action cannot be undone.';
+  if (!collection) return "Delete this collection? You can't undo this.";
   const workflowCount = useWorkflowStore
     .getState()
     .workflows.filter((workflow) => workflow.collectionId === collectionId).length;
@@ -44,7 +44,7 @@ export function describeCollectionDeletion(collectionId: string): string {
       : `${[requests, ...extras.slice(0, -1)].join(', ')} and ${extras.at(-1)}`;
   let text = `Delete "${collection.name}" with ${taken}? Open tabs stay open as unsaved copies.`;
   if (fileInfo) {
-    text += ` The files in ${fileInfo.directoryPath} stay on disk; Restura stops tracking them. This cannot be undone.`;
+    text += ` The files in ${fileInfo.directoryPath} stay on disk; Restura stops tracking them. You can't undo this.`;
   }
   return text;
 }

@@ -91,7 +91,7 @@ export function saveTabBackToCollection(
       request: snapshot.request,
     });
     snapshot.persistSecrets().catch(() => {
-      toast.error('Saved without credentials — re-enter them after opening the preset');
+      toast.error('Saved without credentials. Enter them again after opening the request.');
     });
     return true;
   }

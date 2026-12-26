@@ -120,7 +120,7 @@ describe('docModelToMarkdown', () => {
   it('renders endpoint sections', () => {
     const md = docModelToMarkdown(buildDocModel(collection));
     expect(md).toContain('# My API');
-    expect(md).toContain('### GET — Users / Get user');
+    expect(md).toContain('### GET: Users / Get user');
     expect(md).toContain('GET https://api.example/users/1');
     expect(md).toContain('**Auth:** `bearer`');
   });
@@ -131,7 +131,7 @@ describe('docModelToHtml', () => {
     const html = docModelToHtml(buildDocModel(collection));
     expect(html).toContain('&lt;x&gt;');
     expect(html).not.toContain('<x>');
-    expect(html).toContain('<title>My API — API docs</title>');
+    expect(html).toContain('<title>My API API docs</title>');
   });
 });
 

@@ -9,6 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { ShareLinkDialogHost } from '@/features/share/components/ShareLinkEntryPoints';
 import { useElectronMenuExport } from '@/hooks/useElectronMenu';
+import { useUrlChoice } from '@/hooks/useUrlChoice';
 import { redactCollectionSecrets } from '@/lib/shared/collection-secret-redaction';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { hideConflict, useConflictOnScreen } from '@/store/lib/folderConflicts';
@@ -18,7 +19,7 @@ import { isElectronEnvironment, useFileCollectionStore } from '@/store/useFileCo
 import { useHistoryStore } from '@/store/useHistoryStore';
 import { useMockStore } from '@/store/useMockStore';
 import { type OwsStoredWorkflow, useWorkflowStore } from '@/store/useWorkflowStore';
-import type { ActivePanel, CollectionItem } from '@/types';
+import type { CollectionItem } from '@/types';
 import { useCollectionSidebarCommands } from '../hooks/useCollectionSidebarCommands';
 import { useSidebarHistory } from '../hooks/useSidebarHistory';
 import { useSidebarWorkflows } from '../hooks/useSidebarWorkflows';
@@ -37,7 +38,7 @@ import {
 } from '../lib/names';
 import { openCollectionItem } from '../lib/openCollectionItem';
 import { openHistoryEntry } from '../lib/openHistoryEntry';
-import { filterCollectionTree } from '../lib/sidebarSearch';
+import { filterCollectionTree, HISTORY_FILTERS } from '../lib/sidebarSearch';
 import { limitTree, SEARCH_ROW_LIMIT } from '../lib/treeCollapse';
 import { useRevealCollection } from '../lib/treeEvents';
 import type { TreeActions, TreeState } from './CollectionTree';
@@ -60,7 +61,6 @@ import {
 const RunsPanel = lazyComponent(() => import('@/components/shared/RunsPanel'));
 
 interface SidebarProps {
-  activePanel?: ActivePanel | null;
   /** Offer "Try sample collection" in the empty list (off during first-run welcome). */
   offerSample?: boolean;
   /** A request was opened from the list, e.g. to close the overlay covering it. */
@@ -101,13 +101,16 @@ const SIDEBAR_TABS = [
   { value: 'runs', label: 'Runs' },
 ] as const;
 
+const PANELS = SIDEBAR_TABS.map((tab) => tab.value);
+
 /** What the shared search box filters, per sidebar tab (for its label/placeholder). */
 const SEARCH_SCOPE_LABEL: Record<string, string> = {
   collections: 'collections',
   history: 'history',
   workflows: 'workflows',
 };
-function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }: SidebarProps) {
+
+function Sidebar({ offerSample = true, onItemOpened, onOpenImport }: SidebarProps) {
   const activeItemId = useActiveTabField((tab) => tab?.savedRequestId);
   const { collections, addItemToCollection, moveCollectionItem } = useCollectionStore(
     useShallow((s) => ({
@@ -125,14 +128,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
 
   // Tabs are read at event time via getState() (see handleOpenCollectionItem)
   // — subscribing here would re-render the whole sidebar on every tab change.
-  const [activeTab, setActiveTab] = useState<string>(activePanel ?? 'collections');
-
-  // Sync when activePanel prop changes
-  useEffect(() => {
-    if (activePanel) {
-      setActiveTab(activePanel);
-    }
-  }, [activePanel]);
+  const [activeTab, setActiveTab] = useUrlChoice('panel', PANELS, 'collections');
 
   // Tabs visited this mount. Radix unmounts inactive TabsContent, so the
   // Stagger lists remount (and would replay their entrance) on every tab
@@ -149,7 +145,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
   useElectronMenuExport(commands.handleExportCollection);
   const mockStatus = useMockStore((state) => state.status);
   const [searchQuery, setSearchQuery] = useState('');
-  const [methodFilter, setMethodFilter] = useState<string | null>(null);
+  const [historyFilter, setHistoryFilter] = useUrlChoice('method', HISTORY_FILTERS, 'all');
   const [visibleHistoryCount, setVisibleHistoryCount] = useState(HISTORY_PAGE_SIZE);
   const [selectedWorkflow, setSelectedWorkflow] = useState<OwsStoredWorkflow | null>(null);
   const [runningWorkflow, setRunningWorkflow] = useState<OwsStoredWorkflow | null>(null);
@@ -214,7 +210,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
     const found = filterCollectionTree(collections, searchQuery);
     return found === collections ? { collections, hidden: 0 } : limitTree(found, SEARCH_ROW_LIMIT);
   }, [collections, searchQuery]);
-  const { workflowCounts, workflowCollections } = useSidebarWorkflows(collections, searchQuery);
+  const workflowCollections = useSidebarWorkflows(collections, searchQuery);
 
   // Search forces every collapse level open so matches stay visible.
   const effectiveCollapsedFolders = searchQuery ? EMPTY_COLLAPSED : collapsedFolders;
@@ -227,9 +223,9 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
     searchQuery
   );
 
-  const { filteredHistory, historyProtocols, removeHistoryItem, clearHistory } = useSidebarHistory(
+  const { filteredHistory, presentFilters, removeHistoryItem, clearHistory } = useSidebarHistory(
     searchQuery,
-    methodFilter,
+    historyFilter,
     visibleHistoryCount
   );
   const hasMoreHistory = visibleHistoryCount < totalHistoryCount;
@@ -466,7 +462,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
       <aside aria-label="Collections, history, and workflows" className="flex flex-col h-full">
         <Tabs
           value={activeTab}
-          onValueChange={setActiveTab}
+          onValueChange={(next) => setActiveTab(next as (typeof PANELS)[number])}
           className="flex-1 flex flex-col overflow-hidden"
         >
           <TabsList className="@container w-full shrink-0 justify-between px-1.5">
@@ -572,8 +568,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
                 ? describeCollectionDeletion(commands.collectionToDelete)
                 : 'Delete this collection?'
             }
-            confirmText="Delete"
-            cancelText="Cancel"
+            confirmText="Delete collection"
             onConfirm={commands.handleConfirmDelete}
             variant="destructive"
           />
@@ -582,20 +577,19 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
             filteredHistory={filteredHistory}
             favorites={favorites}
             hasMoreHistory={hasMoreHistory}
-            methodFilter={methodFilter}
+            filter={historyFilter}
+            presentFilters={presentFilters}
             searchQuery={searchQuery}
             staggerInitial={staggerInitial}
             totalHistoryCount={totalHistoryCount}
-            visibleHistoryCount={visibleHistoryCount}
             onLoadHistoryItem={handleLoadHistoryItem}
             onLoadMore={handleLoadMore}
-            onMethodFilterChange={setMethodFilter}
+            onFilterChange={setHistoryFilter}
             onToggleFavorite={toggleFavorite}
-            availableProtocols={historyProtocols}
             onRemoveHistoryItem={removeHistoryItem}
             onClearHistory={() => {
               clearHistory();
-              setMethodFilter(null);
+              setHistoryFilter('all');
             }}
           />
 
@@ -604,7 +598,6 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
             collections={workflowCollections}
             isSearching={searchQuery.trim() !== ''}
             collapsedGroups={effectiveCollapsedWorkflowGroups}
-            workflowCounts={workflowCounts}
             onRunWorkflow={setRunningWorkflow}
             onSelectWorkflow={setSelectedWorkflow}
             onToggleGroup={toggleWorkflowGroup}
@@ -658,8 +651,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
           }}
           title={itemDeletionCopy?.title ?? 'Delete item?'}
           description={itemDeletionCopy?.description ?? ''}
-          confirmText="Delete"
-          cancelText="Cancel"
+          confirmText={itemDeletionCopy?.confirmText ?? 'Delete item'}
           onConfirm={handleConfirmItemDelete}
           variant="destructive"
         />
@@ -706,7 +698,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }
         }}
         title="Replace existing export?"
         description={`A folder "${commands.replacePrompt?.folderName ?? ''}" already exists in ${commands.replacePrompt?.directory ?? ''} and is not empty. Replace its ${commands.replacePrompt?.files ?? 'files'} with this export? Other files are left untouched.`}
-        confirmText="Replace"
+        confirmText="Replace export"
         variant="destructive"
         onConfirm={() => commands.answerReplace(true)}
       />

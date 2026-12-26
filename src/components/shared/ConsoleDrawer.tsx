@@ -17,10 +17,9 @@ interface ConsoleDrawerProps {
 }
 
 /**
- * The console pane, shown above the status bar while it is open. Its header
- * (tabs, Preserve, export, clear, collapse) belongs to NetworkConsole. Closed it
- * takes no room at all: `ConsoleToggle` in the status bar carries the summary
- * and opens it.
+ * The console pane at the bottom of the workspace. Its header (tabs, Preserve,
+ * export, clear, collapse) belongs to NetworkConsole. Closed it takes no room
+ * at all: `ConsoleToggle` in the top bar opens it.
  */
 export default function ConsoleDrawer({
   scriptLogs = NO_LOGS,
@@ -58,7 +57,7 @@ export default function ConsoleDrawer({
       aria-label="Console"
       className={cn(
         'flex flex-col shrink-0 relative z-10',
-        'sp-floater mx-pane mb-1 overflow-hidden rounded-sp-panel'
+        'sp-floater mx-pane mb-pane overflow-hidden rounded-sp-panel'
       )}
     >
       <div id="console-drawer-body" className="flex flex-col min-h-0">

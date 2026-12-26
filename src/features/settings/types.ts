@@ -23,6 +23,8 @@ export interface SettingsDrawerProps {
    * Used by Cmd+/ → 'shortcuts'.
    */
   initialSection?: SectionId;
+  /** The user picked another section. */
+  onSectionChange?: (section: SectionId) => void;
 }
 
 export interface SettingsSectionDefinition {

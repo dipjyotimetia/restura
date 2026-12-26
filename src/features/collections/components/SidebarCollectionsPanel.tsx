@@ -1,13 +1,4 @@
-import {
-  ChevronDown,
-  ChevronRight,
-  ChevronsDownUp,
-  ChevronsUpDown,
-  Download,
-  FilePlus,
-  Folder,
-  FolderPlus,
-} from 'lucide-react';
+import { ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Download } from 'lucide-react';
 import { type DragEvent, type RefObject, useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Stagger, StaggerItem } from '@/components/ui/motion';
@@ -20,7 +11,6 @@ import { cn } from '@/lib/shared/utils';
 import type { Collection, MockServerStatus } from '@/types';
 import { useRevealActiveCollection } from '../hooks/useRevealActiveCollection';
 import { addSampleCollection } from '../lib/addSampleCollection';
-import { countRequests } from '../lib/countRequests';
 import { makeTabStop, setRovingRow } from '../lib/rovingRow';
 import { collapseAllTree, expandAllTree } from '../lib/treeEvents';
 import { CollectionMenu } from './CollectionMenu';
@@ -142,6 +132,7 @@ export function SidebarCollectionsPanel({
     if (!rows.some((row) => row.tabIndex === 0)) setRovingRow(rows, rows[0]);
   });
   useRevealActiveCollection(treeRef, makeTabStop);
+  const anyCollapsed = collapsedCollections.size > 0 || collapsedFolders.size > 0;
   return (
     <TabsContent
       value="collections"
@@ -156,7 +147,7 @@ export function SidebarCollectionsPanel({
             size="sm"
             className="flex-auto justify-start h-7 px-1.5 text-xs text-muted-foreground hover:text-foreground"
           >
-            <FolderPlus className="h-3.5 w-3.5" /> New collection
+            New collection
           </Button>
           <div className="flex items-center">
             {onOpenImport && (
@@ -172,34 +163,24 @@ export function SidebarCollectionsPanel({
                     <Download className="h-3.5 w-3.5" aria-hidden="true" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>
-                  Import collection (Postman / Insomnia / OpenCollection)
-                </TooltipContent>
+                <TooltipContent>Import collection</TooltipContent>
               </Tooltip>
             )}
             {collections.length > 0 && (
-              <>
-                <Button
-                  onClick={expandAllTree}
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                  aria-label="Expand all"
-                  title="Expand all"
-                >
+              <Button
+                onClick={anyCollapsed ? expandAllTree : collapseAllTree}
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                aria-label={anyCollapsed ? 'Expand all' : 'Collapse all'}
+                title={anyCollapsed ? 'Expand all' : 'Collapse all'}
+              >
+                {anyCollapsed ? (
                   <ChevronsUpDown className="h-3.5 w-3.5" aria-hidden="true" />
-                </Button>
-                <Button
-                  onClick={collapseAllTree}
-                  variant="ghost"
-                  size="icon"
-                  className="h-7 w-7 text-muted-foreground hover:text-foreground"
-                  aria-label="Collapse all"
-                  title="Collapse all"
-                >
+                ) : (
                   <ChevronsDownUp className="h-3.5 w-3.5" aria-hidden="true" />
-                </Button>
-              </>
+                )}
+              </Button>
             )}
             {isElectron && (
               <CollectionWorkspaceActions onOpen={onOpenFromFolder} onClone={onCloneWorkspace} />
@@ -211,13 +192,7 @@ export function SidebarCollectionsPanel({
 
         {collections.length === 0 ? (
           <SidebarEmptyState
-            icon={FolderPlus}
-            title={searchQuery ? 'No collections found' : 'No collections yet'}
-            hint={
-              searchQuery
-                ? 'Try a different search term'
-                : 'Use New collection above, import from Postman or cURL, or start from a sample'
-            }
+            title={searchQuery ? 'No matching collections' : 'No collections yet'}
             {...(!searchQuery &&
               offerSample && {
                 action: { label: 'Try sample collection', onClick: addSampleCollection },
@@ -295,7 +270,6 @@ export function SidebarCollectionsPanel({
                       ) : (
                         <ChevronDown className="h-3 w-3 text-sp-muted shrink-0" />
                       )}
-                      <Folder className="h-3.5 w-3.5 text-sp-muted shrink-0" />
                       <div className="min-w-0 flex-1 flex items-center gap-1.5">
                         {renamingCollectionId === collection.id ? (
                           <input
@@ -321,9 +295,6 @@ export function SidebarCollectionsPanel({
                           </span>
                         )}
                         <FileStatusBadge collectionId={collection.id} />
-                        <span className="ml-auto shrink-0 text-sp-11 tabular-nums text-sp-dim">
-                          {countRequests(collection.items)}
-                        </span>
                       </div>
                     </div>
                     <CollectionMenu
@@ -387,17 +358,19 @@ export function SidebarCollectionsPanel({
                         <div className="flex items-center gap-1.5 py-1">
                           <button
                             type="button"
+                            aria-label={`New request in ${collection.name}`}
                             onClick={() => onAddRequest(collection.id)}
                             className="inline-flex items-center gap-1 rounded-sp-btn px-2 py-1 text-sp-11 text-muted-foreground hover:bg-sp-hover hover:text-foreground transition-colors"
                           >
-                            <FilePlus className="h-3 w-3" /> Add request
+                            New request
                           </button>
                           <button
                             type="button"
+                            aria-label={`New folder in ${collection.name}`}
                             onClick={() => onAddFolder(collection.id)}
                             className="inline-flex items-center gap-1 rounded-sp-btn px-2 py-1 text-sp-11 text-muted-foreground hover:bg-sp-hover hover:text-foreground transition-colors"
                           >
-                            <FolderPlus className="h-3 w-3" /> Add folder
+                            New folder
                           </button>
                         </div>
                       )}

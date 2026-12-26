@@ -1,4 +1,5 @@
 import { describeWarning } from '@/components/shared/ImportStatusBanner';
+import { Button } from '@/components/ui/button';
 import type {
   EnvironmentImportResult,
   ImportResult,
@@ -62,10 +63,7 @@ export function ImportPendingReview({
     'collection' in outcome ? outcome.collection.name : undefined
   );
   return (
-    <section
-      className="rounded-sp-btn border border-sp-accent/50 bg-sp-active p-4"
-      aria-label="Import preview"
-    >
+    <section className="rounded-sp-btn bg-sp-active p-4" aria-label="Import preview">
       <div className="sp-label">Review before importing</div>
       {formatName && <p className="mt-1 text-sp-12 text-sp-muted">Detected format: {formatName}</p>}
       {'kind' in outcome ? (
@@ -87,12 +85,12 @@ export function ImportPendingReview({
       ) : (
         <>
           <p className="mt-1 text-sp-12 text-sp-text">
-            Collection: <strong>{outcome.collection.name}</strong> ·{' '}
+            <strong>{outcome.collection.name}</strong>,{' '}
             {describeImportSize(outcome.collection.items)}
           </p>
           {existingNames.includes(outcome.collection.name) && (
-            <fieldset className="mt-2 rounded-sp-btn border border-warning/40 p-2 text-sp-12">
-              <legend className="px-1 text-warning">
+            <fieldset className="mt-2 text-sp-12">
+              <legend className="mb-1 text-warning">
                 A collection named "{outcome.collection.name}" already exists
               </legend>
               <label className="flex items-center gap-2 text-sp-text">
@@ -122,49 +120,36 @@ export function ImportPendingReview({
             </fieldset>
           )}
           <p className="mt-1 text-sp-12 text-sp-muted">
-            Imported scripts and requests are stored only; nothing is executed during import.
+            Importing does not run any scripts or send any requests.
           </p>
         </>
       )}
       {warnings.length > 0 && (
         <div className="mt-2 text-sp-12 text-sp-muted">
           <p>
-            {warnings.length} warning{warnings.length === 1 ? '' : 's'} will be retained in the
-            import review.
+            {warnings.length} {warnings.length === 1 ? 'warning' : 'warnings'}
           </p>
           <ul className="mt-1 max-h-32 overflow-y-auto space-y-0.5 pr-1">
             {withStableKeys(warnings.slice(0, REVIEW_WARNING_PREVIEW).map(describeWarning)).map(
               ({ key, text }) => (
                 <li key={key} className="flex gap-2">
-                  <span className="text-warning/70 shrink-0">›</span>
                   <span>{text}</span>
                 </li>
               )
             )}
             {warnings.length > REVIEW_WARNING_PREVIEW && (
-              <li className="italic">
-                … and {warnings.length - REVIEW_WARNING_PREVIEW} more, listed after import
-              </li>
+              <li>And {warnings.length - REVIEW_WARNING_PREVIEW} more, listed after import</li>
             )}
           </ul>
         </div>
       )}
       <div className="mt-3 flex gap-2">
-        <button
-          type="button"
-          onClick={onConfirm}
-          disabled={confirming}
-          className="rounded-sp-btn sp-cta px-3 py-2 text-sp-12 font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent disabled:opacity-60"
-        >
+        <Button size="sm" onClick={onConfirm} disabled={confirming}>
           Confirm import
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-sp-btn border border-sp-line px-3 py-2 text-sp-12 text-sp-text"
-        >
+        </Button>
+        <Button size="sm" variant="outline" onClick={onCancel}>
           Cancel
-        </button>
+        </Button>
       </div>
     </section>
   );

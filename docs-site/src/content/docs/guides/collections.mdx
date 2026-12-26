@@ -5,7 +5,7 @@ description: Organise requests into nested folders that pass auth, headers, and 
 
 A collection is a tree of folders and requests. Auth and variables set on a folder flow down to everything inside it.
 
-New to Restura? With no collections yet, choose **Try sample collection** (in the Collections sidebar or the empty workspace) to add *Restura Echo (sample)*. It holds HTTP, GraphQL, gRPC, and SSE requests that are ready to send to the echo server, along with a folder, a collection variable, and a test script you can look at.
+New to Restura? With no collections yet, choose **Try sample collection** in the Collections sidebar to add *Restura Echo (sample)*. It holds HTTP, GraphQL, gRPC, and SSE requests that are ready to send to the echo server, along with a folder, a collection variable, and a test script you can look at.
 
 ## Structure
 
@@ -73,15 +73,15 @@ Anything you set on a folder cascades to every descendant unless that descendant
 
 ## History
 
-The **History** sidebar lists past sends grouped by time. Filter by HTTP method or by protocol (a chip appears for each non-HTTP protocol in your history), remove a single entry with its delete button, or use **Clear history**. It asks first and tells you how many entries will go, favorites included.
+The **History** sidebar lists past sends grouped by time. Once it holds more than one kind of request, you can filter it by HTTP method or protocol, remove a single entry with its delete button, or use **Clear history**. It asks first and tells you how many entries will go, favorites included.
 
 An entry you reopen, like a duplicated tab, is not linked to the saved request, so editing it never changes your collection. It still sends with the variables and inherited auth of the collection and folder it came from, unless that request has been deleted since.
 
-Streaming sessions are recorded too. A WebSocket, Socket.IO, SSE, Kafka or MQTT session adds one entry when it ends (you disconnect, it fails for good, or you close its tab), showing how many messages were sent and received. The entry keeps the connection settings, the start and end time and a short sample of the first and last few messages. Each message in the sample is cut to a short preview, and credentials are removed, as in the rest of history. Each MCP tool call, prompt or resource read adds an entry with its reply. Opening a session entry opens a new connection tab with those settings; it does not reconnect on its own, and Kafka or MQTT passwords must be entered again.
+Streaming sessions are recorded too. A WebSocket, Socket.IO, SSE, Kafka or MQTT session adds one entry when it ends (you disconnect, it fails for good, or you close its tab). Point at the entry to see how many messages were sent and received. The entry keeps the connection settings, the start and end time and a short sample of the first and last few messages. Each message in the sample is cut to a short preview, and credentials are removed, as in the rest of history. Each MCP tool call, prompt or resource read adds an entry with its reply. Opening a session entry opens a new connection tab with those settings; it does not reconnect on its own, and Kafka or MQTT passwords must be entered again.
 
 ## Sharing
 
-Restura imports and exports **OpenCollection** natively (see [reference](/reference/opencollection/)) and supports **Postman** (v2.0 / v2.1 and the v3 folder format; see [Import & export](/guides/postman/#postman-import)), **Insomnia**, **Hoppscotch**, **Bruno**, and **OpenAPI / Swagger** import. Postman export defaults to **Postman v3 (folder / zip)**; pick **Postman v2.1 (single file · Newman)** for Newman or other v2.1 tooling, since Newman cannot run v3 collections. Export your work to share with teammates or commit to your repo.
+Restura imports and exports **OpenCollection** natively (see [reference](/reference/opencollection/)) and supports **Postman** (v2.0 / v2.1 and the v3 folder format; see [Import & export](/guides/postman/#postman-import)), **Insomnia**, **Hoppscotch**, **Bruno**, and **OpenAPI / Swagger** import. Postman export defaults to **Postman v3 (folder / zip)**; pick **Postman v2.1 (single file, for Newman)** for Newman or other v2.1 tooling, since Newman cannot run v3 collections. Export your work to share with teammates or commit to your repo.
 
 On the desktop client, you can also point Restura at a **filesystem-backed workspace** and use Git on the directory.
 
@@ -89,15 +89,15 @@ On the desktop client, you can also point Restura at a **filesystem-backed works
 
 While a run is in progress the runner dialog can't be closed: it says **Stop the run to close this dialog** and offers **Stop & close**. **Stop** cancels the request that is on the wire and skips the rest; that request is listed as stopped, not failed, and the run is marked **Stopped** in the Runs panel. A request that failed shows why under its row.
 
-The collection runner records status, timing, assertions, and a safe response-evidence summary in the Runs panel. Choose one retention mode when starting a run:
+The collection runner records status, timing, assertions, and a safe response-evidence summary in the Runs panel. Under **Save responses** in the runner dialog, choose what is kept:
 
-- **Metadata only** (the default) stores no body excerpt or hash.
-- **Failures only** keeps a redacted excerpt of failed text responses, capped at 64 KiB each.
+- **Status and timing only** (the default) stores no body excerpt or hash.
+- **Failed requests** keeps a redacted excerpt of failed text responses, capped at 64 KiB each.
 - **All responses** keeps a redacted excerpt of each text response, capped at 16 KiB each.
 
 Restura redacts credential headers, cookies, recognizable secrets, and sensitive diagnostic values before any evidence is saved or exported. Binary/base64 responses are never retained. Evidence is also capped at 2 MiB per run and 20 MiB total; when needed, the oldest evidence is evicted while the run metadata remains visible.
 
-From a saved run you can inspect evidence after reload, export JSON/JUnit/HTML reports, compare it with the most recent run for the same collection, and rerun failed or individual requests. The comparison opens with a plain-language summary of what changed: requests that started failing (naming the assertion that flipped) or were fixed, status-code and response-body changes, requests that got much slower, requests that ran in only one run, and setup changes such as a different environment or iteration count. A request that runs several times in one iteration (a `setNextRequest` loop) is compared run by run. Body changes need a body hash, so they show only when both runs kept response evidence. Reruns use the current collection, environment, secrets, security policy, and platform capabilities. If the original run used a CSV or JSON data file, choose it again: input rows are never retained.
+From a saved run you can inspect evidence after reload, export JSON/JUnit/HTML reports, choose another run of the same collection under **Compare with**, and rerun failed or individual requests. The comparison opens with a plain-language summary of what changed: requests that started failing (naming the assertion that flipped) or were fixed, status-code and response-body changes, requests that got much slower, requests that ran in only one run, and setup changes such as a different environment or iteration count. A request that runs several times in one iteration (a `setNextRequest` loop) is compared run by run. Body changes need a body hash, so they show only when both runs kept response evidence. Reruns use the current collection, environment, secrets, security policy, and platform capabilities. If the original run used a CSV or JSON data file, choose it again: input rows are never retained.
 
 ## Git collaboration on desktop
 

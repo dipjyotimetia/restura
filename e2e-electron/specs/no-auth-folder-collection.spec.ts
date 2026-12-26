@@ -81,8 +81,8 @@ test.describe('No Auth in a folder collection', () => {
     await pickFolder(_electronApp.electronApp, directory);
     await collectionMenu(page, name, 'Save as files');
     const save = page.getByRole('dialog', { name: 'Save collection to folder' });
-    await save.getByRole('button', { name: 'Browse' }).click();
-    await save.getByRole('button', { name: 'Save', exact: true }).click();
+    await save.getByRole('button', { name: 'Choose folder' }).click();
+    await save.getByRole('button', { name: 'Save collection' }).click();
     await expect(save).toHaveCount(0);
 
     await collectionMenu(page, name, 'Delete');
@@ -94,8 +94,8 @@ test.describe('No Auth in a folder collection', () => {
     writeFileSync(root, readFileSync(root, 'utf8').replace('token: ""', `token: "${SECRET}"`));
     await page.getByRole('button', { name: 'Open from folder' }).click();
     const open = page.getByRole('dialog');
-    await open.getByRole('button', { name: 'Browse' }).click();
-    await open.getByRole('button', { name: 'Open', exact: true }).click();
+    await open.getByRole('button', { name: 'Choose folder' }).click();
+    await open.getByRole('button', { name: 'Open collection' }).click();
     await expect(open).toHaveCount(0);
 
     const show = async (item: string) => {

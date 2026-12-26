@@ -27,7 +27,7 @@ interface Props {
 }
 
 const COLLECTION_REDACTED_HINT =
-  'Redacted exports keep the auth configuration but blank the credential values.';
+  'Without them, the auth settings are kept and the values are blank.';
 
 export function ExportSecretsDialog({
   secretCount,
@@ -42,8 +42,8 @@ export function ExportSecretsDialog({
         <DialogHeader>
           <DialogTitle>This export contains secrets</DialogTitle>
           <DialogDescription>
-            {secretCount} plaintext credential{secretCount === 1 ? '' : 's'} (tokens, passwords, API
-            keys) would be written into the exported file. {redactedHint}
+            {secretCount} {secretCount === 1 ? 'secret' : 'secrets'} (tokens, passwords, API keys)
+            can be read by anyone who gets the file. {redactedHint}
           </DialogDescription>
         </DialogHeader>
         <DialogFooter>
@@ -51,9 +51,9 @@ export function ExportSecretsDialog({
             Cancel
           </Button>
           <Button variant="outline" onClick={() => onExport(true)}>
-            Include secrets
+            Export with secrets
           </Button>
-          <Button onClick={() => onExport(false)}>Export redacted</Button>
+          <Button onClick={() => onExport(false)}>Export without secrets</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

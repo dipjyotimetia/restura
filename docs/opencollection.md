@@ -148,7 +148,7 @@ A request's response variables (**Scripts → Response variables**) are OC's nat
 
 HTTP methods round-trip as written: standard methods upper-cased, extension methods (`PROPFIND`, `QUERY`, …) verbatim, case included. On import, a method that isn't a valid RFC 9110 token, or is denied (`CONNECT`, `TRACE`, `TRACK`), becomes `GET` and Restura shows a warning naming the request. The rest of the collection still loads.
 
-On desktop, **Open Collection from Folder**, **Save to Files**, and **Clone OpenCollection workspace** use the directory layout directly. A file-backed collection’s **Git…** dialog includes status, staging, commits, branches, remote sync, and explicit branch merges.
+On desktop, **Open from folder**, **Save as files**, and **Clone from Git** use the directory layout directly. A file-backed collection’s **Git…** dialog includes status, staging, commits, branches, remote sync, and explicit branch merges.
 
 ### HAR browser captures
 

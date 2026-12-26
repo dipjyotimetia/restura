@@ -151,11 +151,10 @@ describe('CollectionTreeItems rows', () => {
     expect(actions.toggleCollapse).toHaveBeenCalledTimes(2);
   });
 
-  it('collapsed folders hide children and show a child count', () => {
+  it('collapsed folders hide their children', () => {
     renderItems(makeActions(), state({ collapsedFolders: new Set(['f', 'sub']) }));
     expect(screen.queryByText('List users')).toBeNull();
     expect(row('Users').getAttribute('aria-expanded')).toBe('false');
-    expect(within(row('Users')).getByText('2')).toBeTruthy();
   });
 
   it('empty folders render no group even when expanded', () => {

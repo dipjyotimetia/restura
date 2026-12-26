@@ -17,7 +17,13 @@ const test = base.extend<{ profile: string }>({
 
 const STORE_ROW = 'history-storage';
 
-const historyPanel = (page: Page) => page.getByRole('tabpanel', { name: 'History' });
+/** Clear history says how many requests it would delete. */
+async function expectHistoryCount(page: Page, count: number, answer = 'Cancel') {
+  await page.getByRole('button', { name: 'Clear history' }).click();
+  const prompt = page.getByRole('alertdialog', { name: 'Clear history?' });
+  await expect(prompt).toContainText(`${count} requests are deleted`);
+  await prompt.getByRole('button', { name: answer }).click();
+}
 
 /** Ids of the stored history rows. */
 const historyRows = (page: Page) =>
@@ -91,24 +97,22 @@ test('the history of an older version is split into rows and survives sends and 
   ({ electronApp, page } = await launchApp(env, false));
   const historyTab = () => page.getByRole('tab', { name: 'History', exact: true });
   await historyTab().click();
-  await expect(historyPanel(page).getByText('60 requests')).toBeVisible();
+  await expectHistoryCount(page, 60);
   await expect.poll(async () => (await historyRows(page)).length).toBe(61);
   const before = await historyRows(page);
 
   await switchMode(page, 'http');
   await setUrl(page, `${servers.http.url}/json`);
   await sendButton(page).click();
-  await expect(historyPanel(page).getByText('61 requests')).toBeVisible();
   await expect.poll(async () => (await historyRows(page)).length).toBe(62);
+  await expectHistoryCount(page, 61);
   // The entries already stored keep their rows.
   expect(await historyRows(page)).toEqual(expect.arrayContaining(before));
   await electronApp.close();
 
   ({ electronApp, page } = await launchApp(env, false));
   await historyTab().click();
-  await expect(historyPanel(page).getByText('61 requests')).toBeVisible();
-  await page.getByRole('button', { name: 'Clear history' }).click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Clear' }).click();
+  await expectHistoryCount(page, 61, 'Clear history');
   await expect.poll(() => historyRows(page)).toEqual([STORE_ROW]);
   await electronApp.close();
 });

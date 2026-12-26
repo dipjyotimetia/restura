@@ -51,7 +51,7 @@ export function FolderProblemNotice({ collectionId }: { collectionId: string }) 
   return (
     <fieldset
       aria-label={title}
-      className="my-1 min-w-0 ml-3 mr-0.5 rounded-sp-btn border border-warning/30 bg-warning/5 p-2 text-sp-11"
+      className="my-1 min-w-0 ml-3 mr-0.5 rounded-sp-btn bg-warning/10 p-2 text-sp-11"
     >
       <div className="flex items-center gap-1.5 text-warning">
         <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

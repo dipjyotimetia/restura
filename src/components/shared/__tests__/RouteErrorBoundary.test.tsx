@@ -56,7 +56,7 @@ describe('RouteErrorBoundary', () => {
     );
     render(<RouterProvider router={router} />);
 
-    expect(await screen.findByText('404')).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeTruthy();
     expect(recordRuntimeError).not.toHaveBeenCalled();
   });
 });

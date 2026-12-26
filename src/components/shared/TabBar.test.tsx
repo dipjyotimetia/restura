@@ -114,21 +114,21 @@ describe('TabBar', () => {
   });
 
   it.each([
-    ['websocket', 'New WebSocket Request'],
-    ['socketio', 'New Socket.IO Request'],
-    ['kafka', 'New Kafka Request'],
-    ['mqtt', 'New MQTT Request'],
-  ] as const)('titles a fresh %s tab "%s", like "New SSE Request"', (mode, title) => {
+    ['websocket', 'New WebSocket request'],
+    ['socketio', 'New Socket.IO request'],
+    ['kafka', 'New Kafka request'],
+    ['mqtt', 'New MQTT request'],
+  ] as const)('titles a fresh %s tab "%s", like "New SSE request"', (mode, title) => {
     useRequestStore.getState().openTabWithMode(mode);
     render(<TabBar />);
     expect(screen.getByRole('tab', { name: new RegExp(title.replace('.', '\\.')) })).toBeVisible();
-    expect(screen.queryByRole('tab', { name: /^New Request/ })).toBeNull();
+    expect(screen.queryByRole('tab', { name: /^New request/ })).toBeNull();
   });
 
-  it('keeps a fresh HTTP tab titled "New Request"', () => {
+  it('keeps a fresh HTTP tab titled "New request"', () => {
     useRequestStore.getState().createNewRequest('http');
     render(<TabBar />);
-    expect(screen.getByRole('tab', { name: /New Request/ })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /New request/ })).toBeInTheDocument();
   });
 
   it('marks the active tab with aria-selected', () => {
@@ -209,14 +209,14 @@ describe('TabBar', () => {
 
     beforeEach(() => saveBack.saveTabBackToCollection.mockReset());
 
-    it('Save & close writes a saved-request tab back, then closes it', async () => {
+    it('"Save and close tab" writes a saved-request tab back, then closes it', async () => {
       const user = userEvent.setup();
       saveBack.saveTabBackToCollection.mockReturnValue(true);
       openDirtyTab('Bound', 'saved-1');
       render(<TabBar />);
 
       await user.click(screen.getByLabelText(/close Bound/i));
-      await user.click(screen.getByRole('button', { name: 'Save & close' }));
+      await user.click(screen.getByRole('button', { name: 'Save and close tab' }));
 
       expect(saveBack.saveTabBackToCollection).toHaveBeenCalledWith(
         expect.objectContaining({ name: 'Bound' }),
@@ -251,14 +251,14 @@ describe('TabBar', () => {
       render(<TabBar />);
 
       await user.click(screen.getByLabelText(/close Bound/i));
-      await user.click(screen.getByRole('button', { name: 'Save & close' }));
+      await user.click(screen.getByRole('button', { name: 'Save and close tab' }));
 
       expect(useRequestStore.getState().tabs).toHaveLength(1);
       // The dialog stays open so the user can retry or pick another option.
       expect(screen.getByRole('alertdialog')).toBeInTheDocument();
 
       saveBack.saveTabBackToCollection.mockReturnValue(true);
-      await user.click(screen.getByRole('button', { name: 'Save & close' }));
+      await user.click(screen.getByRole('button', { name: 'Save and close tab' }));
       expect(useRequestStore.getState().tabs).toHaveLength(0);
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
     });
@@ -270,7 +270,7 @@ describe('TabBar', () => {
       render(<TabBar onSaveToCollection={onSaveToCollection} />);
 
       await user.click(screen.getByLabelText(/close Fresh/i));
-      await user.click(screen.getByRole('button', { name: 'Save…' }));
+      await user.click(screen.getByRole('button', { name: 'Save to collection…' }));
 
       expect(onSaveToCollection).toHaveBeenCalledWith(id);
       expect(saveBack.saveTabBackToCollection).not.toHaveBeenCalled();
@@ -309,7 +309,7 @@ describe('TabBar', () => {
       render(<TabBar />);
 
       await user.click(screen.getByLabelText(/close Edited/i));
-      await user.click(screen.getByRole('button', { name: 'Discard' }));
+      await user.click(screen.getByRole('button', { name: 'Close without saving' }));
 
       expect(useRequestStore.getState().tabs).toHaveLength(0);
     });
@@ -326,7 +326,7 @@ describe('TabBar', () => {
       expect(useRequestStore.getState().tabs).toHaveLength(1);
     });
 
-    it('Close Others asks before discarding unsaved edits in other tabs', async () => {
+    it('Close others asks before discarding unsaved edits in other tabs', async () => {
       const user = userEvent.setup();
       useRequestStore.getState().openTab(makeHttp({ name: 'Keep' }));
       openDirtyTab('Edited');
@@ -344,7 +344,7 @@ describe('TabBar', () => {
 
       fireEvent.contextMenu(screen.getByRole('tab', { name: /Keep/ }));
       await user.click(await screen.findByRole('menuitem', { name: 'Close others' }));
-      await user.click(screen.getByRole('button', { name: 'Discard & close' }));
+      await user.click(screen.getByRole('button', { name: 'Close 1 tab' }));
       expect(useRequestStore.getState().tabs.map((t) => t.request.name)).toEqual(['Keep']);
     });
 
@@ -359,7 +359,7 @@ describe('TabBar', () => {
       fireEvent.contextMenu(screen.getByRole('tab', { name: /Mid/ }));
       await user.click(await screen.findByRole('menuitem', { name: 'Close tabs to the right' }));
       expect(screen.getByRole('alertdialog')).toHaveTextContent('Right');
-      await user.click(screen.getByRole('button', { name: 'Discard & close' }));
+      await user.click(screen.getByRole('button', { name: 'Close 1 tab' }));
       expect(useRequestStore.getState().tabs.map((t) => t.request.name)).toEqual(['Left', 'Mid']);
     });
 
@@ -485,8 +485,8 @@ describe('TabBar', () => {
 
       await user.click(screen.getByLabelText(/^close /));
       expect(screen.getByRole('alertdialog')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Save…' })).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: 'Discard' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Save to collection…' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Close without saving' })).toBeInTheDocument();
     });
   });
 

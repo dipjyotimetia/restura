@@ -1,4 +1,4 @@
-import { CloudDownload, CloudUpload } from 'lucide-react';
+import { CloudDownload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { useSyncStore } from '@/store/useSyncStore';
@@ -25,7 +25,6 @@ export function BucketSyncMenuItem({
       onClick={() => openDialog({ mode: 'collection', collectionId })}
       className="text-xs"
     >
-      <CloudUpload className="mr-2 h-3.5 w-3.5" />
       {bound ? 'Bucket sync…' : 'Sync to bucket…'}
     </DropdownMenuItem>
   );

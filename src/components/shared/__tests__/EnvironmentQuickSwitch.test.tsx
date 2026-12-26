@@ -1,7 +1,10 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { EnvironmentQuickSwitch } from '@/components/shared/EnvironmentQuickSwitch';
+import {
+  EnvironmentAnnouncer,
+  EnvironmentQuickSwitch,
+} from '@/components/shared/EnvironmentQuickSwitch';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 
 const seed = (count: number) =>
@@ -16,13 +19,8 @@ const seed = (count: number) =>
 
 const onOpenManager = vi.fn();
 const open = async () => {
-  render(
-    <EnvironmentQuickSwitch
-      trigger={<button type="button">Env</button>}
-      onOpenManager={onOpenManager}
-    />
-  );
-  await userEvent.click(screen.getByRole('button', { name: 'Env' }));
+  render(<EnvironmentQuickSwitch onOpenManager={onOpenManager} />);
+  await userEvent.click(screen.getByRole('button', { name: /^Switch environment/ }));
 };
 const names = () => screen.getAllByRole('menuitemradio').map((item) => item.textContent);
 const active = () => useEnvironmentStore.getState().activeEnvironmentId;
@@ -34,6 +32,29 @@ describe('EnvironmentQuickSwitch', () => {
     seed(0);
     await open();
     expect(onOpenManager).toHaveBeenCalledOnce();
+  });
+
+  it('shows the active environment, and says so when there is none or it was deleted', () => {
+    seed(2);
+    render(
+      <>
+        <EnvironmentQuickSwitch onOpenManager={onOpenManager} />
+        <EnvironmentAnnouncer />
+      </>
+    );
+    const button = (name: string) =>
+      screen.getByRole('button', { name: `Switch environment (current: ${name})` });
+    const activate = (id: string) =>
+      act(() => {
+        useEnvironmentStore.setState({ activeEnvironmentId: id });
+      });
+    expect(button('No environment')).toHaveTextContent('No environment');
+    activate('env-1');
+    expect(button('Tenant 1')).toHaveTextContent('Tenant 1');
+    expect(screen.getByRole('status')).toHaveTextContent('Environment: Tenant 1');
+    activate('gone');
+    expect(button('No environment')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('Environment: No environment');
   });
 
   it('keeps a short list plain', async () => {

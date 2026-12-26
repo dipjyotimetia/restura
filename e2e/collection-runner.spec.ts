@@ -156,8 +156,8 @@ test.describe('Collection Runner', () => {
     await page.getByRole('tab', { name: 'Runs' }).click();
     const runCard = page.getByRole('button').filter({ hasText: 'Runner E2E' });
     await expect(runCard.first()).toBeVisible({ timeout: 8_000 });
-    await expect(runCard.getByText('1 ✓').first()).toBeVisible();
-    await expect(runCard.getByText('1 ✗').first()).toBeVisible();
+    await expect(runCard.getByText('1 passed').first()).toBeVisible();
+    await expect(runCard.getByText('1 failed').first()).toBeVisible();
   });
 
   test('stop-on-failure halts before the second request', async ({ app: page, servers }) => {

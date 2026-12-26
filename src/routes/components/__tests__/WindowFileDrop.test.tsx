@@ -19,7 +19,7 @@ describe('WindowFileDrop', () => {
     act(() => {
       window.dispatchEvent(dragEvent('dragenter', {}));
     });
-    expect(screen.getByText(/Drop to import/)).toBeInTheDocument();
+    expect(screen.getByText(/Drop the file/)).toBeInTheDocument();
 
     const over = dragEvent('dragover', {});
     window.dispatchEvent(over);
@@ -30,7 +30,7 @@ describe('WindowFileDrop', () => {
       window.dispatchEvent(dragEvent('drop', { files: [file] }));
     });
     expect(onFile).toHaveBeenCalledWith(file);
-    expect(screen.queryByText(/Drop to import/)).toBeNull();
+    expect(screen.queryByText(/Drop the file/)).toBeNull();
   });
 
   it('says which of several dropped files it imports', () => {
@@ -57,13 +57,13 @@ describe('WindowFileDrop', () => {
       window.dispatchEvent(dragEvent('dragenter', { types: ['text/plain'] }));
     });
     expect(onFile).not.toHaveBeenCalled();
-    expect(screen.queryByText(/Drop to import/)).toBeNull();
+    expect(screen.queryByText(/Drop the file/)).toBeNull();
 
     act(() => {
       window.dispatchEvent(dragEvent('dragenter', {}));
       window.dispatchEvent(dragEvent('dragleave', {}));
     });
-    expect(screen.queryByText(/Drop to import/)).toBeNull();
+    expect(screen.queryByText(/Drop the file/)).toBeNull();
   });
 });
 
@@ -78,7 +78,7 @@ describe('WindowFileDrop — non-file drops', () => {
     window.dispatchEvent(drop);
     expect(drop.defaultPrevented).toBe(true);
     expect(onFile).not.toHaveBeenCalled();
-    expect(screen.queryByText(/Drop to import/)).toBeNull();
+    expect(screen.queryByText(/Drop the file/)).toBeNull();
   });
 
   it('leaves text/link drops into editable fields to the browser', () => {

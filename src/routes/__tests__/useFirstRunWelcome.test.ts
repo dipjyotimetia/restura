@@ -6,7 +6,7 @@ vi.mock('@/lib/shared/platform', async (orig) => {
   return { ...actual, isElectron: vi.fn(() => false) };
 });
 
-import { hasCompletedOnboarding, ONBOARDING_KEY } from '@/components/shared/WelcomeOnboarding';
+import { hasCompletedOnboarding, ONBOARDING_KEY } from '@/components/shared/onboardingState';
 import { isElectron } from '@/lib/shared/platform';
 import { secureStorage } from '@/lib/shared/secure-storage';
 import { useRequestStore } from '@/store/useRequestStore';
@@ -37,6 +37,15 @@ describe('useFirstRunWelcome', () => {
     });
     expect(result.current.showWelcome).toBe(false);
     expect(hasCompletedOnboarding()).toBe(false);
+  });
+
+  it('comes back on request, also after onboarding is complete', () => {
+    secureStorage.set(ONBOARDING_KEY, 'true');
+    const { result } = renderHook(() => useFirstRunWelcome());
+    act(() => result.current.openWelcome());
+    expect(result.current.showWelcome).toBe(true);
+    act(() => result.current.finishWelcome());
+    expect(result.current.showWelcome).toBe(false);
   });
 
   it('persists completion on an explicit choice', () => {

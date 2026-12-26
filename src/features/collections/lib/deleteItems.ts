@@ -44,7 +44,7 @@ export function deleteCollectionItems(collectionId: string, itemIds: readonly st
 export function describeItemDeletion(
   collectionId: string,
   itemIds: readonly string[]
-): { title: string; description: string } {
+): { title: string; description: string; confirmText: string } {
   const items = useCollectionStore.getState().getCollectionById(collectionId)?.items ?? [];
   const targets = itemIds
     .map((id) => findItem(items, id))
@@ -53,34 +53,36 @@ export function describeItemDeletion(
     (sum, item) => sum + (item.items ? collectItemIds(item.items).size : 0),
     0
   );
-  const suffix = ' This action cannot be undone.';
+  const suffix = " You can't undo this.";
 
   if (targets.length > 1) {
     const names = targets.map((item) => `"${item.name}"`).join(', ');
-    const inside = descendants > 0 ? ` and the ${plural(descendants, 'item')} inside them` : '';
+    const inside = descendants > 0 ? `, with ${plural(descendants, 'item')} inside them` : '';
     return {
       title: `Delete ${targets.length} items?`,
-      description: `Delete ${targets.length} selected items (${names})${inside}?${suffix}`,
+      description: `${names}${inside}.${suffix}`,
+      confirmText: `Delete ${targets.length} items`,
     };
   }
 
   const [target] = targets;
-  if (!target) {
-    return { title: 'Delete item?', description: `Delete this item?${suffix}` };
-  }
+  if (!target)
+    return { title: 'Delete item?', description: suffix.trim(), confirmText: 'Delete item' };
   if (target.type === 'folder') {
     const requests = countRequests(target.items ?? []);
     const inside =
       descendants > 0
-        ? ` and the ${plural(descendants, 'item')} inside it (${plural(requests, 'request')})`
+        ? `The folder and the ${plural(descendants, 'item')} inside it (${plural(requests, 'request')}) are deleted.`
         : '';
     return {
-      title: `Delete "${target.name}"?`,
-      description: `Delete the folder "${target.name}"${inside}?${suffix}`,
+      title: `Delete folder "${target.name}"?`,
+      description: `${inside}${suffix}`.trim(),
+      confirmText: 'Delete folder',
     };
   }
   return {
-    title: `Delete "${target.name}"?`,
-    description: `Delete the request "${target.name}"?${suffix}`,
+    title: `Delete request "${target.name}"?`,
+    description: suffix.trim(),
+    confirmText: 'Delete request',
   };
 }

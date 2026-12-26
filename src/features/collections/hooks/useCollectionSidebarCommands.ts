@@ -181,7 +181,7 @@ export function useCollectionSidebarCommands() {
       .workflows.filter((workflow) => workflow.collectionId === collection.id).length;
     if (count > 0)
       toast.warning(
-        `This export format doesn't support workflows — ${count} workflow${count === 1 ? '' : 's'} in "${collection.name}" ${count === 1 ? 'was' : 'were'} not included.`
+        `This format cannot hold workflows: ${count} workflow${count === 1 ? '' : 's'} in "${collection.name}" ${count === 1 ? 'was' : 'were'} not exported.`
       );
   }, []);
 
@@ -281,7 +281,7 @@ export function useCollectionSidebarCommands() {
   const handleToggleMock = useCallback(async (collectionId: string) => {
     const api = getElectronAPI();
     if (!api?.mock) {
-      toast.error('Mock server is only available in the desktop app');
+      toast.error('The mock server needs the desktop app');
       return;
     }
     const mockStore = useMockStore.getState();
@@ -330,12 +330,12 @@ export function useCollectionSidebarCommands() {
     const recorded = routes.length - stubs - fromSpec;
     toast.success(`Mock server running at ${result.status.baseUrl}`, {
       description: [
-        `${recorded} recorded`,
+        ...(recorded > 0 ? [`${recorded} recorded`] : []),
         ...(fromSpec > 0 ? [`${fromSpec} from the spec`] : []),
         ...(stubs > 0
           ? [`${stubs} without a recorded response, answering with a placeholder`]
           : []),
-      ].join(' · '),
+      ].join(', '),
     });
   }, []);
 

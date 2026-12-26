@@ -51,7 +51,7 @@ describe('CollectionDirectoryPicker on the web', () => {
     h.isElectron = false;
     const onOpenChange = vi.fn();
     render(<CollectionDirectoryPicker open mode="open" onOpenChange={onOpenChange} />);
-    expect(screen.getByText(/only available in the desktop app/)).toBeTruthy();
+    expect(screen.getByText(/need the desktop app/)).toBeTruthy();
     const close = screen
       .getAllByRole('button', { name: 'Close' })
       .find((button) => button.textContent === 'Close');
@@ -63,12 +63,12 @@ describe('CollectionDirectoryPicker on the web', () => {
 describe('open mode', () => {
   it('Browse fills the folder and a title-cased name; cancelling the picker changes nothing', async () => {
     render(<CollectionDirectoryPicker open mode="open" onOpenChange={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose folder' }));
     await waitFor(() => expect(h.select).toHaveBeenCalled());
     expect((folder() as HTMLInputElement).value).toBe('');
 
     h.select.mockResolvedValueOnce('/home/me/my-team-api');
-    fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose folder' }));
     await waitFor(() => expect((folder() as HTMLInputElement).value).toBe('/home/me/my-team-api'));
     expect((screen.getByLabelText('Collection name (optional)') as HTMLInputElement).value).toBe(
       'My Team Api'
@@ -88,7 +88,7 @@ describe('open mode', () => {
       />
     );
     enterFolder('/tmp/a');
-    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open collection' }));
     await waitFor(() => expect(onSuccess).toHaveBeenCalledWith('opened'));
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
@@ -97,22 +97,22 @@ describe('open mode', () => {
     h.open.mockResolvedValueOnce({ success: false, error: 'No opencollection.yml' });
     render(<CollectionDirectoryPicker open mode="open" onOpenChange={vi.fn()} />);
     enterFolder('/tmp/a');
-    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open collection' }));
     expect((await screen.findByRole('alert')).textContent).toBe('No opencollection.yml');
 
     h.open.mockResolvedValueOnce({ success: true });
-    fireEvent.click(screen.getByRole('button', { name: 'Open' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Open collection' }));
     await waitFor(() =>
       expect(screen.getByRole('alert').textContent).toBe('Failed to load collection')
     );
   });
 
-  it('Create new requires a folder', async () => {
+  it('creating a collection requires a folder', async () => {
     render(<CollectionDirectoryPicker open mode="open" onOpenChange={vi.fn()} />);
     fireEvent.change(screen.getByLabelText('Collection name (optional)'), {
       target: { value: 'Fresh' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /Create new/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create collection' }));
     expect((await screen.findByRole('alert')).textContent).toBe('Select a folder');
     expect(h.exportFiles).not.toHaveBeenCalled();
   });
@@ -131,9 +131,9 @@ describe('save mode', () => {
         onSuccess={onSuccess}
       />
     );
-    expect(screen.getByText('Demo')).toBeTruthy();
+    expect(screen.getByText(/“Demo” is saved as YAML files/)).toBeTruthy();
     enterFolder('/tmp/out');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save collection' }));
     await waitFor(() => expect(onSuccess).toHaveBeenCalledWith('c1'));
     expect(h.exportFiles).toHaveBeenCalledWith('c1', '/tmp/out');
   });
@@ -142,10 +142,10 @@ describe('save mode', () => {
     h.exportFiles.mockResolvedValueOnce({ success: false, error: 'EACCES' });
     render(<CollectionDirectoryPicker open mode="save" collectionId="c1" onOpenChange={vi.fn()} />);
     enterFolder('/tmp/out');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save collection' }));
     expect((await screen.findByRole('alert')).textContent).toBe('EACCES');
     h.exportFiles.mockResolvedValueOnce({ success: false });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save collection' }));
     await waitFor(() =>
       expect(screen.getByRole('alert').textContent).toBe('Failed to export collection')
     );
@@ -155,13 +155,13 @@ describe('save mode', () => {
     h.exportFiles.mockRejectedValueOnce(new Error('disk full'));
     render(<CollectionDirectoryPicker open mode="save" collectionId="c1" onOpenChange={vi.fn()} />);
     enterFolder('/tmp/out');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save collection' }));
     const expected = 'Could not save the collection: disk full';
     expect((await screen.findByRole('alert')).textContent).toBe(expected);
     expect(h.toastError).toHaveBeenCalledWith(expected);
 
     h.exportFiles.mockRejectedValueOnce('plain');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save collection' }));
     await waitFor(() =>
       expect(screen.getByRole('alert').textContent).toBe('Could not save the collection: plain')
     );
@@ -171,11 +171,11 @@ describe('save mode', () => {
     h.exportFiles.mockRejectedValueOnce(new SyncChannelInUseError('s3'));
     render(<CollectionDirectoryPicker open mode="save" collectionId="c1" onOpenChange={vi.fn()} />);
     enterFolder('/tmp/out');
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save collection' }));
     expect((await screen.findByRole('alert')).textContent).toBe(BUCKET_BOUND_EXPORT_MESSAGE);
 
     h.exportFiles.mockRejectedValueOnce(new SyncChannelInUseError('folder'));
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save collection' }));
     await waitFor(() =>
       expect(screen.getByRole('alert').textContent).toMatch(/^Could not save the collection: /)
     );
@@ -243,7 +243,9 @@ describe('clone mode', () => {
     h.load.mockResolvedValueOnce({ success: false });
     fireEvent.click(screen.getByRole('button', { name: 'Clone and open' }));
     await waitFor(() =>
-      expect(screen.getByRole('alert').textContent).toBe('Cloned workspace could not be opened')
+      expect(screen.getByRole('alert').textContent).toBe(
+        'The cloned collection could not be opened'
+      )
     );
   });
 

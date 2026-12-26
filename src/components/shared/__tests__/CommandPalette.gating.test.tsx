@@ -59,24 +59,24 @@ describe('CommandPalette platform gating (A12)', () => {
 });
 
 describe('CommandPalette desktop app entry (A10)', () => {
-  it('offers "Get the desktop app" on web', () => {
+  it('offers "Download desktop app" on web', () => {
     renderPalette();
-    expect(screen.getByRole('option', { name: /get the desktop app/i })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: /download desktop app/i })).toBeInTheDocument();
   });
 
   it('does not offer it inside the desktop app', () => {
     vi.mocked(isElectron).mockReturnValue(true);
     renderPalette();
-    expect(screen.queryByRole('option', { name: /get the desktop app/i })).toBeNull();
+    expect(screen.queryByRole('option', { name: /download desktop app/i })).toBeNull();
   });
 });
 
 describe('CommandPalette shell actions', () => {
-  it('lists AI chat and AI Lab as desktop-only on web, and Report a bug when wired', async () => {
+  it('lists the AI assistant and AI Lab as desktop-only on web, and Report a bug when wired', async () => {
     const onOpenBugReport = vi.fn();
     const user = userEvent.setup();
     render(<CommandPalette open onOpenChange={() => {}} onOpenBugReport={onOpenBugReport} />);
-    for (const name of [/Toggle AI chat/, /Open AI Lab/]) {
+    for (const name of [/Toggle AI assistant/, /Open AI Lab/]) {
       const row = screen.getByRole('option', { name });
       expect(row).toHaveAttribute('aria-disabled', 'true');
       expect(row).toHaveTextContent('Desktop only');
@@ -85,12 +85,12 @@ describe('CommandPalette shell actions', () => {
     expect(onOpenBugReport).toHaveBeenCalledOnce();
   });
 
-  it('runs Toggle AI chat on desktop', async () => {
+  it('runs Toggle AI assistant on desktop', async () => {
     vi.mocked(isElectron).mockReturnValue(true);
     const onToggleAi = vi.fn();
     const user = userEvent.setup();
     render(<CommandPalette open onOpenChange={() => {}} onToggleAi={onToggleAi} />);
-    const row = screen.getByRole('option', { name: /Toggle AI chat/ });
+    const row = screen.getByRole('option', { name: /Toggle AI assistant/ });
     expect(row).not.toHaveAttribute('aria-disabled');
     await user.click(row);
     expect(onToggleAi).toHaveBeenCalledOnce();

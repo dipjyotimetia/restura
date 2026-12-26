@@ -13,7 +13,7 @@ test.describe('Load testing & Runs panel', () => {
 
     // Launch the load-test dialog from the palette.
     await page.keyboard.press('ControlOrMeta+k');
-    await page.getByPlaceholder('Search requests, actions, settings...').fill('load test');
+    await page.getByPlaceholder('Search requests and commands').fill('load test');
     await page.getByText('Run load test on current request').click();
 
     const dialog = page.getByRole('dialog');

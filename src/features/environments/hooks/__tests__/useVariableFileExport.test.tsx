@@ -41,8 +41,8 @@ describe('useVariableFileExport', () => {
     expect(m.downloadJSON).not.toHaveBeenCalled();
 
     const { rerender } = render(<div>{result.current.dialog}</div>);
-    expect(screen.getByText(/keep every variable/)).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Export redacted' }));
+    expect(screen.getByText(/every variable is kept/)).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Export without secrets' }));
     rerender(<div>{result.current.dialog}</div>);
 
     expect(exported().name).toBe('Globals.postman_globals.json');
@@ -55,7 +55,7 @@ describe('useVariableFileExport', () => {
     const { result } = renderHook(() => useVariableFileExport());
     act(() => result.current.exportGlobals({ apiToken: 'tok-123' }));
     render(<div>{result.current.dialog}</div>);
-    fireEvent.click(screen.getByRole('button', { name: 'Include secrets' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Export with secrets' }));
     expect(exported().file.values[0]?.value).toBe('tok-123');
   });
 

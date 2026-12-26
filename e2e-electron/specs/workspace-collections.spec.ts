@@ -81,7 +81,7 @@ test('collection auth and variables reach the wire, also from History and a dupl
   const settings = page.getByRole('dialog', { name: /Collection settings/ });
   await settings.getByRole('button', { name: 'Bearer', exact: true }).click();
   await settings.getByPlaceholder(/token/i).pressSequentially('from-collection');
-  await settings.getByRole('button', { name: 'Save', exact: true }).click();
+  await settings.getByRole('button', { name: 'Save settings' }).click();
   await expect(settings).toBeHidden();
 
   if (!(await tree.getByText('List users', { exact: true }).isVisible())) {
@@ -192,7 +192,7 @@ test('Bruno export gets its own folder and asks before replacing it', async ({
     await page.getByRole('menuitem', { name: 'Export' }).hover();
     await page.getByRole('menuitem', { name: /^Bruno/ }).hover();
     await page.getByRole('menuitem', { name: /^Bruno/ }).click();
-    await page.getByRole('button', { name: 'Export redacted' }).click();
+    await page.getByRole('button', { name: 'Export without secrets' }).click();
   };
   await exportBruno();
   const file = join(picked, 'Bruno spec', 'bruno.json');

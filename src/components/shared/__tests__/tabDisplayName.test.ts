@@ -23,12 +23,12 @@ describe('tabDisplayName of a socket tab', () => {
     tabDisplayName({ id, modeOverride, request: defaultRequestForType('http') });
 
   it('is the address once it is not the example any more', () => {
-    expect(socket('ws', 'websocket')).toBe('New WebSocket Request');
+    expect(socket('ws', 'websocket')).toBe('New WebSocket request');
     seedUrl('ws', 'websocket', ECHO_URLS.websocket);
-    expect(socket('ws', 'websocket')).toBe('New WebSocket Request');
+    expect(socket('ws', 'websocket')).toBe('New WebSocket request');
     seedUrl('ws2', 'websocket', 'wss://feed.test/prices?token=t');
     expect(socket('ws2', 'websocket')).toBe('feed.test/prices');
-    expect(socket('sio', 'socketio')).toBe('New Socket.IO Request');
+    expect(socket('sio', 'socketio')).toBe('New Socket.IO request');
     seedUrl('sio', 'socketio', 'https://chat.test');
     expect(socket('sio', 'socketio')).toBe('chat.test');
   });

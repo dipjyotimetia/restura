@@ -51,7 +51,9 @@ describe('RequestSettingsEditor — per-request proxy', () => {
     const heading = screen.getByText('Custom proxy for this request');
     const badge = heading.parentElement?.querySelector('[aria-label="Desktop only feature"]');
     expect(badge).not.toBeNull();
-    expect(badge?.getAttribute('title')).toBe(CAPABILITIES['http.proxy.perRequest'].notes);
+    expect(badge?.getAttribute('aria-description')).toBe(
+      CAPABILITIES['http.proxy.perRequest'].notes
+    );
   });
 
   it('desktop: shows no desktop-only badge on the proxy override', () => {

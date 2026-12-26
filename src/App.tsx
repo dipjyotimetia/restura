@@ -109,9 +109,9 @@ function ThemedToaster() {
   return (
     <Toaster
       position="bottom-right"
-      // Clear of the console header and status bar.
-      offset={{ bottom: 72, right: 16 }}
-      mobileOffset={{ bottom: 76, left: 12, right: 12 }}
+      // Clear of a pane's bottom row of buttons.
+      offset={{ bottom: 56, right: 16 }}
+      mobileOffset={{ bottom: 56, left: 12, right: 12 }}
       closeButton
       theme={(resolvedTheme ?? 'dark') as 'light' | 'dark'}
       // No richColors: every toast is the same frosted overlay; the icon alone

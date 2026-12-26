@@ -36,19 +36,23 @@ export function RunResultRow({
           {r.itemName}
         </span>
         {r.assertions.length > 0 && (
-          <span className="font-mono text-sp-11 text-muted-foreground tabular-nums">
-            {passed}/{r.assertions.length} {allPassed ? '✓' : '✗'}
-            {skipped > 0 ? ` · ${skipped} skipped` : ''}
+          <span
+            className={cn(
+              'text-sp-11 tabular-nums',
+              allPassed ? 'text-muted-foreground' : 'text-danger'
+            )}
+          >
+            {passed} of {r.assertions.length} tests passed{skipped > 0 && `, ${skipped} skipped`}
           </span>
         )}
         {showIteration ? (
           <span className="text-sp-11 text-muted-foreground">#{r.iteration + 1}</span>
         ) : null}
         <span className="w-16 text-right font-mono text-sp-11 text-muted-foreground tabular-nums">
-          {r.durationMs != null ? `${r.durationMs}ms` : r.skippedReason ? 'skip' : '-'}
+          {r.durationMs != null && `${r.durationMs}ms`}
         </span>
         <span className="w-10 text-right">
-          {r.httpStatus != null ? (
+          {r.httpStatus != null && (
             <span
               className={cn(
                 'font-mono text-sp-11 font-bold px-1 py-0.5 rounded-sp-chip',
@@ -57,8 +61,6 @@ export function RunResultRow({
             >
               {r.httpStatus}
             </span>
-          ) : (
-            '-'
           )}
         </span>
       </div>

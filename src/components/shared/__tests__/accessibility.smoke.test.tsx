@@ -13,8 +13,9 @@ import { Floater } from '@/components/ui/spatial';
 import { UrlBar } from '@/features/http/components/UrlBar';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { HttpMethod } from '@/types';
+import { EnvironmentQuickSwitch } from '../EnvironmentQuickSwitch';
 import { TabStrip } from '../TabBar';
-import { WindowChrome } from '../TopBar';
+import TopBar from '../TopBar';
 
 async function expectNoAxeViolations(container: HTMLElement, options?: Parameters<typeof axe>[1]) {
   const results = await axe(container, options);
@@ -37,23 +38,23 @@ beforeEach(() => {
 describe('a11y smoke — shell components', () => {
   describe('WindowChrome', () => {
     it('exposes role="banner" with an accessible name', () => {
-      render(<WindowChrome />);
+      render(<TopBar />);
       expect(screen.getByRole('banner', { name: /application chrome/i })).toBeInTheDocument();
     });
 
     it('Search pill has an accessible name', () => {
-      render(<WindowChrome />);
+      render(<TopBar />);
       expect(screen.getByRole('button', { name: /open command palette/i })).toBeInTheDocument();
     });
 
-    it('Env pill announces the current environment via aria-label', () => {
-      render(<WindowChrome />);
+    it('The environment switch announces the current environment via aria-label', () => {
+      render(<EnvironmentQuickSwitch onOpenManager={() => undefined} />);
       const pill = screen.getByRole('button', { name: /switch environment/i });
       expect(pill.getAttribute('aria-label')).toMatch(/current: /i);
     });
 
     it('has no axe violations', async () => {
-      const { container } = render(<WindowChrome />);
+      const { container } = render(<TopBar showConsole onToggleSidebar={() => undefined} />);
       await expectNoAxeViolations(container);
     });
   });
