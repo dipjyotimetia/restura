@@ -10,6 +10,7 @@ import { expect, test } from '../fixtures/electronApp';
 const STDIO_FIXTURE = path.resolve(__dirname, '../fixtures/mcp-stdio-server.mjs');
 
 type Page = Parameters<typeof switchMode>[0];
+type Locator = ReturnType<Page['getByRole']>;
 
 const connectButton = (page: Page) => page.getByRole('button', { name: 'Connect', exact: true });
 const disconnectButton = (page: Page) =>
@@ -26,8 +27,6 @@ async function openMcpTab(page: Page, url?: string): Promise<void> {
 async function connect(page: Page): Promise<void> {
   await connectButton(page).click();
   await expect(disconnectButton(page)).toBeVisible({ timeout: 20_000 });
-  const catalog = page.getByRole('button', { name: 'Tools', exact: true });
-  if ((await catalog.getAttribute('aria-pressed')) !== 'true') await catalog.click();
 }
 
 /**
@@ -51,13 +50,13 @@ test.describe('Desktop MCP tabs and sessions', () => {
     expect(server.clientVersion()).not.toBe('1.0.0');
 
     // One long name does not widen the rows past the list.
-    const right = async (name: string | RegExp) => {
-      const box = await page.getByRole('button', { name }).boundingBox();
+    const right = async (target: Locator) => {
+      const box = await target.boundingBox();
       return box ? box.x + box.width : Number.NaN;
     };
-    expect(await right(new RegExp(LONG_TOOL_NAME))).toBeLessThanOrEqual(
-      await right('Hide catalog')
-    );
+    expect(
+      await right(page.getByRole('button', { name: new RegExp(LONG_TOOL_NAME) }))
+    ).toBeLessThanOrEqual(await right(page.getByRole('region', { name: 'Server list' })));
 
     await page.getByRole('button', { name: /^book/ }).click();
     await page.getByLabel('guest').fill('');

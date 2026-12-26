@@ -155,7 +155,10 @@ interface LogToolbarProps<F extends string> {
   children?: ReactNode;
 }
 
-/** The one toolbar row of every message log: search, filter, pause, export, clear. */
+/**
+ * The one toolbar row of every message log: search, filter, pause, export, clear.
+ * Shown from the first message on, or while a filter is active.
+ */
 export function LogToolbar<F extends string>({
   noun = 'message',
   query,
@@ -176,8 +179,14 @@ export function LogToolbar<F extends string>({
   hasEntries,
   children,
 }: LogToolbarProps<F>) {
+  // Nothing to search, pause or export yet. Hidden in place, so the first row
+  // moves nothing; the assertion editor stays, as it is set before messages arrive.
+  const idle = !hasEntries && !query && !frozen && filter === filterOptions[0]?.value;
   return (
-    <div className="flex shrink-0 items-center gap-1 border-b border-sp-line px-2 py-1.5">
+    <div
+      className="flex shrink-0 items-center gap-1 border-b border-sp-line px-2 py-1.5"
+      style={idle ? { visibility: 'hidden' } : undefined}
+    >
       <label className="relative min-w-0 flex-1">
         <Search
           className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sp-dim"
@@ -212,7 +221,9 @@ export function LogToolbar<F extends string>({
         />
       </div>
       <FreezeToggle frozen={frozen} newCount={newCount} onChange={onFrozenChange} />
-      {children}
+      <div className="contents" style={{ visibility: 'visible' }}>
+        {children}
+      </div>
       <LogExportMenu
         entries={exportEntries}
         name={exportName}

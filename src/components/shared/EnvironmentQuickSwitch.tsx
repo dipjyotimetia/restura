@@ -25,6 +25,8 @@ const TRIGGER_CLASSES = cn(
   'focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent'
 );
 
+const ITEM_DOT = 'mr-2 inline-block size-1.5 shrink-0 rounded-full';
+
 /**
  * The environment switch at the end of the tab row, next to the requests it
  * changes: a menu of environments with the full manager one item away. With no
@@ -129,11 +131,17 @@ export function EnvironmentQuickSwitch({ onOpenManager }: { onOpenManager: () =>
           value={activeEnvironmentId ?? ''}
           onValueChange={(id) => setActiveEnvironment(id || null)}
         >
-          {!needle && <DropdownMenuRadioItem value="">No environment</DropdownMenuRadioItem>}
+          {!needle && (
+            <DropdownMenuRadioItem value="">
+              {/* No colour of its own, but the names line up. */}
+              <span className={ITEM_DOT} aria-hidden="true" />
+              No environment
+            </DropdownMenuRadioItem>
+          )}
           {shown.map((env) => (
             <DropdownMenuRadioItem key={env.id} value={env.id}>
               <span
-                className="mr-2 inline-block size-1.5 shrink-0 rounded-full"
+                className={ITEM_DOT}
                 style={{ background: envColorFor(env) }}
                 aria-hidden="true"
               />

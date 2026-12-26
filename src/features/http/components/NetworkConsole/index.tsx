@@ -24,7 +24,8 @@ import { cn } from '@/lib/shared/utils';
 import type { ConsoleLog, ConsoleTest } from '@/store/useConsoleStore';
 import { useConsoleStore } from '@/store/useConsoleStore';
 import { useStreamTimelineStore } from '@/store/useStreamTimelineStore';
-import { type ConsoleTabId, useConsoleTab } from './consoleTab';
+import { ConsoleBusy } from './ConsoleEmpty';
+import { type ConsoleTabId, closeConsole, useConsoleTab } from './consoleTab';
 import NetworkTab from './NetworkTab';
 import ScriptsTab from './ScriptsTab';
 import { isCapturedOn, shownScriptOutput } from './scriptOutput';
@@ -42,17 +43,11 @@ const EXPORT_FORMATS = [
   { format: 'curl', label: 'cURL batch (.sh)' },
 ] as const;
 
-const TAB_LOADING = (
-  <div className="h-full flex items-center justify-center text-muted-foreground text-xs">
-    Loading…
-  </div>
-);
-
 // Loaded when a tab is first opened, keeping them out of the entry chunk. The
 // Disk tab is desktop-only, so the web app never fetches it.
-const DiskTab = lazyComponent(() => import('./DiskTab'), TAB_LOADING);
-const MessagesTab = lazyComponent(() => import('./MessagesTab'), TAB_LOADING);
-const StreamsTab = lazyComponent(() => import('./StreamsTab'), TAB_LOADING);
+const DiskTab = lazyComponent(() => import('./DiskTab'), <ConsoleBusy />);
+const MessagesTab = lazyComponent(() => import('./MessagesTab'), <ConsoleBusy />);
+const StreamsTab = lazyComponent(() => import('./StreamsTab'), <ConsoleBusy />);
 
 // Vertical space reserved for app chrome (top bar, tab strip) plus
 // a minimum usable request/response workspace. The console may not grow past
@@ -107,7 +102,6 @@ export default function NetworkConsole({
     statusFilter,
     protocolFilter,
     runFilter,
-    setExpanded,
     setPanelHeight,
     setPreserveOnSend,
     setCaptureEnabled,
@@ -125,7 +119,6 @@ export default function NetworkConsole({
       statusFilter: s.statusFilter,
       protocolFilter: s.protocolFilter,
       runFilter: s.runFilter,
-      setExpanded: s.setExpanded,
       setPanelHeight: s.setPanelHeight,
       setPreserveOnSend: s.setPreserveOnSend,
       setCaptureEnabled: s.setCaptureEnabled,
@@ -139,6 +132,8 @@ export default function NetworkConsole({
   const showDiskTab = hasCapability('console.diskLog');
   // A link to the Disk tab means nothing outside the desktop app.
   const activeTab = storedTab === 'disk' && !showDiskTab ? 'network' : storedTab;
+  // The disk log and the latest script output do not go through capture.
+  const canPause = activeTab !== 'disk' && activeTab !== 'scripts';
   const liveScripts = useMemo(
     () => ({ logs: scriptLogs, tests: tests ?? [] }),
     [scriptLogs, tests]
@@ -326,28 +321,30 @@ export default function NetworkConsole({
           </Tabs>
 
           <div className="flex items-center gap-1">
-            {!captureEnabled && <span className="text-sp-12 text-warning">Paused</span>}
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  onClick={() => setCaptureEnabled(!captureEnabled)}
-                  className={cn(!captureEnabled && 'text-warning')}
-                  aria-label={captureEnabled ? 'Pause capture' : 'Resume capture'}
-                  aria-pressed={!captureEnabled}
-                >
-                  {captureEnabled ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent>
-                <p>
-                  {captureEnabled
-                    ? 'Pause capture. New requests and messages are not recorded while paused.'
-                    : 'Resume capture'}
-                </p>
-              </TooltipContent>
-            </Tooltip>
+            {canPause && !captureEnabled && <span className="text-sp-12 text-warning">Paused</span>}
+            {canPause && (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={() => setCaptureEnabled(!captureEnabled)}
+                    className={cn(!captureEnabled && 'text-warning')}
+                    aria-label={captureEnabled ? 'Pause capture' : 'Resume capture'}
+                    aria-pressed={!captureEnabled}
+                  >
+                    {captureEnabled ? <Pause className="h-3 w-3" /> : <Play className="h-3 w-3" />}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p>
+                    {captureEnabled
+                      ? 'Pause capture. New requests and messages are not recorded while paused.'
+                      : 'Resume capture'}
+                  </p>
+                </TooltipContent>
+              </Tooltip>
+            )}
 
             {activeTab === 'network' && (
               <Tooltip>
@@ -437,7 +434,7 @@ export default function NetworkConsole({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  onClick={() => setExpanded(false)}
+                  onClick={closeConsole}
                   aria-label="Close console"
                 >
                   <ChevronDown className="h-3 w-3" />

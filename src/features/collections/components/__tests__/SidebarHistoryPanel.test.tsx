@@ -59,7 +59,6 @@ describe('SidebarHistoryPanel', () => {
           filter="GET"
           presentFilters={PRESENT}
           searchQuery=""
-          staggerInitial={false}
           totalHistoryCount={35}
           onLoadHistoryItem={vi.fn()}
           onLoadMore={vi.fn()}
@@ -92,7 +91,6 @@ describe('SidebarHistoryPanel', () => {
           filter="all"
           presentFilters={PRESENT}
           searchQuery=""
-          staggerInitial="hidden"
           totalHistoryCount={0}
           onLoadHistoryItem={vi.fn()}
           onLoadMore={vi.fn()}
@@ -156,7 +154,6 @@ describe('SidebarHistoryPanel', () => {
           filter="all"
           presentFilters={PRESENT}
           searchQuery=""
-          staggerInitial={false}
           totalHistoryCount={8}
           onLoadHistoryItem={onLoadHistoryItem}
           onLoadMore={onLoadMore}
@@ -166,8 +163,13 @@ describe('SidebarHistoryPanel', () => {
       </Tabs>
     );
 
-    expect(screen.getByText('https://resolved.test/success')).toBeInTheDocument();
-    expect(screen.getByText('https://template.test/redirect')).toBeInTheDocument();
+    // The host and the path, with the full URL in the title.
+    expect(screen.getByText('resolved.test')).toBeInTheDocument();
+    expect(screen.getByText('/success')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Open GET/ }).title).toMatch(
+      /^https:\/\/resolved\.test\/success\n/
+    );
+    expect(screen.getByText('/redirect')).toBeInTheDocument();
     expect(screen.getByText('catalog.v1.Products')).toBeInTheDocument();
     expect(screen.getByText('204')).toBeInTheDocument();
     expect(screen.getByText('302')).toBeInTheDocument();
@@ -203,7 +205,6 @@ describe('SidebarHistoryPanel', () => {
           filter="all"
           presentFilters={PRESENT}
           searchQuery=""
-          staggerInitial={false}
           totalHistoryCount={2}
           onLoadHistoryItem={vi.fn()}
           onLoadMore={vi.fn()}
@@ -240,7 +241,6 @@ describe('SidebarHistoryPanel', () => {
           filter={filter}
           presentFilters={['GET']}
           searchQuery=""
-          staggerInitial={false}
           totalHistoryCount={1}
           onLoadHistoryItem={vi.fn()}
           onLoadMore={vi.fn()}

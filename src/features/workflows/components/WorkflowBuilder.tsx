@@ -17,7 +17,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { modLabel } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
 import { useUnsavedEditor } from '@/store/lib/unsavedEditors';
-import { type OwsStoredWorkflow, useWorkflowStore } from '@/store/useWorkflowStore';
+import { type OwsStoredWorkflow, useWorkflowStore, workflowTitle } from '@/store/useWorkflowStore';
 import { isTextEditingTarget, useUndoable } from '../hooks/useUndoable';
 import { deriveOwsFlowModel, serializeOwsFlowModel } from '../lib/owsFlowMapper';
 import { workflowEditorModelPath } from '../lib/workflowEditorMonaco';
@@ -146,7 +146,7 @@ export function WorkflowBuilder({
 
   useUnsavedEditor(dirty, {
     id: `workflow:${workflow.id}`,
-    name: `Workflow "${workflow.document.document.name}"`,
+    name: `Workflow "${workflowTitle(workflow)}"`,
     save,
     discard: () => setDirty(false),
   });
@@ -190,7 +190,7 @@ export function WorkflowBuilder({
         }}
       >
         <DialogHeader>
-          <DialogTitle>Workflow: {workflow.document.document.name}</DialogTitle>
+          <DialogTitle>{workflowTitle(workflow)}</DialogTitle>
         </DialogHeader>
         <Tabs value={activeTab} onValueChange={changeTab} className="min-h-0 flex-1 flex flex-col">
           <div className="flex items-center justify-between gap-2">
@@ -315,9 +315,6 @@ export function WorkflowBuilder({
           <p role="status" className="text-xs text-sp-muted sm:mr-auto">
             {dirty ? 'Unsaved changes. Save to run.' : saved ? 'Saved' : ''}
           </p>
-          <Button variant="outline" onClick={requestClose}>
-            Close
-          </Button>
           <Button variant="outline" onClick={save}>
             Save workflow
           </Button>

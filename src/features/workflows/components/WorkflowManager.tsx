@@ -1,7 +1,7 @@
 'use client';
 
 import { Download, MoreVertical, Pencil, Play, Plus, Trash2, Upload } from 'lucide-react';
-import { type SubmitEvent, useMemo, useRef, useState } from 'react';
+import { type SubmitEvent, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
@@ -13,13 +13,15 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { isNameTaken } from '@/features/collections/lib/names';
+import { isNameTaken, uniqueName } from '@/features/collections/lib/names';
 import { isImeComposing, isKeyPress } from '@/lib/shared/ime';
 import { useArazzoWorkflowStore } from '@/store/useArazzoWorkflowStore';
 import {
   normalizeWorkflowName,
   type OwsStoredWorkflow,
   useWorkflowStore,
+  withWorkflowTitle,
+  workflowTitle,
 } from '@/store/useWorkflowStore';
 import { isArazzoText, parseArazzoImport } from '../lib/arazzoIO';
 import { exportWorkflow, parseWorkflowImport } from '../lib/workflowIO';
@@ -46,9 +48,6 @@ export function WorkflowManager({
   const renameWorkflow = useWorkflowStore((state) => state.renameWorkflow);
   const removeWorkflow = useWorkflowStore((state) => state.removeWorkflow);
   const addArazzoDocument = useArazzoWorkflowStore((state) => state.addDocument);
-  const arazzoCount = useArazzoWorkflowStore(
-    (state) => state.documents.filter((document) => document.collectionId === collectionId).length
-  );
   const [creating, setCreating] = useState(false);
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [pendingDelete, setPendingDelete] = useState<OwsStoredWorkflow | null>(null);
@@ -56,35 +55,33 @@ export function WorkflowManager({
   /** The row to focus when it comes back from being renamed. */
   const renamedIdRef = useRef<string | null>(null);
   const importInputRef = useRef<HTMLInputElement>(null);
-  const workflowNames = useMemo(
-    () => workflows.map((workflow) => workflow.document.document.name),
-    [workflows]
-  );
 
-  // Stored names are slugs, so de-duplicate in slug space ("login-2", not
-  // "login 2", which the store would re-slug onto an existing "login-2").
-  const freeName = (wanted: string) => {
-    const taken = new Set(workflowNames.map(normalizeWorkflowName));
+  // Names are the ids inside the file ("checkout-flow"), so a taken one is
+  // numbered apart from the title ("Checkout flow") that the app shows.
+  const freeName = (wanted: string, others = workflows) => {
+    const taken = new Set(
+      others.map((other) => normalizeWorkflowName(other.document.document.name))
+    );
     const base = normalizeWorkflowName(wanted);
     let name = base;
     for (let n = 2; taken.has(name); n++) name = `${base}-${n}`;
     return name;
   };
-  const create = (name: string) => {
-    const workflow = createNewWorkflow(freeName(name), collectionId);
+  const freeTitle = (wanted: string) => uniqueName(wanted, workflows.map(workflowTitle));
+  const create = (title: string) => {
+    const workflow = createNewWorkflow(freeTitle(title), collectionId, freeName(title));
     addWorkflow(workflow);
     setCreating(false);
     onSelectWorkflow(workflow);
   };
-  const rename = (workflow: OwsStoredWorkflow, name: string) => {
-    const otherNames = workflowNames.filter((other) => other !== workflow.document.document.name);
-    const nextName = normalizeWorkflowName(name);
-    if (isNameTaken(nextName, otherNames)) {
-      toast.error(`A workflow named "${nextName}" already exists`);
+  const rename = (workflow: OwsStoredWorkflow, title: string) => {
+    const others = workflows.filter((other) => other.id !== workflow.id);
+    if (isNameTaken(title, others.map(workflowTitle))) {
+      toast.error(`A workflow named "${title}" already exists`);
       return;
     }
     try {
-      renameWorkflow(workflow.id, nextName);
+      renameWorkflow(workflow.id, title, freeName(title, others));
     } catch (error) {
       toast.error(
         `Rename failed: ${error instanceof Error ? error.message : 'invalid workflow name'}`
@@ -135,14 +132,14 @@ export function WorkflowManager({
       toast.error(`Import failed: ${result.error}`);
       return;
     }
-    const { document } = result.workflow;
-    const name = freeName(document.document.name);
+    const title = freeTitle(workflowTitle(result.workflow));
+    const name = freeName(result.workflow.document.document.name);
     const workflow = {
       ...result.workflow,
-      document: { ...document, document: { ...document.document, name } },
+      document: withWorkflowTitle(result.workflow.document, title, name),
     };
     addWorkflow(workflow);
-    toast.success(`Imported "${name}"`);
+    toast.success(`Imported "${title}"`);
     onSelectWorkflow(workflow);
   };
 
@@ -188,7 +185,6 @@ export function WorkflowManager({
       {creating && (
         <WorkflowNameForm
           submitLabel="Create workflow"
-          savedName={freeName}
           onSubmit={create}
           onCancel={() => {
             setCreating(false);
@@ -196,18 +192,14 @@ export function WorkflowManager({
           }}
         />
       )}
-      {workflows.length === 0 && arazzoCount === 0 && !creating && (
-        <p className="px-2 py-1 text-sp-12 text-sp-muted">No workflows yet.</p>
-      )}
       {workflows.map((workflow) => {
-        const { name } = workflow.document.document;
+        const title = workflowTitle(workflow);
         if (workflow.id === renamingId) {
           return (
             <WorkflowNameForm
               key={workflow.id}
-              initialName={name}
+              initialName={title}
               submitLabel="Rename workflow"
-              savedName={normalizeWorkflowName}
               onSubmit={(next) => rename(workflow, next)}
               onCancel={() => setRenamingId(null)}
             />
@@ -225,11 +217,11 @@ export function WorkflowManager({
                 row.focus();
               }}
               type="button"
-              className="min-w-0 flex-1 truncate rounded-sp-btn px-2 py-1.5 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
-              aria-label={`Edit workflow ${name}`}
+              className="min-w-0 flex-1 truncate rounded-sp-btn px-2 py-1.5 text-left text-sp-13 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+              aria-label={`Edit workflow ${title}`}
               onClick={() => onSelectWorkflow(workflow)}
             >
-              {name}
+              {title}
             </button>
             <div className="flex gap-1 opacity-0 pointer-coarse:opacity-100 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
               <Button
@@ -237,7 +229,7 @@ export function WorkflowManager({
                 size="icon"
                 className="h-6 w-6"
                 title="Run workflow"
-                aria-label={`Run workflow ${name}`}
+                aria-label={`Run workflow ${title}`}
                 onClick={() => {
                   onRunWorkflow(workflow);
                 }}
@@ -250,7 +242,7 @@ export function WorkflowManager({
                     variant="ghost"
                     size="icon"
                     className="h-6 w-6"
-                    aria-label={`Workflow actions for ${name}`}
+                    aria-label={`Workflow actions for ${title}`}
                   >
                     <MoreVertical className="h-3.5 w-3.5" />
                   </Button>
@@ -290,7 +282,7 @@ export function WorkflowManager({
           if (!open) setPendingDelete(null);
         }}
         title="Delete workflow?"
-        description={`“${pendingDelete?.document.document.name ?? ''}” will be permanently deleted.`}
+        description={`“${pendingDelete ? workflowTitle(pendingDelete) : ''}” will be permanently deleted.`}
         confirmText="Delete workflow"
         variant="destructive"
         onConfirm={() => pendingDelete && removeWorkflow(pendingDelete.id)}
@@ -303,20 +295,16 @@ export function WorkflowManager({
 function WorkflowNameForm({
   initialName = '',
   submitLabel,
-  savedName,
   onSubmit,
   onCancel,
 }: {
   initialName?: string;
   submitLabel: string;
-  /** What the store would keep for a typed name: only a to z, 0 to 9 and dashes. */
-  savedName: (typed: string) => string;
   onSubmit: (name: string) => void;
   onCancel: () => void;
 }) {
   const [name, setName] = useState(initialName);
-  const typed = name.trim();
-  const saved = typed ? savedName(typed) : '';
+  const typed = name.trim().replace(/\s+/g, ' ');
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (typed) onSubmit(typed);
@@ -339,11 +327,6 @@ function WorkflowNameForm({
         value={name}
         onChange={(event) => setName(event.target.value)}
       />
-      {typed && typed !== saved && (
-        <p role="status" className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
-          Saved as <b>{saved}</b>: names hold only a to z, 0 to 9 and dashes.
-        </p>
-      )}
       <div className="flex gap-2">
         <Button size="sm" type="submit" disabled={!typed}>
           {submitLabel}

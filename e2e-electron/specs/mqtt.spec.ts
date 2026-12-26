@@ -14,7 +14,8 @@ async function configureSocksProxy(page: Page, port: number, enabled: boolean): 
   const isOn = (await toggle.getAttribute('aria-checked')) === 'true';
   if (isOn !== enabled) await toggle.click();
   if (enabled) {
-    await drawer.getByRole('radio', { name: 'SOCKS5', exact: true }).click();
+    await drawer.getByRole('combobox', { name: 'Proxy type' }).click();
+    await page.getByRole('option', { name: 'SOCKS5', exact: true }).click();
     await drawer.getByPlaceholder('proxy.example.com').fill('127.0.0.1');
     await drawer.getByRole('spinbutton').fill(String(port));
   }

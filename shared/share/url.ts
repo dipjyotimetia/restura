@@ -33,7 +33,7 @@ export interface ShareLinkParts {
  * Where a share link came from. A `restura://share` deep link (any app or web
  * page can open one) downloads from public HTTPS origins only; a link the user
  * pasted, typed or opened in the address bar honours their Security settings
- * (desktop: Allow localhost / Allow private IPs).
+ * (desktop: Allow localhost / Allow private network addresses).
  */
 export type ShareLinkSource = 'deep-link' | 'user';
 

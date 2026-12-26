@@ -5,7 +5,7 @@
  * straight from the browser — the Worker's SSRF guard never sees them. This
  * in-app check is therefore the only gate, so it is stricter than the HTTP
  * pre-check: loopback and private/LAN targets are refused unless the app is a
- * Vite dev build or the user turned on "Allow private / internal IPs".
+ * Vite dev build or the user turned on "Allow private network addresses".
  * Cloud-metadata hosts are refused unconditionally (shared `validateURL`).
  *
  * Desktop never takes this path: it tunnels over IPC and the main process
@@ -19,7 +19,7 @@ import { useSettingsStore } from '@/store/useSettingsStore';
 const SOCKET_SCHEMES = ['ws:', 'wss:', 'http:', 'https:'];
 
 export interface BrowserSocketPolicyOptions {
-  /** User opt-in ("Allow private / internal IPs"); also covers loopback here. */
+  /** User opt-in ("Allow private network addresses"); also covers loopback here. */
   allowPrivateNetwork: boolean;
   /** Defaults to `import.meta.env.DEV` — local development against local servers. */
   devBuild?: boolean;
@@ -51,7 +51,7 @@ export function checkBrowserSocketTarget(
     ok: false,
     error: relaxed
       ? reason
-      : `${reason}. In the browser this connection is made directly, so loopback and private-network targets are refused — enable "Allow private / internal IPs" in Settings → Security or use the desktop app.`,
+      : `${reason}. In the browser this connection is made directly, so loopback and private-network targets are refused — enable "Allow private network addresses" in Settings → Security or use the desktop app.`,
   };
 }
 

@@ -3,7 +3,6 @@ import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { WEB_PING_UNSUPPORTED } from '@/features/websocket/lib/wsControlFrames';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 
 interface WsPingControlProps {
@@ -20,27 +19,13 @@ const SEGMENT =
 /**
  * Split "Ping" button (#919). Desktop sends a Ping control frame (optional
  * ≤125-byte payload) over IPC; the reply time shows on the button and in the log. The
- * browser WebSocket API exposes no ping/pong, so on web the control is shown
- * disabled with an explanatory tooltip.
+ * browser WebSocket API exposes no ping/pong, so on web there is no control.
  */
 export function WsPingControl({ disabled, lastRttMs, onPing }: WsPingControlProps) {
   const [open, setOpen] = useState(false);
   const [payload, setPayload] = useState('');
 
-  if (!hasCapability('websocket.ping')) {
-    return (
-      <span title={WEB_PING_UNSUPPORTED} className="inline-flex" data-testid="ws-ping-web">
-        <button
-          type="button"
-          disabled
-          aria-label="Send ping (desktop only)"
-          className={`${SEGMENT} px-2.5 rounded-sp-btn pointer-events-none`}
-        >
-          Ping
-        </button>
-      </span>
-    );
-  }
+  if (!hasCapability('websocket.ping')) return null;
 
   const error = pingPayloadError(payload);
   const submit = () => {

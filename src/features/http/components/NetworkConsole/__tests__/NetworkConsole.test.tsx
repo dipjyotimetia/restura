@@ -6,6 +6,7 @@ import { useConsoleStore } from '@/store/useConsoleStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { emitStreamEvent, useStreamTimelineStore } from '@/store/useStreamTimelineStore';
 import NetworkConsole from '..';
+import { ConsoleBusy } from '../ConsoleEmpty';
 import { entry } from './entry';
 
 const desktop = vi.hoisted(() => ({
@@ -376,7 +377,8 @@ describe('panel', () => {
     act(() => writeUrlChoice('console', 'messages'));
     expect(screen.getByRole('tab', { name: 'Messages' })).toHaveAttribute('aria-selected', 'true');
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Network' }));
-    expect(readUrlChoice('console')).toBeNull();
+    // The key stays while the console is open.
+    expect(readUrlChoice('console')).toBe('network');
   });
 
   it('resizes from the keyboard within its limits', () => {
@@ -427,6 +429,26 @@ describe('panel', () => {
     expect(screen.getByText('Paused')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Resume capture' }));
     expect(useConsoleStore.getState().captureEnabled).toBe(true);
+  });
+
+  it('offers Pause only where capture fills the tab', () => {
+    render(<NetworkConsole />);
+    const pause = () => screen.queryByRole('button', { name: 'Pause capture' });
+    for (const [tab, offered] of [
+      ['Scripts', false],
+      ['Streams', true],
+      ['Messages', true],
+      ['Network', true],
+    ] as const) {
+      fireEvent.mouseDown(screen.getByRole('tab', { name: tab }));
+      expect(pause() !== null, tab).toBe(offered);
+    }
+  });
+
+  it('shows no words while a tab loads', () => {
+    render(<ConsoleBusy />);
+    expect(screen.getByRole('status')).toHaveClass('sr-only');
+    expect(screen.getByRole('status').parentElement).toHaveAttribute('aria-busy', 'true');
   });
 
   it('clears the open tab only', async () => {

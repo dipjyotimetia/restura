@@ -1,4 +1,4 @@
-import { act, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -45,6 +45,20 @@ describe('WebSocketClient target bar', () => {
     expect(screen.queryByTestId('websocket-status')).toBeNull();
   });
 
+  it('connects on Ctrl+Enter while disconnected, and only then', async () => {
+    const id = seed({ status: 'disconnected', url: 'wss://echo.example' });
+    render(<WebSocketClient />);
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    await vi.waitFor(() => expect(manager.connect).toHaveBeenCalledOnce());
+    expect(manager.connect.mock.calls[0]?.[0]).toBe(id);
+    act(() => {
+      seed({ status: 'connected' });
+    });
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    await act(async () => {});
+    expect(manager.connect).toHaveBeenCalledOnce();
+  });
+
   it('offers Cancel while connecting, which closes the socket', async () => {
     const id = seed({ status: 'connecting', url: 'wss://echo.example' });
     render(<WebSocketClient />);
@@ -67,7 +81,7 @@ describe('WebSocketClient target bar', () => {
       'aria-live',
       'off'
     );
-    expect(screen.getByText('No messages yet.')).toBeTruthy();
+    expect(screen.getByText('No messages yet')).toBeTruthy();
   });
 
   it('keeps Options readable but locked while connected, with what the server accepted', async () => {

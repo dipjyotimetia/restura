@@ -1,6 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { flattenMcpArgumentFields, McpInvokeForm } from '@/features/mcp/components/McpInvokeForm';
+import {
+  flattenMcpArgumentFields,
+  McpInvokeForm,
+  type McpInvokeTab,
+} from '@/features/mcp/components/McpInvokeForm';
 import { mcpResolverForScope } from '@/features/mcp/lib/mcpArgumentVariables';
 import type { McpToolDescriptor } from '@/types';
 
@@ -22,7 +26,7 @@ describe('McpInvokeForm', () => {
     render(
       <McpInvokeForm tab="events" tool={null} prompt={null} onCall={vi.fn()} onGet={vi.fn()} />
     );
-    expect(screen.getByText('Choose a tool or prompt.')).toBeInTheDocument();
+    expect(screen.getByText('Choose a tool or prompt')).toBeInTheDocument();
   });
 
   it('keeps schema flattening at the invocation boundary', () => {
@@ -690,17 +694,17 @@ describe('McpInvokeForm {{var}} resolution (#890)', () => {
   });
 
   it.each([
-    ['resources', 'Choose a resource to read.'],
-    ['log', 'Choose a tool or prompt.'],
-    ['tools', 'Choose a tool or prompt.'],
-    ['prompts', 'Choose a tool or prompt.'],
+    ['resources', 'Choose a resource to read'],
+    ['log', 'Choose a tool or prompt'],
+    ['tools', 'Choose a tool or prompt'],
+    ['prompts', 'Choose a tool or prompt'],
   ] as const)('says what to do on the empty %s tab', (tab, hint) => {
     render(<McpInvokeForm tab={tab} tool={null} prompt={null} onCall={vi.fn()} onGet={vi.fn()} />);
     expect(screen.getByText(hint)).toBeInTheDocument();
   });
 
   it('points at the next step while there is no session, or no list on screen', () => {
-    const form = (props: { connected?: boolean; catalogOpen?: boolean }) => (
+    const form = (props: { connected?: boolean; listOpen?: boolean; tab?: McpInvokeTab }) => (
       <McpInvokeForm
         tab="tools"
         tool={null}
@@ -711,9 +715,13 @@ describe('McpInvokeForm {{var}} resolution (#890)', () => {
       />
     );
     const { rerender } = render(form({ connected: false }));
-    expect(screen.getByText('Connect to a server to list its tools.')).toBeInTheDocument();
-    rerender(form({ catalogOpen: false }));
-    expect(screen.getByText('Open Tools to choose a tool or prompt.')).toBeInTheDocument();
+    expect(screen.getByText('Connect to a server to list its tools')).toBeInTheDocument();
+    for (const tab of ['resources', 'prompts'] as const) {
+      rerender(form({ connected: false, tab }));
+      expect(screen.getByText(`Connect to a server to list its ${tab}`)).toBeInTheDocument();
+    }
+    rerender(form({ listOpen: false }));
+    expect(screen.getByText('Show the list to choose a tool or prompt')).toBeInTheDocument();
   });
 
   it('cannot call a saved tool before there is a session', () => {

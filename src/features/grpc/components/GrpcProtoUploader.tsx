@@ -105,7 +105,7 @@ export default function GrpcProtoUploader({
             title={protoFileName ?? 'Upload .proto files, a folder or a descriptor set'}
             className="max-w-[180px]"
           >
-            <Upload />
+            <Upload className={cn('hidden', !protoFileName && '@max-[560px]:block')} />
             <span className={cn('truncate', !protoFileName && '@max-[560px]:sr-only')}>
               {protoFileName ?? 'Upload .proto'}
             </span>

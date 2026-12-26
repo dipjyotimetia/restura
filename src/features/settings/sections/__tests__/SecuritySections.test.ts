@@ -428,17 +428,18 @@ describe('SecretsSection', () => {
 
 describe('SecuritySection', () => {
   it('keeps what private addresses means one keypress away', async () => {
+    platformMock.electron = false;
     render(createElement(SecuritySection));
-    screen.getByRole('button', { name: 'About Allow private / internal IPs' }).focus();
+    screen.getByRole('button', { name: 'About Allow private network addresses' }).focus();
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
-      /192\.168\.x.*Cloud metadata addresses stay blocked/
+      /192\.168\.x.*Cloud metadata addresses stay blocked.*also apply their own network rules/
     );
   });
 
   it('warns in view only while private addresses are allowed', async () => {
     const user = userEvent.setup();
     render(createElement(SecuritySection));
-    const toggle = screen.getByLabelText('Allow private and internal IP addresses');
+    const toggle = screen.getByLabelText('Allow private network addresses');
     expect(screen.queryByRole('note')).toBeNull();
     await user.click(toggle);
     expect(screen.getByRole('note')).toHaveTextContent(

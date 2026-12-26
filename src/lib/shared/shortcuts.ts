@@ -166,7 +166,10 @@ export function formatCombo(combo: string, mac: boolean, range?: string): string
   return keys;
 }
 
-/** Shortcut-sheet rows for the current platform, grouped, skipping unavailable ones. */
+/**
+ * Shortcut-sheet rows for the current platform, grouped, skipping unavailable
+ * ones and the one that opens the sheet itself.
+ */
 export function shortcutSheet(
   electron: boolean,
   mac: boolean
@@ -174,7 +177,7 @@ export function shortcutSheet(
   const groups: ShortcutGroup[] = ['General', 'Request', 'Tabs'];
   return groups.map((title) => ({
     title,
-    shortcuts: SHORTCUTS.filter((s) => s.group === title).flatMap((s) => {
+    shortcuts: SHORTCUTS.filter((s) => s.group === title && s.id !== 'shortcuts').flatMap((s) => {
       const combo = electron ? s.desktop : s.web;
       return combo ? [{ keys: formatCombo(combo, mac, s.range), description: s.label }] : [];
     }),

@@ -60,6 +60,11 @@ describe('SettingsDrawer', () => {
       <SettingsDrawer open onOpenChange={vi.fn()} initialSection="requests" />
     );
     expect(screen.getAllByLabelText('Default timeout in seconds')).not.toHaveLength(0);
+    // The browser decides about certificates on web, so the setting is not offered there.
+    expect(screen.queryByLabelText('Verify SSL certificates')).toBeNull();
+    vi.mocked(isElectron).mockReturnValue(true);
+    rerender(<SettingsDrawer open onOpenChange={vi.fn()} initialSection="appearance" />);
+    rerender(<SettingsDrawer open onOpenChange={vi.fn()} initialSection="requests" />);
     expect(screen.getByLabelText('Verify SSL certificates')).toBeInTheDocument();
 
     rerender(<SettingsDrawer open onOpenChange={vi.fn()} initialSection="proxy" />);
@@ -73,7 +78,7 @@ describe('SettingsDrawer', () => {
     render(<SettingsDrawer open onOpenChange={vi.fn()} initialSection="appearance" />);
 
     // The non-default amber preset.
-    const amber = screen.getByRole('button', { name: /accent #f59e0b/i });
+    const amber = screen.getByRole('button', { name: 'Accent amber' });
     await user.click(amber);
 
     expect(useSettingsStore.getState().settings.accent).toBe('#f59e0b');
@@ -83,14 +88,14 @@ describe('SettingsDrawer', () => {
     useSettingsStore.getState().updateSettings({ accent: '#22c55e' });
     render(<SettingsDrawer open onOpenChange={vi.fn()} initialSection="appearance" />);
 
-    const green = screen.getByRole('button', { name: /accent #22c55e/i });
+    const green = screen.getByRole('button', { name: 'Accent green' });
     expect(green).toHaveAttribute('aria-pressed', 'true');
   });
 
   it.each([
-    // general, appearance, requests, proxy, certificates, security, data, updates, shortcuts, about.
-    ['web', false, 10],
-    // …and secrets, ai and mcp, where nothing works without the desktop app.
+    // general, appearance, requests, proxy, security, data, updates, shortcuts, about.
+    ['web', false, 9],
+    // …and certificates, secrets, ai and mcp, where nothing works without the desktop app.
     ['desktop', true, 13],
   ])('lists the sections that work on %s', (_name, electron, count) => {
     vi.mocked(isElectron).mockReturnValue(electron);
@@ -109,32 +114,29 @@ describe('SettingsDrawer', () => {
   it('Certificates section is no longer a stub — renders the client cert UI on desktop', () => {
     vi.mocked(isElectron).mockReturnValue(true);
     render(<SettingsDrawer open onOpenChange={vi.fn()} initialSection="certificates" />);
-    // The restored UI surfaces a "PFX / P12" format pill from CertificateOverride.
-    expect(screen.getByText(/PFX \/ P12/i)).toBeInTheDocument();
+    // The restored UI surfaces a "PFX or P12" format pill from CertificateOverride.
+    expect(screen.getByText(/PFX or P12/i)).toBeInTheDocument();
     // …and the CA paste textarea is wired.
     expect(screen.getByLabelText('PEM bundle')).toBeInTheDocument();
   });
 
-  it('Certificates section on web refuses client key material but keeps CA bundles', () => {
+  it('Certificates section on web refuses client key material and says it needs the desktop app', () => {
     render(<SettingsDrawer open onOpenChange={vi.fn()} initialSection="certificates" />);
     // mTLS is desktop-only (`http.mtls`): no key/.pfx editor on web (ADR-0007).
-    expect(screen.queryByText(/PFX \/ P12/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/PFX or P12/i)).not.toBeInTheDocument();
     expect(screen.queryByText('Client certificate (mTLS)')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /add client certificate/i })).toBeNull();
-    expect(screen.getByText('Desktop only')).toHaveAttribute(
-      'aria-description',
-      expect.stringContaining('client certificates')
-    );
-    expect(screen.getByLabelText('PEM bundle')).toBeInTheDocument();
+    expect(screen.queryByLabelText('PEM bundle')).toBeNull();
+    expect(screen.getByText(/needs the Restura desktop app/)).toBeInTheDocument();
   });
 
   it('renders the network security controls from the feature-owned section', () => {
     render(<SettingsDrawer open onOpenChange={vi.fn()} initialSection="security" />);
 
     expect(screen.getByLabelText('Allow localhost')).toBeInTheDocument();
-    expect(screen.getByLabelText('Allow private and internal IP addresses')).toBeInTheDocument();
+    expect(screen.getByLabelText('Allow private network addresses')).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'About Allow private / internal IPs' })
+      screen.getByRole('button', { name: 'About Allow private network addresses' })
     ).toBeInTheDocument();
   });
 

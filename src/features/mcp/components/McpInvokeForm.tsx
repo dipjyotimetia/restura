@@ -79,7 +79,7 @@ interface McpInvokeFormProps {
   /** Whether there is a session to call. */
   connected?: boolean;
   /** Whether the list to choose from is on screen. */
-  catalogOpen?: boolean;
+  listOpen?: boolean;
 }
 
 /** The invocation surface deliberately delegates transport work to the builder-owned client. */
@@ -97,11 +97,11 @@ export function McpInvokeForm({
   getResolver,
   runningCall,
   connected = true,
-  catalogOpen = true,
+  listOpen = true,
 }: McpInvokeFormProps) {
   const ownCall = useMcpRunningCall();
   const live = runningCall ?? ownCall;
-  const empty = <EmptyMcpInvokeForm tab={tab} connected={connected} catalogOpen={catalogOpen} />;
+  const empty = <EmptyMcpInvokeForm tab={tab} connected={connected} listOpen={listOpen} />;
   if (tab === 'tools' && tool)
     return (
       <InvokeToolForm
@@ -577,17 +577,20 @@ function InvokeTitle({ name }: { name: string }) {
 function EmptyMcpInvokeForm({
   tab,
   connected,
-  catalogOpen,
+  listOpen,
 }: {
   tab: McpInvokeTab;
   connected: boolean;
-  catalogOpen: boolean;
+  listOpen: boolean;
 }) {
-  if (!connected) return <LogEmpty>Connect to a server to list its tools.</LogEmpty>;
-  if (!catalogOpen) return <LogEmpty>Open Tools to choose a tool or prompt.</LogEmpty>;
+  if (!connected) {
+    const noun = tab === 'resources' || tab === 'prompts' ? tab : 'tools';
+    return <LogEmpty>Connect to a server to list its {noun}</LogEmpty>;
+  }
+  if (!listOpen) return <LogEmpty>Show the list to choose a tool or prompt</LogEmpty>;
   return (
     <LogEmpty>
-      {tab === 'resources' ? 'Choose a resource to read.' : 'Choose a tool or prompt.'}
+      {tab === 'resources' ? 'Choose a resource to read' : 'Choose a tool or prompt'}
     </LogEmpty>
   );
 }

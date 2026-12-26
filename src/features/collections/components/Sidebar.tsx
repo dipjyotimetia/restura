@@ -580,7 +580,6 @@ function Sidebar({ offerSample = true, onItemOpened, onOpenImport }: SidebarProp
             filter={historyFilter}
             presentFilters={presentFilters}
             searchQuery={searchQuery}
-            staggerInitial={staggerInitial}
             totalHistoryCount={totalHistoryCount}
             onLoadHistoryItem={handleLoadHistoryItem}
             onLoadMore={handleLoadMore}

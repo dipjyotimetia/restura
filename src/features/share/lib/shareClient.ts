@@ -6,8 +6,8 @@
  * - opening this app's own links fetches its API directly; others go through an
  *   SSRF-guarded download: on web the Worker's `/api/import/fetch` (public
  *   origins only), on desktop the `deepLinks.fetchShare` IPC. A link the user
- *   pasted honours their Security settings (Allow localhost / Allow private
- *   IPs) so a self-host share on the LAN opens, as with the CLI's --allow-*
+ *   pasted honours their Security settings (Allow localhost, Allow private
+ *   network addresses) so a self-host share on the LAN opens, as with the CLI's --allow-*
  *   flags; a `restura://share` deep link stays public HTTPS only. Only the
  *   share id is ever sent; the key stays in this renderer.
  */

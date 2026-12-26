@@ -2,8 +2,7 @@ import { Star, X } from 'lucide-react';
 import { useState } from 'react';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Button } from '@/components/ui/button';
-import { Stagger, StaggerItem } from '@/components/ui/motion';
-import { protocolLabel, RequestChip } from '@/components/ui/spatial';
+import { protocolLabel, RequestChip, requestChipProps } from '@/components/ui/spatial';
 import { TabsContent } from '@/components/ui/tabs';
 import { getStatusTextColor, httpLikeStatus } from '@/lib/shared/console-format';
 import { cn } from '@/lib/shared/utils';
@@ -15,6 +14,7 @@ import {
   historySessionSummary,
   historyTarget,
   historyTime,
+  splitTarget,
 } from '../lib/sidebarSearch';
 import { SidebarEmptyState } from './SidebarEmptyState';
 
@@ -28,7 +28,6 @@ interface SidebarHistoryPanelProps {
   /** The filters that would show something. */
   presentFilters: readonly HistoryFilter[];
   searchQuery: string;
-  staggerInitial: false | 'hidden';
   totalHistoryCount: number;
   onLoadHistoryItem: (itemId: string) => void;
   onLoadMore: () => void;
@@ -45,7 +44,6 @@ export function SidebarHistoryPanel({
   filter,
   presentFilters,
   searchQuery,
-  staggerInitial,
   totalHistoryCount,
   onLoadHistoryItem,
   onLoadMore,
@@ -114,82 +112,17 @@ export function SidebarHistoryPanel({
         groupHistory(filteredHistory).map((group) => (
           <section key={group.bucket} aria-label={group.bucket} className="mb-2">
             <h3 className="px-1.5 pb-1 text-sp-11 font-medium text-sp-dim">{group.bucket}</h3>
-            <Stagger className="flex flex-col gap-0.5" initial={staggerInitial}>
-              {group.items.map((item) => (
-                <StaggerItem
-                  key={item.id}
-                  className="group relative px-1.5 py-1.5 rounded-sp-btn hover:bg-sp-hover transition-colors focus-within:bg-sp-hover"
-                >
-                  {/* Full-row button underneath the content, so the row is
-                      keyboard-reachable without nesting the favorite button
-                      inside another button. */}
-                  <button
-                    type="button"
-                    onClick={() => onLoadHistoryItem(item.id)}
-                    aria-label={`Open ${
-                      item.request.type === 'http'
-                        ? item.request.method
-                        : protocolLabel(item.request.type)
-                    } ${historyTarget(item)}`}
-                    title={[historyTarget(item), historySessionSummary(item)]
-                      .filter(Boolean)
-                      .join('\n')}
-                    className="absolute inset-0 rounded-sp-btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
-                  />
-                  <div className="pointer-events-none relative flex items-center gap-1.5 mb-1">
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="pointer-events-auto h-6 w-6"
-                      onClick={(event) => {
-                        event.stopPropagation();
-                        onToggleFavorite(item.id);
-                      }}
-                      aria-label={
-                        favorites.includes(item.id) ? 'Remove from favorites' : 'Add to favorites'
-                      }
-                    >
-                      <Star
-                        className={cn(
-                          'h-3.5 w-3.5',
-                          favorites.includes(item.id) ? 'text-warning fill-warning' : 'text-sp-dim'
-                        )}
-                      />
-                    </Button>
-                    <RequestChip
-                      type={item.request.type}
-                      method={item.request.type === 'http' ? item.request.method : undefined}
-                    />
-                    {item.response && (
-                      <HistoryStatus
-                        status={httpLikeStatus(item.request.type, item.response.status)}
-                      />
-                    )}
-                    {onRemoveHistoryItem && (
-                      <Button
-                        variant="ghost"
-                        size="icon"
-                        className="pointer-events-auto ml-auto h-6 w-6 opacity-0 pointer-coarse:opacity-100 group-hover:opacity-100 focus-visible:opacity-100 group-focus-within:opacity-100"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          onRemoveHistoryItem(item.id);
-                        }}
-                        aria-label="Remove from history"
-                      >
-                        <X className="h-3.5 w-3.5 text-sp-dim" />
-                      </Button>
-                    )}
-                  </div>
-                  {/* Two lines: requests to one endpoint differ at the end, in the query. */}
-                  <p className="pointer-events-none relative text-xs font-mono line-clamp-2 break-all pl-6 mb-1 text-foreground">
-                    {historyTarget(item)}
-                  </p>
-                  <span className="pointer-events-none relative text-sp-11 text-sp-dim pl-6 block">
-                    {historyTime(item.timestamp, group.bucket)}
-                  </span>
-                </StaggerItem>
-              ))}
-            </Stagger>
+            {group.items.map((item) => (
+              <HistoryRow
+                key={item.id}
+                item={item}
+                time={historyTime(item.timestamp, group.bucket)}
+                isFavorite={favorites.includes(item.id)}
+                onLoad={() => onLoadHistoryItem(item.id)}
+                onToggleFavorite={() => onToggleFavorite(item.id)}
+                onRemove={onRemoveHistoryItem && (() => onRemoveHistoryItem(item.id))}
+              />
+            ))}
           </section>
         ))
       )}
@@ -207,10 +140,90 @@ export function SidebarHistoryPanel({
   );
 }
 
-function HistoryStatus({ status }: { status: number }) {
+function HistoryRow({
+  item,
+  time,
+  isFavorite,
+  onLoad,
+  onToggleFavorite,
+  onRemove,
+}: {
+  item: HistoryItem;
+  time: string;
+  isFavorite: boolean;
+  onLoad: () => void;
+  onToggleFavorite: () => void;
+  onRemove: (() => void) | undefined;
+}) {
+  const { request, response } = item;
+  const target = historyTarget(item);
+  const { host, path } = splitTarget(target);
+  const status = response && httpLikeStatus(request.type, response.status);
   return (
-    <span className={cn('font-mono text-sp-11 font-semibold', getStatusTextColor(status))}>
-      {status || 'Failed'}
-    </span>
+    <div className="group relative flex h-7 pointer-coarse:h-9 items-center gap-1.5 rounded-sp-btn px-1.5 transition-colors hover:bg-sp-hover focus-within:bg-sp-hover">
+      {/* Full-row button underneath the content, so the row is
+          keyboard-reachable without nesting the favorite button
+          inside another button. */}
+      <button
+        type="button"
+        onClick={onLoad}
+        aria-label={`Open ${
+          request.type === 'http' ? request.method : protocolLabel(request.type)
+        } ${target}`}
+        title={[target, new Date(item.timestamp).toLocaleString(), historySessionSummary(item)]
+          .filter(Boolean)
+          .join('\n')}
+        className="absolute inset-0 rounded-sp-btn focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+      />
+      <div className="pointer-events-none relative flex min-w-0 flex-1 items-center gap-1.5">
+        <RequestChip {...requestChipProps(request)} />
+        <span
+          className={cn(
+            'min-w-5 shrink-0 font-mono text-sp-11 font-semibold',
+            status !== undefined && getStatusTextColor(status)
+          )}
+        >
+          {status === 0 ? 'Failed' : status}
+        </span>
+        {/* The host gives way first: rows of one server differ in the path. */}
+        <span className="flex min-w-0 flex-1 font-mono text-xs text-foreground">
+          <span className="min-w-0 shrink-[1000] truncate">{host}</span>
+          <span className="min-w-0 truncate">{path}</span>
+        </span>
+        {isFavorite && (
+          <Star className="size-3 shrink-0 fill-warning text-warning group-hover:invisible group-has-focus-visible:invisible pointer-coarse:hidden" />
+        )}
+      </div>
+      {/* The actions take the place of the time, so nothing moves on hover. On touch both show. */}
+      <div className="pointer-events-none relative flex min-w-12 shrink-0 items-center justify-end">
+        <span className="text-sp-11 text-sp-dim tabular-nums pointer-fine:group-hover:invisible pointer-fine:group-has-focus-visible:invisible">
+          {time}
+        </span>
+        <div className="absolute right-0 flex opacity-0 group-hover:opacity-100 group-has-focus-visible:opacity-100 pointer-coarse:static pointer-coarse:opacity-100">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="pointer-events-auto size-6"
+            onClick={onToggleFavorite}
+            aria-label={isFavorite ? 'Remove from favorites' : 'Add to favorites'}
+          >
+            <Star
+              className={cn('size-3.5', isFavorite ? 'fill-warning text-warning' : 'text-sp-dim')}
+            />
+          </Button>
+          {onRemove && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="pointer-events-auto size-6"
+              onClick={onRemove}
+              aria-label="Remove from history"
+            >
+              <X className="size-3.5 text-sp-dim" />
+            </Button>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }

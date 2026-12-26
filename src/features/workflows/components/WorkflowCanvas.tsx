@@ -14,12 +14,8 @@ import {
 import '@xyflow/react/dist/style.css';
 import { owsResourceId } from '@shared/ows/bindings';
 import { type ReactNode, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { DraftNumberInput } from '@/components/shared/DraftNumberInput';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { HelpTip, RequestChip } from '@/components/ui/spatial';
-import { wholeNumber } from '@/hooks/useNumberDraft';
+import { RequestChip } from '@/components/ui/spatial';
 import { cn } from '@/lib/shared/utils';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { isTextEditingTarget, type UndoableUpdate } from '../hooks/useUndoable';
@@ -30,14 +26,14 @@ import {
   appendBlock,
   BLOCK_LABELS,
   boundRequestName,
+  boundRequestPath,
   type ContainerPath,
   containerPaths,
   createBlock,
   removeInside,
 } from '../lib/workflowBlocks';
+import { WorkflowBlockSettings } from './WorkflowBlockSettings';
 import './WorkflowCanvas.css';
-import { WorkflowContainerBlocks } from './WorkflowContainerBlocks';
-import { WorkflowSetKeyInput } from './WorkflowSetKeyInput';
 
 interface WorkflowCanvasProps {
   collectionId: string;
@@ -61,8 +57,6 @@ const SET_VALUES: ReadonlyArray<{ label: string; value: unknown; title?: string 
 /** Past this many blocks a graph no longer fits the view, and the overview map helps. */
 const MINIMAP_MIN_BLOCKS = 12;
 
-const NAMEABLE = /^[A-Za-z_$][\w$]*$/;
-
 const requestType = (binding: WorkflowBlock['binding']) =>
   binding && 'protocol' in binding ? 'graphql' : 'http';
 
@@ -71,7 +65,13 @@ function nodeLabel(block: WorkflowBlock): { kind: ReactNode; detail: ReactNode }
   if (block.kind === 'call') {
     return {
       kind: <RequestChip type={requestType(block.binding)} method={block.method ?? 'HTTP'} />,
-      detail: block.binding ? boundRequestName(block.binding.resourceId) : 'No request',
+      detail: block.binding ? (
+        <span title={boundRequestPath(block.binding.resourceId)}>
+          {boundRequestName(block.binding.resourceId)}
+        </span>
+      ) : (
+        'No request'
+      ),
     };
   }
   const kind = block.kind === 'do' && block.condition ? 'Condition' : BLOCK_LABELS[block.kind];
@@ -170,6 +170,7 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
   const paths = selected ? containerPaths(selected) : [];
   const insidePath = paths.find(({ path }) => path === chosenPath) ?? paths[0];
   const flow = useReactFlow();
+  const surfaceRef = useRef<HTMLElement>(null);
   const terminalPositions = useMemo(() => {
     const first = model.blocks[0];
     const last = model.blocks.at(-1);
@@ -264,6 +265,28 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
     setSelectedId(null);
   };
 
+  // The settings beside the canvas take their room from its right (or bottom)
+  // edge. The graph stays where it is, unless they would cover the block itself.
+  const reveal = () => {
+    const surface = surfaceRef.current;
+    if (!selected || !surface?.clientWidth) return;
+    const { x, y, zoom } = flow.getViewport();
+    const { width, height } = measured[selected.id] ?? { width: 220, height: 40 };
+    const right = (selected.position.x + width) * zoom + x + 24;
+    const bottom = (selected.position.y + height) * zoom + y + 24;
+    const dx = Math.max(0, right - surface.clientWidth);
+    const dy = Math.max(0, bottom - surface.clientHeight);
+    if (dx === 0 && dy === 0) return;
+    void flow.setViewport({ x: x - dx, y: y - dy, zoom }, { duration: 200 });
+  };
+  // Only selecting a block moves the view, not each edit.
+  const revealRef = useRef(reveal);
+  revealRef.current = reveal;
+  const shownId = selected?.id;
+  useEffect(() => {
+    if (shownId) revealRef.current();
+  }, [shownId]);
+
   // Delete / Backspace removes the selected block. Clicking a React Flow node
   // doesn't move focus into the canvas, so listen on the document (the
   // builder is modal) — but never while the user is typing in a field.
@@ -316,7 +339,14 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
     });
 
   return (
-    <div className="workflow-canvas grid h-full min-h-[420px] min-w-0 grid-cols-[230px_minmax(0,1fr)_260px] gap-3 max-lg:grid-cols-[190px_minmax(0,1fr)_220px] max-md:grid-cols-1 max-md:grid-rows-[170px_minmax(240px,1fr)_auto]">
+    <div
+      className={cn(
+        'workflow-canvas grid h-full min-h-[420px] min-w-0 gap-3 max-md:grid-cols-1',
+        selected
+          ? 'grid-cols-[230px_minmax(0,1fr)_260px] max-lg:grid-cols-[190px_minmax(0,1fr)_220px] max-md:grid-rows-[170px_minmax(240px,1fr)_auto]'
+          : 'grid-cols-[230px_minmax(0,1fr)] max-lg:grid-cols-[190px_minmax(0,1fr)] max-md:grid-rows-[170px_minmax(240px,1fr)]'
+      )}
+    >
       <aside aria-label="Block palette" className="space-y-5 overflow-auto p-1">
         <PaletteGroup label="Add block" columns>
           {(['do', 'for', 'try'] as const).map((kind) => (
@@ -360,7 +390,7 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
               onClick={() => addRequest(request)}
             >
               <RequestChip type={request.workflowProtocol ?? 'http'} method={request.method} />
-              <span className="min-w-0 truncate">{request.path}</span>
+              <span className="min-w-0 truncate">{request.name}</span>
             </PaletteButton>
           ))}
           {requests.length === 0 && (
@@ -368,7 +398,10 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
           )}
         </PaletteGroup>
       </aside>
-      <main className="workflow-canvas__surface min-w-0 overflow-hidden rounded-sp-card">
+      <main
+        ref={surfaceRef}
+        className="workflow-canvas__surface min-w-0 overflow-hidden rounded-sp-card"
+      >
         <ReactFlow
           nodes={nodes}
           edges={edges}
@@ -404,203 +437,18 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
           {model.blocks.length > MINIMAP_MIN_BLOCKS && <MiniMap pannable zoomable />}
         </ReactFlow>
       </main>
-      <aside aria-label="Block settings" className="overflow-auto p-1 max-md:max-h-[220px]">
-        {selected ? (
-          <div className="space-y-4">
-            <div>
-              <div className="flex h-5 items-center gap-1">
-                <Label htmlFor="workflow-block-name" className="text-xs">
-                  Block name
-                </Label>
-                {selected.kind === 'call' && NAMEABLE.test(selected.name) && (
-                  <HelpTip label="Block name">
-                    Later steps read the response as <code>{`\${.${selected.name}.body}`}</code>.
-                  </HelpTip>
-                )}
-              </div>
-              <Input
-                id="workflow-block-name"
-                className="mt-1"
-                value={selected.name}
-                onChange={(event) =>
-                  onFieldChange(
-                    updateBlock(model, selected.id, (block) => ({
-                      ...block,
-                      name: event.target.value,
-                    }))
-                  )
-                }
-              />
-              {selected.kind === 'call' && !NAMEABLE.test(selected.name) && (
-                <p role="status" className="mt-2 text-xs text-warning">
-                  Later steps cannot read this response. Use only letters, digits and _ in the name.
-                </p>
-              )}
-            </div>
-            {selected.kind !== 'call' && (
-              <div>
-                <Label htmlFor="workflow-condition" className="text-xs">
-                  Run when (optional)
-                </Label>
-                <Input
-                  id="workflow-condition"
-                  className="mt-1 font-mono text-xs"
-                  placeholder="${.enabled}"
-                  value={selected.condition ?? ''}
-                  onChange={(event) =>
-                    onFieldChange(
-                      updateBlock(model, selected.id, (block) => ({
-                        ...block,
-                        ...(event.target.value
-                          ? { condition: event.target.value }
-                          : { condition: undefined }),
-                      }))
-                    )
-                  }
-                />
-              </div>
-            )}
-            {selected.kind === 'wait' && (
-              <div>
-                <Label htmlFor="workflow-wait-ms" className="text-xs">
-                  Wait (milliseconds)
-                </Label>
-                <DraftNumberInput
-                  id="workflow-wait-ms"
-                  min={0}
-                  className="mt-1"
-                  value={selected.wait?.milliseconds ?? 0}
-                  toSaved={wholeNumber(0)}
-                  onValueChange={(milliseconds) =>
-                    onFieldChange(
-                      updateBlock(model, selected.id, (b) => ({ ...b, wait: { milliseconds } }))
-                    )
-                  }
-                />
-              </div>
-            )}
-            {selected.kind === 'set' && (
-              <div>
-                <div className="flex h-5 items-center gap-1">
-                  <Label htmlFor="workflow-set-key" className="text-xs">
-                    Store as
-                  </Label>
-                  <HelpTip label="Store as">
-                    Later steps read the value by this name. Edit the value itself in the JSON tab.
-                  </HelpTip>
-                </div>
-                <WorkflowSetKeyInput
-                  key={selected.id}
-                  id="workflow-set-key"
-                  set={selected.set ?? { value: null }}
-                  onRename={(set) =>
-                    onFieldChange(updateBlock(model, selected.id, (block) => ({ ...block, set })))
-                  }
-                />
-              </div>
-            )}
-            {insidePath && (
-              <WorkflowContainerBlocks
-                block={selected}
-                path={insidePath.path}
-                onPathChange={setChosenPath}
-                onRemove={(path, childId) =>
-                  onChange(removeInside(model, selected.id, path, childId))
-                }
-              />
-            )}
-            {selected.kind === 'for' && (
-              <div className="space-y-3">
-                <div>
-                  <Label htmlFor="workflow-for-source" className="text-xs">
-                    Array path
-                  </Label>
-                  <Input
-                    id="workflow-for-source"
-                    className="mt-1 font-mono text-xs"
-                    value={selected.for?.in ?? '${.value}'}
-                    onChange={(event) =>
-                      onFieldChange(
-                        updateBlock(model, selected.id, (block) => ({
-                          ...block,
-                          for: { ...(block.for ?? { each: 'item' }), in: event.target.value },
-                        }))
-                      )
-                    }
-                  />
-                </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <div>
-                    <Label htmlFor="workflow-for-item" className="text-xs">
-                      Item name
-                    </Label>
-                    <Input
-                      id="workflow-for-item"
-                      className="mt-1 font-mono text-xs"
-                      value={selected.for?.each ?? 'item'}
-                      onChange={(event) =>
-                        onFieldChange(
-                          updateBlock(model, selected.id, (block) => ({
-                            ...block,
-                            for: {
-                              ...(block.for ?? { in: '${.value}' }),
-                              each: event.target.value,
-                            },
-                          }))
-                        )
-                      }
-                    />
-                  </div>
-                  <div>
-                    <Label htmlFor="workflow-for-index" className="text-xs">
-                      Index name
-                    </Label>
-                    <Input
-                      id="workflow-for-index"
-                      className="mt-1 font-mono text-xs"
-                      value={selected.for?.at ?? ''}
-                      onChange={(event) =>
-                        onFieldChange(
-                          updateBlock(model, selected.id, (block) => {
-                            const { at: _at, ...withoutIndex } = block.for ?? {
-                              each: 'item',
-                              in: '${.value}',
-                            };
-                            return {
-                              ...block,
-                              for: {
-                                ...withoutIndex,
-                                ...(event.target.value ? { at: event.target.value } : {}),
-                              },
-                            };
-                          })
-                        )
-                      }
-                    />
-                  </div>
-                </div>
-              </div>
-            )}
-            {selected.kind === 'call' && !selected.binding && (
-              <p className="text-xs text-warning">
-                No saved request is linked. Delete this block and add a saved request.
-              </p>
-            )}
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="w-full text-destructive"
-              onClick={deleteSelected}
-              title="Delete block (Delete or Backspace)"
-            >
-              Delete block
-            </Button>
-          </div>
-        ) : (
-          <p className="text-xs text-muted-foreground">Select a block to edit it.</p>
-        )}
-      </aside>
+      {selected && (
+        <WorkflowBlockSettings
+          block={selected}
+          insidePath={insidePath?.path}
+          onInsidePathChange={setChosenPath}
+          onEdit={(update) => onFieldChange(updateBlock(model, selected.id, update))}
+          onRemoveInside={(path, childId) =>
+            onChange(removeInside(model, selected.id, path, childId))
+          }
+          onDelete={deleteSelected}
+        />
+      )}
     </div>
   );
 }

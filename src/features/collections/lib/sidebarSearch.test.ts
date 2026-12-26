@@ -10,6 +10,7 @@ import {
   historyTarget,
   historyTime,
   presentHistoryFilters,
+  splitTarget,
 } from './sidebarSearch';
 
 const http = (name: string, url = 'https://x.dev'): HttpRequest => ({
@@ -186,8 +187,11 @@ describe('history buckets', () => {
       expect(historyTime(timestamp, bucket)).not.toMatch(/Oct|Thu/);
     }
     expect(historyTime(timestamp, 'Today')).toBe(time);
-    expect(historyTime(timestamp, 'Earlier this week')).toMatch(/Thursday/);
-    expect(historyTime(timestamp, 'Older')).toMatch(/Oct/);
+    expect(historyTime(timestamp, 'Earlier this week')).toMatch(/Thu/);
+    expect(historyTime(timestamp, 'Older', timestamp)).toMatch(/Oct/);
+    expect(historyTime(timestamp, 'Older', timestamp)).not.toMatch(/20\d\d/);
+    const nextYear = timestamp + 366 * 24 * 60 * 60 * 1000;
+    expect(historyTime(timestamp, 'Older', nextYear)).toMatch(/20\d\d/);
   });
 
   it('groups consecutive items, preserving order', () => {
@@ -218,4 +222,10 @@ describe('historyTarget of a URL with params', () => {
       'https://x.dev/echo?i=6'
     );
   });
+});
+
+it('splits a target into host and path, without the scheme', () => {
+  expect(splitTarget('https://x.dev/a/b?q=1')).toEqual({ host: 'x.dev', path: '/a/b?q=1' });
+  expect(splitTarget('{{base}}/a')).toEqual({ host: '{{base}}', path: '/a' });
+  expect(splitTarget('catalog.v1.Products')).toEqual({ host: 'catalog.v1.Products', path: '' });
 });

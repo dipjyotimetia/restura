@@ -111,7 +111,7 @@ test('a login with a rotating refresh token outlives parallel sends, a cancel, a
   await collectionMenu(page, name, /^Run/);
   const runner = page.getByRole('dialog');
   await runner.getByRole('button', { name: /^Run \d+ request/ }).click();
-  await expect(runner.getByText('Done')).toBeVisible();
+  await expect(runner.getByText(/^\d+ passed$/)).toBeVisible();
   await page.keyboard.press('Escape');
 
   await sendButton(page).click();

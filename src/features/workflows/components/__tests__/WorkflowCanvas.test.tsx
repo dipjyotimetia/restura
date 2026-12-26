@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCollectionStore } from '@/store/useCollectionStore';
@@ -83,10 +83,10 @@ describe('WorkflowCanvas', () => {
       'For each ${.value}',
     ],
     [
-      'Try / catch',
+      'Try and catch',
       'try1',
       { kind: 'try', catchAs: 'error', catchChildren: [{ set: { recovered: true } }] },
-      'Try / catch 1 block',
+      'Try and catch 1 block',
     ],
     ['Null', 'set1', { kind: 'set', set: { value: null } }, 'Set value set1'],
     ['Wait', 'wait1', { kind: 'wait', wait: { milliseconds: 0 } }, 'Wait wait1'],
@@ -127,7 +127,7 @@ describe('WorkflowCanvas', () => {
 
   it('fills the attempt and the recovery of a try', () => {
     render(<Harness initial={EMPTY} />);
-    add('Try / catch');
+    add('Try and catch');
     add('Null');
     fireEvent.click(screen.getByRole('radio', { name: 'Recovery' }));
     expect(screen.getByRole('list', { name: 'Blocks inside try1' })).toHaveTextContent('recover1');
@@ -224,6 +224,7 @@ describe('WorkflowCanvas', () => {
     add('Wait');
     add('Wait');
     fireEvent.click(node('Wait wait1'));
+    expect(screen.getByRole('complementary', { name: 'Block settings' })).toBeInTheDocument();
     add('Delete block');
     add('Wait');
     expect(current.blocks.map((block) => block.name)).toEqual(['wait2', 'wait1']);
@@ -272,7 +273,7 @@ describe('WorkflowCanvas', () => {
 
     fireEvent.click(node('Sequence 0 blocks'));
     expect(screen.getByRole('list', { name: 'Blocks inside sequence-1' })).toBeEmptyDOMElement();
-    fireEvent.click(node('Try / catch 0 blocks'));
+    fireEvent.click(node('Try and catch 0 blocks'));
     expect(screen.getByRole('radio', { name: 'Attempt' })).toBeChecked();
     fireEvent.click(node('Wait wait-1'));
     expect(screen.getByLabelText('Wait (milliseconds)')).toHaveValue(0);
@@ -303,9 +304,10 @@ describe('WorkflowCanvas', () => {
 
     fireEvent.keyDown(document.body, { key: 'Delete' });
     expect(current.blocks.map((block) => block.name)).toEqual(['wait1']);
-    expect(screen.getByText(/Select a block to edit/)).toBeInTheDocument();
+    expect(screen.queryByRole('complementary', { name: 'Block settings' })).toBeNull();
 
     fireEvent.click(node('Wait wait1'));
+    expect(screen.getByRole('complementary', { name: 'Block settings' })).toBeInTheDocument();
     add('Delete block');
     expect(current.blocks).toEqual([]);
   });
@@ -347,6 +349,10 @@ describe('WorkflowCanvas', () => {
     render(<Harness initial={EMPTY} />);
     expect(screen.queryByText('No saved HTTP requests.')).not.toBeInTheDocument();
 
+    const palette = screen.getByRole('button', { name: /^GET/ });
+    expect(palette).toHaveTextContent(/List$/);
+    expect(palette).not.toHaveTextContent('My orders');
+    expect(palette).toHaveAttribute('title', 'My orders / List');
     add(/^GET/);
     expect(current.blocks[0]).toMatchObject({
       kind: 'call',
@@ -354,7 +360,8 @@ describe('WorkflowCanvas', () => {
       binding: { kind: 'saved-request', call: 'http', resourceId: 'My%20orders/List' },
     });
     expect(current.blocks[0]?.binding).not.toHaveProperty('protocol');
-    expect(node('GET My orders/List')).toBeInTheDocument();
+    expect(node('GET List')).toBeInTheDocument();
+    expect(within(node('GET List')).getByTitle('My orders/List')).toBeInTheDocument();
 
     add(/^GQL/);
     expect(current.blocks[1]?.binding).toMatchObject({ protocol: 'graphql', resourceId: 'Query' });

@@ -69,7 +69,7 @@ describe('proxy settings', () => {
     const { settings, updateSettings } = useSettingsStore.getState();
     updateSettings({ proxy: { ...settings.proxy, type: 'none', bypassList: undefined } });
     render(<SettingsDrawer open onOpenChange={vi.fn()} initialSection="proxy" />);
-    expect(screen.getByRole('radio', { name: 'HTTP' })).toBeChecked();
+    expect(screen.getByRole('combobox', { name: 'Proxy type' })).toHaveTextContent(/^HTTP$/);
     fireEvent.keyDown(screen.getByLabelText('Host to bypass'), { key: 'Enter' });
     expect(proxy().bypassList ?? []).toEqual([]);
     expect(screen.queryByRole('alert')).toBeNull();

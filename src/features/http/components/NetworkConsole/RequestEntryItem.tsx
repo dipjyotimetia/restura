@@ -10,8 +10,9 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
-import { MethodChip, ProtoChip } from '@/components/ui/spatial';
+import { RequestChip } from '@/components/ui/spatial';
 import { httpLikeStatus } from '@/lib/shared/console-format';
+import { plural } from '@/lib/shared/plural';
 import { cn } from '@/lib/shared/utils';
 import {
   type ConsoleEntry,
@@ -38,16 +39,14 @@ const SLOW_MS = 1000;
 const formatDuration = (ms: number) => (ms < 1000 ? `${ms}ms` : `${(ms / 1000).toFixed(2)}s`);
 
 /**
- * What a row leads with. HTTP shows the path, since the host repeats from row to
- * row. gRPC and MCP put a method name where the verb goes, so their second line
- * says which server it went to, and gRPC keeps the short method name: the full
- * `package.Service/Method` never fits the chip.
+ * What a row says after its chip. The path, since the host repeats from row to
+ * row; gRPC and MCP lead with the method or tool name, then the server.
  */
 function rowLabel(
   protocol: ConsoleEntry['protocol'],
   request: ConsoleEntry['request'],
   fullUrl: string
-): { method: string; target: string } {
+): { name?: string; target: string } {
   let path = fullUrl;
   let host = fullUrl;
   try {
@@ -60,15 +59,15 @@ function rowLabel(
   if (protocol === 'grpc') {
     const [service = '', method] = request.method.split('/');
     return method
-      ? { method, target: `${host}/${service}` }
-      : { method: request.method, target: host };
+      ? { name: method, target: `${host}/${service}` }
+      : { name: request.method, target: host };
   }
   if (protocol === 'mcp') {
     // `tools/call:echo`: the tool is what tells rows apart, so it leads.
     const [operation = '', name] = request.method.split(/:(.*)/s);
-    return name ? { method: name, target: host } : { method: operation, target: host };
+    return { name: name || operation, target: host };
   }
-  return { method: request.method, target: path };
+  return { target: path };
 }
 
 export default function RequestEntryItem({
@@ -89,7 +88,7 @@ export default function RequestEntryItem({
 
   // Prefer the URL as sent; older entries only have the typed, possibly templated one.
   const fullUrl = entry.resolvedUrl ?? request.url;
-  const { method: displayMethod, target: displayUrl } = rowLabel(entry.protocol, request, fullUrl);
+  const { name, target: displayUrl } = rowLabel(entry.protocol, request, fullUrl);
 
   const handleCopyCurl = async () => {
     try {
@@ -119,7 +118,7 @@ export default function RequestEntryItem({
       <ContextMenuTrigger asChild>
         <div
           className={cn(
-            'group/entry flex items-start gap-2 rounded-sp-btn px-2 py-2 hover:bg-sp-hover transition-colors',
+            'group/entry flex h-7 items-center gap-2 rounded-sp-btn px-2 pointer-coarse:h-9 hover:bg-sp-hover transition-colors',
             entry.pinned && 'bg-sp-surface',
             isSelected && 'bg-sp-active hover:bg-sp-active'
           )}
@@ -130,7 +129,7 @@ export default function RequestEntryItem({
             aria-label="Select for compare"
             title="Select for compare"
             className={cn(
-              'mt-0.5 h-3.5 w-3.5 transition-opacity',
+              'h-3.5 w-3.5 transition-opacity',
               !isCompareChecked &&
                 'opacity-0 pointer-coarse:opacity-100 group-hover/entry:opacity-100 focus-visible:opacity-100'
             )}
@@ -140,47 +139,36 @@ export default function RequestEntryItem({
             onClick={onClick}
             aria-pressed={isSelected}
             aria-label={`${request.method} ${displayUrl}`}
-            className="min-w-0 flex-1 text-left"
+            title={[`${request.method} ${fullUrl}`, entry.runLabel].filter(Boolean).join('\n')}
+            className="flex min-w-0 flex-1 items-center gap-2 text-left"
           >
-            <div className="flex items-center gap-2 mb-1">
-              {/* gRPC "methods" are full service paths — truncate rather than
-                  push the status and protocol out of the row. */}
-              <MethodChip
-                method={displayMethod}
-                size="sm"
-                title={request.method}
-                className="min-w-0 shrink"
-              />
-              <StatusText status={httpLikeStatus(entry.protocol, response.status)} />
-              {entry.protocol && entry.protocol !== 'http' && (
-                <ProtoChip protocol={entry.protocol} className="shrink-0" />
-              )}
-              {failedTests > 0 && (
-                <span className="shrink-0 text-sp-11 text-danger">
-                  {failedTests} {failedTests === 1 ? 'test' : 'tests'} failed
-                </span>
-              )}
-              {entry.pinned && (
-                <Pin className="h-3 w-3 shrink-0 fill-current text-sp-muted" aria-label="Pinned" />
-              )}
-              <span
-                className={cn(
-                  'ml-auto shrink-0 text-sp-11 tabular-nums',
-                  isSlow ? 'text-warning' : 'text-muted-foreground'
-                )}
-                title={isSlow ? 'Slower than one second' : undefined}
-              >
-                {formatDuration(response.time)}
-              </span>
-            </div>
-            <div className="text-xs text-sp-muted truncate font-mono" title={fullUrl}>
+            <RequestChip type={entry.protocol ?? 'http'} method={request.method} />
+            <span className="min-w-0 flex-1 truncate font-mono text-xs text-sp-muted">
+              {name && <span className="mr-2 text-sp-text">{name}</span>}
               {displayUrl}
-            </div>
-            {entry.runLabel && (
-              <div className="truncate text-sp-11 text-sp-dim">{entry.runLabel}</div>
+            </span>
+            {failedTests > 0 && (
+              <span className="shrink-0 text-sp-11 text-danger">
+                {plural(failedTests, 'test')} failed
+              </span>
             )}
+            {entry.pinned && (
+              <Pin className="h-3 w-3 shrink-0 fill-current text-sp-muted" aria-label="Pinned" />
+            )}
+            <span className="shrink-0">
+              <StatusText status={httpLikeStatus(entry.protocol, response.status)} />
+            </span>
+            <span
+              className={cn(
+                'min-w-11 shrink-0 text-right text-sp-11 tabular-nums',
+                isSlow ? 'text-warning' : 'text-muted-foreground'
+              )}
+              title={isSlow ? 'Slower than one second' : undefined}
+            >
+              {formatDuration(response.time)}
+            </span>
           </button>
-          <div className="flex shrink-0 items-center gap-0.5 pt-0.5">
+          <div className="flex shrink-0 items-center gap-0.5">
             <button
               type="button"
               onClick={() => togglePin(entry.id)}

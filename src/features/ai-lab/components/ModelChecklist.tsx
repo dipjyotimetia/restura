@@ -82,7 +82,7 @@ export const ModelChecklist = memo(function ModelChecklist({
   if (models.length === 0) {
     return (
       <div className="flex flex-col items-start gap-2">
-        <p className="text-sp-12 text-sp-muted">No models yet.</p>
+        <p className="text-sp-12 text-sp-muted">No models yet</p>
         <Button variant="outline" size="sm" onClick={onOpenModels}>
           Open Models
         </Button>

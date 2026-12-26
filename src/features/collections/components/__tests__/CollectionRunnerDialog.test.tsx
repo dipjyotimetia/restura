@@ -282,7 +282,8 @@ describe('CollectionRunnerDialog', () => {
     expect(screen.getByText('connect ECONNREFUSED 127.0.0.1:9')).toBeTruthy();
     expect(screen.getByText('Stopped before it finished')).toBeTruthy();
     expect(screen.getByText('Stopped')).toBeTruthy();
-    expect(screen.queryByText('Done')).toBeNull();
+    // Two requests were never reached.
+    expect(screen.getByText('2 / 4')).toBeTruthy();
   });
 
   it('applies an initial rerun configuration and filters unknown ids', () => {
@@ -327,7 +328,7 @@ describe('CollectionRunnerDialog', () => {
     );
     expect(hook.start).not.toHaveBeenCalled();
 
-    const input = screen.getByLabelText('Data file (CSV / JSON)') as HTMLInputElement;
+    const input = screen.getByLabelText('Data file (CSV or JSON)') as HTMLInputElement;
     const file = new File(['id\n1\n2'], 'rows.csv', { type: 'text/csv' });
     await act(async () => {
       fireEvent.change(input, { target: { files: [file] } });
@@ -347,7 +348,7 @@ describe('CollectionRunnerDialog', () => {
 
   it('opens the file picker from its button and ignores an empty selection', async () => {
     render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
-    const input = screen.getByLabelText('Data file (CSV / JSON)') as HTMLInputElement;
+    const input = screen.getByLabelText('Data file (CSV or JSON)') as HTMLInputElement;
     const click = vi.spyOn(input, 'click');
     fireEvent.click(screen.getByRole('button', { name: 'Choose file' }));
     expect(click).toHaveBeenCalled();
@@ -360,7 +361,7 @@ describe('CollectionRunnerDialog', () => {
   it('forgets the chosen file so the same one can be loaded again', async () => {
     loadDataFile.mockResolvedValue([{ a: '1' }]);
     render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
-    const input = screen.getByLabelText<HTMLInputElement>('Data file (CSV / JSON)');
+    const input = screen.getByLabelText<HTMLInputElement>('Data file (CSV or JSON)');
     const cleared = vi.fn();
     Object.defineProperty(input, 'value', { configurable: true, get: () => '', set: cleared });
     fireEvent.change(input, { target: { files: [new File(['a\n1'], 'rows.csv')] } });
@@ -376,7 +377,7 @@ describe('CollectionRunnerDialog', () => {
   it('reports a data file that fails to parse', async () => {
     loadDataFile.mockRejectedValueOnce(new Error('bad csv')).mockRejectedValueOnce('weird');
     render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
-    const input = screen.getByLabelText('Data file (CSV / JSON)') as HTMLInputElement;
+    const input = screen.getByLabelText('Data file (CSV or JSON)') as HTMLInputElement;
     await act(async () => {
       fireEvent.change(input, { target: { files: [new File(['x'], 'x.csv')] } });
     });
@@ -403,6 +404,10 @@ describe('CollectionRunnerDialog', () => {
     render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
     expect(screen.getByText('Running Create user…')).toBeTruthy();
     expect(screen.getByText('1 / 4')).toBeTruthy();
+    // The finished request leads, and the others wait on the list.
+    expect(
+      screen.getAllByText(/^(List users|Create user|Query)$/).map((e) => e.textContent)
+    ).toEqual(['List users', 'Create user', 'Query']);
     expect(screen.queryByText(/Stop cancels the request/)).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(hook.stop).toHaveBeenCalled();
@@ -455,7 +460,7 @@ describe('CollectionRunnerDialog', () => {
       done: true,
     };
     render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
-    expect(screen.getByText('Done')).toBeTruthy();
+    expect(screen.queryByText('4 / 4')).toBeNull();
     expect(screen.getByText('1 passed')).toBeTruthy();
     expect(screen.getByText('1 failed')).toBeTruthy();
     expect(screen.getByText('1 skipped')).toBeTruthy();
@@ -471,6 +476,8 @@ describe('CollectionRunnerDialog', () => {
   it('omits skipped count and iteration badges for a simple finished run', () => {
     hook.progress = { completed: 1, total: 1, results: [result()], done: true };
     render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={vi.fn()} />);
+    expect(screen.getByText('1 passed')).toBeTruthy();
+    expect(screen.queryByText(/failed$/)).toBeNull();
     expect(screen.queryByText(/^\d+ skipped$/)).toBeNull();
     expect(screen.queryByText('#1')).toBeNull();
   });

@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { HelpTip, MethodChip } from '@/components/ui/spatial';
 import { CollectionRunDetail } from '@/features/collections/components/CollectionRunDetail';
+import { SidebarEmptyState } from '@/features/collections/components/SidebarEmptyState';
 import { CollectionRunnerDialog } from '@/features/collections/components/sidebarLazyDialogs';
 import type { CollectionRunResult } from '@/features/collections/lib/collectionRunner';
 import { renderLoadRunsCsv, renderLoadRunsJson } from '@/features/load-testing/lib/loadRunExport';
@@ -99,6 +100,7 @@ export function RunsPanel() {
   const collections = useCollectionStore((s) => s.collections);
   // The load-test dialog lives in the HTTP request builder.
   const canLoadTest = useActiveTabField((tab) => tab?.request.type === 'http' && !tab.modeOverride);
+  const showLoadTests = canLoadTest || runs.length > 0;
   const rerunConfig = useMemo(() => {
     if (!collectionRerun) return undefined;
     const config = collectionRerun.run.configuration;
@@ -258,90 +260,100 @@ export function RunsPanel() {
         </Section>
       )}
 
-      <Section
-        title="Load tests"
-        actions={
-          runs.length > 0 && (
-            <>
-              <SectionAction
-                label="Export load test runs as JSON"
-                onClick={() => downloadBlob(renderLoadRunsJson(runs), 'restura-load-runs.json')}
-              >
-                <Download aria-hidden="true" /> JSON
-              </SectionAction>
-              <SectionAction
-                label="Export load test runs as CSV"
-                onClick={() =>
-                  downloadBlob(renderLoadRunsCsv(runs), 'restura-load-runs.csv', 'text/csv')
-                }
-              >
-                <Download aria-hidden="true" /> CSV
-              </SectionAction>
-              <SectionAction label="Clear load test runs" onClick={() => setPendingClear('load')}>
-                Clear
-              </SectionAction>
-            </>
-          )
-        }
-      >
-        {/* aria-disabled, so the reason can still be read. */}
-        <Button
-          variant="outline"
-          size="sm"
-          className="mb-1 ml-1.5 aria-disabled:cursor-not-allowed aria-disabled:opacity-50"
-          aria-disabled={!canLoadTest || undefined}
-          title={canLoadTest ? undefined : 'Open an HTTP request first'}
-          onClick={() => {
-            if (canLoadTest) useUiStore.getState().setLoadTestOpen(true);
-          }}
-        >
-          Run load test
-        </Button>
-        {runs.length > 0 && (
-          <p className="px-1.5 py-1 text-sp-11 text-sp-muted">Kept until you close Restura</p>
-        )}
-        <ShowMore items={runs} limit={RUNS_SHOWN}>
-          {(run) => (
-            <div key={run.id} className="space-y-1 rounded-sp-btn px-1.5 py-1.5">
-              <div className="flex items-center gap-2">
-                <MethodChip method={run.method} size="sm" className="shrink-0" />
-                <span className="flex-1 truncate font-mono text-sp-11 text-sp-text" title={run.url}>
-                  {run.url}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="size-6 shrink-0 text-sp-muted [&_svg]:size-3"
-                  aria-label="Re-run load test"
-                  title="Re-run load test"
-                  onClick={() => rerun(run)}
+      {collections.length === 0 &&
+        collectionRuns.length === 0 &&
+        !showLoadTests &&
+        !mockStatus.running && <SidebarEmptyState title="No runs yet" />}
+
+      {showLoadTests && (
+        <Section
+          title="Load tests"
+          actions={
+            runs.length > 0 && (
+              <>
+                <SectionAction
+                  label="Export load test runs as JSON"
+                  onClick={() => downloadBlob(renderLoadRunsJson(runs), 'restura-load-runs.json')}
                 >
-                  <RotateCw aria-hidden="true" />
-                </Button>
-              </div>
-              <div className="grid grid-cols-4 gap-1 font-mono text-sp-11 text-sp-muted tabular-nums">
-                <span title="Requests per second">{run.rps.toFixed(0)} rps</span>
-                {(['p50', 'p95', 'p99'] as const).map((p) => (
-                  <span key={p} title={`${p.slice(1)}% of requests were at least this fast, in ms`}>
-                    {p} {run.stats.count > 0 ? run.stats[p].toFixed(0) : '–'}
-                  </span>
-                ))}
-              </div>
-              <div className="flex items-center gap-x-3 text-sp-11 text-sp-muted">
-                <span>
-                  {run.stats.count + run.stats.errors}
-                  {run.stopped && ` of ${run.iterations}`} sent
-                </span>
-                {run.stats.errors > 0 && (
-                  <span className="text-danger">{run.stats.errors} failed</span>
-                )}
-                {run.stopped && <span className="text-warning">Stopped</span>}
-                <span className="ml-auto text-sp-dim">{formatRelativeTime(run.completedAt)}</span>
-              </div>
-            </div>
+                  <Download aria-hidden="true" /> JSON
+                </SectionAction>
+                <SectionAction
+                  label="Export load test runs as CSV"
+                  onClick={() =>
+                    downloadBlob(renderLoadRunsCsv(runs), 'restura-load-runs.csv', 'text/csv')
+                  }
+                >
+                  <Download aria-hidden="true" /> CSV
+                </SectionAction>
+                <SectionAction label="Clear load test runs" onClick={() => setPendingClear('load')}>
+                  Clear
+                </SectionAction>
+              </>
+            )
+          }
+        >
+          {canLoadTest && (
+            <Button
+              variant="outline"
+              size="sm"
+              className="mb-1 ml-1.5"
+              onClick={() => useUiStore.getState().setLoadTestOpen(true)}
+            >
+              Run load test
+            </Button>
           )}
-        </ShowMore>
-      </Section>
+          {runs.length > 0 && (
+            <p className="px-1.5 py-1 text-sp-11 text-sp-muted">Kept until you close Restura</p>
+          )}
+          <ShowMore items={runs} limit={RUNS_SHOWN}>
+            {(run) => (
+              <div key={run.id} className="space-y-1 rounded-sp-btn px-1.5 py-1.5">
+                <div className="flex items-center gap-2">
+                  <MethodChip method={run.method} size="sm" className="shrink-0" />
+                  <span
+                    className="flex-1 truncate font-mono text-sp-11 text-sp-text"
+                    title={run.url}
+                  >
+                    {run.url}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="size-6 shrink-0 text-sp-muted [&_svg]:size-3"
+                    aria-label="Re-run load test"
+                    title="Re-run load test"
+                    onClick={() => rerun(run)}
+                  >
+                    <RotateCw aria-hidden="true" />
+                  </Button>
+                </div>
+                <div className="grid grid-cols-4 gap-1 font-mono text-sp-11 text-sp-muted tabular-nums">
+                  <span title="Requests per second">{run.rps.toFixed(0)} rps</span>
+                  {(['p50', 'p95', 'p99'] as const).map((p) => (
+                    <span
+                      key={p}
+                      title={`${p.slice(1)}% of requests were at least this fast, in ms`}
+                    >
+                      {p} {run.stats.count > 0 ? run.stats[p].toFixed(0) : '–'}
+                    </span>
+                  ))}
+                </div>
+                <div className="flex items-center gap-x-3 text-sp-11 text-sp-muted">
+                  <span>
+                    {run.stats.count + run.stats.errors}
+                    {run.stopped && ` of ${run.iterations}`} sent
+                  </span>
+                  {run.stats.errors > 0 && (
+                    <span className="text-danger">{run.stats.errors} failed</span>
+                  )}
+                  {run.stopped && <span className="text-warning">Stopped</span>}
+                  <span className="ml-auto text-sp-dim">{formatRelativeTime(run.completedAt)}</span>
+                </div>
+              </div>
+            )}
+          </ShowMore>
+        </Section>
+      )}
 
       <CollectionRunDetail
         run={detailRun}

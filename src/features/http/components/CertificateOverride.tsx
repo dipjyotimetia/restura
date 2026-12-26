@@ -172,7 +172,7 @@ function CertificateOverrideEditor({
       {/* Format selector */}
       <Segmented<'pfx' | 'pem'>
         options={[
-          { value: 'pfx', label: 'PFX / P12' },
+          { value: 'pfx', label: 'PFX or P12' },
           { value: 'pem', label: 'PEM' },
         ]}
         value={certFormat}

@@ -107,7 +107,7 @@ export function BrokerLoginRow({
     if (!api) return;
     const result = await api.dialog.openFile({
       filters: [
-        { name: 'PEM / KEY', extensions: ['pem', 'crt', 'cer', 'key'] },
+        { name: 'PEM or KEY', extensions: ['pem', 'crt', 'cer', 'key'] },
         { name: 'All Files', extensions: ['*'] },
       ],
     });

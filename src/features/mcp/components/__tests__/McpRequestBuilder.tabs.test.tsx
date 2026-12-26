@@ -80,7 +80,6 @@ describe('MCP tabs', () => {
     await screen.findByRole('button', { name: 'Disconnect' });
     expect(rootsAtConnect()).toEqual([{ uri: 'file:///home/me/private' }]);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
     fireEvent.click(screen.getByRole('button', { name: /only-tool/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));
     expect(await screen.findByText(/answer for the first tab/)).toBeInTheDocument();
@@ -120,10 +119,9 @@ describe('MCP tabs', () => {
     render(<McpRequestBuilder />);
     await showWithTools(second);
     await showWithTools(first);
-    fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
     const filter = () => screen.getByRole('searchbox', { name: 'Filter tools' });
     fireEvent.change(filter(), { target: { value: 'nothing' } });
-    expect(screen.getByText('No tools match.')).toBeInTheDocument();
+    expect(screen.getByText('No tools match')).toBeInTheDocument();
     await showWithTools(second);
     expect(filter()).toHaveValue('');
     expect(screen.getByText('tool-3')).toBeInTheDocument();
@@ -176,7 +174,6 @@ it('keeps Cancel while a call runs and another catalog tab is open', async () =>
   render(<McpRequestBuilder />);
   fireEvent.click(await screen.findByRole('button', { name: 'Connect' }));
   await screen.findByRole('button', { name: 'Disconnect' });
-  fireEvent.click(screen.getByRole('button', { name: 'Tools' }));
   fireEvent.click(screen.getByRole('button', { name: /only-tool/ }));
   bridge.mcp.request.mockImplementation(() => new Promise(() => undefined));
   fireEvent.click(screen.getByRole('button', { name: 'Call tool' }));

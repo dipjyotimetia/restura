@@ -83,7 +83,6 @@ describe('edge cases', () => {
         onPromptSelect={vi.fn()}
         onReadResource={vi.fn()}
         onClearLog={vi.fn()}
-        onHide={vi.fn()}
         tab="tools"
         onTabChange={vi.fn()}
       />
@@ -105,7 +104,6 @@ describe('edge cases', () => {
           onPromptSelect={vi.fn()}
           onReadResource={vi.fn()}
           onClearLog={vi.fn()}
-          onHide={vi.fn()}
           tab={tab}
           onTabChange={vi.fn()}
         />

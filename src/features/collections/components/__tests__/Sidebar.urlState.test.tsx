@@ -41,8 +41,8 @@ describe('Sidebar URL state', () => {
     open('#/?panel=history&method=POST');
     expect(screen.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.getByRole('button', { name: 'POST' })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByText('https://api.test/created')).toBeInTheDocument();
-    expect(screen.queryByText('https://api.test/listed')).toBeNull();
+    expect(screen.getByRole('button', { name: /api\.test\/created$/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /api\.test\/listed$/ })).toBeNull();
   });
 
   it('writes both choices to the address, and leaves the defaults out', async () => {
@@ -63,8 +63,8 @@ describe('Sidebar URL state', () => {
       'true'
     );
     open('#/?panel=history&method=nope');
-    expect(screen.getByText('https://api.test/listed')).toBeInTheDocument();
-    expect(screen.getByText('https://api.test/created')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /api\.test\/listed$/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /api\.test\/created$/ })).toBeInTheDocument();
   });
 });
 

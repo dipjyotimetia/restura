@@ -14,7 +14,7 @@ describe('CollectionRunnerDialog close while running', () => {
     useCollectionStore.setState({ collections: [{ id: 'c', name: 'API', items: [] }] });
   });
 
-  it('explains why it stays open and offers Stop & close', () => {
+  it('explains why it stays open and offers Stop and close', () => {
     const onClose = vi.fn();
     render(<CollectionRunnerDialog scope={{ collectionId: 'c' }} onClose={onClose} />);
     expect(screen.queryByText('Stop the run to close this dialog.')).toBeNull();
@@ -23,7 +23,7 @@ describe('CollectionRunnerDialog close while running', () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByText('Stop the run to close this dialog.')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Stop & close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop and close' }));
     expect(stop).toHaveBeenCalled();
     expect(onClose).toHaveBeenCalled();
   });

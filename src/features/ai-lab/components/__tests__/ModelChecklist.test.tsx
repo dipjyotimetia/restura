@@ -20,7 +20,7 @@ describe('ModelChecklist', () => {
         onOpenModels={onOpenModels}
       />
     );
-    expect(screen.getByText('No models yet.')).toBeInTheDocument();
+    expect(screen.getByText('No models yet')).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Open Models' }));
     expect(onOpenModels).toHaveBeenCalledTimes(1);
   });

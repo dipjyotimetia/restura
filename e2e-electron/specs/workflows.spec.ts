@@ -123,7 +123,7 @@ test.describe('Desktop workflows', () => {
     await createForm.getByPlaceholder('Workflow name').fill('Monaco diagnostics');
     await createForm.getByRole('button', { name: 'Create workflow' }).click();
 
-    const editor = page.getByRole('dialog', { name: 'Workflow: monaco-diagnostics' });
+    const editor = page.getByRole('dialog', { name: /monaco.diagnostics/i });
     await editor.getByRole('tab', { name: 'JSON' }).click();
     const workflowJsonEditor = editor.getByRole('code').first();
     const bindingsJsonEditor = editor.getByRole('code').last();
@@ -172,7 +172,7 @@ test.describe('Desktop workflows', () => {
     await createForm.getByPlaceholder('Workflow name').fill('GraphQL query');
     await createForm.getByRole('button', { name: 'Create workflow' }).click();
 
-    const editor = page.getByRole('dialog', { name: 'Workflow: graphql-query' });
+    const editor = page.getByRole('dialog', { name: /graphql.query/i });
     await editor.getByRole('button', { name: requestName }).click();
     await editor.getByRole('button', { name: 'Save workflow' }).click();
     await editor.getByRole('tab', { name: 'JSON' }).click();
@@ -185,7 +185,7 @@ test.describe('Desktop workflows', () => {
     ).resolves.toContain('graphql');
 
     await editor.getByRole('button', { name: 'Run workflow' }).click();
-    const runDialog = page.getByRole('dialog', { name: /graphql-query/ });
+    const runDialog = page.getByRole('dialog', { name: /graphql.query/i });
     await runDialog.getByRole('button', { name: 'Run workflow' }).click();
     await expectSuccess(runDialog);
     expect(servers.http.requests().some((request) => request.path === '/graphql')).toBe(true);
@@ -209,11 +209,11 @@ test.describe('Desktop workflows', () => {
     await createForm.getByPlaceholder('Workflow name').fill('GraphQL mutation');
     await createForm.getByRole('button', { name: 'Create workflow' }).click();
 
-    const editor = page.getByRole('dialog', { name: 'Workflow: graphql-mutation' });
+    const editor = page.getByRole('dialog', { name: /graphql.mutation/i });
     await editor.getByRole('button', { name: requestName }).click();
     await editor.getByRole('button', { name: 'Save workflow' }).click();
     await editor.getByRole('button', { name: 'Run workflow' }).click();
-    const runDialog = page.getByRole('dialog', { name: /graphql-mutation/ });
+    const runDialog = page.getByRole('dialog', { name: /graphql.mutation/i });
     await runDialog.getByRole('button', { name: 'Run workflow' }).click();
     await expect(runDialog.getByText('This workflow will run GraphQL mutations.')).toBeVisible();
     expect(servers.http.requests().filter((request) => request.path === '/graphql')).toHaveLength(
@@ -304,7 +304,7 @@ test.describe('Desktop workflows', () => {
     await createForm.getByPlaceholder('Workflow name').fill('Desktop flow');
     await createForm.getByRole('button', { name: 'Create workflow' }).click();
 
-    const editor = page.getByRole('dialog', { name: 'Workflow: desktop-flow' });
+    const editor = page.getByRole('dialog', { name: /desktop.flow/i });
     const allControlsDocument = {
       document: { ...WORKFLOW_DOCUMENT.document, name: 'desktop-flow' },
       output: { as: { result: '${.recovered}' } },
@@ -387,7 +387,7 @@ test.describe('Desktop workflows', () => {
     ).toBeVisible();
 
     await editor.getByRole('button', { name: 'Run workflow' }).click();
-    const runDialog = page.getByRole('dialog', { name: /desktop-flow/ });
+    const runDialog = page.getByRole('dialog', { name: /desktop.flow/i });
     await runDialog.getByRole('button', { name: 'Run workflow' }).click();
     await expectSuccess(runDialog);
     await expect(
@@ -412,7 +412,7 @@ test.describe('Desktop workflows', () => {
     await createForm.getByPlaceholder('Workflow name').fill('Graph blocks');
     await createForm.getByRole('button', { name: 'Create workflow' }).click();
 
-    const editor = page.getByRole('dialog', { name: 'Workflow: graph-blocks' });
+    const editor = page.getByRole('dialog', { name: /graph.blocks/i });
     await expect(editor.getByText('Start', { exact: true })).toBeVisible();
     // Values, waits and requests go into the container that is selected.
     await editor.getByRole('button', { name: 'Sequence', exact: true }).click();
@@ -447,7 +447,7 @@ test.describe('Desktop workflows', () => {
     );
     await editor.getByRole('button', { name: 'Save workflow' }).click();
     await editor.getByRole('button', { name: 'Run workflow' }).click();
-    const runDialog = page.getByRole('dialog', { name: /graph-blocks/ });
+    const runDialog = page.getByRole('dialog', { name: /graph.blocks/i });
     await runDialog.getByRole('button', { name: 'Run workflow' }).click();
     await expectSuccess(runDialog);
     // Once per item of the loop it was put into.
@@ -487,7 +487,7 @@ test.describe('Desktop workflows', () => {
     const createForm = page.getByRole('form', { name: 'Create workflow' });
     await createForm.getByPlaceholder('Workflow name').fill('Chain');
     await createForm.getByRole('button', { name: 'Create workflow' }).click();
-    const editor = page.getByRole('dialog', { name: 'Workflow: chain' });
+    const editor = page.getByRole('dialog', { name: /chain/i });
     const call = {
       call: 'http',
       with: { method: 'GET', endpoint: { uri: 'restura://saved-request' } },
@@ -553,7 +553,9 @@ test.describe('Desktop workflows', () => {
       await createForm.getByRole('button', { name: 'Create workflow' }).click();
 
       const workflowName = `method-${method.toLowerCase()}`;
-      const editor = page.getByRole('dialog', { name: `Workflow: ${workflowName}` });
+      const editor = page.getByRole('dialog', {
+        name: new RegExp(workflowName.replace('-', '.'), 'i'),
+      });
       await editor.getByRole('tab', { name: 'JSON' }).click();
       await fillMonacoEditor(
         page,
@@ -619,7 +621,7 @@ test.describe('Desktop workflows', () => {
     await createForm.getByPlaceholder('Workflow name').fill('Unsafe control');
     await createForm.getByRole('button', { name: 'Create workflow' }).click();
 
-    const editor = page.getByRole('dialog', { name: 'Workflow: unsafe-control' });
+    const editor = page.getByRole('dialog', { name: /unsafe.control/i });
     await editor.getByRole('tab', { name: 'JSON' }).click();
     const unsupportedControls = ['fork', 'emit', 'listen', 'raise', 'run', 'switch'];
     for (const control of unsupportedControls) {
@@ -685,7 +687,7 @@ test.describe('Desktop workflows', () => {
     await createForm.getByPlaceholder('Workflow name').fill('Cancellation boundary');
     await createForm.getByRole('button', { name: 'Create workflow' }).click();
 
-    const editor = page.getByRole('dialog', { name: 'Workflow: cancellation-boundary' });
+    const editor = page.getByRole('dialog', { name: /cancellation.boundary/i });
     await editor.getByRole('tab', { name: 'JSON' }).click();
     const boundCall = {
       callSavedRequest: {
@@ -738,7 +740,7 @@ test.describe('Desktop workflows', () => {
       }
       await editor.getByRole('button', { name: 'Save workflow' }).click();
       await editor.getByRole('button', { name: 'Run workflow' }).click();
-      const runDialog = page.getByRole('dialog', { name: /cancellation-boundary/ });
+      const runDialog = page.getByRole('dialog', { name: /cancellation.boundary/i });
       await runDialog.getByRole('button', { name: 'Run workflow' }).click();
       await expect(runDialog.getByText('Run failed')).toBeVisible();
       expect(servers.http.requests().filter((request) => request.path === '/slow')).toHaveLength(0);
@@ -760,7 +762,7 @@ test.describe('Desktop workflows', () => {
     );
     await editor.getByRole('button', { name: 'Save workflow' }).click();
     await editor.getByRole('button', { name: 'Run workflow' }).click();
-    const runDialog = page.getByRole('dialog', { name: /cancellation-boundary/ });
+    const runDialog = page.getByRole('dialog', { name: /cancellation.boundary/i });
     await runDialog.getByRole('button', { name: 'Run workflow' }).click();
     await expect(runDialog.getByRole('button', { name: 'Stop' })).toBeVisible();
     await runDialog.getByRole('button', { name: 'Stop' }).click();

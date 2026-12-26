@@ -78,7 +78,6 @@ export function CollectionMenu({
         <DropdownMenuItem onClick={() => onRun(collection.id)} className="text-xs">
           Run collection
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => onAddRequest(collection.id)} className="text-xs">
           New request
         </DropdownMenuItem>
@@ -98,7 +97,6 @@ export function CollectionMenu({
         <DropdownMenuItem onClick={() => onOpenDocs(collection)} className="text-xs">
           View API docs
         </DropdownMenuItem>
-        <DropdownMenuSeparator />
         <DropdownMenuSub>
           <DropdownMenuSubTrigger className="text-xs">Export</DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
@@ -117,7 +115,6 @@ export function CollectionMenu({
         <BucketSyncMenuItem collectionId={collection.id} isFileCollection={isFileCollection} />
         {isElectron && (
           <>
-            <DropdownMenuSeparator />
             <DropdownMenuItem onClick={() => onToggleMock(collection.id)} className="text-xs">
               {isMockRunning ? 'Stop mock server' : 'Start mock server'}
             </DropdownMenuItem>
@@ -143,7 +140,6 @@ export function CollectionMenu({
             )}
           </>
         )}
-        <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => onOpenSettings(collection)} className="text-xs">
           Collection settings
         </DropdownMenuItem>

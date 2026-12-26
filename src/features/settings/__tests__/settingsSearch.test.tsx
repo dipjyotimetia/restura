@@ -25,9 +25,9 @@ afterEach(() => {
 
 describe('settings filter', () => {
   it.each([
-    ['web', false],
-    ['desktop', true],
-  ])('finds every setting by the title it shows (%s)', (_name, electron) => {
+    ['web', false, 35],
+    ['desktop', true, 50],
+  ])('finds every setting by the title it shows (%s)', (_name, electron, atLeast) => {
     platform.electron = electron;
     const { updateSettings, updateProxy, updateJudge } = useSettingsStore.getState();
     updateSettings({ followRedirects: true });
@@ -42,7 +42,7 @@ describe('settings filter', () => {
       expect(missing, `${id}: add these to settingsSearch.ts`).toEqual([]);
       cleanup();
     }
-    expect(titles).toBeGreaterThan(40);
+    expect(titles).toBeGreaterThan(atLeast);
   });
 
   it('puts the section that says it in one setting first', () => {

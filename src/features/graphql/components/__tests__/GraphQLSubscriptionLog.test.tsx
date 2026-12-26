@@ -29,8 +29,8 @@ function renderLog(props: Partial<Parameters<typeof GraphQLSubscriptionLog>[0]> 
 describe('GraphQLSubscriptionLog', () => {
   it('says so when there are no messages', () => {
     renderLog({ messages: [] });
-    expect(screen.getByText('No messages yet.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Clear messages' })).toBeDisabled();
+    expect(screen.getByText('No messages yet')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear messages' })).toBeNull();
   });
 
   it('renders each message type with payload, error and protocol', () => {
@@ -60,7 +60,7 @@ describe('GraphQLSubscriptionLog', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search messages' }), {
       target: { value: 'zzz-no-match' },
     });
-    expect(screen.getByText('No messages match the current filter.')).toBeInTheDocument();
+    expect(screen.getByText('No messages match the current filter')).toBeInTheDocument();
   });
 
   it('calls onClear from the toolbar', () => {

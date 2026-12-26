@@ -216,10 +216,11 @@ describe('GraphQLRequestBuilder — send UX', () => {
     fireEvent.click(screen.getByRole('button', { name: /Send GraphQL query/ }));
     await waitFor(() => expect(mocks.run).toHaveBeenCalledTimes(2));
 
-    // B's Cancel button targets B; A's in-flight bar targets A.
+    // Cancel stops the visible tab's send and leaves the other one alone.
     fireEvent.click(screen.getByRole('button', { name: 'Cancel GraphQL query' }));
     expect(mocks.abort).toHaveBeenLastCalledWith('tab-b');
-    useUiStore.getState().inFlightByTab['tab-a']?.cancel();
+    act(() => useRequestStore.getState().switchTab('tab-a'));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel GraphQL query' }));
     expect(mocks.abort).toHaveBeenLastCalledWith('tab-a');
 
     // A settling clears A's spinner and bar only.

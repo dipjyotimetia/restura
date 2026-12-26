@@ -109,7 +109,7 @@ export function GraphQLSubscriptionLog({
       {messages.length > 0 && visible.length === 0 ? (
         <LogEmpty>{filteredEmptyText('message', newCount)}</LogEmpty>
       ) : messages.length === 0 ? (
-        <LogEmpty>No messages yet.</LogEmpty>
+        <LogEmpty>No messages yet</LogEmpty>
       ) : (
         <LogRows items={visible} Row={SubscriptionRow} rowHeight={48} />
       )}

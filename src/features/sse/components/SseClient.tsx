@@ -3,7 +3,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
-import { LogDetail, LogPayload } from '@/components/shared/messageLog/LogParts';
+import { LogDetail, LogPayload, PHONE_ONLY } from '@/components/shared/messageLog/LogParts';
 import {
   OptionSection,
   OptionsPane,
@@ -59,16 +59,18 @@ function prettyData(data: string): string {
 /** One event in full: the log cuts its data to a line. */
 function SseEventDetail({ entry, onClose }: { entry: SseLogEntry; onClose: () => void }) {
   const isEvent = entry.kind === 'event';
+  const text = isEvent ? prettyData(entry.data) : entry.message;
   return (
     <LogDetail
       label="Selected event"
       onClose={onClose}
+      copyText={text}
       meta={
         <>
           {isEvent && (
             <span className="min-w-0 truncate font-mono text-sp-text">{entry.event}</span>
           )}
-          <span className="tabular-nums">{formatClockTime(entry.timestamp)}</span>
+          <span className={PHONE_ONLY}>{formatClockTime(entry.timestamp)}</span>
           {isEvent && entry.lastEventId && (
             <span className="min-w-0 truncate">
               ID <span className="font-mono">{entry.lastEventId}</span>
@@ -77,7 +79,7 @@ function SseEventDetail({ entry, onClose }: { entry: SseLogEntry; onClose: () =>
         </>
       }
     >
-      <LogPayload>{isEvent ? prettyData(entry.data) : entry.message}</LogPayload>
+      <LogPayload>{text}</LogPayload>
     </LogDetail>
   );
 }

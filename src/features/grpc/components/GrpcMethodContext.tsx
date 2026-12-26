@@ -1,6 +1,7 @@
-import { Laptop } from 'lucide-react';
+import { Braces, Laptop } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
 import { HelpTip, Segmented } from '@/components/ui/spatial';
 import { formatMessageSchemaForDisplay } from '@/features/grpc/lib/grpcReflection';
 import { grpcMethodType } from '@/features/grpc/lib/uploadedServices';
@@ -118,14 +119,19 @@ export function GrpcMethodContext({
         )}
         <div className="ml-auto flex shrink-0 items-center gap-0.5">
           {selectedMethod?.inputMessageSchema && (
-            <button
-              type="button"
+            <Button
+              variant="ghost"
+              size="sm"
               onClick={onToggleSchema}
-              className="h-7 rounded-sp-btn px-2 text-sp-12 text-sp-accent hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
               aria-expanded={showSchema}
+              title={showSchema ? 'Hide schema' : 'Show schema'}
             >
-              {showSchema ? 'Hide schema' : 'Show schema'}
-            </button>
+              {/* These actions are words; a narrow pane shows their icons instead. */}
+              <Braces className="hidden @max-[560px]:block" />
+              <span className="@max-[560px]:sr-only">
+                {showSchema ? 'Hide schema' : 'Show schema'}
+              </span>
+            </Button>
           )}
           {children}
         </div>

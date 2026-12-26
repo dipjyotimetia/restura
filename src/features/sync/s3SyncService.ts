@@ -82,7 +82,7 @@ export { dismissBlankedSecretsNotice };
 export function assertSyncAllowed(): void {
   if (!isCollectionSyncAllowed()) {
     throw new Error(
-      'Collection sync is turned off. Turn it on in Settings → General → Collection sync & sharing.'
+      'Collection sync is turned off. Turn it on in Settings → General → Collection sync and sharing.'
     );
   }
 }

@@ -42,8 +42,8 @@ async function exportV3(page: Page) {
   await row.hover();
   await row.getByRole('button', { name: 'Collection options' }).click();
   await page.getByRole('menuitem', { name: 'Export' }).hover();
-  await page.getByRole('menuitem', { name: 'Postman v3 (folder / zip)' }).hover();
-  await page.getByRole('menuitem', { name: 'Postman v3 (folder / zip)' }).click();
+  await page.getByRole('menuitem', { name: 'Postman v3 (folder or zip)' }).hover();
+  await page.getByRole('menuitem', { name: 'Postman v3 (folder or zip)' }).click();
   await page.getByRole('button', { name: 'Export without secrets' }).click();
 }
 

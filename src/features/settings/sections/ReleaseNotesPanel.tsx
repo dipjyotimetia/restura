@@ -268,7 +268,7 @@ export function ReleaseNotesPanel({ channel }: { channel: ReleaseNotesChannel })
       )}
 
       {!loading && !error && releases.length === 0 && (
-        <p className="mt-3 text-sp-12 text-sp-muted">No release notes yet.</p>
+        <p className="mt-3 text-sp-12 text-sp-muted">No release notes yet</p>
       )}
 
       {!loading && selected && (

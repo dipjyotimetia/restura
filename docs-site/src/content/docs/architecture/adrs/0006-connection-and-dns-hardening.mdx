@@ -124,7 +124,7 @@ SNI on the plain socket it returns.
   it for every client (Producer, Consumer, browse consumer, Admin), so the
   Kafka tab and Arazzo runs both use it. The bootstrap preflight stays.
 - Advertised brokers follow the same Settings > Security toggles as bootstrap
-  brokers ("Allow localhost", default on; "Allow private / internal IPs", default off).
+  brokers ("Allow localhost", default on; "Allow private network addresses", default off).
   **Behaviour change:** a cluster that advertises private or loopback
   addresses now needs the matching toggle. The refusal names the setting, and
   `kafka-error-message.ts` appends it when the library wraps the error.

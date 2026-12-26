@@ -109,9 +109,8 @@ describe('bodyEditorFills', () => {
 });
 
 describe('RequestBodyEditor', () => {
-  it('shows the empty state for a body of type none', () => {
+  it('shows no editor for a body of type none', () => {
     renderEditor({ type: 'none' });
-    expect(screen.getByText('No body for this request')).toBeInTheDocument();
     expect(screen.queryByTestId('code-editor')).not.toBeInTheDocument();
   });
 

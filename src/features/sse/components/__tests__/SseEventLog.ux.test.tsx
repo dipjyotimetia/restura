@@ -38,9 +38,14 @@ describe('SseEventLog UX', () => {
     expect(screen.getByText('payload 1')).toHaveClass('truncate');
   });
 
-  it('disables Clear on an empty log (S12)', () => {
-    renderLog([]);
-    expect(screen.getByRole('button', { name: 'Clear events' })).toBeDisabled();
+  it('offers no Clear and no columns on an empty log (S12)', () => {
+    const { unmount } = renderLog([]);
+    expect(screen.queryByRole('button', { name: 'Clear events' })).toBeNull();
+    expect(screen.getByText('Data')).not.toBeVisible();
+    unmount();
+    renderLog([entry(1)]);
+    expect(screen.getByRole('button', { name: 'Clear events' })).toBeEnabled();
+    expect(screen.getByText('Data')).toBeVisible();
   });
 
   it('exposes the timeline as a log and reports cap drops (S8, S9)', () => {

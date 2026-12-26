@@ -31,9 +31,11 @@ import {
 } from '@/features/mqtt/lib/publishWithVariables';
 import type { MqttSubscriptionOptions } from '@/features/mqtt/store/useMqttStore';
 import { MQTT_SECRET_SENTINEL, useMqttStore } from '@/features/mqtt/store/useMqttStore';
+import { useSendShortcut } from '@/hooks/useSendShortcut';
 import { putBrokerSecret, removeBrokerSecret } from '@/lib/shared/broker-secrets';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { getElectronAPI } from '@/lib/shared/platform';
+import { modLabel } from '@/lib/shared/shortcuts';
 import { getActiveStreamingVariableScope } from '@/lib/shared/streaming/messageVariables';
 import { useActiveTabId } from '@/store/selectors';
 import { useMqttComposer } from '../hooks/useMqttComposer';
@@ -140,6 +142,8 @@ function MqttClient() {
   const { visible: visibleMessages, newCount } = useFrozenView(filteredMessages, paused);
   const connectError = useConnectAttemptError(connectionId, connectionMessages, connection?.status);
   useConnectionStatusAnnouncements('MQTT broker', connection?.status);
+  const sendShortcut = useSendShortcut();
+  sendShortcut.current = null;
   const { confirm: confirmDelete, DialogComponent: DeleteDialog } = useConfirmDialog({
     title: 'Delete MQTT connection?',
     description:
@@ -288,7 +292,7 @@ function MqttClient() {
     if (!api) return;
     const result = await api.dialog.openFile({
       filters: [
-        { name: 'PEM / KEY', extensions: ['pem', 'crt', 'cer', 'key'] },
+        { name: 'PEM or KEY', extensions: ['pem', 'crt', 'cer', 'key'] },
         { name: 'All Files', extensions: ['*'] },
       ],
     });
@@ -340,6 +344,7 @@ function MqttClient() {
   const isConnected = connection.status === 'connected';
   // Connect only from the idle state; reconnecting must retain one listener set.
   const canConnect = connection.status === 'disconnected';
+  if (canConnect && connection.brokerUrl) sendShortcut.current = () => void handleConnect();
   const draft: MqttPublishDraft = {
     topic: pubTopic,
     payload: pubPayload,
@@ -470,6 +475,7 @@ function MqttClient() {
           state={isConnected ? 'live' : canConnect ? 'idle' : 'busy'}
           label="Connect"
           icon={<Plug aria-hidden="true" />}
+          shortcut={modLabel('↵')}
           onAction={() => void handleConnect()}
           onCancel={() => void handleDisconnect()}
           onDisconnect={() => void handleDisconnect()}

@@ -16,7 +16,7 @@ import { Aside } from '@astrojs/starlight/components';
 | MQTT send / receive | ❌ explicit error | ✅ | ✅ |
 | SSE receive | ❌ explicit error | ✅ | ✅ |
 
-HTTP steps go through the same adapter as a Send, so the SSRF guard and header policy apply. Message steps use short-lived connections that close when the run ends. Kafka receives read from the latest offset without joining a consumer group (desktop) or with a fresh `restura-arazzo-<uuid>` group that never commits (CLI), so no existing group's offsets move. On desktop and in the CLI, every Kafka connection, including the advertised brokers the cluster hands back, goes through the broker SSRF guard (desktop: **Settings → Security**, **Allow localhost** and **Allow private / internal IPs**; CLI: `--allow-localhost` and `--allow-private-ips`).
+HTTP steps go through the same adapter as a Send, so the SSRF guard and header policy apply. Message steps use short-lived connections that close when the run ends. Kafka receives read from the latest offset without joining a consumer group (desktop) or with a fresh `restura-arazzo-<uuid>` group that never commits (CLI), so no existing group's offsets move. On desktop and in the CLI, every Kafka connection, including the advertised brokers the cluster hands back, goes through the broker SSRF guard (desktop: **Settings → Security**, **Allow localhost** and **Allow private network addresses**; CLI: `--allow-localhost` and `--allow-private-ips`).
 
 ## Broker logins
 

@@ -1,9 +1,15 @@
 import { CheckCircle2, Clock, MinusCircle, XCircle } from 'lucide-react';
 import { RequestChip } from '@/components/ui/spatial';
+import { plural } from '@/lib/shared/plural';
 import { cn } from '@/lib/shared/utils';
 import type { CollectionRequestResult } from '../lib/collectionRunner';
 
-function StatusIcon({ status }: { status: 'pending' | 'success' | 'failed' | 'skipped' }) {
+/** A finished request, or one that waits for its turn. */
+export type RunRow = Omit<CollectionRequestResult, 'status'> & {
+  status: CollectionRequestResult['status'] | 'pending';
+};
+
+function StatusIcon({ status }: { status: RunRow['status'] }) {
   switch (status) {
     case 'success':
       return <CheckCircle2 className="h-4 w-4 text-success" />;
@@ -21,7 +27,7 @@ export function RunResultRow({
   result: r,
   showIteration,
 }: {
-  result: CollectionRequestResult;
+  result: RunRow;
   showIteration: boolean;
 }) {
   const passed = r.assertions.filter((a) => a.passed && !a.skipped).length;
@@ -31,7 +37,7 @@ export function RunResultRow({
     <div className="px-3 py-2 space-y-1">
       <div className="flex items-center gap-2 text-xs">
         <StatusIcon status={r.status} />
-        <RequestChip type={r.protocol} fallback={r.protocol.toUpperCase()} />
+        <RequestChip {...(r.chip ?? { type: r.protocol })} fallback={r.protocol.toUpperCase()} />
         <span className="min-w-0 flex-1 truncate" title={r.itemName}>
           {r.itemName}
         </span>
@@ -42,7 +48,10 @@ export function RunResultRow({
               allPassed ? 'text-muted-foreground' : 'text-danger'
             )}
           >
-            {passed} of {r.assertions.length} tests passed{skipped > 0 && `, ${skipped} skipped`}
+            {allPassed
+              ? `${plural(passed, 'test')} passed`
+              : `${passed} of ${r.assertions.length} tests passed`}
+            {skipped > 0 && `, ${skipped} skipped`}
           </span>
         )}
         {showIteration ? (

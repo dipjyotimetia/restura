@@ -123,10 +123,14 @@ export const STANDARD_HTTP_HEADERS: ReadonlyArray<HttpHeaderDef> = [
   { name: 'User-Agent', description: 'Client product/version string' },
   { name: 'Via', description: 'Intermediate gateways/proxies traversed' },
   { name: 'Warning', description: 'Additional information about message status' },
-  { name: 'X-Requested-With', description: 'XHR / framework marker', values: ['XMLHttpRequest'] },
+  {
+    name: 'X-Requested-With',
+    description: 'Marks an XHR or framework request',
+    values: ['XMLHttpRequest'],
+  },
   { name: 'X-Do-Not-Track', description: 'Legacy do-not-track signal', values: ['1', '0'] },
   { name: 'DNT', description: 'Do Not Track signal', values: ['1', '0'] },
-  { name: 'x-api-key', description: 'Vendor API key (Postman / mock-servers / many gateways)' },
+  { name: 'x-api-key', description: 'Vendor API key (Postman, mock servers, many gateways)' },
   {
     name: 'x-mock-match-request-body',
     description: 'Postman mock-server match flag',

@@ -132,6 +132,7 @@ describe('RunsPanel', () => {
 
   it('offers the two ways to start a run, and nothing about a mock server that is off', () => {
     useCollectionStore.setState({ collections: [{ id: 'c1', name: 'API', items: [] }] });
+    useRequestStore.getState().openTab(loadRun.request);
     render(<RunsPanel />);
     expect(screen.getByRole('button', { name: 'Run a collection' })).toBeEnabled();
     expect(screen.getByRole('button', { name: 'Run load test' })).toBeInTheDocument();
@@ -165,22 +166,20 @@ describe('RunsPanel', () => {
     expect(screen.queryByText('Kept until you close Restura')).toBeNull();
     act(() => useLoadTestStore.setState({ runs: [loadRun] }));
     expect(screen.getByText('Kept until you close Restura')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Run load test' })).toBeNull();
   });
 
   it('starts a load test only while an HTTP request is open', () => {
     useRequestStore.setState({ tabs: [], activeTabId: null });
     render(<RunsPanel />);
-    const start = screen.getByRole('button', { name: 'Run load test' });
-    expect(start).toHaveAttribute('aria-disabled', 'true');
-    expect(start).toHaveAttribute('title', 'Open an HTTP request first');
-    fireEvent.click(start);
-    expect(useUiStore.getState().loadTestOpen).toBe(false);
+    expect(screen.getByText('No runs yet')).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Load tests' })).toBeNull();
 
     act(() => {
       useRequestStore.getState().openTab(loadRun.request);
     });
-    expect(start).not.toHaveAttribute('aria-disabled');
-    fireEvent.click(start);
+    expect(screen.queryByText('No runs yet')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Run load test' }));
     expect(useUiStore.getState().loadTestOpen).toBe(true);
   });
 

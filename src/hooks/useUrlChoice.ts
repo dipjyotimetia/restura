@@ -48,13 +48,18 @@ export function writeUrlChoice(key: string, value: string | null): void {
   for (const listener of listeners) listener();
 }
 
+/** The raw value of a view choice, or null, kept up to date. */
+export function useRawUrlChoice(key: string): string | null {
+  return useSyncExternalStore(subscribe, () => readUrlChoice(key));
+}
+
 /** A tab or filter in the URL. The fallback is left out of the URL; an unknown value reads as the fallback. */
 export function useUrlChoice<T extends string>(
   key: string,
   choices: readonly T[],
   fallback: T
 ): [T, (next: T) => void] {
-  const raw = useSyncExternalStore(subscribe, () => readUrlChoice(key));
+  const raw = useRawUrlChoice(key);
   const value = choices.find((choice) => choice === raw) ?? fallback;
   const setValue = useCallback(
     (next: T) => writeUrlChoice(key, next === fallback ? null : next),

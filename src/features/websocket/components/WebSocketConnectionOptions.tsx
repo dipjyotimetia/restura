@@ -1,12 +1,14 @@
 import { useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
+import { DesktopAppLink } from '@/components/shared/DesktopOnlyBadge';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
 import { OptionSection, OptionsPane, OptionToggle } from '@/components/shared/StreamSplit';
 import { Input } from '@/components/ui/input';
 import { AuthTab } from '@/features/auth/components/AuthTab';
 import type { IssuedTokenWriter } from '@/features/auth/components/editors/types';
+import { useInheritedAuth } from '@/features/auth/components/InheritedAuthHint';
 import { savedItemRequestId } from '@/features/auth/lib/savedItemRequestId';
+import { unsupportedAuthMessage } from '@/features/auth/lib/unsupportedAuthMessage';
 import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { useCollectionStore } from '@/store/useCollectionStore';
@@ -76,6 +78,18 @@ function SubprotocolsInput({
   );
 }
 
+/**
+ * On web, says that the auth (own or inherited) goes nowhere: a browser sends no
+ * handshake headers, so only an API key in the query reaches the server.
+ */
+function WebAuthNotice({ request }: { request: { id: string; auth: AuthConfig } }) {
+  const inherited = useInheritedAuth(request);
+  const auth = inherited?.auth ?? request.auth;
+  const sent = auth.type === 'api-key' && auth.apiKey?.in === 'query';
+  if (auth.type === 'none' || sent || unsupportedAuthMessage('websocket', auth)) return null;
+  return <p className="text-sp-12 text-warning">This auth is not sent from the browser.</p>;
+}
+
 interface WebSocketConnectionOptionsProps {
   connectionId: string;
   /** Collection item the tab was opened from: folder / collection auth is inherited from it. */
@@ -107,6 +121,10 @@ export function WebSocketConnectionOptions({
     );
   if (!connection) return null;
   const accepted = connection.status === 'connected' ? connection.negotiated : undefined;
+  const sendsHeaders = hasCapability('websocket.customHeaders');
+  const sendsAuth = hasCapability('websocket.auth');
+  const setsCompression = hasCapability('websocket.perMessageDeflateToggle');
+  const authRequest = { id: requestId ?? connectionId, auth: connection.auth ?? NO_AUTH };
 
   return (
     <OptionsPane>
@@ -138,33 +156,38 @@ export function WebSocketConnectionOptions({
             onChange={(protocols) => setProtocols(connectionId, protocols)}
           />
         </div>
-        <OptionSection
-          title="Headers"
-          aside={
-            <DesktopOnlyBadge title="Browsers cannot send WebSocket handshake headers. Only the desktop app sends the headers set here." />
-          }
-        >
-          <KeyValueTable
-            items={connection.headers}
-            onChange={(headers) => setHeaders(connectionId, headers)}
-            itemLabel="header"
-            addLabel="Add header"
-            resolvesVariables="request"
-            httpHeaders
-          />
-        </OptionSection>
-        <OptionSection
-          title="Auth"
-          aside={
-            <DesktopOnlyBadge title="Auth is sent as handshake headers, which only the desktop app can send. In the browser, only an API key sent as a query parameter reaches the server." />
-          }
-        >
+        {!sendsHeaders && (
+          <p className="text-sp-12 text-sp-muted">
+            Headers, the compression setting and all auth except an API key sent as a query
+            parameter need the desktop app. <DesktopAppLink />
+          </p>
+        )}
+        {/* Saved headers stay on screen on web, so they can be read and removed. */}
+        {(sendsHeaders || connection.headers.length > 0) && (
+          <OptionSection title="Headers">
+            <KeyValueTable
+              items={connection.headers}
+              onChange={(headers) => setHeaders(connectionId, headers)}
+              itemLabel="header"
+              addLabel="Add header"
+              resolvesVariables="request"
+              httpHeaders
+            />
+            {!sendsHeaders && (
+              <p className="text-sp-12 text-warning">
+                These headers are not sent from the browser.
+              </p>
+            )}
+          </OptionSection>
+        )}
+        <OptionSection title="Auth">
           <AuthTab
-            request={{ id: requestId ?? connectionId, auth: connection.auth ?? NO_AUTH }}
+            request={authRequest}
             onChange={(auth) => setAuth(connectionId, auth)}
             bindTokenTarget={() => bindWebSocketTokenTarget(connectionId)}
             protocol="websocket"
             ariaLabel="WebSocket authentication type"
+            notices={!sendsAuth && <WebAuthNotice request={authRequest} />}
           />
         </OptionSection>
         <div>
@@ -174,14 +197,20 @@ export function WebSocketConnectionOptions({
             onChange={(on) => setAutoReconnect(connectionId, on)}
             disabled={live}
           />
-          <OptionToggle
-            label="Offer permessage-deflate compression"
-            checked={connection.perMessageDeflate !== false}
-            onChange={(on) => patchControlState(connectionId, { perMessageDeflate: on })}
-            disabled={live || !hasCapability('websocket.perMessageDeflateToggle')}
-          >
-            <DesktopOnlyBadge title="Browsers always offer compression. Only the desktop app can turn the offer off." />
-          </OptionToggle>
+          {setsCompression ? (
+            <OptionToggle
+              label="Offer permessage-deflate compression"
+              checked={connection.perMessageDeflate !== false}
+              onChange={(on) => patchControlState(connectionId, { perMessageDeflate: on })}
+              disabled={live}
+            />
+          ) : (
+            connection.perMessageDeflate === false && (
+              <p className="text-sp-12 text-warning">
+                Compression is off in this request, but a browser always offers it.
+              </p>
+            )
+          )}
         </div>
       </fieldset>
     </OptionsPane>

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { isElectron } from '@/lib/shared/platform';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import SettingsDrawer from '../SettingsDrawer';
 
@@ -14,6 +15,7 @@ vi.mock('@/lib/shared/platform', async (orig) => {
 });
 
 beforeEach(() => {
+  vi.mocked(isElectron).mockReturnValue(false);
   useSettingsStore.getState().resetSettings();
 });
 
@@ -70,6 +72,7 @@ describe('SettingsDrawer (A11)', () => {
     ['ai', 'AI'],
     ['mcp', 'MCP server'],
     ['secrets', 'Keychain secrets'],
+    ['certificates', 'Certificates'],
   ] as const)('web: a link to %s says it needs the desktop app', (section, title) => {
     render(<SettingsDrawer open onOpenChange={vi.fn()} initialSection={section} />);
     expect(screen.getByRole('heading', { name: title })).toBeInTheDocument();
@@ -80,6 +83,27 @@ describe('SettingsDrawer (A11)', () => {
       'href',
       expect.stringContaining('releases')
     );
+  });
+
+  it('web: lists Certificates only while there is a stored client certificate to remove', async () => {
+    const { unmount } = render(<SettingsDrawer open onOpenChange={vi.fn()} />);
+    expect(screen.queryByRole('button', { name: 'Certificates' })).toBeNull();
+    unmount();
+
+    const { settings } = useSettingsStore.getState();
+    useSettingsStore.setState({
+      settings: {
+        ...settings,
+        clientCertificates: [{ id: 'c', host: 'api.test', cert: { format: 'pem', cert: 'x' } }],
+      },
+    });
+    render(<SettingsDrawer open onOpenChange={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Certificates' }));
+    expect(screen.queryByText('Custom CA certificate')).toBeNull();
+    expect(screen.queryByText('Per-domain CA certificates')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove stored certificate' }));
+    expect(useSettingsStore.getState().settings.clientCertificates).toEqual([]);
+    expect(screen.getByText(/needs the Restura desktop app/)).toBeInTheDocument();
   });
 
   it('sets the response size limit in whole megabytes, within its range', async () => {
@@ -130,6 +154,7 @@ describe('SettingsDrawer (A11)', () => {
       /sends your credentials there/,
     ],
   ] as const)('%s: warns on the page while the unsafe value is on', async (name, safe, warning) => {
+    vi.mocked(isElectron).mockReturnValue(true);
     useSettingsStore.getState().updateSettings(safe);
     render(<SettingsDrawer open initialSection="requests" onOpenChange={vi.fn()} />);
     expect(screen.queryByText(warning)).toBeNull();

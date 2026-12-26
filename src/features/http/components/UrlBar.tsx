@@ -130,8 +130,8 @@ export function UrlBar({
         className="sp-target-bar flex items-center gap-2 px-2 h-11  min-w-0"
       >
         {/* Method chip + picker — Radix DropdownMenu portals the panel
-            so it escapes the parent Floater's backdrop-filter stacking
-            context (which otherwise traps a locally-positioned dropdown
+            so it is not trapped in the parent Floater's stacking
+            context (a locally-positioned dropdown would sit
             underneath the sibling SubTabBar). */}
         <DropdownMenu.Root open={pickerOpen} onOpenChange={setPickerOpen}>
           <DropdownMenu.Trigger asChild>

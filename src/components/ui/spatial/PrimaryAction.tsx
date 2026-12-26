@@ -54,6 +54,23 @@ export interface PrimaryActionProps {
   'data-testid'?: string;
 }
 
+const FACE = 'inline-flex items-center gap-1.5';
+// Plain dimmed text on the fill: a bordered chip on blue is a box in a box.
+const SHORTCUT = 'ml-0.5 min-w-0 border-0 bg-transparent px-0 text-sp-10 font-normal text-white/70';
+/** Drawn from an attribute, so the hidden copies add no text to the button. */
+const GHOST_TEXT = 'before:content-[attr(data-text)]';
+
+/** An invisible copy of one state's icon and words. */
+function GhostFace({ text, shortcut }: { text: string; shortcut?: string | undefined }) {
+  return (
+    <span className={cn(FACE, 'invisible h-0')} aria-hidden="true">
+      <span className="size-3.5" />
+      <span className={GHOST_TEXT} data-text={text} />
+      {shortcut && <Kbd size="xs" className={cn(SHORTCUT, GHOST_TEXT)} data-text={shortcut} />}
+    </span>
+  );
+}
+
 export function PrimaryAction({
   state,
   label,
@@ -72,6 +89,17 @@ export function PrimaryAction({
   'data-testid': testId,
 }: PrimaryActionProps) {
   const reasonId = useId();
+  const canCancel = !!onCancel;
+  const busyText = canCancel ? 'Cancel' : (busyLabel ?? 'Working…');
+  // As wide as its widest state, so the controls beside it stay where they are.
+  const face = (children: React.ReactNode) => (
+    <span className="grid items-center justify-items-center [&>*]:[grid-area:1/1]">
+      <span className={FACE}>{children}</span>
+      <GhostFace text={label} shortcut={shortcut} />
+      <GhostFace text={busyText} />
+      {onDisconnect && <GhostFace text={liveLabel} />}
+    </span>
+  );
   if (state === 'live') {
     return (
       <Button
@@ -88,15 +116,17 @@ export function PrimaryAction({
           className
         )}
       >
-        {liveIcon ?? <Unplug aria-hidden="true" />}
-        <span>{liveLabel}</span>
+        {face(
+          <>
+            {liveIcon ?? <Unplug aria-hidden="true" />}
+            <span>{liveLabel}</span>
+          </>
+        )}
       </Button>
     );
   }
 
   if (state === 'busy') {
-    const canCancel = !!onCancel;
-    const text = canCancel ? 'Cancel' : (busyLabel ?? 'Working…');
     return (
       <Button
         type="button"
@@ -104,14 +134,18 @@ export function PrimaryAction({
         size="cta"
         onClick={onCancel}
         disabled={!canCancel}
-        aria-label={ariaLabel?.busy ?? text}
+        aria-label={ariaLabel?.busy ?? busyText}
         aria-busy="true"
         data-state="busy"
         data-testid={testId}
         className={cn('shrink-0 select-none', className)}
       >
-        <Loader2 className="animate-spin" aria-hidden="true" />
-        <span>{text}</span>
+        {face(
+          <>
+            <Loader2 className="animate-spin" aria-hidden="true" />
+            <span>{busyText}</span>
+          </>
+        )}
       </Button>
     );
   }
@@ -141,17 +175,16 @@ export function PrimaryAction({
           className
         )}
       >
-        {icon}
-        <span>{label}</span>
-        {shortcut && (
-          // Plain dimmed text on the fill: a bordered chip on blue is a box in a box.
-          <Kbd
-            size="xs"
-            className="ml-0.5 min-w-0 border-0 bg-transparent px-0 text-sp-10 font-normal text-white/70"
-            aria-hidden="true"
-          >
-            {shortcut}
-          </Kbd>
+        {face(
+          <>
+            {icon}
+            <span>{label}</span>
+            {shortcut && (
+              <Kbd size="xs" className={SHORTCUT} aria-hidden="true">
+                {shortcut}
+              </Kbd>
+            )}
+          </>
         )}
       </Button>
       {explained && (

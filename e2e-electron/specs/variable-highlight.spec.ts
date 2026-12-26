@@ -23,11 +23,16 @@ test.describe('Desktop variable highlighting', () => {
     const manage = page.getByRole('menuitem', { name: 'Manage environments…' });
     await expect(envDialog.or(manage)).toBeVisible();
     if (await manage.isVisible()) await manage.click();
-    await envDialog.getByRole('button').filter({ hasText: 'Local' }).first().click();
+    await envDialog.getByRole('button', { name: 'New environment', exact: true }).click();
+    const envName = envDialog.getByRole('textbox', { name: 'Environment name' });
+    await envName.fill('Local');
+    await envName.press('Enter');
     await envDialog.getByRole('button', { name: 'Add variable' }).click();
     await envDialog.getByPlaceholder('Variable name').last().fill('baseUrl');
     await envDialog.getByPlaceholder('Variable value').last().fill(servers.http.url);
-    await envDialog.getByRole('button', { name: 'Set as active' }).click();
+    // The first environment made is active already.
+    const setActive = envDialog.getByRole('button', { name: 'Set as active' });
+    if (await setActive.isVisible()) await setActive.click();
     await envDialog.getByRole('button', { name: 'Close environments' }).click();
     await expect(envDialog).not.toBeVisible();
 

@@ -12,17 +12,18 @@ const css = readFileSync(resolve(__dirname, 'globals.css'), 'utf8');
 type Rgb = readonly [number, number, number];
 type Theme = 'light' | 'dark';
 
-/** --sp-bg, read from the stylesheet so the test follows the token. */
-const CANVAS = (() => {
-  const m = /--sp-bg: light-dark\(#([0-9a-f]{6}), #([0-9a-f]{6})\);/.exec(css);
-  if (!m) throw new Error('--sp-bg is not a light-dark() pair of hex colours');
+/** An opaque token, read from the stylesheet so the test follows it. */
+function opaque(token: string): Record<Theme, Rgb> {
+  const m = new RegExp(`${token}: light-dark\\(#([0-9a-f]{6}), #([0-9a-f]{6})\\);`).exec(css);
+  if (!m) throw new Error(`${token} is not a light-dark() pair of hex colours`);
   const rgb = (hex: string): Rgb => [
     Number.parseInt(hex.slice(0, 2), 16),
     Number.parseInt(hex.slice(2, 4), 16),
     Number.parseInt(hex.slice(4, 6), 16),
   ];
-  return { light: rgb(m[1] as string), dark: rgb(m[2] as string) } satisfies Record<Theme, Rgb>;
-})();
+  return { light: rgb(m[1] as string), dark: rgb(m[2] as string) };
+}
+const CANVAS = opaque('--sp-bg');
 /** --sp-text in sRGB: oklch(18.9% .028 268) and oklch(95.8% .011 270). */
 const TEXT: Record<Theme, Rgb> = { light: [14, 19, 32], dark: [238, 241, 249] };
 
@@ -62,6 +63,7 @@ describe.each(['light', 'dark'] as const)('glass panes, %s theme', (theme) => {
     return over(t.rgb, t.alpha, bg);
   };
   const pane = layer('--sp-pane', CANVAS[theme]);
+  const overlay = opaque('--sp-overlay')[theme];
   const surfaces: Array<[string, Rgb]> = [
     ['pane', pane],
     ['raised card', layer('--sp-surface', pane)],
@@ -69,6 +71,8 @@ describe.each(['light', 'dark'] as const)('glass panes, %s theme', (theme) => {
     ['well', layer('--sp-surface-lo', pane)],
     ['code well', layer('--sp-code', pane)],
     ['hovered row', layer('--sp-hover-bg', pane)],
+    ['overlay', overlay],
+    ['hovered row in an overlay', layer('--sp-hover-bg', overlay)],
   ];
 
   it.each(surfaces)('muted and dim text reach 4.5:1 on the %s', (_name, bg) => {
@@ -78,8 +82,8 @@ describe.each(['light', 'dark'] as const)('glass panes, %s theme', (theme) => {
     }
   });
 
-  it.each(['--sp-pane', '--sp-overlay'])('%s is near-opaque, so nothing shows through', (name) => {
-    expect(tint(name, theme).alpha).toBeGreaterThanOrEqual(0.94);
+  it('panes are near-opaque', () => {
+    expect(tint('--sp-pane', theme).alpha).toBeGreaterThanOrEqual(0.94);
   });
 
   it('muted text reaches 4.5:1 on the bare canvas (top bar, tab row)', () => {
@@ -98,10 +102,13 @@ describe.each(['light', 'dark'] as const)('glass panes, %s theme', (theme) => {
     return { name: m[1] as string, rgb: [(n >> 16) & 255, (n >> 8) & 255, n & 255] as Rgb };
   });
 
-  it('status and method colours reach 4.5:1 on the pane', () => {
+  it.each([
+    ['pane', pane],
+    ['overlay', overlay],
+  ])('status and method colours reach 4.5:1 on the %s', (_name, bg) => {
     expect(colours.length).toBeGreaterThanOrEqual(20);
     for (const { name, rgb } of colours) {
-      expect(ratio(rgb, pane), name).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(rgb, bg), name).toBeGreaterThanOrEqual(4.5);
     }
   });
 
@@ -118,4 +125,8 @@ it('people who ask for less transparency or more contrast get opaque panes', () 
   expect(css).toMatch(
     /prefers-reduced-transparency: reduce\), \(prefers-contrast: more\)[\s\S]*?--sp-pane: var\(--sp-solid\)/
   );
+});
+
+it('no surface blurs what is behind it', () => {
+  expect(css).not.toContain('backdrop-filter');
 });

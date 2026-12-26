@@ -45,7 +45,7 @@ function RequestRow({ r, onRerun }: { r: CollectionRequestResult; onRerun?: () =
     <div className="px-3 py-2 space-y-1">
       <div className="flex items-center gap-2 text-xs">
         <StatusIcon status={r.status} />
-        <RequestChip type={r.protocol} fallback={r.protocol.toUpperCase()} />
+        <RequestChip {...(r.chip ?? { type: r.protocol })} fallback={r.protocol.toUpperCase()} />
         <span className="flex-1 truncate">{r.itemName}</span>
         <span className="font-mono text-sp-11 text-muted-foreground tabular-nums">
           {r.durationMs != null ? `${r.durationMs}ms` : ''}
@@ -169,9 +169,9 @@ function OpenRunDetail({
           <DialogTitle>{run.scopeName}</DialogTitle>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2 pt-1 text-sp-12 text-sp-muted">
             <span className="text-success">{run.summary.passed} passed</span>
-            <span className={cn(run.summary.failed > 0 && 'text-danger')}>
-              {run.summary.failed} failed
-            </span>
+            {run.summary.failed > 0 && (
+              <span className="text-danger">{run.summary.failed} failed</span>
+            )}
             {run.summary.skipped > 0 && (
               <span className="text-warning">{run.summary.skipped} skipped</span>
             )}

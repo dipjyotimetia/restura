@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
-import type { OwsStoredWorkflow } from '@/store/useWorkflowStore';
+import { type OwsStoredWorkflow, workflowTitle } from '@/store/useWorkflowStore';
 import { createOwsCallDispatcher } from '../lib/owsCallDispatcher';
 import { findWorkflowGraphqlMutations } from '../lib/workflowGraphql';
 import { createWorkflowVariables } from '../lib/workflowVariables';
@@ -92,7 +92,7 @@ export function useOwsWorkflowExecution() {
           variables: scope.initial,
           signal: controller.signal,
           dispatcher: createOwsCallDispatcher({
-            workflowName: workflow.document.document.name,
+            workflowName: workflowTitle(workflow),
             collection,
             baseEnvironment,
             subEnvironment,

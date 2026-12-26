@@ -44,8 +44,15 @@ export function SecuritySection() {
           }
         />
         <FieldRow
-          label="Allow private / internal IPs"
-          help="Allows 10.x, 172.16.x, 192.168.x, CGNAT and link-local addresses, for brokers too. Cloud metadata addresses stay blocked."
+          label="Allow private network addresses"
+          help={
+            <>
+              Allows 10.x, 172.16.x, 192.168.x, CGNAT and link-local addresses, for brokers too.
+              Cloud metadata addresses stay blocked.
+              {!isElectron() &&
+                ' The hosted web app and a self-hosted server also apply their own network rules.'}
+            </>
+          }
           note={
             settings.allowPrivateIPs === true && (
               <FieldWarning>
@@ -58,16 +65,11 @@ export function SecuritySection() {
             <ToggleField
               checked={settings.allowPrivateIPs === true}
               onChange={(value) => updateSettings({ allowPrivateIPs: value })}
-              ariaLabel="Allow private and internal IP addresses"
+              ariaLabel="Allow private network addresses"
             />
           }
         />
       </FieldGroup>
-      {!isElectron() && (
-        <p className="mt-3 text-sp-12 text-sp-muted">
-          The hosted web app and a self-hosted server also apply their own network rules.
-        </p>
-      )}
     </>
   );
 }

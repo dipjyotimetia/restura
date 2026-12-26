@@ -7,7 +7,7 @@ import { Aside } from '@astrojs/starlight/components';
 
 Two desktop channels keep a **filesystem-backed collection** (an OpenCollection directory) in step across machines and people without a Restura account. Neither runs on web or self-host, which have no filesystem or system Git. For sharing and bucket sync see [Share links](/guides/share-links/) and [S3 bucket sync](/guides/s3-bucket-sync/).
 
-Sync is **off by default**. Turn on **Settings → General → Collection sync & sharing** (the `collections.sync` kill switch can turn it off for everyone, and the setting is then hidden). The desktop main process enforces the same gate. Git Sync needs only the kill switch to be on, not the opt-in.
+Sync is **off by default**. Turn on **Settings → General → Collection sync and sharing** (the `collections.sync` kill switch can turn it off for everyone, and the setting is then hidden). The desktop main process enforces the same gate. Git Sync needs only the kill switch to be on, not the opt-in.
 
 A collection uses **one channel**: a git-backed collection cannot also bind another sync channel (such as a bucket). Environments are not synced.
 

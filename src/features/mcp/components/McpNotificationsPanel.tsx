@@ -51,7 +51,7 @@ function Progress({
  * connection errors/closure. Newest first; the store bounds the buffer.
  */
 export function McpNotificationsPanel({ entries, onClear }: McpNotificationsPanelProps) {
-  if (entries.length === 0) return <LogEmpty>No events yet.</LogEmpty>;
+  if (entries.length === 0) return <LogEmpty>No events yet</LogEmpty>;
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 justify-end px-2 pt-1">

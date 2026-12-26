@@ -192,7 +192,7 @@ export function ReportView() {
     return (
       <Floater className="h-full">
         <EmptyState
-          message="No reports yet."
+          message="No reports yet"
           action={
             <Button size="sm" onClick={() => setTab('evals')}>
               Set up an eval

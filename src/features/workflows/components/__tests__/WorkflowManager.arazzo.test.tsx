@@ -63,7 +63,7 @@ describe('WorkflowManager import of a name in use', () => {
 });
 
 describe('WorkflowManager Arazzo import', () => {
-  it('imports an Arazzo file with its sources and lists it instead of the empty state', async () => {
+  it('imports an Arazzo file with its sources and lists it', async () => {
     const user = userEvent.setup();
     renderManager();
     await user.upload(importInput(), [
@@ -76,7 +76,6 @@ describe('WorkflowManager Arazzo import', () => {
     expect(toast.success).toHaveBeenCalledWith(
       'Imported Arazzo "Order to shipment across HTTP, Kafka and MQTT"'
     );
-    expect(screen.queryByText('No workflows yet.')).toBeNull();
     expect(screen.getByText('Order to shipment across HTTP, Kafka and MQTT')).toBeInTheDocument();
     // The input is cleared so the same file can be picked again.
     expect(importInput().value).toBe('');
@@ -214,7 +213,7 @@ describe('WorkflowManager OWS workflows', () => {
     Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() });
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
     try {
-      await user.click(screen.getByRole('button', { name: 'Workflow actions for plain-v2' }));
+      await user.click(screen.getByRole('button', { name: 'Workflow actions for Plain V2' }));
       await user.click(await screen.findByRole('menuitem', { name: /Export workflow JSON/ }));
       const [anchor] = click.mock.instances as unknown as HTMLAnchorElement[];
       expect(anchor?.download).toBe('plain-v2.ows.json');
@@ -224,15 +223,15 @@ describe('WorkflowManager OWS workflows', () => {
       Object.assign(URL, original);
     }
 
-    await user.click(screen.getByRole('button', { name: 'Workflow actions for plain-v2' }));
+    await user.click(screen.getByRole('button', { name: 'Workflow actions for Plain V2' }));
     await user.click(await screen.findByRole('menuitem', { name: /Delete/ }));
     const confirm = await screen.findByRole('alertdialog');
-    expect(confirm).toHaveTextContent('“plain-v2” will be permanently deleted.');
+    expect(confirm).toHaveTextContent('“Plain V2” will be permanently deleted.');
     await user.click(within(confirm).getByRole('button', { name: 'Cancel' }));
     await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull());
     expect(names()).toEqual(['orders', 'plain-v2']);
 
-    await user.click(screen.getByRole('button', { name: 'Workflow actions for plain-v2' }));
+    await user.click(screen.getByRole('button', { name: 'Workflow actions for Plain V2' }));
     await user.click(await screen.findByRole('menuitem', { name: /Delete/ }));
     await user.click(
       within(await screen.findByRole('alertdialog')).getByRole('button', {

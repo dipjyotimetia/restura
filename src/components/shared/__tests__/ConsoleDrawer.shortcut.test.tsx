@@ -7,6 +7,7 @@ vi.mock('@/lib/shared/platform', async (orig) => {
 });
 vi.mock('@/features/http/components/NetworkConsole', () => ({ default: () => null }));
 
+import { writeUrlChoice } from '@/hooks/useUrlChoice';
 import { isElectron } from '@/lib/shared/platform';
 import { shortcutCombo } from '@/lib/shared/shortcuts';
 import { useConsoleStore } from '@/store/useConsoleStore';
@@ -15,6 +16,7 @@ import ConsoleDrawer from '../ConsoleDrawer';
 beforeEach(() => {
   vi.mocked(isElectron).mockReturnValue(false);
   useConsoleStore.getState().setExpanded(false);
+  writeUrlChoice('console', null);
 });
 
 describe('console toggle shortcut (A13)', () => {

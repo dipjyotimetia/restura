@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { ComposeBox, ComposeTextarea } from '@/components/shared/messageLog/ComposeBox';
-import { LogDetail, LogPayload } from '@/components/shared/messageLog/LogParts';
+import { LogDetail, LogPayload, PHONE_ONLY } from '@/components/shared/messageLog/LogParts';
 import {
   MessageAssertionButton,
   MessageAssertionDetails,
@@ -51,8 +51,10 @@ import { wsExportName, wsToLogEntries } from '@/features/websocket/lib/wsLogExpo
 import type { WebSocketMessageType } from '@/features/websocket/store/useWebSocketStore';
 import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
 import { useCleartextCredentialsGuard } from '@/hooks/useCleartextCredentialsGuard';
+import { useSendShortcut } from '@/hooks/useSendShortcut';
 import { formatClockTime } from '@/lib/shared/console-format';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
+import { modLabel } from '@/lib/shared/shortcuts';
 import { setWebSocketComposerDraft } from '@/lib/shared/streaming/composerDrafts';
 import {
   newTemplateId,
@@ -169,6 +171,8 @@ function WebSocketClient() {
     size: selectedSize,
   } = useSelectedFrame(connectionMessages, selectedMessageId);
   useConnectionStatusAnnouncements('WebSocket', connection?.status);
+  const sendShortcut = useSendShortcut();
+  sendShortcut.current = null;
 
   if (!connection || !activeConnectionId) {
     return (
@@ -181,6 +185,7 @@ function WebSocketClient() {
   const isConnected = connection.status === 'connected';
   const isConnecting = connection.status === 'connecting' || connection.status === 'reconnecting';
   const isLive = isConnected || isConnecting;
+  if (!isLive && connection.url) sendShortcut.current = () => void handleConnect();
   const configCount = webSocketOptionsCount(connection);
   const configOpen = configOpenOverride ?? (!isLive && configCount > 0);
 
@@ -292,10 +297,11 @@ function WebSocketClient() {
     <LogDetail
       label="Selected message"
       onClose={() => setSelectedMessageId(null)}
+      copyText={selectedPretty}
       meta={
         <>
-          <span className="tabular-nums">{formatClockTime(selectedMessage.timestamp)}</span>
-          <span className="tabular-nums">{selectedSize}</span>
+          <span className={PHONE_ONLY}>{formatClockTime(selectedMessage.timestamp)}</span>
+          <span className={PHONE_ONLY}>{selectedSize}</span>
         </>
       }
     >
@@ -421,6 +427,7 @@ function WebSocketClient() {
             state={isConnecting ? 'busy' : 'idle'}
             label="Connect"
             icon={<Plug aria-hidden="true" />}
+            shortcut={modLabel('↵')}
             onAction={() => void handleConnect()}
             onCancel={() => handleDisconnect()}
             busyLabel="Connecting…"

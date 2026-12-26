@@ -33,7 +33,7 @@ export function describeWebSocketHandshakeFailure(url: string): string {
         ]
       : []),
     'the server rejected the handshake, e.g. an Origin check, auth, or a path that is not a WebSocket endpoint',
-    'the target is a private / local network address the browser blocks; the desktop app can reach it',
+    'the target is a private or local network address the browser blocks; the desktop app can reach it',
   ];
   return `Could not open the WebSocket to ${url}. The browser does not report why; likely causes:\n${causes
     .map((c) => `• ${c}`)

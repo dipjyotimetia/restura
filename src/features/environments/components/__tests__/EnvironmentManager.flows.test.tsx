@@ -35,30 +35,20 @@ beforeEach(() => {
 });
 
 describe('EnvironmentManager empty state', () => {
-  it('creates an environment from a scaffold and selects it', async () => {
+  it('creates an environment, opens it for renaming, selects it and activates it', async () => {
     const user = userEvent.setup();
     renderManager();
     expect(screen.getByRole('heading', { name: 'No environments yet' })).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: /staging/i }));
-    expect(names()).toEqual(['Staging']);
-    expect(within(rail()).getByRole('button', { name: /^Staging/ })).toHaveAttribute(
-      'aria-current',
-      'true'
-    );
-    // A scaffold already has a real name: no rename prompt, and it is not activated.
-    expect(screen.getByTitle('Click to rename')).toHaveTextContent('Staging');
-    expect(useEnvironmentStore.getState().activeEnvironmentId).toBeNull();
-  });
-
-  it('creates a blank environment, opens it for renaming and activates it', async () => {
-    const user = userEvent.setup();
-    renderManager();
-    await user.click(screen.getByRole('button', { name: /create blank environment/i }));
+    await user.click(screen.getByRole('button', { name: 'New environment' }));
     expect(names()).toEqual(['New environment']);
     const nameInput = screen.getByRole('textbox', { name: 'Environment name' });
     expect(nameInput).toHaveFocus();
     await user.keyboard('Dev{Enter}');
     expect(names()).toEqual(['Dev']);
+    expect(within(rail()).getByRole('button', { name: /^Dev/ })).toHaveAttribute(
+      'aria-current',
+      'true'
+    );
     // Nothing was active, so the first environment made becomes the active one.
     const created = useEnvironmentStore.getState().environments[0];
     expect(useEnvironmentStore.getState().activeEnvironmentId).toBe(created?.id);
@@ -140,8 +130,9 @@ describe('EnvironmentManager rail', () => {
     ]);
     // Initial selection is the active environment.
     expect(rows[0]).toHaveAttribute('aria-current', 'true');
-    // The header button says that the selected environment is the active one.
-    expect(screen.getByRole('button', { name: 'Active' })).toBeDisabled();
+    // The list says so once; there is nothing left to activate.
+    expect(screen.getAllByText('Active')).toHaveLength(1);
+    expect(screen.queryByRole('button', { name: 'Set as active' })).toBeNull();
   });
 
   it('selects rows by click and keyboard, and sets the selection active', async () => {
@@ -163,7 +154,9 @@ describe('EnvironmentManager rail', () => {
     await user.click(beta);
     await user.click(screen.getByRole('button', { name: /set as active/i }));
     expect(useEnvironmentStore.getState().activeEnvironmentId).toBe('b');
-    expect(screen.getByRole('button', { name: 'Active' })).toBeDisabled();
+    expect(within(beta).getByText('Active')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Set as active' })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Environment actions' })).toHaveFocus();
   });
 
   it('searches once there are four or more environments', async () => {

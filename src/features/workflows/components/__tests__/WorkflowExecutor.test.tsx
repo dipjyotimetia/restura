@@ -213,7 +213,7 @@ describe('WorkflowExecutor', () => {
     // Closing must not quietly cancel what is running.
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(onOpenChange).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Stop & close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop and close' }));
     expect(onOpenChange).toHaveBeenCalledWith(false);
     answer?.({ status: 200, headers: {}, body: '' });
     expect(await screen.findByRole('alert')).toHaveTextContent(/stopped/);

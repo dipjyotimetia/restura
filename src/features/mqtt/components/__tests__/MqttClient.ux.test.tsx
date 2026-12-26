@@ -84,6 +84,19 @@ describe('MqttClient UX', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull());
   });
 
+  it('connects on Ctrl+Enter while disconnected, and only then', async () => {
+    const id = seed('disconnected');
+    render(<MqttClient />);
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(hoisted.connect).toHaveBeenCalledOnce());
+    act(() => {
+      useMqttStore.getState().updateConnection(id, { status: 'connected' });
+    });
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    await act(async () => {});
+    expect(hoisted.connect).toHaveBeenCalledOnce();
+  });
+
   it('confirms and disconnects before deleting the connection (S4)', async () => {
     const id = seed('connected');
     render(<MqttClient />);
@@ -111,7 +124,7 @@ describe('MqttClient UX', () => {
       target: { value: 'nomatch' },
     });
     expect(screen.queryByText('one')).toBeNull();
-    expect(screen.getByText('No messages match the current filter.')).toBeTruthy();
+    expect(screen.getByText('No messages match the current filter')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Resume updates' }));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search messages' }), {
       target: { value: '' },

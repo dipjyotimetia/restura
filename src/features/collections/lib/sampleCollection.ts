@@ -1,5 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
-import { ECHO_URLS } from '@/lib/shared/echo-defaults';
+import { ECHO_GRAPHQL_QUERY, ECHO_URLS } from '@/lib/shared/echo-defaults';
 import type { Collection, CollectionItem, Request } from '@/types';
 
 export const SAMPLE_COLLECTION_NAME = 'Restura Echo (sample)';
@@ -70,7 +70,7 @@ export function buildSampleCollection(): Collection {
         params: [],
         body: {
           type: 'graphql',
-          raw: 'query Echo {\n  echo(message: "hello") {\n    message\n    operation\n    timestamp\n  }\n}',
+          raw: ECHO_GRAPHQL_QUERY,
         },
         auth: { type: 'none' },
       }),

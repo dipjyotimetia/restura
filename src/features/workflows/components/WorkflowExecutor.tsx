@@ -19,7 +19,7 @@ import {
 } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { cn } from '@/lib/shared/utils';
-import type { OwsStoredWorkflow } from '@/store/useWorkflowStore';
+import { type OwsStoredWorkflow, workflowTitle } from '@/store/useWorkflowStore';
 import { useOwsWorkflowExecution } from '../hooks/useOwsWorkflowExecution';
 
 interface WorkflowExecutorProps {
@@ -87,7 +87,7 @@ export function WorkflowExecutor({ workflow, open, onOpenChange }: WorkflowExecu
     <Dialog open={open} onOpenChange={requestClose}>
       <DialogContent className="max-w-3xl max-h-[85vh] flex flex-col">
         <DialogHeader>
-          <DialogTitle>{workflow.document.document.name}</DialogTitle>
+          <DialogTitle>{workflowTitle(workflow)}</DialogTitle>
         </DialogHeader>
         <ScrollArea className="h-[390px]">
           <ol className="space-y-1 text-sm">

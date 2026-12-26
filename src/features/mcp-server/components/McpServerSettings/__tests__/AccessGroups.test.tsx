@@ -53,7 +53,7 @@ it('offers a default for new environments, hidden until changed', async () => {
   expect(canCreateEnvironment(getMcpServerSettings().consent, new Set())).toBe(false);
 
   await userEvent.click(select);
-  await userEvent.click(await screen.findByRole('option', { name: 'Read & edit' }));
+  await userEvent.click(await screen.findByRole('option', { name: 'Read and edit' }));
   await waitFor(() =>
     expect(canCreateEnvironment(getMcpServerSettings().consent, new Set())).toBe(true)
   );

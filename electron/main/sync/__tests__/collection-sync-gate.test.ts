@@ -79,7 +79,7 @@ describe('collection sync gate (main)', () => {
     expect(optInError).toBeInstanceOf(CollectionSyncDisabledError);
     expect(optInError?.code).toBe(COLLECTION_SYNC_OFF_CODE);
     expect(optInError?.message).toBe(
-      'Collection sync is turned off. Turn it on in Settings → General → Collection sync & sharing.'
+      'Collection sync is turned off. Turn it on in Settings → General → Collection sync and sharing.'
     );
     setCollectionSyncGate({ optIn: true, flag: false });
     expect(() => assertCollectionSyncAllowed('flag')).toThrow(/Collection sync is turned off/);

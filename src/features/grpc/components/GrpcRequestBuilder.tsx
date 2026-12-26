@@ -17,7 +17,7 @@ import { useGrpcReflection } from '@/features/grpc/hooks/useGrpcReflection';
 import { useGrpcSchemaDrift } from '@/features/grpc/hooks/useGrpcSchemaDrift';
 import { useStreamMessageLog } from '@/features/grpc/hooks/useStreamMessageLog';
 import { describeGrpcAuthMetadata } from '@/features/grpc/lib/grpcAuth';
-import { createErrorResponse, GrpcClientError } from '@/features/grpc/lib/grpcClient';
+import { createErrorResponse } from '@/features/grpc/lib/grpcClient';
 import { mirrorGrpcCallToConsole } from '@/features/grpc/lib/grpcConsoleMirror';
 import { grpcDeadlineMs } from '@/features/grpc/lib/grpcDeadline';
 import { grpcFailureMessage } from '@/features/grpc/lib/grpcFailureMessage';
@@ -47,6 +47,7 @@ import {
   mergeMethodPicker,
   servicesFromUploadedSchema,
 } from '@/features/grpc/lib/uploadedServices';
+import { reportSendFailure } from '@/features/http/lib/reportSendFailure';
 import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
 import { useRequestRunner } from '@/features/registry/useRequestRunner';
 import ScriptsEditor from '@/features/scripts/components/ScriptsEditor';
@@ -362,6 +363,8 @@ function GrpcRequestBuilder() {
     streamLog.reset(originTabId);
     setScriptResultForTab(originTabId, null);
     const startTime = Date.now();
+    const reportFailure = (message: string) =>
+      reportSendFailure(originTabId, message, announcer?.announceError);
 
     try {
       let protoContent = '';
@@ -444,9 +447,9 @@ function GrpcRequestBuilder() {
               );
             if (!currentInTab()) return;
             setCurrentResponseForTab(originTabId, errorResponse);
-            toast.error('gRPC stream error', {
-              description: err instanceof Error ? err.message : String(err),
-            });
+            reportFailure(
+              `gRPC stream failed: ${err instanceof Error ? err.message : String(err)}`
+            );
           })
           .finally(() => {
             grpcTabRuns.setControl(originTabId, runId, null);
@@ -474,12 +477,9 @@ function GrpcRequestBuilder() {
           streamLog.replace(originTabId, grpcResponse.messages, grpcResponse.droppedMessages);
         }
       } else {
-        announcer?.announceError(
+        reportFailure(
           `gRPC call failed: ${grpcResponse.grpcStatus} ${grpcFailureMessage(grpcResponse)}`
         );
-        toast.error(`gRPC Error: ${grpcResponse.grpcStatus}`, {
-          description: grpcFailureMessage(grpcResponse),
-        });
       }
     } catch (error: unknown) {
       // Always clear loading on error — stream never started if we're in catch
@@ -496,16 +496,9 @@ function GrpcRequestBuilder() {
       setCurrentResponseForTab(originTabId, errorResponse);
       addHistoryItem(grpcRequest, errorResponse);
       mirrorGrpcCallToConsole(grpcRequest, errorResponse, scriptOutcomeOf(error)?.scriptResult);
-      announcer?.announceError(
+      reportFailure(
         `gRPC call failed: ${error instanceof Error ? error.message : 'request failed'}`
       );
-
-      if (error instanceof GrpcClientError) {
-        toast.error(`gRPC Error: ${error.statusCode}`, { description: error.message });
-      } else {
-        const errorMessage = error instanceof Error ? error.message : 'gRPC request failed';
-        toast.error('Request failed', { description: errorMessage });
-      }
     } finally {
       grpcTabRuns.settle(runId);
       if (grpcRequest.methodType === 'unary') {
@@ -602,7 +595,11 @@ function GrpcRequestBuilder() {
               aria-busy={reflection.loading}
               title="Load the services from the server with gRPC reflection"
             >
-              {reflection.loading ? <Loader2 className="animate-spin" /> : <RefreshCw />}
+              {reflection.loading ? (
+                <Loader2 className="animate-spin" />
+              ) : (
+                <RefreshCw className="hidden @max-[560px]:block" />
+              )}
               <span className="@max-[560px]:sr-only">Load services</span>
             </Button>
             <GrpcProtoUploader

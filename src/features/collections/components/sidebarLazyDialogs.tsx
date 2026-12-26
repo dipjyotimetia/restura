@@ -9,9 +9,9 @@ export const WorkflowExecutor = lazyComponent(async () => {
   const module = await import('@/features/workflows/components/WorkflowExecutor');
   return { default: module.WorkflowExecutor };
 });
-export const WorkflowManager = lazyComponent(async () => {
-  const module = await import('@/features/workflows/components/WorkflowManager');
-  return { default: module.WorkflowManager };
+export const WorkflowGroups = lazyComponent(async () => {
+  const module = await import('./WorkflowGroups');
+  return { default: module.WorkflowGroups };
 });
 export const CollectionRunnerDialog = lazyComponent(async () => {
   const module = await import('./CollectionRunnerDialog');

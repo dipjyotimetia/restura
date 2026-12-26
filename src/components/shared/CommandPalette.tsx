@@ -27,6 +27,7 @@ import { rankPaletteItems } from '@/components/shared/lib/rankPaletteItems';
 import { CLOSE_ACTIVE_TAB_EVENT } from '@/components/shared/TabBar';
 import { ReturnFocusDialogContent } from '@/components/ui/returnFocus';
 import { Kbd } from '@/components/ui/spatial';
+import { toggleConsole } from '@/features/http/components/NetworkConsole/consoleTab';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
 import { generateRequestCode } from '@/features/http/lib/requestCode';
 import { MODE_DESCRIPTORS, MODES_IN_COMMAND_ORDER } from '@/features/registry/modes';
@@ -39,7 +40,6 @@ import { cn } from '@/lib/shared/utils';
 import { withViewTransition } from '@/lib/shared/viewTransition';
 import { useActiveResponse, useActiveTab } from '@/store/selectors';
 import { useCollectionStore } from '@/store/useCollectionStore';
-import { useConsoleStore } from '@/store/useConsoleStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import { useRequestStore } from '@/store/useRequestStore';
@@ -63,6 +63,7 @@ interface CommandPaletteProps {
   // RequestMode union (graphql lives under modeOverride, not as a tab type).
   onChangeMode?: (mode: RequestMode) => void;
   onShowWelcome?: () => void;
+  onRequestOpened?: () => void;
   // Optional controlled mode — when both are provided the palette becomes
   // controlled (e.g. opened by the chrome Search pill). When omitted the
   // palette keeps its internal Cmd+K listener as the sole open source.
@@ -81,6 +82,7 @@ export default function CommandPalette({
   onToggleSidebar,
   onChangeMode,
   onShowWelcome,
+  onRequestOpened,
   open: openProp,
   onOpenChange,
 }: CommandPaletteProps) {
@@ -159,8 +161,9 @@ export default function CommandPalette({
       if (item.disabledReason) return;
       if (!item.keepOpen) close();
       item.onSelect();
+      if (item.kind === 'request') onRequestOpened?.();
     },
-    [close]
+    [close, onRequestOpened]
   );
 
   // Apart from the other rows: thousands of requests, and tabs change far more often.
@@ -280,7 +283,7 @@ export default function CommandPalette({
       id: 'toggle-layout',
       kind: 'action',
       group: 'Actions',
-      name: 'Toggle side-by-side / stacked layout',
+      name: 'Toggle side-by-side or stacked layout',
       ...(isNarrowWorkspace && { disabledReason: NARROW_LAYOUT_REASON }),
       onSelect: () => {
         const settings = useSettingsStore.getState();
@@ -296,10 +299,7 @@ export default function CommandPalette({
       group: 'Actions',
       name: 'Toggle console',
       shortcut: hint('toggle-console'),
-      onSelect: () => {
-        const consoleState = useConsoleStore.getState();
-        consoleState.setExpanded(!consoleState.isExpanded);
-      },
+      onSelect: toggleConsole,
     });
     items.push(...shellActionItems({ onToggleAi, onOpenBugReport }));
     items.push({

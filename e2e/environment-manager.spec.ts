@@ -7,7 +7,7 @@
  *   - "Set as active" sits in the header of the environment it activates
  *   - Selection vs. active are visually distinct ("Active" on the active
  *     row; `aria-current="true"` on the selected row)
- *   - Empty state ships 3 one-click scaffolds (Local / Staging / Production)
+ *   - Empty state has one create button; a new environment opens in rename mode
  *   - Questions (delete, export with secrets) show inside the dialog
  *
  * Each test starts from a clean Dexie + localStorage state via
@@ -33,9 +33,18 @@ async function openManager(page: Page) {
   await expect(dialog(page)).toBeVisible();
 }
 
-/** Scaffold buttons live ONLY in the EmptyState (rendered when no envs exist). */
-function scaffoldButton(page: Page, name: 'Local' | 'Staging' | 'Production') {
-  return dialog(page).getByRole('button').filter({ hasText: name }).first();
+/** The create button: in the empty state, or under the list once an environment exists. */
+function newEnvironmentButton(page: Page) {
+  return dialog(page).getByRole('button', { name: 'New environment', exact: true });
+}
+
+/** Creates an environment and gives it its name in the rename field it opens with. */
+async function createEnvironment(page: Page, name: string) {
+  await newEnvironmentButton(page).click();
+  const input = dialog(page).getByRole('textbox', { name: 'Environment name' });
+  await input.fill(name);
+  await input.press('Enter');
+  await expect(renameTrigger(page)).toContainText(name);
 }
 
 /**
@@ -55,9 +64,9 @@ function renameTrigger(page: Page) {
   return dialog(page).locator('button[title="Click to rename"]');
 }
 
-async function createScaffoldThenCloseReopen(page: Page, name: 'Local' | 'Staging' | 'Production') {
+async function createThenCloseReopen(page: Page, name: string) {
   await openManager(page);
-  await scaffoldButton(page, name).click();
+  await createEnvironment(page, name);
   await dialog(page).getByRole('button', { name: 'Close environments' }).click();
   await expect(dialog(page)).not.toBeVisible();
   await openManager(page);
@@ -68,23 +77,16 @@ test.describe('Environment Manager', () => {
     await resetPersistedState(page);
   });
 
-  test('empty state renders three scaffolds + create-blank CTA', async ({ app: page }) => {
+  test('empty state offers one create button', async ({ app: page }) => {
     await openManager(page);
 
     await expect(dialog(page).getByRole('heading', { name: 'No environments yet' })).toBeVisible();
-    await expect(scaffoldButton(page, 'Local')).toBeVisible();
-    await expect(scaffoldButton(page, 'Staging')).toBeVisible();
-    await expect(scaffoldButton(page, 'Production')).toBeVisible();
-    await expect(
-      dialog(page).getByRole('button', { name: 'Create blank environment' })
-    ).toBeVisible();
+    await expect(newEnvironmentButton(page)).toBeVisible();
   });
 
-  test('scaffold creates an env, shows it in the list, dialog stays open', async ({
-    app: page,
-  }) => {
+  test('creating an env shows it in the list, dialog stays open', async ({ app: page }) => {
     await openManager(page);
-    await scaffoldButton(page, 'Staging').click();
+    await createEnvironment(page, 'Staging');
 
     // Detail header reflects the new env (rename trigger contains the name).
     await expect(renameTrigger(page)).toContainText('Staging');
@@ -95,13 +97,13 @@ test.describe('Environment Manager', () => {
   });
 
   test('selection vs active: setting active keeps the dialog open', async ({ app: page }) => {
-    // Bootstrap one env via the EmptyState scaffold, then close + reopen so
+    // Bootstrap one env via the empty state, then close + reopen so
     // the rail's "New environment" button is what we use for the second env.
-    await createScaffoldThenCloseReopen(page, 'Local');
+    await createThenCloseReopen(page, 'Local');
 
-    // Local is auto-selected. Active is null (scaffold doesn't set active).
+    // Local is auto-selected, and active as the first environment made.
     // Add a second env via the rail.
-    await dialog(page).getByRole('button', { name: 'New environment' }).click();
+    await newEnvironmentButton(page).click();
 
     // The newly created env auto-selects. "Set as active" should be enabled.
     const setActive = dialog(page).getByRole('button', { name: 'Set as active' });
@@ -110,15 +112,16 @@ test.describe('Environment Manager', () => {
 
     // Dialog must stay open after the click.
     await expect(dialog(page)).toBeVisible();
-    // Button now reads "Active" and is disabled.
-    await expect(dialog(page).getByRole('button', { name: 'Active', exact: true })).toBeDisabled();
+    // Its row says "Active", and there is nothing left to activate.
+    await expect(envRow(page, 'Environment 2')).toContainText('Active');
+    await expect(setActive).toHaveCount(0);
   });
 
   test('Close button dismisses without changing active env', async ({ app: page }) => {
-    await createScaffoldThenCloseReopen(page, 'Local');
-    await dialog(page).getByRole('button', { name: 'Set as active' }).click();
-    // Now Local is active. Add a second env, select it, but DON'T set active.
-    await dialog(page).getByRole('button', { name: 'New environment' }).click();
+    await createThenCloseReopen(page, 'Local');
+    await expect(envRow(page, 'Local')).toContainText('Active');
+    // Local is active. Add a second env, select it, but DON'T set active.
+    await newEnvironmentButton(page).click();
     await expect(dialog(page).getByRole('button', { name: 'Set as active' })).toBeEnabled();
 
     // Close — the header env pill should still read "Local" as the active env.
@@ -131,7 +134,7 @@ test.describe('Environment Manager', () => {
 
   test('inline rename on detail header commits on Enter', async ({ app: page }) => {
     await openManager(page);
-    await scaffoldButton(page, 'Local').click();
+    await createEnvironment(page, 'Local');
 
     await renameTrigger(page).click();
     // After click, the renameTrigger button is replaced by an input. The
@@ -145,7 +148,7 @@ test.describe('Environment Manager', () => {
 
   test('dropdown menu offers Rename, Duplicate, Delete', async ({ app: page }) => {
     await openManager(page);
-    await scaffoldButton(page, 'Local').click();
+    await createEnvironment(page, 'Local');
 
     await dialog(page).getByRole('button', { name: 'Environment actions' }).click();
     await expect(page.getByRole('menuitem', { name: 'Rename' })).toBeVisible();
@@ -159,9 +162,9 @@ test.describe('Environment Manager', () => {
   });
 
   test('row hover delete asks for confirmation, then removes the env', async ({ app: page }) => {
-    await createScaffoldThenCloseReopen(page, 'Local');
+    await createThenCloseReopen(page, 'Local');
     // Add a second env so the rail isn't empty after deletion.
-    await dialog(page).getByRole('button', { name: 'New environment' }).click();
+    await newEnvironmentButton(page).click();
 
     const localRow = envRow(page, 'Local');
     await localRow.hover();
@@ -182,10 +185,10 @@ test.describe('Environment Manager', () => {
 
   test('search input appears once four envs exist and filters by name', async ({ app: page }) => {
     await openManager(page);
-    await scaffoldButton(page, 'Local').click();
+    await createEnvironment(page, 'Local');
     // 1 env. Add 3 more via the rail to reach 4 — the threshold for search.
     for (let i = 0; i < 3; i++) {
-      await dialog(page).getByRole('button', { name: 'New environment' }).click();
+      await newEnvironmentButton(page).click();
     }
     const search = dialog(page).getByPlaceholder('Search environments…');
     await expect(search).toBeVisible();
@@ -202,7 +205,7 @@ test.describe('Environment Manager', () => {
     app: page,
   }) => {
     await openManager(page);
-    await scaffoldButton(page, 'Local').click();
+    await createEnvironment(page, 'Local');
 
     await dialog(page).getByRole('button', { name: 'About Variables' }).focus();
     await expect(page.getByRole('tooltip')).toContainText('A folder variable wins');

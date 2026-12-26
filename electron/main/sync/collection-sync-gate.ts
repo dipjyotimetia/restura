@@ -37,7 +37,7 @@ export const COLLECTION_SYNC_OFF_CODE = 'sync-disabled';
 
 const OFF_MESSAGES: Record<CollectionSyncRequirement, string> = {
   optIn:
-    'Collection sync is turned off. Turn it on in Settings → General → Collection sync & sharing.',
+    'Collection sync is turned off. Turn it on in Settings → General → Collection sync and sharing.',
   flag: 'Collection sync is turned off for now. Try again later.',
 };
 

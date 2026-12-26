@@ -1,6 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
 import { useOptionalAnnouncer } from '@/components/shared/AriaLiveAnnouncer';
-import { Floater } from '@/components/ui/spatial';
 import {
   displayHost,
   McpClientRequestDialog,
@@ -17,6 +16,7 @@ import {
 } from '@/features/mcp/components/McpDiscoveryPanel';
 import { McpInvokeForm } from '@/features/mcp/components/McpInvokeForm';
 import { McpLogLevelPicker } from '@/features/mcp/components/McpLogLevelPicker';
+import { McpPaneActions } from '@/features/mcp/components/McpPaneActions';
 import { McpPingButton } from '@/features/mcp/components/McpPingButton';
 import { McpRootsPanel } from '@/features/mcp/components/McpRootsPanel';
 import { McpScriptsBar } from '@/features/mcp/components/McpScriptsBar';
@@ -102,7 +102,7 @@ export default function McpRequestBuilder() {
   const updateRequestForTab = useRequestStore((state) => state.updateRequestForTab);
   const clientRef = useRef<McpClientSession | null>(null);
   const clientGenerationRef = useRef(0);
-  const [showCatalog, setShowCatalog] = useState(false);
+  const [listOpen, setListOpen] = useState(true);
   const [selectedTemplateUri, setSelectedTemplateUri] = useState<string | null>(null);
   const [conformanceOpen, setConformanceOpen] = useState(false);
   const [codeOpen, setCodeOpen] = useState(false);
@@ -485,8 +485,6 @@ export default function McpRequestBuilder() {
           transport: request.transport,
           headers: request.headers,
         }}
-        showCatalog={showCatalog}
-        onToggleCatalog={() => setShowCatalog((visible) => !visible)}
         onUrlChange={(url) => update({ url })}
         onTransportChange={(transport) => update({ transport })}
         onHeadersChange={(headers) => update({ headers })}
@@ -498,16 +496,7 @@ export default function McpRequestBuilder() {
         onAuthChange={(auth) => update({ auth })}
         onConnect={handleConnect}
         onDisconnect={handleDisconnect}
-        onRefresh={handleRefresh}
-        onConformance={() => setConformanceOpen(true)}
         onCode={() => setCodeOpen(true)}
-        prompting={prompting}
-        sessionActions={
-          <>
-            <McpPingButton onPing={handlePing} />
-            {supportsLogging && <McpLogLevelPicker onSetLevel={handleSetLogLevel} />}
-          </>
-        }
         {...(isElectron()
           ? {
               roots: {
@@ -546,54 +535,65 @@ export default function McpRequestBuilder() {
         }
       />
 
-      <div className="flex-1 flex max-sm:flex-col gap-pane px-pane pb-pane overflow-hidden max-sm:overflow-y-auto min-h-0">
-        {showCatalog && (
-          <McpDiscoveryPanel
-            key={active.id}
-            connected={active.status === 'connected'}
-            tools={tools}
-            resources={resources}
-            templates={templates}
-            selectedTemplateUri={selectedTemplateUri}
-            onTemplateSelect={setSelectedTemplateUri}
-            prompts={prompts}
-            log={active.log}
-            selectedToolName={selectedToolName}
-            selectedPromptName={selectedPromptName}
-            onToolSelect={(name) => {
-              if (name !== selectedToolName) persistOperation({ kind: 'tool', name });
-            }}
-            onPromptSelect={(name) => {
-              if (name !== selectedPromptName) persistOperation({ kind: 'prompt', name });
-            }}
-            onReadResource={readResource}
-            onClearLog={() => clearLog(active.id)}
-            onHide={() => setShowCatalog(false)}
-            tab={discoveryTab}
-            onTabChange={setDiscoveryTab}
-            {...(eventsSupported
-              ? {
-                  events: {
-                    entries: notifications,
-                    onClear: () => useMcpNotificationStore.getState().clear(active.id),
-                  },
-                }
-              : {})}
-            {...(canSubscribe
-              ? {
-                  resourceSubscriptions: {
-                    subscribed: subscribedUris,
-                    onToggle: toggleResourceSubscription,
-                  },
-                }
-              : {})}
-          />
-        )}
-
-        <Floater
-          radius="panel"
-          elevation="float"
-          className="flex-1 min-w-0 flex flex-col overflow-hidden min-h-0 max-sm:min-h-72"
+      <div className="flex min-h-0 flex-1 overflow-hidden p-pane">
+        <McpDiscoveryPanel
+          connectionId={active.id}
+          connected={active.status === 'connected'}
+          tools={tools}
+          resources={resources}
+          templates={templates}
+          selectedTemplateUri={selectedTemplateUri}
+          onTemplateSelect={setSelectedTemplateUri}
+          prompts={prompts}
+          log={active.log}
+          selectedToolName={selectedToolName}
+          selectedPromptName={selectedPromptName}
+          onToolSelect={(name) => {
+            if (name !== selectedToolName) persistOperation({ kind: 'tool', name });
+          }}
+          onPromptSelect={(name) => {
+            if (name !== selectedPromptName) persistOperation({ kind: 'prompt', name });
+          }}
+          onReadResource={readResource}
+          onClearLog={() => clearLog(active.id)}
+          tab={discoveryTab}
+          onTabChange={setDiscoveryTab}
+          {...(eventsSupported
+            ? {
+                events: {
+                  entries: notifications,
+                  onClear: () => useMcpNotificationStore.getState().clear(active.id),
+                },
+              }
+            : {})}
+          {...(canSubscribe
+            ? {
+                resourceSubscriptions: {
+                  subscribed: subscribedUris,
+                  onToggle: toggleResourceSubscription,
+                },
+              }
+            : {})}
+          listOpen={listOpen}
+          onListOpenChange={setListOpen}
+          actions={
+            <McpPaneActions
+              connection={{
+                status: active.status,
+                transport: request.transport,
+                url: request.url,
+              }}
+              onRefresh={handleRefresh}
+              onConformance={() => setConformanceOpen(true)}
+              prompting={prompting}
+              sessionActions={
+                <>
+                  <McpPingButton onPing={handlePing} />
+                  {supportsLogging && <McpLogLevelPicker onSetLevel={handleSetLogLevel} />}
+                </>
+              }
+            />
+          }
         >
           {discoveryTab === 'templates' ? (
             <McpTemplateForm
@@ -610,7 +610,7 @@ export default function McpRequestBuilder() {
             <McpInvokeForm
               tab={discoveryTab}
               connected={active.status === 'connected'}
-              catalogOpen={showCatalog}
+              listOpen={listOpen}
               tool={tools.find((tool) => tool.name === selectedToolName) ?? null}
               prompt={prompts.find((prompt) => prompt.name === selectedPromptName) ?? null}
               toolArguments={operation?.kind === 'tool' ? operation.arguments : undefined}
@@ -651,7 +651,7 @@ export default function McpRequestBuilder() {
             />
           )}
           <McpScriptsBar request={request} onChange={update} />
-        </Floater>
+        </McpDiscoveryPanel>
       </div>
     </div>
   );

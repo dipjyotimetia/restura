@@ -20,7 +20,7 @@ function entry(partial: Partial<McpNotificationEntry>): McpNotificationEntry {
 describe('McpNotificationsPanel', () => {
   it('shows an empty state with nothing to clear', () => {
     render(<McpNotificationsPanel entries={[]} onClear={vi.fn()} />);
-    expect(screen.getByText('No events yet.')).toBeInTheDocument();
+    expect(screen.getByText('No events yet')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /clear/i })).toBeNull();
   });
 
@@ -88,7 +88,6 @@ describe('McpDiscoveryPanel server events + subscriptions', () => {
     onPromptSelect: vi.fn(),
     onReadResource: vi.fn(async () => undefined),
     onClearLog: vi.fn(),
-    onHide: vi.fn(),
     onTabChange: vi.fn(),
   };
 

@@ -81,13 +81,13 @@ Streaming sessions are recorded too. A WebSocket, Socket.IO, SSE, Kafka or MQTT 
 
 ## Sharing
 
-Restura imports and exports **OpenCollection** natively (see [reference](/reference/opencollection/)) and supports **Postman** (v2.0 / v2.1 and the v3 folder format; see [Import & export](/guides/postman/#postman-import)), **Insomnia**, **Hoppscotch**, **Bruno**, and **OpenAPI / Swagger** import. Postman export defaults to **Postman v3 (folder / zip)**; pick **Postman v2.1 (single file, for Newman)** for Newman or other v2.1 tooling, since Newman cannot run v3 collections. Export your work to share with teammates or commit to your repo.
+Restura imports and exports **OpenCollection** natively (see [reference](/reference/opencollection/)) and supports **Postman** (v2.0 / v2.1 and the v3 folder format; see [Import & export](/guides/postman/#postman-import)), **Insomnia**, **Hoppscotch**, **Bruno**, and **OpenAPI / Swagger** import. Postman export defaults to **Postman v3 (folder or zip)**; pick **Postman v2.1 (single file, for Newman)** for Newman or other v2.1 tooling, since Newman cannot run v3 collections. Export your work to share with teammates or commit to your repo.
 
 On the desktop client, you can also point Restura at a **filesystem-backed workspace** and use Git on the directory.
 
 ## Collection-run evidence
 
-While a run is in progress the runner dialog can't be closed: it says **Stop the run to close this dialog** and offers **Stop & close**. **Stop** cancels the request that is on the wire and skips the rest; that request is listed as stopped, not failed, and the run is marked **Stopped** in the Runs panel. A request that failed shows why under its row.
+While a run is in progress the runner dialog can't be closed: it says **Stop the run to close this dialog** and offers **Stop and close**. **Stop** cancels the request that is on the wire and skips the rest; that request is listed as stopped, not failed, and the run is marked **Stopped** in the Runs panel. A request that failed shows why under its row.
 
 The collection runner records status, timing, assertions, and a safe response-evidence summary in the Runs panel. Under **Save responses** in the runner dialog, choose what is kept:
 
@@ -172,7 +172,7 @@ YAML files that are not requests, such as an API description, are ignored as bef
 
 ## Folder sync on desktop
 
-Turn on **Settings → General → Collection sync & sharing** to keep an OpenCollection directory in a folder synced by iCloud Drive, Dropbox, OneDrive, Syncthing or Nextcloud. Restura detects the sync client's conflict copies and resolves them with the same field-level merge view as Git. Ambiguous names (for example `users 2.yaml`) always ask first, and **Keep both** keeps a hand-made file as its own request.
+Turn on **Settings → General → Collection sync and sharing** to keep an OpenCollection directory in a folder synced by iCloud Drive, Dropbox, OneDrive, Syncthing or Nextcloud. Restura detects the sync client's conflict copies and resolves them with the same field-level merge view as Git. Ambiguous names (for example `users 2.yaml`) always ask first, and **Keep both** keeps a hand-made file as its own request.
 
 When a file changes in the folder while you have unsaved edits, Restura merges the change into your edits in memory; nothing is written until you save. This automatic merge is turned off while the window holds values that Restura never writes to disk: an auth token or password, a secret-like header, query parameter or variable (such as `Authorization`, `token` or `apiToken`), or a plaintext secret in an imported file. A value made only of `{{variable}}` references does not count. Restura then asks you to choose:
 

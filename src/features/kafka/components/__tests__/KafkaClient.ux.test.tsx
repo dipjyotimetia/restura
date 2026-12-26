@@ -94,6 +94,18 @@ describe('KafkaClient connection bar', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Broker unreachable');
   });
 
+  it('connects on Ctrl+Enter while disconnected, and only then', () => {
+    const conn = makeConnection();
+    mocks.connection = conn;
+    const { rerender } = render(<KafkaClient />);
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    expect(mocks.connect).toHaveBeenCalledOnce();
+    mocks.connection = { ...conn, status: 'connected' };
+    rerender(<KafkaClient />);
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    expect(mocks.connect).toHaveBeenCalledOnce();
+  });
+
   it('disables Connect while connecting (S3)', () => {
     const conn = makeConnection();
     mocks.connection = { ...conn, status: 'connecting' };
@@ -131,7 +143,7 @@ describe('KafkaMessagesPanel', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search messages' }), {
       target: { value: 'zzz' },
     });
-    expect(screen.getByText('No messages match the current filter.')).toBeTruthy();
+    expect(screen.getByText('No messages match the current filter')).toBeTruthy();
   });
 
   it('reports messages dropped by the cap and labels its controls (S8, S9)', () => {

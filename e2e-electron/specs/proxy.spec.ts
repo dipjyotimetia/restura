@@ -35,7 +35,10 @@ async function configureProxy(
   const isOn = (await toggle.getAttribute('aria-checked')) === 'true';
   if (isOn !== opts.enabled) await toggle.click();
   if (opts.enabled) {
-    if (opts.type) await drawer.getByRole('radio', { name: opts.type, exact: true }).click();
+    if (opts.type) {
+      await drawer.getByRole('combobox', { name: 'Proxy type' }).click();
+      await page.getByRole('option', { name: opts.type, exact: true }).click();
+    }
     if (opts.pacUrl) await drawer.getByLabel('PAC file address', { exact: true }).fill(opts.pacUrl);
     if (opts.host !== undefined) await drawer.getByPlaceholder('proxy.example.com').fill(opts.host);
     if (opts.port !== undefined) await drawer.getByRole('spinbutton').fill(String(opts.port));

@@ -102,6 +102,15 @@ export function historyTarget(item: Pick<HistoryItem, 'request' | 'resolvedUrl'>
   return 'params' in r && !url.includes('?') ? buildDisplayUrl(url, r.params ?? []) : url;
 }
 
+/** The host and the path of a target, so that a narrow row can keep its path. No scheme. */
+export function splitTarget(target: string): { host: string; path: string } {
+  const bare = target.replace(/^[a-z][a-z\d+.-]*:\/\//i, '');
+  const slash = bare.indexOf('/');
+  return slash < 0
+    ? { host: bare, path: '' }
+    : { host: bare.slice(0, slash), path: bare.slice(slash) };
+}
+
 /** Message counts of a streaming-session entry (`3 sent, 12 received`), or undefined. */
 export function historySessionSummary(item: Pick<HistoryItem, 'session'>): string | undefined {
   const session = item.session;
@@ -123,14 +132,25 @@ export function historyItemMatches(item: HistoryItem, query: string): boolean {
   return fields.some((f) => typeof f === 'string' && f.toLowerCase().includes(q));
 }
 
-/** When an entry ran, without what its bucket heading already says. */
-export function historyTime(timestamp: number, bucket: HistoryBucket): string {
-  return new Date(timestamp).toLocaleString(undefined, {
-    ...(bucket === 'Earlier this week' && { weekday: 'long' }),
-    ...(bucket === 'Older' && { day: 'numeric', month: 'short', year: 'numeric' }),
-    hour: 'numeric',
-    minute: '2-digit',
-  });
+/** When an entry ran, as short as its bucket heading allows: the row's title has it in full. */
+export function historyTime(
+  timestamp: number,
+  bucket: HistoryBucket,
+  now: number = Date.now()
+): string {
+  const date = new Date(timestamp);
+  if (bucket === 'Earlier this week') {
+    return date.toLocaleDateString(undefined, { weekday: 'short' });
+  }
+  if (bucket === 'Older') {
+    const thisYear = date.getFullYear() === new Date(now).getFullYear();
+    return date.toLocaleDateString(undefined, {
+      day: 'numeric',
+      month: 'short',
+      ...(!thisYear && { year: 'numeric' }),
+    });
+  }
+  return date.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' });
 }
 
 export type HistoryBucket = 'Today' | 'Yesterday' | 'Earlier this week' | 'Older';

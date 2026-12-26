@@ -1,7 +1,8 @@
-import { type ChangeEvent, useCallback, useRef, useState } from 'react';
+import { type ChangeEvent, useCallback, useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { InlineConfirm } from '@/components/shared/InlineConfirm';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { useStorageMonitor } from '@/hooks/useStorageMonitor';
 import {
   clearDexieStorage,
@@ -32,7 +33,9 @@ export function DataSection() {
   // prune history just because the user opened the Data tab.
   const { status, checkStorage } = useStorageMonitor({ autoPrune: false });
   const [busy, setBusy] = useState(false);
-  const [confirm, setConfirm] = useState<null | 'clear' | 'secure'>(null);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [overwrite, setOverwrite] = useState(false);
+  const overwriteId = useId();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [exportOpen, setExportOpen] = useState(false);
   // Restore flow: file text -> (passphrase) -> verified preview -> confirm. Nothing is
@@ -159,20 +162,12 @@ export function DataSection() {
     ).then(reloadAfter);
   };
 
-  const confirmDestructive = () => {
-    const which = confirm;
-    setConfirm(null);
-    if (which === 'clear') {
-      void run(frozen(clearDexieStorage), 'All data deleted. Reloading…', 'Delete failed').then(
-        reloadAfter
-      );
-    } else if (which === 'secure') {
-      void run(
-        frozen(secureDeleteAllDexieData),
-        'All data overwritten and deleted. Reloading…',
-        'Delete failed'
-      ).then(reloadAfter);
-    }
+  const deleteEverything = () => {
+    void run(
+      frozen(overwrite ? secureDeleteAllDexieData : clearDexieStorage),
+      overwrite ? 'All data overwritten and deleted. Reloading…' : 'All data deleted. Reloading…',
+      'Delete failed'
+    ).then(reloadAfter);
   };
 
   return (
@@ -185,7 +180,7 @@ export function DataSection() {
         </p>
       )}
 
-      <FieldGroup label="Backup">
+      <FieldGroup>
         <div className="space-y-3 pt-2">
           <div className="flex flex-wrap gap-2">
             <Button
@@ -242,44 +237,40 @@ export function DataSection() {
         </div>
       </FieldGroup>
 
-      <FieldGroup label="Delete data">
+      <FieldGroup>
         <div className="space-y-3 pt-2">
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-danger"
-              disabled={busy}
-              onClick={() => setConfirm('clear')}
-            >
-              Delete all data
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-danger"
-              disabled={busy}
-              onClick={() => setConfirm('secure')}
-            >
-              Overwrite and delete all data
-            </Button>
-          </div>
-          <InlineConfirm
-            key={confirm}
-            open={confirm !== null}
-            onOpenChange={(open) => {
-              if (!open) setConfirm(null);
+          <Button
+            variant="outline"
+            size="sm"
+            className="text-danger"
+            disabled={busy}
+            onClick={() => {
+              setOverwrite(false);
+              setConfirmDelete(true);
             }}
+          >
+            Delete all data
+          </Button>
+          <InlineConfirm
+            open={confirmDelete}
+            onOpenChange={setConfirmDelete}
             variant="destructive"
-            title={confirm === 'secure' ? 'Overwrite and delete all data?' : 'Delete all data?'}
-            description={`${
-              confirm === 'secure'
-                ? 'Overwrites every stored record with random data, for use on a shared machine, then deletes all'
-                : 'Deletes all'
-            } collections, history, environments and settings from this device. This cannot be undone.`}
-            confirmText={confirm === 'secure' ? 'Overwrite and delete' : 'Delete data'}
-            onConfirm={confirmDestructive}
-          />
+            title="Delete all data?"
+            description="Deletes all collections, history, environments and settings from this device. This cannot be undone."
+            confirmText="Delete data"
+            onConfirm={deleteEverything}
+          >
+            <div className="flex items-center gap-2 pt-1.5">
+              <Checkbox
+                id={overwriteId}
+                checked={overwrite}
+                onCheckedChange={(checked) => setOverwrite(checked === true)}
+              />
+              <label htmlFor={overwriteId} className="text-sp-12 text-sp-text">
+                First overwrite every record with random data, for a shared machine
+              </label>
+            </div>
+          </InlineConfirm>
         </div>
       </FieldGroup>
     </>

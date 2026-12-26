@@ -83,10 +83,8 @@ function EnvRow({ env, isSubEnvironment, isSelected, isActive, onSelect, onDelet
   );
 }
 
-const STARTER_NAMES = ['Local', 'Staging', 'Production'];
-
 interface EmptyStateProps {
-  onCreate: (name: string, blank?: boolean) => void;
+  onCreate: () => void;
   onOpenView: (view: 'globals' | 'scope') => void;
 }
 
@@ -94,17 +92,7 @@ function EmptyState({ onCreate, onOpenView }: EmptyStateProps) {
   return (
     <div className="flex flex-1 flex-col items-center justify-center gap-6 px-8 py-10">
       <h2 className="text-sp-16 font-semibold text-sp-text">No environments yet</h2>
-      <div className="flex flex-col items-center gap-3">
-        <Button onClick={() => onCreate('New environment', true)}>Create blank environment</Button>
-        <div className="flex flex-wrap justify-center gap-2">
-          {STARTER_NAMES.map((name) => (
-            <Button key={name} variant="outline" onClick={() => onCreate(name)}>
-              <EnvDot color={envColorFor({ id: '', name })} />
-              {name}
-            </Button>
-          ))}
-        </div>
-      </div>
+      <Button onClick={onCreate}>New environment</Button>
       <div className="flex gap-1">
         <Button variant="ghost" size="sm" onClick={() => onOpenView('globals')}>
           Edit globals
@@ -199,16 +187,15 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
     return [...ordered, ...filteredEnvs.filter((environment) => !placed.has(environment.id))];
   }, [filteredEnvs]);
 
-  // A blank environment (placeholder name) opens straight into renaming.
+  // A new environment has a placeholder name, so it opens straight into renaming.
   const [renameOnOpenId, setRenameOnOpenId] = useState<string | null>(null);
-  const createEnv = (name: string, blank = false) => {
+  const createEnv = (name: string) => {
     setView('env');
     const env = createNewEnvironment(name);
     addEnvironment(env);
     setSelectedEnvId(env.id);
-    if (!blank) return;
     setRenameOnOpenId(env.id);
-    // The very first blank environment is the one they mean to use: activate it
+    // The very first environment is the one they mean to use: activate it
     // so its {{vars}} resolve without a second step.
     if (environments.length === 0 && !activeEnvironmentId) setActiveEnvironment(env.id);
   };
@@ -292,7 +279,7 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
           {/* Body */}
           <div className="flex flex-1 min-h-0 max-sm:flex-col">
             {environments.length === 0 && view === 'env' ? (
-              <EmptyState onCreate={createEnv} onOpenView={setView} />
+              <EmptyState onCreate={() => createEnv('New environment')} onOpenView={setView} />
             ) : (
               <>
                 {/* Left rail */}
@@ -344,16 +331,16 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
                       ))
                     )}
                   </div>
-                  <div className="flex flex-col gap-1 p-2 border-t border-sp-line max-sm:flex-row">
+                  <div className="flex flex-col gap-1.5 p-2 border-t border-sp-line max-sm:flex-row">
                     <Button
                       variant="outline"
                       className="w-full"
-                      onClick={() => createEnv(`Environment ${environments.length + 1}`, true)}
+                      onClick={() => createEnv(`Environment ${environments.length + 1}`)}
                     >
                       New environment
                     </Button>
                     {selectedEnv && !selectedEnv.parentId && (
-                      <Button variant="ghost" className="w-full" onClick={createSubEnvironment}>
+                      <Button variant="outline" className="w-full" onClick={createSubEnvironment}>
                         New sub-environment
                       </Button>
                     )}

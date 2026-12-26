@@ -434,9 +434,7 @@ export function DatasetEditor() {
                 </div>
                 {mode === 'structured' ? (
                   <div className="space-y-2">
-                    {cases.length === 0 && (
-                      <p className="text-sp-12 text-sp-muted">No cases yet.</p>
-                    )}
+                    {cases.length === 0 && <p className="text-sp-12 text-sp-muted">No cases yet</p>}
                     {caseList.shown.map((c, ci) => (
                       <DatasetCaseRow
                         key={c._key}

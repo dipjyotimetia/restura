@@ -16,7 +16,6 @@ import Sidebar from '@/components/shared/Sidebar';
 import { CLOSE_ACTIVE_TAB_EVENT, moveTab, TabBar } from '@/components/shared/TabBar';
 import TopBar from '@/components/shared/TopBar';
 import { MAIN_CONTENT_ID } from '@/components/ui/app-frame';
-import { motion } from '@/components/ui/motion';
 import { useAiChatStore } from '@/features/ai/store';
 import { ReplaceNewerDialog } from '@/features/collections/components/ReplaceNewerDialog';
 import { saveToCollectionBlockedReason } from '@/features/collections/lib/collectable';
@@ -45,6 +44,7 @@ import type { RequestMode } from '@/types';
 import { DEMO_REQUEST_URL, FirstRunWelcome } from './components/FirstRunWelcome';
 import { NoOpenTabs } from './components/NoOpenTabs';
 import { RequestWorkspace } from './components/RequestWorkspace';
+import { SidebarPanel } from './components/SidebarPanel';
 import { clampSidebarWidth, SidebarResizeHandle } from './components/SidebarResizeHandle';
 import { WindowFileDrop } from './components/WindowFileDrop';
 import { useFirstRunWelcome } from './useFirstRunWelcome';
@@ -376,25 +376,11 @@ export default function Home() {
           />
         )}
         <ClientHydration fallback={<div className="w-67 shrink-0" />}>
-          <motion.div
-            key="sidebar-panel"
-            initial={{ width: 0, opacity: 0 }}
-            animate={sidebarHidden ? { width: 0, opacity: 0 } : { width: sidebarWidth, opacity: 1 }}
-            // Follow the pointer 1:1 while dragging; animate collapse/expand.
-            transition={
-              liveSidebarWidth === null
-                ? { duration: 0.18, ease: [0.4, 0, 0.2, 1] }
-                : { duration: 0 }
-            }
-            className={
-              isSidebarOverlay
-                ? 'sp-overlay absolute inset-y-1 left-2 z-40 overflow-hidden rounded-sp-panel'
-                : 'relative shrink-0 overflow-hidden pb-pane'
-            }
-            data-sidebar-mode={isSidebarOverlay ? 'overlay' : 'column'}
-            // Collapsed: out of the tab order and the accessibility tree.
-            inert={sidebarHidden}
-            aria-hidden={sidebarHidden || undefined}
+          <SidebarPanel
+            overlay={isSidebarOverlay}
+            hidden={sidebarHidden}
+            width={sidebarWidth}
+            resizing={liveSidebarWidth !== null}
           >
             <Sidebar
               onOpenImport={openImportDialog}
@@ -408,7 +394,7 @@ export default function Home() {
                 onCommit={commitSidebarWidth}
               />
             )}
-          </motion.div>
+          </SidebarPanel>
         </ClientHydration>
 
         <div className="isolate flex flex-1 flex-col min-w-0 overflow-hidden">
@@ -481,6 +467,8 @@ export default function Home() {
           onToggleSidebar={toggleSidebar}
           onChangeMode={handleRequestModeChange}
           onShowWelcome={openWelcome}
+          // Also when it was the active tab already, which changes no tab.
+          onRequestOpened={hideWelcome}
         />
       )}
       {section && (

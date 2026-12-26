@@ -9,6 +9,7 @@ const storage = vi.hoisted(() => ({
   freeze: vi.fn(),
   unfreeze: vi.fn(),
   clear: vi.fn(async () => undefined),
+  secureDelete: vi.fn(async () => undefined),
   importData: vi.fn(async () => undefined),
   inspect: vi.fn(),
   exportData: vi.fn(async (_opts?: { passphrase?: string }) => '{}'),
@@ -28,6 +29,7 @@ vi.mock('@/lib/shared/dexie-storage', async (importOriginal) => ({
   freezePersistence: storage.freeze,
   unfreezePersistence: storage.unfreeze,
   clearDexieStorage: storage.clear,
+  secureDeleteAllDexieData: storage.secureDelete,
   importDexieData: storage.importData,
 }));
 vi.mock('@/lib/shared/file-utils', () => ({ downloadBlob }));
@@ -113,6 +115,8 @@ describe('persistence freeze around destructive actions (S-11)', () => {
     storage.freeze.mockClear();
     storage.unfreeze.mockClear();
     storage.clear.mockClear();
+    storage.secureDelete.mockClear();
+    toastMock.success.mockClear();
     storage.importData.mockClear();
     toastMock.error.mockClear();
   });
@@ -122,8 +126,33 @@ describe('persistence freeze around destructive actions (S-11)', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Delete all data' }));
     await userEvent.click(screen.getByRole('button', { name: 'Delete data' }));
     await waitFor(() => expect(storage.clear).toHaveBeenCalled());
+    expect(storage.secureDelete).not.toHaveBeenCalled();
     expect(storage.freeze.mock.invocationCallOrder[0]).toBeLessThan(
       storage.clear.mock.invocationCallOrder[0] as number
+    );
+    expect(storage.unfreeze).not.toHaveBeenCalled();
+  });
+
+  it('overwrites before it deletes when the confirmation says so, and only then', async () => {
+    render(<DataSection />);
+    const overwrite = () => screen.getByRole('checkbox', { name: /overwrite every record/i });
+    await userEvent.click(screen.getByRole('button', { name: 'Delete all data' }));
+    await userEvent.click(overwrite());
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    // Asked again: the choice does not carry over from the question that was cancelled.
+    await userEvent.click(screen.getByRole('button', { name: 'Delete all data' }));
+    expect(overwrite()).not.toBeChecked();
+    expect(storage.secureDelete).not.toHaveBeenCalled();
+
+    await userEvent.click(overwrite());
+    await userEvent.click(screen.getByRole('button', { name: 'Delete data' }));
+    await waitFor(() =>
+      expect(toastMock.success).toHaveBeenCalledWith('All data overwritten and deleted. Reloading…')
+    );
+    expect(storage.secureDelete).toHaveBeenCalledOnce();
+    expect(storage.clear).not.toHaveBeenCalled();
+    expect(storage.freeze.mock.invocationCallOrder[0]).toBeLessThan(
+      storage.secureDelete.mock.invocationCallOrder[0] as number
     );
     expect(storage.unfreeze).not.toHaveBeenCalled();
   });

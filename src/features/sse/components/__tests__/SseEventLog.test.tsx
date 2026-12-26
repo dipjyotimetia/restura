@@ -30,9 +30,9 @@ describe('SseEventLog', () => {
 
   it('tells an empty log from one the filter hides', () => {
     renderLog([]);
-    expect(screen.getByText('No events yet.')).toBeInTheDocument();
+    expect(screen.getByText('No events yet')).toBeInTheDocument();
     renderLog([], { total: 3 });
-    expect(screen.getByText('No events match the current filter.')).toBeInTheDocument();
+    expect(screen.getByText('No events match the current filter')).toBeInTheDocument();
   });
 
   it('renders system rows and event rows with and without an id', () => {

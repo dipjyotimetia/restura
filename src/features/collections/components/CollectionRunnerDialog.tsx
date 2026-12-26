@@ -16,13 +16,20 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { HelpTip, RequestChip } from '@/components/ui/spatial';
+import { HelpTip, RequestChip, requestChipProps } from '@/components/ui/spatial';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useCollectionRun } from '../hooks/useCollectionRun';
+import { identityOf } from '../lib/collectionRunner';
 import { type IterationRow, loadDataFile } from '../lib/dataLoader';
-import { findFolder, flattenRunnables, skippedRunItemsNotice } from '../lib/flattenRunnables';
+import {
+  findFolder,
+  flattenRunnables,
+  type RunnableRequest,
+  skippedRunItemsNotice,
+} from '../lib/flattenRunnables';
 import { RunResultList } from './RunResultList';
+import type { RunRow } from './RunResultRow';
 
 export interface RunnerScope {
   collectionId: string;
@@ -182,6 +189,25 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
   // Whether to show the per-iteration badge — derived from the results so it
   // stays correct even if the data file is cleared after the run finishes.
   const showIteration = results.some((r) => r.iteration > 0);
+
+  // What is still to run in this iteration stays listed; each row turns into its result.
+  const iteration = progress?.current?.iteration ?? results.at(-1)?.iteration ?? 0;
+  const waiting = useMemo(
+    () =>
+      selectedRunnables.map(
+        (runnable): RunRow => ({
+          ...identityOf(runnable, iteration),
+          status: 'pending',
+          assertions: [],
+        })
+      ),
+    [selectedRunnables, iteration]
+  );
+  const finished = new Set(results.filter((r) => r.iteration === iteration).map((r) => r.itemId));
+  const rows: RunRow[] =
+    running && !progress?.done
+      ? [...results, ...waiting.filter((row) => !finished.has(row.itemId))]
+      : results.slice();
   const isOpen = scope !== null;
 
   return (
@@ -242,14 +268,14 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
 
             <div className="space-y-1.5">
               <label htmlFor="cr-data-file" className="text-xs font-medium">
-                Data file (CSV / JSON)
+                Data file (CSV or JSON)
               </label>
               <input
                 id="cr-data-file"
                 ref={fileInputRef}
                 type="file"
                 accept=".csv,.json,text/csv,application/json"
-                aria-label="Data file (CSV / JSON)"
+                aria-label="Data file (CSV or JSON)"
                 className="hidden"
                 onChange={(e) => {
                   void handleDataFile(e.target.files?.[0] ?? undefined);
@@ -363,12 +389,12 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
                     onClose();
                   }}
                 >
-                  Stop &amp; close
+                  Stop and close
                 </Button>
               </div>
             )}
             {running ? (
-              <Button className="w-full" variant="destructive" onClick={stop}>
+              <Button className="w-full" variant="outline" onClick={stop}>
                 Stop
               </Button>
             ) : (
@@ -391,25 +417,29 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
             {results.length > 0 || running ? (
               <>
                 <div className="mb-3 space-y-1.5">
-                  <div className="flex justify-between text-xs">
-                    <span className="text-muted-foreground">
-                      {progress?.current
-                        ? `Running ${progress.current.itemName}…`
-                        : progress?.done
-                          ? progress.outcome === 'aborted'
-                            ? 'Stopped'
-                            : 'Done'
-                          : 'Starting…'}
-                    </span>
-                    <span className="font-mono tabular-nums">
-                      {results.length} / {total}
-                    </span>
+                  <div className="flex justify-between gap-3 text-xs">
+                    {progress?.done ? (
+                      <RunSummary results={results} stopped={progress.outcome === 'aborted'} />
+                    ) : (
+                      <span className="truncate text-muted-foreground">
+                        {progress?.current ? `Running ${progress.current.itemName}…` : 'Starting…'}
+                      </span>
+                    )}
+                    {/* After a run, only when some requests were never reached. */}
+                    {(!progress?.done || results.length < total) && (
+                      <span className="shrink-0 font-mono tabular-nums">
+                        {results.length} / {total}
+                      </span>
+                    )}
                   </div>
-                  <Progress value={(results.length / Math.max(total, 1)) * 100} />
-                  {progress?.done && <RunSummary results={results} />}
+                  {/* Keeps its room after the run, so the rows stay where they are. */}
+                  <Progress
+                    className={progress?.done ? 'invisible' : undefined}
+                    value={(results.length / Math.max(total, 1)) * 100}
+                  />
                 </div>
                 <ScrollArea className="flex-1 [&>[data-radix-scroll-area-viewport]>div]:block!">
-                  <RunResultList results={results} showIteration={showIteration} />
+                  <RunResultList results={rows} showIteration={showIteration} />
                 </ScrollArea>
               </>
             ) : (
@@ -434,14 +464,21 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
   );
 }
 
-function RunSummary({ results }: { results: readonly { status: string }[] }) {
+function RunSummary({
+  results,
+  stopped,
+}: {
+  results: readonly { status: string }[];
+  stopped: boolean;
+}) {
   const passed = results.filter((r) => r.status === 'success').length;
   const failed = results.filter((r) => r.status === 'failed').length;
   const skipped = results.filter((r) => r.status === 'skipped').length;
   return (
-    <div className="flex items-center gap-3 text-sp-12 text-sp-muted">
+    <div className="flex items-center gap-3">
+      {stopped && <span className="text-warning">Stopped</span>}
       <span className="text-success">{passed} passed</span>
-      <span className={failed > 0 ? 'text-danger' : undefined}>{failed} failed</span>
+      {failed > 0 && <span className="text-danger">{failed} failed</span>}
       {skipped > 0 && <span className="text-warning">{skipped} skipped</span>}
     </div>
   );
@@ -453,7 +490,7 @@ function RunList({
   onToggle,
   onMove,
 }: {
-  runnables: { itemId: string; name: string; request: { type: string; method?: string } }[];
+  runnables: RunnableRequest[];
   selected: Set<string>;
   onToggle: (id: string) => void;
   onMove: (id: string, dir: -1 | 1) => void;
@@ -480,8 +517,7 @@ function RunList({
                 onCheckedChange={() => onToggle(r.itemId)}
               />
               <RequestChip
-                type={r.request.type}
-                method={r.request.type === 'http' ? (r.request.method ?? 'GET') : undefined}
+                {...requestChipProps(r.request)}
                 fallback={r.request.type.toUpperCase()}
               />
               <span className="flex-1 truncate">{r.name}</span>

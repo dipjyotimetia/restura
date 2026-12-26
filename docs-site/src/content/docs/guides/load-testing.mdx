@@ -19,7 +19,7 @@ To check how one endpoint holds up under load, run it through the built-in load 
 
 Press **Stop** to end a run early; it is then marked **Stopped** rather than Done.
 
-Closing the dialog during a run asks first; **Stop & close** ends the run and keeps what it measured.
+Closing the dialog during a run asks first; **Stop and close** ends the run and keeps what it measured.
 
 Results land in the **Runs** panel, where each run is recorded so you can compare and re-run. They are kept until you quit Restura, because a run holds its request with its credentials; export them to keep them longer. Re-running goes back to the request's tab (or opens the request as it was, if you have changed or closed it since) with the same total and concurrency filled in. Export the recorded load runs as JSON or CSV (name, method, URL, completion time, req/s, the latency stats, the numbers you set, and whether you stopped it early). The request itself (headers, auth, and body) is left out, because it can carry credentials.
 

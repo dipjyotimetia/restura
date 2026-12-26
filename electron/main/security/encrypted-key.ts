@@ -77,7 +77,7 @@ function emitFallbackWarning(storeLabel: string, reason: 'no-keyring'): void {
     reason,
     detail,
     remediation:
-      'On Linux, install gnome-keyring / KWallet / libsecret to restore OS-keychain protection.',
+      'On Linux, install gnome-keyring, KWallet or libsecret to restore OS-keychain protection.',
   });
 }
 
@@ -174,7 +174,7 @@ export async function deriveEncryptedKey(opts: EncryptedKeyOptions): Promise<str
       log.error('store key is sealed by the OS keychain, which is unavailable', {
         storeLabel: opts.storeLabel,
         remediation:
-          'Unlock or install the OS keychain (libsecret / KWallet on Linux) and restart.',
+          'Unlock or install the OS keychain (libsecret or KWallet on Linux) and restart.',
       });
       throw new Error(
         `${opts.storeLabel}: the encryption key is sealed by the OS keychain, which is unavailable; refusing to open the store`

@@ -5,8 +5,16 @@ import { useState } from 'react';
 import { PROXY_SIGN_IN_HINTS, ProxySignInMethod } from '@/components/shared/ProxySignInMethod';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from '@/components/ui/select';
 import { Segmented, Stepper, TextField, ToggleField } from '@/components/ui/spatial';
 import SecretInput from '@/features/auth/components/SecretInput';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { isKeyPress } from '@/lib/shared/ime';
 import { cn } from '@/lib/shared/utils';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -159,79 +167,79 @@ export function RequestsSection({ onManageCookies }: { onManageCookies: () => vo
           }
         />
       </FieldGroup>
-      <FieldGroup
-        label="TLS (advanced)"
-        desktopOnly="Browsers always verify certificates and choose the TLS settings themselves. These settings take effect in the desktop app."
-      >
-        <FieldRow
-          label="Verify SSL certificates"
-          {...(verifySsl
-            ? { help: 'Turn this off only for development servers you trust.' }
-            : {
-                note: (
-                  <FieldWarning>
-                    Certificates are not checked, so a server can be impersonated. Use this only
-                    with development servers you trust.
-                  </FieldWarning>
-                ),
-              })}
-          control={
-            <ToggleField
-              checked={verifySsl}
-              onChange={(value) => updateSettings({ verifySsl: value })}
-              ariaLabel="Verify SSL certificates"
-            />
-          }
-        />
-        <FieldRow
-          label="Use server cipher suite order"
-          control={
-            <ToggleField
-              checked={settings.serverCipherOrder === true}
-              onChange={(value) => updateSettings({ serverCipherOrder: value })}
-              ariaLabel="Use server cipher suite order"
-            />
-          }
-        />
-        <FieldRow
-          label="Minimum TLS version"
-          control={
-            <Segmented<'default' | MinTlsVersion>
-              value={settings.minTlsVersion ?? 'default'}
-              onChange={(value) =>
-                updateSettings(
-                  value === 'default'
-                    ? ({ minTlsVersion: undefined } as Partial<typeof settings>)
-                    : { minTlsVersion: value }
-                )
-              }
-              size="sm"
-              options={[
-                { value: 'default', label: 'Default' },
-                { value: 'TLSv1', label: '1.0' },
-                { value: 'TLSv1.1', label: '1.1' },
-                { value: 'TLSv1.2', label: '1.2' },
-                { value: 'TLSv1.3', label: '1.3' },
-              ]}
-              ariaLabel="Minimum TLS version"
-            />
-          }
-        />
-        <FieldRow
-          label="Cipher suites"
-          help="A colon-separated list in OpenSSL format. Empty uses the default."
-          control={
-            <TextField
-              mono
-              aria-label="Cipher suites"
-              placeholder="ECDHE-RSA-AES128-GCM-SHA256"
-              value={settings.cipherSuites ?? ''}
-              onChange={(event) => updateSettings({ cipherSuites: event.target.value })}
-              className="w-[260px]"
-            />
-          }
-        />
-      </FieldGroup>
+      {/* Browsers always check certificates and choose the TLS settings themselves. */}
+      {hasCapability('http.tls.minVersion') && (
+        <FieldGroup label="TLS (advanced)">
+          <FieldRow
+            label="Verify SSL certificates"
+            {...(verifySsl
+              ? { help: 'Turn this off only for development servers you trust.' }
+              : {
+                  note: (
+                    <FieldWarning>
+                      Certificates are not checked, so a server can be impersonated. Use this only
+                      with development servers you trust.
+                    </FieldWarning>
+                  ),
+                })}
+            control={
+              <ToggleField
+                checked={verifySsl}
+                onChange={(value) => updateSettings({ verifySsl: value })}
+                ariaLabel="Verify SSL certificates"
+              />
+            }
+          />
+          <FieldRow
+            label="Use server cipher suite order"
+            control={
+              <ToggleField
+                checked={settings.serverCipherOrder === true}
+                onChange={(value) => updateSettings({ serverCipherOrder: value })}
+                ariaLabel="Use server cipher suite order"
+              />
+            }
+          />
+          <FieldRow
+            label="Minimum TLS version"
+            control={
+              <Segmented<'default' | MinTlsVersion>
+                value={settings.minTlsVersion ?? 'default'}
+                onChange={(value) =>
+                  updateSettings(
+                    value === 'default'
+                      ? ({ minTlsVersion: undefined } as Partial<typeof settings>)
+                      : { minTlsVersion: value }
+                  )
+                }
+                size="sm"
+                options={[
+                  { value: 'default', label: 'Default' },
+                  { value: 'TLSv1', label: '1.0' },
+                  { value: 'TLSv1.1', label: '1.1' },
+                  { value: 'TLSv1.2', label: '1.2' },
+                  { value: 'TLSv1.3', label: '1.3' },
+                ]}
+                ariaLabel="Minimum TLS version"
+              />
+            }
+          />
+          <FieldRow
+            label="Cipher suites"
+            help="A colon-separated list in OpenSSL format. Empty uses the default."
+            control={
+              <TextField
+                mono
+                aria-label="Cipher suites"
+                placeholder="ECDHE-RSA-AES128-GCM-SHA256"
+                value={settings.cipherSuites ?? ''}
+                onChange={(event) => updateSettings({ cipherSuites: event.target.value })}
+                className="w-[260px]"
+              />
+            }
+          />
+        </FieldGroup>
+      )}
       <FieldGroup label="gRPC">
         <FieldRow
           label="Unknown request fields"
@@ -280,6 +288,18 @@ export function RequestsSection({ onManageCookies }: { onManageCookies: () => vo
     </>
   );
 }
+
+const PROXY_TYPES: ReadonlyArray<{ value: Exclude<ProxyType, 'none'>; label: string }> = [
+  { value: 'system', label: 'System' },
+  { value: 'pac', label: 'PAC' },
+  { value: 'http', label: 'HTTP' },
+  { value: 'https', label: 'HTTPS' },
+  { value: 'socks4', label: 'SOCKS4' },
+  { value: 'socks5', label: 'SOCKS5' },
+];
+
+/** One width for every proxy field, with room for two of the password's buttons. */
+const PROXY_FIELD = 'w-[280px]';
 
 export function ProxySection() {
   const proxy = useSettingsStore((s) => s.settings.proxy);
@@ -334,25 +354,24 @@ export function ProxySection() {
         />
         {proxy.enabled && (
           <FieldRow
-            stacked
             label="Type"
             help="System follows your computer's proxy setting. PAC runs a proxy script. Both choose per address."
             control={
-              <Segmented<Exclude<ProxyType, 'none'>>
-                options={[
-                  { value: 'system', label: 'System' },
-                  { value: 'pac', label: 'PAC' },
-                  { value: 'http', label: 'HTTP' },
-                  { value: 'https', label: 'HTTPS' },
-                  { value: 'socks4', label: 'SOCKS4' },
-                  { value: 'socks5', label: 'SOCKS5' },
-                ]}
+              <Select
                 value={proxy.type === 'none' ? 'http' : proxy.type}
-                onChange={(type) => updateProxy({ type })}
-                size="sm"
-                className="max-sm:flex-wrap"
-                ariaLabel="Proxy type"
-              />
+                onValueChange={(type) => updateProxy({ type: type as ProxyType })}
+              >
+                <SelectTrigger aria-label="Proxy type" className={cn('h-8', PROXY_FIELD)}>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {PROXY_TYPES.map(({ value, label }) => (
+                    <SelectItem key={value} value={value}>
+                      {label}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             }
           />
         )}
@@ -368,7 +387,7 @@ export function ProxySection() {
                 placeholder="http://proxy.example.com/proxy.pac"
                 value={proxy.pacUrl ?? ''}
                 onChange={(event) => updateProxy({ pacUrl: event.target.value })}
-                className="w-[260px]"
+                className={PROXY_FIELD}
               />
             }
           />
@@ -387,7 +406,7 @@ export function ProxySection() {
                   value={proxy.host}
                   onChange={(event) => updateProxy({ host: event.target.value })}
                   onBlur={settleHost}
-                  className="w-[260px]"
+                  className={PROXY_FIELD}
                 />
               }
             />
@@ -417,6 +436,7 @@ export function ProxySection() {
                   <ProxySignInMethod
                     value={scheme}
                     onChange={(next) => updateProxyAuth({ scheme: next })}
+                    className={PROXY_FIELD}
                   />
                 }
               />
@@ -432,21 +452,21 @@ export function ProxySection() {
                       placeholder={usesNtlm ? 'DOMAIN\\user' : 'proxy-user'}
                       value={proxy.auth?.username ?? ''}
                       onChange={(event) => updateProxyAuth({ username: event.target.value })}
-                      className="w-[260px]"
+                      className={PROXY_FIELD}
                     />
                   }
                 />
                 <FieldRow
                   label="Password"
                   htmlFor="proxy-password"
-                  // Full width: the keychain and external-secret buttons sit next to the field.
-                  stacked
                   control={
                     <SecretInput
                       id="proxy-password"
                       value={proxy.auth?.password}
                       onChange={(password) => updateProxyAuth({ password })}
                       storageLabel="Proxy password"
+                      // The keychain and external secret buttons go under the field.
+                      className={cn(PROXY_FIELD, '[&>input]:basis-full')}
                     />
                   }
                 />

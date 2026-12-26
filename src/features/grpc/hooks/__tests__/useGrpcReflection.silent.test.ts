@@ -2,6 +2,10 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { GrpcRequest, ReflectionMethodInfo, ReflectionResult } from '@/types';
 
+const announceSuccess = vi.hoisted(() => vi.fn());
+vi.mock('@/components/shared/AriaLiveAnnouncer', () => ({
+  useOptionalAnnouncer: () => ({ announceSuccess }),
+}));
 vi.mock('sonner', () => ({
   toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }));
@@ -232,7 +236,8 @@ describe('useGrpcReflection selection restore', () => {
     await act(async () => {
       await result.current.discover(false);
     });
-    expect(toast.success).toHaveBeenCalledWith('Services loaded');
+    expect(announceSuccess).toHaveBeenCalledWith('Services loaded');
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it('selectMethod notifies the parent and tracks the choice', () => {

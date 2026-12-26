@@ -1,5 +1,5 @@
 import { isMcpOAuthFlow, resolveMcpEffectiveAuth } from '@shared/protocol/mcp-auth';
-import { Code2, Play, RefreshCw } from 'lucide-react';
+import { Code2, Play } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
 import { TargetBarIconButton } from '@/components/shared/TargetBarIconButton';
@@ -9,13 +9,11 @@ import {
   useUnresolvedVariables,
 } from '@/components/shared/UnresolvedVariablesChip';
 import { VariableUrlInput } from '@/components/shared/VariableUrlInput';
-import { Button } from '@/components/ui/button';
 import { Floater, Segmented, type SubTab, SubTabBar, VariableText } from '@/components/ui/spatial';
 import { CountToggle } from '@/components/ui/spatial/CountToggle';
 import { PrimaryAction } from '@/components/ui/spatial/PrimaryAction';
 import { useInheritedAuth } from '@/features/auth/components/InheritedAuthHint';
 import { McpAuthPanel } from '@/features/mcp/components/McpAuthPanel';
-import { McpImportDialog } from '@/features/mcp/components/McpImportDialog';
 import {
   EMPTY_STDIO_CONFIG,
   McpStderrPanel,
@@ -25,13 +23,12 @@ import { MCP_STDIO_WEB_ERROR } from '@/features/mcp/lib/mcpStdioLaunch';
 import type { McpConnection } from '@/features/mcp/store/useMcpStore';
 import { isCapableHere } from '@/lib/shared/capabilities';
 import { isElectron } from '@/lib/shared/platform';
+import { modLabel } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
 import type { AuthConfig, KeyValue, McpStdioConfig, McpTransportType } from '@/types';
 
 interface McpConnectionPanelProps {
   connection: McpConnection;
-  showCatalog: boolean;
-  onToggleCatalog: () => void;
   onUrlChange: (url: string) => void;
   onTransportChange: (transport: McpTransportType) => void;
   onHeadersChange: (headers: KeyValue[]) => void;
@@ -45,17 +42,10 @@ interface McpConnectionPanelProps {
   onAuthChange: (auth: AuthConfig) => void;
   onConnect: () => Promise<void>;
   onDisconnect: () => Promise<void>;
-  onRefresh: () => Promise<void>;
-  /** Open the era/conformance report (#911). */
-  onConformance?: () => void;
   /** Open the "Generate code" dialog (cURL / TypeScript SDK). */
   onCode?: () => void;
   /** The connection's roots and their editor; omitted where roots don't exist (web). */
   roots?: { count: number; editor: ReactNode };
-  /** Actions on the live session (ping, log level), shown while connected. */
-  sessionActions?: ReactNode;
-  /** A server prompt is open: keep this panel's own dialog out of its way. */
-  prompting?: boolean;
 }
 
 type McpOptionsTab = 'headers' | 'launch' | 'auth' | 'roots';
@@ -100,8 +90,6 @@ export function mcpTransportOptions(
 /** Connection configuration and lifecycle controls. The request builder owns the client instance. */
 export function McpConnectionPanel({
   connection,
-  showCatalog,
-  onToggleCatalog,
   onUrlChange,
   onTransportChange,
   onHeadersChange,
@@ -113,12 +101,8 @@ export function McpConnectionPanel({
   onAuthChange,
   onConnect,
   onDisconnect,
-  onRefresh,
-  onConformance,
   onCode,
   roots,
-  sessionActions,
-  prompting = false,
 }: McpConnectionPanelProps) {
   const [optionsOpen, setOptionsOpen] = useState(false);
   const [selectedOption, setSelectedOption] = useState<McpOptionsTab>('headers');
@@ -165,205 +149,165 @@ export function McpConnectionPanel({
     (isStdio ? 0 : headerCount) + (auth.type !== 'none' ? 1 : 0) + (roots?.count ?? 0);
 
   return (
-    <>
-      {/* Target bar: full width above the request/response split (RequestWorkspace hosts it). */}
-      <TargetBarPortal>
-        <div className="shrink-0">
+    /* Target bar: full width above the request/response split (RequestWorkspace hosts it). */
+    <TargetBarPortal>
+      <div className="shrink-0">
+        <Floater
+          radius="pill"
+          elevation="float"
+          className="sp-target-bar sp-target-bar-dense flex items-center gap-2 px-2 min-h-11 py-1 min-w-0"
+        >
+          {transports.length > 1 && (
+            <Segmented<McpTransportType>
+              options={transports}
+              value={connection.transport}
+              onChange={(next) => {
+                // The transport is fixed for a live connection: disconnect first.
+                if (!isConnected && !isBusy) onTransportChange(next);
+              }}
+              size="sm"
+              ariaLabel="MCP transport"
+              disabled={isConnected || isBusy}
+            />
+          )}
+          {isStdio ? (
+            <VariableUrlInput
+              placeholder="Command, e.g. npx or /usr/local/bin/my-mcp-server"
+              value={stdioConfig.command}
+              onValueChange={(command) => updateStdio({ ...stdioConfig, command })}
+              variableScope="request"
+              disabled={isBusy || isConnected}
+              aria-label="MCP stdio command"
+              className="sp-target-url flex-1 min-w-[140px] h-7"
+              textClassName="px-1.5 text-sp-13 placeholder:italic"
+            />
+          ) : isConnected ? (
+            <div className="sp-target-url flex-1 min-w-[140px] px-1 font-mono text-sp-13 max-sm:leading-10 text-sp-text truncate">
+              <VariableText text={connection.url} emptyLabel="No URL" />
+            </div>
+          ) : (
+            <VariableUrlInput
+              placeholder="https://mcp.example.com/v1/server"
+              value={connection.url}
+              onValueChange={onUrlChange}
+              variableScope="request"
+              disabled={isBusy}
+              aria-label="MCP server URL"
+              className="sp-target-url flex-1 min-w-[140px] h-7"
+              textClassName="px-1.5 text-sp-13 placeholder:italic"
+            />
+          )}
+          <UnresolvedVariablesChip names={unresolvedVariables} />
+          <CountToggle
+            label="Options"
+            count={optionCount}
+            expanded={optionsOpen}
+            onToggle={() => setOptionsOpen((open) => !open)}
+          />
+          {onCode && (
+            <TargetBarIconButton
+              onClick={onCode}
+              label="Generate code"
+              title="Generate cURL or TypeScript SDK code"
+              icon={<Code2 className="h-3.5 w-3.5" aria-hidden="true" />}
+            />
+          )}
+          <PrimaryAction
+            state={isConnected ? 'live' : isBusy ? 'busy' : 'idle'}
+            label="Connect"
+            icon={<Play className="h-3.5 w-3.5" aria-hidden="true" />}
+            shortcut={modLabel('↵')}
+            onAction={() => void onConnect()}
+            onDisconnect={() => void onDisconnect()}
+            // Signing in happens in the browser and may never finish.
+            onCancel={() => void onDisconnect()}
+            disabled={!canConnect}
+          />
+        </Floater>
+
+        {isBusy && desktop && isMcpOAuthFlow(auth) && (
+          <p className="mt-2 px-3 text-sp-12 text-sp-muted" role="status">
+            If a sign-in page opened in your browser, finish signing in there. Cancel stops waiting
+            for it.
+          </p>
+        )}
+        {isError && connection.lastError && (
           <Floater
             radius="pill"
-            elevation="float"
-            className="sp-target-bar sp-target-bar-dense flex items-center gap-2 px-2 min-h-11 py-1 min-w-0"
+            className="mt-2 break-words px-3 py-2 text-sp-12 text-danger"
+            role="alert"
           >
-            {transports.length > 1 && (
-              <Segmented<McpTransportType>
-                options={transports}
-                value={connection.transport}
-                onChange={(next) => {
-                  // The transport is fixed for a live connection: disconnect first.
-                  if (!isConnected && !isBusy) onTransportChange(next);
-                }}
-                size="sm"
-                ariaLabel="MCP transport"
-                disabled={isConnected || isBusy}
-              />
-            )}
-            {isStdio ? (
-              <VariableUrlInput
-                placeholder="Command, e.g. npx or /usr/local/bin/my-mcp-server"
-                value={stdioConfig.command}
-                onValueChange={(command) => updateStdio({ ...stdioConfig, command })}
-                variableScope="request"
-                disabled={isBusy || isConnected}
-                aria-label="MCP stdio command"
-                className="sp-target-url flex-1 min-w-[140px] h-7"
-                textClassName="px-1.5 text-sp-13 placeholder:italic"
-              />
-            ) : isConnected ? (
-              <div className="sp-target-url flex-1 min-w-[140px] px-1 font-mono text-sp-13 max-sm:leading-10 text-sp-text truncate">
-                <VariableText text={connection.url} emptyLabel="No URL" />
-              </div>
-            ) : (
-              <VariableUrlInput
-                placeholder="https://mcp.example.com/v1/server"
-                value={connection.url}
-                onValueChange={onUrlChange}
-                variableScope="request"
-                disabled={isBusy}
-                aria-label="MCP server URL"
-                className="sp-target-url flex-1 min-w-[140px] h-7"
-                textClassName="px-1.5 text-sp-13 placeholder:italic"
-              />
-            )}
-            <UnresolvedVariablesChip names={unresolvedVariables} />
-            <CountToggle
-              label="Options"
-              count={optionCount}
-              expanded={optionsOpen}
-              onToggle={() => setOptionsOpen((open) => !open)}
-            />
-            {onCode && (
-              <TargetBarIconButton
-                onClick={onCode}
-                label="Generate code"
-                title="Generate cURL or TypeScript SDK code"
-                icon={<Code2 className="h-3.5 w-3.5" aria-hidden="true" />}
-              />
-            )}
-            <PrimaryAction
-              state={isConnected ? 'live' : isBusy ? 'busy' : 'idle'}
-              label="Connect"
-              icon={<Play className="h-3.5 w-3.5" aria-hidden="true" />}
-              onAction={() => void onConnect()}
-              onDisconnect={() => void onDisconnect()}
-              // Signing in happens in the browser and may never finish.
-              onCancel={() => void onDisconnect()}
-              disabled={!canConnect}
-            />
+            {connection.lastError}
           </Floater>
+        )}
+        {isStdio && !desktop && (
+          <p className="mt-2 px-3 text-sp-12 text-sp-muted" role="note">
+            {MCP_STDIO_WEB_ERROR}.
+          </p>
+        )}
+        {isStdio && connection.stderr && (
+          <McpStderrPanel stderr={connection.stderr} onClear={() => onClearStderr?.()} />
+        )}
 
-          {isBusy && desktop && isMcpOAuthFlow(auth) && (
-            <p className="mt-2 px-3 text-sp-12 text-sp-muted" role="status">
-              If a sign-in page opened in your browser, finish signing in there. Cancel stops
-              waiting for it.
-            </p>
-          )}
-          {isError && connection.lastError && (
-            <Floater
-              radius="pill"
-              className="mt-2 break-words px-3 py-2 text-sp-12 text-danger"
-              role="alert"
-            >
-              {connection.lastError}
-            </Floater>
-          )}
-          {isStdio && !desktop && (
-            <p className="mt-2 px-3 text-sp-12 text-sp-muted" role="note">
-              {MCP_STDIO_WEB_ERROR}.
-            </p>
-          )}
-          {isStdio && connection.stderr && (
-            <McpStderrPanel stderr={connection.stderr} onClear={() => onClearStderr?.()} />
-          )}
-
-          {/* Stays mounted while closed: the roots editor holds unsaved edits. */}
-          <Floater
-            className={cn('mt-2 max-h-[50vh] overflow-y-auto', !optionsOpen && 'hidden')}
-            role="group"
-            aria-label="Connection options"
-          >
-            <SubTabBar<McpOptionsTab>
-              tabs={optionTabs}
-              value={optionTab}
-              onChange={setSelectedOption}
-              className="border-b-0"
-              right={
-                isConnected && connection.capabilities?.protocolVersion ? (
-                  <span className="text-sp-12 text-sp-muted" data-testid="mcp-protocol-version">
-                    Protocol version {connection.capabilities.protocolVersion}
-                  </span>
-                ) : undefined
-              }
-            />
-            {optionsOpen && (
-              <div className={cn('px-3 pt-1 pb-3', optionTab === 'roots' && 'hidden')}>
-                {optionTab === 'launch' && (
-                  <McpStdioFields
-                    key={connection.id}
-                    stdio={stdioConfig}
-                    onChange={updateStdio}
-                    disabled={isBusy || isConnected}
-                  />
-                )}
-                {optionTab === 'headers' && (
-                  <KeyValueTable
-                    key={connection.id}
-                    items={connection.headers}
-                    onChange={onHeadersChange}
-                    itemLabel="header"
-                    addLabel="Add header"
-                    resolvesVariables="request"
-                    httpHeaders
-                  />
-                )}
-                {optionTab === 'auth' && (
-                  <McpAuthPanel
-                    requestId={requestId}
-                    auth={auth}
-                    onChange={onAuthChange}
-                    disabled={isConnected || isBusy}
-                    serverUrl={connection.url}
-                    connectionStatus={connection.status}
-                  />
-                )}
-              </div>
-            )}
-            {roots && (
-              <div className={cn('px-3 pt-1 pb-3', optionTab !== 'roots' && 'hidden')}>
-                {roots.editor}
-              </div>
-            )}
-          </Floater>
-        </div>
-      </TargetBarPortal>
-
-      <Floater className="m-pane flex min-h-9 shrink-0 flex-wrap items-center gap-1 px-1 py-1">
-        <Button
-          variant={showCatalog ? 'secondary' : 'ghost'}
-          size="sm"
-          onClick={onToggleCatalog}
-          aria-pressed={showCatalog}
-          title={
-            showCatalog
-              ? 'Hide tools, resources and prompts'
-              : 'Browse tools, resources and prompts'
-          }
+        {/* Stays mounted while closed: the roots editor holds unsaved edits. */}
+        <Floater
+          className={cn('mt-2 max-h-[50vh] overflow-y-auto', !optionsOpen && 'hidden')}
+          role="group"
+          aria-label="Connection options"
         >
-          Tools
-        </Button>
-        <McpImportDialog hidden={prompting} />
-        {onConformance && !isStdio && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onConformance}
-            disabled={!connection.url.trim() || isBusy}
-            title="Check how the server follows the MCP specification"
-          >
-            Conformance
-          </Button>
-        )}
-        {isConnected && (
-          <div className="ml-auto flex items-center gap-3">
-            {sessionActions}
-            <TargetBarIconButton
-              onClick={() => void onRefresh()}
-              label="Reload tools"
-              title="Reload tools, resources and prompts"
-              icon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
-            />
-          </div>
-        )}
-      </Floater>
-    </>
+          <SubTabBar<McpOptionsTab>
+            tabs={optionTabs}
+            value={optionTab}
+            onChange={setSelectedOption}
+            className="border-b-0"
+            right={
+              isConnected && connection.capabilities?.protocolVersion ? (
+                <span className="text-sp-12 text-sp-muted" data-testid="mcp-protocol-version">
+                  Protocol version {connection.capabilities.protocolVersion}
+                </span>
+              ) : undefined
+            }
+          />
+          {optionsOpen && (
+            <div className={cn('px-3 pt-1 pb-3', optionTab === 'roots' && 'hidden')}>
+              {optionTab === 'launch' && (
+                <McpStdioFields
+                  key={connection.id}
+                  stdio={stdioConfig}
+                  onChange={updateStdio}
+                  disabled={isBusy || isConnected}
+                />
+              )}
+              {optionTab === 'headers' && (
+                <KeyValueTable
+                  key={connection.id}
+                  items={connection.headers}
+                  onChange={onHeadersChange}
+                  itemLabel="header"
+                  addLabel="Add header"
+                  resolvesVariables="request"
+                  httpHeaders
+                />
+              )}
+              {optionTab === 'auth' && (
+                <McpAuthPanel
+                  requestId={requestId}
+                  auth={auth}
+                  onChange={onAuthChange}
+                  disabled={isConnected || isBusy}
+                  serverUrl={connection.url}
+                  connectionStatus={connection.status}
+                />
+              )}
+            </div>
+          )}
+          {roots && (
+            <div className={cn('px-3 pt-1 pb-3', optionTab !== 'roots' && 'hidden')}>
+              {roots.editor}
+            </div>
+          )}
+        </Floater>
+      </div>
+    </TargetBarPortal>
   );
 }

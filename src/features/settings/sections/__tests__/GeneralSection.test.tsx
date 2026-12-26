@@ -75,14 +75,14 @@ describe('GeneralSection crash and error reports', () => {
   });
 });
 
-describe('GeneralSection collection sync & sharing (ADR 0047)', () => {
+describe('GeneralSection collection sync and sharing (ADR 0047)', () => {
   const setOptIn = (enabled: boolean) =>
     useSettingsStore.setState((s) => ({
       settings: { ...s.settings, collectionSync: { enabled } },
     }));
-  const toggle = () => screen.getByRole('switch', { name: 'Collection sync & sharing' });
+  const toggle = () => screen.getByRole('switch', { name: 'Collection sync and sharing' });
   const help = async () => {
-    fireEvent.focus(screen.getByRole('button', { name: 'About Collection sync & sharing' }));
+    fireEvent.focus(screen.getByRole('button', { name: 'About Collection sync and sharing' }));
     return (await screen.findByRole('tooltip')).textContent ?? '';
   };
 
@@ -121,8 +121,8 @@ describe('GeneralSection collection sync & sharing (ADR 0047)', () => {
     h.electron = electron;
     h.flag = false;
     render(<GeneralSection />);
-    expect(screen.queryByText('Collection sync & sharing')).toBeNull();
-    expect(screen.queryByRole('switch', { name: 'Collection sync & sharing' })).toBeNull();
+    expect(screen.queryByText('Collection sync and sharing')).toBeNull();
+    expect(screen.queryByRole('switch', { name: 'Collection sync and sharing' })).toBeNull();
   });
 
   it('does not promise end-to-end encryption for bucket sync, where it is a per-bucket choice', async () => {

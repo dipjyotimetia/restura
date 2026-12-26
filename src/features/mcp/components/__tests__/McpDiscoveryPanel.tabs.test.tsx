@@ -51,9 +51,9 @@ function Harness({
       onPromptSelect={onPromptSelect}
       onReadResource={onReadResource}
       onClearLog={onClearLog}
-      onHide={vi.fn()}
       tab={tab}
       onTabChange={setTab}
+      connected
     />
   );
 }
@@ -106,12 +106,12 @@ describe('McpDiscoveryPanel', () => {
 
   it('renders empty states for every tab', () => {
     render(<Harness empty templates={[]} />);
-    expect(screen.getByText('Connect to a server to list its tools.')).toBeTruthy();
+    expect(screen.getByText('This server has no tools')).toBeTruthy();
     for (const [name, text] of [
-      [/resources/i, 'Connect to a server to list its resources.'],
-      [/templates/i, 'This server has no resource templates.'],
-      [/prompts/i, 'Connect to a server to list its prompts.'],
-      [/log/i, 'No calls yet.'],
+      [/resources/i, 'This server has no resources'],
+      [/templates/i, 'This server has no resource templates'],
+      [/prompts/i, 'This server has no prompts'],
+      [/log/i, 'No calls yet'],
     ] as const) {
       fireEvent.click(screen.getByRole('tab', { name }));
       expect(screen.getByText(text)).toBeTruthy();

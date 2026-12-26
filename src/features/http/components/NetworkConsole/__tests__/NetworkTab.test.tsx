@@ -108,13 +108,19 @@ describe('request list', () => {
     expect(store().entries).toHaveLength(0);
   });
 
-  it('filters by status, and offers a way out of an empty result', () => {
+  it('filters by status, and offers a way out of an empty result', async () => {
     show([entry('ok'), entry('bad', { response: response('bad', { status: 503 }) })]);
+    fireEvent.keyDown(button('Filter and sort'), { key: 'Enter' });
     // Only classes that were received have a filter.
-    expect(screen.queryByRole('button', { name: '4xx' })).toBeNull();
-    fireEvent.click(button('5xx'));
+    expect(await screen.findByRole('menuitemradio', { name: '2xx' })).toBeInTheDocument();
+    expect(screen.queryByRole('menuitemradio', { name: '4xx' })).toBeNull();
+    fireEvent.click(screen.getByRole('menuitemradio', { name: '5xx' }));
     expect(rows()).toHaveLength(1);
-    expect(button('5xx')).toHaveAttribute('aria-pressed', 'true');
+    // The closed menu does not show what is set, so the line under it does.
+    expect(screen.getByText('5xx')).toBeInTheDocument();
+    fireEvent.keyDown(button('Filter and sort'), { key: 'Enter' });
+    expect(await screen.findByRole('menuitemradio', { name: '5xx' })).toBeChecked();
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
     act(() => store().selectEntry('ok'));
     act(() => store().setStatusFilter('4xx'));
     expect(screen.getByText('No matching requests')).toBeInTheDocument();
@@ -132,17 +138,19 @@ describe('request list', () => {
     expect(rows()).toHaveLength(2);
   });
 
-  it('filters by collection run', () => {
+  it('filters by collection run', async () => {
     show([
       entry('one', { runId: 'r1', runLabel: 'Smoke' }),
       entry('two', { runId: 'r2' }),
       entry('three'),
     ]);
-    fireEvent.click(button('Smoke'));
+    await openMenuItem('Filter and sort', 'Smoke', 'menuitemradio');
     expect(rows()).toHaveLength(1);
-    fireEvent.click(button('Run'));
+    await openMenuItem('Filter and sort', 'Run', 'menuitemradio');
     expect(within(list()).getByRole('button', { name: 'GET /two' })).toBeInTheDocument();
-    fireEvent.click(button('All runs'));
+    fireEvent.keyDown(button('Filter and sort'), { key: 'Enter' });
+    const runs = await screen.findByRole('group', { name: 'Collection run' });
+    fireEvent.click(within(runs).getByRole('menuitemradio', { name: 'All' }));
     expect(rows()).toHaveLength(3);
   });
 
@@ -152,11 +160,11 @@ describe('request list', () => {
       entry('slow', { response: response('slow', { time: 2_500 }) }),
       entry('feed', { protocol: 'sse' }),
     ]);
-    await openMenuItem('Sort and protocol filters', 'Time', 'menuitemradio');
+    await openMenuItem('Filter and sort', 'Time', 'menuitemradio');
     expect(rows()[0]).toHaveTextContent('/slow');
     expect(rows()[0]).toHaveTextContent('2.50s');
     expect(within(rows()[0]!).getByTitle('Slower than one second')).toBeInTheDocument();
-    await openMenuItem('Sort and protocol filters', 'SSE', 'menuitemradio');
+    await openMenuItem('Filter and sort', 'SSE', 'menuitemradio');
     expect(rows()).toHaveLength(1);
     expect(screen.getByText('Showing 1 of 3')).toBeInTheDocument();
   });
@@ -184,12 +192,22 @@ describe('request list', () => {
     ]);
     const [tested, passed, down, raw, bare, ping] = rows();
     expect(tested).toHaveTextContent('1 test failed');
-    expect(tested).toHaveTextContent('Smoke');
+    expect(within(tested!).getByTitle(/Smoke$/)).toBeInTheDocument();
     expect(passed).not.toHaveTextContent('test');
     expect(down).toHaveTextContent('Failed');
     expect(raw).toHaveTextContent('{{base}}/raw');
     expect(bare).toHaveTextContent('Ping');
     expect(ping).toHaveTextContent('mcp.test');
+  });
+
+  it('names the protocol of a row once', () => {
+    show([
+      entry('feed', {
+        protocol: 'sse',
+        request: { method: 'SSE', url: 'https://x/feed', headers: {} },
+      }),
+    ]);
+    expect(within(rows()[0]!).getAllByText('SSE')).toHaveLength(1);
   });
 });
 

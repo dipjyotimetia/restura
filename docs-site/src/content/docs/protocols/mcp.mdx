@@ -17,7 +17,7 @@ The [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) is an open 
 
 ## Example
 
-Start [echo-local](/testing/local-stack/) with `npm run echo:local`, connect to `http://localhost:8087/mcp` over **streamable-http**, and click **Tools** to open the catalog. It lists `echo`, `add` and `fail`. Select `echo`, fill in its argument, and click **Call tool**:
+Start [echo-local](/testing/local-stack/) with `npm run echo:local`, connect to `http://localhost:8087/mcp` over **streamable-http**. The **Tools** tab lists `echo`, `add` and `fail`. Select `echo`, fill in its argument, and click **Call tool**:
 
 ```json title="tools/call arguments"
 { "text": "hello" }
@@ -30,7 +30,7 @@ Start [echo-local](/testing/local-stack/) with `npm run echo:local`, connect to 
 `fail` returns a result with `isError: true`, which is how a tool reports its own failure without a JSON-RPC error.
 
 
-<Screenshot src={mcpShot} alt="Restura web app: an MCP connection to echo-local with the tool catalog open, the echo tool selected with text set to hello, and the result echo:hello." caption="The tool catalog, the echo tool with its argument form, and the result." />
+<Screenshot src={mcpShot} alt="Restura web app: an MCP connection to echo-local with the Tools tab open, the echo tool selected with text set to hello, and the result echo:hello." caption="The tool list, the echo tool with its argument form, and the result." />
 
 ## As an MCP client
 
@@ -135,7 +135,7 @@ Restura's v2 test server exercises modern discovery alongside tools, prompts, re
 Servers sometimes need something from the client mid-call. The desktop app advertises the `elicitation` (form mode), `sampling` and `roots` (with `listChanged`) client capabilities and answers those requests, both as 2025-era server→client requests and as 2026-07-28 multi-round `input_required` tool, prompt and resource results. In the second case the tool call completes once you answer.
 
 - **Elicitation** opens a form built from the server's `requestedSchema` (the same field editor as tool arguments). Single-choice fields are selects that show the names from `enumNames` or a titled `oneOf`. **Accept** sends the content only after it passes the schema check, which runs in the form and again in the main process. **Decline** and **Cancel** send the matching spec action. Closing the dialog counts as Cancel. URL-mode elicitation is not advertised.
-- **Sampling** is never answered automatically. The dialog shows the system prompt, every message, the model preferences and `maxTokens`. You write the assistant response, or click **Draft with …** to fill it in from the provider configured for the [AI assistant](/guides/ai-assistant/). The draft is sent with secret redaction on, and nothing reaches the server until you click **Approve & send**. **Reject** (or closing the dialog) returns a "user rejected" error to the server.
+- **Sampling** is never answered automatically. The dialog shows the system prompt, every message, the model preferences and `maxTokens`. You write the assistant response, or click **Draft with …** to fill it in from the provider configured for the [AI assistant](/guides/ai-assistant/). The draft is sent with secret redaction on, and nothing reaches the server until you click **Approve and send**. **Reject** (or closing the dialog) returns a "user rejected" error to the server.
 - **Roots**: **Options → Roots** holds a list of `file://` URIs for this request. It is saved with the request, so Save to Collection and exports keep it (Postman exports leave it out). `restura run` offers servers no roots and prints a warning when a request has some. Every MCP tab has its own list. The server receives this list from `roots/list`. Saving an edit sends `notifications/roots/list_changed` to a connected server.
 
 A prompt nobody answers expires after 5 minutes. A server may have at most 8 prompts waiting per connection. Prompts are withdrawn when the server cancels the request or the connection closes. Answers are accepted only from the window that opened the connection. Every prompt names the connection and server host and carries a fixed warning never to enter passwords or API keys. Fields whose name or format suggests a secret are masked and flagged. Pressing Enter never accepts a form, and focus starts on Decline or Reject. Roots must be local `file://` paths: no remote host and no credentials. Server requests larger than 100 KB are refused. On 2025-era servers the tool call that triggered the prompt keeps its own request timeout (60 seconds by default). If you take longer to answer, that call fails even though the prompt is still open.
@@ -144,7 +144,7 @@ The web build cannot receive server→client requests because its Worker proxy i
 
 ### Server notifications and resource subscriptions
 
-On desktop, the catalog panel has an **Events** tab that shows what the server pushes during the live session (newest first, last 200 events):
+On desktop, the MCP pane has an **Events** tab that shows what the server pushes during the live session (newest first, last 200 events):
 
 - **Progress** for in-flight tool calls, as a progress bar per call when the server gives a total. Restura asks for progress on every `tools/call`, so servers that support it send `notifications/progress`.
 - **Log messages** (`notifications/message`) with their level and logger.

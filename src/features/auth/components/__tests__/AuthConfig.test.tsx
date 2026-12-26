@@ -208,15 +208,14 @@ describe('AuthConfiguration — new auth variants', () => {
   });
 
   describe('Empty state', () => {
-    it('shows the no-authentication empty state when type is none', () => {
-      render(<AuthConfiguration auth={noneAuth} onChange={vi.fn()} />);
-      expect(screen.getByText('No authentication')).toBeInTheDocument();
+    it('says nothing when type is none: the picker shows it', () => {
+      const { container } = render(<AuthConfiguration auth={noneAuth} onChange={vi.fn()} />);
+      expect(container.textContent).toBe('');
     });
 
     it('says where the auth comes from when a folder inherits it', () => {
       render(<AuthConfiguration auth={noneAuth} inherited onChange={vi.fn()} />);
       expect(screen.getByText(/^Inherited from the folder above/)).toBeInTheDocument();
-      expect(screen.queryByText('No authentication')).toBeNull();
     });
   });
 

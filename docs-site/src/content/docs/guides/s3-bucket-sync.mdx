@@ -5,7 +5,7 @@ description: Opt-in, account-free collection sync through an S3-compatible bucke
 
 import { Aside } from '@astrojs/starlight/components';
 
-Bucket sync keeps one collection in step across people and machines through a bucket **you** own. There is no Restura account and Restura never stores your collection. It is off by default: turn on **Settings → General → Collection sync & sharing**, then use **Sync to bucket…** in an app-stored collection's menu. To start from a collection someone else synced, use **Pull a collection from a bucket** (the cloud icon next to **New collection**) and enter its collection id (shown under **Bucket sync…** on a device that already syncs it, with **Copy id**): Restura creates the collection locally and takes the bucket copy as is.
+Bucket sync keeps one collection in step across people and machines through a bucket **you** own. There is no Restura account and Restura never stores your collection. It is off by default: turn on **Settings → General → Collection sync and sharing**, then use **Sync to bucket…** in an app-stored collection's menu. To start from a collection someone else synced, use **Pull a collection from a bucket** (the cloud icon next to **New collection**) and enter its collection id (shown under **Bucket sync…** on a device that already syncs it, with **Copy id**): Restura creates the collection locally and takes the bucket copy as is.
 
 **Sync is not a historical backup.** A fresh pull reads the latest collection in the bucket, including any request deletions you already synced. Restura does not offer a version picker for that bucket. Before a change you may need to undo later, keep a separate [Restura backup](/guides/backup/) and verify that it contains the collections you need.
 

@@ -106,13 +106,9 @@ describe('WsPingControl (#919)', () => {
     expect(screen.getByRole('button', { name: /^Ping$/ })).toBeDisabled();
   });
 
-  it('is disabled on web with an explanatory tooltip', () => {
+  it('is left out on web, where a browser cannot send a ping', () => {
     platform.electron = false;
-    render(<WsPingControl disabled={false} onPing={vi.fn()} />);
-    expect(screen.getByRole('button', { name: 'Send ping (desktop only)' })).toBeDisabled();
-    expect(screen.getByTestId('ws-ping-web')).toHaveAttribute(
-      'title',
-      expect.stringMatching(/browser WebSocket API/)
-    );
+    const { container } = render(<WsPingControl disabled={false} onPing={vi.fn()} />);
+    expect(container).toBeEmptyDOMElement();
   });
 });

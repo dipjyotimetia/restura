@@ -5,6 +5,7 @@ import {
   LogDetail,
   LogPayload,
   logRowClass,
+  PHONE_ONLY,
 } from '@/components/shared/messageLog/LogParts';
 import type { LogRowProps } from '@/components/shared/messageLog/LogRows';
 import {
@@ -239,6 +240,9 @@ function messageProperties(message: MqttMessage): Array<[string, string]> {
 function MessageDetail({ message, onClose }: { message: MqttMessage; onClose: () => void }) {
   const [binaryView, setBinaryView] = useState<'hex' | 'base64'>('hex');
   const isBinary = message.payloadEncoding === 'base64';
+  const payload = isBinary
+    ? displayMqttBinary(message.payload, 'base64', binaryView)
+    : formatJson(message.payload);
   const properties = messageProperties(message);
   const userProperties = Object.entries(message.userProperties ?? {}).map(
     ([key, value]): [string, string] => [key, Array.isArray(value) ? value.join(', ') : value]
@@ -248,6 +252,7 @@ function MessageDetail({ message, onClose }: { message: MqttMessage; onClose: ()
     <LogDetail
       label="Selected message"
       onClose={onClose}
+      copyText={payload}
       meta={
         <>
           {message.topic && (
@@ -255,7 +260,7 @@ function MessageDetail({ message, onClose }: { message: MqttMessage; onClose: ()
               {message.topic}
             </span>
           )}
-          <span className="tabular-nums">{formatClockTime(message.timestamp)}</span>
+          <span className={PHONE_ONLY}>{formatClockTime(message.timestamp)}</span>
           {message.retain && <span>Retained</span>}
         </>
       }
@@ -280,13 +285,7 @@ function MessageDetail({ message, onClose }: { message: MqttMessage; onClose: ()
         </div>
       )}
       {/* A failed send or a status row repeats its error as the payload. */}
-      {message.payload !== message.error && (
-        <LogPayload label="Payload">
-          {isBinary
-            ? displayMqttBinary(message.payload, 'base64', binaryView)
-            : formatJson(message.payload)}
-        </LogPayload>
-      )}
+      {message.payload !== message.error && <LogPayload label="Payload">{payload}</LogPayload>}
       {properties.length > 0 && <PropertyList entries={properties} />}
       {userProperties.length > 0 && (
         <PropertyList title="User properties" entries={userProperties} />

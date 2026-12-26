@@ -427,9 +427,9 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
             elevation="float-lg"
             className="@container h-full flex flex-col overflow-hidden relative z-20"
           >
-            {/* One row: status and numbers on the left, what you do with the body on
-                  the right. Labels drop out as the PANEL (not the viewport) gets narrow. */}
-            <div className="flex min-h-9 flex-wrap items-center gap-x-3 border-b border-sp-line py-1 pl-2 pr-1.5">
+            {/* Status and numbers left, body actions right. Labels drop out as the PANEL gets
+                  narrow. The buttons fit inside min-h-9: the row is as high without them. */}
+            <div className="flex min-h-9 flex-wrap items-center gap-x-3 border-b border-sp-line py-0.5 pl-2 pr-1.5">
               {/* The keyed wrapper above remounts the pill for each new response id. */}
               <ResponseStatus
                 status={currentResponse.status}

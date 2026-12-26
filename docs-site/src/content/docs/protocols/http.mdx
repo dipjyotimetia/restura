@@ -146,7 +146,7 @@ Every send is recorded to history with status, timing, request hash, and a quick
   - syntax-highlighted XML
   - **Download**, saved under the file name the server suggests (`Content-Disposition`), else under the request's name with an extension for its type
 - **Compare with previous**: once a request has an earlier response in history, a toolbar button diffs the two side by side.
-- **Cancel**: while a request runs, the response panel shows the elapsed time and a **Cancel** button. GraphQL can be cancelled too. Loading and Cancel are per tab: you can switch tabs and send another request while one is in flight, and Cancel only stops the visible tab's send. If you cancel while an earlier response is on screen, it stays visible with a notice ("Cancelled after 1.2s. This is the previous response."). A request that gets no HTTP response shows its classified failure (for example "Connection refused") in the status pill instead of a bare `0`.
+- **Cancel**: while a request runs, **Send** becomes **Cancel** and the response panel shows the elapsed time. GraphQL can be cancelled too. Loading and Cancel are per tab: you can switch tabs and send another request while one is in flight, and Cancel only stops the visible tab's send. If you cancel while an earlier response is on screen, it stays visible with a notice ("Cancelled after 1.2s. This is the previous response."). A request that gets no HTTP response shows its classified failure (for example "Connection refused") in the status pill instead of a bare `0`.
 
 ## Things to know
 

@@ -269,11 +269,7 @@ export function useHttpRequestPage() {
       const controller = new AbortController();
       inFlightSends.set(originTabId, controller);
       setLoading(true, originTabId);
-      useUiStore.getState().setInFlight({
-        tabId: originTabId,
-        startedAt: Date.now(),
-        cancel: () => controller.abort(),
-      });
+      useUiStore.getState().setInFlight({ tabId: originTabId, startedAt: Date.now() });
       // Give this tab's loading state back (once). A streamed send does this as
       // soon as its stream starts, so a long-lived stream never blocks a new
       // send; it is then stopped from its panel instead.

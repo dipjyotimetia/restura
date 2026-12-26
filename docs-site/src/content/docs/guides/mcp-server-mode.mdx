@@ -71,16 +71,16 @@ In an unpackaged development build, Settings puts the entry script before `--mcp
 |---|---|
 | Hidden | Nothing. It cannot tell the collection exists. |
 | Read | List and read its folders and requests (credentials redacted). |
-| Read & edit | Also create, update, rename, move and delete items in it. |
+| Read and edit | Also create, update, rename, move and delete items in it. |
 | Full (send) | Also send its requests and run it. |
 
-The **New collections** setting applies to collections without their own choice. A collection or environment the agent creates is shared with it for editing automatically. Creating a collection needs the **New collections** level set to edit or full, or at least one collection shared for editing. The **New environments** setting does the same for environments: it is Hidden unless you change it, and an agent can create an environment when it is set to Read & edit or at least one environment is shared for editing.
+The **New collections** setting applies to collections without their own choice. A collection or environment the agent creates is shared with it for editing automatically. Creating a collection needs the **New collections** level set to edit or full, or at least one collection shared for editing. The **New environments** setting does the same for environments: it is Hidden unless you change it, and an agent can create an environment when it is set to Read and edit or at least one environment is shared for editing.
 
 | Environments | The agent can |
 |---|---|
 | Hidden | Nothing. |
 | Read | See variable names and non-secret values. Secret values show as `(secret)`. |
-| Read & edit | Also add, change and delete variables. |
+| Read and edit | Also add, change and delete variables. |
 
 Sending with an environment is a separate checkbox, **Agents may send with this environment**, so you can let an agent read `prod` without letting it send requests with prod credentials. **Request history** has its own switch.
 

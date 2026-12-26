@@ -51,7 +51,7 @@ export function GeneralSection() {
         />
         {collectionSyncAvailable && (
           <FieldRow
-            label="Collection sync & sharing"
+            label="Collection sync and sharing"
             help={
               <>
                 Adds encrypted share links and sync with your own S3-compatible bucket, which can
@@ -71,7 +71,7 @@ export function GeneralSection() {
                     collectionSync: { ...settings.collectionSync, enabled: value },
                   });
                 }}
-                ariaLabel="Collection sync & sharing"
+                ariaLabel="Collection sync and sharing"
               />
             }
           />

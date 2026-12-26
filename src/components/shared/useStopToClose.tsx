@@ -32,7 +32,7 @@ export function useStopToClose(
             close();
           }}
         >
-          Stop &amp; close
+          Stop and close
         </Button>
       </div>
     ) : null,

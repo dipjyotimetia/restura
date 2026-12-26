@@ -133,7 +133,7 @@ test('a failed test and a step time limit fail a workflow step, and catch handle
   const create = page.getByRole('form', { name: 'Create workflow' });
   await create.getByPlaceholder('Workflow name').fill('Honest');
   await create.getByRole('button', { name: 'Create workflow' }).click();
-  const editor = page.getByRole('dialog', { name: 'Workflow: honest' });
+  const editor = page.getByRole('dialog', { name: /honest/i });
   const call = {
     call: 'http',
     with: { method: 'GET', endpoint: { uri: 'restura://saved-request' } },
@@ -170,7 +170,7 @@ test('a failed test and a step time limit fail a workflow step, and catch handle
   );
   await editor.getByRole('button', { name: 'Save workflow' }).click();
   await editor.getByRole('button', { name: 'Run workflow' }).click();
-  const run = page.getByRole('dialog', { name: /honest/ });
+  const run = page.getByRole('dialog', { name: /honest/i });
   await run.getByRole('button', { name: 'Run workflow' }).click();
   await expect(run.getByRole('alert')).toHaveText(/must be teapot/);
   const step = (path: string) =>
@@ -225,7 +225,7 @@ test('an Arazzo run cannot be left running unseen: closing asks, and stopping se
     .toBe(true);
   await page.keyboard.press('Escape');
   await expect(dialog.getByText('Stop the run to close this dialog.')).toBeVisible();
-  await dialog.getByRole('button', { name: 'Stop & close' }).click();
+  await dialog.getByRole('button', { name: 'Stop and close' }).click();
   await expect(dialog).toBeHidden();
   // Longer than the slow answer takes: a run that went on would have sent the next step.
   await page.waitForTimeout(900);

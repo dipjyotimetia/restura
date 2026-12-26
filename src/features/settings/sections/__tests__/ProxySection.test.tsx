@@ -4,9 +4,15 @@ import { useSettingsStore } from '@/store/useSettingsStore';
 import { ProxySection } from '../NetworkSections';
 
 const proxy = () => useSettingsStore.getState().settings.proxy;
-const choose = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
+const signIn = (name: string) => fireEvent.click(screen.getByRole('radio', { name }));
+const chooseType = (name: string) => {
+  fireEvent.keyDown(screen.getByRole('combobox', { name: 'Proxy type' }), { key: 'Enter' });
+  fireEvent.keyDown(screen.getByRole('option', { name }), { key: 'Enter' });
+};
 
 beforeEach(() => {
+  // Radix scrolls the selected item into view on open; jsdom has no layout.
+  Element.prototype.scrollIntoView ??= () => {};
   useSettingsStore.getState().resetSettings();
   useSettingsStore.getState().updateProxy({ enabled: true });
   render(<ProxySection />);
@@ -15,12 +21,12 @@ beforeEach(() => {
 describe('ProxySection', () => {
   it('asks for an address only where the user names the proxy', () => {
     expect(screen.getByPlaceholderText('proxy.example.com')).toBeInTheDocument();
-    choose('System');
+    chooseType('System');
     expect(proxy().type).toBe('system');
     expect(screen.queryByPlaceholderText('proxy.example.com')).toBeNull();
     expect(screen.queryByLabelText('PAC file address')).toBeNull();
 
-    choose('PAC');
+    chooseType('PAC');
     fireEvent.change(screen.getByLabelText('PAC file address'), {
       target: { value: 'http://wpad.corp/proxy.pac' },
     });
@@ -28,19 +34,19 @@ describe('ProxySection', () => {
   });
 
   it('asks for a password only where the sign-in method uses one', () => {
-    choose('NTLM');
+    signIn('NTLM');
     // NTLM needs the domain, so the field shows the form it takes.
     expect(screen.getByLabelText('Proxy username')).toHaveAttribute('placeholder', 'DOMAIN\\user');
     fireEvent.change(screen.getByLabelText('Proxy username'), { target: { value: 'CORP\\ada' } });
     expect(proxy().auth).toMatchObject({ scheme: 'ntlm', username: 'CORP\\ada' });
 
-    choose('Kerberos');
+    signIn('Kerberos');
     expect(proxy().auth?.scheme).toBe('negotiate');
     expect(screen.queryByLabelText('Proxy username')).toBeNull();
     expect(screen.queryByLabelText('Password')).toBeNull();
 
     // SOCKS has its own sign-in: no method to choose, but a password.
-    choose('SOCKS5');
+    chooseType('SOCKS5');
     expect(screen.queryByRole('radio', { name: 'NTLM' })).toBeNull();
     expect(screen.getByLabelText('Proxy username')).toBeInTheDocument();
     expect(screen.getByLabelText('Password')).toBeInTheDocument();

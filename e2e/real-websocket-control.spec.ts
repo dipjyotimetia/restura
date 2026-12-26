@@ -3,8 +3,7 @@ import { switchMode } from './utils/selectors';
 
 /**
  * Web WebSocket control frames (browser `WebSocket`): custom close code/reason
- * reaches the server (#915), ping is disabled with an explanatory tooltip
- * (#919), and the negotiated subprotocol/extensions are surfaced (#923).
+ * reaches the server (#915), ping is not offered (#919), and the negotiated subprotocol/extensions are surfaced (#923).
  */
 test.describe('Real WebSocket control frames (web)', () => {
   test('custom close code + reason reach the server; ping is desktop-only', async ({
@@ -19,9 +18,8 @@ test.describe('Real WebSocket control frames (web)', () => {
       timeout: 10_000,
     });
 
-    const ping = page.getByRole('button', { name: 'Send ping (desktop only)' });
-    await expect(ping).toBeDisabled();
-    await expect(page.getByTestId('ws-ping-web')).toHaveAttribute('title', /browser WebSocket API/);
+    // A browser cannot send a ping, so the control is not offered.
+    await expect(page.getByRole('button', { name: /^(send )?ping/i })).toHaveCount(0);
 
     await page.getByRole('button', { name: 'Disconnect with close code' }).click();
     await page.getByLabel('Code (1000 or 3000-4999)').fill('4002');

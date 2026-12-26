@@ -1,4 +1,4 @@
-import { act, render, renderHook, screen } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useLayoutEffect, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -6,6 +6,7 @@ import type { LogDirection, LogEntry } from '@/lib/shared/messageLog';
 import {
   FreezeToggle,
   LogExportMenu,
+  LogToolbar,
   MessageLogToolbar,
   useFrozenView,
 } from './MessageLogControls';
@@ -121,7 +122,7 @@ describe('LogExportMenu', () => {
 });
 
 describe('MessageLogToolbar', () => {
-  function Harness({ onClear }: { onClear: () => void }) {
+  function Harness({ onClear, hasEntries = true }: { onClear: () => void; hasEntries?: boolean }) {
     const [query, setQuery] = useState('');
     const [direction, setDirection] = useState<LogDirection | 'all'>('all');
     const [frozen, setFrozen] = useState(false);
@@ -139,12 +140,51 @@ describe('MessageLogToolbar', () => {
           exportEntries={() => []}
           exportName="stream"
           onClear={onClear}
-          hasEntries
+          hasEntries={hasEntries}
         />
         <output>{`${query}|${direction}|${frozen}`}</output>
       </>
     );
   }
+
+  it('shows its controls from the first message on, or while a filter is active', () => {
+    const onClear = vi.fn();
+    const { rerender } = render(<Harness onClear={onClear} hasEntries={false} />);
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(screen.queryByRole('button')).toBeNull();
+    rerender(<Harness onClear={onClear} />);
+    fireEvent.change(screen.getByRole('combobox', { name: 'Filter messages' }), {
+      target: { value: 'in' },
+    });
+    // Cleared while filtering: the filter has to stay in reach.
+    rerender(<Harness onClear={onClear} hasEntries={false} />);
+    expect(screen.getByRole('combobox', { name: 'Filter messages' })).toHaveValue('in');
+    expect(screen.getByRole('button', { name: 'Clear messages' })).toBeDisabled();
+  });
+
+  it('keeps the assertion editor in reach before the first message', () => {
+    render(
+      <LogToolbar
+        query=""
+        onQueryChange={vi.fn()}
+        filter="all"
+        onFilterChange={vi.fn()}
+        filterOptions={[{ value: 'all', label: 'All' }]}
+        frozen={false}
+        newCount={0}
+        onFrozenChange={vi.fn()}
+        exportEntries={() => []}
+        exportName="stream"
+        onClear={vi.fn()}
+        hasEntries={false}
+      >
+        <button type="button">Message assertions</button>
+      </LogToolbar>
+    );
+    expect(screen.getAllByRole('button')).toEqual([
+      screen.getByRole('button', { name: 'Message assertions' }),
+    ]);
+  });
 
   it('wires search, freeze and clear', async () => {
     const onClear = vi.fn();

@@ -3,9 +3,8 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { McpConformanceDialog } from '@/features/mcp/components/McpConformanceDialog';
-import { McpConnectionPanel } from '@/features/mcp/components/McpConnectionPanel';
+import { McpPaneActions } from '@/features/mcp/components/McpPaneActions';
 import type { McpConformanceRunInput } from '@/features/mcp/lib/mcpConformance';
-import type { McpConnection } from '@/features/mcp/store/useMcpStore';
 
 const report: McpConformanceReport = {
   schemaVersion: 1,
@@ -223,40 +222,27 @@ describe('McpConformanceDialog (#911)', () => {
   });
 });
 
-describe('McpConnectionPanel conformance action', () => {
+describe('McpPaneActions conformance action', () => {
   const connection = {
-    id: 'c1',
     url: 'https://h.example/mcp',
     transport: 'streamable-http',
-    headers: [],
     status: 'disconnected',
-  } as unknown as McpConnection;
-  const props = {
-    showCatalog: false,
-    onToggleCatalog: vi.fn(),
-    onUrlChange: vi.fn(),
-    onTransportChange: vi.fn(),
-    onHeadersChange: vi.fn(),
-    requestId: 'req-1',
-    auth: { type: 'none' as const },
-    onAuthChange: vi.fn(),
-    onConnect: vi.fn(),
-    onDisconnect: vi.fn(),
-    onRefresh: vi.fn(),
-  };
+  } as const;
 
   it('is available without a live connection and fires the callback', async () => {
     const onConformance = vi.fn();
-    render(<McpConnectionPanel {...props} connection={connection} onConformance={onConformance} />);
+    render(
+      <McpPaneActions connection={connection} onRefresh={vi.fn()} onConformance={onConformance} />
+    );
     await userEvent.click(screen.getByRole('button', { name: /conformance/i }));
     expect(onConformance).toHaveBeenCalled();
   });
 
   it('is disabled with no URL', () => {
     render(
-      <McpConnectionPanel
-        {...props}
+      <McpPaneActions
         connection={{ ...connection, url: '' }}
+        onRefresh={vi.fn()}
         onConformance={vi.fn()}
       />
     );

@@ -1,11 +1,12 @@
 import { classifyMcpOutcome, type McpOutcomeKind } from '@shared/protocol/mcp-result';
 import { mcpToolDisplayName } from '@shared/protocol/mcp-tool-descriptor';
-import { PanelLeftClose } from 'lucide-react';
-import { useState } from 'react';
+import { PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { type ReactNode, useState } from 'react';
 import { LogEmpty } from '@/components/shared/messageLog/LogParts';
+import { TargetBarIconButton } from '@/components/shared/TargetBarIconButton';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Floater, SubTabBar, SubTabPanel, TextField } from '@/components/ui/spatial';
+import { Floater, type SubTab, SubTabBar, SubTabPanel, TextField } from '@/components/ui/spatial';
 import { McpNotificationsPanel } from '@/features/mcp/components/McpNotificationsPanel';
 import { McpTemplatesPanel } from '@/features/mcp/components/McpTemplatesPanel';
 import { McpToolHintBadges } from '@/features/mcp/components/McpToolHintBadges';
@@ -48,27 +49,28 @@ interface McpDiscoveryPanelProps {
   onPromptSelect: (name: string) => void;
   onReadResource: (uri: string) => Promise<void>;
   onClearLog: () => void;
-  onHide: () => void;
   tab: McpDiscoveryTab;
   onTabChange: (tab: McpDiscoveryTab) => void;
   /** Omitted on web (no server→client channel): the Events tab is hidden. */
   events?: McpDiscoveryEvents;
   /** Omitted on web or when the server doesn't advertise `resources.subscribe`. */
   resourceSubscriptions?: McpResourceSubscriptionControls;
-  /** Whether a server is connected; picks the empty-state wording. */
+  /** Whose lists these are: another connection starts with a fresh filter. */
+  connectionId?: string;
   connected?: boolean;
+  /** Whether the list beside the form is open. */
+  listOpen?: boolean;
+  onListOpenChange?: (open: boolean) => void;
+  /** What acts on the server as a whole, at the end of the tab row. */
+  actions?: ReactNode;
+  /** What is chosen in the list: the form that calls it. */
+  children?: ReactNode;
 }
 
-/** Empty list copy: "connect first" vs "this server has none". */
-function EmptyList({ connected, noun }: { connected: boolean; noun: string }) {
-  return (
-    <LogEmpty>
-      {connected ? `This server has no ${noun}.` : `Connect to a server to list its ${noun}.`}
-    </LogEmpty>
-  );
-}
-
-/** MCP capability browser. Selection stays in the builder so the invoke form remains visible beside it. */
+/**
+ * The MCP pane: a tab for each kind of thing the server offers, its list, and
+ * the form for what is chosen beside it. Selection stays in the builder.
+ */
 export function McpDiscoveryPanel({
   tools,
   resources,
@@ -83,84 +85,106 @@ export function McpDiscoveryPanel({
   onPromptSelect,
   onReadResource,
   onClearLog,
-  onHide,
   tab,
   onTabChange,
   events,
   resourceSubscriptions,
+  connectionId = '',
   connected = false,
+  listOpen = true,
+  onListOpenChange,
+  actions,
+  children,
 }: McpDiscoveryPanelProps) {
+  const tabs: SubTab<McpDiscoveryTab>[] = [
+    { value: 'tools', label: 'Tools', count: tools.length },
+    { value: 'resources', label: 'Resources', count: resources.length },
+    ...(templates
+      ? [{ value: 'templates' as const, label: 'Templates', count: templates.length }]
+      : []),
+    { value: 'prompts', label: 'Prompts', count: prompts.length },
+    { value: 'log', label: 'Log', count: log.length },
+    ...(events
+      ? [{ value: 'events' as const, label: 'Events', count: events.entries.length }]
+      : []),
+  ];
+  // Before the first connect there is nothing to list: the form says what to do.
+  const hasList = connected || (tabs.find((t) => t.value === tab)?.count ?? 0) > 0;
+  const showList = hasList && listOpen;
+  const listLabel = listOpen ? 'Hide list' : 'Show list';
   return (
     <Floater
       radius="panel"
       elevation="float"
-      className="w-75 max-w-[52%] max-sm:w-full max-sm:max-w-none max-sm:h-64 shrink-0 flex flex-col overflow-hidden min-h-0"
+      className="@container flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden"
     >
-      <div className="flex shrink-0 items-center border-b border-sp-line pr-2">
-        <SubTabBar<McpDiscoveryTab>
-          tabs={[
-            { value: 'tools', label: 'Tools', count: tools.length },
-            { value: 'resources', label: 'Resources', count: resources.length },
-            ...(templates
-              ? [{ value: 'templates' as const, label: 'Templates', count: templates.length }]
-              : []),
-            { value: 'prompts', label: 'Prompts', count: prompts.length },
-            { value: 'log', label: 'Log', count: log.length },
-            ...(events
-              ? [{ value: 'events' as const, label: 'Events', count: events.entries.length }]
-              : []),
-          ]}
-          value={tab}
-          onChange={onTabChange}
-          className="min-w-0 flex-1 border-b-0"
-        />
-        <button
-          type="button"
-          onClick={onHide}
-          aria-label="Hide catalog"
-          title="Hide catalog"
-          className="flex shrink-0 items-center justify-center h-7 w-7 rounded-sp-btn text-sp-muted hover:text-sp-text hover:bg-sp-hover transition-colors"
-        >
-          <PanelLeftClose className="h-3.5 w-3.5" />
-        </button>
+      <SubTabBar<McpDiscoveryTab>
+        tabs={tabs}
+        value={tab}
+        onChange={(next) => {
+          onTabChange(next);
+          onListOpenChange?.(true);
+        }}
+        right={
+          <div className="flex flex-wrap items-center justify-end gap-x-1 gap-y-1">
+            {actions}
+            {hasList && onListOpenChange && (
+              <TargetBarIconButton
+                onClick={() => onListOpenChange(!listOpen)}
+                label={listLabel}
+                icon={
+                  listOpen ? (
+                    <PanelLeftClose className="h-3.5 w-3.5" aria-hidden="true" />
+                  ) : (
+                    <PanelLeftOpen className="h-3.5 w-3.5" aria-hidden="true" />
+                  )
+                }
+              />
+            )}
+          </div>
+        }
+      />
+      <div className="flex min-h-0 flex-1 max-sm:flex-col max-sm:overflow-y-auto">
+        {showList && (
+          <SubTabPanel
+            tabKey={`${connectionId}:${tab}`}
+            role="region"
+            aria-label="Server list"
+            className="w-75 max-w-[52%] shrink-0 overflow-hidden border-r border-sp-line max-sm:h-64 max-sm:w-full max-sm:max-w-none max-sm:border-r-0 max-sm:border-b"
+          >
+            {tab === 'tools' && (
+              <ToolList tools={tools} selected={selectedToolName} onSelect={onToolSelect} />
+            )}
+            {tab === 'resources' && (
+              <ResourceList
+                resources={resources}
+                onRead={onReadResource}
+                subscriptions={resourceSubscriptions}
+              />
+            )}
+            {tab === 'templates' && (
+              <McpTemplatesPanel
+                templates={templates ?? []}
+                selected={selectedTemplateUri ?? null}
+                onSelect={(uri) => onTemplateSelect?.(uri)}
+              />
+            )}
+            {tab === 'prompts' && (
+              <PromptList
+                prompts={prompts}
+                selected={selectedPromptName}
+                onSelect={onPromptSelect}
+              />
+            )}
+            {tab === 'log' && <LogList log={log} onClear={onClearLog} />}
+            {tab === 'events' && events && (
+              <McpNotificationsPanel entries={events.entries} onClear={events.onClear} />
+            )}
+          </SubTabPanel>
+        )}
+        {/* The list replays its fade per tab; the form keeps what was typed. */}
+        <div className="flex min-h-0 min-w-0 flex-1 flex-col max-sm:min-h-72">{children}</div>
       </div>
-      <SubTabPanel tabKey={tab} className="flex-1 min-h-0 overflow-hidden">
-        {tab === 'tools' && (
-          <ToolList
-            tools={tools}
-            selected={selectedToolName}
-            onSelect={onToolSelect}
-            connected={connected}
-          />
-        )}
-        {tab === 'resources' && (
-          <ResourceList
-            resources={resources}
-            onRead={onReadResource}
-            subscriptions={resourceSubscriptions}
-            connected={connected}
-          />
-        )}
-        {tab === 'templates' && (
-          <McpTemplatesPanel
-            templates={templates ?? []}
-            selected={selectedTemplateUri ?? null}
-            onSelect={(uri) => onTemplateSelect?.(uri)}
-          />
-        )}
-        {tab === 'prompts' && (
-          <PromptList
-            prompts={prompts}
-            selected={selectedPromptName}
-            onSelect={onPromptSelect}
-            connected={connected}
-          />
-        )}
-        {tab === 'log' && <LogList log={log} onClear={onClearLog} />}
-        {tab === 'events' && events && (
-          <McpNotificationsPanel entries={events.entries} onClear={events.onClear} />
-        )}
-      </SubTabPanel>
     </Floater>
   );
 }
@@ -169,16 +193,14 @@ function ToolList({
   tools,
   selected,
   onSelect,
-  connected,
 }: {
   tools: McpToolDescriptor[];
   selected: string | null;
   onSelect: (name: string) => void;
-  connected: boolean;
 }) {
   const [filter, setFilter] = useState('');
   if (tools.length === 0) {
-    return <EmptyList connected={connected} noun="tools" />;
+    return <LogEmpty>This server has no tools</LogEmpty>;
   }
   const query = filter.trim().toLowerCase();
   const shown = tools.filter((tool) =>
@@ -199,7 +221,7 @@ function ToolList({
           />
         )}
         {shown.length === 0 && (
-          <div className="px-2.5 py-2 text-sp-12 text-sp-muted">No tools match.</div>
+          <div className="px-2.5 py-2 text-sp-12 text-sp-muted">No tools match</div>
         )}
         {shown.map((tool) => {
           const isSelected = selected === tool.name;
@@ -237,12 +259,10 @@ function ResourceList({
   resources,
   onRead,
   subscriptions,
-  connected,
 }: {
   resources: McpResourceDescriptor[];
   onRead: (uri: string) => Promise<void>;
   subscriptions: McpResourceSubscriptionControls | undefined;
-  connected: boolean;
 }) {
   const [reading, setReading] = useState<string | null>(null);
   const [toggling, setToggling] = useState<string | null>(null);
@@ -265,7 +285,7 @@ function ResourceList({
   };
 
   if (resources.length === 0) {
-    return <EmptyList connected={connected} noun="resources" />;
+    return <LogEmpty>This server has no resources</LogEmpty>;
   }
   return (
     <ScrollArea fitWidth className="h-full">
@@ -338,15 +358,13 @@ function PromptList({
   prompts,
   selected,
   onSelect,
-  connected,
 }: {
   prompts: McpPromptDescriptor[];
   selected: string | null;
   onSelect: (name: string) => void;
-  connected: boolean;
 }) {
   if (prompts.length === 0) {
-    return <EmptyList connected={connected} noun="prompts" />;
+    return <LogEmpty>This server has no prompts</LogEmpty>;
   }
   return (
     <ScrollArea fitWidth className="h-full">
@@ -387,7 +405,7 @@ const FAILURE_LABEL: Record<McpOutcomeKind, string | null> = {
 };
 
 function LogList({ log, onClear }: { log: McpInvocationLog[]; onClear: () => void }) {
-  if (log.length === 0) return <LogEmpty>No calls yet.</LogEmpty>;
+  if (log.length === 0) return <LogEmpty>No calls yet</LogEmpty>;
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="flex shrink-0 justify-end px-2 pt-1">

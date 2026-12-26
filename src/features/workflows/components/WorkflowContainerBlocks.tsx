@@ -5,6 +5,7 @@ import type { WorkflowBlock } from '../lib/owsFlowMapper';
 import {
   BLOCK_LABELS,
   boundRequestName,
+  boundRequestPath,
   type ContainerPath,
   containerPaths,
 } from '../lib/workflowBlocks';
@@ -54,7 +55,12 @@ export function WorkflowContainerBlocks({
             className="flex min-h-7 items-center gap-2 rounded-sp-btn bg-sp-surface-lo pl-2 text-xs"
           >
             <span className="font-medium">{child.name}</span>
-            <span className="min-w-0 flex-1 truncate text-muted-foreground">{describe(child)}</span>
+            <span
+              className="min-w-0 flex-1 truncate text-muted-foreground"
+              title={child.binding && boundRequestPath(child.binding.resourceId)}
+            >
+              {describe(child)}
+            </span>
             {/* A path cannot be empty. */}
             {children.length > 1 && (
               <Button

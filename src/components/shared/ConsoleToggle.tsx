@@ -1,6 +1,10 @@
 import { SquareTerminal } from 'lucide-react';
 import { useShallow } from 'zustand/react/shallow';
 import { ChromeIconButton } from '@/components/shared/ChromeControls';
+import {
+  toggleConsole,
+  useConsoleOpen,
+} from '@/features/http/components/NetworkConsole/consoleTab';
 import { httpLikeStatus } from '@/lib/shared/console-format';
 import { type ConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
 
@@ -19,12 +23,11 @@ function countFailed(entries: readonly ConsoleEntry[]): number {
  * exception: requests failed, or capture is paused and traffic is being dropped.
  */
 export function ConsoleToggle() {
-  const { failed, isExpanded, paused, setExpanded } = useConsoleStore(
+  const open = useConsoleOpen();
+  const { failed, paused } = useConsoleStore(
     useShallow((s) => ({
       failed: countFailed(s.entries),
-      isExpanded: s.isExpanded,
       paused: !s.captureEnabled,
-      setExpanded: s.setExpanded,
     }))
   );
   const name = [
@@ -37,12 +40,12 @@ export function ConsoleToggle() {
 
   return (
     <ChromeIconButton
-      label={isExpanded ? 'Hide console' : 'Show console'}
+      label={open ? 'Hide console' : 'Show console'}
       name={name}
       shortcutId="toggle-console"
-      onClick={() => setExpanded(!isExpanded)}
-      aria-expanded={isExpanded}
-      aria-controls={isExpanded ? 'console-drawer-body' : undefined}
+      onClick={toggleConsole}
+      aria-expanded={open}
+      aria-controls={open ? 'console-drawer-body' : undefined}
       className="aria-expanded:bg-sp-hover aria-expanded:text-sp-text px-1.5"
     >
       <SquareTerminal aria-hidden="true" />

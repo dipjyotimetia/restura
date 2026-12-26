@@ -45,7 +45,7 @@ export function McpTemplateForm({ template, onRead, onComplete }: McpTemplateFor
   if (!template || !uriTemplate) {
     return (
       <div className="min-h-0 flex-1">
-        <LogEmpty>Choose a template.</LogEmpty>
+        <LogEmpty>Choose a template</LogEmpty>
       </div>
     );
   }

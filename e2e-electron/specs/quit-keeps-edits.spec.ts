@@ -77,7 +77,7 @@ test('quitting with an unsaved workflow draft asks, and Save keeps it', async ({
   const create = page.getByRole('form', { name: 'Create workflow' });
   await create.getByPlaceholder('Workflow name').fill('Draft');
   await create.getByRole('button', { name: 'Create workflow' }).click();
-  const editor = () => page.getByRole('dialog', { name: 'Workflow: draft' });
+  const editor = () => page.getByRole('dialog', { name: /draft/i });
   await editor().getByRole('tab', { name: 'JSON' }).click();
   await fillMonacoEditor(
     page,
@@ -91,7 +91,7 @@ test('quitting with an unsaved workflow draft asks, and Save keeps it', async ({
   const said = await answerQuitDialog(electronApp, 'Save');
   await electronApp.close();
   expect(said).toHaveLength(2);
-  expect(said[0]).toBe('Save changes to Workflow "draft" before quitting?');
+  expect(said[0]).toBe('Save changes to Workflow "Draft" before quitting?');
 
   ({ electronApp, page } = await launchApp(env));
   await workflows().click();

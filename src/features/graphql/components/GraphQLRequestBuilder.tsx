@@ -5,6 +5,7 @@ import { AlignLeft } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
+import { useOptionalAnnouncer } from '@/components/shared/AriaLiveAnnouncer';
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
@@ -66,6 +67,7 @@ import {
   useOnGraphQLErrorFocus,
 } from '@/features/graphql/store/useGraphQLErrorStore';
 import { failureTitle } from '@/features/http/lib/classifyRequestError';
+import { reportSendFailure } from '@/features/http/lib/reportSendFailure';
 import type { RequestEvidence } from '@/features/http/lib/requestEvidence';
 import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
 import { unsentHeaderReason } from '@/features/http/lib/unsentHeaders';
@@ -176,6 +178,7 @@ function GraphQLRequestBuilder() {
   const { confirm: confirmReplaceImported, DialogComponent: ReplaceImportedDialog } =
     useConfirmDialog(REPLACE_IMPORTED_CONFIRM);
   const cleartextGuard = useCleartextCredentialsGuard();
+  const announcer = useOptionalAnnouncer();
   const [codeOpen, setCodeOpen] = useState(false);
 
   const unresolvedVariables = useUnresolvedVariables(
@@ -335,6 +338,8 @@ function GraphQLRequestBuilder() {
       toast.error('Cannot send with GET', { description: wire.error });
       return;
     }
+    const reportFailure = (message: string) =>
+      reportSendFailure(originTabId, message, announcer?.announceError);
     const { restore } = parsedVariables;
     const wireRequest = restoreBareVariables(wire.request, restore);
     let sent: RequestEvidence | undefined;
@@ -354,11 +359,7 @@ function GraphQLRequestBuilder() {
     setLoading(true, originTabId);
     setScriptResultForTab(originTabId, null);
     const startedAt = Date.now();
-    // The in-flight bar cancels THIS tab's run — one builder serves every
-    // GraphQL tab, so another tab's send must stay untouched.
-    useUiStore
-      .getState()
-      .setInFlight({ tabId: originTabId, startedAt, cancel: () => abortRun(originTabId) });
+    useUiStore.getState().setInFlight({ tabId: originTabId, startedAt });
 
     // @defer / @stream: render each merged part as it arrives (#885).
     const incremental = createIncrementalSend({
@@ -392,17 +393,11 @@ function GraphQLRequestBuilder() {
         .getState()
         .publish(originTabId, query, graphqlErrors, sentQueryFromBody(sentBody));
       if (response.status === 0) {
-        // The response panel explains it, unless another tab is open.
-        const isShown = useRequestStore.getState().activeTabId === originTabId;
-        if (!isShown) toast.error(`Request failed: ${failureTitle(response.body, isElectron())}`);
+        reportFailure(`Request failed: ${failureTitle(response.body, isElectron())}`);
       } else if (response.status < 200 || response.status >= 300) {
-        toast.error(`Request failed: ${response.status}`, {
-          description: response.statusText,
-        });
+        reportFailure(`Request failed: ${response.status} ${response.statusText}`.trim());
       } else if (graphqlErrors.length > 0) {
-        toast.error(summarizeGraphQLErrors(graphqlErrors.length), {
-          description: 'See the Errors tab in the response panel.',
-        });
+        reportFailure(summarizeGraphQLErrors(graphqlErrors.length));
       }
     } catch (error) {
       const aborted = error instanceof Error && error.name === 'AbortError';
@@ -426,7 +421,7 @@ function GraphQLRequestBuilder() {
         };
         setCurrentResponseForTab(originTabId, errorResponse);
         recordCall(errorResponse, scriptOutcomeOf(error)?.scriptResult);
-        toast.error('Request failed', { description: errorMessage });
+        reportFailure(`Request failed: ${errorMessage}`);
       }
     } finally {
       setLoading(false, originTabId);

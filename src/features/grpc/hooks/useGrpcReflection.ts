@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useId, useRef } from 'react';
 import { toast } from 'sonner';
+import { useOptionalAnnouncer } from '@/components/shared/AriaLiveAnnouncer';
 import { GrpcReflectionClient } from '@/features/grpc/lib/grpcReflection';
 import { validateGrpcUrl } from '@/features/grpc/lib/grpcValidation';
 import { createTabState } from '@/hooks/tabState';
@@ -162,6 +163,8 @@ export function useGrpcReflection(options: UseGrpcReflectionOptions): UseGrpcRef
     };
   }, [tabKey]);
 
+  // The pickers show loaded services; only a screen reader has to be told.
+  const announceSuccess = useOptionalAnnouncer()?.announceSuccess;
   const { value: discovery, set } = discoveries.use(tabKey);
   const patch = useCallback(
     (next: Partial<TabDiscovery>) => set((previous) => ({ ...previous, ...next })),
@@ -261,7 +264,7 @@ export function useGrpcReflection(options: UseGrpcReflectionOptions): UseGrpcRef
             }
           } else {
             if (!silent) {
-              toast.success('Services loaded');
+              announceSuccess?.('Services loaded');
             }
             // Restore the store's persisted selection when the discovered
             // list still contains it (e.g. re-discovery after a remount);
@@ -316,7 +319,16 @@ export function useGrpcReflection(options: UseGrpcReflectionOptions): UseGrpcRef
         if (isNewest()) patch({ loading: false });
       }
     },
-    [url, tabKey, patch, selectService, selectMethod, currentServiceName, currentMethodName]
+    [
+      url,
+      tabKey,
+      patch,
+      announceSuccess,
+      selectService,
+      selectMethod,
+      currentServiceName,
+      currentMethodName,
+    ]
   );
 
   // Debounced auto-discovery on URL change. We compare against the last

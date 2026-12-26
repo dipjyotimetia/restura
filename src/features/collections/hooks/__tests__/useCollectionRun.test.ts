@@ -268,7 +268,7 @@ describe('useCollectionRun lifecycle', () => {
     expect(mocks.toastError).not.toHaveBeenCalled();
   });
 
-  it('persists a partial run that settles after "Stop & close" unmounted the dialog', async () => {
+  it('persists a partial run that settles after "Stop and close" unmounted the dialog', async () => {
     const pending = deferred<CollectionRunResult>();
     mocks.runCollection.mockReturnValue(pending.promise);
     const { result, unmount } = renderHook(() => useCollectionRun());

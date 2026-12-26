@@ -383,7 +383,7 @@ export function GrpcStreamingPanel({
           {frames.length > 0 && visibleFrames.length === 0 && (
             <LogEmpty>{filteredEmptyText('message', newCount)}</LogEmpty>
           )}
-          {frames.length === 0 && status !== 'error' && <LogEmpty>No messages yet.</LogEmpty>}
+          {frames.length === 0 && status !== 'error' && <LogEmpty>No messages yet</LogEmpty>}
           <LogRows items={visibleFrames} Row={GrpcFrameRow} rowHeight={80} className="space-y-2" />
           {error && (
             <div role="alert" className="rounded-sp-btn bg-danger/10 px-3 py-2 text-sp-text">

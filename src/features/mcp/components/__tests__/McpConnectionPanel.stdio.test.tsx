@@ -47,8 +47,6 @@ function renderPanel(
 ) {
   const props = {
     connection: conn,
-    showCatalog: false,
-    onToggleCatalog: vi.fn(),
     onUrlChange: vi.fn(),
     onTransportChange: vi.fn<(t: McpTransportType) => void>(),
     onHeadersChange: vi.fn(),
@@ -60,7 +58,6 @@ function renderPanel(
     onClearStderr: vi.fn(),
     onConnect: vi.fn(async () => {}),
     onDisconnect: vi.fn(async () => {}),
-    onRefresh: vi.fn(async () => {}),
     ...overrides,
   };
   render(<McpConnectionPanel {...props} />);

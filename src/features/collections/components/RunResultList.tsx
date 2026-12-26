@@ -1,16 +1,15 @@
 import { memo } from 'react';
-import type { CollectionRequestResult } from '../lib/collectionRunner';
-import { RunResultRow } from './RunResultRow';
+import { RunResultRow, type RunRow } from './RunResultRow';
 
 const CHUNK_SIZE = 50;
 const ROW_HEIGHT = 33;
 
 interface ChunkProps {
-  results: readonly CollectionRequestResult[];
+  results: readonly RunRow[];
   showIteration: boolean;
 }
 
-/** A run only appends, so a chunk with the same first and last result is unchanged. */
+/** Drawn again only when one of its rows changed. */
 const RunResultChunk = memo(
   function RunResultChunk({ results, showIteration }: ChunkProps) {
     return (
@@ -34,12 +33,11 @@ const RunResultChunk = memo(
   (a, b) =>
     a.showIteration === b.showIteration &&
     a.results.length === b.results.length &&
-    a.results[0] === b.results[0] &&
-    a.results.at(-1) === b.results.at(-1)
+    a.results.every((row, index) => row === b.results[index])
 );
 
 /**
- * The results of a run, drawn in chunks: a new result renders the last chunk only,
+ * The requests of a run, drawn in chunks: a new result renders its own chunk only,
  * and the browser skips the ones out of view. A run can have thousands of rows.
  */
 export function RunResultList({ results, showIteration }: ChunkProps) {

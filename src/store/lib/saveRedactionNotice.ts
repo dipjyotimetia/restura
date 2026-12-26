@@ -21,7 +21,7 @@ export function notifySaveRedactions(collectionId: string, redactions: SaveRedac
   const parts: string[] = [];
   if (addressesBlankedIn.length > 0) {
     parts.push(
-      `A broker / registry address may hold credentials and was saved blank in ${itemNameList(addressesBlankedIn)}. Re-enter it after reloading, and use the password fields for credentials.`
+      `A broker or registry address may hold credentials and was saved blank in ${itemNameList(addressesBlankedIn)}. Re-enter it after reloading, and use the password fields for credentials.`
     );
   }
   if (removedFromFile.length > 0) {

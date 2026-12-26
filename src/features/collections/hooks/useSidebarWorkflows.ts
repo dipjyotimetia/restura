@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useArazzoWorkflowStore } from '@/store/useArazzoWorkflowStore';
-import { useWorkflowStore } from '@/store/useWorkflowStore';
+import { useWorkflowStore, workflowTitle } from '@/store/useWorkflowStore';
 import type { Collection } from '@/types';
 
 /**
@@ -11,7 +11,7 @@ import type { Collection } from '@/types';
 export function useSidebarWorkflows(collections: Collection[], searchQuery: string): Collection[] {
   // `collectionId` then name, flattened so shallow equality skips unrelated store writes.
   const owsPairs = useWorkflowStore(
-    useShallow((s) => s.workflows.flatMap((w) => [w.collectionId, w.document.document.name]))
+    useShallow((s) => s.workflows.flatMap((w) => [w.collectionId, workflowTitle(w)]))
   );
   const arazzoPairs = useArazzoWorkflowStore(
     useShallow((s) =>

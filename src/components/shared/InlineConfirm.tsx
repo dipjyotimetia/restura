@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useEffectEvent, useId, useRef } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useId, useRef } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/shared/utils';
 
@@ -11,6 +11,8 @@ interface InlineConfirmProps {
   title: string;
   /** What is lost. Leave out when the title says it all. */
   description?: string | undefined;
+  /** A choice that belongs to the question, e.g. a labelled checkbox. */
+  children?: ReactNode;
   /** The exact action, e.g. "Delete cookies". */
   confirmText: string;
   cancelText?: string | undefined;
@@ -33,6 +35,7 @@ function OpenInlineConfirm({
   onOpenChange,
   title,
   description,
+  children,
   confirmText,
   cancelText = 'Cancel',
   onConfirm,
@@ -80,6 +83,7 @@ function OpenInlineConfirm({
             {description}
           </p>
         )}
+        {children}
       </div>
       <div className="ml-auto flex items-center gap-2">
         <Button ref={cancelRef} variant="outline" size="sm" onClick={() => onOpenChange(false)}>

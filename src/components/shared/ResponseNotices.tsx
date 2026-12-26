@@ -1,20 +1,14 @@
 import { useMemo } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { showConsoleTab } from '@/features/http/components/NetworkConsole/consoleTab';
+import { openConsole } from '@/features/http/components/NetworkConsole/consoleTab';
 import type { RequestErrorInfo } from '@/features/http/lib/classifyRequestError';
 import { downloadNotice, SEND_AND_DOWNLOAD_EVENT } from '@/features/http/lib/savedDownload';
 import { useVariableStatus } from '@/hooks/useVariableStatus';
 import { getElectronAPI } from '@/lib/shared/platform';
 import { formatBytes } from '@/lib/shared/utils';
 import { findVariableTokens, tokenDisplayStatus } from '@/lib/shared/variableTokens';
-import { useConsoleStore } from '@/store/useConsoleStore';
 import type { Response } from '@/types';
-
-function openNetworkConsole() {
-  showConsoleTab('network');
-  useConsoleStore.getState().setExpanded(true);
-}
 
 /**
  * Body-pane card for a transport-level failure: what happened, what to try, and
@@ -97,7 +91,7 @@ export function RequestErrorCard({
             </Button>
           </>
         )}
-        <Button variant="outline" size="sm" onClick={openNetworkConsole}>
+        <Button variant="outline" size="sm" onClick={() => openConsole('network')}>
           Open console
         </Button>
       </div>

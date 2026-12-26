@@ -112,7 +112,7 @@ test.describe('Desktop MCP control server', () => {
 
       // --- user grants edit access by default -----------------------------
       await openMcpSettings(page);
-      await chooseLevel(page, 'Default access for collections', 'Read & edit');
+      await chooseLevel(page, 'Default access for collections', 'Read and edit');
       await closeSettings(page);
 
       // --- agent creates a collection (user approves in the dialog) -------
@@ -197,7 +197,10 @@ test.describe('Desktop MCP control server', () => {
       // --- sending with an environment is its own opt-in ------------------
       await page.getByRole('button', { name: /Switch environment/ }).click();
       const envDialog = page.getByRole('dialog', { name: 'Environments' });
-      await envDialog.getByRole('button').filter({ hasText: 'Local' }).first().click();
+      await envDialog.getByRole('button', { name: 'New environment', exact: true }).click();
+      const envName = envDialog.getByRole('textbox', { name: 'Environment name' });
+      await envName.fill('Local');
+      await envName.press('Enter');
       await envDialog.getByRole('button', { name: 'Close environments' }).click();
       await expect(envDialog).toBeHidden();
 

@@ -22,13 +22,11 @@ interface FieldGroupProps {
   /** Left out where the section title or the only row already says it. */
   label?: string;
   help?: ReactNode;
-  /** Why the whole group needs the desktop app; shows one badge on web. */
-  desktopOnly?: string;
   children: ReactNode;
 }
 
 /** A cluster of settings: its label, then its rows with a hairline between them. */
-export function FieldGroup({ label, help, desktopOnly, children }: FieldGroupProps) {
+export function FieldGroup({ label, help, children }: FieldGroupProps) {
   return (
     <section className="mt-8 first-of-type:mt-4">
       {label && (
@@ -37,7 +35,6 @@ export function FieldGroup({ label, help, desktopOnly, children }: FieldGroupPro
             {label}
           </h2>
           {help && <HelpTip label={label}>{help}</HelpTip>}
-          {desktopOnly && <DesktopOnlyBadge title={desktopOnly} />}
         </div>
       )}
       <div className="divide-y divide-sp-line">{children}</div>

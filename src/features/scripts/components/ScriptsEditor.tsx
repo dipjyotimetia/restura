@@ -1,6 +1,7 @@
 'use client';
 
 import { hasResponseVariables } from '@shared/scripts/response-variable-rows';
+import { Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { CodeEditorSkeleton } from '@/components/shared/CodeEditorSkeleton';
 import { Button } from '@/components/ui/button';
@@ -138,7 +139,19 @@ export default function ScriptsEditor({
         />
 
         {activeTab !== 'variables' && (
-          <div className="flex items-center gap-1.5">
+          <div className="ml-auto flex items-center gap-1.5">
+            {/* First, so the others stay in place when it comes and goes. */}
+            {script && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                onClick={handleClearScript}
+                aria-label="Clear script"
+                title="Clear script"
+              >
+                <Trash2 />
+              </Button>
+            )}
             {activeTab === 'test' && <AiActionButton action="generate-tests" showLabel />}
             <Popover>
               <PopoverTrigger asChild>
@@ -159,9 +172,6 @@ export default function ScriptsEditor({
             </Popover>
             <Button variant="ghost" size="sm" onClick={handleInsertTemplate}>
               Insert template
-            </Button>
-            <Button variant="ghost" size="sm" onClick={handleClearScript} disabled={!script}>
-              Clear script
             </Button>
           </div>
         )}

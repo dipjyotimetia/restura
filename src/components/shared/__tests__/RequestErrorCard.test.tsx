@@ -17,7 +17,7 @@ describe('RequestErrorCard', () => {
     expect(screen.queryByRole('button', { name: 'Open environments' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Open console' }));
     expect(useConsoleStore.getState()).toMatchObject({ isExpanded: true });
-    expect(readUrlChoice('console')).toBeNull();
+    expect(readUrlChoice('console')).toBe('network');
   });
 
   it('offers environments for an unset variable and says it once', () => {

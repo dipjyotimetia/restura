@@ -9,6 +9,8 @@ vi.mock('@/features/http/components/NetworkConsole', () => ({
   },
 }));
 
+import { closeConsole, openConsole } from '@/features/http/components/NetworkConsole/consoleTab';
+import { readUrlChoice, writeUrlChoice } from '@/hooks/useUrlChoice';
 import { type ConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
 import ConsoleDrawer from '../ConsoleDrawer';
 import { ConsoleToggle } from '../ConsoleToggle';
@@ -40,6 +42,7 @@ beforeEach(() => {
   vi.setSystemTime(NOW);
   networkConsoleProps.last = null;
   useConsoleStore.setState({ entries: [], isExpanded: false });
+  writeUrlChoice('console', null);
 });
 
 afterEach(() => {
@@ -52,6 +55,46 @@ it('counts a script result that arrived while the console was closed as the newe
   rerender(<ConsoleDrawer scriptLogs={[{ type: 'log', message: 'skipped send', timestamp: 1 }]} />);
   act(() => useConsoleStore.setState({ isExpanded: true }));
   expect(networkConsoleProps.last?.liveScriptsNewer).toBe(true);
+});
+
+describe('the console in the address', () => {
+  const shown = () => screen.queryByTestId('network-console') !== null;
+
+  it('opens for an address that names it, though it was closed last time', () => {
+    writeUrlChoice('console', 'streams');
+    render(<ConsoleDrawer />);
+    expect(shown()).toBe(true);
+    // The saved choice arrives after the first paint, and does not close it.
+    act(() => useConsoleStore.setState({ isExpanded: false }));
+    expect(shown()).toBe(true);
+    expect(readUrlChoice('console')).toBe('streams');
+  });
+
+  it('stays closed without the key, unless it was open last time', () => {
+    const { unmount } = render(<ConsoleDrawer />);
+    expect(shown()).toBe(false);
+    expect(readUrlChoice('console')).toBeNull();
+    unmount();
+
+    useConsoleStore.setState({ isExpanded: true });
+    render(<ConsoleDrawer />);
+    expect(shown()).toBe(true);
+    expect(readUrlChoice('console')).not.toBeNull();
+  });
+
+  it('adds the key when it opens, removes it when it closes, and keeps the tab', () => {
+    render(<ConsoleDrawer />);
+    act(() => openConsole('network'));
+    expect(readUrlChoice('console')).toBe('network');
+    act(() => writeUrlChoice('console', 'messages'));
+    act(() => closeConsole());
+    expect(shown()).toBe(false);
+    expect(readUrlChoice('console')).toBeNull();
+    expect(useConsoleStore.getState().isExpanded).toBe(false);
+    act(() => openConsole());
+    expect(readUrlChoice('console')).toBe('messages');
+    expect(useConsoleStore.getState().isExpanded).toBe(true);
+  });
 });
 
 describe('ConsoleToggle', () => {

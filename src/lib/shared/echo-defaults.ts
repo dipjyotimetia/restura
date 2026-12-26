@@ -15,3 +15,7 @@ export const ECHO_URLS = {
   websocket: withFallback(import.meta.env.VITE_ECHO_WS_URL, 'wss://echo.restura.dev/ws'),
   sse: withFallback(import.meta.env.VITE_ECHO_SSE_URL, `${ECHO_BASE}/sse`),
 } as const;
+
+/** A query the echo server answers, so a new GraphQL request runs as it opens. */
+export const ECHO_GRAPHQL_QUERY =
+  'query Echo {\n  echo(message: "hello") {\n    message\n    operation\n    timestamp\n  }\n}';

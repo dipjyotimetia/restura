@@ -24,7 +24,7 @@ describe('McpTemplatesPanel', () => {
 
   it('shows an empty state', () => {
     render(<McpTemplatesPanel templates={[]} selected={null} onSelect={vi.fn()} />);
-    expect(screen.getByText('This server has no resource templates.')).toBeTruthy();
+    expect(screen.getByText('This server has no resource templates')).toBeTruthy();
   });
 });
 
@@ -82,7 +82,7 @@ describe('McpTemplateForm', () => {
 
   it('renders a placeholder when nothing is selected', () => {
     render(<McpTemplateForm template={null} onRead={vi.fn()} />);
-    expect(screen.getByText('Choose a template.')).toBeTruthy();
+    expect(screen.getByText('Choose a template')).toBeTruthy();
   });
 });
 

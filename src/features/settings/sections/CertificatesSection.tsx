@@ -68,16 +68,14 @@ export function CertificatesSection() {
   };
 
   const hasCa = !!settings.caCert?.pem;
+  const certificatesWork = clientCertKeyMaterialAllowed();
 
   return (
     <>
-      <SectionHeader
-        title="Certificates"
-        desktopOnly="Browsers can't present client certificates or replace the system's trusted certificates. These settings take effect in the desktop app."
-      />
+      <SectionHeader title="Certificates" />
 
-      {/* Web keeps the group only while there is a stored certificate to remove. */}
-      {(clientCertKeyMaterialAllowed() || settings.clientCert) && (
+      {/* Web shows only a stored client certificate, so that it can be removed. */}
+      {(certificatesWork || settings.clientCert) && (
         <FieldGroup label="Client certificate (mTLS)">
           <div className="pt-3">
             <CertificateOverride clientCert={settings.clientCert} onCertChange={setClientCert} />
@@ -85,59 +83,66 @@ export function CertificatesSection() {
         </FieldGroup>
       )}
 
-      <FieldGroup label="Custom CA certificate">
-        <div className="space-y-3 pt-2">
-          <FieldWarning>
-            Restura already trusts the certificates installed on this computer. A custom CA replaces
-            them for Restura&rsquo;s requests, so only add one you trust.
-          </FieldWarning>
-          <div className="flex items-center gap-2">
-            <input
-              ref={caFileInputRef}
-              type="file"
-              accept=".pem,.crt,.cer"
-              onChange={handleCaFileSelect}
-              className="hidden"
-              aria-label="Choose CA certificate file"
-            />
-            <Button variant="outline" size="sm" onClick={() => caFileInputRef.current?.click()}>
-              Choose certificate file
-            </Button>
-            {caFileName && (
-              <span className="min-w-0 truncate text-sp-12 text-sp-muted">{caFileName}</span>
-            )}
+      {certificatesWork && (
+        <FieldGroup
+          label="Custom CA certificate"
+          help="Restura already trusts the certificates installed on this computer. A custom CA replaces them for Restura's requests."
+        >
+          <div className="space-y-3 pt-2">
             {hasCa && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                className="ml-auto text-sp-muted hover:text-danger"
-                onClick={handleClearCa}
-                aria-label="Clear CA certificate"
-              >
-                <Trash2 aria-hidden="true" />
-              </Button>
-            )}
-          </div>
-          <div>
-            <label htmlFor="ca-pem-paste" className="mb-1 block text-sp-12 text-sp-muted">
-              PEM bundle
-            </label>
-            <textarea
-              id="ca-pem-paste"
-              value={pastedCa}
-              onChange={(e) => handleCaPaste(e.target.value)}
-              placeholder="-----BEGIN CERTIFICATE-----&#10;..."
-              spellCheck={false}
-              className={cn(PEM_AREA, 'min-h-[120px]')}
-            />
-            {pastedCa.trim() !== '' && !looksLikePemCertificate(pastedCa) && (
               <FieldWarning>
-                This doesn&rsquo;t look like a PEM certificate yet (missing BEGIN CERTIFICATE).
+                This CA replaces the certificates installed on this computer for Restura&rsquo;s
+                requests. Keep it only if you trust it.
               </FieldWarning>
             )}
+            <div className="flex items-center gap-2">
+              <input
+                ref={caFileInputRef}
+                type="file"
+                accept=".pem,.crt,.cer"
+                onChange={handleCaFileSelect}
+                className="hidden"
+                aria-label="Choose CA certificate file"
+              />
+              <Button variant="outline" size="sm" onClick={() => caFileInputRef.current?.click()}>
+                Choose certificate file
+              </Button>
+              {caFileName && (
+                <span className="min-w-0 truncate text-sp-12 text-sp-muted">{caFileName}</span>
+              )}
+              {hasCa && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  className="ml-auto text-sp-muted hover:text-danger"
+                  onClick={handleClearCa}
+                  aria-label="Clear CA certificate"
+                >
+                  <Trash2 aria-hidden="true" />
+                </Button>
+              )}
+            </div>
+            <div>
+              <label htmlFor="ca-pem-paste" className="mb-1 block text-sp-12 text-sp-muted">
+                PEM bundle
+              </label>
+              <textarea
+                id="ca-pem-paste"
+                value={pastedCa}
+                onChange={(e) => handleCaPaste(e.target.value)}
+                placeholder="-----BEGIN CERTIFICATE-----&#10;..."
+                spellCheck={false}
+                className={cn(PEM_AREA, 'min-h-[120px]')}
+              />
+              {pastedCa.trim() !== '' && !looksLikePemCertificate(pastedCa) && (
+                <FieldWarning>
+                  This doesn&rsquo;t look like a PEM certificate yet (missing BEGIN CERTIFICATE).
+                </FieldWarning>
+              )}
+            </div>
           </div>
-        </div>
-      </FieldGroup>
+        </FieldGroup>
+      )}
 
       <PerDomainCertificates />
     </>
@@ -276,47 +281,51 @@ function PerDomainCertificates() {
         </FieldGroup>
       )}
 
-      <FieldGroup label="Per-domain CA certificates">
-        <div className="space-y-3 pt-1">
-          <p className="text-sp-12 text-sp-muted">
-            For a matching host this CA replaces the system&rsquo;s trusted certificates, so include
-            every root the chain needs.
-          </p>
-          {caCerts.length > 0 && (
-            <div className="divide-y divide-sp-line">
-              {caCerts.map((entry) => (
-                <div key={entry.id} className="space-y-2 py-3 first:pt-0">
-                  <div className="flex items-start gap-2">
-                    <HostScopeFields
-                      host={entry.host}
-                      port={entry.port}
-                      onHostChange={(host) => upsertHostCaCert({ ...entry, host })}
-                      onPortChange={(port) =>
-                        upsertHostCaCert(port === undefined ? stripPort(entry) : { ...entry, port })
-                      }
-                    />
-                    <RemoveButton
-                      label="Remove CA certificate"
-                      onClick={() => removeHostCaCert(entry.id)}
+      {mtlsHere && (
+        <FieldGroup label="Per-domain CA certificates">
+          <div className="space-y-3 pt-1">
+            <p className="text-sp-12 text-sp-muted">
+              For a matching host this CA replaces the system&rsquo;s trusted certificates, so
+              include every root the chain needs.
+            </p>
+            {caCerts.length > 0 && (
+              <div className="divide-y divide-sp-line">
+                {caCerts.map((entry) => (
+                  <div key={entry.id} className="space-y-2 py-3 first:pt-0">
+                    <div className="flex items-start gap-2">
+                      <HostScopeFields
+                        host={entry.host}
+                        port={entry.port}
+                        onHostChange={(host) => upsertHostCaCert({ ...entry, host })}
+                        onPortChange={(port) =>
+                          upsertHostCaCert(
+                            port === undefined ? stripPort(entry) : { ...entry, port }
+                          )
+                        }
+                      />
+                      <RemoveButton
+                        label="Remove CA certificate"
+                        onClick={() => removeHostCaCert(entry.id)}
+                      />
+                    </div>
+                    <textarea
+                      value={entry.pem}
+                      onChange={(e) => upsertHostCaCert({ ...entry, pem: e.target.value })}
+                      aria-label="CA certificate PEM"
+                      placeholder="-----BEGIN CERTIFICATE-----&#10;..."
+                      spellCheck={false}
+                      className={cn(PEM_AREA, 'min-h-[90px]')}
                     />
                   </div>
-                  <textarea
-                    value={entry.pem}
-                    onChange={(e) => upsertHostCaCert({ ...entry, pem: e.target.value })}
-                    aria-label="CA certificate PEM"
-                    placeholder="-----BEGIN CERTIFICATE-----&#10;..."
-                    spellCheck={false}
-                    className={cn(PEM_AREA, 'min-h-[90px]')}
-                  />
-                </div>
-              ))}
-            </div>
-          )}
-          <Button variant="outline" size="sm" onClick={addCaCert}>
-            Add CA certificate
-          </Button>
-        </div>
-      </FieldGroup>
+                ))}
+              </div>
+            )}
+            <Button variant="outline" size="sm" onClick={addCaCert}>
+              Add CA certificate
+            </Button>
+          </div>
+        </FieldGroup>
+      )}
     </>
   );
 }

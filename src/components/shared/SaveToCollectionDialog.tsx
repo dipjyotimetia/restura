@@ -45,6 +45,9 @@ interface SaveToCollectionDialogProps {
 }
 
 /** With one collection there is nothing to choose, so it starts selected. */
+/** The "No folder" choice; a Radix item cannot have an empty value. */
+const NO_FOLDER = 'none';
+
 const onlyId = (collections: { id: string }[]) =>
   collections.length === 1 ? (collections[0]?.id ?? '') : '';
 
@@ -249,6 +252,8 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
                   { value: 'new', label: 'New' },
                 ]}
                 ariaLabel="Save to"
+                // As tall as the selects under it.
+                className="min-h-8 [&>button]:min-h-6.5"
               />
             )}
 
@@ -290,13 +295,19 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
           {effectiveMode === 'existing' && folders.length > 0 && (
             <div className="space-y-1.5">
               <Label htmlFor={folderId} className="text-xs">
-                Folder (optional)
+                Folder
               </Label>
-              <Select value={selectedFolderId} onValueChange={setSelectedFolderId}>
+              <Select
+                value={selectedFolderId || NO_FOLDER}
+                onValueChange={(id) => setSelectedFolderId(id === NO_FOLDER ? '' : id)}
+              >
                 <SelectTrigger id={folderId} className="h-8 text-sm">
-                  <SelectValue placeholder="Collection root" />
+                  <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem value={NO_FOLDER} className="text-sm">
+                    No folder
+                  </SelectItem>
                   {folders.map(({ id, name, depth }) => (
                     <SelectItem key={id} value={id} className="text-sm">
                       <span style={{ paddingLeft: depth * 12 }}>{name}</span>

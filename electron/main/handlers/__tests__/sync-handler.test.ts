@@ -599,7 +599,7 @@ describe('desktop bucket sync IPC', () => {
 
 describe("main's collection sync gate (ADR 0047)", () => {
   const OFF =
-    'Collection sync is turned off. Turn it on in Settings → General → Collection sync & sharing.';
+    'Collection sync is turned off. Turn it on in Settings → General → Collection sync and sharing.';
   const sync = () =>
     ipc(IPC.s3Sync.sync, { collectionId: 'col-1', collection: collection('https://api.test/a') });
 

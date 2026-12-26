@@ -147,7 +147,7 @@ export function McpSamplingPrompt({ params, onRespond }: McpSamplingPromptProps)
           disabled={busy || drafting || !text.trim() || !model.trim()}
           onClick={() => void send({ action: 'approve', text, model: model.trim() })}
         >
-          Approve &amp; send
+          Approve and send
         </Button>
       </div>
     </div>

@@ -58,9 +58,7 @@ export default function RequestBodyEditor({
   const activeTabId = useActiveTabField((tab) => tab?.id);
   const getVariableStatus = useVariableStatus();
 
-  if (body.type === 'none') {
-    return <p className="text-sp-13 text-sp-muted">No body for this request</p>;
-  }
+  if (body.type === 'none') return null;
 
   if (body.type === 'graphql') {
     return (

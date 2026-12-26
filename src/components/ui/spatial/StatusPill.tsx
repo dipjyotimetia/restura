@@ -59,6 +59,8 @@ export function StatusPill({
   ...props
 }: StatusPillProps) {
   const failed = status === 0 && Boolean(failureLabel);
+  // Some servers and proxies send "<none>" where the reason is missing.
+  const reason = text === '<none>' ? '' : text;
   const tone = toneFor(status, failed);
   const { color, bg } = pickColor(tone);
   return (
@@ -81,7 +83,7 @@ export function StatusPill({
       ) : (
         <>
           <span>{status}</span>
-          {text && <span className="font-normal">{text}</span>}
+          {reason && <span className="font-normal">{reason}</span>}
         </>
       )}
     </span>

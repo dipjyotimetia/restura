@@ -201,14 +201,14 @@ describe('LoadTestDialog progress', () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(hook.stop).not.toHaveBeenCalled();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Stop & close' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Stop and close' }));
     expect(hook.stop).toHaveBeenCalledOnce();
     expect(onClose).toHaveBeenCalledOnce();
 
     // Once the run is over the question goes away.
     hook.running = false;
     rerender(<LoadTestDialog request={request} open onClose={onClose} />);
-    expect(screen.queryByRole('button', { name: 'Stop & close' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Stop and close' })).toBeNull();
   });
 
   it('closes via the dialog', () => {

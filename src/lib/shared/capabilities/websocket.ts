@@ -29,14 +29,14 @@ export const WEBSOCKET_CAPABILITIES = {
     web: false,
     desktop: false,
     notes:
-      'Worker routes exist (/api/ws-ticket, /api/ws) but the web renderer connects directly via the browser WebSocket API (as do Socket.IO and GraphQL subscriptions), so an in-app check refuses loopback / private / cloud-metadata targets unless "Allow private / internal IPs" is on, and confirms before sending credentials over ws:// (#898); desktop uses Node ws with the DNS-pinned guard',
+      'Worker routes exist (/api/ws-ticket, /api/ws) but the web renderer connects directly via the browser WebSocket API (as do Socket.IO and GraphQL subscriptions), so an in-app check refuses loopback / private / cloud-metadata targets unless "Allow private network addresses" is on, and confirms before sending credentials over ws:// (#898); desktop uses Node ws with the DNS-pinned guard',
   },
   'websocket.ping': {
     label: 'WebSocket ping / pong frames (with RTT)',
     web: false,
     desktop: true,
     notes:
-      'The browser WebSocket API exposes no ping/pong control frames; web disables the Ping control with an explanatory tooltip. Custom close code/reason and the negotiated subprotocol/extensions work on both',
+      'The browser WebSocket API exposes no ping/pong control frames; web leaves the Ping control out. Custom close code/reason and the negotiated subprotocol/extensions work on both',
   },
   'websocket.perMessageDeflateToggle': {
     label: 'Disable WebSocket permessage-deflate per connection',

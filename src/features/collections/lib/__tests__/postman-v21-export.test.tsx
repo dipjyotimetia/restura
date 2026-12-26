@@ -58,7 +58,7 @@ describe('Postman v2.1 export — renderer', () => {
 
   it('the Export submenu lists Postman v3 first, then v2.1 (Newman), with the new format id', () => {
     expect(EXPORT_MENU_ITEMS.slice(0, 2)).toEqual([
-      { format: 'postman-v3', label: 'Postman v3 (folder / zip)' },
+      { format: 'postman-v3', label: 'Postman v3 (folder or zip)' },
       { format: 'postman-v21', label: 'Postman v2.1 (single file, for Newman)' },
     ]);
     expect(EXPORT_MENU_ITEMS.map((i) => i.format)).not.toContain('postman');

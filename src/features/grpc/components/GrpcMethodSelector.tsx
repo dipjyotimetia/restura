@@ -109,7 +109,7 @@ export function GrpcMethodSelector({
             mono
             value={serviceValue}
             onChange={(e) => onServiceTextChange(e.target.value)}
-            placeholder="Service, e.g. greet.v1.GreetService"
+            placeholder="Service, e.g. greet.Greeter"
             aria-label="gRPC service"
             aria-invalid={!serviceValidation.valid || undefined}
             className={cn('w-full', !serviceValidation.valid && 'border-danger')}

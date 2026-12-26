@@ -16,7 +16,7 @@ import { sanitizeConsoleText, sanitizeConsoleUrl } from '@/lib/shared/console-sa
 import { getElectronAPI } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
 import { diskEntryToHttpRequest, useConsoleStore } from '@/store/useConsoleStore';
-import { ConsoleEmpty } from './ConsoleEmpty';
+import { ConsoleBusy, ConsoleEmpty } from './ConsoleEmpty';
 import { openHttpDraft } from './openDraft';
 
 type DiskLogEntry = Awaited<
@@ -137,7 +137,7 @@ export default function DiskTab() {
   };
 
   if (loading && entries.length === 0) {
-    return <ConsoleEmpty message="Loading disk log…" />;
+    return <ConsoleBusy />;
   }
 
   if (entries.length === 0) {

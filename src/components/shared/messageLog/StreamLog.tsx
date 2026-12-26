@@ -71,6 +71,8 @@ export function StreamLog<T extends { id: string }>({
           'grid h-7 shrink-0 items-center gap-3 border-b border-sp-line px-3 sp-label',
           grid
         )}
+        // Keeps its room, so the first row moves nothing.
+        style={total === 0 ? { visibility: 'hidden' } : undefined}
       >
         {columns.map((column) => (
           <span key={column.label} className={cn('truncate', column.wideOnly && 'max-sm:hidden')}>
@@ -92,9 +94,7 @@ export function StreamLog<T extends { id: string }>({
         data-stream-rapid={rapidStream || undefined}
       >
         {items.length === 0 ? (
-          <LogEmpty>
-            {total === 0 ? `No ${noun}s yet.` : filteredEmptyText(noun, newCount)}
-          </LogEmpty>
+          <LogEmpty>{total === 0 ? `No ${noun}s yet` : filteredEmptyText(noun, newCount)}</LogEmpty>
         ) : (
           <LogRows
             items={items}

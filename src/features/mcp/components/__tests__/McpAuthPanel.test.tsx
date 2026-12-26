@@ -290,8 +290,6 @@ describe('McpConnectionPanel auth section', () => {
     render(
       <McpConnectionPanel
         connection={connection}
-        showCatalog={false}
-        onToggleCatalog={vi.fn()}
         onUrlChange={vi.fn()}
         onTransportChange={vi.fn()}
         onHeadersChange={vi.fn()}
@@ -300,7 +298,6 @@ describe('McpConnectionPanel auth section', () => {
         onAuthChange={onAuthChange}
         onConnect={vi.fn(async () => {})}
         onDisconnect={vi.fn(async () => {})}
-        onRefresh={vi.fn(async () => {})}
       />
     );
     fireEvent.click(screen.getByRole('button', { name: 'Options (1)' }));

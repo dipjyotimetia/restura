@@ -20,14 +20,14 @@ import { LevelSelect, type SettingsPrimitives } from './primitives';
 const COLLECTION_LEVELS: Array<{ value: CollectionConsentLevel; label: string }> = [
   { value: 'hidden', label: 'Hidden' },
   { value: 'read-only', label: 'Read' },
-  { value: 'edit', label: 'Read & edit' },
+  { value: 'edit', label: 'Read and edit' },
   { value: 'full', label: 'Full (send)' },
 ];
 
 const ENVIRONMENT_LEVELS: Array<{ value: EnvironmentConsentLevel; label: string }> = [
   { value: 'hidden', label: 'Hidden' },
   { value: 'read-only', label: 'Read' },
-  { value: 'edit', label: 'Read & edit' },
+  { value: 'edit', label: 'Read and edit' },
 ];
 
 /** Rows shown before "Show more". */
@@ -105,7 +105,7 @@ export function AccessGroups({
       <Group label="Environments agents may use">
         <Row
           label="New environments"
-          help="Access for environments without their own setting. To create one, an agent needs Read & edit here or on one environment."
+          help="Access for environments without their own setting. To create one, an agent needs Read and edit here or on one environment."
           control={
             <LevelSelect
               value={settings.consent.environmentsDefaultLevel ?? 'hidden'}

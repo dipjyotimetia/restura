@@ -58,11 +58,11 @@ describe('TabStrip display names', () => {
     openTab({ name: 'My call', url: 'https://ignored.example.com/x' });
     render(<TabStrip />);
     expect(tabNames()).toEqual([
-      'New WebSocket request',
+      'New request, WebSocket',
       'api.example.com/users',
       'api.example.com',
       '{{base}}/orders',
-      'New request',
+      'New request, HTTP',
       'My call',
     ]);
   });

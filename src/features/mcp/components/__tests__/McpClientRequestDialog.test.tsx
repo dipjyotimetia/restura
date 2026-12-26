@@ -189,7 +189,7 @@ describe('McpClientRequestDialog — sampling', () => {
     // No configured AI provider → no draft button.
     expect(screen.queryByRole('button', { name: /Draft with/ })).toBeNull();
 
-    const approve = screen.getByRole('button', { name: 'Approve & send' });
+    const approve = screen.getByRole('button', { name: 'Approve and send' });
     expect(approve).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Sampling response'), {
       target: { value: 'All good.' },

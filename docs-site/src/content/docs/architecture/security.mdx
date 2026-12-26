@@ -156,7 +156,7 @@ When Restura acts as an MCP server ([ADR 0041](/architecture/adrs/0041-mcp-contr
 
 ## Collection sync and share links
 
-Opt-in and off by default ([ADR 0047](/architecture/adrs/0047-collection-sync-and-sharing/)): one **Settings → General → Collection sync & sharing** toggle, which the `collections.sync` kill switch can veto. Restura never holds a collection it can read.
+Opt-in and off by default ([ADR 0047](/architecture/adrs/0047-collection-sync-and-sharing/)): one **Settings → General → Collection sync and sharing** toggle, which the `collections.sync` kill switch can veto. Restura never holds a collection it can read.
 
 - **One always-redact path.** Share links and bucket sync upload only what `prepareCollectionForSync` returns: auth fields, credential-named headers and secret variables are always blanked (there is no "include secrets" option), secret handles travel as handles, private variables and environments are dropped. Custom headers, bodies and scripts are not scanned.
 - **Ciphertext only, key in the fragment.** A share is encrypted on your device with AES-256-GCM under a fresh key that lives only in the link's `#` fragment, which is never sent to a server. The server accepts only an encrypted envelope and stores no key, no delete token (only its SHA-256) and no IP. Reading a share (`GET /api/share/:id`) is public on purpose: without the key the ciphertext is useless.

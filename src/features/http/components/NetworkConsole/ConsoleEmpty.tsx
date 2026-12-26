@@ -1,6 +1,17 @@
 import type { ReactNode } from 'react';
 import { HelpTip } from '@/components/ui/spatial';
 
+/** Holds the room while a tab loads; words here would flash by. */
+export function ConsoleBusy() {
+  return (
+    <div className="h-full" aria-busy="true">
+      <span role="status" className="sr-only">
+        Loading
+      </span>
+    </div>
+  );
+}
+
 /** One line where a console list or detail would be. */
 export function ConsoleEmpty({
   message,

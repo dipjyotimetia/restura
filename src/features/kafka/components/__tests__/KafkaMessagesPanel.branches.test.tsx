@@ -87,7 +87,7 @@ describe('KafkaMessagesPanel branches', () => {
     const conn = makeConnection([], { groupId: '' });
     install(conn);
     render(<Panel connection={conn} />);
-    expect(screen.getByText('No messages yet.')).toBeInTheDocument();
+    expect(screen.getByText('No messages yet')).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Selected message' })).not.toBeInTheDocument();
     expect(screen.getByText('Compose')).toBeInTheDocument();
   });
@@ -235,7 +235,7 @@ describe('KafkaMessagesPanel branches', () => {
 
     await user.click(screen.getByTitle('Clear messages'));
     rerender(<Panel connection={useKafkaStore.getState().connections['conn-1']!} />);
-    expect(screen.getByText('No messages yet.')).toBeInTheDocument();
+    expect(screen.getByText('No messages yet')).toBeInTheDocument();
   });
 
   it('freezes the visible list while paused and resumes live on toggle', async () => {

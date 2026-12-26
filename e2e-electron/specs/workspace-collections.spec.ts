@@ -165,7 +165,7 @@ test('Stop marks the cancelled request as stopped, not failed', async ({ app: pa
 
     await expect(dialog.getByText('Stopped', { exact: true })).toBeVisible();
     await expect(dialog.getByText('Stopped before it finished')).toBeVisible();
-    await expect(dialog.getByText('0 failed')).toBeVisible();
+    await expect(dialog.getByText(/^\d+ failed$/)).toHaveCount(0);
     await page.keyboard.press('Escape');
     await page.getByRole('tab', { name: 'Runs', exact: true }).click();
     await expect(page.getByRole('button', { name: /Hanging spec.*Stopped/s })).toBeVisible();

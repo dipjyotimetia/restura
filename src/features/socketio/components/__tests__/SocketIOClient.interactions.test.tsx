@@ -259,11 +259,25 @@ describe('SocketIOClient — event log', () => {
     expect(rows[6]).toHaveTextContent('MB');
   });
 
+  it('connects on Ctrl+Enter while disconnected, and only then', async () => {
+    const id = seed({ url: 'https://srv' });
+    render(<SocketIOClient />);
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    await waitFor(() => expect(connectWithVariables).toHaveBeenCalledOnce());
+    expect(vi.mocked(connectWithVariables).mock.calls[0]?.[0]).toBe(id);
+    act(() => {
+      seed({ status: 'connected' });
+    });
+    fireEvent.keyDown(window, { key: 'Enter', ctrlKey: true });
+    await act(async () => {});
+    expect(connectWithVariables).toHaveBeenCalledOnce();
+  });
+
   it('shows the no-events hint when empty, and a filter hint when nothing matches', () => {
     const id = seed({ url: 'https://srv' });
     const { rerender } = render(<SocketIOClient />);
-    expect(screen.getByText('No events yet.')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Clear events' })).toBeDisabled();
+    expect(screen.getByText('No events yet')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Clear events' })).toBeNull();
 
     act(() => {
       useSocketIOStore.setState((s) => ({
@@ -275,7 +289,7 @@ describe('SocketIOClient — event log', () => {
       }));
     });
     rerender(<SocketIOClient />);
-    expect(screen.getByText('No events match the current filter.')).toBeInTheDocument();
+    expect(screen.getByText('No events match the current filter')).toBeInTheDocument();
   });
 
   it('exports the filtered events as JSON', async () => {

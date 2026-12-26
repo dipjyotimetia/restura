@@ -1,41 +1,37 @@
-import {
-  Bot,
-  Database,
-  Download,
-  Info,
-  Keyboard as KeyboardIcon,
-  KeyRound,
-  Network,
-  Palette,
-  Plug,
-  Send,
-  ShieldAlert,
-  ShieldCheck,
-  Sliders,
-} from 'lucide-react';
 import type * as React from 'react';
 import { useState } from 'react';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { isKeyPress } from '@/lib/shared/ime';
 import { cn } from '@/lib/shared/utils';
+import { useSettingsStore } from '@/store/useSettingsStore';
 import { filterSettingsSections } from '../lib/settingsSearch';
 import type { SectionId, SettingsSectionDefinition } from '../types';
 
 export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
-  { id: 'general', label: 'General', icon: Sliders },
-  { id: 'appearance', label: 'Appearance', icon: Palette },
-  { id: 'requests', label: 'Requests', icon: Send },
-  { id: 'proxy', label: 'Proxy', icon: Network },
-  { id: 'certificates', label: 'Certificates', icon: ShieldCheck },
-  { id: 'security', label: 'Security', icon: ShieldAlert },
-  { id: 'secrets', label: 'Keychain secrets', icon: KeyRound, needs: 'storage.osKeychain' },
-  { id: 'ai', label: 'AI', icon: Bot, needs: 'ai.basic' },
-  { id: 'mcp', label: 'MCP server', icon: Plug, needs: 'mcp.serverMode' },
-  { id: 'data', label: 'Data', icon: Database },
-  { id: 'updates', label: 'Updates', icon: Download },
-  { id: 'shortcuts', label: 'Shortcuts', icon: KeyboardIcon },
-  { id: 'about', label: 'About', icon: Info },
+  { id: 'general', label: 'General' },
+  { id: 'appearance', label: 'Appearance' },
+  { id: 'requests', label: 'Requests' },
+  { id: 'proxy', label: 'Proxy' },
+  { id: 'certificates', label: 'Certificates', needs: 'http.mtls' },
+  { id: 'security', label: 'Security' },
+  { id: 'secrets', label: 'Keychain secrets', needs: 'storage.osKeychain' },
+  { id: 'ai', label: 'AI', needs: 'ai.basic' },
+  { id: 'mcp', label: 'MCP server', needs: 'mcp.serverMode' },
+  { id: 'data', label: 'Data' },
+  { id: 'updates', label: 'Updates' },
+  { id: 'shortcuts', label: 'Shortcuts' },
+  { id: 'about', label: 'About' },
 ];
+
+/** Whether a section does anything on this platform. */
+export function useSectionWorks(): (section: SettingsSectionDefinition) => boolean {
+  // A client certificate that is already stored on web can still be removed there.
+  const storedCertificate = useSettingsStore(
+    ({ settings }) => !!settings.clientCert || !!settings.clientCertificates?.length
+  );
+  return ({ id, needs }) =>
+    !needs || hasCapability(needs) || (id === 'certificates' && storedCertificate);
+}
 
 interface SettingsNavigationProps {
   activeSection: SectionId;
@@ -54,8 +50,9 @@ export function SettingsNavigation({
 }: SettingsNavigationProps) {
   const [query, setQuery] = useState('');
   // A link can still open a section that needs the desktop app, so it is listed while open.
+  const works = useSectionWorks();
   const sections = SETTINGS_SECTIONS.filter(
-    ({ id, needs }) => !needs || id === activeSection || hasCapability(needs)
+    (section) => section.id === activeSection || works(section)
   );
   const visible = filterSettingsSections(query, sections);
   return (
@@ -78,7 +75,7 @@ export function SettingsNavigation({
       </div>
       <nav
         aria-label="Settings sections"
-        className="max-sm:hidden w-[208px] shrink-0 border-r border-sp-line p-3 overflow-y-auto flex flex-col gap-0.5"
+        className="max-sm:hidden w-[184px] shrink-0 border-r border-sp-line p-3 overflow-y-auto flex flex-col gap-0.5"
       >
         <input
           ref={filterRef}
@@ -94,12 +91,10 @@ export function SettingsNavigation({
           className="mb-2 h-control-lg shrink-0 rounded-sp-btn border border-sp-line bg-sp-field px-2.5 text-sp-12-5 text-sp-text placeholder:text-sp-dim outline-none! focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-sp-accent"
         />
         {visible.length === 0 && (
-          <p className="px-3 py-2 text-sp-12 text-sp-muted">No matching settings</p>
+          <p className="px-2.5 py-2 text-sp-12 text-sp-muted">No matching settings</p>
         )}
         {visible.map((section) => {
-          const Icon = section.icon;
           const isActive = activeSection === section.id;
-
           return (
             <button
               key={section.id}
@@ -107,7 +102,7 @@ export function SettingsNavigation({
               onClick={() => onSectionChange(section.id)}
               aria-current={isActive ? 'page' : undefined}
               className={cn(
-                'flex h-control-lg shrink-0 items-center gap-2.5 w-full px-2.5 text-left rounded-sp-btn',
+                'flex h-control-lg shrink-0 items-center w-full px-2.5 text-left rounded-sp-btn',
                 'text-sp-13 font-medium transition-colors',
                 'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
                 isActive
@@ -115,8 +110,7 @@ export function SettingsNavigation({
                   : 'text-sp-muted hover:text-sp-text hover:bg-sp-hover'
               )}
             >
-              <Icon size={14} className="shrink-0" aria-hidden="true" />
-              <span>{section.label}</span>
+              {section.label}
             </button>
           );
         })}

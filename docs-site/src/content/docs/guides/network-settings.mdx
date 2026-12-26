@@ -41,7 +41,7 @@ Notes:
 
 Restura trusts the certificates installed in the computer's system store as well as the public authorities it ships with. A root that your company installs on every machine, including one used for TLS inspection, needs no setup. Restart Restura after a new one is installed.
 
-**Settings → Certificates** covers the TLS trust and identity of your requests:
+**Settings → Certificates** covers the TLS trust and identity of your requests. It is in the desktop app only: on the web and self-host the browser decides which certificates it trusts, so the section and the **TLS (advanced)** defaults are not shown there.
 
 - **Client certificate (mTLS)** as PEM (certificate plus private key, with an optional key passphrase) or PFX/PKCS#12 (`.p12` / `.pfx` file with a passphrase). It is kept in the desktop app's encrypted settings store. Web and self-host disable client-certificate entry and never store the private key, bundle or passphrase.
 - **Custom CA certificate**, a PEM file or pasted text, for servers signed by a private authority. It replaces the system and built-in authorities for your requests. For AI providers, S3 sync and telemetry it is added to them, and their certificates are always verified.

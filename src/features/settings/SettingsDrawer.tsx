@@ -8,12 +8,15 @@ import { CaptureBridgeCard } from '@/components/shared/CaptureBridgeCard';
 import { DESKTOP_RELEASES_URL } from '@/components/shared/DesktopOnlyBadge';
 import { ReturnFocusDialogContent } from '@/components/ui/returnFocus';
 import { openCookieManager } from '@/features/http/lib/openCookieManager';
-import { hasCapability } from '@/lib/shared/capabilityHere';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { isElectron, isMac } from '@/lib/shared/platform';
 import { shortcutSheet } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
-import { SETTINGS_SECTIONS, SettingsNavigation } from './components/SettingsNavigation';
+import {
+  SETTINGS_SECTIONS,
+  SettingsNavigation,
+  useSectionWorks,
+} from './components/SettingsNavigation';
 import { SectionHeader } from './components/SettingsSectionPrimitives';
 import { AboutSection } from './sections/AboutSection';
 import { AppearanceSection } from './sections/AppearanceSection';
@@ -64,7 +67,8 @@ export default function SettingsDrawer({
     onSectionChange?.(section);
   };
   const definition = SETTINGS_SECTIONS.find(({ id }) => id === activeSection);
-  const needsDesktop = definition?.needs !== undefined && !hasCapability(definition.needs);
+  const works = useSectionWorks();
+  const needsDesktop = definition !== undefined && !works(definition);
 
   return (
     <DialogPrimitive.Root open={open} onOpenChange={onOpenChange}>
@@ -137,7 +141,7 @@ export default function SettingsDrawer({
                 />
               )}
               {activeSection === 'proxy' && <ProxySection />}
-              {activeSection === 'certificates' && <CertificatesSection />}
+              {activeSection === 'certificates' && !needsDesktop && <CertificatesSection />}
               {activeSection === 'security' && <SecuritySection />}
               {needsDesktop && definition && <DesktopAppNeeded title={definition.label} />}
               {activeSection === 'secrets' && !needsDesktop && <SecretsSection />}

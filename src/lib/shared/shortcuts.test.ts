@@ -33,6 +33,7 @@ describe('shortcut registry', () => {
     const web = shortcutSheet(false, false).flatMap((g) => g.shortcuts.map((s) => s.description));
     expect(web).not.toContain('Go to tab');
     expect(web).not.toContain('Import collection');
+    expect(web).not.toContain('Show keyboard shortcuts'); // it opens this very sheet
     const desktop = shortcutSheet(true, true);
     const tabs = desktop.find((g) => g.title === 'Tabs')?.shortcuts ?? [];
     expect(tabs.find((s) => s.description === 'Go to tab')?.keys).toEqual(['⌘', '1–9']);

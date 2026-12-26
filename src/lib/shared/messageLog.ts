@@ -77,7 +77,7 @@ export function filteredEmptyText(noun: 'message' | 'event', newCount: number): 
   if (newCount > 0) {
     return `${newCount} new ${noun}${newCount === 1 ? '' : 's'} while paused. Resume updates to show ${newCount === 1 ? 'it' : 'them'}.`;
   }
-  return `No ${noun}s match the current filter.`;
+  return `No ${noun}s match the current filter`;
 }
 
 /**

@@ -3,8 +3,17 @@ import { Segmented, ToggleField } from '@/components/ui/spatial';
 import { cn } from '@/lib/shared/utils';
 import { withViewTransition } from '@/lib/shared/viewTransition';
 import { useSettingsStore } from '@/store/useSettingsStore';
-import { SPATIAL_ACCENT_PRESETS, type UiDensity } from '@/types';
+import { SPATIAL_ACCENT_PRESETS, type SpatialAccent, type UiDensity } from '@/types';
 import { FieldGroup, FieldRow, SectionHeader } from '../components/SettingsSectionPrimitives';
+
+const ACCENT_NAMES: Record<SpatialAccent, string> = {
+  '#2e91ff': 'blue',
+  '#7c5cff': 'violet',
+  '#22c55e': 'green',
+  '#f59e0b': 'amber',
+  '#ef4444': 'red',
+  '#06b6d4': 'cyan',
+};
 
 export function AppearanceSection() {
   const accent = useSettingsStore((s) => s.settings.accent ?? '#2e91ff');
@@ -55,14 +64,15 @@ export function AppearanceSection() {
         <FieldRow
           label="Accent color"
           control={
-            <div className="flex items-center gap-3">
+            // As tall as the Theme and Density controls above it.
+            <div className="flex h-8.5 items-center gap-3">
               {SPATIAL_ACCENT_PRESETS.map((preset) => {
                 const isActive = preset === accent;
                 return (
                   <button
                     key={preset}
                     type="button"
-                    aria-label={`Accent ${preset}`}
+                    aria-label={`Accent ${ACCENT_NAMES[preset]}`}
                     aria-pressed={isActive}
                     onClick={() => updateSettings({ accent: preset })}
                     className={cn(

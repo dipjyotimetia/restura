@@ -169,6 +169,13 @@ describe('MqttClient shell', () => {
 
   it('freezes and resumes the log, disconnects and deletes the connection', async () => {
     const id = seed({ status: 'connected' });
+    useMqttStore.getState().addMessage(id, {
+      direction: 'received',
+      topic: 't/1',
+      payload: 'one',
+      qos: 0,
+      retain: false,
+    });
     render(<MqttClient />);
     fireEvent.click(screen.getByRole('button', { name: 'Pause updates' }));
     fireEvent.click(screen.getByRole('button', { name: 'Resume updates' }));

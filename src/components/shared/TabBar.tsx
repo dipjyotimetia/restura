@@ -44,7 +44,7 @@ import type { RequestMode, RequestTab, TabModeOverride } from '@/types';
 import { isConnectionMode } from '@/types';
 import { ShortcutTooltip } from './ChromeControls';
 import { SaveToCollectionDialog } from './LazySaveToCollectionDialog';
-import { keepChipInView } from './lib/keepInView';
+import { cutsLeft, keepChipInView } from './lib/keepInView';
 import { carriesUrl, seedUrl, sourceUrlOf, tabMode } from './lib/openAs';
 import { openBlankTab } from './lib/openBlankTab';
 import {
@@ -52,6 +52,7 @@ import {
   CLOSE_ACTIVE_TAB_EVENT,
   canMoveTab,
   moveTab,
+  tabAccessibleName,
   tabChipProtocol,
   tabDisplayName,
   tabsClosedBy,
@@ -130,7 +131,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
     return keepChipInView(node);
   }, []);
   const focusActiveOnSwitch = useRef(false);
-  const fadeRef = useOverflowFade<HTMLDivElement>();
+  const fadeRef = useOverflowFade<HTMLDivElement>(cutsLeft);
   // Track overflow so the "all tabs" dropdown only appears when tabs are cropped.
   const [isOverflowing, stripRef] = useOverflowing(fadeRef);
   const liveIds = useLiveTabIds(tabs.map((t) => t.id));
@@ -141,7 +142,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
     // Arrow-key navigation moves focus with the selection (roving tabindex).
     if (focusActiveOnSwitch.current) {
       focusActiveOnSwitch.current = false;
-      activeTabRef.current?.focus();
+      activeTabRef.current?.focus({ preventScroll: true });
     }
   }, [activeTabId]);
 
@@ -217,11 +218,11 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
           role="tablist"
           aria-label="Request tabs"
           className={cn(
-            'flex min-w-0 items-center gap-1 p-px',
+            'flex min-w-0 items-center gap-1 p-px pr-[calc(1px+var(--strip-end,0px))]',
             // Horizontal scroll fallback when many tabs are open. We
             // intentionally hide the scrollbar — overflow is signalled by
             // the sp-scroll-fade edge masks on the cropped side.
-            'overflow-x-auto overflow-y-hidden no-scrollbar sp-scroll-fade scroll-px-7'
+            'overflow-x-auto overflow-y-hidden no-scrollbar sp-scroll-fade'
           )}
           // Mouse wheels only scroll vertically; map that onto the strip's
           // horizontal overflow so cropped tabs are reachable without a trackpad.
@@ -264,15 +265,6 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
             const saveBlockedReason = saveToCollectionBlockedReason(tab);
             const isLive = liveIds.includes(tab.id);
             const chipProtocol = tabChipProtocol(tab);
-            // The visible dots are aria-hidden; their meaning rides the tab's name.
-            const accessibleName = [
-              displayName,
-              tab.pinned ? 'pinned' : null,
-              tab.isDirty ? 'unsaved changes' : null,
-              isLive ? 'live connection' : null,
-            ]
-              .filter(Boolean)
-              .join(', ');
 
             return (
               <ContextMenu key={tab.id}>
@@ -287,6 +279,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                     className={cn(
                       'group relative inline-flex items-center gap-1.5 shrink-0',
                       'rounded-sp-btn py-1.5 pl-2.5 transition-colors border border-transparent',
+                      'has-[[role=tab]:focus-visible]:outline-2 has-[[role=tab]:focus-visible]:-outline-offset-2 has-[[role=tab]:focus-visible]:outline-sp-accent',
                       tab.pinned ? 'pr-2.5' : 'pr-7',
                       isActive
                         ? 'sp-lozenge text-sp-text'
@@ -320,7 +313,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                         type="button"
                         role="tab"
                         aria-selected={isActive}
-                        aria-label={accessibleName}
+                        aria-label={tabAccessibleName(tab, isLive)}
                         aria-keyshortcuts="Delete Shift+F10"
                         tabIndex={isActive ? 0 : -1}
                         onClick={() => switchTab(tab.id)}
@@ -351,7 +344,8 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                           setDraggingId(null);
                         }}
                         onDragEnd={() => setDraggingId(null)}
-                        className="inline-flex min-w-0 items-center gap-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+                        // The focus ring goes round the whole chip, not round the label.
+                        className="inline-flex min-w-0 items-center gap-2 text-left outline-none!"
                       >
                         {tab.pinned && (
                           <Pin

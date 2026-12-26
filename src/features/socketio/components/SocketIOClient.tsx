@@ -4,7 +4,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { ComposeBox, ComposeTextarea } from '@/components/shared/messageLog/ComposeBox';
-import { LogDetail, LogPayload } from '@/components/shared/messageLog/LogParts';
+import { LogDetail, LogPayload, PHONE_ONLY } from '@/components/shared/messageLog/LogParts';
 import { MessageAssertionDetails } from '@/components/shared/messageLog/MessageAssertionControls';
 import { LogToolbar, useFrozenView } from '@/components/shared/messageLog/MessageLogControls';
 import { StreamLog } from '@/components/shared/messageLog/StreamLog';
@@ -54,7 +54,9 @@ import {
   useSocketIOStore,
 } from '@/features/socketio/store/useSocketIOStore';
 import { useCleartextCredentialsGuard } from '@/hooks/useCleartextCredentialsGuard';
+import { useSendShortcut } from '@/hooks/useSendShortcut';
 import { formatClockTime } from '@/lib/shared/console-format';
+import { modLabel } from '@/lib/shared/shortcuts';
 import { setSocketIoComposerDraft } from '@/lib/shared/streaming/composerDrafts';
 import {
   newTemplateId,
@@ -143,6 +145,8 @@ function SocketIOClient() {
   const { visible: visibleEvents, newCount } = useFrozenView(filteredEvents, frozen);
 
   useConnectionStatusAnnouncements('Socket.IO', connection?.status);
+  const sendShortcut = useSendShortcut();
+  sendShortcut.current = null;
 
   if (!connection || !activeConnectionId) {
     return (
@@ -155,6 +159,7 @@ function SocketIOClient() {
   const isConnected = connection.status === 'connected';
   const isConnecting = connection.status === 'connecting' || connection.status === 'reconnecting';
   const isLive = isConnected || isConnecting;
+  if (!isLive && connection.url) sendShortcut.current = () => void handleConnect();
   const configCount = countConfiguredOptions(connection);
   const configOpen = configOpenOverride ?? (!isLive && configCount > 0);
 
@@ -264,10 +269,11 @@ function SocketIOClient() {
     <LogDetail
       label="Selected event"
       onClose={() => setSelectedEventId(null)}
+      copyText={formatArgs(selectedEvent.args)}
       meta={
         <>
           <span className="min-w-0 truncate font-mono text-sp-text">{selectedEvent.eventName}</span>
-          <span className="tabular-nums">{formatClockTime(selectedEvent.timestamp)}</span>
+          <span className={PHONE_ONLY}>{formatClockTime(selectedEvent.timestamp)}</span>
         </>
       }
       footer={
@@ -409,6 +415,7 @@ function SocketIOClient() {
           state={isConnected ? 'live' : isConnecting ? 'busy' : 'idle'}
           label="Connect"
           icon={<Plug aria-hidden="true" />}
+          shortcut={modLabel('↵')}
           onAction={() => void handleConnect()}
           onCancel={handleDisconnect}
           onDisconnect={handleDisconnect}

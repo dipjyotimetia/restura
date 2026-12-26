@@ -10,6 +10,11 @@ describe('StatusPill', () => {
     expect(pill).toHaveAttribute('data-tone', 'danger');
   });
 
+  it.each(['', '<none>'])('shows only the code when the reason is %j', (text) => {
+    render(<StatusPill status={530} text={text} data-testid="pill" />);
+    expect(screen.getByTestId('pill').textContent).toBe('530');
+  });
+
   it('labels a failed request (status 0) with the failure title in the danger tone', () => {
     render(
       <StatusPill status={0} text="Error" failureLabel="Connection refused" data-testid="pill" />

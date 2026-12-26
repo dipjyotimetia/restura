@@ -43,6 +43,15 @@ describe('TabBar', () => {
     expect(screen.getByRole('button', { name: 'New request' })).toBeInTheDocument();
   });
 
+  it('draws the focus ring round the whole tab, in place of one round its label', () => {
+    const request = makeHttp({ name: 'Plain' });
+    useRequestStore.setState({ tabs: [{ id: 't', request, isDirty: false }], activeTabId: 't' });
+    render(<TabBar />);
+    const tab = screen.getByRole('tab', { name: 'Plain' });
+    expect(tab).toHaveClass('outline-none!');
+    expect(tab.parentElement?.className).toContain('has-[[role=tab]:focus-visible]:outline-2');
+  });
+
   it('labels a saved GraphQL request tab GQL, not HTTP', () => {
     const gql = makeHttp({ name: 'Countries', method: 'POST', body: { type: 'graphql', raw: '' } });
     const plain = makeHttp({ name: 'Plain' });
@@ -114,15 +123,16 @@ describe('TabBar', () => {
   });
 
   it.each([
-    ['websocket', 'New WebSocket request'],
-    ['socketio', 'New Socket.IO request'],
-    ['kafka', 'New Kafka request'],
-    ['mqtt', 'New MQTT request'],
-  ] as const)('titles a fresh %s tab "%s", like "New SSE request"', (mode, title) => {
+    ['websocket', 'WebSocket', 'WS'],
+    ['socketio', 'Socket.IO', 'IO'],
+    ['kafka', 'Kafka', 'Kafka'],
+    ['mqtt', 'MQTT', 'MQTT'],
+  ] as const)('titles a fresh %s tab "New request" and names its protocol', (mode, label, chip) => {
     useRequestStore.getState().openTabWithMode(mode);
     render(<TabBar />);
-    expect(screen.getByRole('tab', { name: new RegExp(title.replace('.', '\\.')) })).toBeVisible();
-    expect(screen.queryByRole('tab', { name: /^New request/ })).toBeNull();
+    const tab = screen.getByRole('tab', { name: `New request, ${label}` });
+    expect(tab).toBeVisible();
+    expect(tab.textContent).toBe(`${chip}New request`);
   });
 
   it('keeps a fresh HTTP tab titled "New request"', () => {

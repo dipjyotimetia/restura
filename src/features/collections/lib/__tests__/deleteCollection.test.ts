@@ -103,7 +103,7 @@ describe('describeCollectionDeletion', () => {
 
   it('names the collection, counts requests and linked workflows', () => {
     expect(describeCollectionDeletion('collection')).toBe(
-      'Delete "Collection" with 1 request and its 1 linked workflow? Open tabs stay open as unsaved copies.'
+      '"Collection" will be deleted with its 1 request and 1 linked workflow. Open tabs stay open as unsaved copies.'
     );
   });
 
@@ -116,7 +116,7 @@ describe('describeCollectionDeletion', () => {
       ],
     });
     expect(describeCollectionDeletion('collection')).toMatchInlineSnapshot(
-      `"Delete "Collection" with 1 request, its 1 linked workflow and its 2 environments? Open tabs stay open as unsaved copies."`
+      `""Collection" will be deleted with its 1 request, 1 linked workflow and 2 environments. Open tabs stay open as unsaved copies."`
     );
     useEnvironmentStore.setState({ environments: [] });
   });

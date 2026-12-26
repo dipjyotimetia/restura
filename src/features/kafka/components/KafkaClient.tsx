@@ -28,6 +28,8 @@ import {
   warnUnresolved,
 } from '@/features/kafka/lib/kafkaVariables';
 import { setKafkaConsumerPaused } from '@/features/kafka/lib/partitionControl';
+import { useSendShortcut } from '@/hooks/useSendShortcut';
+import { modLabel } from '@/lib/shared/shortcuts';
 import { setKafkaProduceDraft } from '@/lib/shared/streaming/composerDrafts';
 import { newTemplateId, nextTemplateName } from '@/lib/shared/streaming/messageTemplates';
 import { useKafkaConnection } from '../hooks/useKafkaConnection';
@@ -95,6 +97,8 @@ export function KafkaClient() {
   const [recordsJson, setRecordsJson] = useState('[]');
   const [produceError, setProduceError] = useState<string | null>(null);
   useConnectionStatusAnnouncements('Kafka cluster', connection?.status);
+  const sendShortcut = useSendShortcut();
+  sendShortcut.current = null;
   // App-wide, idempotent: record assertions keep running for background tabs (#936).
   useEffect(() => {
     startKafkaAssertionWatcher();
@@ -394,6 +398,7 @@ export function KafkaClient() {
 
   const isConnected = connection.status === 'connected';
   const isLive = connection.status !== 'disconnected';
+  if (!isLive) sendShortcut.current = handleConnect;
   const brokers = connection.bootstrapBrokers.join(', ');
 
   const compose = (
@@ -541,6 +546,7 @@ export function KafkaClient() {
           state={isConnected ? 'live' : isLive ? 'busy' : 'idle'}
           label="Connect"
           icon={<Plug aria-hidden="true" />}
+          shortcut={modLabel('↵')}
           onAction={handleConnect}
           onDisconnect={() => void kafkaConnection.disconnect()}
           busyLabel="Connecting…"

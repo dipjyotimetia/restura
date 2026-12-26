@@ -1,6 +1,6 @@
 import { reformatJsonLossless } from '@shared/text/lossless-json';
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { LogDetail, LogPayload } from '@/components/shared/messageLog/LogParts';
+import { LogDetail, LogPayload, PHONE_ONLY } from '@/components/shared/messageLog/LogParts';
 import {
   MessageAssertionButton,
   MessageAssertionDetails,
@@ -186,10 +186,12 @@ function MessageDetail({
 }) {
   const headers = Object.entries(message.headers ?? {});
   const { commitToken } = message;
+  const value = tryFormatJson(message.value);
   return (
     <LogDetail
       label="Selected message"
       onClose={onClose}
+      copyText={message.tombstone ? undefined : value}
       meta={
         <>
           {message.topic && (
@@ -203,7 +205,7 @@ function MessageDetail({
           {message.offset !== undefined && (
             <span className="tabular-nums">Offset {message.offset}</span>
           )}
-          <span className="tabular-nums">{formatClockTime(message.timestamp)}</span>
+          <span className={PHONE_ONLY}>{formatClockTime(message.timestamp)}</span>
           {commitToken && (
             <Button
               size="sm"
@@ -242,7 +244,7 @@ function MessageDetail({
             encoding={message.valueEncoding}
             schema={schemaLabel(message.valueSchema)}
           >
-            {tryFormatJson(message.value)}
+            {value}
           </PayloadField>
         )
       )}

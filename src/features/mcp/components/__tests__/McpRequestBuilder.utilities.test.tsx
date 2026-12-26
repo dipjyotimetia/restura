@@ -1,5 +1,4 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { McpConnection } from '@/features/mcp/store/useMcpStore';
 import type { McpServerCapabilities } from '@/types';
@@ -29,22 +28,10 @@ vi.mock('@/features/mcp/lib/mcpClient', async (importOriginal) => {
 });
 
 vi.mock('@/features/mcp/components/McpConnectionPanel', () => ({
-  McpConnectionPanel: ({
-    onConnect,
-    onToggleCatalog,
-    sessionActions,
-  }: {
-    onConnect: () => Promise<void>;
-    onToggleCatalog: () => void;
-    sessionActions?: ReactNode;
-  }) => (
+  McpConnectionPanel: ({ onConnect }: { onConnect: () => Promise<void> }) => (
     <div>
-      {sessionActions}
       <button type="button" onClick={() => void onConnect()}>
         Connect
-      </button>
-      <button type="button" onClick={onToggleCatalog}>
-        Browse
       </button>
     </div>
   ),
@@ -82,7 +69,6 @@ function setup(caps: McpServerCapabilities) {
 async function connect() {
   fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
   await waitFor(() => expect(useMcpStore.getState().connections.c1?.status).toBe('connected'));
-  fireEvent.click(screen.getByRole('button', { name: 'Browse' }));
 }
 
 describe('McpRequestBuilder utilities wiring', () => {

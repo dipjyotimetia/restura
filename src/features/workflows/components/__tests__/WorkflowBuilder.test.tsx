@@ -30,8 +30,17 @@ describe('WorkflowBuilder', () => {
 
   it('closes at once when nothing changed', () => {
     const { onOpenChange } = show();
+    expect(screen.getByRole('dialog', { name: 'Login' })).toBeInTheDocument();
     close();
     expect(onOpenChange).toHaveBeenCalledWith(false);
+  });
+
+  it('has one Close button, and it asks about unsaved changes too', () => {
+    const { onOpenChange } = show();
+    press('Edit graph');
+    press('Close');
+    expect(screen.getByRole('alertdialog')).toBeInTheDocument();
+    expect(onOpenChange).not.toHaveBeenCalled();
   });
 
   it('asks inside the editor before it drops unsaved changes', () => {

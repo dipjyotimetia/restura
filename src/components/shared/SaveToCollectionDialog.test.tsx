@@ -158,6 +158,36 @@ describe('SaveToCollectionDialog', () => {
     expect(screen.getByLabelText('Collection')).toHaveAttribute('role', 'combobox');
   });
 
+  it('saves into no folder by default, and can go back to it', async () => {
+    Element.prototype.scrollIntoView ??= () => {}; // jsdom has no layout
+    const user = userEvent.setup();
+    useCollectionStore.setState({
+      collections: [
+        {
+          id: 'c1',
+          name: 'APIs',
+          items: [{ id: 'f1', name: 'Users', type: 'folder', items: [] }],
+        },
+      ] as never,
+    });
+    const tabId = useRequestStore.getState().createNewRequest('http');
+    render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
+    const folder = screen.getByRole('combobox', { name: 'Folder' });
+    expect(folder).toHaveTextContent('No folder');
+    const pick = async (name: string) => {
+      folder.focus();
+      await user.keyboard('{Enter}');
+      screen.getByRole('option', { name }).focus();
+      await user.keyboard('{Enter}');
+      expect(folder).toHaveTextContent(name);
+    };
+    await pick('Users');
+    await pick('No folder');
+    await user.click(screen.getByRole('button', { name: 'Save request' }));
+    const items = useCollectionStore.getState().collections[0]?.items ?? [];
+    expect(items.map((item) => item.type)).toEqual(['folder', 'request']);
+  });
+
   it('labels the new-collection name input', async () => {
     const user = userEvent.setup();
     const tabId = useRequestStore.getState().createNewRequest('http');

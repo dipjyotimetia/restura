@@ -5,17 +5,26 @@ export const BLOCK_LABELS: Record<WorkflowBlockKind, string> = {
   do: 'Sequence',
   for: 'For each',
   set: 'Set value',
-  try: 'Try / catch',
+  try: 'Try and catch',
   wait: 'Wait',
   call: 'Saved request',
 };
 
-/** A saved request's folder and request names as the user wrote them, from its percent-encoded id. */
+/** A saved request's name as the user wrote it, from its percent-encoded id. */
 export function boundRequestName(resourceId: string): string {
+  return decoded(resourceId.split('/').at(-1) ?? resourceId);
+}
+
+/** The saved request with its folders, e.g. `My orders/List`. */
+export function boundRequestPath(resourceId: string): string {
+  return decoded(resourceId);
+}
+
+function decoded(value: string): string {
   try {
-    return decodeURIComponent(resourceId);
+    return decodeURIComponent(value);
   } catch {
-    return resourceId;
+    return value;
   }
 }
 

@@ -18,6 +18,7 @@ vi.mock('@/lib/shared/platform', async (orig) => {
 
 import { DESKTOP_RELEASES_URL } from '@/components/shared/DesktopOnlyBadge';
 import { CLOSE_ACTIVE_TAB_EVENT } from '@/components/shared/TabBar';
+import { writeUrlChoice } from '@/hooks/useUrlChoice';
 import { openExternalUrl } from '@/lib/shared/platform';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useConsoleStore } from '@/store/useConsoleStore';
@@ -85,6 +86,7 @@ beforeEach(() => {
   useEnvironmentStore.setState({ environments: [], activeEnvironmentId: null });
   useUiStore.setState({ codeGenOpen: false, loadTestOpen: false });
   useConsoleStore.setState({ isExpanded: false });
+  writeUrlChoice('console', null);
   useSettingsStore.getState().updateSettings({ sidebarCollapsed: false });
 });
 
@@ -561,6 +563,38 @@ describe('CommandPalette search + keyboard', () => {
 });
 
 describe('CommandPalette open tabs', () => {
+  it('says a request was chosen even when its tab is the active one, but not for an action', async () => {
+    const user = setupUser();
+    const request = {
+      id: 'r1',
+      name: 'Get users',
+      type: 'http',
+      method: 'GET',
+      url: 'https://a.dev',
+    };
+    useCollectionStore.setState({
+      collections: [
+        {
+          id: 'c1',
+          name: 'API',
+          items: [{ id: 'i1', name: 'Get users', type: 'request', request }],
+        },
+      ] as never,
+    });
+    useRequestStore.setState({
+      tabs: [{ id: 't1', request, isDirty: false, savedRequestId: 'i1' }] as never,
+      activeTabId: 't1',
+    });
+    const onRequestOpened = vi.fn();
+    renderControlled({ onRequestOpened });
+    await user.click(option(/toggle console/i));
+    expect(onRequestOpened).not.toHaveBeenCalled();
+    await user.type(screen.getByRole('combobox'), 'get users');
+    await user.click(option(/get users/i));
+    expect(onRequestOpened).toHaveBeenCalledOnce();
+    expect(useRequestStore.getState().activeTabId).toBe('t1');
+  });
+
   it('lists other open tabs and switches to the chosen one', async () => {
     const user = setupUser();
     const first = useRequestStore.getState().createNewRequest('http');

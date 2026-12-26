@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { McpConnection } from '@/features/mcp/store/useMcpStore';
 import type { McpRequest, McpServerCapabilities } from '@/types';
@@ -50,14 +51,12 @@ vi.mock('@/features/mcp/components/McpConnectionPanel', () => ({
   McpConnectionPanel: ({
     connection,
     onConnect,
-    onToggleCatalog,
     onUrlChange,
     onTransportChange,
     onHeadersChange,
   }: {
     connection: McpConnection;
     onConnect: () => Promise<void>;
-    onToggleCatalog: () => void;
     onUrlChange: (value: string) => void;
     onTransportChange: (value: McpConnection['transport']) => void;
     onHeadersChange: (headers: McpConnection['headers']) => void;
@@ -83,9 +82,6 @@ vi.mock('@/features/mcp/components/McpConnectionPanel', () => ({
       <button type="button" onClick={() => void onConnect()}>
         Connect
       </button>
-      <button type="button" onClick={onToggleCatalog}>
-        Browse
-      </button>
     </div>
   ),
 }));
@@ -96,13 +92,16 @@ vi.mock('@/features/mcp/components/McpDiscoveryPanel', () => ({
     onPromptSelect,
     onReadResource,
     onTabChange,
+    children,
   }: {
     onToolSelect: (name: string) => void;
     onPromptSelect: (name: string) => void;
     onReadResource: (uri: string) => Promise<void>;
     onTabChange: (tab: 'tools' | 'resources' | 'prompts' | 'log') => void;
+    children: ReactNode;
   }) => (
     <div>
+      {children}
       <button type="button" onClick={() => onToolSelect('search')}>
         Pick search
       </button>
@@ -169,7 +168,6 @@ describe('McpRequestBuilder ↔ collections', () => {
       transport: 'http-sse',
     });
 
-    await user.click(screen.getByRole('button', { name: 'Browse' }));
     await user.click(screen.getByRole('button', { name: 'Pick search' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'query' }), {
       target: { value: 'restura' },
@@ -205,7 +203,6 @@ describe('McpRequestBuilder ↔ collections', () => {
     await waitFor(() =>
       expect(Object.values(useMcpStore.getState().connections)[0]?.status).toBe('connected')
     );
-    await user.click(screen.getByRole('button', { name: 'Browse' }));
 
     await user.click(screen.getByRole('button', { name: 'Pick greet' }));
     const promptArgument = screen.getAllByRole('textbox').at(-1)!;

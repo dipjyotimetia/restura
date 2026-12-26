@@ -83,7 +83,7 @@ function setup(
 describe('MqttMessagesPanel list', () => {
   it('is an empty log over the compose box, with no detail pane', () => {
     setup();
-    expect(screen.getByText('No messages yet.')).toBeTruthy();
+    expect(screen.getByText('No messages yet')).toBeTruthy();
     expect(screen.getByText('Compose')).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Selected message' })).toBeNull();
   });
@@ -102,7 +102,7 @@ describe('MqttMessagesPanel list', () => {
     expect(screen.getByText('boom')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Resume updates' }));
     expect(handlers.onFrozenChange).toHaveBeenCalledWith(false);
-    expect(screen.queryByText('No messages yet.')).toBeNull();
+    expect(screen.queryByText('No messages yet')).toBeNull();
 
     fireEvent.click(screen.getByText('hello'));
     expect(handlers.onSelectMessage).toHaveBeenCalledWith('1');

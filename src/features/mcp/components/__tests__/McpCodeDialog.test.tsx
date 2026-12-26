@@ -42,14 +42,11 @@ describe('MCP code generation (O-6)', () => {
         requestId="r1"
         auth={{ type: 'none' }}
         onAuthChange={vi.fn()}
-        showCatalog={false}
-        onToggleCatalog={vi.fn()}
         onUrlChange={vi.fn()}
         onTransportChange={vi.fn()}
         onHeadersChange={vi.fn()}
         onConnect={noop}
         onDisconnect={noop}
-        onRefresh={noop}
         onCode={onCode}
       />
     );

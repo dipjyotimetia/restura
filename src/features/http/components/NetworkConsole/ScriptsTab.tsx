@@ -32,6 +32,7 @@ export default function ScriptsTab({ output }: { output: ShownScriptOutput }) {
     return (
       <ConsoleEmpty
         message={entry ? 'No script output for this request' : 'No script output yet'}
+        help="What a request's scripts log, and the results of its tests."
       />
     );
   }

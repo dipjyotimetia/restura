@@ -46,6 +46,7 @@ export function EnvDetailHeader({
   const [editing, setEditing] = useState(false);
   const [draft, setDraft] = useState(env.name);
   const inputRef = useRef<HTMLInputElement>(null);
+  const actionsRef = useRef<HTMLButtonElement>(null);
   const menu = useAfterMenuClose();
 
   useEffect(() => {
@@ -115,18 +116,21 @@ export function EnvDetailHeader({
           </button>
         )}
       </div>
-      <Button
-        size="sm"
-        className="w-[96px]"
-        variant={isActive ? 'secondary' : 'default'}
-        disabled={isActive}
-        onClick={onSetActive}
-      >
-        {isActive ? 'Active' : 'Set as active'}
-      </Button>
+      {/* The list marks the active one. The button goes once pressed, so focus moves on. */}
+      {!isActive && (
+        <Button
+          size="sm"
+          onClick={() => {
+            onSetActive();
+            actionsRef.current?.focus();
+          }}
+        >
+          Set as active
+        </Button>
+      )}
       <DropdownPrimitive.Root>
         <DropdownPrimitive.Trigger asChild>
-          <Button variant="ghost" size="icon-sm" aria-label="Environment actions">
+          <Button ref={actionsRef} variant="ghost" size="icon-sm" aria-label="Environment actions">
             <MoreHorizontal />
           </Button>
         </DropdownPrimitive.Trigger>
