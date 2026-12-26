@@ -1,0 +1,98 @@
+name: Deep Review
+
+# Evidence-checked review of the owner's pull requests with
+# https://github.com/dipjyotimetia/deep-review, on the Claude subscription
+# (CLAUDE_CODE_OAUTH_TOKEN, the secret the other Claude workflows use).
+#
+#   - Runs on every push, unlike claude-code-review.yml: it only reviews what
+#     changed since its last review, checks its open findings again, and keeps
+#     one summary comment that names the commit it is about.
+#   - Turns red when a critical finding is open or part of the change was not
+#     reviewed. It is not a required check, so it does not block a merge.
+#   - Skips bots and forks. GitHub reports a skipped job as passed, so if
+#     "Deep review" ever becomes a required check, those PRs merge without it.
+#   - Settings are in .github/ai-review.yml, always read from the target branch.
+#
+# `pull_request`, not `pull_request_target`: forks and Dependabot get no
+# secrets. The pull request's code is never checked out or run. The action
+# reads it as git objects.
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
+
+permissions: {}
+
+jobs:
+  deep-review:
+    name: Deep review
+    # The plan is the owner's, for the owner's own work.
+    if: |
+      github.event.pull_request.draft == false &&
+      github.event.pull_request.user.login == github.repository_owner &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    concurrency:
+      group: deep-review-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 20 # longer than the review's own limit of 10 minutes
+    permissions:
+      contents: read
+      pull-requests: write # publishes the review
+
+    steps:
+      # Only for the pinned toolchain below.
+      - name: Checkout default branch
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      # deep-review has no release yet, and only releases contain the built
+      # action. So build it from a pinned commit. Once there is a release, this
+      # step and the next two become one `uses: dipjyotimetia/deep-review@<sha>`,
+      # which Renovate can update. Until then, move the commit by hand.
+      - name: Checkout deep-review
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: dipjyotimetia/deep-review
+          ref: 9a674046a617458bcc696ceccf129a2a563e1b51
+          path: deep-review
+          persist-credentials: false
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version: 1.5.0
+          no-cache: true
+
+      - name: Build deep-review
+        working-directory: deep-review
+        run: bun install --frozen-lockfile --ignore-scripts && bun run build
+
+      - uses: ./.github/actions/setup-node-npm
+        with:
+          cache: ''
+
+      - name: Install Claude Code CLI
+        # Lockfile-pinned in .github/tools/claude-code (Scorecard Pinned-Dependencies).
+        run: |
+          npm ci --prefix .github/tools/claude-code --no-audit --no-fund
+          echo "$GITHUB_WORKSPACE/.github/tools/claude-code/node_modules/.bin" >> "$GITHUB_PATH"
+
+      - name: Review
+        id: review
+        uses: ./deep-review # zizmor: ignore[self-repository] -- the pinned checkout above, not a path of this repository
+        with:
+          github-token: ${{ github.token }}
+          provider: claude-code
+        env:
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+
+      # Every decision, including findings that were not posted. No source code.
+      - name: Upload report
+        if: ${{ !cancelled() && steps.review.outputs.report-path != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deep-review-report
+          path: ${{ steps.review.outputs.report-path }}
+          retention-days: 14
