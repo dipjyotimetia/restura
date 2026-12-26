@@ -163,9 +163,8 @@ describe('SidebarHistoryPanel', () => {
       </Tabs>
     );
 
-    // The host and the path, with the full URL in the title.
-    expect(screen.getByText('resolved.test')).toBeInTheDocument();
-    expect(screen.getByText('/success')).toBeInTheDocument();
+    // The path first, then the host in the room that is left, with the full URL in the title.
+    expect(screen.getByText('/success').nextElementSibling).toHaveTextContent('resolved.test');
     expect(screen.getByRole('button', { name: /^Open GET/ }).title).toMatch(
       /^https:\/\/resolved\.test\/success\n/
     );

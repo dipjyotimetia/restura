@@ -5,7 +5,7 @@ import grpcShot from '../assets/screenshots/app-grpc.webp';
 import httpShot from '../assets/screenshots/app-http.webp';
 import sseShot from '../assets/screenshots/app-sse.webp';
 
-// Real captures of the web app (v1.27.0) running the bundled "Restura Echo"
+// Real captures of the web app (v1.32.0) running the bundled "Restura Echo"
 // sample collection against echo.restura.dev. Recapture when the UI changes.
 const shots = [
   {
@@ -13,8 +13,7 @@ const shots = [
     label: 'HTTP',
     image: httpShot,
     href: '/protocols/http/',
-    caption:
-      'A JSON POST with a {{variable}} body, the pretty-printed echo, status, timing and waterfall.',
+    caption: 'A JSON POST with a {{variable}} body, the pretty-printed echo, status and timing.',
     alt: 'Restura web app: an HTTP POST to echo.restura.dev with a JSON body on the left and a 200 OK pretty-printed JSON response on the right.',
   },
   {
@@ -31,7 +30,7 @@ const shots = [
     label: 'GraphQL',
     image: graphqlShot,
     href: '/protocols/graphql/',
-    caption: 'A query with validated variables, sent over HTTP with the same response tooling.',
+    caption: 'A query with its variables, sent over HTTP with the same response tooling.',
     alt: 'Restura web app: a GraphQL query editor with a variables panel and the JSON data response.',
   },
   {
@@ -39,7 +38,7 @@ const shots = [
     label: 'SSE',
     image: sseShot,
     href: '/protocols/sse/',
-    caption: 'A live Server-Sent Events stream: the event list, Last-Event-ID and reconnects.',
+    caption: 'A live Server-Sent Events stream, with the time, ID and data of each event.',
     alt: 'Restura web app: a streaming Server-Sent Events session with its events in the event list.',
   },
 ];
