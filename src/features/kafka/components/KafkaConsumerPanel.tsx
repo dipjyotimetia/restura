@@ -1,10 +1,8 @@
-import { Trash2 } from 'lucide-react';
 import type { Dispatch, SetStateAction } from 'react';
-import { Badge } from '@/components/ui/badge';
+import { OPTION_GRID, OptionField, OptionSection } from '@/components/shared/StreamSplit';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Floater, Segmented } from '@/components/ui/spatial';
+import { HelpTip, Segmented } from '@/components/ui/spatial';
 import { TabsContent } from '@/components/ui/tabs';
 import { isKafkaBrowse } from '@/features/kafka/lib/kafkaBrowse';
 import {
@@ -16,7 +14,7 @@ import {
 import { isKeyPress } from '@/lib/shared/ime';
 import { KafkaPartitionControls } from './KafkaPartitionControls';
 import { OptionSelect } from './OptionSelect';
-import { KAFKA_PINK } from './shared';
+import { ChipList, FIELD_CLASS, LabeledInput } from './shared';
 
 export type ConsumeMode =
   'committed' | 'latest' | 'earliest' | 'from-offset' | 'from-timestamp' | 'last-n';
@@ -34,6 +32,13 @@ const MEMBERSHIP_OPTIONS = [
   { value: 'browse' as const, label: 'Browse' },
   { value: 'group' as const, label: 'Consumer group' },
 ];
+
+/** What a start position does when its name does not say it. */
+const START_HELP: Partial<Record<ConsumeMode, string>> = {
+  'last-n': 'Starts each partition this many records before its end, then keeps reading new ones.',
+  'from-offset': 'Reads this one partition of every topic, from this offset.',
+  'from-timestamp': 'Starts each partition at its first record at or after this time.',
+};
 
 /** Start positions that only exist for one membership. */
 const GROUP_ONLY_START: ConsumeMode = 'committed';
@@ -125,24 +130,15 @@ export function KafkaConsumerPanel({
       onConsumeModeChange(GROUP_ONLY_START);
     }
   };
-  const subscriptionLabel =
-    connection.consumer.status === 'subscribing'
-      ? 'Subscribing'
-      : connection.consumer.status === 'subscribed'
-        ? 'Subscribed'
-        : connection.consumer.status === 'error'
-          ? 'Error'
-          : 'Idle';
+  const status = connection.consumer.status;
+  const isGroupProtocolConsumer = connection.consumer.groupProtocol === 'consumer';
 
   return (
     <TabsContent value="consume" className="m-0 flex min-h-0 flex-1 flex-col">
-      <Floater radius="panel" className="relative min-h-0 overflow-auto p-3 space-y-3">
-        <div className="space-y-2">
+      <div className="min-h-0 flex-1 space-y-4 overflow-auto p-3">
+        <div className="flex items-center gap-1">
           {/* A disabled fieldset locks the toggle while a consumer is running. */}
-          <fieldset
-            disabled={subscribed}
-            className="flex flex-wrap items-center gap-2 disabled:opacity-60"
-          >
+          <fieldset disabled={subscribed} className="disabled:opacity-60">
             <Segmented
               ariaLabel="Consume mode"
               size="sm"
@@ -150,50 +146,19 @@ export function KafkaConsumerPanel({
               value={browse ? 'browse' : 'group'}
               onChange={handleMembershipChange}
             />
-            {browse && <Badge variant="outline">Read-only — no group</Badge>}
           </fieldset>
-          <p className="text-sp-11 text-sp-dim">
-            {browse
-              ? 'Reads partitions directly: no consumer group is joined or created and no offsets are committed.'
-              : 'Joins the consumer group below and commits offsets according to the commit policy.'}
-          </p>
+          <HelpTip label="Consume mode">
+            Browse reads without joining a group or committing offsets. Consumer group joins the
+            group and commits offsets.
+          </HelpTip>
         </div>
-        {!browse && (
-          <div className="space-y-2">
-            <Label htmlFor="kafka-consumer-group-id" className="text-xs sp-label">
-              Consumer group ID
-            </Label>
-            <Input
-              id="kafka-consumer-group-id"
-              value={connection.consumer.groupId}
-              onChange={(event) => updateConsumer(connection.id, { groupId: event.target.value })}
-              className="h-8 text-xs font-mono"
-            />
-          </div>
-        )}
-        <div className="space-y-2">
-          <Label htmlFor="kafka-consumer-topic-draft" className="text-xs sp-label">
-            Topics
-          </Label>
-          <div className="flex flex-wrap gap-1">
-            {connection.consumer.topics.map((topic, index) => (
-              <Badge
-                key={`${topic}-${index}`}
-                variant="secondary"
-                className="gap-1 font-mono"
-                style={{ color: KAFKA_PINK }}
-              >
-                {topic}
-                <button
-                  type="button"
-                  onClick={() => onRemoveTopic(index)}
-                  aria-label={`Remove topic ${topic}`}
-                >
-                  <Trash2 className="h-3 w-3" />
-                </button>
-              </Badge>
-            ))}
-          </div>
+
+        <OptionField label="Topics" htmlFor="kafka-consumer-topic-draft">
+          <ChipList
+            items={connection.consumer.topics}
+            removeLabel={(topic) => `Remove topic ${topic}`}
+            onRemove={onRemoveTopic}
+          />
           <div className="flex gap-2">
             <Input
               id="kafka-consumer-topic-draft"
@@ -203,18 +168,28 @@ export function KafkaConsumerPanel({
                 if (isKeyPress(event, 'Enter')) onAddTopic();
               }}
               placeholder="topic-name"
-              className="h-8 text-xs font-mono"
+              className={FIELD_CLASS}
             />
-            <Button size="sm" variant="secondary" onClick={onAddTopic}>
-              Add
+            <Button variant="outline" onClick={onAddTopic} disabled={!topicDraft.trim()}>
+              Add topic
             </Button>
           </div>
-        </div>
-        <div className="flex flex-wrap items-start gap-x-3 gap-y-2 [&>div]:min-w-0 [&>div]:flex-1 [&>div]:basis-36">
-          <div className="space-y-1">
-            <Label htmlFor="kafka-consume-start-position" className="text-xs sp-label">
-              Start position
-            </Label>
+        </OptionField>
+
+        <div className={OPTION_GRID}>
+          {!browse && (
+            <LabeledInput
+              label="Consumer group ID"
+              id="kafka-consumer-group-id"
+              value={connection.consumer.groupId}
+              onValueChange={(groupId) => updateConsumer(connection.id, { groupId })}
+            />
+          )}
+          <OptionField
+            label="Start position"
+            htmlFor="kafka-consume-start-position"
+            help={START_HELP[consumeMode]}
+          >
             <OptionSelect<ConsumeMode>
               id="kafka-consume-start-position"
               ariaLabel="Consume start position"
@@ -222,278 +197,216 @@ export function KafkaConsumerPanel({
               onValueChange={onConsumeModeChange}
               options={startOptions}
             />
-          </div>
+          </OptionField>
           {consumeMode === 'last-n' && (
-            <div className="space-y-1">
-              <Label htmlFor="kafka-consumer-last-n" className="text-xs sp-label">
-                Records per partition
-              </Label>
-              <Input
-                id="kafka-consumer-last-n"
-                type="number"
-                min={1}
-                value={connection.consumer.lastN ?? ''}
-                placeholder={String(KAFKA_DEFAULT_BROWSE_LAST_N)}
-                onChange={(event) =>
-                  updateConsumer(connection.id, {
-                    lastN: positiveIntOrUndefined(event.target.value),
-                  })
-                }
-                className="h-8 text-xs font-mono"
-              />
-            </div>
-          )}
-          {browse && (
-            <div className="space-y-1">
-              <Label htmlFor="kafka-consumer-max-messages" className="text-xs sp-label">
-                Stop after (records)
-              </Label>
-              <Input
-                id="kafka-consumer-max-messages"
-                type="number"
-                min={1}
-                value={connection.consumer.maxMessages ?? ''}
-                placeholder="Keep streaming"
-                onChange={(event) =>
-                  updateConsumer(connection.id, {
-                    maxMessages: positiveIntOrUndefined(event.target.value),
-                  })
-                }
-                className="h-8 text-xs font-mono"
-              />
-            </div>
-          )}
-          {consumeMode === 'last-n' && (
-            <p className="order-last basis-full text-sp-11 text-sp-dim">
-              Starts each partition N records before its end, then keeps streaming new records.
-            </p>
+            <LabeledInput
+              label="Records per partition"
+              id="kafka-consumer-last-n"
+              type="number"
+              min={1}
+              value={connection.consumer.lastN ?? ''}
+              placeholder={String(KAFKA_DEFAULT_BROWSE_LAST_N)}
+              onValueChange={(raw) =>
+                updateConsumer(connection.id, { lastN: positiveIntOrUndefined(raw) })
+              }
+            />
           )}
           {consumeMode === 'from-offset' && (
-            <div className="grid grid-cols-2 gap-x-3 gap-y-1">
-              <div className="space-y-1">
-                <Label htmlFor="kafka-consumer-seek-partition" className="text-xs sp-label">
-                  Partition
-                </Label>
-                <Input
-                  id="kafka-consumer-seek-partition"
-                  value={offsetPartition}
-                  onChange={(event) => setOffsetPartition(event.target.value)}
-                  inputMode="numeric"
-                  placeholder="0"
-                  className="h-8 text-xs font-mono"
-                />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="kafka-consumer-seek-offset" className="text-xs sp-label">
-                  Offset
-                </Label>
-                <Input
-                  id="kafka-consumer-seek-offset"
-                  value={offsetValue}
-                  onChange={(event) => setOffsetValue(event.target.value)}
-                  inputMode="numeric"
-                  placeholder="0"
-                  className="h-8 text-xs font-mono"
-                />
-              </div>
-              <p className="text-sp-11 text-sp-dim col-span-2">
-                Seeks every subscribed topic to this (partition, offset) via MANUAL mode.
-              </p>
-            </div>
+            <>
+              <LabeledInput
+                label="Partition"
+                id="kafka-consumer-seek-partition"
+                value={offsetPartition}
+                onValueChange={setOffsetPartition}
+                inputMode="numeric"
+              />
+              <LabeledInput
+                label="Offset"
+                id="kafka-consumer-seek-offset"
+                value={offsetValue}
+                onValueChange={setOffsetValue}
+                inputMode="numeric"
+              />
+            </>
           )}
           {consumeMode === 'from-timestamp' && (
-            <div className="space-y-1">
-              <Label htmlFor="kafka-consumer-start-time" className="text-xs sp-label">
-                Start time
-              </Label>
-              <Input
-                id="kafka-consumer-start-time"
-                type="datetime-local"
-                value={timestampDraft}
-                onChange={(event) => setTimestampDraft(event.target.value)}
-                className="h-8 text-xs font-mono"
-              />
-              <p className="text-sp-11 text-sp-dim">
-                Seeks each partition to its first message at or after this time.
-              </p>
-            </div>
+            <LabeledInput
+              label="Start time"
+              id="kafka-consumer-start-time"
+              type="datetime-local"
+              value={timestampDraft}
+              onValueChange={setTimestampDraft}
+            />
           )}
-        </div>
-        <section
-          aria-labelledby="kafka-consumer-delivery"
-          className="space-y-3 rounded-sp-card border border-sp-line bg-sp-surface p-3"
-        >
-          <h3 id="kafka-consumer-delivery" className="text-xs font-medium">
-            Delivery
-          </h3>
-          <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-            {!browse && (
-              <div className="space-y-1">
-                <Label htmlFor="kafka-consumer-commit-policy" className="text-xs sp-label">
-                  Commit policy
-                </Label>
-                <OptionSelect<KafkaConsumerState['commitPolicy']>
-                  id="kafka-consumer-commit-policy"
-                  value={connection.consumer.commitPolicy}
-                  onValueChange={(commitPolicy) => updateConsumer(connection.id, { commitPolicy })}
-                  options={[
-                    { value: 'auto', label: 'Automatic' },
-                    { value: 'manual', label: 'Manual per message' },
-                  ]}
-                />
-              </div>
-            )}
-            <div className="space-y-1">
-              <Label htmlFor="kafka-consumer-isolation" className="text-xs sp-label">
-                Isolation
-              </Label>
-              <OptionSelect<KafkaConsumerState['isolation']>
-                id="kafka-consumer-isolation"
-                value={connection.consumer.isolation}
-                onValueChange={(isolation) => updateConsumer(connection.id, { isolation })}
+          {browse ? (
+            <LabeledInput
+              label="Stop after (records)"
+              id="kafka-consumer-max-messages"
+              type="number"
+              min={1}
+              value={connection.consumer.maxMessages ?? ''}
+              placeholder="No limit"
+              onValueChange={(raw) =>
+                updateConsumer(connection.id, { maxMessages: positiveIntOrUndefined(raw) })
+              }
+            />
+          ) : (
+            <OptionField label="Commit offsets" htmlFor="kafka-consumer-commit-policy">
+              <OptionSelect<KafkaConsumerState['commitPolicy']>
+                id="kafka-consumer-commit-policy"
+                value={connection.consumer.commitPolicy}
+                onValueChange={(commitPolicy) => updateConsumer(connection.id, { commitPolicy })}
                 options={[
-                  { value: 'read-uncommitted', label: 'Read uncommitted' },
-                  { value: 'read-committed', label: 'Read committed' },
+                  { value: 'auto', label: 'Automatically' },
+                  { value: 'manual', label: 'One message at a time' },
                 ]}
               />
-            </div>
-            {!browse && (
-              <div className="space-y-1">
-                <Label htmlFor="kafka-consumer-group-protocol" className="text-xs sp-label">
-                  Group protocol
-                </Label>
-                <OptionSelect<KafkaConsumerState['groupProtocol']>
-                  id="kafka-consumer-group-protocol"
-                  value={connection.consumer.groupProtocol}
-                  onValueChange={(groupProtocol) =>
-                    updateConsumer(connection.id, { groupProtocol })
-                  }
+            </OptionField>
+          )}
+        </div>
+
+        <KafkaPartitionControls connection={connection} />
+
+        <details>
+          <summary className="cursor-pointer sp-label">Advanced</summary>
+          <div className="space-y-4 pt-3">
+            <div className={OPTION_GRID}>
+              <OptionField label="Isolation" htmlFor="kafka-consumer-isolation">
+                <OptionSelect<KafkaConsumerState['isolation']>
+                  id="kafka-consumer-isolation"
+                  value={connection.consumer.isolation}
+                  onValueChange={(isolation) => updateConsumer(connection.id, { isolation })}
                   options={[
-                    { value: 'classic', label: 'Classic' },
-                    { value: 'consumer', label: 'Consumer' },
+                    { value: 'read-uncommitted', label: 'Read uncommitted' },
+                    { value: 'read-committed', label: 'Read committed' },
                   ]}
                 />
-              </div>
-            )}
-            {!browse && consumeMode === 'committed' && (
-              <div className="space-y-1">
-                <Label htmlFor="kafka-consumer-fallback" className="text-xs sp-label">
-                  Missing commit fallback
-                </Label>
-                <OptionSelect<KafkaConsumerState['fallbackMode']>
-                  id="kafka-consumer-fallback"
-                  value={connection.consumer.fallbackMode}
-                  onValueChange={(fallbackMode) => updateConsumer(connection.id, { fallbackMode })}
-                  options={[
-                    { value: 'latest', label: 'Latest' },
-                    { value: 'earliest', label: 'Earliest' },
-                    { value: 'fail', label: 'Fail' },
-                  ]}
-                />
-              </div>
-            )}
-          </div>
-        </section>
-        <details className="rounded-sp-card border border-sp-line bg-sp-surface p-3">
-          <summary className="cursor-pointer text-xs font-medium">Performance tuning</summary>
-          <div className="grid grid-cols-1 gap-3 pt-3 md:grid-cols-2">
-            {!browse && (
-              <div className="space-y-1">
-                <Label htmlFor="kafka-consumer-static-member" className="text-xs sp-label">
-                  Static member ID
-                </Label>
-                <Input
-                  id="kafka-consumer-static-member"
-                  value={connection.consumer.groupInstanceId ?? ''}
-                  onChange={(event) =>
-                    updateConsumer(connection.id, {
-                      groupInstanceId: event.target.value || undefined,
-                    })
-                  }
-                  placeholder="Optional"
-                />
-              </div>
-            )}
-            {!browse && connection.consumer.groupProtocol === 'consumer' && (
-              <div className="space-y-1">
-                <Label htmlFor="kafka-consumer-remote-assignor" className="text-xs sp-label">
-                  Remote assignor
-                </Label>
-                <Input
-                  id="kafka-consumer-remote-assignor"
-                  value={connection.consumer.groupRemoteAssignor ?? ''}
-                  onChange={(event) =>
-                    updateConsumer(connection.id, {
-                      groupRemoteAssignor: event.target.value || undefined,
-                    })
-                  }
-                  placeholder="uniform"
-                />
-              </div>
-            )}
-            {consumerNumericFields
-              .filter(([field]) => !browse || !GROUP_ONLY_NUMERIC_FIELDS.has(field))
-              .map(([field, label]) => (
-                <div key={field} className="space-y-1">
-                  <Label htmlFor={`kafka-consumer-${field}`} className="text-xs sp-label">
-                    {label}
-                  </Label>
-                  <Input
-                    id={`kafka-consumer-${field}`}
-                    type="number"
-                    min={0}
-                    value={connection.consumer[field] ?? ''}
-                    placeholder="Client default"
-                    disabled={
-                      (field === 'heartbeatIntervalMs' &&
-                        connection.consumer.groupProtocol === 'consumer') ||
-                      (field === 'autoCommitIntervalMs' &&
-                        connection.consumer.commitPolicy === 'manual')
-                    }
-                    onChange={(event) =>
-                      updateConsumer(connection.id, {
-                        [field]: event.target.value ? Number(event.target.value) : undefined,
-                      })
+              </OptionField>
+              {!browse && (
+                <>
+                  {consumeMode === 'committed' && (
+                    <OptionField
+                      label="If no offset is committed"
+                      htmlFor="kafka-consumer-fallback"
+                    >
+                      <OptionSelect<KafkaConsumerState['fallbackMode']>
+                        id="kafka-consumer-fallback"
+                        value={connection.consumer.fallbackMode}
+                        onValueChange={(fallbackMode) =>
+                          updateConsumer(connection.id, { fallbackMode })
+                        }
+                        options={[
+                          { value: 'latest', label: 'Start at the latest' },
+                          { value: 'earliest', label: 'Start at the earliest' },
+                          { value: 'fail', label: 'Fail' },
+                        ]}
+                      />
+                    </OptionField>
+                  )}
+                  <OptionField label="Group protocol" htmlFor="kafka-consumer-group-protocol">
+                    <OptionSelect<KafkaConsumerState['groupProtocol']>
+                      id="kafka-consumer-group-protocol"
+                      value={connection.consumer.groupProtocol}
+                      onValueChange={(groupProtocol) =>
+                        updateConsumer(connection.id, { groupProtocol })
+                      }
+                      options={[
+                        { value: 'classic', label: 'Classic' },
+                        { value: 'consumer', label: 'Consumer' },
+                      ]}
+                    />
+                  </OptionField>
+                  {isGroupProtocolConsumer && (
+                    <LabeledInput
+                      label="Remote assignor"
+                      id="kafka-consumer-remote-assignor"
+                      value={connection.consumer.groupRemoteAssignor ?? ''}
+                      onValueChange={(value) =>
+                        updateConsumer(connection.id, { groupRemoteAssignor: value || undefined })
+                      }
+                      placeholder="uniform"
+                    />
+                  )}
+                  <LabeledInput
+                    label="Static member ID"
+                    id="kafka-consumer-static-member"
+                    value={connection.consumer.groupInstanceId ?? ''}
+                    onValueChange={(value) =>
+                      updateConsumer(connection.id, { groupInstanceId: value || undefined })
                     }
                   />
-                </div>
-              ))}
-            <p className="text-sp-11 text-sp-dim md:col-span-2">
-              Blank values use the native Kafka client defaults. Tune these only when your broker or
-              workload requires it.
-            </p>
+                </>
+              )}
+            </div>
+            <OptionSection
+              title="Performance"
+              aside={<HelpTip label="Performance">Blank fields use the client defaults.</HelpTip>}
+            >
+              <div className={OPTION_GRID}>
+                {consumerNumericFields
+                  .filter(([field]) => !browse || !GROUP_ONLY_NUMERIC_FIELDS.has(field))
+                  .map(([field, label]) => (
+                    <LabeledInput
+                      key={field}
+                      label={label}
+                      id={`kafka-consumer-${field}`}
+                      type="number"
+                      min={0}
+                      value={connection.consumer[field] ?? ''}
+                      disabled={
+                        (field === 'heartbeatIntervalMs' && isGroupProtocolConsumer) ||
+                        (field === 'autoCommitIntervalMs' &&
+                          connection.consumer.commitPolicy === 'manual')
+                      }
+                      onValueChange={(raw) =>
+                        updateConsumer(connection.id, { [field]: raw ? Number(raw) : undefined })
+                      }
+                    />
+                  ))}
+              </div>
+            </OptionSection>
           </div>
         </details>
-        <div className="flex flex-wrap items-center gap-2 border-t border-sp-line pt-3">
-          <Badge variant="outline">Subscription: {subscriptionLabel}</Badge>
-          <Badge variant="outline">Stream: {consumerPaused ? 'Paused' : 'Running'}</Badge>
-          <div className="ml-auto flex flex-wrap gap-2">
-            {connection.consumer.status !== 'subscribed' ? (
-              <Button
-                onClick={onSubscribe}
-                disabled={
-                  connection.status !== 'connected' ||
-                  connection.consumer.topics.length === 0 ||
-                  offsetSpecInvalid ||
-                  timestampInvalid
-                }
-              >
-                Subscribe
+      </div>
+
+      <div className="flex shrink-0 flex-wrap items-center gap-2 px-2 py-1.5 text-sp-12">
+        {/* Only what the buttons on the right cannot say. */}
+        <p role="status" className={status === 'error' ? 'text-danger' : 'text-sp-muted'}>
+          {status === 'subscribing'
+            ? 'Subscribing'
+            : status === 'error'
+              ? 'The subscription failed. The log says why.'
+              : subscribed && consumerPaused
+                ? 'Paused'
+                : ''}
+        </p>
+        <div className="ml-auto flex items-center gap-2">
+          {subscribed ? (
+            <>
+              <Button size="sm" variant="outline" onClick={consumerPaused ? onResume : onPause}>
+                {consumerPaused ? 'Resume consumer' : 'Pause consumer'}
               </Button>
-            ) : (
-              <>
-                <Button variant="outline" onClick={consumerPaused ? onResume : onPause}>
-                  {consumerPaused ? 'Resume consumer' : 'Pause consumer'}
-                </Button>
-                <Button variant="secondary" onClick={onUnsubscribe}>
-                  Unsubscribe
-                </Button>
-              </>
-            )}
-          </div>
+              <Button size="sm" variant="outline" onClick={onUnsubscribe}>
+                Unsubscribe
+              </Button>
+            </>
+          ) : (
+            <Button
+              size="sm"
+              variant={connection.status === 'connected' ? 'default' : 'outline'}
+              onClick={onSubscribe}
+              disabled={
+                connection.status !== 'connected' ||
+                connection.consumer.topics.length === 0 ||
+                offsetSpecInvalid ||
+                timestampInvalid
+              }
+            >
+              Subscribe
+            </Button>
+          )}
         </div>
-        <KafkaPartitionControls connection={connection} />
-      </Floater>
+      </div>
     </TabsContent>
   );
 }

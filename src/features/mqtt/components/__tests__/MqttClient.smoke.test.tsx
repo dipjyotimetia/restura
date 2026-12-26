@@ -36,7 +36,7 @@ describe('MqttClient (desktop) smoke', () => {
     delete (window as unknown as { electron?: unknown }).electron;
   });
 
-  it('renders every tab with MQTT 5 controls for a v5 wss connection', async () => {
+  it('renders both compose tabs and the options with MQTT 5 controls for a v5 wss connection', async () => {
     const id = useMqttStore.getState().ensureConnectionForTab('tab-1');
     useMqttStore.getState().updateConnection(id, {
       brokerUrl: 'wss://broker.example.com/mqtt',
@@ -46,13 +46,13 @@ describe('MqttClient (desktop) smoke', () => {
 
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Publish/ }));
     expect(await screen.findByRole('button', { name: /Request/ })).toBeTruthy();
-    expect(screen.getByLabelText('Payload format indicator')).toBeTruthy();
+    expect(screen.getByLabelText('Mark the payload as UTF-8 text')).toBeTruthy();
 
     fireEvent.mouseDown(screen.getByRole('tab', { name: /Subscribe/ }));
-    expect(await screen.findByLabelText('No Local')).toBeTruthy();
+    expect(await screen.findByLabelText('No local')).toBeTruthy();
 
-    fireEvent.mouseDown(screen.getByRole('tab', { name: /Connection/ }));
-    expect(await screen.findByText('CONNECT properties (v5)')).toBeTruthy();
-    expect(screen.getByText('TLS (mqtts / wss)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /^Options/ }));
+    expect(screen.getByLabelText('Receive maximum')).toBeTruthy();
+    expect(screen.getByText('TLS')).toBeTruthy();
   });
 });

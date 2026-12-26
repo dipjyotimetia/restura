@@ -2,10 +2,10 @@ import { expect, test } from './fixtures/servers';
 import { switchMode } from './utils/selectors';
 
 /**
- * Saved messages, `{{var}}` resolution in sent frames and per-frame assertion
+ * Saved messages, `{{var}}` resolution in sent frames and per-message assertion
  * scripts against the real /echo WebSocket mock (#927, #931, #974).
  */
-test.describe('WebSocket saved messages + frame assertions', () => {
+test.describe('WebSocket saved messages + message assertions', () => {
   test('saves, loads and sends a template with variables resolved at send time', async ({
     app: page,
     servers,
@@ -20,7 +20,7 @@ test.describe('WebSocket saved messages + frame assertions', () => {
     await composer.fill('hi {{$randomInt}} {{missingVar}}');
 
     await page.getByRole('button', { name: /^Saved/ }).click();
-    await page.getByRole('button', { name: /Save current/ }).click();
+    await page.getByRole('button', { name: 'Save this message' }).click();
     const rename = page.getByRole('textbox', { name: 'Rename saved message' });
     await rename.fill('Greeting');
     await rename.press('Enter');
@@ -37,7 +37,9 @@ test.describe('WebSocket saved messages + frame assertions', () => {
       page.getByText('Unresolved variables sent literally: {{missingVar}}').first()
     ).toBeVisible();
     // The saved template itself stays unresolved.
-    await expect(page.getByText('text · hi {{$randomInt}} {{missingVar}}')).toBeVisible();
+    await expect(page.getByTitle(/Load into composer/)).toContainText(
+      'hi {{$randomInt}} {{missingVar}}'
+    );
 
     await page
       .getByRole('button', { name: /Disconnect/i })
@@ -46,7 +48,7 @@ test.describe('WebSocket saved messages + frame assertions', () => {
       .catch(() => {});
   });
 
-  test('runs the frame assertion script on received frames', async ({ app: page, servers }) => {
+  test('runs the message assertion script on received messages', async ({ app: page, servers }) => {
     await switchMode(page, 'ws');
     await page.getByRole('textbox', { name: 'WebSocket URL' }).fill(`${servers.ws.url}/echo`);
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
@@ -54,12 +56,12 @@ test.describe('WebSocket saved messages + frame assertions', () => {
     const composer = page.getByPlaceholder(/Enter message to send/i);
     await expect(composer).toBeEnabled({ timeout: 10_000 });
 
-    await page.getByRole('button', { name: 'Frame assertions' }).click();
-    const script = page.getByRole('textbox', { name: 'Frame assertion script' });
+    await page.getByRole('button', { name: 'Message assertions' }).click();
+    const script = page.getByRole('textbox', { name: 'Message assertion script' });
     await script.fill(
       "pm.test('echo prefix', () => pm.expect(pm.response.text()).to.match(/^echo:/));"
     );
-    await page.getByRole('switch', { name: 'Enable frame assertions' }).click();
+    await page.getByRole('switch', { name: 'Enable message assertions' }).click();
     await page.keyboard.press('Escape');
 
     await composer.fill('assert-me');

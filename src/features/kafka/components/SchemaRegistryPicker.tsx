@@ -1,20 +1,15 @@
-import { RefreshCw, Sparkles } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { OptionField } from '@/components/shared/StreamSplit';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import type { KafkaSubjectSelection } from '@/features/kafka/lib/kafkaManager';
 import { formatSchemaText, generateSchemaExample } from '@/features/kafka/lib/schemaExample';
 import { getElectronAPI } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
 import type { KafkaRegistrySchemaIpc } from '../../../../electron/types/electron-api';
+import { OptionSelect } from './OptionSelect';
+import { FIELD_CLASS } from './shared';
 
 type SchemaSource = 'none' | 'subject' | 'id';
 
@@ -32,6 +27,12 @@ export interface SchemaRegistryFieldPickerProps {
 }
 
 const MAX_VISIBLE_SUBJECTS = 100;
+
+const SCHEMA_TYPES: Record<string, string> = {
+  AVRO: 'Avro',
+  JSON: 'JSON Schema',
+  PROTOBUF: 'Protobuf',
+};
 
 function errorText(err: unknown, fallback: string): string {
   return err instanceof Error && err.message ? err.message : fallback;
@@ -69,7 +70,8 @@ export function SchemaRegistryFieldPicker({
   const [schemaError, setSchemaError] = useState<string | null>(null);
   const [exampleError, setExampleError] = useState<string | null>(null);
   const api = getElectronAPI()?.kafka;
-  const versionSelectId = useId();
+  const uid = useId();
+  const fid = (name: string) => `${uid}-${name}`;
 
   // Only the newest request in the current session may update the list.
   const subjectsRequest = useRef(0);
@@ -188,85 +190,110 @@ export function SchemaRegistryFieldPicker({
   };
 
   return (
-    <div className="space-y-2 rounded-sp-card border border-sp-line bg-sp-surface p-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs sp-label">{label} schema (optional)</p>
-        <Select value={source} onValueChange={(value) => changeSource(value as SchemaSource)}>
-          <SelectTrigger aria-label={`${label} schema source`} className="h-7 w-40 text-xs">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent>
-            <SelectItem value="none">No schema</SelectItem>
-            <SelectItem value="subject">Registry subject</SelectItem>
-            <SelectItem value="id">Schema ID</SelectItem>
-          </SelectContent>
-        </Select>
+    <div className="space-y-2">
+      <div className="flex flex-wrap items-end gap-3">
+        <OptionField
+          label={`${label} schema`}
+          htmlFor={fid('source')}
+          help={`With a schema, the ${field} is read as JSON and encoded when you produce it.`}
+          className="w-44"
+        >
+          <OptionSelect<SchemaSource>
+            id={fid('source')}
+            value={source}
+            onValueChange={changeSource}
+            options={[
+              { value: 'none', label: 'None' },
+              { value: 'subject', label: 'Registry subject' },
+              { value: 'id', label: 'Schema ID' },
+            ]}
+          />
+        </OptionField>
+        {source === 'id' && (
+          <OptionField label={`${label} schema ID`} htmlFor={fid('id')} className="w-32">
+            <Input
+              id={fid('id')}
+              type="number"
+              min={1}
+              value={schemaId}
+              onChange={(event) => onSchemaIdChange(event.target.value)}
+              className={FIELD_CLASS}
+            />
+          </OptionField>
+        )}
+        {source === 'subject' && (
+          <>
+            <OptionField
+              label={`${label} subject`}
+              htmlFor={fid('subject')}
+              className="flex-1 basis-52"
+            >
+              <div className="flex gap-1">
+                <Input
+                  id={fid('subject')}
+                  type="search"
+                  value={query}
+                  onChange={(event) => setQuery(event.target.value)}
+                  placeholder="Search subjects"
+                  className={FIELD_CLASS}
+                />
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={`Refresh ${field} subjects`}
+                  title="Refresh subjects"
+                  disabled={!connected}
+                  onClick={() => void loadSubjects()}
+                >
+                  <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                </Button>
+              </div>
+            </OptionField>
+            {subject && (
+              <OptionField
+                label={`${label} schema version`}
+                htmlFor={fid('version')}
+                className="w-40"
+              >
+                <OptionSelect
+                  id={fid('version')}
+                  value={String(subject.version)}
+                  onValueChange={(value) =>
+                    onSubjectChange({
+                      subject: subject.subject,
+                      version: value === 'latest' ? 'latest' : Number(value),
+                    })
+                  }
+                  options={[
+                    { value: 'latest', label: 'Latest' },
+                    ...[...versions]
+                      .reverse()
+                      .map((version) => ({ value: String(version), label: String(version) })),
+                  ]}
+                />
+              </OptionField>
+            )}
+          </>
+        )}
       </div>
 
-      {source === 'none' && (
-        <p className="text-sp-11 text-sp-muted">
-          No schema — the {field} is sent as a plain string.
-        </p>
-      )}
-
-      {source === 'id' && (
-        <>
-          <Input
-            aria-label={`${label} schema ID`}
-            type="number"
-            min={1}
-            value={schemaId}
-            onChange={(event) => onSchemaIdChange(event.target.value)}
-            placeholder={`e.g. ${field === 'key' ? 2 : 1} — encode the ${field} with this registry schema`}
-            className="h-8 text-xs font-mono"
-          />
-          <p className="text-sp-11 text-sp-muted">
-            {schemaId.trim()
-              ? `${label} is parsed as JSON and Confluent-encoded with this schema${
-                  field === 'key'
-                    ? ' (requires a key; decoded on consume).'
-                    : ' (decoded on consume).'
-                }`
-              : `No schema ID — the ${field} is sent as a plain string.`}
-          </p>
-        </>
-      )}
-
       {source === 'subject' && (
-        <div className="space-y-2">
+        <>
           {!connected && (
-            <p className="text-sp-11 text-sp-muted">Connect to browse registry subjects.</p>
+            <p className="text-sp-12 text-sp-muted">Connect to list the registry subjects.</p>
           )}
-          <div className="flex items-center gap-2">
-            <Input
-              aria-label={`${label} subject filter`}
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              placeholder={defaultSubject || 'Filter subjects'}
-              className="h-8 text-xs font-mono"
-            />
-            <Button
-              type="button"
-              size="sm"
-              variant="ghost"
-              aria-label={`Refresh ${field} subjects`}
-              disabled={!connected}
-              onClick={() => void loadSubjects()}
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-            </Button>
-          </div>
-          {subjects !== null && (
-            // Focusable so keyboard users can scroll a long subject list.
-            <ul
-              aria-label={`${label} subjects`}
-              tabIndex={0}
-              className="max-h-28 overflow-auto rounded-sp-btn border border-sp-line"
-            >
-              {filtered.length === 0 ? (
-                <li className="px-2 py-1 text-sp-11 text-sp-dim">No subjects match.</li>
-              ) : (
-                filtered.map((name) => (
+          {subjects !== null &&
+            (filtered.length === 0 ? (
+              <p className="text-sp-12 text-sp-muted">No subjects match.</p>
+            ) : (
+              // Focusable so keyboard users can scroll a long subject list.
+              <ul
+                aria-label={`${label} subjects`}
+                tabIndex={0}
+                className="max-h-28 overflow-auto rounded-sp-btn bg-sp-field p-1"
+              >
+                {filtered.map((name) => (
                   <li key={name}>
                     <button
                       type="button"
@@ -276,102 +303,68 @@ export function SchemaRegistryFieldPicker({
                         onSubjectChange({ subject: name, version: 'latest' });
                       }}
                       className={cn(
-                        'w-full truncate px-2 py-1 text-left font-mono text-xs hover:bg-sp-hover',
-                        name === selectedSubject && 'bg-sp-active text-sp-text'
+                        'w-full truncate rounded-sp-chip px-2 py-1 text-left font-mono text-sp-12 text-sp-text hover:bg-sp-hover',
+                        name === selectedSubject && 'bg-sp-active'
                       )}
                     >
                       {name}
                     </button>
                   </li>
-                ))
-              )}
-            </ul>
-          )}
+                ))}
+              </ul>
+            ))}
           {matching.length > MAX_VISIBLE_SUBJECTS && (
-            <p className="text-sp-11 text-sp-dim">
-              Showing first {MAX_VISIBLE_SUBJECTS} of {matching.length} subjects — refine the
-              filter.
+            <p className="text-sp-12 text-sp-muted">
+              Showing {MAX_VISIBLE_SUBJECTS} of {matching.length} subjects. Search to narrow the
+              list.
             </p>
           )}
-          {subject && (
-            <div className="flex items-center gap-2">
-              <Label htmlFor={versionSelectId} className="text-xs sp-label">
-                Version
-              </Label>
-              <Select
-                value={String(subject.version)}
-                onValueChange={(value) =>
-                  onSubjectChange({
-                    subject: subject.subject,
-                    version: value === 'latest' ? 'latest' : Number(value),
-                  })
-                }
-              >
-                <SelectTrigger
-                  id={versionSelectId}
-                  aria-label={`${label} schema version`}
-                  className="h-7 w-32 text-xs"
-                >
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="latest">latest</SelectItem>
-                  {[...versions].reverse().map((version) => (
-                    <SelectItem key={version} value={String(version)}>
-                      v{version}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+          {connected && !subject && (
+            <p className="text-sp-12 text-sp-muted">
+              No schema is applied until you pick a subject.
+            </p>
           )}
           {schema && (
             <div className="space-y-1">
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-mono text-sp-11 text-sp-muted">
-                  ID {schema.id} · {schema.schemaType} · {schema.subject} v{schema.version}
-                </span>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sp-12 text-sp-muted">
+                <span>{SCHEMA_TYPES[schema.schemaType] ?? schema.schemaType}</span>
+                <span>ID {schema.id}</span>
+                <span>Version {schema.version}</span>
                 <Button
                   type="button"
                   size="sm"
-                  variant="secondary"
+                  variant="outline"
+                  className="ml-auto"
                   disabled={schema.schemaType === 'PROTOBUF'}
                   title={
                     schema.schemaType === 'PROTOBUF'
-                      ? 'Example generation supports Avro and JSON Schema.'
+                      ? 'Examples work for Avro and JSON Schema only.'
                       : undefined
                   }
                   onClick={generate}
                 >
-                  <Sparkles className="h-3.5 w-3.5" /> Generate example
+                  Generate example
                 </Button>
               </div>
               <pre
-                aria-label={`${label} schema`}
-                className="max-h-48 overflow-auto whitespace-pre-wrap break-all rounded-sp-btn border border-sp-line p-2 font-mono text-sp-11 text-sp-text"
+                aria-label={`${label} schema definition`}
+                className="max-h-48 overflow-auto whitespace-pre-wrap rounded-sp-btn bg-sp-field p-2 font-mono text-sp-12 text-sp-text [overflow-wrap:anywhere]"
               >
                 {formatSchemaText(schema.schemaType, schema.schema)}
               </pre>
               {exampleError && (
-                <p role="alert" className="text-xs text-danger">
+                <p role="alert" className="text-sp-12 text-danger">
                   {exampleError}
                 </p>
               )}
             </div>
           )}
-          <p className="text-sp-11 text-sp-muted">
-            {subject
-              ? `${label} is parsed as JSON and Confluent-encoded with ${subject.subject} (${
-                  subject.version === 'latest' ? 'latest' : `v${subject.version}`
-                }); the schema ID is resolved when you publish.`
-              : 'Pick a subject — no schema is applied until one is selected.'}
-          </p>
-        </div>
+        </>
       )}
       {[error, versionsError, schemaError].map(
         (message) =>
           message && (
-            <p key={message} role="alert" className="text-xs text-danger">
+            <p key={message} role="alert" className="text-sp-12 text-danger">
               {message}
             </p>
           )

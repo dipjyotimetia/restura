@@ -1,11 +1,9 @@
 import { memo } from 'react';
-import { LogTag, logRowClass } from '@/components/shared/messageLog/LogParts';
+import { DirectionTag, logRowClass } from '@/components/shared/messageLog/LogParts';
 import type { LogRowProps } from '@/components/shared/messageLog/LogRows';
 import { MessageAssertionBadge } from '@/components/shared/messageLog/MessageAssertionControls';
-import type {
-  WebSocketMessage,
-  WebSocketMessageType,
-} from '@/features/websocket/store/useWebSocketStore';
+import type { StreamLogColumn } from '@/components/shared/messageLog/StreamLog';
+import type { WebSocketMessage } from '@/features/websocket/store/useWebSocketStore';
 import { formatBytes, formatClockTime } from '@/lib/shared/console-format';
 import { cn } from '@/lib/shared/utils';
 
@@ -35,7 +33,7 @@ function rowSummary(msg: { content: string; dataType?: string }): {
   let summary = rowSummaryCache.get(msg);
   if (!summary) {
     summary = {
-      size: msg.dataType === 'binary' ? 'bin' : formatSize(msg.content),
+      size: msg.dataType === 'binary' ? 'Binary' : formatSize(msg.content),
       preview: previewContent(msg.content),
     };
     rowSummaryCache.set(msg, summary);
@@ -43,14 +41,14 @@ function rowSummary(msg: { content: string; dataType?: string }): {
   return summary;
 }
 
-function DirTag({ type }: { type: WebSocketMessageType }) {
-  if (type === 'sent') return <LogTag color="var(--color-proto-ws)">→ tx</LogTag>;
-  if (type === 'received') return <LogTag color="var(--color-success)">← rx</LogTag>;
-  return <LogTag color="var(--color-neutral)">sys</LogTag>;
-}
-
 /** Shared with the column header; a phone keeps only what fits a glance. */
-export const MESSAGE_GRID = 'grid-cols-[52px_88px_64px_1fr] max-sm:grid-cols-[52px_1fr]';
+export const MESSAGE_GRID = 'grid-cols-[72px_88px_64px_1fr] max-sm:grid-cols-[72px_1fr]';
+export const MESSAGE_COLUMNS: readonly StreamLogColumn[] = [
+  { label: 'Direction' },
+  { label: 'Time', wideOnly: true },
+  { label: 'Size', wideOnly: true },
+  { label: 'Message' },
+];
 
 export const WebSocketMessageRow = memo(function WebSocketMessageRow({
   item: msg,
@@ -59,20 +57,23 @@ export const WebSocketMessageRow = memo(function WebSocketMessageRow({
 }: LogRowProps<WebSocketMessage>) {
   const summary = rowSummary(msg);
   return (
-    <button
-      type="button"
-      onClick={() => onSelect(msg.id)}
-      className={cn(logRowClass(selected), MESSAGE_GRID)}
-    >
-      <DirTag type={msg.type} />
-      <span className="text-sp-dim text-sp-11 tabular-nums max-sm:hidden">
-        {formatClockTime(msg.timestamp)}
-      </span>
-      <span className="text-sp-dim text-sp-11 max-sm:hidden">{summary.size}</span>
-      <span className="flex min-w-0 items-center text-sp-12 text-sp-text">
-        <span className="truncate">{summary.preview}</span>
-        <MessageAssertionBadge result={msg.assertion} />
-      </span>
-    </button>
+    <li>
+      <button
+        type="button"
+        aria-pressed={selected}
+        onClick={() => onSelect(msg.id)}
+        className={cn(logRowClass(selected), MESSAGE_GRID)}
+      >
+        <DirectionTag direction={msg.type} />
+        <span className="text-sp-dim text-sp-11 tabular-nums max-sm:hidden">
+          {formatClockTime(msg.timestamp)}
+        </span>
+        <span className="text-sp-dim text-sp-11 max-sm:hidden">{summary.size}</span>
+        <span className="flex min-w-0 items-center text-sp-12 text-sp-text">
+          <span className="truncate">{summary.preview}</span>
+          <MessageAssertionBadge result={msg.assertion} />
+        </span>
+      </button>
+    </li>
   );
 });

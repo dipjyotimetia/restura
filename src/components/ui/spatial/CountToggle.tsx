@@ -1,7 +1,7 @@
 export interface CountToggleProps {
   /** Button label, e.g. "Headers" or "Options". */
   label: string;
-  /** Count shown in the trailing "(n)" badge. */
+  /** What is set or saved behind the button; shown only when there is something. */
   count: number;
   /** Whether the section this button controls is expanded. */
   expanded: boolean;
@@ -9,9 +9,8 @@ export interface CountToggleProps {
 }
 
 /**
- * Compact disclosure toggle used in connection bars to show/hide a config
- * section, with a monospace count badge — "Headers (2)", "Options (0)".
- * Shared by the SSE, WebSocket, and Socket.IO connection bars.
+ * Compact disclosure button of a streaming client: shows or hides a section and
+ * says how much is in it, "Options (2)". Nothing set reads plain "Options".
  */
 export function CountToggle({ label, count, expanded, onToggle }: CountToggleProps) {
   return (
@@ -19,9 +18,15 @@ export function CountToggle({ label, count, expanded, onToggle }: CountTogglePro
       type="button"
       onClick={onToggle}
       aria-expanded={expanded}
-      className="h-7 px-2 rounded-sp-btn text-sp-11 text-sp-muted hover:text-sp-text hover:bg-sp-hover transition-colors shrink-0"
+      className="h-7 shrink-0 rounded-sp-btn px-2 text-sp-12 text-sp-muted transition-colors hover:bg-sp-hover hover:text-sp-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent aria-expanded:bg-sp-active aria-expanded:text-sp-text"
     >
-      {label} <span className="font-mono tabular-nums">({count})</span>
+      {label}
+      {count > 0 && (
+        <>
+          {' '}
+          <span className="tabular-nums">({count})</span>
+        </>
+      )}
     </button>
   );
 }

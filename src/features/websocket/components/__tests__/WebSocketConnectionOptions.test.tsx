@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
-import { WebSocketConnectionOptions } from '../WebSocketConnectionOptions';
+import { WebSocketConnectionOptions, webSocketOptionsCount } from '../WebSocketConnectionOptions';
 
 describe('WebSocketConnectionOptions', () => {
   beforeEach(() => {
@@ -22,5 +22,16 @@ describe('WebSocketConnectionOptions', () => {
     await user.type(field, ',,');
     await user.tab();
     expect(field).toHaveValue('graphql-ws, chat');
+  });
+
+  it('turns auto-reconnect off and counts it as a set option', async () => {
+    const user = userEvent.setup();
+    const id = useWebSocketStore.getState().createConnection('ws://example.test');
+    const conn = () => useWebSocketStore.getState().connections[id]!;
+    render(<WebSocketConnectionOptions connectionId={id} />);
+    expect(webSocketOptionsCount(conn())).toBe(0);
+    await user.click(screen.getByRole('switch', { name: 'Auto-reconnect' }));
+    expect(conn().autoReconnect).toBe(false);
+    expect(webSocketOptionsCount(conn())).toBe(1);
   });
 });

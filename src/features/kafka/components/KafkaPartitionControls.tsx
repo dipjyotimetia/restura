@@ -1,7 +1,6 @@
 import { useEffect, useId, useMemo, useState } from 'react';
+import { OPTION_GRID, OptionField } from '@/components/shared/StreamSplit';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { resolveKafkaList } from '@/features/kafka/lib/kafkaVariables';
 import {
   type KafkaSeekTarget,
@@ -12,7 +11,7 @@ import {
 } from '@/features/kafka/lib/partitionControl';
 import { type KafkaConnection, useKafkaStore } from '@/features/kafka/store/useKafkaStore';
 import { OptionSelect } from './OptionSelect';
-import { partitionColor } from './shared';
+import { LabeledInput } from './shared';
 
 interface PartitionRow extends KafkaTopicPartition {
   key: string;
@@ -133,115 +132,104 @@ export function KafkaPartitionControls({ connection }: { connection: KafkaConnec
   };
 
   return (
-    <section
-      aria-labelledby={`${ids}-heading`}
-      className="space-y-3 rounded-sp-card border border-sp-line bg-sp-surface p-3"
-    >
-      <h3 id={`${ids}-heading`} className="text-xs font-medium">
+    <section aria-labelledby={`${ids}-heading`} className="space-y-2">
+      <h3 id={`${ids}-heading`} className="sp-label">
         Partitions
       </h3>
       {rows.length === 0 ? (
-        <p className="text-sp-11 text-sp-dim">
+        <p className="text-sp-12 text-sp-muted">
           Partitions appear once the consumer is assigned or receives records.
         </p>
       ) : (
-        <table className="w-full text-xs">
-          <thead className="text-left text-sp-dim">
-            <tr>
-              <th className="font-normal py-1">Topic</th>
-              <th className="font-normal py-1">Partition</th>
-              <th className="font-normal py-1">Lag</th>
-              <th className="font-normal py-1">Last offset</th>
-              <th className="font-normal py-1">State</th>
-              <th className="py-1">
-                <span className="sr-only">Actions</span>
-              </th>
-            </tr>
-          </thead>
-          <tbody className="font-mono">
-            {rows.map((row) => {
-              const isPaused = paused.has(row.key);
-              return (
-                <tr key={row.key} className="border-t border-sp-line">
-                  <td className="py-1">{row.topic}</td>
-                  <td className="py-1" style={{ color: partitionColor(row.partition) }}>
-                    P{row.partition}
-                  </td>
-                  <td className="py-1">{row.lag ?? '—'}</td>
-                  <td className="py-1">{row.lastOffset ?? '—'}</td>
-                  <td className="py-1 font-sans">{isPaused ? 'Paused' : 'Running'}</td>
-                  <td className="py-1 text-right">
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      disabled={busy}
-                      aria-label={`${isPaused ? 'Resume' : 'Pause'} ${row.topic} partition ${row.partition}`}
-                      onClick={() => void togglePartition(row)}
-                    >
-                      {isPaused ? 'Resume' : 'Pause'}
-                    </Button>
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
-      {rows.length > 0 && (
-        <div className="grid grid-cols-1 gap-2 md:grid-cols-[1fr_auto_1fr_auto] md:items-end">
-          <div className="space-y-1">
-            <Label htmlFor={`${ids}-seek-partition`} className="text-xs sp-label">
-              Seek partition
-            </Label>
-            <OptionSelect
-              id={`${ids}-seek-partition`}
-              className="font-mono"
-              value={selected?.key ?? ''}
-              onValueChange={setSeekKey}
-              options={rows.map((row) => ({
-                value: row.key,
-                label: `${row.topic} / P${row.partition}`,
-              }))}
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor={`${ids}-seek-kind`} className="text-xs sp-label">
-              To
-            </Label>
-            <OptionSelect<SeekKind>
-              id={`${ids}-seek-kind`}
-              value={seekKind}
-              onValueChange={(kind) => {
-                setSeekKind(kind);
-                setSeekDraft('');
-              }}
-              options={[
-                { value: 'offset', label: 'Offset' },
-                { value: 'timestamp', label: 'Timestamp' },
-              ]}
-            />
-          </div>
-          <div className="space-y-1">
-            <Label htmlFor={`${ids}-seek-value`} className="text-xs sp-label">
-              {seekKind === 'offset' ? 'Offset' : 'Time'}
-            </Label>
-            <Input
+        <>
+          <table className="w-full text-left text-sp-12 tabular-nums">
+            <thead className="text-sp-muted">
+              <tr>
+                <th className="py-1 font-normal">Topic</th>
+                <th className="py-1 font-normal">Partition</th>
+                <th className="py-1 font-normal">Lag</th>
+                <th className="py-1 font-normal">Last offset</th>
+                <th className="py-1">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => {
+                const isPaused = paused.has(row.key);
+                return (
+                  <tr key={row.key} className={isPaused ? 'text-sp-dim' : undefined}>
+                    <td className="py-0.5 font-mono">{row.topic}</td>
+                    <td className="py-0.5">{row.partition}</td>
+                    <td className="py-0.5">{row.lag}</td>
+                    <td className="py-0.5">{row.lastOffset}</td>
+                    <td className="py-0.5 text-right">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="w-20"
+                        disabled={busy}
+                        aria-label={`${isPaused ? 'Resume' : 'Pause'} ${row.topic} partition ${row.partition}`}
+                        onClick={() => void togglePartition(row)}
+                      >
+                        {isPaused ? 'Resume' : 'Pause'}
+                      </Button>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+          <div className={OPTION_GRID}>
+            <OptionField label="Seek partition" htmlFor={`${ids}-seek-partition`}>
+              <OptionSelect
+                id={`${ids}-seek-partition`}
+                value={selected?.key ?? ''}
+                onValueChange={setSeekKey}
+                options={rows.map((row) => ({
+                  value: row.key,
+                  label: `${row.topic} partition ${row.partition}`,
+                }))}
+              />
+            </OptionField>
+            <OptionField label="To" htmlFor={`${ids}-seek-kind`}>
+              <OptionSelect<SeekKind>
+                id={`${ids}-seek-kind`}
+                value={seekKind}
+                onValueChange={(kind) => {
+                  setSeekKind(kind);
+                  setSeekDraft('');
+                }}
+                options={[
+                  { value: 'offset', label: 'Offset' },
+                  { value: 'timestamp', label: 'Time' },
+                ]}
+              />
+            </OptionField>
+            <LabeledInput
+              label={seekKind === 'offset' ? 'Offset' : 'Time'}
               id={`${ids}-seek-value`}
               type={seekKind === 'offset' ? 'text' : 'datetime-local'}
               inputMode={seekKind === 'offset' ? 'numeric' : undefined}
-              placeholder={seekKind === 'offset' ? '0' : undefined}
               value={seekDraft}
-              onChange={(event) => setSeekDraft(event.target.value)}
-              className="h-8 text-xs font-mono"
+              onValueChange={setSeekDraft}
             />
+            <Button
+              variant="outline"
+              disabled={busy || !target}
+              onClick={() => void seek()}
+              className="justify-self-start"
+            >
+              Seek
+            </Button>
           </div>
-          <Button size="sm" disabled={busy || !target} onClick={() => void seek()}>
-            Seek
-          </Button>
-        </div>
+        </>
       )}
       {/* Always mounted so screen readers announce each update. */}
-      <p role="status" className={`text-sp-11 ${status?.error ? 'text-danger' : 'text-sp-dim'}`}>
+      <p
+        role="status"
+        className={`min-h-4 text-sp-12 ${status?.error ? 'text-danger' : 'text-sp-muted'}`}
+      >
         {status?.text}
       </p>
     </section>

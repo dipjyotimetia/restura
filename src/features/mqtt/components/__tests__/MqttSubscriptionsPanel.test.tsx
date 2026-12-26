@@ -55,17 +55,17 @@ describe('MqttSubscriptionsPanel', () => {
         <MqttSubscriptionsPanel {...props} isV5={false} />
       </Tabs>
     );
-    expect(screen.queryByLabelText('No Local')).toBeNull();
+    expect(screen.queryByLabelText('No local')).toBeNull();
 
     rerender(
       <Tabs defaultValue="subscribe">
         <MqttSubscriptionsPanel {...props} isV5 />
       </Tabs>
     );
-    fireEvent.click(screen.getByLabelText('No Local'));
+    fireEvent.click(screen.getByLabelText('No local'));
     expect(onSubOptionsChange).toHaveBeenCalledWith({ noLocal: true });
-    fireEvent.change(screen.getByPlaceholderText('optional'), { target: { value: '42' } });
+    fireEvent.change(screen.getByLabelText('Subscription ID'), { target: { value: '42' } });
     expect(onSubIdentifierChange).toHaveBeenCalledWith(42);
-    expect(screen.getByText(/subscribed · id 7 · no local/)).toBeTruthy();
+    expect(screen.getByText('ID 7')).toBeTruthy();
   });
 });

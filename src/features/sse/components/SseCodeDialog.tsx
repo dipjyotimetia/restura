@@ -17,7 +17,7 @@ export function SseCodeDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Generate SSE client code"
-      description="Uses the Params and Headers entries as typed: {{variables}} stay unresolved and Auth-tab credentials are not included."
+      description="Variables stay as typed. Credentials set under Auth are not included."
       generators={sseCodeGenerators}
       options={{ request }}
     />

@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { Tabs } from '@/components/ui/tabs';
 import type { MqttConnection } from '@/features/mqtt/store/useMqttStore';
 import { MQTT_SECRET_SENTINEL } from '@/features/mqtt/store/useMqttStore';
 import { MqttConnectionForm } from '../MqttConnectionForm';
@@ -43,15 +42,13 @@ function setup(over: Partial<MqttConnection> = {}, extra: { noAuth?: boolean } =
   };
   const { onAuthDataCommit, ...rest } = handlers;
   const view = render(
-    <Tabs defaultValue="connection">
-      <MqttConnectionForm
-        connection={makeConnection(over)}
-        passwordDraft=""
-        passphraseDraft=""
-        {...rest}
-        {...(extra.noAuth ? {} : { onAuthDataCommit })}
-      />
-    </Tabs>
+    <MqttConnectionForm
+      connection={makeConnection(over)}
+      passwordDraft=""
+      passphraseDraft=""
+      {...rest}
+      {...(extra.noAuth ? {} : { onAuthDataCommit })}
+    />
   );
   return { handlers, ...view };
 }
@@ -67,24 +64,22 @@ it('waits for a connect timeout that is more than 0', () => {
 
 it('shows each connection its own user properties, and keeps half-typed lines', () => {
   const form = (id: string, userProperties: Record<string, string>) => (
-    <Tabs defaultValue="connection">
-      <MqttConnectionForm
-        connection={makeConnection({
-          id,
-          protocolVersion: 5,
-          connectProperties: { userProperties },
-          lwt: { topic: 't', payload: '', qos: 0, retain: false, properties: { userProperties } },
-        })}
-        passwordDraft=""
-        passphraseDraft=""
-        onPasswordDraftChange={vi.fn()}
-        onPassphraseDraftChange={vi.fn()}
-        onPickTlsFile={vi.fn()}
-        onUpdateConnection={vi.fn()}
-        onUpdateLwt={vi.fn()}
-        onUpdateTls={vi.fn()}
-      />
-    </Tabs>
+    <MqttConnectionForm
+      connection={makeConnection({
+        id,
+        protocolVersion: 5,
+        connectProperties: { userProperties },
+        lwt: { topic: 't', payload: '', qos: 0, retain: false, properties: { userProperties } },
+      })}
+      passwordDraft=""
+      passphraseDraft=""
+      onPasswordDraftChange={vi.fn()}
+      onPassphraseDraftChange={vi.fn()}
+      onPickTlsFile={vi.fn()}
+      onUpdateConnection={vi.fn()}
+      onUpdateLwt={vi.fn()}
+      onUpdateTls={vi.fn()}
+    />
   );
   const { rerender } = render(form('a', { tab: 'one' }));
   const fields = () => screen.getAllByLabelText('User properties (key=value per line)');
@@ -110,15 +105,14 @@ describe('user property helpers', () => {
 describe('MqttConnectionForm (3.1.1)', () => {
   it('edits basic fields and hides v5 / TLS / will sections', () => {
     const { handlers } = setup();
-    expect(screen.queryByText('CONNECT properties (v5)')).toBeNull();
-    expect(screen.queryByText('TLS (mqtts / wss)')).toBeNull();
+    expect(screen.queryByLabelText('Receive maximum')).toBeNull();
+    expect(screen.queryByText('TLS')).toBeNull();
+    expect(screen.queryByLabelText('Will topic')).toBeNull();
     expect(screen.getByText('Clean session')).toBeTruthy();
-    expect(screen.queryByText('Session expiry (s, v5)')).toBeNull();
+    expect(screen.queryByLabelText('Session expiry (seconds)')).toBeNull();
 
     change(screen.getByDisplayValue('Broker'), 'New');
     expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({ name: 'New' });
-    change(screen.getByDisplayValue('mqtt://localhost:1883'), 'mqtts://x');
-    expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({ brokerUrl: 'mqtts://x' });
     change(screen.getByDisplayValue('cid'), 'zzz');
     expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({ clientId: 'zzz' });
     change(screen.getByDisplayValue('60'), '30');
@@ -131,17 +125,16 @@ describe('MqttConnectionForm (3.1.1)', () => {
     expect(handlers.onUpdateConnection).not.toHaveBeenCalled();
     change(timeout, '500');
     expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({ connectTimeout: 500 });
-    change(screen.getByPlaceholderText('Username (optional)'), 'bob');
+    change(screen.getByLabelText('Username'), 'bob');
     expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({ username: 'bob' });
-    change(screen.getByPlaceholderText('Username (optional)'), '');
+    change(screen.getByLabelText('Username'), '');
     // empty username on an already-empty input is not a change event; use a prefilled one below
-    change(screen.getByPlaceholderText('Password (optional)'), 'pw');
+    change(screen.getByLabelText('Password'), 'pw');
     expect(handlers.onPasswordDraftChange).toHaveBeenCalledWith('pw');
 
-    const switches = screen.getAllByRole('switch');
-    fireEvent.click(switches[0] as HTMLElement);
+    fireEvent.click(screen.getByRole('switch', { name: 'Clean session' }));
     expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({ cleanStart: false });
-    fireEvent.click(switches[1] as HTMLElement);
+    fireEvent.click(screen.getByRole('switch', { name: 'Auto-reconnect' }));
     expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({ autoReconnect: true });
 
     const selects = screen.getAllByRole('combobox');
@@ -151,15 +144,17 @@ describe('MqttConnectionForm (3.1.1)', () => {
 
   it('shows the stored-password placeholder and clears an existing username', () => {
     const { handlers } = setup({ username: 'u', password: MQTT_SECRET_SENTINEL });
-    expect(screen.getByPlaceholderText('Password (stored — leave blank to keep)')).toBeTruthy();
+    expect(screen.getByLabelText('Password')).toHaveAttribute(
+      'placeholder',
+      'Stored. Leave blank to keep it.'
+    );
     change(screen.getByDisplayValue('u'), '');
     expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({ username: undefined });
   });
 
   it('toggles the last will on and off and edits its fields', () => {
     const first = setup();
-    const will = screen.getAllByRole('switch')[2] as HTMLElement;
-    fireEvent.click(will);
+    fireEvent.click(screen.getByRole('switch', { name: 'Last will' }));
     expect(first.handlers.onUpdateLwt).toHaveBeenLastCalledWith({
       topic: '',
       payload: '',
@@ -169,7 +164,7 @@ describe('MqttConnectionForm (3.1.1)', () => {
     first.unmount();
 
     const { handlers } = setup({ lwt: { topic: 't', payload: 'p', qos: 1, retain: true } });
-    expect(screen.queryByText('Will properties (v5)')).toBeNull();
+    expect(screen.queryByText('MQTT 5 will properties')).toBeNull();
     change(screen.getByDisplayValue('t'), 't2');
     expect(handlers.onUpdateLwt).toHaveBeenLastCalledWith(expect.objectContaining({ topic: 't2' }));
     change(screen.getByDisplayValue('p'), 'p2');
@@ -179,12 +174,11 @@ describe('MqttConnectionForm (3.1.1)', () => {
     const selects = screen.getAllByRole('combobox');
     change(selects[selects.length - 1] as HTMLElement, '2');
     expect(handlers.onUpdateLwt).toHaveBeenLastCalledWith(expect.objectContaining({ qos: 2 }));
-    const switches = screen.getAllByRole('switch');
-    fireEvent.click(switches[switches.length - 1] as HTMLElement);
+    fireEvent.click(screen.getByRole('switch', { name: 'Retain' }));
     expect(handlers.onUpdateLwt).toHaveBeenLastCalledWith(
       expect.objectContaining({ retain: false })
     );
-    fireEvent.click(switches[2] as HTMLElement);
+    fireEvent.click(screen.getByRole('switch', { name: 'Last will' }));
     expect(handlers.onUpdateLwt).toHaveBeenLastCalledWith(undefined);
   });
 });
@@ -195,12 +189,13 @@ describe('MqttConnectionForm (TLS)', () => {
       brokerUrl: 'MQTTS://broker',
       tls: { caPath: '/ca.pem', passphrase: MQTT_SECRET_SENTINEL, rejectUnauthorized: false },
     });
-    expect(screen.getByText('TLS (mqtts / wss)')).toBeTruthy();
+    expect(screen.getByText('TLS')).toBeTruthy();
     expect(screen.getByDisplayValue('/ca.pem')).toBeTruthy();
-    expect(
-      screen.getByPlaceholderText('Key passphrase (stored — leave blank to keep)')
-    ).toBeTruthy();
-    const browse = screen.getAllByRole('button', { name: 'Browse' });
+    expect(screen.getByLabelText('Key passphrase')).toHaveAttribute(
+      'placeholder',
+      'Stored. Leave blank to keep it.'
+    );
+    const browse = screen.getAllByRole('button', { name: 'Choose file' });
     fireEvent.click(browse[0] as HTMLElement);
     fireEvent.click(browse[1] as HTMLElement);
     fireEvent.click(browse[2] as HTMLElement);
@@ -209,8 +204,7 @@ describe('MqttConnectionForm (TLS)', () => {
       'certPath',
       'keyPath',
     ]);
-    // switches: clean session, auto-reconnect, verify certificate (off here)
-    fireEvent.click(screen.getAllByRole('switch')[2] as HTMLElement);
+    fireEvent.click(screen.getByRole('switch', { name: 'Verify server certificate' }));
     expect(handlers.onUpdateTls).toHaveBeenCalledWith(
       expect.objectContaining({ rejectUnauthorized: true })
     );
@@ -218,10 +212,9 @@ describe('MqttConnectionForm (TLS)', () => {
 
   it('uses defaults when no tls object exists', () => {
     const { handlers } = setup({ brokerUrl: 'wss://host/mqtt' });
-    change(screen.getByPlaceholderText('Key passphrase (optional)'), 'pp');
+    change(screen.getByLabelText('Key passphrase'), 'pp');
     expect(handlers.onPassphraseDraftChange).toHaveBeenCalledWith('pp');
-    const verify = screen.getAllByRole('switch')[2] as HTMLElement;
-    fireEvent.click(verify);
+    fireEvent.click(screen.getByRole('switch', { name: 'Verify server certificate' }));
     expect(handlers.onUpdateTls).toHaveBeenCalledWith({ rejectUnauthorized: false });
   });
 });
@@ -230,7 +223,7 @@ describe('MqttConnectionForm (MQTT 5)', () => {
   it('edits session expiry, clean start label and client id placeholder', () => {
     const { handlers } = setup({ protocolVersion: 5, sessionExpiryInterval: 10 });
     expect(screen.getByText('Clean start')).toBeTruthy();
-    expect(screen.getByPlaceholderText('empty = broker assigns')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Assigned by the broker')).toBeTruthy();
     change(screen.getByDisplayValue('10'), '20');
     expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({ sessionExpiryInterval: 20 });
     change(screen.getByDisplayValue('10'), '');
@@ -240,8 +233,8 @@ describe('MqttConnectionForm (MQTT 5)', () => {
   });
 
   it('shows the assigned client id', () => {
-    setup({ protocolVersion: 5, assignedClientId: 'auto-1' });
-    expect(screen.getByText('Assigned: auto-1')).toBeTruthy();
+    setup({ protocolVersion: 5, clientId: '', assignedClientId: 'auto-1' });
+    expect(screen.getByLabelText('Client ID')).toHaveAttribute('placeholder', 'auto-1');
   });
 
   it('patches CONNECT properties', () => {
@@ -249,8 +242,6 @@ describe('MqttConnectionForm (MQTT 5)', () => {
       protocolVersion: 5,
       connectProperties: { receiveMaximum: 5, authenticationMethod: 'SCRAM' },
     });
-    expect(screen.getByText('CONNECT properties (v5)')).toBeTruthy();
-    const numbers = screen.getAllByPlaceholderText('optional');
     change(screen.getByDisplayValue('5'), '9');
     expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({
       connectProperties: { receiveMaximum: 9, authenticationMethod: 'SCRAM' },
@@ -259,18 +250,15 @@ describe('MqttConnectionForm (MQTT 5)', () => {
     expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({
       connectProperties: { receiveMaximum: undefined, authenticationMethod: 'SCRAM' },
     });
-    expect(numbers.length).toBeGreaterThan(2);
     change(screen.getByDisplayValue('SCRAM'), 'PLAIN');
     expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({
       connectProperties: { receiveMaximum: 5, authenticationMethod: 'PLAIN' },
     });
-    const switches = screen.getAllByRole('switch');
-    // [clean start, auto reconnect, resp info, problem info, will]
-    fireEvent.click(switches[2] as HTMLElement);
+    fireEvent.click(screen.getByLabelText('Request response information'));
     expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({
       connectProperties: expect.objectContaining({ requestResponseInformation: true }),
     });
-    fireEvent.click(switches[3] as HTMLElement);
+    fireEvent.click(screen.getByLabelText('Request problem information'));
     expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({
       connectProperties: expect.objectContaining({ requestProblemInformation: false }),
     });
@@ -281,12 +269,11 @@ describe('MqttConnectionForm (MQTT 5)', () => {
       protocolVersion: 5,
       connectProperties: { requestResponseInformation: true, requestProblemInformation: false },
     });
-    const switches = screen.getAllByRole('switch');
-    fireEvent.click(switches[2] as HTMLElement);
+    fireEvent.click(screen.getByLabelText('Request response information'));
     expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({
       connectProperties: expect.objectContaining({ requestResponseInformation: undefined }),
     });
-    fireEvent.click(switches[3] as HTMLElement);
+    fireEvent.click(screen.getByLabelText('Request problem information'));
     expect(handlers.onUpdateConnection).toHaveBeenLastCalledWith({
       connectProperties: expect.objectContaining({ requestProblemInformation: undefined }),
     });
@@ -294,7 +281,7 @@ describe('MqttConnectionForm (MQTT 5)', () => {
 
   it('commits auth data on blur, ignores empty blur and clears stored data', () => {
     const { handlers } = setup({ protocolVersion: 5 });
-    const input = screen.getByPlaceholderText('optional (stored securely)') as HTMLInputElement;
+    const input = screen.getByLabelText('Auth data') as HTMLInputElement;
     fireEvent.blur(input);
     expect(handlers.onAuthDataCommit).not.toHaveBeenCalled();
     fireEvent.change(input, { target: { value: 'secret' } });
@@ -309,7 +296,7 @@ describe('MqttConnectionForm (MQTT 5)', () => {
       protocolVersion: 5,
       connectProperties: { authenticationData: MQTT_SECRET_SENTINEL },
     });
-    const input = screen.getByPlaceholderText('stored — leave blank to keep') as HTMLInputElement;
+    const input = screen.getByLabelText('Auth data') as HTMLInputElement;
     fireEvent.click(screen.getByText('Clear stored auth data'));
     expect(handlers.onAuthDataCommit).toHaveBeenCalledWith('');
     fireEvent.change(input, { target: { value: 'x' } });
@@ -322,7 +309,7 @@ describe('MqttConnectionForm (MQTT 5)', () => {
       { protocolVersion: 5, connectProperties: { authenticationData: MQTT_SECRET_SENTINEL } },
       { noAuth: true }
     );
-    const input = screen.getByPlaceholderText('stored — leave blank to keep') as HTMLInputElement;
+    const input = screen.getByLabelText('Auth data') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'x' } });
     fireEvent.blur(input);
     fireEvent.click(screen.getByText('Clear stored auth data'));
@@ -359,7 +346,7 @@ describe('MqttConnectionForm (MQTT 5)', () => {
         },
       },
     });
-    expect(screen.getByText('Will properties (v5)')).toBeTruthy();
+    expect(screen.getByText('MQTT 5 will properties')).toBeTruthy();
     const last = () => handlers.onUpdateLwt.mock.calls.at(-1)?.[0];
     change(screen.getByDisplayValue('3'), '8');
     expect(last().properties.willDelayInterval).toBe(8);
@@ -367,16 +354,11 @@ describe('MqttConnectionForm (MQTT 5)', () => {
     expect(last().properties.messageExpiryInterval).toBe(9);
     change(screen.getByDisplayValue('text/x'), 'text/y');
     expect(last().properties.contentType).toBe('text/y');
-    const empties = screen
-      .getAllByPlaceholderText('optional')
-      .filter((el) => (el as HTMLInputElement).value === '' && el.tagName === 'INPUT');
-    expect(empties.length).toBeGreaterThanOrEqual(2);
-    fireEvent.change(empties[empties.length - 2] as HTMLElement, { target: { value: 'resp' } });
+    change(screen.getByLabelText('Response topic'), 'resp');
     expect(last().properties.responseTopic).toBe('resp');
-    fireEvent.change(empties[empties.length - 1] as HTMLElement, { target: { value: 'corr' } });
+    change(screen.getByLabelText('Correlation data'), 'corr');
     expect(last().properties.correlationData).toBe('corr');
-    const switches = screen.getAllByRole('switch');
-    fireEvent.click(switches[switches.length - 1] as HTMLElement);
+    fireEvent.click(screen.getByLabelText('Mark the payload as UTF-8 text'));
     // payloadFormatIndicator was true -> toggling off clears it
     expect(last().properties.payloadFormatIndicator).toBeUndefined();
     const area = screen.getByDisplayValue('u=v');
@@ -390,8 +372,7 @@ describe('MqttConnectionForm (MQTT 5)', () => {
       protocolVersion: 5,
       lwt: { topic: 't', payload: 'p', qos: 0, retain: false },
     });
-    const switches = screen.getAllByRole('switch');
-    fireEvent.click(switches[switches.length - 1] as HTMLElement);
+    fireEvent.click(screen.getByLabelText('Mark the payload as UTF-8 text'));
     expect(handlers.onUpdateLwt).toHaveBeenLastCalledWith(
       expect.objectContaining({ properties: { payloadFormatIndicator: true } })
     );
@@ -405,13 +386,12 @@ describe('MqttConnectionForm label associations', () => {
       protocolVersion: 5,
       lwt: { topic: 'w', payload: '', qos: 0, retain: false },
     });
-    expect(screen.getByLabelText('Broker URL')).toHaveValue('mqtts://{{host}}:8883');
     for (const name of [
       'Connection name',
       'Client ID',
       'Keepalive (seconds)',
       'Connect timeout (ms)',
-      'Session expiry (s, v5)',
+      'Session expiry (seconds)',
       'Username',
       'Password',
       'Auth data',

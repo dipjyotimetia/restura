@@ -71,11 +71,11 @@ function parseMaybeJson(body: string): unknown {
 
 /**
  * Empty-state text when a filtered log shows nothing: says so when the only
- * matches arrived after a freeze, rather than blaming the filter.
+ * matches arrived while paused, rather than blaming the filter.
  */
 export function filteredEmptyText(noun: 'message' | 'event', newCount: number): string {
   if (newCount > 0) {
-    return `Frozen — ${newCount} new ${noun}${newCount === 1 ? '' : 's'} since. Resume to show ${newCount === 1 ? 'it' : 'them'}.`;
+    return `${newCount} new ${noun}${newCount === 1 ? '' : 's'} while paused. Resume updates to show ${newCount === 1 ? 'it' : 'them'}.`;
   }
   return `No ${noun}s match the current filter.`;
 }

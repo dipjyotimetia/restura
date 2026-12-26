@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { WebSocketMessageTemplate } from '@/lib/shared/streaming/messageTemplates';
@@ -34,18 +35,24 @@ function Harness({
         onSend={onSend}
         createFromComposer={create}
         canSend={canSend}
-        describe={(t) => `${t.format} · ${t.body}`}
-        noun="message"
+        describe={(t) => t.body}
       />
       <output data-testid="order">{list.map((t) => t.name).join(',')}</output>
     </>
   );
 }
 
+/** Rename, reorder and delete sit in each saved message's menu. */
+async function pick(name: string, action: string) {
+  await userEvent.click(screen.getByRole('button', { name: `More actions for ${name}` }));
+  await userEvent.click(await screen.findByRole('menuitem', { name: action }));
+}
+
 describe('MessageTemplateList', () => {
-  it('shows an empty state', () => {
+  it('offers only the save button when nothing is saved', () => {
     render(<Harness initial={[]} />);
-    expect(screen.getByText(/No saved messages yet/)).toBeInTheDocument();
+    expect(screen.queryByRole('list')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Save this message' })).toBeInTheDocument();
   });
 
   it('loads on click and sends via button or Shift+Enter', () => {
@@ -69,42 +76,47 @@ describe('MessageTemplateList', () => {
 
   it('saves the composer, then renames inline', () => {
     render(<Harness initial={[tpl('a', 'Alpha')]} />);
-    fireEvent.click(screen.getByRole('button', { name: /Save current/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save this message' }));
     const input = screen.getByRole('textbox', { name: 'Rename saved message' });
     fireEvent.change(input, { target: { value: 'Login' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     expect(screen.getByTestId('order').textContent).toBe('Alpha,Login');
   });
 
-  it('ignores Save current when the composer has nothing to save', () => {
+  it('ignores Save this message when the composer has nothing to save', () => {
     render(<Harness initial={[]} create={() => null} />);
-    fireEvent.click(screen.getByRole('button', { name: /Save current/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save this message' }));
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 
-  it('cancels a rename with Escape and commits on blur', () => {
+  it('cancels a rename with Escape and commits on blur', async () => {
     render(<Harness initial={[tpl('a', 'Alpha')]} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Rename Alpha' }));
-    let input = screen.getByRole('textbox', { name: 'Rename saved message' });
+    await pick('Alpha', 'Rename');
+    let input = await screen.findByRole('textbox', { name: 'Rename saved message' });
     fireEvent.change(input, { target: { value: 'Nope' } });
     fireEvent.keyDown(input, { key: 'Escape' });
     expect(screen.getByTestId('order').textContent).toBe('Alpha');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Rename Alpha' }));
-    input = screen.getByRole('textbox', { name: 'Rename saved message' });
+    await pick('Alpha', 'Rename');
+    input = await screen.findByRole('textbox', { name: 'Rename saved message' });
     fireEvent.change(input, { target: { value: 'Beta' } });
     fireEvent.blur(input);
     expect(screen.getByTestId('order').textContent).toBe('Beta');
   });
 
-  it('reorders and deletes', () => {
+  it('reorders and deletes', async () => {
     render(<Harness initial={[tpl('a', 'Alpha'), tpl('b', 'Bravo')]} />);
-    expect(screen.getByRole('button', { name: 'Move Alpha up' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: 'Move Bravo up' }));
+    await userEvent.click(screen.getByRole('button', { name: 'More actions for Alpha' }));
+    expect(await screen.findByRole('menuitem', { name: 'Move up' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    await userEvent.keyboard('{Escape}');
+    await pick('Bravo', 'Move up');
     expect(screen.getByTestId('order').textContent).toBe('Bravo,Alpha');
-    fireEvent.click(screen.getByRole('button', { name: 'Move Bravo down' }));
+    await pick('Bravo', 'Move down');
     expect(screen.getByTestId('order').textContent).toBe('Alpha,Bravo');
-    fireEvent.click(screen.getByRole('button', { name: 'Delete Alpha' }));
+    await pick('Alpha', 'Delete');
     expect(screen.getByTestId('order').textContent).toBe('Bravo');
   });
 });

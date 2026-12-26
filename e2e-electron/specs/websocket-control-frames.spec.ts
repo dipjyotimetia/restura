@@ -11,7 +11,9 @@ async function connect(page: Page, url: string) {
   await switchMode(page, 'ws');
   await page.getByRole('textbox', { name: 'WebSocket URL' }).fill(url);
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
-  await expect(page.getByTestId('websocket-status')).toHaveText(/Connected/, { timeout: 10_000 });
+  await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible({
+    timeout: 10_000,
+  });
 }
 
 test.describe('Desktop WebSocket control frames', () => {
@@ -26,14 +28,16 @@ test.describe('Desktop WebSocket control frames', () => {
     await page.getByLabel('Ping payload (optional)').fill('rtt-probe');
     await page.getByRole('button', { name: 'Send ping' }).click();
     await expect(
-      page.getByText(/Pong received · RTT \d+ ms \(payload: rtt-probe\)/).first()
+      page.getByText(/Pong received in \d+ ms \(payload: rtt-probe\)/).first()
     ).toBeVisible({ timeout: 10_000 });
+    // The button keeps the last round trip.
+    await expect(page.getByRole('button', { name: /^Ping \d+ ms$/ })).toBeVisible();
 
     await page.getByRole('button', { name: 'Disconnect with close code' }).click();
     const code = page.getByLabel('Code (1000 or 3000-4999)');
     await code.fill('4001');
     await page.getByLabel('Reason (optional)').fill('bye-desktop');
-    await page.getByRole('button', { name: 'Close with code' }).click();
+    await page.getByRole('button', { name: 'Disconnect with this code' }).click();
 
     await expect
       .poll(() => servers.ws.clientCloses(), { timeout: 10_000 })
@@ -63,7 +67,7 @@ test.describe('Desktop WebSocket control frames', () => {
     await page.getByRole('button', { name: /Options/ }).click();
     await page.getByRole('switch', { name: 'Offer permessage-deflate compression' }).click();
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
-    await expect(page.getByTestId('websocket-status')).toHaveText(/Connected/, {
+    await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible({
       timeout: 10_000,
     });
     await expect(page.getByText(/^Connected to .*echo-deflate$/).first()).toBeVisible();

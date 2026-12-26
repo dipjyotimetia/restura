@@ -76,21 +76,18 @@ describe('SocketIOConnectionOptions — auth', () => {
   it('switches between key/value and JSON auth modes', () => {
     seed();
     render(<Harness />);
-    const kvBtn = screen.getByRole('button', { name: 'Key/value' });
-    const jsonBtn = screen.getByRole('button', { name: 'JSON' });
-    expect(kvBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(jsonBtn).toHaveAttribute('aria-pressed', 'false');
+    const kvBtn = screen.getByRole('radio', { name: 'Key/value' });
+    const jsonBtn = screen.getByRole('radio', { name: 'JSON' });
+    expect(kvBtn).toHaveAttribute('aria-checked', 'true');
+    expect(jsonBtn).toHaveAttribute('aria-checked', 'false');
     expect(screen.getByPlaceholderText('Add auth field')).toBeInTheDocument();
 
     fireEvent.click(jsonBtn);
     expect(conn().authMode).toBe('json');
-    expect(screen.getByRole('button', { name: 'JSON' })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('radio', { name: 'JSON' })).toHaveAttribute('aria-checked', 'true');
     expect(screen.getByRole('textbox', { name: 'Auth payload (JSON)' })).toHaveValue('{}');
-    expect(
-      screen.getByText('Any JSON object. {{variables}} are resolved at connect time.')
-    ).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Key/value' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Key/value' }));
     expect(conn().authMode).toBe('kv');
   });
 
@@ -130,12 +127,12 @@ describe('SocketIOConnectionOptions — query, headers, path, transports', () =>
   it('warns that browsers drop headers on the WebSocket transport (web only)', () => {
     seed({ extraHeaders: [kv('X-Key', 'v')] });
     const { unmount } = render(<Harness />);
-    expect(screen.getByText(/Browsers drop custom headers/)).toBeInTheDocument();
+    expect(screen.getByText(/Browsers do not send custom headers/)).toBeInTheDocument();
     unmount();
 
     useSocketIOStore.getState().updateConnectionField(connId, 'transports', ['polling']);
     const second = render(<Harness />);
-    expect(screen.queryByText(/Browsers drop custom headers/)).toBeNull();
+    expect(screen.queryByText(/Browsers do not send custom headers/)).toBeNull();
     second.unmount();
 
     useSocketIOStore
@@ -143,7 +140,7 @@ describe('SocketIOConnectionOptions — query, headers, path, transports', () =>
       .updateConnectionField(connId, 'transports', ['websocket', 'polling']);
     vi.mocked(isElectron).mockReturnValue(true);
     render(<Harness />);
-    expect(screen.queryByText(/Browsers drop custom headers/)).toBeNull();
+    expect(screen.queryByText(/Browsers do not send custom headers/)).toBeNull();
   });
 
   it('normalises the Engine.IO path on blur', () => {
@@ -165,14 +162,14 @@ describe('SocketIOConnectionOptions — query, headers, path, transports', () =>
   it('toggles transports in canonical order and keeps at least one', () => {
     seed();
     render(<Harness />);
-    const ws = screen.getByRole('switch', { name: 'Transport websocket' });
-    const polling = screen.getByRole('switch', { name: 'Transport polling' });
+    const ws = screen.getByRole('switch', { name: 'WebSocket' });
+    const polling = screen.getByRole('switch', { name: 'HTTP polling' });
     fireEvent.click(ws);
     expect(conn().transports).toEqual(['polling']);
     // Removing the last transport is refused.
-    fireEvent.click(screen.getByRole('switch', { name: 'Transport polling' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'HTTP polling' }));
     expect(conn().transports).toEqual(['polling']);
-    fireEvent.click(screen.getByRole('switch', { name: 'Transport websocket' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'WebSocket' }));
     expect(conn().transports).toEqual(['websocket', 'polling']);
     expect(polling).toBeInTheDocument();
   });
@@ -231,10 +228,10 @@ describe('SocketIOConnectionOptions — numeric fields', () => {
       reconnectionDelayMax: 9000,
     });
 
-    fireEvent.click(screen.getByRole('switch', { name: 'Reconnection' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Auto-reconnect' }));
     expect(conn().autoReconnect).toBe(false);
     for (const label of ['Attempts', 'Delay (ms)', 'Max delay (ms)', 'Randomization']) {
-      expect(screen.getByLabelText(label)).toBeDisabled();
+      expect(screen.queryByLabelText(label)).toBeNull();
     }
   });
 

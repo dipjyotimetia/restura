@@ -9,7 +9,7 @@ test.describe('Desktop Socket.IO', () => {
     await page.getByRole('textbox', { name: 'Socket.IO server URL' }).fill(servers.socketio.url);
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
 
-    await expect(page.getByTestId('socketio-status')).toHaveText(/connected/i, {
+    await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible({
       timeout: 15_000,
     });
 

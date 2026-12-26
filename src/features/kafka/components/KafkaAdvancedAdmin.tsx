@@ -1,36 +1,57 @@
-import { useState } from 'react';
+import { type ReactNode, useState } from 'react';
 import { CodeEditorSkeleton } from '@/components/shared/CodeEditorSkeleton';
+import { OPTION_GRID, OptionSection } from '@/components/shared/StreamSplit';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import { ipcErrorMessage } from '@/lib/shared/ipcErrorMessage';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { getElectronAPI } from '@/lib/shared/platform';
 import type { ElectronKafkaAPI, KafkaAclIpc } from '../../../../electron/types/electron-api';
+import { LabeledInput } from './shared';
 
 const CodeEditor = lazyComponent(
   () => import('@/components/shared/CodeEditor'),
   <CodeEditorSkeleton className="h-56" />
 );
 
+type Area = 'cluster' | 'topic' | 'acls' | 'quotas';
+
 interface OperationResult {
+  area: Area;
   label: string;
   value: unknown;
 }
 
-function Result({ result }: { result: OperationResult | null }) {
-  if (result === null) return null;
-  const formatted = JSON.stringify(result.value, null, 2);
+/** One folded group of operations. The last result shows in the group that ran it. */
+function AdminArea({
+  area,
+  title,
+  result,
+  children,
+}: {
+  area: Area;
+  title: string;
+  result: OperationResult | null;
+  children: ReactNode;
+}) {
   return (
-    <section role="status" aria-live="polite" className="space-y-2 border-t border-sp-line pt-3">
-      <h3 className="text-xs font-medium">{result.label} result</h3>
-      <CodeEditor
-        value={formatted}
-        language="json"
-        readOnly
-        height="224px"
-        ariaLabel={`${result.label} result JSON`}
-      />
-    </section>
+    <details>
+      <summary className="cursor-pointer py-1 text-sp-13 text-sp-text">{title}</summary>
+      <div className="space-y-4 pt-2 pb-4">
+        {children}
+        {result?.area === area && (
+          <section role="status" aria-live="polite" className="space-y-1">
+            <h4 className="sp-label">{result.label} result</h4>
+            <CodeEditor
+              value={JSON.stringify(result.value, null, 2)}
+              language="json"
+              readOnly
+              height="224px"
+              ariaLabel={`${result.label} result JSON`}
+            />
+          </section>
+        )}
+      </div>
+    </details>
   );
 }
 
@@ -54,14 +75,16 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
 
   const api = getElectronAPI()?.kafka;
   const run = async (
+    area: Area,
     label: string,
     operation: (kafka: ElectronKafkaAPI) => Promise<unknown>
   ): Promise<void> => {
     if (!api) return;
     try {
-      setResult({ label, value: await operation(api) });
+      setResult({ area, label, value: await operation(api) });
     } catch (error) {
       setResult({
+        area,
         label,
         value: { success: false, error: ipcErrorMessage(error, `${label} failed`) },
       });
@@ -69,150 +92,138 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
   };
   const parseAcl = (): KafkaAclIpc => JSON.parse(aclJson) as KafkaAclIpc;
 
-  return (
-    <div className="space-y-3">
-      <details className="rounded-sp-card border border-sp-line bg-sp-surface p-3">
-        <summary className="cursor-pointer text-xs font-medium">Cluster metadata</summary>
-        <div className="pt-3">
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={!api}
-            onClick={() =>
-              void run('Describe cluster', (kafka) => kafka.describeCluster({ connectionId }))
-            }
-          >
-            Describe cluster
-          </Button>
-        </div>
-      </details>
-      <Result result={result} />
+  const alterPhrase = `ALTER ${topic}`;
+  const deletePhrase = `DELETE RECORDS ${topic}`;
+  const canAlter = Boolean(api && topic) && topicConfirmation === alterPhrase;
 
-      <details className="rounded-sp-card border border-sp-line bg-sp-surface p-3">
-        <summary className="cursor-pointer text-xs font-medium">Advanced topic operations</summary>
-        <div className="space-y-3 pt-3">
-          <Input
-            value={topic}
-            onChange={(event) => setTopic(event.target.value)}
-            placeholder="topic"
-          />
-          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-            <Input
+  const changePartitions = (label: string, validateOnly: boolean) =>
+    void run('topic', label, (kafka) =>
+      kafka.createPartitions({
+        connectionId,
+        topic,
+        count: Number(partitionCount),
+        validateOnly,
+        ...(validateOnly ? {} : { confirmation: topicConfirmation }),
+      })
+    );
+  const changeConfig = (label: string, validateOnly: boolean) =>
+    void run('topic', label, (kafka) =>
+      kafka.alterTopicConfigs({
+        connectionId,
+        topic,
+        configs: [{ name: configName, operation: 'set', value: configValue }],
+        validateOnly,
+        ...(validateOnly ? {} : { confirmation: topicConfirmation }),
+      })
+    );
+  const changeQuota = (label: string, validateOnly: boolean) =>
+    void run('quotas', label, (kafka) =>
+      kafka.alterQuotas({
+        connectionId,
+        entities: [{ entityType: 'user', entityName: quotaEntity }],
+        operations: [{ key: 'producer_byte_rate', value: Number(quotaValue), remove: false }],
+        validateOnly,
+        ...(validateOnly ? {} : { confirmation: quotaConfirmation }),
+      })
+    );
+
+  return (
+    <div className="space-y-1">
+      <AdminArea area="cluster" title="Cluster metadata" result={result}>
+        <Button
+          size="sm"
+          variant="outline"
+          disabled={!api}
+          onClick={() =>
+            void run('cluster', 'Describe cluster', (kafka) =>
+              kafka.describeCluster({ connectionId })
+            )
+          }
+        >
+          Describe cluster
+        </Button>
+      </AdminArea>
+
+      <AdminArea area="topic" title="Topic partitions, config and records" result={result}>
+        <LabeledInput label="Topic" value={topic} onValueChange={setTopic} />
+        <OptionSection title="Change the topic">
+          <div className={OPTION_GRID}>
+            <LabeledInput
+              label="New partition count"
               value={partitionCount}
-              onChange={(event) => setPartitionCount(event.target.value)}
-              placeholder="new total partition count"
+              onValueChange={setPartitionCount}
+              inputMode="numeric"
             />
+            <LabeledInput label="Config name" value={configName} onValueChange={setConfigName} />
+            <LabeledInput label="Config value" value={configValue} onValueChange={setConfigValue} />
+            <LabeledInput
+              label={`Type ${topic ? alterPhrase : 'ALTER <topic>'} to apply`}
+              value={topicConfirmation}
+              onValueChange={setTopicConfirmation}
+            />
+          </div>
+          <div className="flex flex-wrap gap-2">
             <Button
               size="sm"
-              variant="secondary"
+              variant="outline"
               disabled={!api || !topic}
-              onClick={() =>
-                void run('Validate partitions', (kafka) =>
-                  kafka.createPartitions({
-                    connectionId,
-                    topic,
-                    count: Number(partitionCount),
-                    validateOnly: true,
-                  })
-                )
-              }
+              onClick={() => changePartitions('Validate partitions', true)}
             >
               Validate partitions
             </Button>
             <Button
               size="sm"
-              disabled={!api || topicConfirmation !== `ALTER ${topic}`}
-              onClick={() =>
-                void run('Apply partitions', (kafka) =>
-                  kafka.createPartitions({
-                    connectionId,
-                    topic,
-                    count: Number(partitionCount),
-                    validateOnly: false,
-                    confirmation: topicConfirmation,
-                  })
-                )
-              }
+              variant="outline"
+              disabled={!canAlter}
+              onClick={() => changePartitions('Apply partitions', false)}
             >
               Apply partitions
             </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              className="ml-4"
+              disabled={!api || !topic || !configName}
+              onClick={() => changeConfig('Validate config', true)}
+            >
+              Validate config
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!canAlter || !configName}
+              onClick={() => changeConfig('Apply config', false)}
+            >
+              Apply config
+            </Button>
           </div>
-          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
-            <Input
-              value={configName}
-              onChange={(event) => setConfigName(event.target.value)}
-              placeholder="config name"
-            />
-            <Input
-              value={configValue}
-              onChange={(event) => setConfigValue(event.target.value)}
-              placeholder="config value"
-            />
-          </div>
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={!api || !topic || !configName}
-            onClick={() =>
-              void run('Validate config', (kafka) =>
-                kafka.alterTopicConfigs({
-                  connectionId,
-                  topic,
-                  configs: [{ name: configName, operation: 'set', value: configValue }],
-                  validateOnly: true,
-                })
-              )
-            }
-          >
-            Validate config
-          </Button>
-          <Input
-            value={topicConfirmation}
-            onChange={(event) => setTopicConfirmation(event.target.value)}
-            placeholder={`ALTER ${topic || '<topic>'}`}
-          />
-          <Button
-            size="sm"
-            disabled={!api || !configName || topicConfirmation !== `ALTER ${topic}`}
-            onClick={() =>
-              void run('Apply config', (kafka) =>
-                kafka.alterTopicConfigs({
-                  connectionId,
-                  topic,
-                  configs: [{ name: configName, operation: 'set', value: configValue }],
-                  validateOnly: false,
-                  confirmation: topicConfirmation,
-                })
-              )
-            }
-          >
-            Apply config
-          </Button>
-          <div className="grid grid-cols-1 gap-2 md:grid-cols-3">
-            <Input
-              aria-label="Partition to truncate"
+        </OptionSection>
+        <OptionSection title="Delete records">
+          <div className={OPTION_GRID}>
+            <LabeledInput
+              label="Partition"
               value={partition}
-              onChange={(event) => setPartition(event.target.value)}
-              placeholder="partition"
+              onValueChange={setPartition}
+              inputMode="numeric"
             />
-            <Input
-              aria-label="Delete before offset"
+            <LabeledInput
+              label="Before offset"
               value={offset}
-              onChange={(event) => setOffset(event.target.value)}
-              placeholder="offset"
+              onValueChange={setOffset}
+              inputMode="numeric"
             />
-            <Input
+            <LabeledInput
+              label={`Type ${topic ? deletePhrase : 'DELETE RECORDS <topic>'} to delete`}
               value={recordConfirmation}
-              onChange={(event) => setRecordConfirmation(event.target.value)}
-              placeholder={`DELETE RECORDS ${topic || '<topic>'}`}
+              onValueChange={setRecordConfirmation}
             />
           </div>
           <Button
             size="sm"
             variant="destructive"
-            disabled={!api || !topic || recordConfirmation !== `DELETE RECORDS ${topic}`}
+            disabled={!api || !topic || recordConfirmation !== deletePhrase}
             onClick={() =>
-              void run('Delete records', (kafka) =>
+              void run('topic', 'Delete records', (kafka) =>
                 kafka.deleteRecords({
                   connectionId,
                   topic,
@@ -224,102 +235,92 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
           >
             Delete records before offset
           </Button>
-          <p className="text-sp-11 text-sp-dim">
-            Applying partition/config changes requires typing{' '}
-            <code>ALTER {topic || '<topic>'}</code>. Record deletion requires the phrase shown
-            above.
-          </p>
-        </div>
-      </details>
+        </OptionSection>
+      </AdminArea>
 
-      <details className="rounded-sp-card border border-sp-line bg-sp-surface p-3">
-        <summary className="cursor-pointer text-xs font-medium">ACLs</summary>
-        <div className="space-y-2 pt-3">
-          <p className="text-xs sp-label">Typed ACL/filter JSON</p>
+      <AdminArea area="acls" title="ACLs" result={result}>
+        <OptionSection title="ACL or filter as JSON">
           <CodeEditor
             value={aclJson}
             onChange={setAclJson}
             language="json"
             height="224px"
             showCopyButton={false}
-            ariaLabel="Typed ACL/filter JSON"
+            ariaLabel="ACL or filter as JSON"
             formatOnMount={false}
           />
-          <Input
-            value={aclConfirmation}
-            onChange={(event) => setAclConfirmation(event.target.value)}
-            placeholder="CREATE ACL or DELETE ACLS"
-          />
-          <div className="flex flex-wrap gap-2">
-            <Button
-              size="sm"
-              variant="secondary"
-              disabled={!api}
-              onClick={() =>
-                void run('Describe ACLs', (kafka) =>
-                  kafka.describeAcls({
-                    connectionId,
-                    filter: parseAcl(),
-                  })
-                )
-              }
-            >
-              Describe ACLs
-            </Button>
-            <Button
-              size="sm"
-              disabled={!api || aclConfirmation !== 'CREATE ACL'}
-              onClick={() =>
-                void run('Create ACL', (kafka) =>
-                  kafka.createAcl({
-                    connectionId,
-                    acl: parseAcl(),
-                    confirmation: aclConfirmation,
-                  })
-                )
-              }
-            >
-              Create ACL
-            </Button>
-            <Button
-              size="sm"
-              variant="destructive"
-              disabled={!api || aclConfirmation !== 'DELETE ACLS'}
-              onClick={() =>
-                void run('Delete matching ACLs', (kafka) =>
-                  kafka.deleteAcls({
-                    connectionId,
-                    filter: parseAcl(),
-                    confirmation: aclConfirmation,
-                  })
-                )
-              }
-            >
-              Delete matching ACLs
-            </Button>
-          </div>
-        </div>
-      </details>
-
-      <details className="rounded-sp-card border border-sp-line bg-sp-surface p-3">
-        <summary className="cursor-pointer text-xs font-medium">Client quotas</summary>
-        <div className="grid grid-cols-1 gap-2 pt-3 md:grid-cols-2">
-          <Input
-            value={quotaEntity}
-            onChange={(event) => setQuotaEntity(event.target.value)}
-            placeholder="user entity"
-          />
-          <Input
-            value={quotaValue}
-            onChange={(event) => setQuotaValue(event.target.value)}
-            placeholder="producer bytes/sec"
-          />
+        </OptionSection>
+        <LabeledInput
+          label="Type CREATE ACL to create, or DELETE ACLS to delete"
+          value={aclConfirmation}
+          onValueChange={setAclConfirmation}
+        />
+        <div className="flex flex-wrap gap-2">
           <Button
             size="sm"
-            variant="secondary"
+            variant="outline"
             disabled={!api}
             onClick={() =>
-              void run('Describe quotas', (kafka) =>
+              void run('acls', 'Describe ACLs', (kafka) =>
+                kafka.describeAcls({ connectionId, filter: parseAcl() })
+              )
+            }
+          >
+            Describe ACLs
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!api || aclConfirmation !== 'CREATE ACL'}
+            onClick={() =>
+              void run('acls', 'Create ACL', (kafka) =>
+                kafka.createAcl({ connectionId, acl: parseAcl(), confirmation: aclConfirmation })
+              )
+            }
+          >
+            Create ACL
+          </Button>
+          <Button
+            size="sm"
+            variant="destructive"
+            disabled={!api || aclConfirmation !== 'DELETE ACLS'}
+            onClick={() =>
+              void run('acls', 'Delete matching ACLs', (kafka) =>
+                kafka.deleteAcls({
+                  connectionId,
+                  filter: parseAcl(),
+                  confirmation: aclConfirmation,
+                })
+              )
+            }
+          >
+            Delete matching ACLs
+          </Button>
+        </div>
+      </AdminArea>
+
+      <AdminArea area="quotas" title="Client quotas" result={result}>
+        <div className={OPTION_GRID}>
+          <LabeledInput label="User" value={quotaEntity} onValueChange={setQuotaEntity} />
+          <LabeledInput
+            label="Producer bytes per second"
+            value={quotaValue}
+            onValueChange={setQuotaValue}
+            inputMode="numeric"
+          />
+          <LabeledInput
+            label="Type ALTER QUOTAS to apply"
+            value={quotaConfirmation}
+            onValueChange={setQuotaConfirmation}
+          />
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={!api}
+            onClick={() =>
+              void run('quotas', 'Describe quotas', (kafka) =>
                 kafka.describeQuotas({
                   connectionId,
                   entities: [{ entityType: 'user', entityName: quotaEntity }],
@@ -331,57 +332,22 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
           </Button>
           <Button
             size="sm"
-            variant="secondary"
+            variant="outline"
             disabled={!api}
-            onClick={() =>
-              void run('Validate quota', (kafka) =>
-                kafka.alterQuotas({
-                  connectionId,
-                  entities: [{ entityType: 'user', entityName: quotaEntity }],
-                  operations: [
-                    {
-                      key: 'producer_byte_rate',
-                      value: Number(quotaValue),
-                      remove: false,
-                    },
-                  ],
-                  validateOnly: true,
-                })
-              )
-            }
+            onClick={() => changeQuota('Validate quota', true)}
           >
             Validate quota
           </Button>
-          <Input
-            value={quotaConfirmation}
-            onChange={(event) => setQuotaConfirmation(event.target.value)}
-            placeholder="ALTER QUOTAS"
-          />
           <Button
             size="sm"
+            variant="outline"
             disabled={!api || quotaConfirmation !== 'ALTER QUOTAS'}
-            onClick={() =>
-              void run('Apply quota', (kafka) =>
-                kafka.alterQuotas({
-                  connectionId,
-                  entities: [{ entityType: 'user', entityName: quotaEntity }],
-                  operations: [
-                    {
-                      key: 'producer_byte_rate',
-                      value: Number(quotaValue),
-                      remove: false,
-                    },
-                  ],
-                  validateOnly: false,
-                  confirmation: quotaConfirmation,
-                })
-              )
-            }
+            onClick={() => changeQuota('Apply quota', false)}
           >
             Apply quota
           </Button>
         </div>
-      </details>
+      </AdminArea>
     </div>
   );
 }

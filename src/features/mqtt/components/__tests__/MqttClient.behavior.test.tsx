@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MQTT_SECRET_SENTINEL, useMqttStore } from '@/features/mqtt/store/useMqttStore';
 import { useRequestStore } from '@/store/useRequestStore';
@@ -67,6 +67,7 @@ vi.mock('@/lib/shared/broker-secrets', () => ({
 
 const change = (el: HTMLElement, value: string) => fireEvent.change(el, { target: { value } });
 const openTab = (name: RegExp) => fireEvent.mouseDown(screen.getByRole('tab', { name }));
+const openOptions = () => fireEvent.click(screen.getByRole('button', { name: /^Options/ }));
 
 function seed(patch: Parameters<ReturnType<typeof useMqttStore.getState>['updateConnection']>[1]) {
   const id = useMqttStore.getState().ensureConnectionForTab('tab-1');
@@ -91,28 +92,33 @@ describe('MqttClient shell', () => {
   it('shows the desktop-only panel in the browser', () => {
     hoisted.isElectron.mockReturnValue(false);
     render(<MqttClient />);
-    expect(screen.getByRole('link', { name: /Download the desktop app/ })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Download desktop app' })).toHaveAttribute(
       'href',
       'https://github.com/dipjyotimetia/restura/releases/latest'
     );
-    expect(screen.getByText('MQTT is a desktop-only feature')).toBeTruthy();
+    expect(screen.getByText('MQTT needs the desktop app.')).toBeTruthy();
   });
 
-  it('shows an empty state without an active tab', () => {
+  it('shows that there is no connection without an active tab', () => {
     useRequestStore.setState({ activeTabId: null });
     render(<MqttClient />);
-    expect(screen.getByText(/No MQTT connection/)).toBeTruthy();
+    expect(screen.getByText('This tab has no MQTT connection.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Create connection' })).toBeNull();
   });
 
   it.each([
-    ['connecting', 'Connecting', 'Cancel'],
-    ['reconnecting', 'Reconnecting', 'Cancel'],
-    ['connected', 'Connected', 'Disconnect'],
-  ] as const)('shows the %s status and hides Connect', (status, label, action) => {
+    ['connecting', 'Cancel'],
+    ['reconnecting', 'Cancel'],
+    ['connected', 'Disconnect'],
+  ] as const)('hides Connect and locks the broker URL while %s', (status, action) => {
     seed({ brokerUrl: 'mqtt://h', protocolVersion: 4, status });
     render(<MqttClient />);
-    expect(screen.getByText('v3.1.1')).toBeTruthy();
-    expect(screen.getByTestId('mqtt-status')).toHaveTextContent(label);
+    // Only a dropped connection needs a badge: the button already tells the rest.
+    const badge = screen.queryByTestId('mqtt-status');
+    if (status === 'reconnecting') expect(badge).toHaveTextContent('Reconnecting');
+    else expect(badge).toBeNull();
+    expect(screen.queryByLabelText('MQTT broker URL')).toBeNull();
+    expect(screen.getByText('mqtt://h')).toBeTruthy();
     expect(screen.queryByRole('button', { name: /^Connect$/ })).toBeNull();
     expect(screen.getByRole('button', { name: action })).toBeTruthy();
   });
@@ -133,27 +139,51 @@ describe('MqttClient shell', () => {
     expect(dialog).toHaveTextContent('process.env.MQTT_PASSWORD');
   });
 
-  it('shows the v5 badge and the disconnected state with a Connect button', () => {
-    seed({ protocolVersion: 5, status: 'disconnected' });
+  it('edits the broker URL in the target bar and needs one to connect', () => {
+    const id = seed({ brokerUrl: 'mqtt://h', status: 'disconnected' });
     render(<MqttClient />);
-    expect(screen.getByText('v5.0')).toBeTruthy();
-    expect(screen.getByText('Disconnected')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /Connect/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeEnabled();
+    const url = screen.getByLabelText('MQTT broker URL');
+    change(url, 'mqtts://other');
+    expect(useMqttStore.getState().connections[id]?.brokerUrl).toBe('mqtts://other');
+    change(url, '');
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeDisabled();
+  });
+
+  it('locks the options while connected and closes them on Connect', async () => {
+    const id = seed({ brokerUrl: 'mqtt://h', status: 'disconnected' });
+    render(<MqttClient />);
+    openOptions();
+    expect(screen.getByLabelText('Username')).toBeEnabled();
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    expect(screen.queryByRole('region', { name: 'Connection options' })).toBeNull();
+    await waitFor(() => expect(hoisted.connect).toHaveBeenCalledOnce());
+
+    act(() => {
+      useMqttStore.getState().updateConnection(id, { status: 'connected' });
+    });
+    openOptions();
+    expect(screen.getByText('Disconnect to change these options.')).toBeTruthy();
+    expect(screen.getByLabelText('Username')).toBeDisabled();
   });
 
   it('freezes and resumes the log, disconnects and deletes the connection', async () => {
     const id = seed({ status: 'connected' });
     render(<MqttClient />);
-    fireEvent.click(screen.getByRole('button', { name: 'Freeze message view' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Resume live messages' }));
-    expect(screen.getByRole('button', { name: 'Freeze message view' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Pause updates' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resume updates' }));
+    expect(screen.getByRole('button', { name: 'Pause updates' })).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Disconnect/ }));
     await waitFor(() => expect(hoisted.disconnect).toHaveBeenCalledWith(id));
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete connection' }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Delete' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete connection' }));
     await waitFor(() => expect(useMqttStore.getState().connections[id]).toBeUndefined());
+
+    fireEvent.click(screen.getByRole('button', { name: 'Create connection' }));
+    expect(screen.getByRole('button', { name: 'Connect' })).toBeTruthy();
+    expect(useMqttStore.getState().connectionByTabId['tab-1']).toBeTruthy();
   });
 });
 
@@ -172,10 +202,12 @@ describe('MqttClient messages', () => {
       addMessage(id, { direction: 'sent', topic: 't/2', payload: 'two', qos: 1, retain: true });
     });
     render(<MqttClient />);
-    expect(screen.getByText('Messages (2)')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Selected message' })).toBeNull();
     fireEvent.click(screen.getByText('one'));
-    expect(screen.getByText('Message')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Freeze message view' }));
+    expect(screen.getByRole('region', { name: 'Selected message' })).toHaveTextContent('one');
+    fireEvent.click(screen.getByRole('button', { name: 'Close selected message' }));
+    expect(screen.queryByRole('region', { name: 'Selected message' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Pause updates' }));
     act(() => {
       addMessage(id, {
         direction: 'received',
@@ -187,12 +219,12 @@ describe('MqttClient messages', () => {
     });
     // frozen: the cutoff excludes the new message
     expect(screen.queryByText('three')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Resume live messages' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resume updates' }));
     expect(screen.getByText('three')).toBeTruthy();
 
     change(screen.getByPlaceholderText('Search topic, payload'), 'two');
     expect(useMqttStore.getState().searchQuery).toBe('two');
-    change(screen.getByRole('combobox'), 'sent');
+    change(screen.getByRole('combobox', { name: 'Filter messages' }), 'sent');
     expect(useMqttStore.getState().messageFilter).toBe('sent');
 
     fireEvent.click(screen.getByTitle('Clear messages'));
@@ -208,9 +240,9 @@ describe('MqttClient connect', () => {
       tls: { caPath: '/ca' },
     });
     render(<MqttClient />);
-    openTab(/Connection/);
-    change(await screen.findByPlaceholderText('Password (optional)'), 'pw');
-    change(screen.getByPlaceholderText('Key passphrase (optional)'), 'pp');
+    openOptions();
+    change(await screen.findByLabelText('Password'), 'pw');
+    change(screen.getByLabelText('Key passphrase'), 'pp');
     fireEvent.click(screen.getByRole('button', { name: /Connect/ }));
     await waitFor(() => expect(hoisted.connect).toHaveBeenCalledOnce());
     expect(hoisted.putBrokerSecret).toHaveBeenCalledTimes(2);
@@ -227,8 +259,8 @@ describe('MqttClient connect', () => {
       () => new Promise<undefined>((resolve) => (release = () => resolve(undefined)))
     );
     render(<MqttClient />);
-    openTab(/Connection/);
-    change(await screen.findByPlaceholderText('Password (optional)'), 'pw');
+    openOptions();
+    change(await screen.findByLabelText('Password'), 'pw');
     fireEvent.click(screen.getByRole('button', { name: /Connect/ }));
     await waitFor(() => expect(hoisted.putBrokerSecret).toHaveBeenCalledOnce());
     // Another collection's tab becomes active while the secret write is awaited.
@@ -247,16 +279,17 @@ describe('MqttClient connect', () => {
       () => new Promise<undefined>((resolve) => (release = () => resolve(undefined)))
     );
     render(<MqttClient />);
-    openTab(/Connection/);
-    change(await screen.findByPlaceholderText('Password (optional)'), 'password-a');
+    openOptions();
+    change(await screen.findByLabelText('Password'), 'password-a');
     fireEvent.click(screen.getByRole('button', { name: /Connect/ }));
     await waitFor(() => expect(hoisted.putBrokerSecret).toHaveBeenCalledOnce());
 
     act(() => useRequestStore.setState({ activeTabId: 'tab-2' }));
-    change(screen.getByPlaceholderText('Password (optional)'), 'password-b');
+    openOptions();
+    change(screen.getByLabelText('Password'), 'password-b');
     await act(async () => release());
     await waitFor(() => expect(hoisted.connect).toHaveBeenCalledOnce());
-    expect(screen.getByPlaceholderText('Password (optional)')).toHaveValue('password-b');
+    expect(screen.getByLabelText('Password')).toHaveValue('password-b');
   });
 
   it('connects without credentials', async () => {
@@ -271,8 +304,8 @@ describe('MqttClient connect', () => {
     const id = seed({ status: 'disconnected', brokerUrl: 'mqtt://h' });
     hoisted.putBrokerSecret.mockRejectedValueOnce('keychain locked');
     render(<MqttClient />);
-    openTab(/Connection/);
-    change(await screen.findByPlaceholderText('Password (optional)'), 'pw');
+    openOptions();
+    change(await screen.findByLabelText('Password'), 'pw');
     fireEvent.click(screen.getByRole('button', { name: /^Connect$/ }));
     await waitFor(() =>
       expect(useMqttStore.getState().connections[id]?.messages.at(-1)?.error).toBe(
@@ -286,8 +319,8 @@ describe('MqttClient connect', () => {
     const id = seed({ status: 'disconnected' });
     hoisted.putBrokerSecret.mockRejectedValueOnce(new Error('keychain locked'));
     render(<MqttClient />);
-    openTab(/Connection/);
-    change(await screen.findByPlaceholderText('Password (optional)'), 'pw');
+    openOptions();
+    change(await screen.findByLabelText('Password'), 'pw');
     fireEvent.click(screen.getByRole('button', { name: /Connect/ }));
     await waitFor(() =>
       expect(useMqttStore.getState().connections[id]?.messages[0]?.error).toContain(
@@ -313,13 +346,10 @@ describe('MqttClient publish', () => {
     expect(publish.disabled).toBe(true);
     expect(screen.queryByRole('button', { name: /Request/ })).toBeNull();
     change(screen.getByPlaceholderText('restura/test'), 'a/b');
-    change(
-      screen.getAllByRole('textbox').find((e) => e.tagName === 'TEXTAREA') as HTMLElement,
-      'hi'
-    );
-    const combos = screen.getAllByRole('combobox');
+    change(screen.getByLabelText('Payload'), 'hi');
+    const combos = within(screen.getByRole('tabpanel')).getAllByRole('combobox');
     change(combos[0] as HTMLElement, '2');
-    fireEvent.click(screen.getAllByRole('switch')[0] as HTMLElement);
+    fireEvent.click(screen.getByRole('switch', { name: 'Retain on broker' }));
     fireEvent.click(publish);
     await waitFor(() => expect(hoisted.publishWithVariables).toHaveBeenCalledOnce());
     expect(hoisted.publishWithVariables).toHaveBeenCalledWith(
@@ -330,7 +360,7 @@ describe('MqttClient publish', () => {
     );
   });
 
-  it('says on the Publish tab why a publish failed, until the next one', async () => {
+  it('says by the Publish button why a publish failed, until the next one', async () => {
     seed({ status: 'connected', protocolVersion: 4 });
     render(<MqttClient />);
     openTab(/Publish/);
@@ -353,7 +383,7 @@ describe('MqttClient publish', () => {
     expect((screen.getByRole('button', { name: /^Publish$/ }) as HTMLButtonElement).disabled).toBe(
       true
     );
-    const format = screen.getAllByRole('combobox')[1] as HTMLElement;
+    const format = within(screen.getByRole('tabpanel')).getAllByRole('combobox')[1] as HTMLElement;
     change(format, 'hex');
     expect(screen.getByPlaceholderText('de ad be ef')).toBeTruthy();
     change(format, 'base64');
@@ -371,7 +401,7 @@ describe('MqttClient publish', () => {
     await screen.findByRole('button', { name: /^Publish$/ });
     change(screen.getByPlaceholderText('restura/test'), 'req/t');
     change(screen.getByPlaceholderText('application/json'), 'text/plain');
-    change(screen.getAllByPlaceholderText('auto for Request')[0] as HTMLElement, 'resp/t');
+    change(screen.getByLabelText('Response topic'), 'resp/t');
     change(screen.getByDisplayValue('10000'), '2500');
     fireEvent.click(screen.getByRole('button', { name: /^Publish$/ }));
     await waitFor(() => expect(hoisted.publishWithVariables).toHaveBeenCalledOnce());
@@ -410,7 +440,8 @@ describe('MqttClient publish', () => {
     const payload = document.getElementById('mqtt-pub-payload') as HTMLElement;
     fireEvent.keyDown(payload, { key: 'Enter', ctrlKey: true });
     fireEvent.keyDown(payload, { key: 'a' });
-    expect(screen.getByText(/QoS 1 · retain/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Saved/ }));
+    expect(screen.getByText(/\(retained\)/)).toBeInTheDocument();
     fireEvent.click(screen.getByLabelText(/^Send /));
     expect(hoisted.publishWithVariables).not.toHaveBeenCalled();
   });
@@ -420,14 +451,15 @@ describe('MqttClient publish', () => {
     render(<MqttClient />);
     openTab(/Publish/);
     await screen.findByRole('button', { name: /^Publish$/ });
-    fireEvent.click(screen.getByRole('button', { name: /Save current/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Saved/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save this message' }));
     expect(useMqttStore.getState().connections[id]?.templates).toHaveLength(0);
 
     change(screen.getByPlaceholderText('restura/test'), 'tpl/topic');
-    fireEvent.click(screen.getByRole('button', { name: /Save current/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save this message' }));
     const templates = useMqttStore.getState().connections[id]?.templates ?? [];
     expect(templates).toHaveLength(1);
-    fireEvent.keyDown(screen.getByLabelText('Rename saved publish'), { key: 'Escape' });
+    fireEvent.keyDown(screen.getByLabelText('Rename saved message'), { key: 'Escape' });
 
     change(screen.getByPlaceholderText('restura/test'), 'other');
     fireEvent.click(screen.getByTitle(/Load into composer/));
@@ -455,7 +487,7 @@ describe('MqttClient subscribe', () => {
     render(<MqttClient />);
     openTab(/Subscribe/);
     change(await screen.findByPlaceholderText(/sensors/), '  s/+  ');
-    change(screen.getByRole('combobox'), '1');
+    change(within(screen.getByRole('tabpanel')).getByRole('combobox'), '1');
     fireEvent.click(screen.getByRole('button', { name: 'Subscribe' }));
     await waitFor(() => expect(hoisted.subscribe).toHaveBeenCalledOnce());
     expect(hoisted.subscribe).toHaveBeenCalledWith({
@@ -472,8 +504,8 @@ describe('MqttClient subscribe', () => {
     render(<MqttClient />);
     openTab(/Subscribe/);
     change(await screen.findByPlaceholderText(/sensors/), 'v5/t');
-    fireEvent.click(screen.getByLabelText('No Local'));
-    change(screen.getByPlaceholderText('optional'), '12');
+    fireEvent.click(screen.getByLabelText('No local'));
+    change(screen.getByLabelText('Subscription ID'), '12');
     fireEvent.click(screen.getByRole('button', { name: 'Subscribe' }));
     await waitFor(() => expect(hoisted.subscribe).toHaveBeenCalledOnce());
     expect(hoisted.subscribe).toHaveBeenCalledWith({
@@ -502,8 +534,8 @@ describe('MqttClient connection settings', () => {
   it('picks TLS files, ignoring a cancelled dialog', async () => {
     const id = seed({ brokerUrl: 'wss://h/mqtt' });
     render(<MqttClient />);
-    openTab(/Connection/);
-    const browse = await screen.findAllByRole('button', { name: 'Browse' });
+    openOptions();
+    const browse = await screen.findAllByRole('button', { name: 'Choose file' });
     hoisted.openFile.mockResolvedValueOnce({ canceled: true, filePaths: [] });
     fireEvent.click(browse[0] as HTMLElement);
     await waitFor(() => expect(hoisted.openFile).toHaveBeenCalledTimes(1));
@@ -523,10 +555,8 @@ describe('MqttClient connection settings', () => {
   it('stores and clears enhanced-auth data, reporting failures', async () => {
     const id = seed({ protocolVersion: 5, connectProperties: { authenticationMethod: 'SCRAM' } });
     render(<MqttClient />);
-    openTab(/Connection/);
-    const input = (await screen.findByPlaceholderText(
-      'optional (stored securely)'
-    )) as HTMLInputElement;
+    openOptions();
+    const input = screen.getByLabelText('Auth data') as HTMLInputElement;
     fireEvent.change(input, { target: { value: 'tok' } });
     fireEvent.blur(input);
     await waitFor(() =>
@@ -547,7 +577,7 @@ describe('MqttClient connection settings', () => {
     );
 
     hoisted.putBrokerSecret.mockRejectedValueOnce(new Error('denied'));
-    const again = screen.getByPlaceholderText('optional (stored securely)') as HTMLInputElement;
+    const again = screen.getByLabelText('Auth data') as HTMLInputElement;
     fireEvent.change(again, { target: { value: 'tok2' } });
     fireEvent.blur(again);
     await waitFor(() =>
@@ -564,11 +594,10 @@ describe('MqttClient connection settings', () => {
   it('edits the last will through the store', async () => {
     const id = seed({});
     render(<MqttClient />);
-    openTab(/Connection/);
-    const will = (await screen.findAllByRole('switch')).at(-1) as HTMLElement;
-    fireEvent.click(will);
+    openOptions();
+    fireEvent.click(screen.getByRole('switch', { name: 'Last will' }));
     expect(useMqttStore.getState().connections[id]?.lwt).toBeDefined();
-    fireEvent.change(screen.getByPlaceholderText('Will topic'), { target: { value: 'w/t' } });
+    fireEvent.change(screen.getByLabelText('Will topic'), { target: { value: 'w/t' } });
     expect(useMqttStore.getState().connections[id]?.lwt?.topic).toBe('w/t');
   });
 });

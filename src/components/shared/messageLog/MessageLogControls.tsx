@@ -1,6 +1,16 @@
-import { AlertCircle, ArrowDown, Download, Pause, Play, Search, Trash2 } from 'lucide-react';
-import { useMemo, useState } from 'react';
-import { DESKTOP_RELEASES_URL as DESKTOP_APP_DOWNLOAD_URL } from '@/components/shared/DesktopOnlyBadge';
+import {
+  AlertCircle,
+  ArrowDown,
+  ChevronDown,
+  Download,
+  Pause,
+  Play,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import { type ReactNode, useMemo, useState } from 'react';
+import { DESKTOP_RELEASES_URL } from '@/components/shared/DesktopOnlyBadge';
+import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -35,10 +45,11 @@ export function useFrozenView<T extends { timestamp: number }>(entries: T[], fro
   return useMemo(() => splitAtCutoff(entries, frozenAt), [entries, frozenAt]);
 }
 
-const iconButton =
-  'inline-flex h-7 items-center justify-center gap-1 rounded-sp-btn px-1.5 text-sp-12 text-sp-muted hover:bg-sp-hover hover:text-sp-text disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent';
+/** One control of a log's toolbar row. */
+export const LOG_ICON_BUTTON =
+  'inline-flex h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded-sp-btn px-1.5 text-sp-12 text-sp-muted hover:bg-sp-hover hover:text-sp-text disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent';
 
-/** Freeze / resume the view; shows how many messages arrived while frozen. */
+/** Pause / resume the view; shows how many messages arrived while paused. */
 export function FreezeToggle({
   frozen,
   newCount,
@@ -53,13 +64,13 @@ export function FreezeToggle({
       type="button"
       onClick={() => onChange(!frozen)}
       aria-pressed={frozen}
-      aria-label={frozen ? 'Resume live messages' : 'Freeze message view'}
-      title={frozen ? 'Resume live messages' : 'Freeze the view (messages keep arriving)'}
-      className={cn(iconButton, frozen && 'text-warning')}
+      aria-label={frozen ? 'Resume updates' : 'Pause updates'}
+      title={frozen ? 'Resume updates' : 'Pause updates. The connection stays open.'}
+      className={cn(LOG_ICON_BUTTON, frozen && 'text-warning')}
     >
       {frozen ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
       {frozen && newCount > 0 && (
-        <span className="whitespace-nowrap font-mono tabular-nums">{newCount} new</span>
+        <span className="whitespace-nowrap tabular-nums">{newCount} new</span>
       )}
     </button>
   );
@@ -100,20 +111,126 @@ export function LogExportMenu({
         <button
           type="button"
           aria-label={label}
-          title="Export messages"
+          title={label}
           disabled={disabled}
-          className={iconButton}
+          className={LOG_ICON_BUTTON}
         >
           <Download className="h-3.5 w-3.5" />
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuItem onSelect={() => download('json')}>Export as JSON</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => download('ndjson')}>
-          Export as NDJSON (one message per line)
-        </DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => download('ndjson')}>Export as NDJSON</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
+  );
+}
+
+interface LogFilterOption<F extends string> {
+  value: F;
+  label: string;
+}
+
+interface LogToolbarProps<F extends string> {
+  noun?: 'message' | 'event';
+  query: string;
+  onQueryChange: (query: string) => void;
+  /** What the search looks at when that is not obvious, e.g. "Search topic, key, value". */
+  searchPlaceholder?: string;
+  filter: F;
+  onFilterChange: (filter: F) => void;
+  /** The first option is the one that shows everything. */
+  filterOptions: ReadonlyArray<LogFilterOption<F>>;
+  filterLabel?: string;
+  frozen: boolean;
+  newCount: number;
+  onFrozenChange: (frozen: boolean) => void;
+  exportEntries: () => LogEntry[];
+  exportName: string;
+  exportMeta?: Record<string, unknown>;
+  exportDisabled?: boolean;
+  onClear: () => void;
+  hasEntries: boolean;
+  /** Between pause and export, e.g. the assertion editor. */
+  children?: ReactNode;
+}
+
+/** The one toolbar row of every message log: search, filter, pause, export, clear. */
+export function LogToolbar<F extends string>({
+  noun = 'message',
+  query,
+  onQueryChange,
+  searchPlaceholder = 'Search',
+  filter,
+  onFilterChange,
+  filterOptions,
+  filterLabel = `Filter ${noun}s`,
+  frozen,
+  newCount,
+  onFrozenChange,
+  exportEntries,
+  exportName,
+  exportMeta,
+  exportDisabled = false,
+  onClear,
+  hasEntries,
+  children,
+}: LogToolbarProps<F>) {
+  return (
+    <div className="flex shrink-0 items-center gap-1 border-b border-sp-line px-2 py-1.5">
+      <label className="relative min-w-0 flex-1">
+        <Search
+          className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sp-dim"
+          aria-hidden="true"
+        />
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => onQueryChange(e.target.value)}
+          placeholder={searchPlaceholder}
+          aria-label={`Search ${noun}s`}
+          className="h-7 w-full rounded-sp-btn bg-sp-field pl-7 pr-2 text-sp-12 text-sp-text outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent"
+        />
+      </label>
+      <div className="relative inline-flex w-28 shrink-0">
+        {/* Native select, drawn without the OS chrome so it matches the search box. */}
+        <select
+          value={filter}
+          onChange={(e) => onFilterChange(e.target.value as F)}
+          aria-label={filterLabel}
+          className="h-7 w-full cursor-pointer appearance-none truncate rounded-sp-btn bg-sp-field pl-2 pr-6 text-sp-12 text-sp-text outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent"
+        >
+          {filterOptions.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+        <ChevronDown
+          aria-hidden="true"
+          className="pointer-events-none absolute right-1.5 top-1/2 size-3.5 -translate-y-1/2 text-sp-dim"
+        />
+      </div>
+      <FreezeToggle frozen={frozen} newCount={newCount} onChange={onFrozenChange} />
+      {children}
+      <LogExportMenu
+        entries={exportEntries}
+        name={exportName}
+        label={`Download ${noun}s`}
+        disabled={exportDisabled}
+        {...(exportMeta ? { meta: exportMeta } : {})}
+      />
+      <button
+        type="button"
+        onClick={onClear}
+        disabled={!hasEntries}
+        aria-label={`Clear ${noun}s`}
+        title={`Clear ${noun}s`}
+        className={LOG_ICON_BUTTON}
+      >
+        <Trash2 className="h-3.5 w-3.5" />
+      </button>
+    </div>
   );
 }
 
@@ -125,85 +242,32 @@ const DIRECTION_LABELS: Record<LogDirection | 'all', string> = {
   error: 'Errors',
 };
 
-/**
- * Full toolbar (search, direction, freeze, export, clear) for logs that had
- * none. Clients with an existing toolbar reuse the individual pieces instead.
- */
+/** `LogToolbar` filtering by the generic log directions (gRPC, GraphQL, HTTP streams). */
 export function MessageLogToolbar({
-  query,
-  onQueryChange,
   direction,
   onDirectionChange,
   directions,
-  frozen,
-  newCount,
-  onFrozenChange,
-  exportEntries,
-  exportName,
-  exportMeta,
-  onClear,
-  hasEntries,
-}: {
-  query: string;
-  onQueryChange: (q: string) => void;
+  ...rest
+}: Omit<
+  LogToolbarProps<LogDirection | 'all'>,
+  'filter' | 'onFilterChange' | 'filterOptions' | 'noun' | 'searchPlaceholder' | 'children'
+> & {
   direction: LogDirection | 'all';
   onDirectionChange: (d: LogDirection | 'all') => void;
   directions: ReadonlyArray<LogDirection>;
-  frozen: boolean;
-  newCount: number;
-  onFrozenChange: (frozen: boolean) => void;
-  exportEntries: () => LogEntry[];
-  exportName: string;
-  exportMeta?: Record<string, unknown>;
-  onClear: () => void;
-  hasEntries: boolean;
 }) {
-  const options = useMemo(() => ['all' as const, ...directions], [directions]);
+  const options = useMemo(
+    () =>
+      (['all', ...directions] as const).map((value) => ({ value, label: DIRECTION_LABELS[value] })),
+    [directions]
+  );
   return (
-    <div className="flex items-center gap-1.5 border-b border-sp-line px-3 py-1.5">
-      <label className="relative flex-1 min-w-0">
-        <Search
-          className="pointer-events-none absolute left-2 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-sp-dim"
-          aria-hidden="true"
-        />
-        <input
-          type="search"
-          value={query}
-          onChange={(e) => onQueryChange(e.target.value)}
-          placeholder="Search messages…"
-          aria-label="Search messages"
-          className="h-7 w-full rounded-sp-btn border border-sp-line bg-sp-field pl-7 pr-2 font-mono text-sp-12 text-sp-text outline-none focus:border-sp-line-strong"
-        />
-      </label>
-      <select
-        value={direction}
-        onChange={(e) => onDirectionChange(e.target.value as LogDirection | 'all')}
-        aria-label="Filter messages"
-        className="h-7 rounded-sp-btn border border-sp-line bg-sp-field px-1.5 text-sp-12 text-sp-text outline-none focus-visible:border-sp-accent focus-visible:ring-1 focus-visible:ring-sp-accent"
-      >
-        {options.map((d) => (
-          <option key={d} value={d}>
-            {DIRECTION_LABELS[d]}
-          </option>
-        ))}
-      </select>
-      <FreezeToggle frozen={frozen} newCount={newCount} onChange={onFrozenChange} />
-      <LogExportMenu
-        entries={exportEntries}
-        name={exportName}
-        {...(exportMeta ? { meta: exportMeta } : {})}
-      />
-      <button
-        type="button"
-        onClick={onClear}
-        disabled={!hasEntries}
-        aria-label="Clear messages"
-        title="Clear messages"
-        className={iconButton}
-      >
-        <Trash2 className="h-3.5 w-3.5" />
-      </button>
-    </div>
+    <LogToolbar
+      filter={direction}
+      onFilterChange={onDirectionChange}
+      filterOptions={options}
+      {...rest}
+    />
   );
 }
 
@@ -221,18 +285,21 @@ export function JumpToLatestPill({ visible, onClick }: { visible: boolean; onCli
   );
 }
 
-/** "Showing last 1,000 — N older dropped" once the rolling log cap has evicted entries. */
+/** Says that older rows are gone, once the rolling log cap has evicted some. */
 export function DroppedNotice({
   dropped,
   max = MAX_MESSAGES_PER_CONNECTION,
+  noun = 'message',
 }: {
   dropped: number | undefined;
   max?: number;
+  noun?: 'message' | 'event';
 }) {
   if (!dropped) return null;
   return (
     <div className="shrink-0 border-b border-sp-line px-3 py-1 text-sp-11 text-sp-muted">
-      Showing last {max.toLocaleString()} — {dropped.toLocaleString()} older dropped
+      Showing the last {max.toLocaleString()} {noun}s. Older ones removed:{' '}
+      {dropped.toLocaleString()}.
     </div>
   );
 }
@@ -276,11 +343,8 @@ export function ConnectErrorBanner({ error }: { error: string | null }) {
   return (
     <div
       role="alert"
-      className="flex shrink-0 items-start gap-2 rounded-sp-btn border px-3 py-2 text-sp-12 text-sp-text"
-      style={{
-        borderColor: 'color-mix(in oklch, var(--color-danger) 40%, transparent)',
-        background: 'color-mix(in oklch, var(--color-danger) 10%, transparent)',
-      }}
+      className="flex shrink-0 items-start gap-2 rounded-sp-btn px-3 py-2 text-sp-12 text-sp-text"
+      style={{ background: 'color-mix(in oklch, var(--color-danger) 12%, transparent)' }}
     >
       <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger" aria-hidden="true" />
       <span className="min-w-0 break-words">
@@ -291,20 +355,16 @@ export function ConnectErrorBanner({ error }: { error: string | null }) {
   );
 }
 
-/** Same destination as WebNativeDownloadBanner's "Download native app" menu. */
-export { DESKTOP_APP_DOWNLOAD_URL };
-
-/** Link to the desktop app for the desktop-only streaming protocols (Kafka, MQTT). */
-export function DesktopAppDownloadLink() {
+/** Shown instead of a protocol that only the desktop app can run (Kafka, MQTT). */
+export function DesktopOnlyPanel({ protocol }: { protocol: string }) {
   return (
-    <a
-      href={DESKTOP_APP_DOWNLOAD_URL}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="inline-flex items-center gap-1.5 rounded-sp-btn border border-sp-line px-3 py-1.5 text-sp-12 font-medium text-sp-text hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
-    >
-      <Download className="h-3.5 w-3.5" aria-hidden="true" />
-      Download the desktop app
-    </a>
+    <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8 text-center">
+      <p className="text-sp-13 text-sp-text">{protocol} needs the desktop app.</p>
+      <Button asChild variant="outline" size="sm">
+        <a href={DESKTOP_RELEASES_URL} target="_blank" rel="noopener noreferrer">
+          Download desktop app
+        </a>
+      </Button>
+    </div>
   );
 }

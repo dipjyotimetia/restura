@@ -1,10 +1,10 @@
-import { Reply, SlidersHorizontal } from 'lucide-react';
 import { useId, useState } from 'react';
 import { DraftNumberInput } from '@/components/shared/DraftNumberInput';
+import { OptionToggle } from '@/components/shared/StreamSplit';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { ToggleField } from '@/components/ui/spatial';
+import { HelpTip } from '@/components/ui/spatial';
 import { replyAckWithVariables } from '@/features/socketio/lib/emitWithVariables';
 import {
   type SocketIOEmitOptions,
@@ -34,7 +34,7 @@ export function SocketIOAckReply({
 
   if (event.serverAckReplied) {
     return (
-      <div className="px-3 py-2 border-t border-sp-line text-sp-11 text-sp-muted shrink-0">
+      <div className="shrink-0 border-t border-sp-line px-3 py-2 text-sp-12 text-sp-muted">
         Acknowledgement sent.
       </div>
     );
@@ -50,9 +50,7 @@ export function SocketIOAckReply({
       className="flex flex-col gap-1.5 px-3 py-2 border-t border-sp-line shrink-0"
       data-testid="socketio-ack-reply"
     >
-      <span className="text-sp-11 font-medium" style={{ color: 'var(--color-warning)' }}>
-        Server is waiting for an acknowledgement
-      </span>
+      <span className="text-sp-12 text-warning">The server is waiting for an acknowledgement.</span>
       <div className="flex items-center gap-2">
         <Input
           value={text}
@@ -64,16 +62,16 @@ export function SocketIOAckReply({
             }
           }}
           disabled={!isConnected}
-          placeholder='Ack args (JSON), e.g. "ok" or [{"status":"done"}]'
+          placeholder='"ok" or [{"status":"done"}]'
           aria-label="Acknowledgement arguments (JSON)"
-          className="h-7 flex-1 bg-sp-surface-lo border border-sp-line px-2 font-mono text-sp-12 text-sp-text"
+          className="h-7 flex-1 px-2 font-mono text-sp-12"
         />
-        <Button variant="outline" size="sm" className="h-7" onClick={send} disabled={!isConnected}>
-          <Reply className="h-3.5 w-3.5 mr-1" /> Send ack
+        <Button variant="outline" size="sm" onClick={send} disabled={!isConnected}>
+          Send ack
         </Button>
       </div>
       {error && (
-        <p className="font-mono text-sp-11" style={{ color: 'var(--color-danger)' }}>
+        <p role="alert" className="text-sp-12 text-danger">
           JSON error: {error}
         </p>
       )}
@@ -81,60 +79,54 @@ export function SocketIOAckReply({
   );
 }
 
-/** Per-emit modifiers (SIO-5): volatile, compress and ack timeout, stored per connection. */
+/**
+ * How an event is emitted: whether to ask for an acknowledgement, and the
+ * per-emit modifiers (SIO-5), which are stored per connection.
+ */
 export function SocketIOEmitOptionsMenu({
   connectionId,
   options,
+  requestAck,
+  onRequestAckChange,
 }: {
   connectionId: string;
   options: SocketIOEmitOptions;
+  requestAck: boolean;
+  onRequestAckChange: (requestAck: boolean) => void;
 }) {
   const update = useSocketIOStore((s) => s.updateConnectionField);
   const timeoutId = useId();
   const set = (patch: Partial<SocketIOEmitOptions>) =>
     update(connectionId, 'emitOptions', { ...options, ...patch });
-  const active = options.volatile || !options.compress;
+  const changed = [requestAck, options.volatile, !options.compress].filter(Boolean).length;
 
   return (
     <Popover>
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label="Emit options"
-          title="Emit options"
-          className="relative inline-flex h-6 w-6 items-center justify-center rounded-sp-chip text-sp-muted hover:bg-sp-hover hover:text-sp-text"
+          className="h-7 shrink-0 rounded-sp-btn px-2 text-sp-12 text-sp-muted transition-colors hover:bg-sp-hover hover:text-sp-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
         >
-          <SlidersHorizontal className="h-3.5 w-3.5" />
-          {active && (
-            <span
-              aria-hidden="true"
-              className="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full"
-              style={{ background: 'var(--color-warning)' }}
-            />
+          Emit options
+          {changed > 0 && (
+            <>
+              {' '}
+              <span className="tabular-nums">({changed})</span>
+            </>
           )}
         </button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-64 flex flex-col gap-3 p-3">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sp-12 text-sp-text">Volatile</span>
-          <ToggleField
-            size="sm"
-            checked={options.volatile}
-            onChange={(v) => set({ volatile: v })}
-            ariaLabel="Volatile emit"
-          />
-        </div>
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-sp-12 text-sp-text">Compress</span>
-          <ToggleField
-            size="sm"
-            checked={options.compress}
-            onChange={(v) => set({ compress: v })}
-            ariaLabel="Compress emit"
-          />
-        </div>
-        <label htmlFor={timeoutId} className="flex items-center justify-between gap-2">
-          <span className="text-sp-12 text-sp-text">Ack timeout (ms)</span>
+      <PopoverContent align="start" className="flex w-72 flex-col gap-2 p-3">
+        <OptionToggle
+          label="Request acknowledgement"
+          checked={requestAck}
+          onChange={onRequestAckChange}
+        />
+        <label
+          htmlFor={timeoutId}
+          className="flex items-center justify-between gap-2 text-sp-12 text-sp-text"
+        >
+          Ack timeout (ms)
           <DraftNumberInput
             id={timeoutId}
             min={1}
@@ -142,12 +134,26 @@ export function SocketIOEmitOptionsMenu({
             value={options.ackTimeoutMs}
             toSaved={(typed) => Math.min(60_000, Math.max(1, Math.round(typed)))}
             onValueChange={(ackTimeoutMs) => set({ ackTimeoutMs })}
-            className="h-7 w-24 bg-sp-surface-lo border border-sp-line px-2 font-mono text-sp-12 text-sp-text"
+            className="h-7 w-24 px-2 font-mono text-sp-12"
           />
         </label>
-        <p className="text-sp-11 text-sp-dim">
-          Binary args: use <code>{'{"$binary":"<base64>"}'}</code> anywhere in the JSON.
-        </p>
+        <OptionToggle
+          label="Volatile"
+          help="A volatile event is dropped, not queued, when the connection is not ready."
+          checked={options.volatile}
+          onChange={(on) => set({ volatile: on })}
+        />
+        <OptionToggle
+          label="Compress"
+          checked={options.compress}
+          onChange={(on) => set({ compress: on })}
+        />
+        <div className="flex items-center gap-1 text-sp-12 text-sp-text">
+          Binary arguments
+          <HelpTip label="binary arguments">
+            Write <code>{'{"$binary":"<base64>"}'}</code> anywhere in the JSON.
+          </HelpTip>
+        </div>
       </PopoverContent>
     </Popover>
   );

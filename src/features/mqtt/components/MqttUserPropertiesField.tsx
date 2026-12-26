@@ -1,5 +1,5 @@
 import { useId, useState } from 'react';
-import { Label } from '@/components/ui/label';
+import { OptionField } from '@/components/shared/StreamSplit';
 import { Textarea } from '@/components/ui/textarea';
 
 /** `key=value` lines ⇄ MQTT 5 user properties. */
@@ -32,10 +32,7 @@ export function UserPropertiesField({
   const id = useId();
   const [draft, setDraft] = useState<string | null>(null);
   return (
-    <div className="space-y-1">
-      <Label htmlFor={id} className="text-xs sp-label">
-        User properties (key=value per line)
-      </Label>
+    <OptionField label="User properties (key=value per line)" htmlFor={id}>
       <Textarea
         id={id}
         value={draft ?? formatUserProperties(value)}
@@ -47,6 +44,6 @@ export function UserPropertiesField({
         className="font-mono text-xs"
         rows={2}
       />
-    </div>
+    </OptionField>
   );
 }

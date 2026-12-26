@@ -44,15 +44,15 @@ describeOrSkip('Desktop Kafka flow control (live Redpanda broker)', () => {
       const consume = page.getByRole('tabpanel', { name: 'Consume' });
       // New tabs default to read-only Browse; partition controls need a group.
       await consume.getByRole('radio', { name: 'Consumer group' }).click();
-      const groupId = await consume
-        .locator('xpath=.//label[normalize-space()="Consumer group ID"]/following-sibling::input')
-        .inputValue();
+      const groupId = await consume.getByLabel('Consumer group ID').inputValue();
       expect(groupId).not.toBe('');
       await consume.getByPlaceholder('topic-name').fill(topic);
-      await consume.getByRole('button', { name: 'Add', exact: true }).click();
+      await consume.getByRole('button', { name: 'Add topic', exact: true }).click();
       await pickOption(consume.getByLabel('Consume start position'), 'Earliest messages');
       await consume.getByRole('button', { name: 'Subscribe', exact: true }).click();
-      await expect(consume.getByText('Subscription: Subscribed')).toBeVisible({ timeout: 20_000 });
+      await expect(consume.getByRole('button', { name: 'Unsubscribe', exact: true })).toBeVisible({
+        timeout: 20_000,
+      });
 
       // Assigned partitions appear once the lag monitor reports (every second).
       const partitions = consume.getByRole('region', { name: 'Partitions' });
@@ -77,7 +77,6 @@ describeOrSkip('Desktop Kafka flow control (live Redpanda broker)', () => {
           name: `Kafka record in ${topic}, partition ${partition}, offset ${offset}`,
           exact: true,
         });
-      await page.getByRole('tab', { name: /Messages/ }).click();
       await expect(record(0, 2)).toBeVisible({ timeout: 20_000 });
       await expect(record(0, 0)).toHaveCount(1);
       // Paused partitions deliver nothing.
@@ -85,8 +84,7 @@ describeOrSkip('Desktop Kafka flow control (live Redpanda broker)', () => {
       await expect(record(2, 0)).toHaveCount(0);
 
       // Seek a paused partition, then resume: it lands exactly where it was seeked.
-      await page.getByRole('tab', { name: 'Consume' }).click();
-      await pickOption(partitions.getByLabel('Seek partition'), `${topic} / P1`);
+      await pickOption(partitions.getByLabel('Seek partition'), `${topic} partition 1`);
       await partitions.getByLabel('Offset').fill('1');
       await partitions.getByRole('button', { name: 'Seek', exact: true }).click();
       await expect(partitions.getByRole('status')).toHaveText(
@@ -96,14 +94,13 @@ describeOrSkip('Desktop Kafka flow control (live Redpanda broker)', () => {
       await expect(pauseButton(1)).toBeVisible();
 
       // Seek a running partition backwards: its records are delivered again.
-      await pickOption(partitions.getByLabel('Seek partition'), `${topic} / P0`);
+      await pickOption(partitions.getByLabel('Seek partition'), `${topic} partition 0`);
       await partitions.getByLabel('Offset').fill('0');
       await partitions.getByRole('button', { name: 'Seek', exact: true }).click();
       await expect(partitions.getByRole('status')).toHaveText(
         `${topic} partition 0 now reads from offset 0`
       );
 
-      await page.getByRole('tab', { name: /Messages/ }).click();
       await expect(record(1, 2)).toBeVisible({ timeout: 20_000 });
       await expect(record(1, 1)).toHaveCount(1);
       await expect(record(1, 0)).toHaveCount(0);
@@ -111,9 +108,10 @@ describeOrSkip('Desktop Kafka flow control (live Redpanda broker)', () => {
       await expect(record(2, 0)).toHaveCount(0);
 
       // Unsubscribe with partition 2 still paused (flushes delivered positions).
-      await page.getByRole('tab', { name: 'Consume' }).click();
       await consume.getByRole('button', { name: 'Unsubscribe', exact: true }).click();
-      await expect(consume.getByText('Subscription: Idle')).toBeVisible({ timeout: 20_000 });
+      await expect(consume.getByRole('button', { name: 'Subscribe', exact: true })).toBeVisible({
+        timeout: 20_000,
+      });
 
       const [group] = await admin.listConsumerGroupOffsets({ groups: [{ groupId }] });
       const committed = new Map(

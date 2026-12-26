@@ -53,7 +53,7 @@ export function MqttCodeButton({
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Generate code"
-        title="Generate client code for this connection"
+        title="Generate code"
         className="h-7 w-7 inline-flex items-center justify-center shrink-0 rounded-sp-btn text-sp-muted hover:text-sp-text hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
       >
         <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -62,7 +62,7 @@ export function MqttCodeButton({
         open={open}
         onOpenChange={setOpen}
         title="Generate MQTT client code"
-        description="Uses the connection and publish draft as typed: {{variables}} stay unresolved. The password is read from the MQTT_PASSWORD environment variable, never copied into the snippet."
+        description="Variables stay as typed. The code reads the password from the MQTT_PASSWORD environment variable."
         generators={mqttCodeGenerators}
         options={options}
       />

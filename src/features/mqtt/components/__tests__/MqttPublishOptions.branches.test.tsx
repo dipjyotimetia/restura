@@ -1,6 +1,10 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { DEFAULT_PUBLISH_SETTINGS, MqttPublishOptions } from '../MqttPublishOptions';
+import {
+  DEFAULT_PUBLISH_SETTINGS,
+  MqttPayloadFormatField,
+  MqttPublishProperties,
+} from '../MqttPublishOptions';
 
 vi.mock('@/components/ui/select', async () => {
   const mod = await import('./selectMock');
@@ -12,25 +16,17 @@ const change = (el: HTMLElement, value: string) => fireEvent.change(el, { target
 describe('MqttPublishOptions branches', () => {
   it('changes the payload format', () => {
     const onChange = vi.fn();
-    render(
-      <MqttPublishOptions
-        settings={DEFAULT_PUBLISH_SETTINGS}
-        onChange={onChange}
-        isV5={false}
-        serverTopicAliasMaximum={undefined}
-      />
-    );
+    render(<MqttPayloadFormatField value="text" onChange={onChange} />);
     change(screen.getByRole('combobox'), 'hex');
-    expect(onChange).toHaveBeenCalledWith({ ...DEFAULT_PUBLISH_SETTINGS, format: 'hex' });
+    expect(onChange).toHaveBeenCalledWith('hex');
   });
 
   it('waits for a request timeout that is more than 0', () => {
     const onChange = vi.fn();
     render(
-      <MqttPublishOptions
+      <MqttPublishProperties
         settings={DEFAULT_PUBLISH_SETTINGS}
         onChange={onChange}
-        isV5
         serverTopicAliasMaximum={undefined}
       />
     );
@@ -47,7 +43,7 @@ describe('MqttPublishOptions branches', () => {
   it('edits every v5 property and normalises empty values to undefined', () => {
     const onChange = vi.fn();
     render(
-      <MqttPublishOptions
+      <MqttPublishProperties
         settings={{
           format: 'text',
           requestTimeoutMs: 5000,
@@ -59,7 +55,6 @@ describe('MqttPublishOptions branches', () => {
           payloadFormatIndicator: true,
         }}
         onChange={onChange}
-        isV5
         serverTopicAliasMaximum={0}
       />
     );
@@ -86,22 +81,24 @@ describe('MqttPublishOptions branches', () => {
     change(screen.getByDisplayValue('5000'), '250');
     expect(last().requestTimeoutMs).toBe(250);
     // payload format indicator currently on -> off clears it
-    fireEvent.click(screen.getByLabelText('Payload format indicator'));
+    fireEvent.click(screen.getByLabelText('Mark the payload as UTF-8 text'));
     expect(last().payloadFormatIndicator).toBeUndefined();
-    expect(screen.getByPlaceholderText('not offered by broker')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'About Topic alias' })).toBeTruthy();
   });
 
   it('shows defaults when no optional values are set', () => {
     render(
-      <MqttPublishOptions
+      <MqttPublishProperties
         settings={DEFAULT_PUBLISH_SETTINGS}
         onChange={vi.fn()}
-        isV5
         serverTopicAliasMaximum={5}
       />
     );
-    expect(screen.getByText('Topic alias (1–5)')).toBeTruthy();
-    expect(screen.getAllByPlaceholderText('optional').length).toBe(2);
+    expect(screen.getByText('Topic alias (1 to 5)')).toBeTruthy();
+    expect(screen.getByLabelText('Response topic')).toHaveAttribute(
+      'placeholder',
+      'Automatic for a request'
+    );
     expect(screen.getByDisplayValue('10000')).toBeTruthy();
   });
 });

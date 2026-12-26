@@ -366,8 +366,10 @@ export function useKafkaConnection() {
 
   return {
     isDesktop,
+    activeTabId,
     activeConnectionId,
     connection,
+    ensureConnectionForTab,
     removeConnection,
     updateConnection,
     updateAuth,

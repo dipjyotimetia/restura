@@ -1,38 +1,27 @@
 import { Plug, Trash2 } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import {
   ConnectErrorBanner,
-  FreezeToggle,
+  DesktopOnlyPanel,
   useConnectAttemptError,
   useFrozenView,
 } from '@/components/shared/messageLog/MessageLogControls';
-import { MessageTemplateList } from '@/components/shared/messageTemplates/MessageTemplateList';
-import { ResponseEmptyState } from '@/components/shared/ResponseEmptyState';
-import { Badge } from '@/components/ui/badge';
+import { StreamSplit } from '@/components/shared/StreamSplit';
+import { VariableUrlInput } from '@/components/shared/VariableUrlInput';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import {
   ConnectionStatusBadge,
+  CountToggle,
   Floater,
+  HelpTip,
   PrimaryAction,
-  ProtoChip,
   VariableText,
 } from '@/components/ui/spatial';
-import { Switch } from '@/components/ui/switch';
-import { Tabs, TabsContent } from '@/components/ui/tabs';
-import { Textarea } from '@/components/ui/textarea';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { MQTT_SECRET_LABELS, mqttManager, mqttSecretKey } from '@/features/mqtt/lib/mqttManager';
 import { connectMqttWithVariables, resolveMqttText } from '@/features/mqtt/lib/mqttVariables';
 import {
@@ -40,33 +29,21 @@ import {
   type PublishOptions,
   publishWithVariables,
 } from '@/features/mqtt/lib/publishWithVariables';
-import type { MqttQoS, MqttSubscriptionOptions } from '@/features/mqtt/store/useMqttStore';
+import type { MqttSubscriptionOptions } from '@/features/mqtt/store/useMqttStore';
 import { MQTT_SECRET_SENTINEL, useMqttStore } from '@/features/mqtt/store/useMqttStore';
-import { appendedVersion } from '@/hooks/useStickToBottom';
 import { putBrokerSecret, removeBrokerSecret } from '@/lib/shared/broker-secrets';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { getElectronAPI } from '@/lib/shared/platform';
-import {
-  type MqttPublishTemplate,
-  newTemplateId,
-  nextTemplateName,
-} from '@/lib/shared/streaming/messageTemplates';
 import { getActiveStreamingVariableScope } from '@/lib/shared/streaming/messageVariables';
-import { useRapidAppendFlag } from '@/lib/shared/useRapidAppendFlag';
 import { useActiveTabId } from '@/store/selectors';
 import { useMqttComposer } from '../hooks/useMqttComposer';
 import { startMqttAssertionWatcher } from '../lib/mqttAssertions';
 import { MqttCodeButton } from './MqttCodeDialog';
-import { MQTT_BROKER_URL_FIELD_ID, MqttConnectionForm } from './MqttConnectionForm';
+import { MqttConnectionForm, mqttOptionsCount } from './MqttConnectionForm';
 import { MqttMessagesPanel } from './MqttMessagesPanel';
-import { MqttPublishActions } from './MqttPublishActions';
-import {
-  DEFAULT_PUBLISH_SETTINGS,
-  MqttPublishOptions,
-  type MqttPublishSettings,
-} from './MqttPublishOptions';
+import { DEFAULT_PUBLISH_SETTINGS, type MqttPublishSettings } from './MqttPublishOptions';
+import { type MqttPublishDraft, MqttPublishPanel } from './MqttPublishPanel';
 import { MqttSubscriptionsPanel } from './MqttSubscriptionsPanel';
-import { DesktopOnlyPanel, MQTT_GREEN, MqttTabStrip } from './mqttUi';
 
 function MqttClient() {
   const isDesktop = hasCapability('mqtt.basic');
@@ -132,9 +109,10 @@ function MqttClient() {
   const [subIdentifier, setSubIdentifier] = useState<number | undefined>(undefined);
   /** requestId of the in-flight MQTT 5 request, if any. */
   const [pendingRequestId, setPendingRequestId] = useState<string | null>(null);
-  /** Why the last publish failed: the log that also says so is on another tab. */
+  /** Why the last publish failed. */
   const [publishError, setPublishError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState('messages');
+  const [activeTab, setActiveTab] = useState<'publish' | 'subscribe'>('publish');
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [paused, setPaused] = useState(false);
   const [selectedMessageId, setSelectedMessageId] = useState<string | null>(null);
 
@@ -158,14 +136,6 @@ function MqttClient() {
     () => (connectionId ? getFilteredMessages(connectionId) : []),
     [connectionId, connectionMessages, getFilteredMessages, messageFilter, searchQuery]
   );
-  const msgPerSec = useMemo(() => {
-    if (!connectionMessages) return 0;
-    const cutoff = Date.now() - 5_000;
-    const recent = connectionMessages.filter(
-      (message) => message.direction === 'received' && message.timestamp >= cutoff
-    );
-    return Math.round((recent.length / 5) * 10) / 10;
-  }, [connectionMessages]);
   // Shared freeze: a time cutoff, so search/filter still apply and "N new" shows.
   const { visible: visibleMessages, newCount } = useFrozenView(filteredMessages, paused);
   const connectError = useConnectAttemptError(connectionId, connectionMessages, connection?.status);
@@ -174,21 +144,18 @@ function MqttClient() {
     title: 'Delete MQTT connection?',
     description:
       'This disconnects from the broker and removes the connection with its subscriptions, templates and message log.',
-    confirmText: 'Delete',
+    confirmText: 'Delete connection',
     variant: 'destructive',
   });
   const selectedMessage = useMemo(() => {
     if (!connectionMessages || !selectedMessageId) return null;
     return connectionMessages.find((message) => message.id === selectedMessageId) ?? null;
   }, [connectionMessages, selectedMessageId]);
-  // Stable identity lets memoized message rows skip reconciliation during fast streams.
-  const handleSelectMessage = useCallback((id: string) => setSelectedMessageId(id), []);
-  const rapidStream = useRapidAppendFlag(connectionMessages?.length ?? 0);
-
-  if (!isDesktop) return <DesktopOnlyPanel />;
+  if (!isDesktop) return <DesktopOnlyPanel protocol="MQTT" />;
 
   const handleConnect = async (): Promise<void> => {
     if (!connection) return;
+    setOptionsOpen(false); // the log takes the room once the session starts
     connectError.markAttempt();
     // Pinned before the secret writes are awaited: a tab switch meanwhile must
     // not resolve {{broker}} from another collection's scope.
@@ -299,18 +266,6 @@ function MqttClient() {
       await mqttManager.cancelRequest(connection.id, pendingRequestId);
     }
   };
-  const templates = connection?.templates ?? [];
-  const createTemplate = (): MqttPublishTemplate | null =>
-    pubTopic.trim()
-      ? {
-          id: newTemplateId(),
-          name: nextTemplateName(templates, 'Publish'),
-          topic: pubTopic,
-          payload: pubPayload,
-          qos: pubQos,
-          retain: pubRetain,
-        }
-      : null;
   const handleSubscribe = async (): Promise<void> => {
     if (!connection || !subTopic.trim()) return;
     const options = Object.fromEntries(
@@ -368,250 +323,183 @@ function MqttClient() {
     });
   };
 
-  const isConnected = connection?.status === 'connected';
+  if (!connection) {
+    return (
+      <div className="flex flex-1 flex-col items-center justify-center gap-3 p-8">
+        <p className="text-sp-13 text-sp-muted">This tab has no MQTT connection.</p>
+        {activeTabId && (
+          <Button size="sm" onClick={() => ensureConnectionForTab(activeTabId)}>
+            Create connection
+          </Button>
+        )}
+        <DeleteDialog />
+      </div>
+    );
+  }
+
+  const isConnected = connection.status === 'connected';
   // Connect only from the idle state; reconnecting must retain one listener set.
-  const canConnect = connection?.status === 'disconnected';
-  /** The target bar is read-only: clicking it opens the broker URL field. */
-  const editTarget = (): void => {
-    setActiveTab('connection');
-    requestAnimationFrame(() => document.getElementById(MQTT_BROKER_URL_FIELD_ID)?.focus());
+  const canConnect = connection.status === 'disconnected';
+  const draft: MqttPublishDraft = {
+    topic: pubTopic,
+    payload: pubPayload,
+    qos: pubQos,
+    retain: pubRetain,
+  };
+  const handleDraftChange = (patch: Partial<MqttPublishDraft>): void => {
+    if (patch.topic !== undefined) setPubTopic(patch.topic);
+    if (patch.payload !== undefined) setPubPayload(patch.payload);
+    if (patch.qos !== undefined) setPubQos(patch.qos);
+    if (patch.retain !== undefined) setPubRetain(patch.retain);
   };
 
+  const options = (
+    <MqttConnectionForm
+      key={connection.id}
+      connection={connection}
+      live={!canConnect}
+      passwordDraft={passwordDraft}
+      passphraseDraft={passphraseDraft}
+      onPasswordDraftChange={setPasswordDraft}
+      onPassphraseDraftChange={setPassphraseDraft}
+      onPickTlsFile={pickTlsFile}
+      onUpdateConnection={(patch) => updateConnection(connection.id, patch)}
+      onUpdateLwt={(lwt) => updateLwt(connection.id, lwt)}
+      onUpdateTls={(tls) => updateTls(connection.id, tls)}
+      onAuthDataCommit={(value) => void handleAuthDataCommit(value)}
+    />
+  );
+
+  const compose = (
+    <Floater radius="panel" className="flex h-full flex-col overflow-hidden">
+      <Tabs
+        value={activeTab}
+        onValueChange={(tab) => setActiveTab(tab === 'subscribe' ? 'subscribe' : 'publish')}
+        className="flex min-h-0 flex-1 flex-col"
+      >
+        <TabsList aria-label="Publish or subscribe" className="mx-3 mt-2 shrink-0 self-start">
+          <TabsTrigger value="publish">Publish</TabsTrigger>
+          <TabsTrigger value="subscribe">
+            Subscribe
+            {connection.subscriptions.length > 0 && ` (${connection.subscriptions.length})`}
+          </TabsTrigger>
+        </TabsList>
+        <MqttPublishPanel
+          connection={connection}
+          draft={draft}
+          onDraftChange={handleDraftChange}
+          settings={publishSettings}
+          onSettingsChange={setPublishSettings}
+          onTemplatesChange={(templates) => updateConnection(connection.id, { templates })}
+          error={publishError}
+          requestPending={pendingRequestId !== null}
+          onPublish={() => void handlePublish()}
+          onPublishTemplate={(template) => void publish(template)}
+          onRequest={() => void handleRequest()}
+          onCancelRequest={() => void handleCancelRequest()}
+        />
+        <MqttSubscriptionsPanel
+          isV5={isV5}
+          subOptions={subOptions}
+          onSubOptionsChange={setSubOptions}
+          subIdentifier={subIdentifier}
+          onSubIdentifierChange={setSubIdentifier}
+          isConnected={isConnected}
+          onSubscribe={handleSubscribe}
+          onUnsubscribe={handleUnsubscribe}
+          onSubQosChange={setSubQos}
+          onSubTopicChange={setSubTopic}
+          subQos={subQos}
+          subTopic={subTopic}
+          subscriptions={connection.subscriptions}
+        />
+      </Tabs>
+    </Floater>
+  );
+
   return (
-    <div className="flex flex-1 flex-col overflow-hidden gap-pane px-pane pb-pane pt-1">
-      <Floater radius="pill" className="flex flex-wrap items-center gap-2 px-3 py-2 shrink-0">
-        <ProtoChip protocol="MQTT" />
-        <span className="text-sp-dim font-mono text-sp-12 select-none">›</span>
-        {connection && (
-          <button
-            type="button"
-            onClick={editTarget}
-            title="Edit broker URL"
-            aria-label={`Edit broker URL: ${connection.brokerUrl}`}
-            className="font-mono text-sp-13 text-sp-text truncate max-w-[260px] rounded-sp-btn px-1 hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
-          >
-            <VariableText text={connection.brokerUrl} />
-          </button>
-        )}
-        {connection && (
-          <Badge variant="outline" className="font-mono text-sp-10">
-            {connection.protocolVersion === 5 ? 'v5.0' : 'v3.1.1'}
-          </Badge>
-        )}
-        <div className="ml-auto flex items-center gap-2">
-          {connection && (
-            <MqttCodeButton
-              connection={connection}
-              sample={{ topic: pubTopic, payload: pubPayload, qos: pubQos, retain: pubRetain }}
-            />
-          )}
-          {connection && (
-            <ConnectionStatusBadge status={connection.status} data-testid="mqtt-status" />
-          )}
-          {connection && (
-            <Button
-              size="sm"
-              variant="ghost"
-              onClick={() => void handleDelete()}
-              title="Delete connection"
-              aria-label="Delete connection"
-              className="h-7 w-7 p-0 rounded-sp-btn"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-            </Button>
-          )}
-          {connection && (
-            <PrimaryAction
-              state={isConnected ? 'live' : canConnect ? 'idle' : 'busy'}
-              label="Connect"
-              icon={<Plug aria-hidden="true" />}
-              onAction={() => void handleConnect()}
-              onCancel={() => void handleDisconnect()}
-              onDisconnect={() => void handleDisconnect()}
-              busyLabel="Connecting…"
-            />
+    <div className="flex flex-1 flex-col gap-pane overflow-hidden px-pane pb-pane pt-1 short:overflow-y-auto">
+      <Floater
+        radius="pill"
+        className="sp-target-bar sp-target-bar-dense flex h-11 shrink-0 items-center gap-2 px-2"
+      >
+        <div className="sp-target-url flex min-w-0 flex-1 items-center gap-1">
+          {canConnect ? (
+            <>
+              <VariableUrlInput
+                value={connection.brokerUrl}
+                onValueChange={(brokerUrl) => updateConnection(connection.id, { brokerUrl })}
+                variableScope="request"
+                placeholder="mqtt://localhost:1883"
+                aria-label="MQTT broker URL"
+                className="h-7 flex-1"
+                textClassName="px-1.5 text-sp-13 placeholder:italic"
+              />
+              <HelpTip label="Broker URL">
+                Use mqtt:// or ws://, or mqtts:// or wss:// for TLS. A WebSocket URL can include a
+                path.
+              </HelpTip>
+            </>
+          ) : (
+            <span className="truncate px-1.5 font-mono text-sp-13 text-sp-text">
+              <VariableText text={connection.brokerUrl} />
+            </span>
           )}
         </div>
+        <CountToggle
+          label="Options"
+          count={mqttOptionsCount(connection)}
+          expanded={optionsOpen}
+          onToggle={() => setOptionsOpen(!optionsOpen)}
+        />
+        <MqttCodeButton connection={connection} sample={draft} />
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() => void handleDelete()}
+          title="Delete connection"
+          aria-label="Delete connection"
+          className="h-7 w-7 rounded-sp-btn p-0"
+        >
+          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+        </Button>
+        {connection.status === 'reconnecting' && (
+          <ConnectionStatusBadge status={connection.status} data-testid="mqtt-status" />
+        )}
+        <PrimaryAction
+          state={isConnected ? 'live' : canConnect ? 'idle' : 'busy'}
+          label="Connect"
+          icon={<Plug aria-hidden="true" />}
+          onAction={() => void handleConnect()}
+          onCancel={() => void handleDisconnect()}
+          onDisconnect={() => void handleDisconnect()}
+          busyLabel="Connecting…"
+          disabled={!connection.brokerUrl}
+        />
       </Floater>
       <ConnectErrorBanner error={connectError.error} />
       <DeleteDialog />
-
-      {!connection ? (
-        <div className="flex flex-1 min-h-0">
-          <ResponseEmptyState message="No MQTT connection. Open a new MQTT tab to start sending and receiving messages." />
-        </div>
-      ) : (
-        <Tabs
-          value={activeTab}
-          onValueChange={setActiveTab}
-          className="flex min-h-0 flex-1 flex-col gap-pane"
-        >
-          <MqttTabStrip
-            messages={appendedVersion(connection.messages.length, connection.droppedCount)}
-            subscriptions={connection.subscriptions.length}
-          />
-
+      <StreamSplit
+        config={optionsOpen && options}
+        log={
           <MqttMessagesPanel
             connection={connection}
             messageFilter={messageFilter}
-            msgPerSec={msgPerSec}
             onClearMessages={() => clearMessages(connection.id)}
             onMessageFilterChange={setMessageFilter}
             onSearchQueryChange={setSearchQuery}
-            onSelectMessage={handleSelectMessage}
-            freezeControl={
-              <FreezeToggle frozen={paused} newCount={newCount} onChange={setPaused} />
-            }
+            onSelectMessage={setSelectedMessageId}
+            frozen={paused}
+            onFrozenChange={setPaused}
             newCount={newCount}
-            rapidStream={rapidStream}
             searchQuery={searchQuery}
             selectedMessage={selectedMessage}
-            selectedMessageId={selectedMessageId}
             filteredMessages={filteredMessages}
             visibleMessages={visibleMessages}
+            compose={compose}
           />
-
-          <TabsContent value="publish" className="m-0 flex min-h-0 flex-1 flex-col gap-pane">
-            <Floater radius="panel" className="relative max-h-[40%] shrink-0 overflow-auto p-3">
-              <MessageTemplateList<MqttPublishTemplate>
-                templates={templates}
-                onChange={(next) => updateConnection(connection.id, { templates: next })}
-                onLoad={(t) => {
-                  setPubTopic(t.topic);
-                  setPubPayload(t.payload);
-                  setPubQos(t.qos);
-                  setPubRetain(t.retain);
-                }}
-                onSend={(t) => void publish(t)}
-                createFromComposer={createTemplate}
-                canSend={isConnected}
-                describe={(t) => `${t.topic} · QoS ${t.qos}${t.retain ? ' · retain' : ''}`}
-                noun="publish"
-                plural="publishes"
-              />
-            </Floater>
-            <Floater radius="panel" className="relative min-h-0 overflow-auto p-3 space-y-3">
-              <div className="space-y-2">
-                <Label htmlFor="mqtt-pub-topic" className="text-xs sp-label">
-                  Topic
-                </Label>
-                <Input
-                  id="mqtt-pub-topic"
-                  value={pubTopic}
-                  onChange={(event) => setPubTopic(event.target.value)}
-                  placeholder="restura/test"
-                  className="h-8 text-xs font-mono"
-                  style={{ color: pubTopic ? MQTT_GREEN : undefined }}
-                />
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-2">
-                  <Label htmlFor="mqtt-pub-qos" className="text-xs sp-label">
-                    QoS
-                  </Label>
-                  <Select
-                    value={String(pubQos)}
-                    onValueChange={(value) => setPubQos(Number(value) as MqttQoS)}
-                  >
-                    <SelectTrigger id="mqtt-pub-qos" className="h-8 text-xs">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      <SelectItem value="0">0 — at most once</SelectItem>
-                      <SelectItem value="1">1 — at least once</SelectItem>
-                      <SelectItem value="2">2 — exactly once</SelectItem>
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-2">
-                  <p className="text-xs sp-label">Retain</p>
-                  <div className="flex items-center gap-2 h-8">
-                    <Switch
-                      id="mqtt-pub-retain"
-                      checked={pubRetain}
-                      onCheckedChange={setPubRetain}
-                    />
-                    <Label htmlFor="mqtt-pub-retain" className="text-xs">
-                      Retain message on broker
-                    </Label>
-                  </div>
-                </div>
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="mqtt-pub-payload" className="text-xs sp-label">
-                  Payload
-                </Label>
-                <Textarea
-                  id="mqtt-pub-payload"
-                  value={pubPayload}
-                  onChange={(event) => setPubPayload(event.target.value)}
-                  onKeyDown={(event) => {
-                    // Ctrl/Cmd+Enter publishes, matching the WebSocket / Socket.IO composers.
-                    if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) {
-                      event.preventDefault();
-                      if (isConnected && pubTopic) void handlePublish();
-                    }
-                  }}
-                  aria-describedby="mqtt-pub-hint"
-                  className="font-mono text-xs"
-                  rows={8}
-                  placeholder={
-                    publishSettings.format === 'hex'
-                      ? 'de ad be ef'
-                      : publishSettings.format === 'base64'
-                        ? '3q2+7w=='
-                        : undefined
-                  }
-                />
-              </div>
-              <MqttPublishOptions
-                settings={publishSettings}
-                onChange={setPublishSettings}
-                isV5={isV5}
-                serverTopicAliasMaximum={connection.serverTopicAliasMaximum}
-              />
-              <MqttPublishActions
-                isV5={isV5}
-                canPublish={isConnected && !!pubTopic}
-                requestPending={pendingRequestId !== null}
-                error={publishError}
-                onPublish={() => void handlePublish()}
-                onRequest={() => void handleRequest()}
-                onCancelRequest={() => void handleCancelRequest()}
-              />
-            </Floater>
-          </TabsContent>
-
-          <MqttSubscriptionsPanel
-            isV5={isV5}
-            subOptions={subOptions}
-            onSubOptionsChange={setSubOptions}
-            subIdentifier={subIdentifier}
-            onSubIdentifierChange={setSubIdentifier}
-            isConnected={isConnected}
-            onSubscribe={handleSubscribe}
-            onUnsubscribe={handleUnsubscribe}
-            onSubQosChange={setSubQos}
-            onSubTopicChange={setSubTopic}
-            subQos={subQos}
-            subTopic={subTopic}
-            subscriptions={connection.subscriptions}
-          />
-          <MqttConnectionForm
-            key={connection.id}
-            connection={connection}
-            passwordDraft={passwordDraft}
-            passphraseDraft={passphraseDraft}
-            onPasswordDraftChange={setPasswordDraft}
-            onPassphraseDraftChange={setPassphraseDraft}
-            onPickTlsFile={pickTlsFile}
-            onUpdateConnection={(patch) => updateConnection(connection.id, patch)}
-            onUpdateLwt={(lwt) => updateLwt(connection.id, lwt)}
-            onUpdateTls={(tls) => updateTls(connection.id, tls)}
-            onAuthDataCommit={(value) => void handleAuthDataCommit(value)}
-          />
-        </Tabs>
-      )}
+        }
+      />
     </div>
   );
 }

@@ -1,9 +1,10 @@
-import { type ReactNode, useId } from 'react';
+import { useId } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { DraftNumberInput } from '@/components/shared/DraftNumberInput';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
+import { OptionSection, OptionsPane, OptionToggle } from '@/components/shared/StreamSplit';
 import { Input } from '@/components/ui/input';
-import { CodeEditorFrame, ToggleField } from '@/components/ui/spatial';
+import { Segmented } from '@/components/ui/spatial';
 import { parseAuthJson } from '@/features/socketio/lib/socketioAuth';
 import {
   type SocketIOConnection,
@@ -11,9 +12,12 @@ import {
   useSocketIOStore,
 } from '@/features/socketio/store/useSocketIOStore';
 import { isElectron } from '@/lib/shared/platform';
-import { cn } from '@/lib/shared/utils';
 
 const TRANSPORTS: SocketIOTransport[] = ['websocket', 'polling'];
+const TRANSPORT_LABELS: Record<SocketIOTransport, string> = {
+  websocket: 'WebSocket',
+  polling: 'HTTP polling',
+};
 
 /** How many options differ from a fresh connection — drives the Options toggle count. */
 export function countConfiguredOptions(c: SocketIOConnection): number {
@@ -26,7 +30,8 @@ export function countConfiguredOptions(c: SocketIOConnection): number {
     c.query.length +
     c.extraHeaders.length +
     (c.path && c.path !== '/socket.io' ? 1 : 0) +
-    (c.transports.length === 1 ? 1 : 0)
+    (c.transports.length === 1 ? 1 : 0) +
+    (c.autoReconnect ? 0 : 1)
     // forceNew is not counted (or offered): every connect already creates a
     // fresh Manager, so the saved option has no effect (capabilities/socketio.ts).
   );
@@ -39,7 +44,6 @@ function NumberField({
   max,
   step = 1,
   onChange,
-  disabled,
 }: {
   label: string;
   value: number;
@@ -47,42 +51,43 @@ function NumberField({
   max: number;
   step?: number;
   onChange: (v: number) => void;
-  disabled?: boolean;
 }) {
   const id = useId();
   return (
     <label htmlFor={id} className="flex flex-col gap-1">
-      <span className="text-sp-11 text-sp-muted">{label}</span>
+      <span className="sp-label">{label}</span>
       <DraftNumberInput
         id={id}
         min={min}
         max={max}
         step={step}
         value={value}
-        disabled={disabled}
         toSaved={(typed) => {
           // Integer fields (step 1) must stay integers — the desktop IPC schema rejects fractions.
           const n = step === 1 ? Math.round(typed) : typed;
           return Math.min(max, Math.max(min, n));
         }}
         onValueChange={onChange}
-        className="h-7 w-28 bg-sp-surface-lo border border-sp-line px-2 font-mono text-sp-12 text-sp-text"
+        className="h-7 w-28 px-2 font-mono text-sp-12"
       />
     </label>
   );
 }
 
-const SectionLabel = ({ children }: { children: ReactNode }) => (
-  <span className="text-sp-11 font-medium text-sp-muted">{children}</span>
-);
-
 /**
- * Connection options pane (SIO-3/4): handshake auth (key/value or JSON),
- * query, extraHeaders, path, transports, reconnection tuning and timeout
- * (forceNew is not offered: every connect already creates a new manager). Edited while disconnected; persisted with the connection
- * (templates stored unresolved).
+ * Options of a Socket.IO connection (SIO-3/4): handshake auth (key/value or
+ * JSON), query, headers, path, transports, reconnecting and timeout (forceNew is
+ * not offered: every connect already creates a new manager). Edited while
+ * disconnected; persisted with the connection (templates stored unresolved).
  */
-export function SocketIOConnectionOptions({ connection }: { connection: SocketIOConnection }) {
+export function SocketIOConnectionOptions({
+  connection,
+  live = false,
+}: {
+  connection: SocketIOConnection;
+  /** Connecting or connected: the options were read at connect time, so they are locked. */
+  live?: boolean;
+}) {
   const { setKv, update } = useSocketIOStore(
     useShallow((s) => ({ setKv: s.setKv, update: s.updateConnectionField }))
   );
@@ -108,31 +113,26 @@ export function SocketIOConnectionOptions({ connection }: { connection: SocketIO
   };
 
   return (
-    <div className="flex flex-col gap-3" data-testid="socketio-connection-options">
-      <div>
-        <div className="flex items-center gap-2">
-          <SectionLabel>Auth (handshake payload)</SectionLabel>
-          <div className="flex-1" />
-          <div className="inline-flex gap-0.5 rounded-sp-btn border border-sp-line bg-sp-surface-lo p-0.5">
-            {(['kv', 'json'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={connection.authMode === mode}
-                onClick={() => update(id, 'authMode', mode)}
-                className={cn(
-                  'h-6 px-2 rounded-sp-chip text-sp-12 font-medium transition-colors',
-                  connection.authMode === mode
-                    ? 'sp-lozenge text-sp-text'
-                    : 'text-sp-muted hover:bg-sp-hover'
-                )}
-              >
-                {mode === 'kv' ? 'Key/value' : 'JSON'}
-              </button>
-            ))}
-          </div>
-        </div>
-        <div className="mt-1">
+    <OptionsPane>
+      {live && <p className="text-sp-12 text-sp-muted">Disconnect to change these options.</p>}
+      <fieldset disabled={live} className="contents" data-testid="socketio-connection-options">
+        <OptionSection
+          title="Auth"
+          aside={
+            <Segmented
+              size="sm"
+              className="ml-2"
+              ariaLabel="Auth format"
+              disabled={live}
+              value={connection.authMode}
+              onChange={(mode) => update(id, 'authMode', mode)}
+              options={[
+                { value: 'kv', label: 'Key/value' },
+                { value: 'json', label: 'JSON' },
+              ]}
+            />
+          }
+        >
           {connection.authMode === 'kv' ? (
             // Key/value auth is sent as typed — no {{var}} resolution.
             <KeyValueTable
@@ -143,145 +143,120 @@ export function SocketIOConnectionOptions({ connection }: { connection: SocketIO
             />
           ) : (
             <>
-              <CodeEditorFrame gutter={false} className="h-28">
-                <textarea
-                  value={connection.authJson}
-                  onChange={(e) => update(id, 'authJson', e.target.value)}
-                  placeholder={'{ "token": "{{token}}", "user": { "id": 1 } }'}
-                  aria-label="Auth payload (JSON)"
-                  spellCheck={false}
-                  className="block h-full w-full resize-none bg-transparent text-sp-text font-mono text-sp-12 outline-none placeholder:text-sp-dim"
-                />
-              </CodeEditorFrame>
-              <p
-                className="mt-1 font-mono text-sp-11"
-                style={{ color: authJsonError ? 'var(--color-danger)' : undefined }}
-              >
-                {authJsonError
-                  ? `JSON error: ${authJsonError}`
-                  : 'Any JSON object. {{variables}} are resolved at connect time.'}
-              </p>
+              <textarea
+                value={connection.authJson}
+                onChange={(e) => update(id, 'authJson', e.target.value)}
+                placeholder={'{ "token": "{{token}}", "user": { "id": 1 } }'}
+                aria-label="Auth payload (JSON)"
+                spellCheck={false}
+                className="block h-28 w-full resize-y rounded-sp-btn bg-sp-field p-3 font-mono text-sp-12 text-sp-text outline-none placeholder:text-sp-dim focus-visible:ring-2 focus-visible:ring-sp-accent"
+              />
+              {authJsonError && (
+                <p className="text-sp-12 text-danger">JSON error: {authJsonError}</p>
+              )}
             </>
           )}
-        </div>
-      </div>
+        </OptionSection>
 
-      <div>
-        <SectionLabel>Query params</SectionLabel>
-        <div className="mt-1">
+        <OptionSection title="Query params">
           <KeyValueTable
             items={connection.query}
             onChange={(items) => setKv(id, 'query', items)}
             itemLabel="query param"
             addLabel="Add query param"
           />
-        </div>
-      </div>
+        </OptionSection>
 
-      <div>
-        <SectionLabel>Headers (extraHeaders)</SectionLabel>
-        <div className="mt-1">
+        <OptionSection title="Headers">
           <KeyValueTable
             items={connection.extraHeaders}
             onChange={(items) => setKv(id, 'extraHeaders', items)}
             itemLabel="header"
             addLabel="Add header"
           />
-        </div>
-        {headersIgnoredOnWeb && (
-          <p className="mt-1 text-sp-11" style={{ color: 'var(--color-warning)' }}>
-            Browsers drop custom headers on the WebSocket transport — use polling only, or the
-            desktop app.
-          </p>
-        )}
-      </div>
+          {headersIgnoredOnWeb && (
+            <p className="text-sp-12 text-warning">
+              Browsers do not send custom headers over WebSocket. Use only HTTP polling, or the
+              desktop app.
+            </p>
+          )}
+        </OptionSection>
 
-      <div className="flex flex-wrap items-end gap-4">
-        <label className="flex flex-col gap-1">
-          <span className="text-sp-11 text-sp-muted">Path</span>
-          <Input
-            value={connection.path}
-            onChange={(e) => update(id, 'path', e.target.value)}
-            onBlur={(e) => {
-              const v = e.target.value.trim();
-              update(id, 'path', !v ? '/socket.io' : v.startsWith('/') ? v : `/${v}`);
-            }}
-            placeholder="/socket.io"
-            aria-label="Engine.IO path"
-            className="h-7 w-40 bg-sp-surface-lo border border-sp-line px-2 font-mono text-sp-12 text-sp-text"
-          />
-        </label>
-        <div className="flex flex-col gap-1">
-          <span className="text-sp-11 text-sp-muted">Transports</span>
-          <div className="flex items-center gap-3 h-7">
-            {TRANSPORTS.map((t) => (
-              <span key={t} className="flex items-center gap-1.5">
-                <ToggleField
-                  size="sm"
-                  checked={connection.transports.includes(t)}
-                  onChange={(on) => toggleTransport(t, on)}
-                  ariaLabel={`Transport ${t}`}
-                />
-                <span className="font-mono text-sp-12 text-sp-text">{t}</span>
-              </span>
-            ))}
-          </div>
-        </div>
-        <NumberField
-          label="Timeout (ms)"
-          value={connection.timeout}
-          min={1}
-          max={120_000}
-          onChange={(v) => update(id, 'timeout', v)}
-        />
-      </div>
-
-      <div className="flex flex-wrap items-end gap-4">
-        <div className="flex flex-col gap-1">
-          <span className="text-sp-11 text-sp-muted">Reconnection</span>
-          <span className="flex items-center h-7">
-            <ToggleField
-              size="sm"
-              checked={connection.autoReconnect}
-              onChange={(v) => update(id, 'autoReconnect', v)}
-              ariaLabel="Reconnection"
+        <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+          <label className="flex flex-col gap-1">
+            <span className="sp-label">Path</span>
+            <Input
+              value={connection.path}
+              onChange={(e) => update(id, 'path', e.target.value)}
+              onBlur={(e) => {
+                const v = e.target.value.trim();
+                update(id, 'path', !v ? '/socket.io' : v.startsWith('/') ? v : `/${v}`);
+              }}
+              placeholder="/socket.io"
+              aria-label="Engine.IO path"
+              className="h-7 w-40 px-2 font-mono text-sp-12"
             />
-          </span>
+          </label>
+          <NumberField
+            label="Timeout (ms)"
+            value={connection.timeout}
+            min={1}
+            max={120_000}
+            onChange={(v) => update(id, 'timeout', v)}
+          />
+          {TRANSPORTS.map((t) => (
+            <OptionToggle
+              key={t}
+              label={TRANSPORT_LABELS[t]}
+              checked={connection.transports.includes(t)}
+              onChange={(on) => toggleTransport(t, on)}
+              disabled={live}
+            />
+          ))}
         </div>
-        <NumberField
-          label="Attempts"
-          value={connection.reconnectionAttempts}
-          min={0}
-          max={100}
-          disabled={!connection.autoReconnect}
-          onChange={(v) => update(id, 'reconnectionAttempts', v)}
-        />
-        <NumberField
-          label="Delay (ms)"
-          value={connection.reconnectionDelay}
-          min={0}
-          max={60_000}
-          disabled={!connection.autoReconnect}
-          onChange={(v) => update(id, 'reconnectionDelay', v)}
-        />
-        <NumberField
-          label="Max delay (ms)"
-          value={connection.reconnectionDelayMax}
-          min={0}
-          max={300_000}
-          disabled={!connection.autoReconnect}
-          onChange={(v) => update(id, 'reconnectionDelayMax', v)}
-        />
-        <NumberField
-          label="Randomization"
-          value={connection.randomizationFactor}
-          min={0}
-          max={1}
-          step={0.1}
-          disabled={!connection.autoReconnect}
-          onChange={(v) => update(id, 'randomizationFactor', v)}
-        />
-      </div>
-    </div>
+
+        <div className="space-y-2">
+          <OptionToggle
+            label="Auto-reconnect"
+            checked={connection.autoReconnect}
+            onChange={(v) => update(id, 'autoReconnect', v)}
+            disabled={live}
+          />
+          {connection.autoReconnect && (
+            <div className="flex flex-wrap items-end gap-x-4 gap-y-3">
+              <NumberField
+                label="Attempts"
+                value={connection.reconnectionAttempts}
+                min={0}
+                max={100}
+                onChange={(v) => update(id, 'reconnectionAttempts', v)}
+              />
+              <NumberField
+                label="Delay (ms)"
+                value={connection.reconnectionDelay}
+                min={0}
+                max={60_000}
+                onChange={(v) => update(id, 'reconnectionDelay', v)}
+              />
+              <NumberField
+                label="Max delay (ms)"
+                value={connection.reconnectionDelayMax}
+                min={0}
+                max={300_000}
+                onChange={(v) => update(id, 'reconnectionDelayMax', v)}
+              />
+              <NumberField
+                label="Randomization"
+                value={connection.randomizationFactor}
+                min={0}
+                max={1}
+                step={0.1}
+                onChange={(v) => update(id, 'randomizationFactor', v)}
+              />
+            </div>
+          )}
+        </div>
+      </fieldset>
+    </OptionsPane>
   );
 }

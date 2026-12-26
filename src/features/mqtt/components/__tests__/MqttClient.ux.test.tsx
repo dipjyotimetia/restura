@@ -90,7 +90,7 @@ describe('MqttClient UX', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete connection' }));
     const dialog = await screen.findByRole('alertdialog');
     expect(useMqttStore.getState().connections[id]).toBeDefined();
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete' }));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Delete connection' }));
     await waitFor(() => expect(useMqttStore.getState().connections[id]).toBeUndefined());
     expect(hoisted.disconnect).toHaveBeenCalledWith(id);
   });
@@ -101,7 +101,7 @@ describe('MqttClient UX', () => {
       useMqttStore.getState().addMessage(id, received('one'));
     });
     render(<MqttClient />);
-    fireEvent.click(screen.getByRole('button', { name: 'Freeze message view' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pause updates' }));
     act(() => {
       useMqttStore.getState().addMessage(id, received('two'));
     });
@@ -112,7 +112,7 @@ describe('MqttClient UX', () => {
     });
     expect(screen.queryByText('one')).toBeNull();
     expect(screen.getByText('No messages match the current filter.')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Resume live messages' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resume updates' }));
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search messages' }), {
       target: { value: '' },
     });
@@ -128,7 +128,9 @@ describe('MqttClient UX', () => {
       );
     });
     render(<MqttClient />);
-    expect(screen.getByText('Showing last 1,000 — 2 older dropped')).toBeTruthy();
+    expect(
+      screen.getByText('Showing the last 1,000 messages. Older ones removed: 2.')
+    ).toBeTruthy();
   });
 
   it('labels log controls for assistive tech (S9)', () => {
@@ -139,7 +141,7 @@ describe('MqttClient UX', () => {
     render(<MqttClient />);
     expect(screen.getByRole('log', { name: 'MQTT messages' })).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'Filter messages' })).toBeTruthy();
-    expect(screen.getByTestId('mqtt-status')).toHaveTextContent('Connected');
+    expect(screen.getByRole('button', { name: 'Disconnect' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Clear messages' }));
     expect(useMqttStore.getState().connections[id]?.messages).toEqual([]);
   });

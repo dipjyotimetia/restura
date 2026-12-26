@@ -37,7 +37,9 @@ describeOrSkip('Desktop MQTT (live EMQX broker)', () => {
     await switchMode(page, 'mqtt');
 
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
-    await expect(page.getByText('Connected').first()).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
 
     // Subscribe BEFORE publishing — MQTT only delivers live messages to existing
     // subscriptions (no replay).
@@ -45,7 +47,9 @@ describeOrSkip('Desktop MQTT (live EMQX broker)', () => {
     const subPanel = page.getByRole('tabpanel');
     await subPanel.getByPlaceholder(/sensors\/#/).fill('restura/#');
     await subPanel.getByRole('button', { name: 'Subscribe', exact: true }).click();
-    await expect(subPanel.getByText('subscribed')).toBeVisible({ timeout: 10_000 });
+    await expect(subPanel.getByText('Subscribed', { exact: true })).toBeVisible({
+      timeout: 10_000,
+    });
 
     await page.getByRole('tab', { name: /Publish/ }).click();
     const pubPanel = page.getByRole('tabpanel');
@@ -53,13 +57,12 @@ describeOrSkip('Desktop MQTT (live EMQX broker)', () => {
     await pubPanel.locator('textarea').fill('hello-mqtt-live');
     await pubPanel.getByRole('button', { name: 'Publish', exact: true }).click();
 
-    // Messages tab: the publish logs a 'sent' row, and the broker redelivers it
+    // The log above: the publish logs a 'sent' row, and the broker redelivers it
     // to our matching subscription as a 'received' row — two rows carry the
     // payload, proving the real publish + subscribe round-trip (fail-when-broken:
     // a transport regression yields fewer than two).
-    await page.getByRole('tab', { name: /Messages/ }).click();
-    await expect(page.getByText('hello-mqtt-live').first()).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText('hello-mqtt-live')).toHaveCount(2, { timeout: 15_000 });
+    const log = page.getByRole('log', { name: 'MQTT messages' });
+    await expect(log.getByText('hello-mqtt-live')).toHaveCount(2, { timeout: 15_000 });
 
     await page
       .getByRole('button', { name: /Disconnect/ })
@@ -92,16 +95,23 @@ describeOrSkip('Desktop MQTT (live EMQX broker)', () => {
     await expect(publish.getByRole('alert')).toContainText(/wildcard/i);
 
     const properties = page.getByLabel('User properties (key=value per line)').first();
-    await page.getByRole('tab', { name: 'Connection', exact: true }).click();
+    const openAdvanced = async () => {
+      await page.getByRole('button', { name: 'Options', exact: true }).click();
+      await page
+        .getByRole('region', { name: 'Connection options' })
+        .getByText('Advanced', { exact: true })
+        .click();
+    };
     await page
       .getByRole('button', { name: /Disconnect/ })
       .first()
       .click();
+    await openAdvanced();
     await properties.click();
     await page.keyboard.type('tab=one');
     await expect(properties).toHaveValue('tab=one');
     await switchMode(page, 'mqtt');
-    await page.getByRole('tab', { name: 'Connection', exact: true }).click();
+    if (!(await properties.isVisible())) await openAdvanced();
     await expect(properties).toHaveValue('');
   });
 
@@ -117,13 +127,14 @@ describeOrSkip('Desktop MQTT (live EMQX broker)', () => {
       // renderer→main update to settle before constructing the outbound client.
       await page.waitForTimeout(250);
       await switchMode(page, 'mqtt');
-      await page.getByRole('tab', { name: 'Connection', exact: true }).click();
       // The default bypass list covers localhost but not broker.localhost;
       // the proxy maps this deterministic loopback name back to 127.0.0.1.
       await page.getByPlaceholder('mqtt://localhost:1883').fill('mqtt://broker.localhost:1883');
       await page.getByRole('button', { name: 'Connect', exact: true }).click();
 
-      await expect(page.getByText('Connected').first()).toBeVisible({ timeout: 15_000 });
+      await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible({
+        timeout: 15_000,
+      });
       expect(socks.connectCount(), 'MQTT CONNECT tunnelled through SOCKS5').toBeGreaterThanOrEqual(
         1
       );

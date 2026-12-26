@@ -81,12 +81,12 @@ describe('FreezeToggle', () => {
   it('toggles and shows the new-message count only while frozen', async () => {
     const onChange = vi.fn();
     const { rerender } = render(<FreezeToggle frozen={false} newCount={3} onChange={onChange} />);
-    await userEvent.click(screen.getByRole('button', { name: 'Freeze message view' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Pause updates' }));
     expect(onChange).toHaveBeenCalledWith(true);
     expect(screen.queryByText('3 new')).not.toBeInTheDocument();
 
     rerender(<FreezeToggle frozen newCount={3} onChange={onChange} />);
-    expect(screen.getByRole('button', { name: 'Resume live messages' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Resume updates' })).toHaveAttribute(
       'aria-pressed',
       'true'
     );
@@ -150,7 +150,7 @@ describe('MessageLogToolbar', () => {
     const onClear = vi.fn();
     render(<Harness onClear={onClear} />);
     await userEvent.type(screen.getByRole('searchbox', { name: 'Search messages' }), 'tick');
-    await userEvent.click(screen.getByRole('button', { name: 'Freeze message view' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Pause updates' }));
     await act(async () => {
       await userEvent.click(screen.getByRole('button', { name: 'Clear messages' }));
     });

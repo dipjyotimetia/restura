@@ -102,11 +102,13 @@ test.describe('WebSocket flow', () => {
     await expect(connect).toBeEnabled();
 
     // Auto-reconnect is on by default.
+    await page.getByRole('button', { name: /^Options/ }).click();
     await expect(page.getByRole('switch', { name: 'Auto-reconnect' })).toBeChecked();
   });
 
   test('lets the user toggle auto-reconnect', async ({ app: page }) => {
     await switchMode(page, 'ws');
+    await page.getByRole('button', { name: /^Options/ }).click();
     const toggle = page.getByRole('switch', { name: 'Auto-reconnect' });
     await expect(toggle).toBeChecked();
     await toggle.click();
@@ -118,13 +120,11 @@ test.describe('SSE flow', () => {
   test('shows event log controls', async ({ app: page }) => {
     await switchMode(page, 'sse');
 
-    // Start is disabled until URL is filled — clear the default echo URL first.
+    // Connect is disabled until URL is filled — clear the default echo URL first.
     await page.getByRole('textbox', { name: 'SSE endpoint URL' }).fill('');
-    await expect(page.getByRole('button', { name: 'Start SSE stream' })).toBeDisabled();
-    // No separate Stop button while disconnected — the URL bar swaps between
-    // Start/Stop rather than rendering both (the duplicate Stop control in the
-    // stats row was removed for this reason).
-    await expect(page.getByRole('button', { name: 'Stop SSE stream' })).not.toBeVisible();
-    await expect(page.getByText('Event timeline')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeDisabled();
+    // One button: it says Disconnect only while there is something to disconnect.
+    await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).not.toBeVisible();
+    await expect(page.getByRole('log', { name: 'SSE events' })).toBeVisible();
   });
 });

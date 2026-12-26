@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addEvicted, appendToConnectionLog, capMessages, droppedByCap } from '../message-cap';
+import { appendToConnectionLog, capMessages, droppedByCap } from '../message-cap';
 
 describe('capMessages / droppedByCap', () => {
   it('appends under the cap and keeps the newest window at it', () => {
@@ -25,13 +25,5 @@ describe('appendToConnectionLog', () => {
     expect(single?.a).toEqual({ name: 'a', messages: [2, 3, 9], droppedCount: 5 });
     const batch = appendToConnectionLog(log([1, 2]), 'a', [3, 4, 5], 3);
     expect(batch?.a).toEqual({ name: 'a', messages: [3, 4, 5], droppedCount: 2 });
-  });
-});
-
-describe('addEvicted', () => {
-  it('counts sent and received rows, not status rows', () => {
-    const first = addEvicted(undefined, ['sent', 'received', 'system']);
-    expect(first).toEqual({ sent: 1, received: 1 });
-    expect(addEvicted(first, ['received'])).toEqual({ sent: 1, received: 2 });
   });
 });

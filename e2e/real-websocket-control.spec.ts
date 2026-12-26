@@ -15,7 +15,7 @@ test.describe('Real WebSocket control frames (web)', () => {
     await switchMode(page, 'ws');
     await page.getByRole('textbox', { name: 'WebSocket URL' }).fill(`${servers.ws.url}/echo`);
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
-    await expect(page.getByTestId('websocket-status')).toHaveText(/Connected/, {
+    await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible({
       timeout: 10_000,
     });
 
@@ -26,7 +26,7 @@ test.describe('Real WebSocket control frames (web)', () => {
     await page.getByRole('button', { name: 'Disconnect with close code' }).click();
     await page.getByLabel('Code (1000 or 3000-4999)').fill('4002');
     await page.getByLabel('Reason (optional)').fill('bye-web');
-    await page.getByRole('button', { name: 'Close with code' }).click();
+    await page.getByRole('button', { name: 'Disconnect with this code' }).click();
 
     await expect
       .poll(() => servers.ws.clientCloses(), { timeout: 10_000 })
@@ -53,6 +53,11 @@ test.describe('Real WebSocket control frames (web)', () => {
         )
         .first()
     ).toBeVisible({ timeout: 10_000 });
+    // The options say what the server accepted, too.
+    await page.getByRole('button', { name: /^Options/ }).click();
+    const options = page.getByRole('region', { name: 'Connection options' });
+    await expect(options.getByText('Subprotocol in use')).toBeVisible();
+    await expect(options.getByText('restura.echo.v1', { exact: true })).toBeVisible();
     await page.getByRole('button', { name: 'Disconnect', exact: true }).click();
   });
 });

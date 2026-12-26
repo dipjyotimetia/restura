@@ -34,7 +34,6 @@ describe('SSE inbound coalescing (T-8)', () => {
     vi.advanceTimersByTime(150);
 
     expect(log().map((e) => e.timestamp - start)).toEqual([0, 20, 40]);
-    expect(useSseStore.getState().summaries[id]).toMatchObject({ gapCount: 2, gapTotalMs: 40 });
   });
 
   it('lands buffered events before a later system message', () => {

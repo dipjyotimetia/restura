@@ -53,7 +53,7 @@ test.describe('Desktop WebSocket', () => {
     await expect(
       page
         .getByRole('button')
-        .filter({ hasText: '← rx' })
+        .filter({ hasText: 'Received' })
         .filter({ hasText: '00 ff 48 69 80' })
         .first()
     ).toBeVisible({ timeout: 10_000 });

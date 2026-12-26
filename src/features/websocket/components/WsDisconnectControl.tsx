@@ -1,9 +1,4 @@
-import {
-  closeFrameError,
-  utf8ByteLength,
-  WS_DEFAULT_CLOSE_CODE,
-  WS_MAX_CLOSE_REASON_BYTES,
-} from '@shared/protocol/websocket-control';
+import { closeFrameError, WS_DEFAULT_CLOSE_CODE } from '@shared/protocol/websocket-control';
 import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { Input } from '@/components/ui/input';
@@ -34,7 +29,6 @@ export function WsDisconnectControl({ onDisconnect }: WsDisconnectControlProps) 
 
   const code = codeText.trim() === '' ? Number.NaN : Number(codeText);
   const error = closeFrameError(code, reason);
-  const reasonBytes = utf8ByteLength(reason);
 
   const submit = () => {
     if (error) return;
@@ -55,7 +49,7 @@ export function WsDisconnectControl({ onDisconnect }: WsDisconnectControlProps) 
           <button
             type="button"
             aria-label="Disconnect with close code"
-            title="Disconnect with a custom close code and reason"
+            title="Disconnect with close code"
             className={MENU_BUTTON}
           >
             <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -69,8 +63,7 @@ export function WsDisconnectControl({ onDisconnect }: WsDisconnectControlProps) 
               submit();
             }}
           >
-            <span className="text-sp-12 font-medium text-sp-text">Close frame</span>
-            <label htmlFor="ws-close-code" className="text-sp-11 text-sp-muted">
+            <label htmlFor="ws-close-code" className="text-sp-12 text-sp-text">
               Code (1000 or 3000-4999)
             </label>
             <Input
@@ -80,30 +73,22 @@ export function WsDisconnectControl({ onDisconnect }: WsDisconnectControlProps) 
               onChange={(e) => setCodeText(e.target.value)}
               className="h-7 font-mono text-sp-12"
             />
-            <label htmlFor="ws-close-reason" className="text-sp-11 text-sp-muted">
+            <label htmlFor="ws-close-reason" className="text-sp-12 text-sp-text">
               Reason (optional)
             </label>
             <Input
               id="ws-close-reason"
               value={reason}
               onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g. test complete"
               className="h-7 font-mono text-sp-12"
             />
-            <div className="flex items-center gap-2 text-sp-11">
-              <span
-                className={error ? 'text-danger' : 'text-sp-dim'}
-                role={error ? 'alert' : undefined}
-              >
-                {error ?? 'Sent in the close frame to the server.'}
-              </span>
-              <span className="flex-1" />
-              <span className="font-mono tabular-nums text-sp-dim">
-                {reasonBytes}/{WS_MAX_CLOSE_REASON_BYTES} B
-              </span>
-            </div>
+            {error && (
+              <p role="alert" className="text-sp-12 text-danger">
+                {error}
+              </p>
+            )}
             <button type="submit" disabled={error !== null} className={SUBMIT_BUTTON}>
-              Close with code
+              Disconnect with this code
             </button>
           </form>
         </PopoverContent>

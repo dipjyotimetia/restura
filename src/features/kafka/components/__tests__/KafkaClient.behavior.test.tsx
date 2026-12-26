@@ -1,5 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getKafkaProduceDraft, setKafkaProduceDraft } from '@/lib/shared/streaming/composerDrafts';
 import type { KafkaConnection } from '../../store/useKafkaStore';
@@ -36,6 +37,8 @@ vi.mock('@/features/kafka/lib/kafkaManager', async (importOriginal) => {
 vi.mock('../../hooks/useKafkaConnection', () => ({
   useKafkaConnection: () => ({
     isDesktop: mocks.isDesktop,
+    activeTabId: 'tab-1',
+    ensureConnectionForTab: vi.fn(),
     activeConnectionId: mocks.connection?.id ?? null,
     connection: mocks.connection,
     removeConnection: mocks.removeConnection,
@@ -53,11 +56,7 @@ vi.mock('../KafkaAdminPanel', () => ({
   KafkaAdminPanel: () => null,
 }));
 vi.mock('../KafkaMessagesPanel', () => ({
-  KafkaMessagesPanel: ({ onPausedChange }: { onPausedChange: (paused: boolean) => void }) => (
-    <button type="button" onClick={() => onPausedChange(true)}>
-      Pause view from panel
-    </button>
-  ),
+  KafkaMessagesPanel: ({ compose }: { compose: ReactNode }) => compose,
 }));
 vi.mock('../KafkaProducerPanel', () => ({
   KafkaProducerPanel: (props: {
@@ -74,7 +73,7 @@ vi.mock('../KafkaProducerPanel', () => ({
     setProduceValueSubject: (value: { subject: string; version: number | 'latest' }) => void;
     setProduceKeySubject: (value: { subject: string; version: number | 'latest' }) => void;
     setProduceTombstone: (value: boolean) => void;
-    onPublish: () => void;
+    onProduce: () => void;
   }) => (
     <div>
       <button
@@ -109,8 +108,8 @@ vi.mock('../KafkaProducerPanel', () => ({
       <button type="button" onClick={() => props.setProduceValueEncoding('base64' as 'json')}>
         Configure base64 value
       </button>
-      <button type="button" onClick={props.onPublish}>
-        Publish from panel
+      <button type="button" onClick={props.onProduce}>
+        Produce from panel
       </button>
     </div>
   ),
@@ -232,7 +231,7 @@ describe('KafkaClient orchestration', () => {
     render(<KafkaClient />);
 
     await user.click(screen.getByRole('button', { name: 'Configure structured record' }));
-    await user.click(screen.getByRole('button', { name: 'Publish from panel' }));
+    await user.click(screen.getByRole('button', { name: 'Produce from panel' }));
     expect(mocks.produce).toHaveBeenLastCalledWith({
       connectionId: connection.id,
       topic: 'orders',
@@ -249,7 +248,7 @@ describe('KafkaClient orchestration', () => {
     });
 
     await user.click(screen.getByRole('button', { name: 'Configure tombstone' }));
-    await user.click(screen.getByRole('button', { name: 'Publish from panel' }));
+    await user.click(screen.getByRole('button', { name: 'Produce from panel' }));
     expect(mocks.produce).toHaveBeenLastCalledWith(
       expect.objectContaining({ value: null, topic: 'orders' })
     );
@@ -260,7 +259,7 @@ describe('KafkaClient orchestration', () => {
     render(<KafkaClient />);
 
     await user.click(screen.getByRole('button', { name: 'Configure subjects' }));
-    await user.click(screen.getByRole('button', { name: 'Publish from panel' }));
+    await user.click(screen.getByRole('button', { name: 'Produce from panel' }));
     expect(mocks.produce).toHaveBeenLastCalledWith(
       expect.objectContaining({
         value: '{"event":"created"}',
@@ -273,7 +272,7 @@ describe('KafkaClient orchestration', () => {
 
     mocks.produce.mockClear();
     await user.click(screen.getByRole('button', { name: 'Configure base64 value' }));
-    await user.click(screen.getByRole('button', { name: 'Publish from panel' }));
+    await user.click(screen.getByRole('button', { name: 'Produce from panel' }));
     expect(mocks.produce).not.toHaveBeenCalled();
   });
 
@@ -331,7 +330,7 @@ describe('KafkaClient orchestration', () => {
     });
     const user = userEvent.setup();
     render(<KafkaClient />);
-    await user.click(screen.getByRole('button', { name: 'Publish from panel' }));
+    await user.click(screen.getByRole('button', { name: 'Produce from panel' }));
     expect(mocks.produce).toHaveBeenLastCalledWith(
       expect.objectContaining({ topic: 'orders', key: 'k-1', value: 'seeded' })
     );
@@ -348,8 +347,8 @@ describe('KafkaClient orchestration', () => {
   it('renders the native desktop guidance when Kafka is unavailable in the browser', () => {
     mocks.isDesktop = false;
     render(<KafkaClient />);
-    expect(screen.getByText('Kafka is a desktop-only feature')).toBeVisible();
-    expect(screen.getByRole('link', { name: /Download the desktop app/ })).toHaveAttribute(
+    expect(screen.getByText('Kafka needs the desktop app.')).toBeVisible();
+    expect(screen.getByRole('link', { name: 'Download desktop app' })).toHaveAttribute(
       'href',
       'https://github.com/dipjyotimetia/restura/releases/latest'
     );
