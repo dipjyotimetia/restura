@@ -32,7 +32,7 @@ These steps use the web app at [restura.dev](https://restura.dev/app/). The desk
 
 <Steps>
 
-1. Click the **Save** button (top right of the request).
+1. Press `Cmd+S` (`Ctrl+S` on Linux/Windows), or right-click the tab and choose **Save to collection…**.
 2. Pick **New collection**, name it `Playground`, then save.
 3. The request now appears in the **Collections** sidebar on the left.
 
@@ -57,7 +57,7 @@ The placeholder is resolved when you send. If you switch to another environment,
 
 ## Try another protocol
 
-Click the protocol picker to the left of the URL (it says `HTTP`) and pick another protocol:
+Click **+** after the last tab and pick another protocol:
 
 - **GraphQL.** Try `https://echo.restura.dev/graphql` with the query `{ echo(message: "hello") { message timestamp } }`.
 - **gRPC.** Point at `https://echo.restura.dev`, load the schema with server reflection, and call `UnaryEcho` or `ServerStreamingEcho` on `echo.v1.EchoService`. The echo server speaks the Connect protocol. For other servers you need reflection or a `.proto` file.
