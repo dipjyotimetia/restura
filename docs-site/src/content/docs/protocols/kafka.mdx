@@ -23,7 +23,7 @@ There is no public broker, so this uses [echo-local](/testing/local-stack/), whi
    { "event": "signup", "plan": "free" }
    ```
 
-3. Switch to **Consume**, choose the same topic, start from **Earliest**, and the message shows up with its key, partition, offset and timestamp.
+3. Switch to **Consume**, choose the same topic, choose **Earliest messages** as the start position, and the message shows up with its key, partition, offset and timestamp.
 
 
 ## What works
@@ -34,20 +34,20 @@ There is no public broker, so this uses [echo-local](/testing/local-stack/), whi
 - **Consume**: read a topic and see messages live with partition / offset / timestamp, either in read-only **Browse** mode (the default) or as a **Consumer group** member. See [Consume modes](#consume-modes).
 - **Live consumer controls**: pause and resume the whole consumer, or individual partitions assigned to it from the **Partitions** table under the consume controls (other partitions keep flowing). **Seek** one assigned partition of the running consumer to an exact offset or to the first record at or after a timestamp, without resubscribing. Seek targets are clamped to the partition's current earliest/latest offsets; a timestamp newer than every record lands at the end. While this consumer keeps the partition, a paused partition resumes from the first record it withheld (or from where you seeked it), and withheld records are never auto-committed. If a rebalance moves a paused partition to another member, its pause is dropped and the new owner starts from the group's committed offset.
 - **Smooth high-throughput consumption**: records are batched into the message view about ten times a second, and the desktop main process pauses fetching while more than 500 decoded records are waiting to be delivered (resuming at 250), so a fast topic can't swamp the UI or memory. Your own pause always wins: a drained backlog never resumes a consumer you paused.
-- **Message log**: **Freeze** holds the view while records keep arriving (a counter shows how many are new). The log keeps the newest 1,000 records per connection; once older ones are dropped a notice shows how many. Scrolling up stops autoscroll and shows a **Jump to latest** pill.
-- **Record assertions**: the flask button in the message log opens an optional script that runs in the QuickJS [script sandbox](/guides/scripts/) for every record *received* after it is enabled (editing the script starts again from the next record). The value as shown in the log is the response body (`pm.response.text()` / `pm.response.json()`; a Schema Registry record is its decoded JSON, a non-UTF-8 value is Base64, a tombstone is empty), and `pm.response.headers.get(…)` reads the record's headers plus `kafka-topic`, `kafka-partition`, `kafka-offset`, `kafka-key` and `kafka-tombstone` (these win over a record header of the same name), so `pm.test` and `pm.expect` work as in HTTP test scripts. Each record gets a pass/fail badge in the log; select it to see per-test results. The limits are the same as for WebSocket [frame assertions](/protocols/websocket/): variables are not available (`pm.environment.get` returns `undefined`), records larger than 256 KB are skipped, and at most 50 records wait per connection. Later ones are marked skipped instead of queueing. Produced records and activity rows are not evaluated. The script and its enabled state are saved with the connection and with a collection item.
+- **Message log**: **Pause updates** holds the view while records keep arriving (a counter shows how many are new). The log keeps the newest 1,000 records per connection; once older ones are dropped a notice shows how many. Scrolling up stops autoscroll and shows a **Jump to latest** pill.
+- **Message assertions**: the flask button in the message log opens an optional script that runs in the QuickJS [script sandbox](/guides/scripts/) for every record *received* after it is enabled (editing the script starts again from the next record). The value as shown in the log is the response body (`pm.response.text()` / `pm.response.json()`; a Schema Registry record is its decoded JSON, a non-UTF-8 value is Base64, a tombstone is empty), and `pm.response.headers.get(…)` reads the record's headers plus `kafka-topic`, `kafka-partition`, `kafka-offset`, `kafka-key` and `kafka-tombstone` (these win over a record header of the same name), so `pm.test` and `pm.expect` work as in HTTP test scripts. Each record gets a pass/fail badge in the log; select it to see per-test results. The limits are the same as for WebSocket [message assertions](/protocols/websocket/): variables are not available (`pm.environment.get` returns `undefined`), records larger than 256 KB are skipped, and at most 50 records wait per connection. Later ones are marked skipped instead of queueing. Produced records and system rows are not evaluated. The script and its enabled state are saved with the connection and with a collection item.
 - **Export the log**: download the current filtered messages as JSON or NDJSON (one message per line).
-- **Saved produces**: the producer keeps named produce templates per connection (key, value, encodings, tombstone, headers, partition), like MQTT's saved publishes. Save the composer, rename, reorder and delete them; click to load into the composer, or produce straight away with the send button or <kbd>Shift</kbd>+<kbd>Enter</kbd>. They are stored unresolved, so `{{variables}}` resolve at send time. They stay with the local connection and aren't part of a collection preset.
-- **Shortcuts and errors**: <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Enter</kbd> in the value editor produces. A failed connect shows its error inline above the panel; it clears when you try again. Deleting a connection asks first, since it disconnects and removes its settings and message log.
-- **Topic inspector**: per-partition earliest/latest watermarks (and the approximate message count) plus the topic's broker config.
-- **Consumer-group inspector**: members and state, committed offset per partition, and **consumer lag** (the topic's log end minus the group's committed offset). Lag is computed on demand for any group, without an active subscription.
+- **Saved messages**: **Saved** in the producer keeps named messages per connection (key, value, encodings, tombstone, headers, partition), as MQTT does. Save the composer, rename, reorder and delete them; click to load into the composer, or produce straight away with the **Send** button or <kbd>Shift</kbd>+<kbd>Enter</kbd>. They are stored unresolved, so `{{variables}}` resolve at send time. They stay with the local connection and aren't part of a collection preset.
+- **Shortcuts and errors**: <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>Enter</kbd> in the value editor produces. A failed connect shows its error above the message log; it clears when you try again. Deleting a connection asks first, since it disconnects and removes its settings and message log.
+- **Topic inspector**: click a topic under **Admin** for the first and next offset of each partition (and the approximate message count) plus the topic's broker config.
+- **Consumer-group inspector**: click a group under **Admin** for its members, committed offset per partition, and **consumer lag** (the topic's log end minus the group's committed offset). Lag is computed on demand for any group, without an active subscription.
 - **Reset consumer-group offsets**: for one committed topic or **all committed topics** of the group (committed topics that have since been deleted are skipped and listed), to:
-  - **earliest** / **latest**: the partition's log start or end;
-  - **specific**: explicit per-partition offsets (single topic only);
-  - **date/time**: each partition's first record at or after the chosen local time (Kafka `ListOffsets` by timestamp). A partition with no record at or after that time resets to **latest**;
-  - **shift by ±N**: move each committed offset forward or back, clamped to the partition's earliest/latest range. Partitions without a committed offset are skipped and listed (they keep following the consumer's `auto.offset.reset`).
+  - **Earliest** / **Latest**: the partition's log start or end;
+  - **Specific offsets**: explicit per-partition offsets (single topic only);
+  - **Date and time**: each partition's first record at or after the chosen local time (Kafka `ListOffsets` by timestamp). A partition with no record at or after that time resets to **latest**;
+  - **Shift by records**: move each committed offset forward or back, clamped to the partition's earliest/latest range. Partitions without a committed offset are skipped and listed (they keep following the consumer's `auto.offset.reset`).
 
-  **Preview** runs a dry run and shows current → new offsets per partition (with clamp/fallback notes) without committing anything; **Reset** asks for confirmation and then shows the applied offsets.
+  **Preview reset** runs a dry run and shows current → new offsets per partition (with clamp/fallback notes) without committing anything; **Reset offsets** asks for confirmation and then shows the applied offsets.
 - **Delete committed offsets**: remove the group's committed offsets for one topic or all committed topics (KIP-496 `OffsetDelete`), confirm-gated. Consumers then fall back to `auto.offset.reset`.
 
   Resetting and deleting offsets both require an **inactive group** (no members, not rebalancing): Restura checks this before writing and the broker enforces it too.
@@ -57,42 +57,42 @@ There is no public broker, so this uses [echo-local](/testing/local-stack/), whi
   - `PLAIN`, `SCRAM-SHA-256`, and `SCRAM-SHA-512` use a username and password.
   - `OAUTHBEARER` with a **static token** (no automatic refresh), or with the OAuth 2.0 **client-credentials** flow (token endpoint, client ID, client secret, and an optional scope). The desktop app fetches the token and refreshes it once less than a quarter of its lifetime (at least 30 seconds) remains, so broker re-authentication always gets a fresh token. The token endpoint must use `https` (plain `http` only for `localhost` or a private IP) and follows the same [SSRF policy](/architecture/security/) as HTTP requests.
   - `AWS_MSK_IAM`: access keys (optional session token) or a named AWS profile; signed with SigV4 and sent as MSK's OAUTHBEARER token. Requires `SASL_SSL`, and the bootstrap brokers must be MSK endpoints in the chosen region. For PrivateLink or custom DNS, turn on **Allow non-AWS broker hostnames**. Only do this for brokers you control, because the signed token is sent to every broker in the list.
-  - `GSSAPI` (Kerberos): listed but **not available in this build**: it has not been tested against a Kerberos-enabled broker yet.
+  - `GSSAPI` (Kerberos): **not available in this build**. It has not been tested against a Kerberos-enabled broker yet.
 
   The OAuth client secret and AWS keys are stored as OS-keychain handles scoped to Kafka; the UI never reads them back. SASL passwords, static OAuth tokens, TLS key passphrases and Schema Registry passwords and tokens are stored the same way, as main-process secret handles bound to the connection. The connect request carries only the handle, and the desktop main process resolves it just before dialling. If a stored credential is gone, the connect fails with *Stored Kafka credential is missing — re-enter it* rather than sending an empty value. Values saved by older versions move into a handle the first time the connection is used.
 - **TLS**: pick `SSL` for TLS without SASL (encryption plus optional client-certificate mTLS), or layer it under `SASL_SSL`; server certificate validation either way. The CA, certificate and key files you pick are read by the desktop main process at connect (only from your home, documents or app-data folders, and never from credential directories such as `~/.ssh`), so key material never passes through the UI.
 - **Compression**: choose `none`, gzip, snappy, lz4 or zstd in the producer; it isn't negotiated automatically.
-- **Save to a collection**: **Save to Collection** on a Kafka tab stores a shareable *connection preset* (brokers, auth mode, TLS paths, client id, produce topic / key / payload template / headers, consumer group and topics). Opening it from the sidebar opens this panel prefilled. Passwords, OAuth tokens, and key passphrases stay in the encrypted secret-handle store and are never exported. The main process copies them between the connection and the preset. See [Kafka and MQTT connection presets](/guides/collections/#kafka-and-mqtt-connection-presets).
+- **Save to a collection**: **Save to Collection** on a Kafka tab stores a shareable *connection preset* (brokers, auth mode, TLS paths, client id, produce topic / key / payload template / headers, consumer group and topics). Opening it from the sidebar opens a prefilled Kafka tab. Passwords, OAuth tokens, and key passphrases stay in the encrypted secret-handle store and are never exported. The main process copies them between the connection and the preset. See [Kafka and MQTT connection presets](/guides/collections/#kafka-and-mqtt-connection-presets).
 - **`{{variables}}`**: bootstrap brokers and the SASL username (at connect), consumer group and topics (at subscribe), and the produced topic, key, value and header names/values (at send) are resolved with the same scopes as HTTP. In **JSON** mode a value substituted inside a string literal is JSON-escaped. Unresolved names are sent literally and flagged in the message log; secret values are masked in the logged copy.
 - **Desktop secret variables**: a variable stored in the OS keychain or an external secret manager can be used in the bootstrap brokers and SASL username, and in a produced message's topic, UTF-8 or schema key and value (JSON-escaped inside a JSON string) and header names / values. The app never reads its value: the token stays `{{name}}` in the message log, the main process puts the value in just before it goes to the broker, and the value is removed from consumed messages, admin results and errors. A variable whose own value spells another secret's `{{token}}` is refused, and an error names the variable, never its value. Consumer groups and topics, Base64 keys / values, and batch, stream and transaction produces don't take secret variables.
 - **Confluent Schema Registry**: point a connection at a registry URL (HTTP Basic or Bearer auth, HTTPS with your custom CA / mTLS); produce schema-encoded **keys and values** by **subject + version** (or `latest`) or by raw schema ID, browse subjects and view schemas, and consume with automatic Avro / Protobuf / JSON decode of both. Follows the Confluent wire format (verified against the official Confluent serializers). See [Kafka Schema Registry](/protocols/kafka-schema-registry/).
 
 ## Producing, consuming and administering
 
-**Producer** (produce tab)
+**Producer** (**Produce** tab)
 
-- **Modes**: **Single** record, **Batch** (a JSON array of typed records sent together), **Stream** (open a stream, write batches to it, close it) and **Transaction**.
-- **Transactions**: set a **Transactional ID** (this also turns on the idempotent producer; reconnect to apply), then **Begin transaction**, **Send batch in transaction** as often as you like, and **Commit** or **Abort**.
+- **Modes**: **Single record**, **Batch** (a JSON array of records sent together), **Stream** (open a stream, write batches to it, close it) and **Transaction**.
+- **Transactions**: set a **Transactional ID** (this also turns on the idempotent producer; reconnect to apply), then **Begin transaction**, **Add batch to transaction** as often as you like, and **Commit transaction** or **Abort transaction**.
 - **Acks**: pick `0`, `1` or `-1` (all in-sync replicas). **Idempotent producer** turns on exactly-once-per-partition de-duplication and locks acks to `-1`; reconnect to apply it.
-- **Compression**: per produce, as above.
-- **Tombstone**: in Single mode, send the record with a Kafka `null` value (compacted topics treat it as a delete marker).
+- **Compression**: as above. Acks, compression and the idempotent producer are under **Producer settings**.
+- **Tombstone**: in **Single record** mode, **Send a null value (tombstone)** sends a Kafka `null` value (compacted topics treat it as a delete marker).
 
-**Consumer** (consume tab)
+**Consumer** (**Consume** tab)
 
-- **Commit**: automatic, or **Manual per message** (a commit button on each delivered record).
-- **Isolation**: read uncommitted or **Read committed**.
+- **Commit offsets**: automatically, or **One message at a time** (a **Commit offset** button on each selected record).
+- **Isolation** (under **Advanced**, like the settings below): read uncommitted or **Read committed**.
 - **Group protocol**: **Classic**, or **Consumer** (the KIP-848 protocol; needs a broker that supports it, and adds an optional **Remote assignor**).
-- **Missing commit fallback**: when starting from the committed offset: **Latest**, **Earliest** or **Fail**.
-- **Performance tuning** (collapsed): static member ID, session / rebalance / heartbeat timeouts, auto-commit interval, fetch min / max bytes (total and per partition), max wait and stream high-water mark. Blank fields use the client library's defaults.
+- **If no offset is committed**: when starting from the committed offset, start at the latest, start at the earliest, or fail.
+- **Performance**: static member ID, session / rebalance / heartbeat timeouts, auto-commit interval, fetch min / max bytes (total and per partition), max wait and stream high-water mark. Blank fields use the client library's defaults.
 - **Pause / resume and seek**: see [What works](#what-works). Lag and rebalance events are shown for consumer-group mode.
 
-**Admin** (desktop only, per connection)
+**Admin** (the **Admin** button in the target bar)
 
-- **Topics**: create (name, partitions, replication factor) and delete topics (confirm-gated), plus the topic inspector's partition watermarks and broker config.
-- **Advanced admin** (collapsed sections under the admin panel):
+- **Topics**: create (name, partitions, replication factor) and delete topics (confirm-gated), plus the topic inspector's partition offsets and broker config.
+- **Advanced administration** (collapsed sections):
   - **Cluster metadata**: describe the cluster (brokers, controller, ID).
-  - **Advanced topic operations**: increase a topic's partition count and alter a topic config (both with a *Validate* dry run before applying), and delete records before an offset on one partition.
-  - **ACLs**: describe, create and delete ACLs from typed ACL/filter JSON.
+  - **Topic partitions, config and records**: increase a topic's partition count and alter a topic config (both with a *Validate* dry run before applying), and delete records before an offset on one partition.
+  - **ACLs**: describe, create and delete ACLs from ACL or filter JSON.
   - **Client quotas**: describe, validate and apply the producer byte-rate quota (`producer_byte_rate`) for a user entity.
 
 Writes in the advanced sections need you to type a confirmation phrase such as `ALTER <topic>`, `DELETE RECORDS <topic>`, `CREATE ACL`, `DELETE ACLS`, or `ALTER QUOTAS`. The desktop main process checks the phrase again before it calls the broker. Admin actions run with the connection's own credentials, so the broker's ACLs decide what succeeds.
@@ -104,13 +104,13 @@ The **Consume** tab has a mode toggle. New Kafka tabs start in **Browse**.
 | | Browse (read-only) | Consumer group |
 | --- | --- | --- |
 | Joins or creates a consumer group | No | Yes, using the **Consumer group ID** |
-| Commits offsets | Never | Automatically, or per message with **Manual per message** |
+| Commits offsets | Never | Automatically, or per message with **One message at a time** |
 | Needs `GROUP` ACLs | No, only `READ` on the topic | Yes |
 | Start positions | Latest, earliest, **last N per partition**, specific offset, timestamp | Committed offset (with a fallback), latest, earliest, specific offset, timestamp |
 | Stop condition | Optional **Stop after N records** | Runs until you unsubscribe |
 | Lag, rebalance and member events | Not available because there's no group | Shown |
 
-**Browse** is for looking at data. Restura assigns the partitions directly and reads them with the Kafka `ListOffsets` and `Fetch` APIs. It never sends `FindCoordinator`, `JoinGroup` or `OffsetCommit`. So you can look at a shared or production cluster without leaving anything behind: no `restura-…` group appears in `kafka-consumer-groups --list`, and nothing is committed. The panel shows a **Read-only — no group** badge, and the group, commit and rebalance settings are hidden.
+**Browse** is for looking at data. Restura assigns the partitions directly and reads them with the Kafka `ListOffsets` and `Fetch` APIs. It never sends `FindCoordinator`, `JoinGroup` or `OffsetCommit`. So you can look at a shared or production cluster without leaving anything behind: no `restura-…` group appears in `kafka-consumer-groups --list`, and nothing is committed. The group, commit and rebalance settings are hidden.
 
 - **Last N per partition** starts each partition at `max(earliest, latest − N)` and then keeps streaming new records. An empty partition starts at its end.
 - **Timestamp** starts each partition at its first record at or after that time. A partition with nothing that new starts at its end and waits for new records.
@@ -138,7 +138,7 @@ The global connection policy is applied to **every** bootstrap broker, including
 
 - Set the **client ID** (defaults to `restura-<first 8 characters of the connection id>`) to make your activity easy to spot in broker logs.
 - For schema-encoded payloads, set the connection's **Schema Registry URL**, then pick a **value** and/or **key** subject (or schema ID) when producing. The field is parsed as JSON and Confluent-encoded, and it is decoded again automatically on consume. You can't use schema encoding and raw Base64 on the same field.
-- Partition pause and live seek are emulated on top of the client library, which has no native per-partition pause or mid-stream seek: a paused partition is still fetched, but its records are discarded before decoding, and a seek or partition resume briefly swaps the consumer's fetch stream. The consumer stays in its group, so there's no rebalance. After a seek, partitions newly assigned by a later rebalance start from the group's committed offset (or the missing-commit fallback).
+- Partition pause and live seek are emulated on top of the client library, which has no native per-partition pause or mid-stream seek: a paused partition is still fetched, but its records are discarded before decoding, and a seek or partition resume briefly swaps the consumer's fetch stream. The consumer stays in its group, so there's no rebalance. After a seek, partitions newly assigned by a later rebalance start from the group's committed offset (or the **If no offset is committed** setting).
 - **Automatic commit** commits only records that actually reached the message view. It commits every second by default (or at the configured auto-commit interval) and again on unsubscribe or disconnect. Records withheld from a paused partition, or still waiting to be decoded, are never committed.
 - Commits are last-write-wins at the broker: after seeking a partition **backwards**, the next automatic commit moves the group's committed offset back too, so other group members (and a later resubscribe) re-read from there.
 - Use **JSON** mode to validate a JSON document before publishing its UTF-8 text. Use **Base64 bytes** for arbitrary binary payloads; Restura accepts canonical Base64 only and displays consumed non-UTF-8 fields as Base64 so they can be copied without byte loss.
