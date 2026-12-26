@@ -115,7 +115,7 @@ const type = (label: RegExp, value: string) =>
 const drafts = () => JSON.parse(screen.getByTestId('drafts').textContent ?? '{}');
 
 describe('KafkaSaslFields', () => {
-  it('edits PLAIN/SCRAM username + password draft and lists every mechanism', () => {
+  it('edits PLAIN/SCRAM username + password draft and lists every mechanism that works', () => {
     render(
       <Harness initial={{ mechanism: 'PLAIN', username: '', password: KAFKA_SECRET_SENTINEL }} />
     );
@@ -125,14 +125,13 @@ describe('KafkaSaslFields', () => {
       'SCRAM-SHA-256',
       'SCRAM-SHA-512',
       'OAUTHBEARER',
+      // GSSAPI is left out: untested against a Kerberos broker.
       'AWS_MSK_IAM',
-      'GSSAPI',
     ]);
-    // GSSAPI is shown but not selectable: untested against a Kerberos broker.
-    const gssapi = options.find((o) => o.value === 'GSSAPI')!;
-    expect(gssapi.disabled).toBe(true);
-    expect(gssapi.textContent).toMatch(/not available in this build/);
-    expect(screen.getByPlaceholderText(/Password \(stored/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Password')).toHaveAttribute(
+      'placeholder',
+      'Stored. Leave blank to keep it.'
+    );
     type(/^Username$/, 'alice');
     type(/^Password$/, 'pw');
     expect(latestSasl).toMatchObject({ username: 'alice' });
@@ -151,7 +150,7 @@ describe('KafkaSaslFields', () => {
     fireEvent.change(selects()[1]!, { target: { value: 'client-credentials' } });
     expect(drafts().password).toBe('');
     type(/^Token endpoint/, 'https://idp/token');
-    type(/^Client ID$/, 'cid');
+    type(/^OAuth client ID$/, 'cid');
     type(/^Client secret$/, 'cs');
     type(/^Scope/, 'kafka');
     expect(latestSasl).toEqual({
@@ -180,14 +179,21 @@ describe('KafkaSaslFields', () => {
         }}
       />
     );
-    expect(screen.getByPlaceholderText(/Client secret \(stored securely/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Client secret')).toHaveAttribute(
+      'placeholder',
+      'Stored. Leave blank to keep it.'
+    );
     unmount();
     render(<Harness initial={{ mechanism: 'OAUTHBEARER', token: KAFKA_SECRET_SENTINEL }} />);
-    expect(screen.getByPlaceholderText(/Token \(stored/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Bearer token')).toHaveAttribute(
+      'placeholder',
+      'Stored. Leave blank to keep it.'
+    );
   });
 
   it('edits GSSAPI names for an existing GSSAPI config and warns that it is untested', () => {
     render(<Harness initial={{ mechanism: 'GSSAPI', serviceName: 'kafka' }} />);
+    expect(selects()[0]).toHaveValue('GSSAPI');
     type(/^Kerberos service name/, 'kafka-svc');
     type(/^Client principal/, 'alice@CORP');
     expect(latestSasl).toEqual({
@@ -209,7 +215,7 @@ describe('KafkaSaslFields', () => {
     type(/^AWS region/, 'us-east-1');
     type(/^Access key ID$/, 'AKIA');
     type(/^Secret access key$/, 'sk');
-    type(/^Session token \(optional\)$/, 'st');
+    type(/^Session token$/, 'st');
     expect(latestSasl).toEqual({
       mechanism: 'AWS_MSK_IAM',
       region: 'us-east-1',
@@ -226,7 +232,7 @@ describe('KafkaSaslFields', () => {
       credentialSource: 'profile',
     });
     expect(drafts().drafts).toEqual({});
-    type(/^Profile name/, 'msk-dev');
+    type(/^Profile name$/, 'msk-dev');
     expect(latestSasl).toMatchObject({ credentialSource: 'profile', profile: 'msk-dev' });
   });
 
@@ -244,11 +250,11 @@ describe('KafkaSaslFields', () => {
     render(<Harness initial={msk} brokers={['attacker.example:9098']} />);
     expect(screen.getByRole('alert').textContent).toMatch(/not AWS MSK endpoints/);
     expect(screen.queryByRole('note')).toBeNull();
-    fireEvent.click(screen.getByLabelText(/Allow non-AWS broker hostnames/));
+    fireEvent.click(screen.getByRole('switch', { name: 'Allow non-AWS broker hostnames' }));
     expect(latestSasl).toMatchObject({ allowNonAwsBrokerHosts: true });
     expect(screen.queryByRole('alert')).toBeNull();
     expect(screen.getByRole('note').textContent).toMatch(/signed AWS token/);
-    fireEvent.click(screen.getByLabelText(/Allow non-AWS broker hostnames/));
+    fireEvent.click(screen.getByRole('switch', { name: 'Allow non-AWS broker hostnames' }));
     expect(latestSasl).not.toHaveProperty('allowNonAwsBrokerHosts', true);
   });
 });

@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -86,16 +86,16 @@ describe('KafkaOffsetResetPanel', () => {
     const [scope, target] = screen.getAllByRole('combobox');
     await user.selectOptions(scope!, '*');
     // 'specific' is not offered for the all-topics scope.
-    expect(screen.queryByRole('option', { name: 'specific' })).toBeNull();
+    expect(screen.queryByRole('option', { name: 'Specific offsets' })).toBeNull();
     await user.selectOptions(target!, 'shift');
 
     const shiftInput = screen.getByLabelText('Shift by');
     await user.type(shiftInput, 'abc');
-    expect(screen.getByRole('button', { name: 'Preview' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Preview reset' })).toBeDisabled();
     await user.clear(shiftInput);
     await user.type(shiftInput, '-5');
 
-    await user.click(screen.getByRole('button', { name: 'Preview' }));
+    await user.click(screen.getByRole('button', { name: 'Preview reset' }));
     await waitFor(() =>
       expect(manager.resetGroupOffsets).toHaveBeenCalledWith({
         connectionId: 'c1',
@@ -106,9 +106,9 @@ describe('KafkaOffsetResetPanel', () => {
         dryRun: true,
       })
     );
-    expect(await screen.findByText(/Preview \(not applied\)/)).toBeVisible();
-    expect(screen.getByText(/1 skipped: orders\/P1 \(no committed offset\)/)).toBeVisible();
-    expect(screen.getByText('clamped to earliest')).toBeVisible();
+    expect(await screen.findByText('Preview. Nothing has changed yet.')).toBeVisible();
+    expect(screen.getByText('Skipped orders partition 1 (no committed offset).')).toBeVisible();
+    expect(screen.getByText('Stopped at the earliest')).toBeVisible();
     expect(onChanged).not.toHaveBeenCalled();
 
     manager.resetGroupOffsets.mockResolvedValueOnce({
@@ -117,8 +117,13 @@ describe('KafkaOffsetResetPanel', () => {
       skipped: [],
       dryRun: false,
     });
-    await user.click(screen.getByRole('button', { name: 'Reset' }));
-    await user.click(screen.getByRole('button', { name: 'Confirm reset (all topics)' }));
+    await user.click(screen.getByRole('button', { name: 'Reset offsets' }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(
+      'Reset the offsets of every committed topic?'
+    );
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Reset offsets' })
+    );
     await waitFor(() => expect(onChanged).toHaveBeenCalledOnce());
     expect(manager.resetGroupOffsets).toHaveBeenLastCalledWith({
       connectionId: 'c1',
@@ -127,7 +132,7 @@ describe('KafkaOffsetResetPanel', () => {
       to: 'shift',
       shift: -5,
     });
-    expect(await screen.findByText(/Applied/)).toBeVisible();
+    expect(await screen.findByText('Offsets reset.')).toBeVisible();
   });
 
   it('resets a single topic to a date/time as epoch milliseconds', async () => {
@@ -136,11 +141,13 @@ describe('KafkaOffsetResetPanel', () => {
     const [scope, target] = screen.getAllByRole('combobox');
     await user.selectOptions(scope!, 'orders');
     await user.selectOptions(target!, 'timestamp');
-    expect(screen.getByRole('button', { name: 'Reset' })).toBeDisabled();
-    const input = screen.getByLabelText('Reset date/time');
+    expect(screen.getByRole('button', { name: 'Reset offsets' })).toBeDisabled();
+    const input = screen.getByLabelText('Date and time');
     await user.type(input, '2026-01-02T03:04:05');
-    await user.click(screen.getByRole('button', { name: 'Reset' }));
-    await user.click(screen.getByRole('button', { name: 'Confirm reset (orders)' }));
+    await user.click(screen.getByRole('button', { name: 'Reset offsets' }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Reset offsets' })
+    );
     await waitFor(() =>
       expect(manager.resetGroupOffsets).toHaveBeenCalledWith({
         connectionId: 'c1',
@@ -157,7 +164,12 @@ describe('KafkaOffsetResetPanel', () => {
     const { onChanged } = renderPanel();
     // Default scope is the first committed topic (sorted): audit.
     await user.click(screen.getByRole('button', { name: /Delete offsets/ }));
-    await user.click(screen.getByRole('button', { name: /Confirm delete offsets \(audit\)/ }));
+    expect(screen.getByRole('alertdialog')).toHaveTextContent(
+      'Delete the committed offsets of "audit"?'
+    );
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete offsets' })
+    );
     await waitFor(() =>
       expect(manager.deleteGroupOffsets).toHaveBeenCalledWith({
         connectionId: 'c1',
@@ -165,7 +177,7 @@ describe('KafkaOffsetResetPanel', () => {
         topic: 'audit',
       })
     );
-    expect(await screen.findByText('Deleted committed offsets for 1 partition(s).')).toBeVisible();
+    expect(await screen.findByText('Deleted the committed offsets of 1 partition.')).toBeVisible();
     expect(onChanged).toHaveBeenCalledOnce();
   });
 
@@ -180,11 +192,11 @@ describe('KafkaOffsetResetPanel', () => {
     await user.selectOptions(screen.getAllByRole('combobox')[0]!, '*');
     await user.click(screen.getByRole('button', { name: /Delete offsets/ }));
     await user.click(
-      screen.getByRole('button', { name: /Confirm delete offsets \(all committed topics\)/ })
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete offsets' })
     );
     expect(
       await screen.findByText(
-        'Deleted committed offsets for 1 partition(s); skipped 1 on deleted topics.'
+        'Deleted the committed offsets of 1 partition. Skipped 1 on topics that no longer exist.'
       )
     ).toBeVisible();
   });
@@ -199,25 +211,29 @@ describe('KafkaOffsetResetPanel', () => {
     const user = userEvent.setup();
     renderPanel();
     const [scope, target] = screen.getAllByRole('combobox');
-    await user.click(screen.getByRole('button', { name: 'Reset' }));
-    await user.click(screen.getByRole('button', { name: 'Confirm reset (audit)' }));
-    expect(await screen.findByText(/Applied/)).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'Reset offsets' }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Reset offsets' })
+    );
+    expect(await screen.findByText('Offsets reset.')).toBeVisible();
     await user.selectOptions(target!, 'earliest');
     expect(screen.queryByTestId('kafka-offset-outcome')).toBeNull();
 
     await user.click(screen.getByRole('button', { name: /Delete offsets/ }));
-    await user.click(screen.getByRole('button', { name: /Confirm delete offsets/ }));
-    expect(await screen.findByText(/Deleted committed offsets/)).toBeVisible();
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete offsets' })
+    );
+    expect(await screen.findByText(/Deleted the committed offsets/)).toBeVisible();
     await user.selectOptions(scope!, 'orders');
-    expect(screen.queryByText(/Deleted committed offsets/)).toBeNull();
+    expect(screen.queryByText(/Deleted the committed offsets/)).toBeNull();
   });
 
   it('cancels pending confirmations without mutating', async () => {
     const user = userEvent.setup();
     renderPanel();
-    await user.click(screen.getByRole('button', { name: 'Reset' }));
+    await user.click(screen.getByRole('button', { name: 'Reset offsets' }));
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
-    expect(screen.getByRole('button', { name: 'Reset' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Reset offsets' })).toBeEnabled();
     await user.click(screen.getByRole('button', { name: /Delete offsets/ }));
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(screen.getByRole('button', { name: /Delete offsets/ })).toBeVisible();
@@ -260,10 +276,12 @@ describe('KafkaOffsetResetPanel', () => {
     manager.deleteGroupOffsets.mockResolvedValueOnce({ ok: false, error: 'nope' });
     const user = userEvent.setup();
     const { onChanged } = renderPanel();
-    await user.click(screen.getByRole('button', { name: 'Preview' }));
+    await user.click(screen.getByRole('button', { name: 'Preview reset' }));
     await waitFor(() => expect(manager.resetGroupOffsets).toHaveBeenCalled());
     await user.click(screen.getByRole('button', { name: /Delete offsets/ }));
-    await user.click(screen.getByRole('button', { name: /Confirm delete offsets/ }));
+    await user.click(
+      within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete offsets' })
+    );
     await waitFor(() => expect(manager.deleteGroupOffsets).toHaveBeenCalled());
     expect(screen.queryByTestId('kafka-offset-outcome')).toBeNull();
     expect(onChanged).not.toHaveBeenCalled();

@@ -103,13 +103,13 @@ describe('KafkaPartitionControls', () => {
     renderControls(makeConnection({}, [received(0, '9'), received(0, '11'), received(3, '5')]));
     const rows = screen.getAllByRole('row').slice(1);
     expect(rows.map((r) => within(r).getAllByRole('cell')[1]!.textContent)).toEqual([
-      'P0',
-      'P2',
-      'P3',
+      '0',
+      '2',
+      '3',
     ]);
     expect(within(rows[0]!).getAllByRole('cell')[2]).toHaveTextContent('3');
     expect(within(rows[0]!).getAllByRole('cell')[3]).toHaveTextContent('11');
-    expect(within(rows[2]!).getAllByRole('cell')[2]).toHaveTextContent('—');
+    expect(within(rows[2]!).getAllByRole('cell')[2]).toBeEmptyDOMElement();
   });
 
   it('explains the empty state before any assignment', () => {
@@ -208,7 +208,7 @@ describe('KafkaPartitionControls', () => {
     const old: KafkaMessage = { ...received(0, '9'), id: 'old', topic: 'payments' };
     renderControls(makeConnection({ lag: [] }, [old, received(1, '4')]));
 
-    expect(screen.getByRole('cell', { name: 'P1' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pause orders partition 1' })).toBeInTheDocument();
     expect(screen.queryByRole('cell', { name: 'payments' })).toBeNull();
   });
 

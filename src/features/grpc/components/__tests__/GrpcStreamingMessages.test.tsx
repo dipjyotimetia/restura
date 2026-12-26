@@ -53,7 +53,7 @@ describe('GrpcStreamingMessages', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: 'Search messages' }), {
       target: { value: '' },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Freeze message view' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pause updates' }));
     vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 10_000);
     rerender(
       <GrpcStreamingMessages

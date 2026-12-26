@@ -128,10 +128,10 @@ test('a login with a rotating refresh token outlives parallel sends, a cancel, a
   await page.getByRole('option', { name, exact: true }).click();
   await save.getByRole('button', { name: 'Save', exact: true }).click();
   await expect(save).toHaveCount(0);
-  await page.getByRole('button', { name: 'Start SSE stream' }).click();
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect.poll(() => paths().at(-1)).toBe('/events');
   await expect(page.getByText(/hello Bearer at-/).first()).toBeVisible();
-  await page.getByRole('button', { name: 'Stop SSE stream' }).click();
+  await page.getByRole('button', { name: /^(Cancel|Disconnect)$/ }).click();
 
   expect(idp.revoked()).toBe(false);
   expect(new Set(idp.spent()).size).toBe(idp.spent().length);

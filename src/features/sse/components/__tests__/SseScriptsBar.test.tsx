@@ -22,7 +22,8 @@ const request: SseRequest = {
   testScript: "rs.test('ok', () => {});",
 };
 
-const DEFAULT_HINT = 'Run captures events for 5 s, then runs the test script';
+/** What the bar says about a run: nothing until this tab has made one. */
+const RUN_STATUS = /Last run|Capturing events/;
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -41,7 +42,7 @@ const response = (patch: Record<string, unknown>) => ({
 function renderBar(beforeRun: () => Promise<boolean> = async () => true) {
   const onChange = vi.fn();
   render(<SseScriptsBar request={request} onChange={onChange} beforeRun={beforeRun} />);
-  return { onChange, runButton: () => screen.getByRole('button', { name: 'Run with scripts' }) };
+  return { onChange, runButton: () => screen.getByRole('button', { name: 'Run test script' }) };
 }
 
 const setActiveTab = (activeTabId: string | null) =>
@@ -66,7 +67,7 @@ describe('SseScriptsBar (#899)', () => {
     await act(async () => {});
     expect(beforeRun).not.toHaveBeenCalled();
     expect(h.run).not.toHaveBeenCalled();
-    expect(screen.getByText(DEFAULT_HINT)).toBeInTheDocument();
+    expect(screen.queryByText(RUN_STATUS)).toBeNull();
   });
 
   it('does not run when the pre-run check refuses', async () => {
@@ -133,7 +134,7 @@ describe('SseScriptsBar (#899)', () => {
     await waitFor(() => expect(h.run).toHaveBeenCalledTimes(3));
     await waitFor(() => expect(runButton()).not.toBeDisabled());
     expect(h.toastError).toHaveBeenCalledTimes(2);
-    expect(screen.getByText(DEFAULT_HINT)).toBeInTheDocument();
+    expect(screen.queryByText(RUN_STATUS)).toBeNull();
   });
 
   it('keeps the running state and last run with the tab that started it', async () => {
@@ -147,7 +148,7 @@ describe('SseScriptsBar (#899)', () => {
 
     // Another tab is not running: its Run is enabled and starts its own capture.
     setActiveTab('tab-b');
-    expect(screen.getByText(DEFAULT_HINT)).toBeInTheDocument();
+    expect(screen.queryByText(RUN_STATUS)).toBeNull();
     expect(runButton()).not.toBeDisabled();
     fireEvent.click(runButton());
     expect(await screen.findByText('Capturing events for 5 s…')).toBeInTheDocument();
@@ -162,7 +163,7 @@ describe('SseScriptsBar (#899)', () => {
 
     // Only the latest run's text is kept, and only for the tab that made it.
     setActiveTab('tab-a');
-    expect(screen.getByText(DEFAULT_HINT)).toBeInTheDocument();
+    expect(screen.queryByText(RUN_STATUS)).toBeNull();
     setActiveTab('tab-b');
     expect(screen.getByText('Last run failed: Timed out')).toBeInTheDocument();
   });
@@ -176,6 +177,6 @@ describe('SseScriptsBar (#899)', () => {
         beforeRun={async () => true}
       />
     );
-    expect(screen.getByRole('button', { name: 'Run with scripts' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Run test script' })).toBeDisabled();
   });
 });

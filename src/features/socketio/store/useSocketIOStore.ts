@@ -1,7 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { addEvicted, type EvictedCounts } from '@/lib/shared/message-cap';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import {
   clearComposerDrafts,
@@ -101,7 +100,6 @@ export interface SocketIOConnection {
   events: SocketIOEvent[];
   /** Runtime only: entries evicted by the 1,000-entry cap since the last clear. */
   droppedCount?: number;
-  evicted?: EvictedCounts | undefined; // how many of those were sent / received
   subscribedEvents: string[];
   /** Saved emits, stored unresolved — `{{var}}` is substituted at emit time. */
   templates: SocketIOEmitTemplate[];
@@ -181,16 +179,12 @@ const DEFAULT_HANDSHAKE_TIMEOUT = 20_000;
 const MAX_EVENTS_PER_CONNECTION = 1000;
 
 /** Keep the newest {@link MAX_EVENTS_PER_CONNECTION} events, counting the evicted ones. */
-function capEvents(events: SocketIOEvent[], { droppedCount = 0, evicted }: SocketIOConnection) {
+function capEvents(events: SocketIOEvent[], { droppedCount = 0 }: SocketIOConnection) {
   const over = events.length - MAX_EVENTS_PER_CONNECTION;
   if (over <= 0) return { events, droppedCount };
   return {
     events: events.slice(over),
     droppedCount: droppedCount + over,
-    evicted: addEvicted(
-      evicted,
-      events.slice(0, over).map((e) => e.direction)
-    ),
   };
 }
 
@@ -456,7 +450,7 @@ export const useSocketIOStore = create<SocketIOState>()(
           return {
             connections: {
               ...state.connections,
-              [connectionId]: { ...c, events: [], droppedCount: 0, evicted: undefined },
+              [connectionId]: { ...c, events: [], droppedCount: 0 },
             },
           };
         });
@@ -554,7 +548,6 @@ export const useSocketIOStore = create<SocketIOState>()(
               events: [], // Don't persist the event log
               ...composerRow('socketio', id),
               droppedCount: undefined,
-              evicted: undefined,
             },
           ])
         ),

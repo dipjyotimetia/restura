@@ -28,7 +28,7 @@ export function WebSocketCodeDialog({
       open={open}
       onOpenChange={onOpenChange}
       title="Generate WebSocket client code"
-      description="Uses the connection options as typed: {{variables}} stay unresolved. Browsers cannot send custom handshake headers, so only the Node.js and Python snippets include them."
+      description="Variables stay as typed. Only the Node.js and Python code includes headers, because browsers cannot send them."
       generators={websocketCodeGenerators}
       options={{
         url,
@@ -54,7 +54,7 @@ export function WebSocketCodeButton(props: {
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Generate code"
-        title="Generate client code for this connection"
+        title="Generate code"
         className="h-7 w-7 inline-flex items-center justify-center shrink-0 rounded-sp-btn text-sp-muted hover:text-sp-text hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
       >
         <Code2 className="h-3.5 w-3.5" aria-hidden="true" />

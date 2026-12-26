@@ -1,7 +1,7 @@
-import { FlaskConical } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { HelpTip } from '@/components/ui/spatial';
 import { useRequestRunner } from '@/features/registry/useRequestRunner';
 import { ScriptsDrawer } from '@/features/scripts/components/ScriptsDrawer';
 import { formatBytes, formatTime } from '@/lib/shared/utils';
@@ -25,8 +25,8 @@ function isAbort(error: unknown): boolean {
 }
 
 /**
- * Scripts for an SSE tab (#899). The live Stream keeps running without them;
- * Run makes one bounded capture through the registry runner (`sseRunRequest`)
+ * Scripts for an SSE tab (#899). The live stream keeps running without them;
+ * "Run test script" makes one bounded capture through the registry runner (`sseRunRequest`)
  * — 5 s, the request's event filter, pre-request script before connecting and
  * test script over the captured events — exactly as a collection run and
  * `restura run` do, and its test results show here.
@@ -62,11 +62,11 @@ export function SseScriptsBar({ request, onChange, beforeRun }: SseScriptsBarPro
     }
   };
 
-  const hint = running
+  const status = running
     ? 'Capturing events for 5 s…'
     : lastRun && lastRun.tabId === activeTabId
       ? lastRun.text
-      : 'Run captures events for 5 s, then runs the test script';
+      : null;
 
   return (
     <ScriptsDrawer
@@ -74,19 +74,22 @@ export function SseScriptsBar({ request, onChange, beforeRun }: SseScriptsBarPro
       testScript={request.testScript ?? ''}
       onPreRequestScriptChange={(preRequestScript) => onChange({ preRequestScript })}
       onTestScriptChange={(testScript) => onChange({ testScript })}
-      hint={hint}
+      hint={status}
       action={
-        <Button
-          variant="outline"
-          size="sm"
-          className="h-7 text-xs"
-          onClick={() => void handleRun()}
-          disabled={running || request.url.trim() === ''}
-          aria-label="Run with scripts"
-        >
-          <FlaskConical className="mr-1.5 h-3 w-3" aria-hidden="true" />
-          Run
-        </Button>
+        <>
+          <HelpTip label="running the test script">
+            Runs the pre-request script, collects events for 5 seconds, then runs the test script on
+            them.
+          </HelpTip>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => void handleRun()}
+            disabled={running || request.url.trim() === ''}
+          >
+            Run test script
+          </Button>
+        </>
       }
     />
   );

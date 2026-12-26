@@ -6,7 +6,7 @@ import { expect, test } from '../fixtures/servers';
 test('SSE: a JSON answer is named and quoted', async ({ app: page, servers }) => {
   await switchMode(page, 'sse');
   await page.getByPlaceholder('https://echo.restura.dev/sse').fill(`${servers.http.url}/json`);
-  await page.getByRole('button', { name: 'Start SSE stream' }).click();
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
   await expect(
     page
       .getByText(/The server answered 200 with application\/json, not with an event stream/)

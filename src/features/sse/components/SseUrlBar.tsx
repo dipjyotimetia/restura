@@ -1,48 +1,45 @@
-import { Code2, Play, Square } from 'lucide-react';
+import { Code2, Plug } from 'lucide-react';
 import { TargetBarIconButton } from '@/components/shared/TargetBarIconButton';
 import { UnresolvedVariablesChip } from '@/components/shared/UnresolvedVariablesChip';
 import { VariableUrlInput } from '@/components/shared/VariableUrlInput';
-import { CountToggle, Floater, ProtoChip } from '@/components/ui/spatial';
+import { ConnectionStatusBadge, CountToggle, Floater } from '@/components/ui/spatial';
 import { PrimaryAction } from '@/components/ui/spatial/PrimaryAction';
+import type { SseConnection } from '@/features/sse/store/useSseStore';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { modLabel } from '@/lib/shared/shortcuts';
 
 export interface SseUrlBarProps {
   url: string;
   onUrlChange: (url: string) => void;
-  isStreaming: boolean;
-  isConnecting: boolean;
-  onStream: () => void;
-  onStop: () => void;
+  status: SseConnection['status'];
+  reconnectAttempts: number;
+  onConnect: () => void;
+  onDisconnect: () => void;
   /** Configured headers, params, auth and non-default reconnect settings. */
   optionCount: number;
-  headersOpen: boolean;
-  onToggleHeaders: () => void;
+  optionsOpen: boolean;
+  onToggleOptions: () => void;
   /** Open the "Generate code" dialog (EventSource / fetch / cURL). */
   onCode?: () => void;
   /** `{{vars}}` the stream references that won't resolve when connecting. */
   unresolvedVariables?: ReadonlyArray<string>;
 }
 
-/**
- * SSE target bar — the same pill Floater as HTTP / WebSocket:
- * ProtoChip (SSE) › URL input (with {{var}} overlay) › unresolved chip ›
- * Options › code › PrimaryAction (Stream, live: Stop).
- */
+/** SSE target bar: the same row as WebSocket and Socket.IO. */
 export function SseUrlBar({
   url,
   onUrlChange,
-  isStreaming,
-  isConnecting,
-  onStream,
-  onStop,
+  status,
+  reconnectAttempts,
+  onConnect,
+  onDisconnect,
   optionCount,
-  headersOpen,
-  onToggleHeaders,
+  optionsOpen,
+  onToggleOptions,
   onCode,
   unresolvedVariables = [],
 }: SseUrlBarProps) {
-  const showStop = isStreaming || isConnecting;
+  const live = status !== 'disconnected';
 
   return (
     <Floater
@@ -50,17 +47,12 @@ export function SseUrlBar({
       elevation="float"
       className="sp-target-bar flex items-center gap-2 px-2 h-11 shrink-0 min-w-0"
     >
-      <ProtoChip protocol="SSE" />
-      <span className="text-sp-dim font-mono text-sp-13 select-none shrink-0" aria-hidden="true">
-        ›
-      </span>
-
       <VariableUrlInput
         value={url}
         onValueChange={onUrlChange}
         variableScope="request"
         placeholder={ECHO_URLS.sse}
-        disabled={showStop}
+        disabled={live}
         aria-label="SSE endpoint URL"
         className="sp-target-url flex-1 h-7"
         textClassName="px-1.5 text-sp-13 placeholder:italic disabled:cursor-not-allowed"
@@ -71,31 +63,35 @@ export function SseUrlBar({
       <CountToggle
         label="Options"
         count={optionCount}
-        expanded={headersOpen}
-        onToggle={onToggleHeaders}
+        expanded={optionsOpen}
+        onToggle={onToggleOptions}
       />
 
       {onCode && (
         <TargetBarIconButton
           onClick={onCode}
           label="Generate code"
-          title="Generate code for this stream"
           icon={<Code2 className="h-3.5 w-3.5" aria-hidden="true" />}
         />
       )}
 
-      {/* Connecting counts as live: Stop aborts the attempt, like Cancel. */}
+      {status === 'reconnecting' && (
+        <ConnectionStatusBadge
+          status={status}
+          attempt={reconnectAttempts}
+          data-testid="sse-status"
+        />
+      )}
+
       <PrimaryAction
-        state={showStop ? 'live' : 'idle'}
-        label="Stream"
-        icon={<Play className="h-3.5 w-3.5" aria-hidden="true" />}
+        state={status === 'connected' ? 'live' : live ? 'busy' : 'idle'}
+        label="Connect"
+        icon={<Plug aria-hidden="true" />}
         shortcut={modLabel('↵')}
-        onAction={onStream}
-        onDisconnect={onStop}
-        liveLabel="Stop"
-        liveIcon={<Square className="h-3.5 w-3.5" aria-hidden="true" />}
+        onAction={onConnect}
+        onCancel={onDisconnect}
+        onDisconnect={onDisconnect}
         disabled={url.trim().length === 0}
-        ariaLabel={{ idle: 'Start SSE stream', live: 'Stop SSE stream' }}
       />
     </Floater>
   );

@@ -1,10 +1,8 @@
 /** Presentational pieces of the Socket.IO event log (split out of SocketIOClient). */
 
-import { LogTag } from '@/components/shared/messageLog/LogParts';
 import { MessageAssertionButton } from '@/components/shared/messageLog/MessageAssertionControls';
 import {
   type SocketIOConnection,
-  type SocketIOEventDirection,
   useSocketIOStore,
 } from '@/features/socketio/store/useSocketIOStore';
 
@@ -21,8 +19,8 @@ export function SocketIOEventAssertionButton({ connection }: { connection: Socke
       example={ASSERTION_EXAMPLE}
       hint={
         <>
-          The body is the event's args as a JSON array;{' '}
-          <code className="font-mono">pm.response.headers.get('event')</code> is the event name.
+          The body is the event's arguments as a JSON array.{' '}
+          <code className="font-mono">pm.response.headers.get('event')</code> is its name.
         </>
       }
       config={connection.messageAssertion}
@@ -70,11 +68,4 @@ export function argsSize(args: unknown[]): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-export function DirTag({ direction }: { direction: SocketIOEventDirection }) {
-  if (direction === 'sent') return <LogTag color="var(--color-proto-ws)">→ tx</LogTag>;
-  if (direction === 'received') return <LogTag color="var(--color-success)">← rx</LogTag>;
-  if (direction === 'ack') return <LogTag color="var(--color-warning)">ack</LogTag>;
-  return <LogTag color="var(--color-neutral)">sys</LogTag>;
 }

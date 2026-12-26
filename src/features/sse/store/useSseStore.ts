@@ -303,7 +303,7 @@ export const useSseStore = create<SseState>()(
           };
           // Always fold incrementally: the summary covers the whole stream, not
           // the capped log, so a trim must not rebuild it (that would drop the
-          // assembled text's head and stall the counters).
+          // combined text's head).
           let summary = s.summaries[connectionId] ?? createSseStreamSummary();
           for (const record of records) {
             summary = appendSseEventToSummary(summary, record);

@@ -45,18 +45,14 @@ describe('useSseStore', () => {
     useSseStore.getState().appendEvent(id, { event: 'done', data: '' });
 
     expect(useSseStore.getState().summaries[id]).toMatchObject({
-      eventCount: 2,
-      tokenCount: 1,
-      assembledText: 'hello',
-      progress: 1,
+      combinedText: 'hello',
+      eventNames: ['done', 'token'],
     });
 
     useSseStore.getState().clearLog(id);
     expect(useSseStore.getState().summaries[id]).toMatchObject({
-      eventCount: 0,
-      tokenCount: 0,
-      assembledText: '',
-      progress: null,
+      combinedText: '',
+      eventNames: [],
     });
   });
 
@@ -72,9 +68,6 @@ describe('useSseStore', () => {
     const conn = useSseStore.getState().connections[id]!;
     expect(conn.log.length).toBeLessThanOrEqual(1000);
     const summary = useSseStore.getState().summaries[id]!;
-    expect(summary.eventCount).toBe(total + 1);
-    expect(summary.tokenCount).toBe(total + 1);
-    expect(summary.assembledText.startsWith('HEAD')).toBe(true);
-    expect(summary.assembledText.endsWith('TAIL')).toBe(true);
+    expect(summary.combinedText).toBe(`HEAD${'x'.repeat(total - 1)}TAIL`);
   });
 });

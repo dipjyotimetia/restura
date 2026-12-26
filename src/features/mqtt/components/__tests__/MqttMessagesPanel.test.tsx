@@ -1,6 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { Tabs } from '@/components/ui/tabs';
 import {
   type MqttConnection,
   type MqttMessage,
@@ -53,7 +52,6 @@ function setup(
     visible?: MqttMessage[];
     selected?: MqttMessage | null;
     paused?: boolean;
-    rapid?: boolean;
     connection?: MqttConnection;
   } = {}
 ) {
@@ -63,36 +61,31 @@ function setup(
     onMessageFilterChange: vi.fn(),
     onSearchQueryChange: vi.fn(),
     onSelectMessage: vi.fn(),
+    onFrozenChange: vi.fn(),
   };
   render(
-    <Tabs defaultValue="messages">
-      <MqttMessagesPanel
-        connection={over.connection ?? conn(messages)}
-        messageFilter="all"
-        msgPerSec={1.5}
-        freezeControl={over.paused ? <span>Paused</span> : null}
-        newCount={0}
-        rapidStream={over.rapid ?? false}
-        searchQuery=""
-        selectedMessage={over.selected ?? null}
-        selectedMessageId={over.selected?.id ?? null}
-        filteredMessages={messages}
-        visibleMessages={over.visible ?? messages}
-        {...handlers}
-      />
-    </Tabs>
+    <MqttMessagesPanel
+      connection={over.connection ?? conn(messages)}
+      messageFilter="all"
+      frozen={over.paused ?? false}
+      newCount={0}
+      searchQuery=""
+      selectedMessage={over.selected ?? null}
+      filteredMessages={messages}
+      visibleMessages={over.visible ?? messages}
+      compose={<p>Compose</p>}
+      {...handlers}
+    />
   );
   return handlers;
 }
 
 describe('MqttMessagesPanel list', () => {
-  it('shows placeholders when empty and no subscriptions / client id', () => {
+  it('is an empty log over the compose box, with no detail pane', () => {
     setup();
     expect(screen.getByText('No messages yet.')).toBeTruthy();
-    expect(screen.getByText('Select a message to inspect.')).toBeTruthy();
-    expect(screen.getByText('1.5')).toBeTruthy();
-    expect(screen.getByText('60s')).toBeTruthy();
-    expect(screen.queryByText('Paused')).toBeNull();
+    expect(screen.getByText('Compose')).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Selected message' })).toBeNull();
   });
 
   it('renders rows for text, retained, binary and error messages', () => {
@@ -102,24 +95,13 @@ describe('MqttMessagesPanel list', () => {
         msg({ id: '2', topic: '', payload: 'AQID', payloadEncoding: 'base64', qos: 2 }),
         msg({ id: '3', direction: 'system', topic: '', error: 'boom', payload: 'x' }),
       ],
-      connection: conn([msg()], {
-        clientId: 'cli',
-        subscriptions: [
-          {
-            topicFilter: 'a',
-            requestedQos: 0,
-            status: 'subscribed',
-          },
-        ],
-      }),
       paused: true,
-      rapid: true,
     });
-    expect(screen.getByText('R')).toBeTruthy();
-    expect(screen.getByText('[binary]')).toBeTruthy();
+    expect(screen.getByText('Retained')).toBeTruthy();
+    expect(screen.getByText('01 02 03')).toBeTruthy();
     expect(screen.getByText('boom')).toBeTruthy();
-    expect(screen.getByText('Paused')).toBeTruthy();
-    expect(screen.getByText('cli')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Resume updates' }));
+    expect(handlers.onFrozenChange).toHaveBeenCalledWith(false);
     expect(screen.queryByText('No messages yet.')).toBeNull();
 
     fireEvent.click(screen.getByText('hello'));
@@ -134,7 +116,9 @@ describe('MqttMessagesPanel list', () => {
 
   it('forwards filter, search and clear actions', () => {
     const handlers = setup({ messages: [msg()] });
-    fireEvent.change(screen.getByRole('combobox'), { target: { value: 'sent' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'Filter messages' }), {
+      target: { value: 'sent' },
+    });
     expect(handlers.onMessageFilterChange).toHaveBeenCalledWith('sent');
     fireEvent.change(screen.getByPlaceholderText('Search topic, payload'), {
       target: { value: 'q' },
@@ -162,15 +146,14 @@ describe('MqttMessagesPanel detail', () => {
         error: 'late error',
       }),
     });
-    expect(screen.getByText('retained')).toBeTruthy();
-    expect(screen.getByText('MQTT 5 metadata')).toBeTruthy();
+    expect(screen.getByText('Retained')).toBeTruthy();
     expect(screen.getByText('resp/t')).toBeTruthy();
     expect(screen.getByText('corr-1')).toBeTruthy();
     expect(screen.getByText('application/json')).toBeTruthy();
-    expect(screen.getByText('UTF-8 (indicator 1)')).toBeTruthy();
+    expect(screen.getByText('UTF-8 text')).toBeTruthy();
     expect(screen.getByText('12 ms')).toBeTruthy();
     expect(screen.getByText('1, 2')).toBeTruthy();
-    expect(screen.getByText('User properties (v5)')).toBeTruthy();
+    expect(screen.getByText('User properties')).toBeTruthy();
     expect(screen.getByText('x, y')).toBeTruthy();
     expect(screen.getByText('late error')).toBeTruthy();
     expect(document.body.textContent).toContain('"a": 1');
@@ -188,10 +171,10 @@ describe('MqttMessagesPanel detail', () => {
         userProperties: {},
       }),
     });
-    expect(screen.getByText('bytes (indicator 0)')).toBeTruthy();
+    expect(screen.getByText('Bytes')).toBeTruthy();
     expect(screen.getByText('7')).toBeTruthy();
     expect(screen.getByText(/\(hex\)/)).toBeTruthy();
-    expect(screen.queryByText('User properties (v5)')).toBeNull();
+    expect(screen.queryByText('User properties')).toBeNull();
     expect(screen.queryByText('Error')).toBeNull();
     expect(screen.getByText('not json {')).toBeTruthy();
   });
@@ -210,17 +193,17 @@ describe('MqttMessagesPanel detail', () => {
 
   it('omits metadata for a plain message', () => {
     setup({ selected: msg() });
-    expect(screen.queryByText('MQTT 5 metadata')).toBeNull();
-    expect(screen.queryByText('retained')).toBeNull();
+    expect(screen.queryByText('Content type')).toBeNull();
+    expect(screen.queryByText('Retained')).toBeNull();
   });
 
   it('switches a binary payload between hex and base64 views', () => {
     setup({ selected: msg({ payload: 'AQID', payloadEncoding: 'base64' }) });
-    expect(screen.getByText(/binary · 3 bytes/)).toBeTruthy();
+    expect(screen.getByText('3 bytes')).toBeTruthy();
     expect(document.body.textContent).toContain('01 02 03');
-    fireEvent.click(screen.getByRole('button', { name: 'base64' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Base64' }));
     expect(document.body.textContent).toContain('AQID');
-    fireEvent.click(screen.getByRole('button', { name: 'hex' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Hex' }));
     expect(document.body.textContent).toContain('01 02 03');
   });
 
@@ -247,7 +230,7 @@ describe('MqttMessagesPanel message assertions (#936)', () => {
     setup({ messages: [m], selected: m });
     expect(screen.getByTestId('message-assertion-badge').textContent).toBe('✗ 0/1');
     expect(screen.getByLabelText('Assertion results')).toBeTruthy();
-    expect(screen.getByText(/in range — expected 200/)).toBeTruthy();
+    expect(screen.getByText(/in range: expected 200/)).toBeTruthy();
   });
 
   it('writes the edited assertion config to the connection', () => {

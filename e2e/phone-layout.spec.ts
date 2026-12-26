@@ -13,7 +13,7 @@ test.describe('Phone layout', () => {
     ['gRPC', 'Invoke'],
     ['WebSocket', 'Connect'],
     ['Socket.IO', 'Connect'],
-    ['SSE', 'Stream'],
+    ['SSE', 'Connect'],
     ['MCP', 'Connect'],
   ] as const) {
     test(`${protocol}: the address and ${action} fit the screen`, async ({ app: page }) => {

@@ -28,7 +28,7 @@ export function capMessages<T>(
 
 /**
  * How many entries a cap of `max` evicts when `added` entries join a log of
- * `prevLength`. Stores accumulate it so logs can say "N older dropped".
+ * `prevLength`. Stores accumulate it so logs can say how many rows are gone.
  */
 export function droppedByCap(
   prevLength: number,
@@ -38,29 +38,10 @@ export function droppedByCap(
   return Math.max(0, prevLength + added - max);
 }
 
-/** Sent / received rows that a cap has already evicted, so counters keep the whole total. */
-export interface EvictedCounts {
-  sent: number;
-  received: number;
-}
-
-/** `counts` plus the directions of the rows a cap just evicted. */
-export function addEvicted(
-  counts: EvictedCounts | undefined,
-  directions: readonly string[]
-): EvictedCounts {
-  const next = { sent: counts?.sent ?? 0, received: counts?.received ?? 0 };
-  for (const direction of directions) {
-    if (direction === 'sent') next.sent++;
-    else if (direction === 'received') next.received++;
-  }
-  return next;
-}
-
 /** A connection that keeps a capped message log (Kafka, MQTT). */
 export interface CappedMessageLog<T> {
   messages: T[];
-  /** Entries evicted by the cap so far (logs say "N older dropped"). */
+  /** Entries evicted by the cap so far (logs say how many). */
   droppedCount?: number;
 }
 

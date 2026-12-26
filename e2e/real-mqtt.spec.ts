@@ -53,21 +53,23 @@ test.describe('MQTT — full flow (mocked Electron bridge)', () => {
   });
 
   test('renders the full client UI, not the desktop-only panel', async ({ app: page }) => {
-    await expect(page.getByText('MQTT is a desktop-only feature')).toHaveCount(0);
-    await expect(page.getByRole('tab', { name: /Messages/ })).toBeVisible();
+    await expect(page.getByText('MQTT needs the desktop app.')).toHaveCount(0);
+    await expect(page.getByRole('log', { name: 'MQTT messages' })).toBeVisible();
     await expect(page.getByRole('tab', { name: /Publish/ })).toBeVisible();
     await expect(page.getByRole('tab', { name: /Subscribe/ })).toBeVisible();
-    await expect(page.getByRole('tab', { name: /Connection/ })).toBeVisible();
-    // Default broker URL surfaced in the connection bar.
-    await expect(page.getByText('mqtt://localhost:1883')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Options' })).toBeVisible();
+    // The default broker URL, ready to edit in the target bar.
+    await expect(page.getByRole('textbox', { name: 'MQTT broker URL' })).toHaveValue(
+      'mqtt://localhost:1883'
+    );
   });
 
   test('connect → subscribe → publish round-trips into the message log', async ({ app: page }) => {
-    // Connect (default broker URL); the mock emits a CONNACK. Non-exact match:
-    // the status badge text node also contains an aria-hidden bullet, and
-    // "Connected" is not a substring of "Disconnected"/"Reconnecting".
+    // Connect (default broker URL); the mock emits a CONNACK.
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
-    await expect(page.getByText('Connected').first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible({
+      timeout: 10_000,
+    });
 
     // Subscribe to a wildcard filter.
     await page.getByRole('tab', { name: /Subscribe/ }).click();
@@ -75,7 +77,9 @@ test.describe('MQTT — full flow (mocked Electron bridge)', () => {
     await subPanel.getByPlaceholder(/sensors\/#/).fill('restura/#');
     await subPanel.getByRole('button', { name: 'Subscribe', exact: true }).click();
     await expect(subPanel.getByText('restura/#')).toBeVisible();
-    await expect(subPanel.getByText('subscribed')).toBeVisible({ timeout: 10_000 });
+    await expect(subPanel.getByText('Subscribed', { exact: true })).toBeVisible({
+      timeout: 10_000,
+    });
 
     // Publish to a topic the subscription matches — the mock echoes it back.
     await page.getByRole('tab', { name: /Publish/ }).click();
@@ -84,20 +88,26 @@ test.describe('MQTT — full flow (mocked Electron bridge)', () => {
     await pubPanel.locator('textarea').fill('hello-mqtt-e2e');
     await pubPanel.getByRole('button', { name: 'Publish', exact: true }).click();
 
-    // Messages log: the published message is logged as 'sent' and the loopback
+    // The log above: the published message is logged as 'sent' and the loopback
     // echo arrives as 'received' — two rows carry the payload, proving the full
     // publish + subscribe round-trip.
-    await page.getByRole('tab', { name: /Messages/ }).click();
-    await expect(page.getByText('hello-mqtt-e2e').first()).toBeVisible({ timeout: 10_000 });
-    await expect(page.getByText('hello-mqtt-e2e')).toHaveCount(2, { timeout: 10_000 });
+    const log = page.getByRole('log', { name: 'MQTT messages' });
+    await expect(log.getByText('hello-mqtt-e2e')).toHaveCount(2, { timeout: 10_000 });
+    await expect(log.getByRole('listitem').filter({ hasText: 'Received' })).toContainText(
+      'hello-mqtt-e2e'
+    );
   });
 
   test('disconnect returns the client to a disconnected state', async ({ app: page }) => {
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
-    await expect(page.getByText('Connected').first()).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible({
+      timeout: 10_000,
+    });
     await page.getByRole('button', { name: /Disconnect/ }).click();
-    await expect(page.getByText('Disconnected').first()).toBeVisible({ timeout: 10_000 });
     // Connect is offered again once fully disconnected.
-    await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Connect', exact: true })).toBeVisible({
+      timeout: 10_000,
+    });
+    await expect(page.getByRole('textbox', { name: 'MQTT broker URL' })).toBeEditable();
   });
 });

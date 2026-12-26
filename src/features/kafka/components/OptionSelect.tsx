@@ -24,6 +24,7 @@ export function OptionSelect<T extends string>({
   options,
   ariaLabel,
   className,
+  disabled = false,
 }: {
   id?: string;
   value: T;
@@ -31,9 +32,10 @@ export function OptionSelect<T extends string>({
   options: ReadonlyArray<OptionSelectOption<T>>;
   ariaLabel?: string;
   className?: string;
+  disabled?: boolean;
 }) {
   return (
-    <Select value={value} onValueChange={(next) => onValueChange(next as T)}>
+    <Select value={value} onValueChange={(next) => onValueChange(next as T)} disabled={disabled}>
       <SelectTrigger id={id} aria-label={ariaLabel} className={cn('h-8 w-full text-xs', className)}>
         <SelectValue />
       </SelectTrigger>

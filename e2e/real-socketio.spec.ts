@@ -26,8 +26,10 @@ test.describe('Real Socket.IO server', () => {
     // Default namespace ("/") is already set. Connect.
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
 
-    // Once connected the status line flips to "connected".
-    await expect(page.getByTestId('socketio-status')).toHaveText(/connected/i, { timeout: 15_000 });
+    // Once connected, the button offers to disconnect.
+    await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
 
     // Emit a `message` event with the default args `"hello"`.
     await page.getByRole('button', { name: /^Emit$/ }).click();
@@ -180,7 +182,9 @@ test.describe('Real Socket.IO server', () => {
     await page.getByRole('textbox', { name: 'Socket.IO server URL' }).fill(servers.socketio.url);
 
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
-    await expect(page.getByTestId('socketio-status')).toHaveText(/connected/i, { timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
 
     await page.getByRole('textbox', { name: 'Event name' }).fill('greet');
     await page.getByRole('textbox', { name: /Emit arguments \(JSON\)/i }).fill('"hi-from-ui"');
@@ -211,7 +215,9 @@ test.describe('Real Socket.IO server', () => {
 
     await page.getByRole('textbox', { name: 'Socket.IO server URL' }).fill(servers.socketio.url);
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
-    await expect(page.getByTestId('socketio-status')).toHaveText(/connected/i, { timeout: 15_000 });
+    await expect(page.getByRole('button', { name: 'Disconnect', exact: true })).toBeVisible({
+      timeout: 15_000,
+    });
 
     // `request-ack` makes the mock emit `question` with an ack callback.
     await page.getByRole('textbox', { name: 'Event name' }).fill('request-ack');
@@ -219,7 +225,7 @@ test.describe('Real Socket.IO server', () => {
     await page.getByRole('button', { name: /^Emit$/ }).click();
 
     const row = page.getByTestId('socketio-event-row').filter({ hasText: 'question' }).first();
-    await expect(row).toContainText('ACK?', { timeout: 10_000 });
+    await expect(row).toContainText('Needs ack', { timeout: 10_000 });
     await row.click();
 
     const reply = page.getByTestId('socketio-ack-reply');
@@ -229,7 +235,7 @@ test.describe('Real Socket.IO server', () => {
     await expect
       .poll(() => servers.socketio.serverAckReplies(), { timeout: 10_000 })
       .toEqual([[{ answer: 42 }]]);
-    await expect(row).toContainText('ACKED');
+    await expect(row).toContainText('Ack sent');
 
     await page
       .getByRole('button', { name: /Disconnect/i })

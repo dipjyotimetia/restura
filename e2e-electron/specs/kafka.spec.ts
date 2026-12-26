@@ -43,24 +43,23 @@ describeOrSkip('Desktop Kafka (live Redpanda broker)', () => {
     // Configure a transactional producer before connecting.
     await page.getByRole('tab', { name: 'Produce' }).click();
     const producerSetup = page.getByRole('tabpanel', { name: 'Produce' });
-    await producerSetup.getByRole('tab', { name: 'Transaction' }).click();
-    await producerSetup.getByPlaceholder('Stable ID; reconnect to apply').fill(`txn-${stamp}`);
+    await producerSetup.getByRole('radio', { name: 'Transaction' }).click();
+    await producerSetup.getByRole('textbox', { name: 'Transactional ID' }).fill(`txn-${stamp}`);
 
     // Connect — defaults are localhost:9092 + PLAINTEXT.
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
     await expect(page.getByRole('button', { name: /Disconnect/ })).toBeVisible({ timeout: 20_000 });
-    await expect(
-      page.getByTestId('kafka-status').filter({ hasText: /\bConnected\b/ })
-    ).toBeVisible();
 
     // Admin: create the topic deterministically (don't rely on auto-create).
-    await page.getByRole('tab', { name: /Admin/ }).click();
-    const admin = page.getByRole('tabpanel', { name: 'Admin' });
+    await page.getByRole('button', { name: 'Admin', exact: true }).click();
+    const admin = page.getByRole('region', { name: 'Kafka admin' });
     await admin.getByLabel('Topic name').fill(topic);
-    await admin.getByRole('button', { name: 'Create', exact: true }).click();
+    await admin.getByRole('button', { name: 'Create topic', exact: true }).click();
     await expect(admin.getByText(topic).first()).toBeVisible({ timeout: 15_000 });
     await admin.getByRole('searchbox', { name: 'Filter topics' }).fill(topic);
-    await expect(admin.getByText(/1 of \d+ topics/)).toBeVisible();
+    await expect(
+      admin.getByRole('list', { name: 'Kafka topics' }).getByRole('listitem')
+    ).toHaveCount(1);
     await admin.getByRole('searchbox', { name: 'Filter topics' }).clear();
     await admin.getByText('Advanced administration').scrollIntoViewIfNeeded();
     await admin.getByText('Cluster metadata').click();
@@ -72,6 +71,7 @@ describeOrSkip('Desktop Kafka (live Redpanda broker)', () => {
     await expect(admin.getByRole('status').locator('.monaco-editor .view-lines')).toContainText(
       'controllerId'
     );
+    await page.getByRole('button', { name: 'Admin', exact: true }).click();
 
     // Consume from EARLIEST so delivery doesn't depend on subscribe/produce order.
     await page.getByRole('tab', { name: 'Consume' }).click();
@@ -79,12 +79,15 @@ describeOrSkip('Desktop Kafka (live Redpanda broker)', () => {
     // New tabs default to read-only Browse; this flow exercises group commits.
     await consume.getByRole('radio', { name: 'Consumer group' }).click();
     await consume.getByPlaceholder('topic-name').fill(topic);
-    await consume.getByRole('button', { name: 'Add', exact: true }).click();
+    await consume.getByRole('button', { name: 'Add topic', exact: true }).click();
     await pickOption(consume.getByLabel('Consume start position'), 'Earliest messages');
-    await pickOption(consume.getByLabel('Commit policy'), 'Manual per message');
+    await pickOption(consume.getByLabel('Commit offsets'), 'One message at a time');
+    await consume.getByText('Advanced', { exact: true }).click();
     await pickOption(consume.getByLabel('Isolation'), 'Read committed');
     await consume.getByRole('button', { name: 'Subscribe', exact: true }).click();
-    await expect(consume.getByText('Subscription: Subscribed')).toBeVisible({ timeout: 20_000 });
+    await expect(consume.getByRole('button', { name: 'Unsubscribe', exact: true })).toBeVisible({
+      timeout: 20_000,
+    });
     await consume.getByRole('button', { name: 'Pause consumer' }).click();
     await expect(consume.getByRole('button', { name: 'Resume consumer' })).toBeVisible();
     await consume.getByRole('button', { name: 'Resume consumer' }).click();
@@ -93,35 +96,37 @@ describeOrSkip('Desktop Kafka (live Redpanda broker)', () => {
     // Produce arbitrary bytes to an explicit partition with a header.
     await page.getByRole('tab', { name: 'Produce' }).click();
     const produce = page.getByRole('tabpanel', { name: 'Produce' });
-    await produce.getByRole('tab', { name: 'Single record' }).click();
+    await produce.getByRole('radio', { name: 'Single record' }).click();
     await produce.getByPlaceholder('my-topic').fill(topic);
     await produce.getByLabel('Kafka partition').fill('0');
+    await produce.getByText('Headers', { exact: true }).click();
     await produce.getByRole('button', { name: 'Add header' }).click();
     await produce.getByRole('textbox', { name: 'Kafka header key' }).fill(headerName);
     await produce.getByRole('textbox', { name: 'Kafka header value' }).fill(headerValue);
-    await produce.getByRole('combobox', { name: 'Value payload format' }).click();
+    await produce.getByRole('combobox', { name: 'Value format' }).click();
     await page.getByRole('option', { name: 'Base64 bytes', exact: true }).click();
     await produce.getByLabel('Kafka message value').fill(value);
-    await produce.getByRole('button', { name: 'Publish' }).click();
+    await produce.getByRole('button', { name: 'Produce', exact: true }).click();
 
-    // Messages: the produce logs a 'sent' row and the consumer reads the same
+    // The log: the produce logs a 'sent' row and the consumer reads the same
     // record back as 'received' — the unique value appears exactly twice. A
     // broken consume path leaves only the 'sent' row (fail-when-broken).
-    await page.getByRole('tab', { name: /Messages/ }).click();
-    await expect(page.getByText('Activity').first()).toBeVisible();
-    await page.getByRole('button', { name: 'Freeze message view' }).click();
+    const log = page.getByRole('log', { name: 'Kafka messages' });
+    const detail = page.getByRole('region', { name: 'Selected message' });
+    await expect(log.getByText('System').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Pause updates' }).click();
     // Shared FreezeToggle (same control as WebSocket / Socket.IO / SSE / MQTT).
-    await expect(page.getByRole('button', { name: 'Resume live messages' })).toBeVisible();
-    await page.getByRole('button', { name: 'Resume live messages' }).click();
-    await expect(page.getByText(value).first()).toBeVisible({ timeout: 20_000 });
-    await expect(page.getByText(value)).toHaveCount(2, { timeout: 20_000 });
-    await page.getByText(value).last().click();
-    await expect(page.getByText(headerName)).toBeVisible();
-    await expect(page.getByText(headerValue)).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Resume updates' })).toBeVisible();
+    await page.getByRole('button', { name: 'Resume updates' }).click();
+    await expect(log.getByText(value).first()).toBeVisible({ timeout: 20_000 });
+    await expect(log.getByText(value)).toHaveCount(2, { timeout: 20_000 });
+    await log.getByText(value).last().click();
+    await expect(detail.getByText(headerName)).toBeVisible();
+    await expect(detail.getByText(headerValue)).toBeVisible();
     // The consumer can deliver the record before the produce call reports it, so
     // either row may be last. Only the received one can be committed.
-    const commitMessage = page.getByRole('button', { name: 'Commit this message' });
-    if (!(await commitMessage.isVisible())) await page.getByText(value).first().click();
+    const commitMessage = page.getByRole('button', { name: 'Commit offset' });
+    if (!(await commitMessage.isVisible())) await log.getByText(value).first().click();
     await commitMessage.click();
     await expect(page.getByRole('button', { name: 'Offset committed' })).toBeVisible();
 
@@ -129,8 +134,8 @@ describeOrSkip('Desktop Kafka (live Redpanda broker)', () => {
     // to the read-committed consumer until committed.
     const transactionalValue = `transactional-${stamp}`;
     await page.getByRole('tab', { name: 'Produce' }).click();
-    await produce.getByRole('tab', { name: 'Transaction' }).click();
-    const batchEditorInput = produce.getByRole('textbox', { name: 'Kafka typed record batch' });
+    await produce.getByRole('radio', { name: 'Transaction' }).click();
+    const batchEditorInput = produce.getByRole('textbox', { name: 'Kafka records' });
     const batchEditor = batchEditorInput.locator(
       'xpath=ancestor::div[contains(@class, "monaco-editor")][1]'
     );
@@ -142,23 +147,21 @@ describeOrSkip('Desktop Kafka (live Redpanda broker)', () => {
       ])
     );
     await produce.getByRole('button', { name: 'Begin transaction' }).click();
-    await produce.getByRole('button', { name: 'Send batch in transaction' }).click();
-    await produce.getByRole('button', { name: 'Commit', exact: true }).click();
-    await page.getByRole('tab', { name: /Messages/ }).click();
-    await expect(page.getByText(transactionalValue)).toBeVisible({ timeout: 20_000 });
+    await produce.getByRole('button', { name: 'Add batch to transaction' }).click();
+    await produce.getByRole('button', { name: 'Commit transaction', exact: true }).click();
+    await expect(log.getByText(transactionalValue)).toBeVisible({ timeout: 20_000 });
 
     // Tombstones are a true Kafka null, not an empty string.
     await page.getByRole('tab', { name: 'Produce' }).click();
-    await produce.getByRole('tab', { name: 'Single record' }).click();
-    await produce.getByRole('switch', { name: 'Tombstone (Kafka null value)' }).click();
+    await produce.getByRole('radio', { name: 'Single record' }).click();
+    await produce.getByRole('switch', { name: 'Send a null value (tombstone)' }).click();
     await expect(
-      produce.getByRole('switch', { name: 'Tombstone (Kafka null value)' })
+      produce.getByRole('switch', { name: 'Send a null value (tombstone)' })
     ).toBeChecked();
-    await produce.getByRole('button', { name: 'Publish' }).click();
-    await page.getByRole('tab', { name: /Messages/ }).click();
-    await expect(page.getByText('<tombstone>').first()).toBeVisible({ timeout: 20_000 });
-    await page.getByText('<tombstone>').last().click();
-    await expect(page.getByText(/Kafka null value/)).toBeVisible();
+    await produce.getByRole('button', { name: 'Produce', exact: true }).click();
+    await expect(log.getByText('<tombstone>').first()).toBeVisible({ timeout: 20_000 });
+    await log.getByText('<tombstone>').last().click();
+    await expect(detail.getByText(/Null value \(tombstone\)/)).toBeVisible();
 
     await page
       .getByRole('button', { name: /Disconnect/ })
@@ -173,22 +176,27 @@ describeOrSkip('Desktop Kafka (live Redpanda broker)', () => {
     brokers,
   }) => {
     await switchMode(page, 'kafka');
-    await page.getByRole('tab', { name: 'Connection', exact: true }).click();
-    const form = page.getByRole('tabpanel', { name: 'Connection' });
+    await page.getByRole('button', { name: /^Edit brokers/ }).click();
+    const form = page.getByRole('region', { name: 'Connection options' });
     await form.getByRole('button', { name: /^Remove broker/ }).click();
     await form.getByLabel('Bootstrap brokers').click();
     await page.keyboard.type(brokers.kafka);
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
     await expect(page.getByRole('button', { name: /Disconnect/ })).toBeVisible({ timeout: 20_000 });
 
-    await page.getByRole('tab', { name: 'Admin', exact: true }).click();
-    const admin = page.getByRole('tabpanel', { name: 'Admin' });
+    await page.getByRole('button', { name: 'Admin', exact: true }).click();
+    const admin = page.getByRole('region', { name: 'Kafka admin' });
     await admin.getByLabel('Topic name').fill('bad topic/ünï');
-    await admin.getByRole('button', { name: 'Create', exact: true }).click();
+    await admin.getByRole('button', { name: 'Create topic', exact: true }).click();
     await expect(admin.getByText(/Topic must start with/)).toBeVisible();
     // The panel used to stay disabled here.
     await admin.getByRole('button', { name: 'List topics' }).click();
-    await expect(admin.getByText(/\d+ topics?/).first()).toBeVisible({ timeout: 15_000 });
+    await expect(
+      admin
+        .getByRole('list', { name: 'Kafka topics' })
+        .or(admin.getByText('This cluster has no topics.'))
+    ).toBeVisible({ timeout: 15_000 });
+    await page.getByRole('button', { name: 'Admin', exact: true }).click();
 
     await page.getByRole('tab', { name: 'Consume', exact: true }).click();
     const consume = page.getByRole('tabpanel', { name: 'Consume' });
@@ -223,9 +231,9 @@ describeOrSkip('Desktop Kafka (live Redpanda broker)', () => {
 
       await page.getByRole('tab', { name: 'Produce' }).click();
       const produce = page.getByRole('tabpanel', { name: 'Produce' });
-      await produce.getByRole('tab', { name: 'Stream' }).click();
+      await produce.getByRole('radio', { name: 'Stream' }).click();
       const batchEditor = produce
-        .getByRole('textbox', { name: 'Kafka typed record batch' })
+        .getByRole('textbox', { name: 'Kafka records' })
         .locator('xpath=ancestor::div[contains(@class, "monaco-editor")][1]');
       await fillMonacoEditor(
         page,
@@ -240,7 +248,7 @@ describeOrSkip('Desktop Kafka (live Redpanda broker)', () => {
       );
       await produce.getByRole('button', { name: 'Open stream' }).click();
       await expect(produce.getByRole('button', { name: 'Close stream' })).toBeEnabled();
-      await produce.getByRole('button', { name: 'Write batch to stream' }).click();
+      await produce.getByRole('button', { name: 'Write to stream' }).click();
       await expect(produce.getByRole('status')).toHaveText('2 records written to the stream.');
       await produce.getByRole('button', { name: 'Close stream' }).click();
       await expect(produce.getByRole('button', { name: 'Open stream' })).toBeEnabled();
@@ -281,10 +289,10 @@ describeOrSkip('Desktop Kafka (live Redpanda broker)', () => {
     try {
       await switchMode(page, 'kafka');
       // The default bypass list covers localhost but not broker.localhost.
-      await page.getByRole('tab', { name: 'Connection', exact: true }).click();
+      await page.getByRole('button', { name: 'Options', exact: true }).click();
       await page.getByRole('button', { name: 'Remove broker localhost:9092' }).click();
       await page.getByLabel('Bootstrap brokers').fill('broker.localhost:9092');
-      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await page.getByRole('button', { name: 'Add broker', exact: true }).click();
       await page.getByRole('button', { name: 'Connect', exact: true }).click();
       await expect(page.getByRole('button', { name: /Disconnect/ })).toBeVisible({
         timeout: 20_000,
@@ -331,28 +339,29 @@ describeOrSkip('Desktop Kafka (live Redpanda broker)', () => {
         timeout: 20_000,
       });
 
-      // Browse is the default: read-only badge, no group id, last-N start.
+      // Browse is the default: no group id, last-N start.
       await page.getByRole('tab', { name: 'Consume' }).click();
       const consume = page.getByRole('tabpanel', { name: 'Consume' });
       await expect(consume.getByRole('radio', { name: 'Browse' })).toBeChecked();
-      await expect(consume.getByText('Read-only — no group')).toBeVisible();
       await expect(consume.getByLabel('Consumer group ID')).toHaveCount(0);
       await expect(consume.getByLabel('Consume start position')).toHaveText('Last N per partition');
       await consume.getByLabel('Records per partition').fill('2');
       await consume.getByPlaceholder('topic-name').fill(topic);
-      await consume.getByRole('button', { name: 'Add', exact: true }).click();
+      await consume.getByRole('button', { name: 'Add topic', exact: true }).click();
       await consume.getByRole('button', { name: 'Subscribe', exact: true }).click();
-      await expect(consume.getByText('Subscription: Subscribed')).toBeVisible({ timeout: 20_000 });
+      await expect(consume.getByRole('button', { name: 'Unsubscribe', exact: true })).toBeVisible({
+        timeout: 20_000,
+      });
 
+      const log = page.getByRole('log', { name: 'Kafka messages' });
       // Last 2 per partition: m1 and m2 of each, never m0.
-      await page.getByRole('tab', { name: /Messages/ }).click();
       for (const partition of [0, 1]) {
         for (const index of [1, 2]) {
-          await expect(page.getByText(value(partition, index))).toBeVisible({ timeout: 20_000 });
+          await expect(log.getByText(value(partition, index))).toBeVisible({ timeout: 20_000 });
         }
-        await expect(page.getByText(value(partition, 0))).toHaveCount(0);
+        await expect(log.getByText(value(partition, 0))).toHaveCount(0);
       }
-      await expect(page.getByText(/read-only, no consumer group/)).toBeVisible();
+      await expect(log.getByText(/read-only, no consumer group/)).toBeVisible();
 
       // Nothing joined, created or committed: no new Restura group (the generated
       // `restura-<id8>` default) and never the browse placeholder. Groups other
@@ -363,9 +372,8 @@ describeOrSkip('Desktop Kafka (live Redpanda broker)', () => {
       expect(newGroups.filter((id) => id.startsWith('restura-'))).toEqual([]);
       expect(newGroups.filter((id) => id.includes('restura_browse'))).toEqual([]);
 
-      await page.getByRole('tab', { name: 'Consume' }).click();
       await consume.getByRole('button', { name: 'Unsubscribe' }).click();
-      await expect(consume.getByText('Subscription: Idle')).toBeVisible();
+      await expect(consume.getByRole('button', { name: 'Subscribe', exact: true })).toBeVisible();
       await page
         .getByRole('button', { name: /Disconnect/ })
         .first()

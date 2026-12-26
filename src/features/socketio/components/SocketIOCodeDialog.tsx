@@ -73,7 +73,7 @@ export function SocketIOCodeButton({
         type="button"
         onClick={() => setOpen(true)}
         aria-label="Generate code"
-        title="Generate client code for this connection"
+        title="Generate code"
         className="h-7 w-7 inline-flex items-center justify-center shrink-0 rounded-sp-btn text-sp-muted hover:text-sp-text hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
       >
         <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -82,7 +82,7 @@ export function SocketIOCodeButton({
         open={open}
         onOpenChange={setOpen}
         title="Generate Socket.IO client code"
-        description="Uses the connection options as typed: {{variables}} stay unresolved. Handshake auth values are read from environment variables, never copied into the snippet."
+        description="Variables stay as typed. Auth values are read from environment variables, never copied into the code."
         generators={socketioCodeGenerators}
         options={options}
       />

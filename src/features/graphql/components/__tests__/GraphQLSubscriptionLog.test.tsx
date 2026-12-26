@@ -78,7 +78,7 @@ describe('GraphQLSubscriptionLog', () => {
 
   it('freezes the visible list while new messages arrive', () => {
     const { rerender, container, onClear } = renderLog({ messages: messages.slice(0, 2) });
-    fireEvent.click(screen.getByRole('button', { name: 'Freeze message view' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Pause updates' }));
     rerender(
       <GraphQLSubscriptionLog
         messages={[
@@ -91,7 +91,7 @@ describe('GraphQLSubscriptionLog', () => {
       />
     );
     expect(container.querySelectorAll('[data-log-chunk] > div')).toHaveLength(2);
-    fireEvent.click(screen.getByRole('button', { name: 'Resume live messages' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Resume updates' }));
     expect(container.querySelectorAll('[data-log-chunk] > div')).toHaveLength(3);
   });
 

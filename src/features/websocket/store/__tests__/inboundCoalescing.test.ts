@@ -43,7 +43,7 @@ describe('WebSocket inbound coalescing (T-8)', () => {
     expect(messages().map((m) => m.timestamp - start)).toEqual([0, 20, 40]);
   });
 
-  it('keeps counting sent and received frames the log cap has dropped', () => {
+  it('counts the frames the log cap has dropped until the log is cleared', () => {
     const store = useWebSocketStore.getState();
     store.addMessage(id, 'sent', 'hi');
     store.addMessages(
@@ -53,10 +53,9 @@ describe('WebSocket inbound coalescing (T-8)', () => {
     const conn = useWebSocketStore.getState().connections[id]!;
     expect(conn.messages).toHaveLength(1000);
     expect(conn.droppedCount).toBe(7001);
-    expect(conn.evicted).toEqual({ sent: 1, received: 7000 });
 
     store.clearMessages(id);
-    expect(useWebSocketStore.getState().connections[id]!.evicted).toBeUndefined();
+    expect(useWebSocketStore.getState().connections[id]!.droppedCount).toBe(0);
   });
 
   it('lands buffered frames before a later system/sent message', () => {

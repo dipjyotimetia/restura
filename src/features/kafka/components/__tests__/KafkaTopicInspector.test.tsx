@@ -47,25 +47,22 @@ describe('KafkaTopicInspector', () => {
         },
       ],
     });
-    const onClose = vi.fn();
     const user = userEvent.setup();
 
-    render(<KafkaTopicInspector connectionId="connection-1" topic="orders" onClose={onClose} />);
+    render(<KafkaTopicInspector connectionId="connection-1" topic="orders" />);
 
-    expect(await screen.findByText('~15 messages')).toBeVisible();
-    expect(screen.getByText('P0')).toBeVisible();
+    const first = await screen.findByRole('row', { name: '0 2 12 10' });
+    expect(first).toBeVisible();
     expect(screen.getByText('cleanup.policy')).toBeVisible();
     expect(screen.queryByText('ssl.keystore.password')).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('switch'));
     expect(screen.getByText('ssl.keystore.password')).toBeVisible();
     expect(screen.getByText('••••••')).toBeVisible();
-    expect(screen.getByText('∅')).toBeVisible();
+    expect(screen.getByText('Not set')).toBeVisible();
 
-    await user.click(screen.getByRole('button', { name: 'Refresh' }));
+    await user.click(screen.getByRole('button', { name: 'Refresh topic' }));
     await waitFor(() => expect(manager.inspectTopic).toHaveBeenCalledTimes(2));
-    await user.click(screen.getByRole('button', { name: 'Close topic inspector' }));
-    expect(onClose).toHaveBeenCalledOnce();
   });
 
   it('renders empty broker responses without leaving loading placeholders behind', async () => {
@@ -75,16 +72,16 @@ describe('KafkaTopicInspector', () => {
       config: [],
     });
 
-    render(<KafkaTopicInspector connectionId="connection-1" topic="empty" onClose={vi.fn()} />);
+    render(<KafkaTopicInspector connectionId="connection-1" topic="empty" />);
 
-    expect(await screen.findByText('No partitions.')).toBeVisible();
-    expect(screen.getByText(/No non-default config/)).toBeVisible();
+    expect(await screen.findByText('No config.')).toBeVisible();
+    expect(screen.queryByText('Loading topic…')).toBeNull();
   });
 
   it('surfaces native inspection failures inline', async () => {
     manager.inspectTopic.mockResolvedValue({ ok: false, error: 'broker unavailable' });
 
-    render(<KafkaTopicInspector connectionId="connection-1" topic="orders" onClose={vi.fn()} />);
+    render(<KafkaTopicInspector connectionId="connection-1" topic="orders" />);
 
     expect(await screen.findByText('broker unavailable')).toBeVisible();
   });

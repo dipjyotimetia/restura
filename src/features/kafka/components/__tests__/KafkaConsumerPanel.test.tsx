@@ -97,7 +97,8 @@ describe('KafkaConsumerPanel', () => {
     await user.selectOptions(screen.getByLabelText('Consume start position'), 'from-offset');
 
     expect(screen.getByRole('button', { name: 'Subscribe' })).toBeDisabled();
-    expect(screen.getByText(/Seeks every subscribed topic/)).toBeInTheDocument();
+    expect(screen.getByLabelText('Offset')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'About Start position' })).toBeInTheDocument();
   });
 
   it('adds the typed topic on Enter', async () => {
@@ -117,17 +118,18 @@ describe('KafkaConsumerPanel', () => {
     render(<ConsumerPanel />);
 
     expect(screen.getByLabelText('Consume start position')).toHaveValue('latest');
-    expect(screen.getByText('Subscription: Idle')).toBeVisible();
-    expect(screen.getByText('Stream: Running')).toBeVisible();
+    // Subscribe already says that nothing is running.
+    expect(screen.getByRole('button', { name: 'Subscribe' })).toBeVisible();
+    expect(screen.getByRole('status')).toBeEmptyDOMElement();
     expect(screen.queryByLabelText('Session timeout (ms)')).not.toBeVisible();
 
-    await user.click(screen.getByText('Performance tuning'));
+    await user.click(screen.getByText('Advanced'));
 
-    expect(screen.getByLabelText('Session timeout (ms)')).toHaveAttribute(
-      'placeholder',
-      'Client default'
+    expect(screen.getByLabelText('Session timeout (ms)')).toBeVisible();
+    await user.click(screen.getByRole('button', { name: 'About Performance' }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      'Blank fields use the client defaults.'
     );
-    expect(screen.getByText(/Blank values use the native Kafka client defaults/)).toBeVisible();
   });
 
   it('shows one resume action and no duplicate raw subscription status while paused', () => {
@@ -143,9 +145,23 @@ describe('KafkaConsumerPanel', () => {
 
     expect(screen.getByRole('button', { name: 'Resume consumer' })).toBeVisible();
     expect(screen.queryByRole('button', { name: 'Pause consumer' })).not.toBeInTheDocument();
-    expect(screen.getByText('Subscription: Subscribed')).toBeVisible();
-    expect(screen.getByText('Stream: Paused')).toBeVisible();
-    expect(screen.queryByText(/^subscribed$/)).not.toBeInTheDocument();
+    expect(screen.getByText('Paused')).toBeVisible();
+    expect(screen.queryByText(/subscribed/i)).not.toBeInTheDocument();
+  });
+
+  it('says that a subscription failed', () => {
+    render(
+      <ConsumerPanel
+        connectionOverride={{
+          ...connection,
+          consumer: { ...connection.consumer, status: 'error' },
+        }}
+      />
+    );
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'The subscription failed. The log says why.'
+    );
+    expect(screen.getByRole('button', { name: 'Subscribe' })).toBeEnabled();
   });
 
   describe('browse mode', () => {
@@ -159,22 +175,21 @@ describe('KafkaConsumerPanel', () => {
         (option) => option.value
       );
 
-    it('shows a read-only badge and hides every group and commit control', async () => {
+    it('hides every group and commit control', async () => {
       const user = userEvent.setup();
       render(<ConsumerPanel connectionOverride={browseConnection} initialMode="last-n" />);
 
       expect(screen.getByRole('radio', { name: 'Browse' })).toHaveAttribute('aria-checked', 'true');
-      expect(screen.getByText('Read-only — no group')).toBeVisible();
       expect(screen.queryByLabelText('Consumer group ID')).not.toBeInTheDocument();
-      expect(screen.queryByLabelText('Commit policy')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Commit offsets')).not.toBeInTheDocument();
       expect(screen.queryByLabelText('Group protocol')).not.toBeInTheDocument();
-      expect(screen.getByLabelText('Isolation')).toBeVisible();
       expect(startOptions()).not.toContain('committed');
       expect(startOptions()).toContain('last-n');
       expect(screen.getByLabelText('Records per partition')).toHaveValue(50);
       expect(screen.getByLabelText('Stop after (records)')).toHaveValue(null);
 
-      await user.click(screen.getByText('Performance tuning'));
+      await user.click(screen.getByText('Advanced'));
+      expect(screen.getByLabelText('Isolation')).toBeVisible();
       expect(screen.queryByLabelText('Static member ID')).not.toBeInTheDocument();
       expect(screen.queryByLabelText('Session timeout (ms)')).not.toBeInTheDocument();
       expect(screen.queryByLabelText('Auto-commit interval (ms)')).not.toBeInTheDocument();
