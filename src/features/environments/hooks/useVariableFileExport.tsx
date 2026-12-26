@@ -1,7 +1,9 @@
 import { type ReactNode, useCallback, useState } from 'react';
 import { toast } from 'sonner';
-import { ExportSecretsDialog } from '@/features/collections/components/ExportSecretsDialog';
+import { InlineStep } from '@/components/shared/InlineStep';
+import { Button } from '@/components/ui/button';
 import { downloadJSON } from '@/features/collections/lib/exporters';
+import { plural } from '@/lib/shared/plural';
 import type { Environment } from '@/types';
 import {
   countVariableExportSecrets,
@@ -40,13 +42,14 @@ function save(result: VariableExportResult, name: string, scope: 'environment' |
 
 /**
  * Export an environment or the workspace globals as a Postman variable file.
- * When the file would carry plaintext credentials, the collection export's
- * secrets dialog asks first, and "Export without secrets" is the default (#916).
+ * When the file would carry plaintext credentials, a step in the environments
+ * dialog asks first, and "Export without secrets" is the default (#916).
  */
 export function useVariableFileExport(): {
   exportEnvironment: (environment: Environment, environments: readonly Environment[]) => void;
   exportGlobals: (vars: Record<string, string>) => void;
-  dialog: ReactNode;
+  /** The question to show in the dialog, or null. */
+  secretsStep: ReactNode;
 } {
   const [pending, setPending] = useState<Pending | null>(null);
 
@@ -75,18 +78,33 @@ export function useVariableFileExport(): {
     [start]
   );
 
-  const dialog = pending ? (
-    <ExportSecretsDialog
-      open
-      secretCount={pending.secretCount}
-      redactedHint="Without them, every variable is kept and the secret values are blank."
-      onCancel={() => setPending(null)}
-      onExport={(includeSecrets) => {
-        setPending(null);
-        pending.run(includeSecrets);
-      }}
-    />
+  const cancel = () => setPending(null);
+  const answer = (includeSecrets: boolean) => {
+    setPending(null);
+    pending?.run(includeSecrets);
+  };
+  const secretsStep = pending ? (
+    <InlineStep label="This export contains secrets" onCancel={cancel}>
+      <div className="space-y-0.5">
+        <p className="text-sp-13 font-medium text-sp-text">This export contains secrets</p>
+        <p>
+          {plural(pending.secretCount, 'secret')} (tokens, passwords, API keys) can be read by
+          anyone who gets the file. Without them, every variable is kept and the values are blank.
+        </p>
+      </div>
+      <div className="flex flex-wrap justify-end gap-2">
+        <Button variant="ghost" size="sm" onClick={cancel}>
+          Cancel
+        </Button>
+        <Button variant="outline" size="sm" onClick={() => answer(true)}>
+          Export with secrets
+        </Button>
+        <Button size="sm" onClick={() => answer(false)}>
+          Export without secrets
+        </Button>
+      </div>
+    </InlineStep>
   ) : null;
 
-  return { exportEnvironment, exportGlobals, dialog };
+  return { exportEnvironment, exportGlobals, secretsStep };
 }

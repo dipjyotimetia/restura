@@ -5,7 +5,7 @@
  * Approve button is not the initially focused control.
  */
 
-import { AlertTriangle, ShieldAlert } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -75,7 +75,7 @@ export function McpApprovalDialog() {
         </DialogHeader>
 
         {current.details.length > 0 && (
-          <ul className="mt-2 max-h-80 space-y-1 overflow-y-auto whitespace-pre-wrap rounded-sp-btn border border-sp-line bg-sp-surface-lo p-3 text-sp-12 font-mono text-sp-text break-all">
+          <ul className="mt-2 max-h-80 space-y-1 overflow-y-auto whitespace-pre-wrap rounded-sp-btn bg-sp-surface-lo p-3 text-sp-12 font-mono text-sp-text break-all">
             {current.details.map((line) => (
               <li key={line}>{line}</li>
             ))}
@@ -83,20 +83,11 @@ export function McpApprovalDialog() {
         )}
 
         {current.tier === 'execute' && (
-          <p className="mt-2 flex items-start gap-1.5 text-sp-11-5 text-sp-muted">
-            <ShieldAlert size={13} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
-            {redactResponses ? (
-              <span>
-                It is sent with the request&rsquo;s saved credentials and the environment shown
-                above (if any). The agent receives the response, with credential headers and
-                token-like fields redacted.
-              </span>
-            ) : (
-              <span>
-                It is sent with the request&rsquo;s saved credentials and the environment shown
-                above (if any). The agent receives the full response.
-              </span>
-            )}
+          <p className="mt-2 text-sp-12 text-sp-muted">
+            It is sent with the request&rsquo;s saved credentials and the environment shown above
+            (if any).
+            {redactResponses &&
+              ' The agent receives the response, with credential headers and token-like fields redacted.'}
           </p>
         )}
 
@@ -104,12 +95,12 @@ export function McpApprovalDialog() {
           <div
             role="alert"
             data-testid="mcp-approval-unredacted-warning"
-            className="mt-2 flex items-start gap-1.5 rounded-sp-btn border border-warning/40 bg-warning/10 p-2 text-sp-12 font-medium text-warning"
+            className="mt-2 flex items-start gap-1.5 rounded-sp-btn bg-warning/10 p-2 text-sp-12 font-medium text-warning"
           >
             <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span>
-              Responses are sent to the agent unredacted. Tokens and credentials may be exposed.
-              Turn on response redaction in Settings → MCP Server to hide them.
+              Responses are sent to the agent unredacted. Tokens and credentials may be exposed. To
+              hide them, turn on Redact responses in Settings → MCP server.
             </span>
           </div>
         )}

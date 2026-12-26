@@ -1,7 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/shared/utils';
 
-/** A pinned, non-environment entry at the top of the Environments rail. */
+/** A pinned entry at the top of a dialog's rail, above the items it lists. */
 export function RailPin({
   icon: Icon,
   label,
@@ -9,9 +9,9 @@ export function RailPin({
   selected,
   onSelect,
 }: {
-  icon: LucideIcon;
+  icon?: LucideIcon;
   label: string;
-  hint: string;
+  hint?: string;
   selected: boolean;
   onSelect: () => void;
 }) {
@@ -26,14 +26,12 @@ export function RailPin({
         selected ? 'bg-sp-active' : 'hover:bg-sp-hover'
       )}
     >
-      <Icon className="h-3.5 w-3.5 shrink-0 text-sp-muted" aria-hidden="true" />
+      {Icon && <Icon className="h-3.5 w-3.5 shrink-0 text-sp-muted" aria-hidden="true" />}
       <span className="min-w-0 flex-1">
-        <span
-          className={cn('block truncate text-sp-12-5 text-sp-text', selected && 'font-semibold')}
-        >
-          {label}
-        </span>
-        <span className="block truncate text-sp-11 text-sp-dim max-sm:hidden">{hint}</span>
+        <span className="block truncate text-sp-12-5 text-sp-text">{label}</span>
+        {hint && (
+          <span className="block truncate text-sp-11 text-sp-dim max-sm:hidden">{hint}</span>
+        )}
       </span>
     </button>
   );

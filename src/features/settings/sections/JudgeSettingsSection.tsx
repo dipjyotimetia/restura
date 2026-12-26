@@ -1,10 +1,9 @@
 import { isLocalProvider, type Provider } from '@shared/protocol/ai/types';
-import { KeyRound, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
 import { Segmented, TextField, ToggleField } from '@/components/ui/spatial';
 import { getElectronAPI } from '@/lib/shared/platform';
-import { cn } from '@/lib/shared/utils';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { DEFAULT_JUDGE_SETTINGS } from '@/types';
 import { FieldGroup, FieldRow } from '../components/SettingsSectionPrimitives';
@@ -45,11 +44,10 @@ export function JudgeSettingsSection() {
   return (
     <FieldGroup
       label="Semantic assertions (rs.judge)"
-      description="Used by rs.judge() in test scripts. It has its own provider and key: the assistant's providers above and AI Lab › Models are configured separately."
+      help="Test scripts can check what a response means with rs.judge(output, { rubric }). It uses its own provider and key, separate from the assistant and AI Lab."
     >
       <FieldRow
         label="Enable LLM judge"
-        hint="Lets test scripts call rs.judge(output, { rubric }) to assert on response meaning."
         control={
           <ToggleField
             checked={judge.enabled}
@@ -58,129 +56,94 @@ export function JudgeSettingsSection() {
           />
         }
       />
-      <FieldRow
-        label="Judge provider"
-        control={
-          <Segmented<Provider>
-            value={judge.provider}
-            onChange={(value) => updateJudge({ provider: value })}
-            options={JUDGE_PROVIDERS}
-            ariaLabel="Judge provider"
-          />
-        }
-      />
-      <FieldRow
-        label="Judge model"
-        hint="e.g. gpt-6-luna, claude-haiku-5-5, or a local Ollama model."
-        control={
-          <TextField
-            mono
-            aria-label="Judge model"
-            placeholder="gpt-6-luna"
-            value={judge.model}
-            onChange={(event) => updateJudge({ model: event.target.value })}
-            disabled={!judge.enabled}
-            className="w-[260px]"
-          />
-        }
-      />
-      {isLocal && (
-        <FieldRow
-          label="Base URL"
-          hint="Required for local runtimes (e.g. http://localhost:11434)."
-          control={
-            <TextField
-              mono
-              aria-label="Judge base URL"
-              placeholder="http://localhost:11434"
-              value={judge.baseUrl ?? ''}
-              onChange={(event) => updateJudge({ baseUrl: event.target.value })}
-              disabled={!judge.enabled}
-              className="w-[260px]"
-            />
-          }
-        />
-      )}
-      <FieldRow
-        label="API key"
-        hint={
-          isLocal
-            ? 'Optional for local runtimes (only if your gateway requires auth).'
-            : 'Required for cloud providers. Stored in the OS keychain; the renderer never sees it.'
-        }
-        control={
-          judge.apiKeyHandleId ? (
-            <div className="flex items-center gap-2">
-              <span className="text-sp-12 font-mono text-sp-muted">
-                handle {judge.apiKeyHandleId.slice(0, 8)}…
-              </span>
-              <JudgeAction icon={Trash2} danger onClick={() => void clearJudgeKey()}>
-                Clear
-              </JudgeAction>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2">
-              <TextField
-                type="password"
-                mono
-                aria-label="Judge API key"
-                placeholder="sk-…"
-                value={pendingKey}
-                onChange={(event) => setPendingKey(event.target.value)}
-                disabled={!judge.enabled}
-                className="w-[200px]"
+      {judge.enabled && (
+        <>
+          <FieldRow
+            stacked
+            label="Judge provider"
+            control={
+              <Segmented<Provider>
+                value={judge.provider}
+                onChange={(value) => updateJudge({ provider: value })}
+                options={JUDGE_PROVIDERS}
+                ariaLabel="Judge provider"
               />
-              <JudgeAction
-                icon={KeyRound}
-                disabled={!judge.enabled || !pendingKey.trim()}
-                onClick={() => void saveJudgeKey()}
-              >
-                Save
-              </JudgeAction>
-            </div>
-          )
-        }
-      />
-      <FieldRow
-        label="Redact before judging"
-        hint="Strip secret-looking tokens from the response before it is sent to the judge. For sensitive APIs, prefer a local Ollama judge so responses never leave your machine."
-        control={
-          <ToggleField
-            checked={judge.redactBeforeJudge}
-            onChange={(value) => updateJudge({ redactBeforeJudge: value })}
-            ariaLabel="Redact before judging"
+            }
           />
-        }
-      />
-    </FieldGroup>
-  );
-}
-
-function JudgeAction({
-  icon: Icon,
-  danger,
-  ...props
-}: {
-  icon: typeof KeyRound;
-  danger?: boolean;
-  onClick: () => void;
-  disabled?: boolean;
-  children: string;
-}) {
-  return (
-    <button
-      type="button"
-      {...props}
-      className={cn(
-        'inline-flex items-center gap-1.5 h-8 px-2.5 rounded-sp-btn text-sp-12 font-medium border transition-colors',
-        'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent disabled:opacity-50 disabled:cursor-not-allowed',
-        danger
-          ? 'border-danger/30 bg-danger/5 text-danger hover:bg-danger/10 hover:border-danger/60'
-          : 'border-sp-line bg-sp-surface text-sp-text hover:bg-sp-hover'
+          <FieldRow
+            label="Judge model"
+            control={
+              <TextField
+                mono
+                aria-label="Judge model"
+                placeholder="gpt-6-luna"
+                value={judge.model}
+                onChange={(event) => updateJudge({ model: event.target.value })}
+                className="w-[260px]"
+              />
+            }
+          />
+          {isLocal && (
+            <FieldRow
+              label="Base URL"
+              control={
+                <TextField
+                  mono
+                  aria-label="Judge base URL"
+                  placeholder="http://localhost:11434"
+                  value={judge.baseUrl ?? ''}
+                  onChange={(event) => updateJudge({ baseUrl: event.target.value })}
+                  className="w-[260px]"
+                />
+              }
+            />
+          )}
+          <FieldRow
+            label={isLocal ? 'API key (optional)' : 'API key'}
+            help="Stored in your system keychain."
+            control={
+              judge.apiKeyHandleId ? (
+                <div className="flex items-center gap-2">
+                  <span className="text-sp-12 text-sp-muted">Saved</span>
+                  <Button variant="outline" onClick={() => void clearJudgeKey()}>
+                    Delete key
+                  </Button>
+                </div>
+              ) : (
+                <div className="flex items-center gap-2">
+                  <TextField
+                    type="password"
+                    mono
+                    aria-label="Judge API key"
+                    placeholder="sk-…"
+                    value={pendingKey}
+                    onChange={(event) => setPendingKey(event.target.value)}
+                    className="w-[200px]"
+                  />
+                  <Button
+                    variant="outline"
+                    disabled={!pendingKey.trim()}
+                    onClick={() => void saveJudgeKey()}
+                  >
+                    Save key
+                  </Button>
+                </div>
+              )
+            }
+          />
+          <FieldRow
+            label="Redact before judging"
+            help="Removes text that looks like a secret before a response is sent to the judge. A local Ollama judge keeps responses on this machine."
+            control={
+              <ToggleField
+                checked={judge.redactBeforeJudge}
+                onChange={(value) => updateJudge({ redactBeforeJudge: value })}
+                ariaLabel="Redact before judging"
+              />
+            }
+          />
+        </>
       )}
-    >
-      <Icon size={12} aria-hidden="true" />
-      {props.children}
-    </button>
+    </FieldGroup>
   );
 }

@@ -87,7 +87,7 @@ describe('UpdateNotification', () => {
 
     render(<UpdateNotification />);
 
-    expect(await screen.findByText('Version v2.1.0 is ready to install.')).toBeInTheDocument();
+    expect(await screen.findByText('Update v2.1.0 is ready to install')).toBeInTheDocument();
     expect(updater.getStatus).toHaveBeenCalledOnce();
   });
 
@@ -140,17 +140,17 @@ describe('UpdateNotification', () => {
     expect(screen.getByRole('status')).not.toHaveClass('pl-20');
   });
 
-  it('offers release notes and Restart to update when the update is downloaded', async () => {
+  it('offers release notes and Restart and install when the update is downloaded', async () => {
     const onOpenReleaseNotes = vi.fn();
     window.addEventListener('restura:open-release-notes', onOpenReleaseNotes);
     render(<UpdateNotification />);
     emit({ state: 'downloaded', version: '2.1.0' });
 
-    expect(screen.getByText('Version v2.1.0 is ready to install.')).toBeInTheDocument();
+    expect(screen.getByText('Update v2.1.0 is ready to install')).toBeInTheDocument();
     await userEvent.click(screen.getByRole('button', { name: /what's new/i }));
     expect(onOpenReleaseNotes).toHaveBeenCalledOnce();
 
-    await userEvent.click(screen.getByRole('button', { name: /restart to update/i }));
+    await userEvent.click(screen.getByRole('button', { name: /restart and install/i }));
     expect(updater.restart).toHaveBeenCalledOnce();
     window.removeEventListener('restura:open-release-notes', onOpenReleaseNotes);
   });
@@ -160,24 +160,24 @@ describe('UpdateNotification', () => {
 
     emit({ state: 'validating', version: '2.1.0' });
     expect(screen.getByText(/verifying update/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /restart to update/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /restart and install/i })).toBeNull();
 
     emit({ state: 'installing', version: '2.1.0' });
     expect(screen.getByText(/restarting to install/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /restart to update/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /restart and install/i })).toBeNull();
   });
 
-  it('Not now dismisses the downloaded banner', async () => {
+  it('Later dismisses the downloaded banner', async () => {
     render(<UpdateNotification />);
     emit({ state: 'downloaded', version: '2.1.0' });
-    await userEvent.click(screen.getByRole('button', { name: /not now/i }));
+    await userEvent.click(screen.getByRole('button', { name: /later/i }));
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('Not now survives a repeat push of the same version but not a new one', async () => {
+  it('Later survives a repeat push of the same version but not a new one', async () => {
     render(<UpdateNotification />);
     emit({ state: 'downloaded', version: '2.1.0' });
-    await userEvent.click(screen.getByRole('button', { name: /not now/i }));
+    await userEvent.click(screen.getByRole('button', { name: /later/i }));
     emit({ state: 'downloaded', version: '2.1.0' });
     expect(screen.queryByRole('status')).toBeNull();
     emit({ state: 'downloaded', version: '2.2.0' });
@@ -203,7 +203,7 @@ describe('UpdateNotification', () => {
     emit({ state: 'validating', version: '2.1.0' });
     expect(screen.queryByRole('status')).toBeNull();
     emit({ state: 'downloaded', version: '2.1.0' });
-    expect(screen.getByText('Version v2.1.0 is ready to install.')).toBeInTheDocument();
+    expect(screen.getByText('Update v2.1.0 is ready to install')).toBeInTheDocument();
   });
 
   it('shows a later error after an earlier one was dismissed', async () => {
@@ -255,12 +255,12 @@ describe('UpdateNotification', () => {
     });
 
     expect(screen.getByRole('alert')).toHaveTextContent(/update verification failed/i);
-    expect(screen.queryByRole('button', { name: /restart to update/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /restart and install/i })).toBeNull();
 
-    await userEvent.click(screen.getByRole('button', { name: /retry/i }));
+    await userEvent.click(screen.getByRole('button', { name: /check again/i }));
     expect(updater.check).toHaveBeenCalledOnce();
 
-    await userEvent.click(screen.getByRole('button', { name: /manual download/i }));
+    await userEvent.click(screen.getByRole('button', { name: /download from github/i }));
     expect(api.shell.openExternal).toHaveBeenCalledWith(
       'https://github.com/dipjyotimetia/restura/releases/latest'
     );

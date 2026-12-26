@@ -80,7 +80,7 @@ describe('Postman v2.1 export — renderer', () => {
     expect(savePostmanV21Export(collection())).toBe(true);
     expect(click).toHaveBeenCalledTimes(1);
     expect(h.toast.warning).toHaveBeenCalledWith(
-      'Exported Shop API.postman_collection.json — 1 item not exported as-is',
+      'Exported Shop API.postman_collection.json. 1 item changed or left out',
       expect.anything()
     );
   });

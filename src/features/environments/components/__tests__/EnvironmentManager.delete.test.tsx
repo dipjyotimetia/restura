@@ -34,7 +34,7 @@ describe('EnvironmentManager delete', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Delete Solo' }));
     const dialog = screen.getByRole('alertdialog');
     expect(dialog.textContent).toContain('"Solo"');
-    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Delete environment' }));
     expect(useEnvironmentStore.getState().environments.map((e) => e.id)).toEqual(['base', 'dev']);
   });
 });

@@ -29,16 +29,29 @@ describe('ProxySection', () => {
 
   it('asks for a password only where the sign-in method uses one', () => {
     choose('NTLM');
-    fireEvent.change(screen.getByPlaceholderText('proxy-user'), { target: { value: 'CORP\\ada' } });
+    // NTLM needs the domain, so the field shows the form it takes.
+    expect(screen.getByLabelText('Proxy username')).toHaveAttribute('placeholder', 'DOMAIN\\user');
+    fireEvent.change(screen.getByLabelText('Proxy username'), { target: { value: 'CORP\\ada' } });
     expect(proxy().auth).toMatchObject({ scheme: 'ntlm', username: 'CORP\\ada' });
 
     choose('Kerberos');
     expect(proxy().auth?.scheme).toBe('negotiate');
-    expect(screen.queryByPlaceholderText('proxy-user')).toBeNull();
+    expect(screen.queryByLabelText('Proxy username')).toBeNull();
+    expect(screen.queryByLabelText('Password')).toBeNull();
 
     // SOCKS has its own sign-in: no method to choose, but a password.
     choose('SOCKS5');
     expect(screen.queryByRole('radio', { name: 'NTLM' })).toBeNull();
-    expect(screen.getByPlaceholderText('proxy-user')).toBeInTheDocument();
+    expect(screen.getByLabelText('Proxy username')).toBeInTheDocument();
+    expect(screen.getByLabelText('Password')).toBeInTheDocument();
+  });
+
+  it('shows only the switch while the proxy is off, and keeps what was typed', () => {
+    fireEvent.change(screen.getByLabelText('Proxy host'), { target: { value: 'squid.test' } });
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable proxy' }));
+    expect(screen.queryByLabelText('Proxy host')).toBeNull();
+    expect(screen.queryByLabelText('Host to bypass')).toBeNull();
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable proxy' }));
+    expect(screen.getByLabelText('Proxy host')).toHaveValue('squid.test');
   });
 });

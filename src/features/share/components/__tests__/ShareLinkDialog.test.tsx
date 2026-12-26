@@ -132,7 +132,7 @@ describe('ShareLinkDialog', () => {
     expect(m.downloadShareFile).toHaveBeenCalledWith({ v: 1 }, 'Collection A');
     expect(m.uploadShare).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: 'Copy' }));
+    await user.click(screen.getByRole('button', { name: 'Copy key' }));
     expect(await screen.findByRole('button', { name: 'Copied' })).toBeInTheDocument();
     expect(await navigator.clipboard.readText()).toBe('k-a');
 
@@ -147,12 +147,12 @@ describe('ShareLinkDialog', () => {
     await screen.findByLabelText('Decryption key');
     vi.spyOn(navigator.clipboard, 'writeText').mockRejectedValueOnce(new Error('denied'));
 
-    await user.click(screen.getByRole('button', { name: 'Copy' }));
+    await user.click(screen.getByRole('button', { name: 'Copy key' }));
 
     await vi.waitFor(() =>
       expect(toast.error).toHaveBeenCalledWith('Could not copy to the clipboard')
     );
-    expect(screen.getByRole('button', { name: 'Copy' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Copy key' })).toBeInTheDocument();
   });
 
   it('shows a share error message, and a generic one for anything else', async () => {
@@ -235,12 +235,12 @@ describe('ShareLinkDialog', () => {
     useShareLinksStore.setState({ links: [storedLink()] });
     render(<ShareLinkDialog collection={collection('c-a', 'Collection A')} onClose={vi.fn()} />);
 
-    await user.click(screen.getByRole('button', { name: 'Revoke' }));
+    await user.click(screen.getByRole('button', { name: 'Revoke link' }));
 
     expect(m.revokeShare).toHaveBeenCalledWith('https://app.example.com', 'share-old', 'del-old');
     await vi.waitFor(() => expect(useShareLinksStore.getState().links).toEqual([]));
     expect(toast.success).toHaveBeenCalledWith('Share link revoked');
-    expect(screen.queryByRole('button', { name: 'Revoke' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Revoke link' })).toBeNull();
   });
 
   it.each([
@@ -254,7 +254,7 @@ describe('ShareLinkDialog', () => {
       useShareLinksStore.setState({ links: [storedLink()] });
       render(<ShareLinkDialog collection={collection('c-a', 'Collection A')} onClose={vi.fn()} />);
 
-      await user.click(screen.getByRole('button', { name: 'Revoke' }));
+      await user.click(screen.getByRole('button', { name: 'Revoke link' }));
 
       await vi.waitFor(() =>
         expect(toast.error).toHaveBeenCalledWith('Could not revoke the link', { description })

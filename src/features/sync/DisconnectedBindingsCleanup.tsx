@@ -2,6 +2,7 @@ import type { S3SyncBindingInfo } from '@shared/sync/s3/ipc-types';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { plural } from '@/lib/shared/plural';
 import { findDisconnectedBindings, removeDisconnectedBindings } from './s3SyncService';
 
 /**
@@ -32,7 +33,7 @@ export function DisconnectedBindingsCleanup() {
     try {
       const removed = await removeDisconnectedBindings(orphans.map((b) => b.collectionId));
       toast.success(
-        `Removed ${removed.length} disconnected binding(s). The bucket was not changed.`
+        `Removed ${plural(removed.length, 'disconnected binding')}. The bucket was not changed.`
       );
       setOrphans(null);
     } catch (error) {
@@ -53,10 +54,7 @@ export function DisconnectedBindingsCleanup() {
     return <p className="text-xs text-muted-foreground">No disconnected sync bindings.</p>;
   }
   return (
-    <fieldset
-      className="grid gap-1 rounded-sp-btn border p-2 text-xs"
-      aria-label="Disconnected sync bindings"
-    >
+    <fieldset className="grid gap-2 text-xs" aria-label="Disconnected sync bindings">
       <p>
         These bindings belong to collections that no longer exist here. Removing them deletes the
         binding, merge base and stored credentials on this device. The bucket is not changed.
@@ -70,10 +68,10 @@ export function DisconnectedBindingsCleanup() {
       </ul>
       <div className="flex gap-2">
         <Button size="sm" variant="destructive" onClick={remove} disabled={busy}>
-          {`Remove ${orphans.length} binding${orphans.length === 1 ? '' : 's'}`}
+          {`Remove ${plural(orphans.length, 'binding')}`}
         </Button>
         <Button size="sm" variant="ghost" onClick={() => setOrphans(null)} disabled={busy}>
-          Keep
+          Keep bindings
         </Button>
       </div>
     </fieldset>

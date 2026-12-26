@@ -16,22 +16,22 @@ The app checks for updates **a few seconds after launch**, then every **6 hours*
 | State | What you see |
 |---|---|
 | **Checking** | Silent. No banner for routine background checks. |
-| **Available** | A banner: _"Update available v1.2.3."_ With auto-download on, it shows _"Preparing download…"_; with it off, a **Download** button. |
-| **Downloading** | A progress bar with percentage and a **Cancel** button. The OS taskbar/dock icon also shows progress. |
-| **Downloaded** | _"Update vX ready — Restart to apply."_ with **Restart now** and **Later**. |
+| **Available** | A banner: _"Update available v1.2.3."_ With auto-download on, it shows _"Preparing download…"_; with it off, a **Download update** button. |
+| **Downloading** | A progress bar with percentage and a **Cancel download** button. The OS taskbar/dock icon also shows progress. |
+| **Downloaded** | _"Update vX is ready to install"_ with **Restart and install** and **Later**. |
 
 If the window is in the background when an update is found, the app also fires a native OS notification so you don't miss it.
 
 <Aside title="Nothing is forced">
-An update is only applied when you choose **Restart now**, or automatically the next time you quit the app (`autoInstallOnAppQuit`). You're never interrupted mid-request.
+An update is only applied when you choose **Restart and install**, or automatically the next time you quit the app (`autoInstallOnAppQuit`). You're never interrupted mid-request.
 </Aside>
 
 ## Settings
 
 Open **Settings → Updates**. Two preferences are synced to the updater:
 
-- **Automatic download**: when on (the default), available updates download in the background and you're prompted only when one is ready to install. Turn it off to get an explicit **Download** button on the banner instead.
-- **Channel**: **Stable** (default) or **Beta**. Beta opts into pre-release builds.
+- **Download updates automatically**: when on (the default), available updates download in the background and you're prompted only when one is ready to install. Turn it off to get an explicit **Download update** button on the banner instead.
+- **Release channel**: **Stable** (default) or **Beta**. Beta opts into pre-release builds.
 
 There's also a **Check for updates** button (and a matching **Check for Updates** item in the system-tray menu) for an on-demand check, which gives you transient feedback: _Checking… → "You're up to date"_ or _"Update available"_. A copy that cannot update itself, such as an unpacked build, says so.
 

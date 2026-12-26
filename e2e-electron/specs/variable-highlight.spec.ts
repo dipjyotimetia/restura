@@ -28,7 +28,7 @@ test.describe('Desktop variable highlighting', () => {
     await envDialog.getByPlaceholder('Variable name').last().fill('baseUrl');
     await envDialog.getByPlaceholder('Variable value').last().fill(servers.http.url);
     await envDialog.getByRole('button', { name: 'Set as active' }).click();
-    await envDialog.getByRole('button', { name: 'Close', exact: true }).click();
+    await envDialog.getByRole('button', { name: 'Close environments' }).click();
     await expect(envDialog).not.toBeVisible();
 
     await switchMode(page, 'http');

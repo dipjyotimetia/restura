@@ -1,4 +1,3 @@
-import { Copy } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -12,37 +11,47 @@ import {
 
 /** Settings primitives are passed in so this feature does not import the settings feature. */
 export interface SettingsPrimitives {
-  Group: (props: { label: string; children: ReactNode }) => ReactNode;
-  Row: (props: { label: string; hint?: ReactNode; control: ReactNode }) => ReactNode;
+  Group: (props: { label?: string; help?: ReactNode; children: ReactNode }) => ReactNode;
+  Row: (props: {
+    label: string;
+    help?: ReactNode;
+    /** A warning, an error or a choice that belongs to the row; always in view. */
+    note?: ReactNode;
+    control: ReactNode;
+  }) => ReactNode;
 }
 
 export function CopyBlock({
-  label,
+  copyLabel,
   text,
+  file,
   testId,
 }: {
-  label: string;
+  /** The button's words, e.g. "Copy command". */
+  copyLabel: string;
   text: string;
+  /** Where the text goes, when it is a config file. */
+  file?: string;
   testId?: string;
 }) {
   return (
-    <div className="py-3">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-sp-12 font-semibold text-sp-text">{label}</span>
+    <div className="space-y-2">
+      <div className="flex min-h-7 items-center justify-between gap-2">
+        <span className="min-w-0 truncate font-mono text-sp-12 text-sp-muted">{file}</span>
         <Button
           variant="outline"
           size="sm"
           onClick={() => {
             void navigator.clipboard.writeText(text);
-            toast.success(`${label} copied`);
+            toast.success('Copied');
           }}
         >
-          <Copy /> Copy
+          {copyLabel}
         </Button>
       </div>
       <pre
         data-testid={testId}
-        className="mt-2 overflow-x-auto rounded-sp-btn border border-sp-line bg-sp-surface-lo p-2 font-mono text-sp-11 text-sp-text whitespace-pre"
+        className="overflow-x-auto rounded-sp-btn bg-sp-surface-lo p-3 font-mono text-sp-11 text-sp-text whitespace-pre"
       >
         {text}
       </pre>

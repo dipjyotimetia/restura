@@ -87,6 +87,6 @@ describe('GlobalsPanel', () => {
   it('shows an empty state', () => {
     useGlobalsStore.setState({ vars: {} });
     render(<GlobalsPanel />);
-    expect(screen.getByText('No globals yet')).toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'Global name' })).toBeNull();
   });
 });

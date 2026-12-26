@@ -4,7 +4,9 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { HelpTip } from '@/components/ui/spatial';
 import type { GitSyncOutcome } from '@/hooks/useGit';
+import { plural } from '@/lib/shared/plural';
 import { cn } from '@/lib/shared/utils';
 
 interface GitSyncBarProps {
@@ -18,10 +20,6 @@ interface GitSyncBarProps {
 }
 
 type Phase = 'idle' | 'syncing' | 'adding-remote';
-
-function plural(n: number, word: string): string {
-  return `${n} ${word}${n === 1 ? '' : 's'}`;
-}
 
 /** Human summary of a finished sync, for the success toast. */
 export function describeSync(result: Extract<GitSyncResult, { status: 'synced' }>): string {
@@ -129,7 +127,7 @@ export function GitSyncBar({
   };
 
   return (
-    <section className="space-y-2 rounded-sp-btn border border-sp-line p-2.5">
+    <section className="space-y-2">
       <div className="flex items-center gap-2">
         {!continuing && (
           <Input
@@ -139,26 +137,23 @@ export function GitSyncBar({
             placeholder="Sync note (optional)"
             maxLength={2000}
             disabled={busy || working}
-            className="h-7 flex-1 font-mono text-sp-12"
+            className="h-8 flex-1 text-sp-12"
           />
         )}
         <Button
-          variant="outline"
-          size="sm"
           disabled={busy || working || blocked}
           onClick={() => void runSync()}
           aria-label={continuing ? 'Continue sync' : 'Sync'}
-          className={cn(continuing && 'ml-auto')}
         >
           <RefreshCw className={cn('h-3.5 w-3.5', phase === 'syncing' && 'animate-spin')} />
           {phase === 'syncing' ? 'Syncing…' : continuing ? 'Continue sync' : 'Sync'}
         </Button>
+        <HelpTip label={continuing ? 'Continue sync' : 'Sync'}>
+          {continuing
+            ? 'Commits the resolved merge, then pushes.'
+            : 'Saves and commits this collection’s changes, pulls and merges the remote, then pushes. Uses your Git credential manager or SSH agent.'}
+        </HelpTip>
       </div>
-      <p className="text-sp-11-5 text-sp-dim">
-        {continuing
-          ? 'Commits the resolved merge, then pushes.'
-          : 'Saves and commits this collection’s changes, pulls and merges the remote, then pushes. Uses your Git credential manager or SSH agent.'}
-      </p>
       {needsRemote && (
         <div className="space-y-1.5">
           <p className="text-sp-12 text-warning">
@@ -172,14 +167,12 @@ export function GitSyncBar({
               placeholder="git@github.com:team/collection.git"
               maxLength={2048}
               disabled={busy || working}
-              className="h-7 flex-1 font-mono text-sp-12"
+              className="h-8 flex-1 font-mono text-sp-12"
             />
             <Button
-              variant="ghost"
-              size="sm"
+              variant="outline"
               disabled={busy || working || !remoteUrl.trim()}
               onClick={() => void addRemoteAndSync()}
-              className="text-sp-accent"
             >
               Add remote and sync
             </Button>

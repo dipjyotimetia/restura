@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import FeatureSettingsDrawer from '@/features/settings/SettingsDrawer';
@@ -60,10 +60,10 @@ describe('SettingsDrawer', () => {
       <SettingsDrawer open onOpenChange={vi.fn()} initialSection="requests" />
     );
     expect(screen.getAllByLabelText('Default timeout in seconds')).not.toHaveLength(0);
-    expect(screen.getByLabelText('Verify SSL')).toBeInTheDocument();
+    expect(screen.getByLabelText('Verify SSL certificates')).toBeInTheDocument();
 
     rerender(<SettingsDrawer open onOpenChange={vi.fn()} initialSection="proxy" />);
-    expect(screen.getByLabelText('Enable proxy')).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Enable proxy'));
     expect(screen.getByLabelText('Proxy type')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('internal.example.com')).toBeInTheDocument();
   });
@@ -87,15 +87,21 @@ describe('SettingsDrawer', () => {
     expect(green).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('renders all thirteen nav sections', () => {
+  it.each([
+    // general, appearance, requests, proxy, certificates, security, data, updates, shortcuts, about.
+    ['web', false, 10],
+    // …and secrets, ai and mcp, where nothing works without the desktop app.
+    ['desktop', true, 13],
+  ])('lists the sections that work on %s', (_name, electron, count) => {
+    vi.mocked(isElectron).mockReturnValue(electron);
     render(<SettingsDrawer open onOpenChange={vi.fn()} />);
     const nav = screen.getByRole('navigation', { name: /settings sections/i });
     const buttons = nav.querySelectorAll('button');
-    // 13 sections per SECTIONS array (general, appearance, requests, proxy,
-    // certificates, security, secrets, ai, mcp, data, updates, shortcuts, about).
-    expect(buttons).toHaveLength(13);
-    expect(screen.getByRole('button', { name: /^MCP Server$/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /^AI$/i })).toBeInTheDocument();
+    expect(buttons).toHaveLength(count);
+    expect(screen.queryAllByRole('button', { name: /^MCP Server$/i })).toHaveLength(
+      electron ? 1 : 0
+    );
+    expect(screen.queryAllByRole('button', { name: /^AI$/i })).toHaveLength(electron ? 1 : 0);
     expect(screen.getByRole('button', { name: /^Data$/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Security$/i })).toBeInTheDocument();
   });
@@ -106,33 +112,20 @@ describe('SettingsDrawer', () => {
     // The restored UI surfaces a "PFX / P12" format pill from CertificateOverride.
     expect(screen.getByText(/PFX \/ P12/i)).toBeInTheDocument();
     // …and the CA paste textarea is wired.
-    expect(screen.getByLabelText(/paste a PEM bundle/i)).toBeInTheDocument();
+    expect(screen.getByLabelText('PEM bundle')).toBeInTheDocument();
   });
 
   it('Certificates section on web refuses client key material but keeps CA bundles', () => {
     render(<SettingsDrawer open onOpenChange={vi.fn()} initialSection="certificates" />);
     // mTLS is desktop-only (`http.mtls`): no key/.pfx editor on web (ADR-0007).
     expect(screen.queryByText(/PFX \/ P12/i)).not.toBeInTheDocument();
-    expect(screen.getAllByText(/Client certificates need the desktop app/).length).toBeGreaterThan(
-      0
+    expect(screen.queryByText('Client certificate (mTLS)')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /add client certificate/i })).toBeNull();
+    expect(screen.getByText('Desktop only')).toHaveAttribute(
+      'aria-description',
+      expect.stringContaining('client certificates')
     );
-    expect(screen.getByLabelText(/paste a PEM bundle/i)).toBeInTheDocument();
-  });
-
-  it('MCP Server section on web explains it needs the desktop app', async () => {
-    render(<SettingsDrawer open onOpenChange={vi.fn()} initialSection="mcp" />);
-    // The section is lazy-loaded; its first import can take over findBy's 1s default.
-    expect(
-      await screen.findByText(/runs inside the Restura desktop app/i, {}, { timeout: 5_000 })
-    ).toBeInTheDocument();
-  });
-
-  it('Secrets section on web shows DesktopOnlyBadge instead of the stub copy', () => {
-    render(<SettingsDrawer open onOpenChange={vi.fn()} initialSection="secrets" />);
-    // DesktopOnlyBadge renders the literal "Desktop only" text.
-    expect(screen.getByText('Desktop only')).toBeInTheDocument();
-    // The old "coming soon" stub must be gone.
-    expect(screen.queryByText(/vault overview is coming/i)).not.toBeInTheDocument();
+    expect(screen.getByLabelText('PEM bundle')).toBeInTheDocument();
   });
 
   it('renders the network security controls from the feature-owned section', () => {
@@ -140,7 +133,9 @@ describe('SettingsDrawer', () => {
 
     expect(screen.getByLabelText('Allow localhost')).toBeInTheDocument();
     expect(screen.getByLabelText('Allow private and internal IP addresses')).toBeInTheDocument();
-    expect(screen.getAllByText(/cloud-metadata endpoints/i)).not.toHaveLength(0);
+    expect(
+      screen.getByRole('button', { name: 'About Allow private / internal IPs' })
+    ).toBeInTheDocument();
   });
 
   it('shows published release notes inside the Updates section', async () => {
@@ -195,7 +190,7 @@ ${Array.from({ length: 8 }, (_, i) => `- Small fix ${i + 1}`).join('\n')}`,
       'https://github.com/dipjyotimetia/restura/pull/1541'
     );
     expect(screen.queryByText('Small fix 8')).not.toBeInTheDocument();
-    const showAll = screen.getByRole('button', { name: /show all 10 in fixed/i });
+    const showAll = screen.getByRole('button', { name: /show more in fixed/i });
     expect(showAll).toHaveAttribute('aria-expanded', 'false');
     await user.click(showAll);
     expect(screen.getByText('Small fix 8')).toBeInTheDocument();
@@ -211,6 +206,20 @@ ${Array.from({ length: 8 }, (_, i) => `- Small fix ${i + 1}`).join('\n')}`,
 
     expect(screen.queryByText('Dipjyoti Metia')).not.toBeInTheDocument();
     expect(screen.queryByText(/creator & maintainer/i)).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: /github repository/i })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'GitHub' })).toBeInTheDocument();
+  });
+
+  it('offers the desktop app in About on web only', () => {
+    const { unmount } = render(
+      <SettingsDrawer open onOpenChange={vi.fn()} initialSection="about" />
+    );
+    expect(screen.getByRole('link', { name: 'Download desktop app' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/releases')
+    );
+    unmount();
+    vi.mocked(isElectron).mockReturnValue(true);
+    render(<SettingsDrawer open onOpenChange={vi.fn()} initialSection="about" />);
+    expect(screen.queryByRole('link', { name: 'Download desktop app' })).toBeNull();
   });
 });

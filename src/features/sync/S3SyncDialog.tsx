@@ -11,6 +11,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Label } from '@/components/ui/label';
+import { Segmented } from '@/components/ui/spatial';
 import { Switch } from '@/components/ui/switch';
 import { getElectronAPI } from '@/lib/shared/platform';
 import { useSyncStore } from '@/store/useSyncStore';
@@ -117,12 +118,12 @@ export function S3SyncDialog({
       setEditingCredentials(false);
       toast.success(
         collection
-          ? `"${collection.name}" is bound to ${bucket}. Use Sync now to upload.`
+          ? `Connected “${collection.name}” to ${bucket}. Use Sync now to upload.`
           : `Pulled the collection from ${bucket}.`
       );
       if (!collection) onOpenChange(false);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not bind the bucket.');
+      toast.error(error instanceof Error ? error.message : 'Could not connect the bucket.');
     } finally {
       setBusy(false);
     }
@@ -133,10 +134,12 @@ export function S3SyncDialog({
     return (
       <Dialog open={open} onOpenChange={onOpenChange}>
         {/* The three versions of a conflict sit side by side. */}
-        <DialogContent className={hasConflicts ? 'max-w-4xl' : 'max-w-lg'}>
+        <DialogContent
+          className={hasConflicts ? 'max-w-4xl' : 'max-w-lg'}
+          aria-describedby={undefined}
+        >
           <DialogHeader>
-            <DialogTitle>Bucket sync</DialogTitle>
-            <DialogDescription>"{collection.name}" is bound to a bucket.</DialogDescription>
+            <DialogTitle>Bucket sync for “{collection.name}”</DialogTitle>
           </DialogHeader>
           <S3SyncStatus
             collection={collection}
@@ -159,34 +162,25 @@ export function S3SyncDialog({
       <DialogContent className="max-w-lg">
         <DialogHeader>
           <DialogTitle>
-            {collection ? 'Sync to bucket' : 'Pull a collection from a bucket'}
+            {collection
+              ? `Sync “${collection.name}” to a bucket`
+              : 'Pull a collection from a bucket'}
           </DialogTitle>
           <DialogDescription>
-            {collection
-              ? `Sync "${collection.name}" to an S3-compatible bucket you own.`
-              : 'Create a local copy of a collection someone synced to a bucket.'}{' '}
             Inline secrets and environments never leave this device.{' '}
             {desktop
-              ? 'The secret key is kept in the system keychain.'
-              : 'Credentials stay in memory for this session only; you will enter them again after a reload.'}
+              ? 'The secret access key is kept in the system keychain.'
+              : 'You enter the credentials again after a reload.'}
           </DialogDescription>
         </DialogHeader>
         <div className="grid gap-3">
-          <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Storage provider">
-            {S3_PRESETS.map((p) => (
-              <Button
-                key={p.id}
-                type="button"
-                size="sm"
-                variant={p.id === presetId ? 'default' : 'outline'}
-                role="radio"
-                aria-checked={p.id === presetId}
-                onClick={() => choosePreset(p.id)}
-              >
-                {p.label}
-              </Button>
-            ))}
-          </div>
+          <Segmented<S3PresetId>
+            ariaLabel="Storage provider"
+            className="flex-wrap justify-self-start"
+            options={S3_PRESETS.map((p) => ({ value: p.id, label: p.label }))}
+            value={presetId}
+            onChange={choosePreset}
+          />
           <p className="text-xs text-muted-foreground">{preset?.hint}</p>
           {!collection && (
             <SyncField
@@ -224,7 +218,7 @@ export function S3SyncDialog({
           />
           <div className="flex items-center gap-2">
             <Switch id="s3-encrypt" checked={encrypt} onCheckedChange={setEncrypt} />
-            <Label htmlFor="s3-encrypt">Encrypt on this device (AES-256-GCM)</Label>
+            <Label htmlFor="s3-encrypt">Encrypt on this device</Label>
           </div>
           {encrypt && (
             <>
@@ -249,7 +243,7 @@ export function S3SyncDialog({
               )}
               <p className="text-xs text-destructive" role="note">
                 Restura cannot recover this passphrase. If you lose it, the synced data is lost.
-                Share it with teammates out of band.
+                Send it to teammates separately.
               </p>
             </>
           )}
@@ -264,7 +258,7 @@ export function S3SyncDialog({
             Cancel
           </Button>
           <Button onClick={submit} disabled={!canSubmit}>
-            {busy ? 'Working…' : collection ? 'Bind bucket' : 'Pull'}
+            {busy ? 'Working…' : collection ? 'Connect bucket' : 'Pull collection'}
           </Button>
         </DialogFooter>
       </DialogContent>

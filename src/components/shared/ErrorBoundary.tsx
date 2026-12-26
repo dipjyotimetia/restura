@@ -1,9 +1,8 @@
 'use client';
 
-import { AlertTriangle, RefreshCw, X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Component, createContext, useContext } from 'react';
-import { Button } from '@/components/ui/button';
+import { ErrorPanel } from '@/components/shared/ErrorPanel';
 import { recordRuntimeError } from '@/lib/shared/bug-report';
 import { isElectron } from '@/lib/shared/platform';
 import { reportError } from '@/lib/shared/telemetry';
@@ -84,53 +83,27 @@ export class ErrorBoundary extends Component<Props, State> {
         return this.props.fallback;
       }
 
+      const { error, errorInfo } = this.state;
       return (
-        <div className="flex min-h-full flex-1 flex-col items-center justify-center p-4">
-          <div className="sp-floater w-full max-w-md space-y-5 rounded-sp-window p-8 text-center">
-            <div className="flex justify-center">
-              <div className="rounded-sp-panel bg-danger/10 p-3">
-                <AlertTriangle className="size-6 text-danger" />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <h2 className="text-sp-16 font-semibold">Something went wrong</h2>
-              <p className="text-sp-13 text-sp-muted">
-                An unexpected error occurred. Please try again or refresh the page.
-              </p>
-            </div>
-
-            {process.env.NODE_ENV === 'development' && this.state.error && (
+        <ErrorPanel
+          onRetry={this.handleReset}
+          onCloseTab={this.props.onCloseTab}
+          detail={
+            process.env.NODE_ENV === 'development' &&
+            error && (
               <div className="rounded-sp-card bg-sp-surface-lo p-3 text-left">
-                <p className="mb-2 break-words font-mono text-sp-12 font-semibold text-danger">
-                  {this.state.error.name}: {this.state.error.message}
+                <p className="mb-2 break-words font-mono text-sp-12 text-danger">
+                  {error.name}: {error.message}
                 </p>
-                {this.state.errorInfo && (
+                {errorInfo && (
                   <pre className="max-h-40 overflow-auto text-sp-11 text-sp-muted">
-                    {this.state.errorInfo.componentStack}
+                    {errorInfo.componentStack}
                   </pre>
                 )}
               </div>
-            )}
-
-            <div className="flex justify-center gap-2">
-              <Button onClick={this.handleReset} variant="default">
-                <RefreshCw className="size-4" />
-                Try Again
-              </Button>
-              {this.props.onCloseTab ? (
-                <Button onClick={this.props.onCloseTab} variant="outline">
-                  <X className="size-4" />
-                  Close this tab
-                </Button>
-              ) : (
-                <Button onClick={() => window.location.reload()} variant="outline">
-                  Reload Page
-                </Button>
-              )}
-            </div>
-          </div>
-        </div>
+            )
+          }
+        />
       );
     }
 

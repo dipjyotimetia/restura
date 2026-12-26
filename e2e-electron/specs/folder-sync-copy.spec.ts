@@ -9,7 +9,7 @@ async function setFolderSync(page: Page): Promise<void> {
   await page.getByRole('button', { name: 'Open settings' }).click();
   const settings = page.getByRole('dialog', { name: 'Settings' });
   await settings.getByRole('navigation').getByRole('button', { name: 'General' }).click();
-  await settings.getByRole('switch', { name: /Turn on collection sync/ }).click();
+  await settings.getByRole('switch', { name: 'Collection sync & sharing' }).click();
   await settings.getByRole('button', { name: 'Close settings' }).click();
 }
 

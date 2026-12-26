@@ -7,14 +7,15 @@ import {
   KeyRound,
   Network,
   Palette,
+  Plug,
   Send,
   ShieldAlert,
   ShieldCheck,
   Sliders,
-  Sparkles,
 } from 'lucide-react';
 import type * as React from 'react';
 import { useState } from 'react';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { isKeyPress } from '@/lib/shared/ime';
 import { cn } from '@/lib/shared/utils';
 import { filterSettingsSections } from '../lib/settingsSearch';
@@ -27,9 +28,9 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
   { id: 'proxy', label: 'Proxy', icon: Network },
   { id: 'certificates', label: 'Certificates', icon: ShieldCheck },
   { id: 'security', label: 'Security', icon: ShieldAlert },
-  { id: 'secrets', label: 'Keychain secrets', icon: KeyRound },
-  { id: 'ai', label: 'AI', icon: Sparkles },
-  { id: 'mcp', label: 'MCP server', icon: Bot },
+  { id: 'secrets', label: 'Keychain secrets', icon: KeyRound, needs: 'storage.osKeychain' },
+  { id: 'ai', label: 'AI', icon: Bot, needs: 'ai.basic' },
+  { id: 'mcp', label: 'MCP server', icon: Plug, needs: 'mcp.serverMode' },
   { id: 'data', label: 'Data', icon: Database },
   { id: 'updates', label: 'Updates', icon: Download },
   { id: 'shortcuts', label: 'Shortcuts', icon: KeyboardIcon },
@@ -52,7 +53,11 @@ export function SettingsNavigation({
   pickerRef,
 }: SettingsNavigationProps) {
   const [query, setQuery] = useState('');
-  const visible = filterSettingsSections(query, SETTINGS_SECTIONS);
+  // A link can still open a section that needs the desktop app, so it is listed while open.
+  const sections = SETTINGS_SECTIONS.filter(
+    ({ id, needs }) => !needs || id === activeSection || hasCapability(needs)
+  );
+  const visible = filterSettingsSections(query, sections);
   return (
     <>
       {/* Narrow drawers (< 640px) swap the side nav for a compact picker. */}
@@ -64,7 +69,7 @@ export function SettingsNavigation({
           onChange={(e) => onSectionChange(e.target.value as SectionId)}
           className="h-9 w-full rounded-sp-btn border border-sp-line bg-sp-field px-2 text-sp-13 text-sp-text outline-none! focus-visible:ring-2 focus-visible:ring-sp-accent"
         >
-          {SETTINGS_SECTIONS.map((s) => (
+          {sections.map((s) => (
             <option key={s.id} value={s.id}>
               {s.label}
             </option>

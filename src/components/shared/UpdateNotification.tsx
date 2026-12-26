@@ -1,12 +1,4 @@
-import {
-  AlertTriangle,
-  CheckCircle2,
-  Download,
-  ExternalLink,
-  RefreshCw,
-  RotateCw,
-  X,
-} from 'lucide-react';
+import { AlertTriangle, RefreshCw, X } from 'lucide-react';
 import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { buttonVariants } from '@/components/ui/button';
@@ -43,7 +35,7 @@ function updaterErrorTitle(status: UpdaterStatus): string {
  */
 export function UpdateNotification(): ReactElement | null {
   const [status, setStatus] = useState<UpdaterStatus>({ state: 'idle' });
-  // "Later" / "Not now" stick to the banner they were clicked on (see
+  // "Later" sticks to the banner it was clicked on (see
   // updateDismissKey): a repeat push of the same status doesn't bring it back,
   // a new version, a new step or a new error does.
   const [statusKey, setStatusKey] = useState(() =>
@@ -92,9 +84,9 @@ export function UpdateNotification(): ReactElement | null {
         loading: 'Checking for updates…',
         success: (res) =>
           res.error
-            ? `Update check failed`
+            ? 'Update check failed'
             : res.updateAvailable
-              ? `Update available${res.version ? ` — v${res.version}` : ''}`
+              ? `Update available${res.version ? ` (v${res.version})` : ''}`
               : (res.message ?? "You're up to date"),
         error: 'Update check failed',
       });
@@ -151,7 +143,6 @@ export function UpdateNotification(): ReactElement | null {
       <div className="sp-floater flex min-h-11 flex-wrap items-center gap-3 rounded-sp-panel py-2 pl-3.5 pr-2">
         {status.state === 'available' && (
           <>
-            <Download className="h-4 w-4 shrink-0 text-info" aria-hidden />
             <div className="min-w-56 flex-1">
               <span className="font-medium">Update available</span>
               {status.version && <span className="ml-1 text-sp-muted">v{status.version}</span>}
@@ -166,8 +157,7 @@ export function UpdateNotification(): ReactElement | null {
                   onClick={() => void api.updater.download()}
                   className={OUTLINE_BUTTON}
                 >
-                  <Download className="h-3 w-3" aria-hidden />
-                  Download
+                  Download update
                 </button>
               )}
               <button
@@ -209,7 +199,7 @@ export function UpdateNotification(): ReactElement | null {
                 onClick={() => void api.updater.cancel()}
                 className={OUTLINE_BUTTON}
               >
-                Cancel
+                Cancel download
               </button>
             </div>
           </>
@@ -218,21 +208,15 @@ export function UpdateNotification(): ReactElement | null {
         {status.state === 'validating' && (
           <>
             <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-info" aria-hidden />
-            <div className="min-w-56 flex-1">
-              <span className="font-medium">Verifying update…</span>
-              <span className="ml-2 text-sp-12 text-sp-muted">
-                Checking the downloaded app before restart.
-              </span>
-            </div>
+            <span className="font-medium">Verifying update…</span>
           </>
         )}
 
         {status.state === 'downloaded' && (
           <>
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden />
             <div className="min-w-56 flex-1">
               <span className="font-medium">
-                Version{status.version ? ` v${status.version}` : ''} is ready to install.
+                Update{status.version ? ` v${status.version}` : ''} is ready to install
               </span>
               <span className="ml-2 text-sp-12 text-sp-muted">
                 Your open tabs reopen after restart.
@@ -247,15 +231,14 @@ export function UpdateNotification(): ReactElement | null {
                 What's new
               </button>
               <button type="button" onClick={dismiss} className={GHOST_BUTTON}>
-                Not now
+                Later
               </button>
               <button
                 type="button"
                 onClick={() => void api.updater.restart()}
                 className={OUTLINE_BUTTON}
               >
-                <RotateCw className="h-3 w-3" aria-hidden />
-                Restart to update
+                Restart and install
               </button>
             </div>
           </>
@@ -263,11 +246,8 @@ export function UpdateNotification(): ReactElement | null {
 
         {status.state === 'installing' && (
           <>
-            <RotateCw className="h-4 w-4 shrink-0 animate-spin text-success" aria-hidden />
-            <div className="min-w-56 flex-1">
-              <span className="font-medium">Restarting to install…</span>
-              <span className="ml-2 text-sp-12 text-sp-muted">Restura will reopen shortly.</span>
-            </div>
+            <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-info" aria-hidden />
+            <span className="font-medium">Restarting to install…</span>
           </>
         )}
 
@@ -284,16 +264,14 @@ export function UpdateNotification(): ReactElement | null {
                 onClick={() => void api.updater.check()}
                 className={OUTLINE_BUTTON}
               >
-                <RefreshCw className="h-3 w-3" aria-hidden />
-                Retry
+                Check again
               </button>
               <button
                 type="button"
                 onClick={() => void api.shell.openExternal(MANUAL_DOWNLOAD_URL)}
                 className={OUTLINE_BUTTON}
               >
-                <ExternalLink className="h-3 w-3" aria-hidden />
-                Manual download
+                Download from GitHub
               </button>
               <button
                 type="button"

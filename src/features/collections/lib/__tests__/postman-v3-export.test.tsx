@@ -109,7 +109,7 @@ describe('Postman v3 export — renderer', () => {
     expect(again.items[0]?.items?.map((i) => i.name)).toEqual(['List orders']);
     // SSE has no v3 kind: reported, not silently dropped.
     expect(h.toast.warning).toHaveBeenCalledWith(
-      'Exported Shop API.postman-v3.zip — 1 item not exported as-is',
+      'Exported Shop API.postman-v3.zip. 1 item changed or left out',
       expect.objectContaining({ description: expect.anything() })
     );
   });
@@ -224,7 +224,7 @@ describe('Postman v3 export — renderer', () => {
     };
     showPostmanExportReport({ targetVersion: '3.0', entries: [entry, entry] }, 'Done');
     expect(h.toast.warning).toHaveBeenCalledWith(
-      'Done — 2 items not exported as-is',
+      'Done. 2 items changed or left out',
       expect.anything()
     );
   });
@@ -238,7 +238,7 @@ describe('Postman v3 export — renderer', () => {
     }));
     render(<PostmanExportReportList report={{ targetVersion: '3.0', entries }} />);
     expect(screen.getAllByRole('listitem')).toHaveLength(9);
-    expect(screen.getByText('… and 2 more')).toBeTruthy();
+    expect(screen.getByText('and 2 more')).toBeTruthy();
     expect(screen.getByText(/"Req 0"/)).toBeTruthy();
   });
 });

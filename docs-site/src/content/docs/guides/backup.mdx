@@ -8,7 +8,7 @@ description: Export everything Restura stores locally to one file, optionally en
 ## What is and isn't in a backup
 
 - Included: everything held in the local database.
-- **Not included: the secret vault.** Tokens, passwords and key passphrases kept in the secure vault are never exported. Re-enter them after restoring on another device.
+- **Not included: secrets in the keychain.** Tokens, passwords and key passphrases kept there are never exported. Re-enter them after restoring on another device.
 - A backup without a passphrase is plaintext and can contain credentials saved in your data. Store it securely and don't share it.
 
 ## Format
@@ -20,7 +20,7 @@ You can set an optional **passphrase** (at least 8 characters). The file is then
 ## Restoring
 
 1. Choose the file. For an encrypted backup you are asked for the passphrase.
-2. A **preview** lists each store with its item count, the backup's version against this app's, and whether a migration will run. Older plaintext backups show that they could not be verified.
+2. A **preview** lists each kind of data with its item count, and says which data will be upgraded to this app's version. Older plaintext backups show that they could not be verified.
 3. Confirm to restore. This replaces matching records on this device, then reloads the app.
 
 Nothing is written if the passphrase is wrong or the file is tampered with or truncated. A backup made by a newer version of Restura than the one you are running is blocked in the preview; update the app first. Older **v1** plaintext backups still import, but have no manifest, so they cannot be integrity-checked.
@@ -31,7 +31,7 @@ Nothing is written if the passphrase is wrong or the file is tampered with or tr
 - **Cannot be opened**: nothing is deleted. Try again once the disk has space or the folder is writable, restore the copy, or set the data aside and start empty. In the browser only trying again is possible.
 - **Cannot be saved**: a notice stays up while changes are not reaching the database. Keep Restura open: it keeps trying and saves everything once it can. The desktop app asks before quitting while changes are unsaved.
 
-**Clear all data** and **Secure delete** also delete these copies and the desktop request log.
+**Delete all data** and **Overwrite and delete all data** also delete these copies and the desktop request log.
 
 ## Related
 

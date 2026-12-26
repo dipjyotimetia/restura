@@ -8,6 +8,7 @@ import {
   buildExternalSecretProfileInput,
   ExternalSecretProfiles,
   SecretsSection,
+  SecuritySection,
 } from '../SecuritySections';
 
 const platformMock = vi.hoisted(() => ({
@@ -221,6 +222,7 @@ describe('ExternalSecretProfiles', () => {
     render(createElement(ExternalSecretProfiles));
 
     await user.click(screen.getByRole('button', { name: 'Add profile' }));
+    await user.click(screen.getByRole('button', { name: 'Save profile' }));
 
     expect(toastMock.error).toHaveBeenCalledWith('Complete the required profile fields');
     expect((platformMock.api as ElectronAPI).externalSecrets.create).not.toHaveBeenCalled();
@@ -231,10 +233,11 @@ describe('ExternalSecretProfiles', () => {
     const api = platformMock.api as ElectronAPI;
     render(createElement(ExternalSecretProfiles));
 
-    await user.type(screen.getByPlaceholderText('Profile label'), ' Production ');
-    await user.type(screen.getByPlaceholderText('AWS region *'), ' ap-southeast-2 ');
-    await user.type(screen.getByPlaceholderText('AWS profile name *'), ' production ');
     await user.click(screen.getByRole('button', { name: 'Add profile' }));
+    await user.type(screen.getByLabelText('Profile label (optional)'), ' Production ');
+    await user.type(screen.getByLabelText('AWS region'), ' ap-southeast-2 ');
+    await user.type(screen.getByLabelText('AWS profile name'), ' production ');
+    await user.click(screen.getByRole('button', { name: 'Save profile' }));
 
     await waitFor(() =>
       expect(api.externalSecrets.create).toHaveBeenCalledWith({
@@ -256,8 +259,8 @@ describe('ExternalSecretProfiles', () => {
 
     expect(await screen.findByText('Production AWS')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Edit' }));
-    await user.clear(screen.getByPlaceholderText('AWS profile name *'));
-    await user.type(screen.getByPlaceholderText('AWS profile name *'), ' staging ');
+    await user.clear(screen.getByLabelText('AWS profile name'));
+    await user.type(screen.getByLabelText('AWS profile name'), ' staging ');
     await user.click(screen.getByRole('button', { name: 'Save profile' }));
 
     await waitFor(() =>
@@ -283,11 +286,11 @@ describe('ExternalSecretProfiles', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
 
-    expect(screen.getByPlaceholderText('Google project ID *')).toHaveValue('project-1');
-    expect(screen.getByPlaceholderText('Google credential config path *')).toHaveValue(
+    expect(screen.getByLabelText('Google project ID')).toHaveValue('project-1');
+    expect(screen.getByLabelText('Google credential config path')).toHaveValue(
       '/tmp/google-wif.json'
     );
-    expect(screen.queryByPlaceholderText('AWS region *')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('AWS region')).not.toBeInTheDocument();
   });
 
   it('loads an AWS workload identity profile into its provider-specific editor', async () => {
@@ -297,12 +300,10 @@ describe('ExternalSecretProfiles', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
 
-    expect(screen.getByPlaceholderText('AWS region *')).toHaveValue('ap-southeast-2');
-    expect(screen.getByPlaceholderText('AWS role ARN *')).toHaveValue(
-      'arn:aws:iam::123:role/restura'
-    );
-    expect(screen.getByPlaceholderText('Web identity token file *')).toHaveValue('/tmp/aws-token');
-    expect(screen.getByPlaceholderText('Session name')).toHaveValue('restura');
+    expect(screen.getByLabelText('AWS region')).toHaveValue('ap-southeast-2');
+    expect(screen.getByLabelText('AWS role ARN')).toHaveValue('arn:aws:iam::123:role/restura');
+    expect(screen.getByLabelText('Web identity token file')).toHaveValue('/tmp/aws-token');
+    expect(screen.getByLabelText('Session name (optional)')).toHaveValue('restura');
   });
 
   it('loads an Azure workload identity profile into its provider-specific editor', async () => {
@@ -312,11 +313,11 @@ describe('ExternalSecretProfiles', () => {
 
     await user.click(await screen.findByRole('button', { name: 'Edit' }));
 
-    expect(screen.getByPlaceholderText('Azure vault name *')).toHaveValue('team-vault');
-    expect(screen.getByPlaceholderText('Azure tenant ID *')).toHaveValue('tenant-1');
-    expect(screen.getByPlaceholderText('Azure client ID *')).toHaveValue('client-1');
-    expect(screen.getByPlaceholderText('Federated token file *')).toHaveValue('/tmp/azure-token');
-    expect(screen.queryByPlaceholderText('AWS profile name *')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Azure vault name')).toHaveValue('team-vault');
+    expect(screen.getByLabelText('Azure tenant ID')).toHaveValue('tenant-1');
+    expect(screen.getByLabelText('Azure client ID')).toHaveValue('client-1');
+    expect(screen.getByLabelText('Federated token file')).toHaveValue('/tmp/azure-token');
+    expect(screen.queryByLabelText('AWS profile name')).not.toBeInTheDocument();
   });
 });
 
@@ -328,14 +329,7 @@ describe('SecretsSection', () => {
     installRadixDomShims();
   });
 
-  it('uses the desktop-only explanation in the web build', () => {
-    platformMock.electron = false;
-    render(createElement(SecretsSection));
-
-    expect(screen.getByText('Desktop only')).toBeInTheDocument();
-  });
-
-  it('lists stored handles and deletes the selected handle', async () => {
+  it('lists stored secrets and deletes the selected one', async () => {
     const user = userEvent.setup();
     const api = createApi();
     (api.secrets.list as ReturnType<typeof vi.fn>).mockResolvedValue({
@@ -350,12 +344,12 @@ describe('SecretsSection', () => {
     render(createElement(SecretsSection));
     expect(await screen.findByText('Production token')).toBeInTheDocument();
     expect(screen.getByText('abcdefgh…')).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Delete handle Production token' }));
+    await user.click(screen.getByRole('button', { name: 'Delete secret Production token' }));
 
     const dialog = await screen.findByRole('alertdialog');
-    expect(dialog).toHaveTextContent('Delete stored secret?');
+    expect(dialog).toHaveTextContent('Delete “Production token”?');
     expect(dialog).toHaveTextContent(
-      "Requests that use 'Production token' will fail until you store a new value. This can't be undone."
+      "Requests that use it will fail until you store a new value. This can't be undone."
     );
     expect(api.secrets.delete).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'Delete secret' }));
@@ -374,14 +368,14 @@ describe('SecretsSection', () => {
     platformMock.api = api;
 
     render(createElement(SecretsSection));
-    await user.click(await screen.findByRole('button', { name: 'Delete handle Production token' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete secret Production token' }));
     await user.click(await screen.findByRole('button', { name: 'Cancel' }));
 
     await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
     expect(api.secrets.delete).not.toHaveBeenCalled();
   });
 
-  it('reports failed handle listing and deletion', async () => {
+  it('reports failed listing and deletion', async () => {
     const user = userEvent.setup();
     const api = createApi();
     (api.secrets.list as ReturnType<typeof vi.fn>)
@@ -395,13 +389,49 @@ describe('SecretsSection', () => {
 
     render(createElement(SecretsSection));
     expect(
-      await screen.findByRole('button', { name: 'Delete handle handle-1' })
+      await screen.findByRole('button', { name: 'Delete secret handle-1' })
     ).toBeInTheDocument();
-    await user.click(screen.getByRole('button', { name: 'Delete handle handle-1' }));
+    await user.click(screen.getByRole('button', { name: 'Delete secret handle-1' }));
     await user.click(await screen.findByRole('button', { name: 'Delete secret' }));
 
     await waitFor(() =>
       expect(toastMock.error).toHaveBeenCalledWith('Failed to delete: access denied')
+    );
+  });
+
+  it('says there are no secrets only once the list has loaded', async () => {
+    render(createElement(SecretsSection));
+    expect(screen.queryByText(/No stored secrets/)).toBeNull();
+    expect(await screen.findByText(/No stored secrets/)).toBeInTheDocument();
+  });
+
+  it('shows ten secrets first and the rest on request', async () => {
+    const user = userEvent.setup();
+    const api = createApi();
+    (api.secrets.list as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: true,
+      handles: Array.from({ length: 12 }, (_, i) => ({
+        id: `h${i}`,
+        label: `Key ${i}`,
+        createdAt: 1,
+      })),
+    });
+    platformMock.api = api;
+    render(createElement(SecretsSection));
+    expect(await screen.findByText('Key 9')).toBeInTheDocument();
+    expect(screen.queryByText('Key 10')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Show more' }));
+    expect(screen.getByText('Key 11')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
+  });
+});
+
+describe('SecuritySection', () => {
+  it('keeps what private addresses means one keypress away', async () => {
+    render(createElement(SecuritySection));
+    screen.getByRole('button', { name: 'About Allow private / internal IPs' }).focus();
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(
+      /192\.168\.x.*Cloud metadata addresses stay blocked/
     );
   });
 });

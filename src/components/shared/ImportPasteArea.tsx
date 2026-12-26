@@ -1,13 +1,13 @@
-import { Upload } from 'lucide-react';
 import { useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/shared/utils';
 import type { FormatMeta, ImportType } from './import-dialog-data';
 
 const PLACEHOLDERS: Partial<Record<ImportType, string>> = {
   bruno: 'Paste .bru file contents…',
   http: 'Paste .http file contents…',
-  curl: 'Paste one POSIX-shell cURL command…',
-  har: 'Paste HAR JSON text…',
+  curl: 'Paste one cURL command…',
+  har: 'Paste HAR JSON…',
 };
 
 interface ImportPasteAreaProps {
@@ -16,7 +16,7 @@ interface ImportPasteAreaProps {
   onPreview: (text: string) => Promise<boolean>;
 }
 
-/** "Or paste the file contents instead": folded away until asked for. */
+/** "Paste the file contents instead": folded away until asked for. */
 export function ImportPasteArea({ format, onPreview }: ImportPasteAreaProps) {
   const [open, setOpen] = useState(false);
   const [text, setText] = useState('');
@@ -28,16 +28,12 @@ export function ImportPasteArea({ format, onPreview }: ImportPasteAreaProps) {
   };
 
   return (
-    <div className="mt-2">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        className="text-sp-12 text-sp-muted hover:text-sp-text transition-colors underline underline-offset-2"
-      >
-        {open ? 'Hide paste area' : 'Or paste the file contents instead'}
-      </button>
+    <>
+      <Button variant="outline" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
+        {open ? 'Hide paste area' : 'Paste the file contents instead'}
+      </Button>
       {open && (
-        <div className="mt-2 space-y-2">
+        <div className="basis-full space-y-2">
           <textarea
             value={text}
             onChange={(e) => setText(e.target.value)}
@@ -51,22 +47,11 @@ export function ImportPasteArea({ format, onPreview }: ImportPasteAreaProps) {
               'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
             )}
           />
-          <button
-            type="button"
-            onClick={() => void preview()}
-            disabled={!text.trim()}
-            className={cn(
-              'inline-flex items-center gap-1.5 h-8 px-4 rounded-sp-btn',
-              'bg-sp-surface border border-sp-line-strong text-sp-text text-sp-12 font-medium',
-              'hover:bg-sp-hover transition-colors disabled:opacity-50 disabled:cursor-not-allowed',
-              'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
-            )}
-          >
-            <Upload size={12} aria-hidden="true" />
+          <Button variant="outline" onClick={() => void preview()} disabled={!text.trim()}>
             Preview pasted {format.name}
-          </button>
+          </Button>
         </div>
       )}
-    </div>
+    </>
   );
 }

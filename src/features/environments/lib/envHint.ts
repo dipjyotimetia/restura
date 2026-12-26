@@ -1,14 +1,11 @@
 import type { Environment } from '@/types';
 
 /**
- * Surface a "host"-like variable so chrome / sidebar / env-manager rows can
+ * Surface a "host"-like variable so an environment's row can
  * hint at what an environment points at (api.example.com etc.).
  *
- * Consolidates three near-identical implementations that previously lived in
- * `TopBar.envHostHint`, `EnvSwitcher.describeEnv`, and `EnvironmentManager.hostHint`.
- * The variable-name list is the union of what each call site recognised, so
- * existing collections don't regress when their host hint gets routed through
- * here.
+ * The variable-name list is the union of what earlier implementations
+ * recognised, so existing collections keep their host hint.
  */
 const HOST_KEYS = new Set([
   'host',
@@ -39,16 +36,4 @@ export function envHostHint(env: Environment | null | undefined): string | null 
   } catch {
     return match.value.replace(/^https?:\/\//i, '').replace(/\/$/, '');
   }
-}
-
-/**
- * Like `envHostHint`, but with a graceful fallback to "<n> variable(s)" when
- * no host-like variable exists. Used by switchers / dropdowns that need
- * *some* subtitle in every row.
- */
-export function describeEnv(env: Environment): string {
-  const host = envHostHint(env);
-  if (host) return host;
-  const n = env.variables.length;
-  return `${n} variable${n === 1 ? '' : 's'}`;
 }

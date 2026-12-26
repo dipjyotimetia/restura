@@ -213,11 +213,11 @@ The app includes automatic update functionality via `electron-updater`.
 1. **Startup Check**: App checks GitHub Releases 3 seconds after launch, then every 6 hours while it remains open
 2. **Download**: New version downloads in the background
 3. **Validation**: macOS native Squirrel verifies the downloaded app signature
-4. **Ready**: `Restart now` appears only after native validation succeeds
+4. **Ready**: `Restart and install` appears only after native validation succeeds
 5. **Installation**: The app restarts, installs the update, and relaunches
 
-Download, validation, and installation failures remain visible with **Retry**
-and **Manual download** actions. Automatic background check failures stay quiet.
+Download, validation, and installation failures remain visible with **Check again**
+and **Download from GitHub** actions. Automatic background check failures stay quiet.
 
 ### Update Server
 

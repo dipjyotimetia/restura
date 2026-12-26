@@ -31,7 +31,7 @@ chrome.debugger (CDP)  →  shared/capture/cdp-normalizer  →  CapturedExchange
 
 ### Send to Desktop
 
-The desktop app (Settings → Data → Capture bridge) starts a **127.0.0.1-only** receiver and shows a `<port>:<token>` pairing code, new each time the bridge starts. Paste it into this extension's options page (**Pair desktop** in the side panel); the requests of a session, without their responses, are then POSTed to `http://127.0.0.1:<port>/ingest` with the bearer token. The token never leaves the extension except over loopback, and the desktop app shows a **confirmation dialog** before importing — never a silent import.
+The desktop app (Settings → Data → Browser capture bridge) starts a **127.0.0.1-only** receiver and shows a `<port>:<token>` pairing code, new each time the bridge starts. Paste it into this extension's options page (**Pair desktop** in the side panel); the requests of a session, without their responses, are then POSTed to `http://127.0.0.1:<port>/ingest` with the bearer token. The token never leaves the extension except over loopback, and the desktop app shows a **confirmation dialog** before importing — never a silent import.
 
 ## Security
 

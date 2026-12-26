@@ -7,7 +7,6 @@ import {
 } from '@shared/share';
 import { prepareCollectionForSync } from '@shared/sync/prepare-collection';
 import type { Collection } from '@shared/types';
-import { Check, Copy, Link2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
@@ -15,11 +14,11 @@ import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { plural } from '@/lib/shared/plural';
 import { useShareLinksStore } from '@/store/useShareLinksStore';
 import { downloadShareFile, revokeShare, shareApiOrigin, uploadShare } from '../lib/shareClient';
 
@@ -32,7 +31,7 @@ interface Props {
   onClose: () => void;
 }
 
-function CopyField({ label, value }: { label: string; value: string }) {
+function CopyField({ label, what, value }: { label: string; what: string; value: string }) {
   const [copied, setCopied] = useState(false);
   return (
     <div>
@@ -43,11 +42,11 @@ function CopyField({ label, value }: { label: string; value: string }) {
           value={value}
           aria-label={label}
           onFocus={(event) => event.currentTarget.select()}
-          className="h-9 min-w-0 flex-1 rounded-sp-btn border border-sp-line bg-sp-surface px-3 font-mono text-sp-12 text-sp-text"
+          className="h-9 min-w-0 flex-1 rounded-sp-btn border border-sp-line bg-sp-field px-3 font-mono text-sp-12 text-sp-text"
         />
         <Button
           variant="outline"
-          size="sm"
+          className="h-9 min-w-20"
           onClick={() => {
             void navigator.clipboard?.writeText(value).then(
               () => setCopied(true),
@@ -55,8 +54,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
             );
           }}
         >
-          {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-          {copied ? 'Copied' : 'Copy'}
+          {copied ? 'Copied' : `Copy ${what}`}
         </Button>
       </div>
     </div>
@@ -163,47 +161,48 @@ export function ShareLinkDialog({ collection, onClose }: Props) {
 
   return (
     <Dialog open={collection !== null} onOpenChange={(open) => !open && close()}>
-      <DialogContent className="max-w-lg">
+      <DialogContent className="max-w-lg" aria-describedby={undefined}>
         <DialogHeader>
           <DialogTitle>Share “{collection?.name}”</DialogTitle>
-          <DialogDescription>End-to-end encrypted. Read this before sharing.</DialogDescription>
         </DialogHeader>
 
         {outcome?.kind === 'link' ? (
           <div className="space-y-3 text-sp-12 text-sp-muted">
-            <CopyField label="Share link" value={outcome.url} />
+            <CopyField label="Share link" what="link" value={outcome.url} />
             <p>
               Expires {new Date(outcome.expiresAt).toLocaleString()}. The key is only in this link;
-              it is not stored anywhere, so copy it now. You can revoke the link below.
+              it is not stored anywhere, so copy it now.
             </p>
           </div>
         ) : outcome?.kind === 'file' ? (
           <div className="space-y-3 text-sp-12 text-sp-muted">
-            <p>The encrypted file was downloaded. It is useless without this key:</p>
-            <CopyField label="Decryption key" value={outcome.key} />
+            <p>The encrypted file was downloaded. It cannot be opened without this key.</p>
+            <CopyField label="Decryption key" what="key" value={outcome.key} />
             <p>Send the key through a different channel than the file.</p>
           </div>
         ) : (
           <div className="space-y-3 text-sp-12 text-sp-muted">
             <ul className="list-disc space-y-1.5 pl-4">
               <li>
-                Uploaded: this collection’s folders, requests and collection variables as one
-                OpenCollection file. Environments are not included.
+                <strong className="font-semibold text-sp-text">
+                  Anyone with the link can read it
+                </strong>{' '}
+                until it expires or you revoke it.
               </li>
               <li>
-                Encrypted on this device with a new key. The server stores only ciphertext; the key
-                is in the part of the link after <code>#</code>, which browsers never send.
+                It holds the collection&rsquo;s folders, requests and variables. Environments are
+                not included.
               </li>
               <li>
-                <strong className="text-sp-text">Anyone with the link can read it</strong> until it
-                expires or you revoke it.
-              </li>
-              <li>
-                <strong className="text-sp-text">
-                  {redactedCount} secret{redactedCount === 1 ? '' : 's'} removed.
+                <strong className="font-semibold text-sp-text">
+                  {plural(redactedCount, 'secret')} removed.
                 </strong>{' '}
                 Secrets in auth fields and secret variables are removed. Values in custom headers,
-                bodies and scripts are shared as-is — review before sharing.
+                bodies and scripts are shared as they are, so check them first.
+              </li>
+              <li>
+                It is encrypted on this device. The key is only in the link, and the server never
+                receives it.
               </li>
             </ul>
             <fieldset>
@@ -225,8 +224,8 @@ export function ShareLinkDialog({ collection, onClose }: Props) {
             </fieldset>
             {!hasServer && (
               <p>
-                This app has no share server; you can still export an encrypted share file and send
-                the key separately.
+                This app has no share server. Export an encrypted share file instead, and send the
+                key separately.
               </p>
             )}
             {error && (
@@ -239,23 +238,23 @@ export function ShareLinkDialog({ collection, onClose }: Props) {
 
         {existing.length > 0 && (
           <section className="border-t border-sp-line pt-3">
-            <div className="sp-label mb-1">Active links for this collection</div>
+            <div className="sp-label mb-1">Active links</div>
             <ul className="space-y-1">
               {existing.map((link) => (
                 <li
                   key={`${link.origin}/${link.id}`}
                   className="flex items-center justify-between gap-2 text-sp-12 text-sp-muted"
                 >
-                  <span className="truncate">
-                    {new URL(link.origin).host} · expires{' '}
-                    {new Date(link.expiresAt).toLocaleDateString()}
+                  <span className="min-w-0 truncate">{new URL(link.origin).host}</span>
+                  <span className="ml-auto shrink-0">
+                    Expires {new Date(link.expiresAt).toLocaleDateString()}
                   </span>
                   <Button
                     variant="ghost"
                     size="sm"
                     onClick={() => void revoke(link.origin, link.id, link.deleteToken)}
                   >
-                    Revoke
+                    Revoke link
                   </Button>
                 </li>
               ))}
@@ -275,7 +274,6 @@ export function ShareLinkDialog({ collection, onClose }: Props) {
                 Export encrypted share file
               </Button>
               <Button disabled={busy || !hasServer} onClick={() => void run('link')}>
-                <Link2 className="h-3.5 w-3.5" />
                 Create link
               </Button>
             </>

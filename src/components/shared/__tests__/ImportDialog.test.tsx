@@ -305,7 +305,7 @@ describe('ImportDialog', () => {
   it.each([
     [/^Bruno/, 'Paste .bru file contents…'],
     [/^\.http File/, 'Paste .http file contents…'],
-    [/^cURL/, 'Paste one POSIX-shell cURL command…'],
+    [/^cURL/, 'Paste one cURL command…'],
   ])('uses the source-specific paste affordance', async (format, placeholder) => {
     const user = userEvent.setup();
     render(<ImportDialog open onOpenChange={vi.fn()} />);

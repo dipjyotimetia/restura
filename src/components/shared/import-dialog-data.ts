@@ -19,7 +19,7 @@ import type { Collection } from '@/types';
 export function assertImportable(collection: Collection): void {
   const validation = validateImportedCollection(collection);
   if (validation.ok) return;
-  throw new Error(`Imported collection failed validation — ${validation.issues.join('; ')}`);
+  throw new Error(`Imported collection failed validation: ${validation.issues.join('; ')}`);
 }
 
 export type ImportType =
@@ -39,180 +39,73 @@ export type ParsedImportType = Exclude<ImportType, 'url' | 'har'>;
 export interface FormatMeta {
   id: ImportType;
   name: string;
-  tagline: string;
-  initials: string;
-  color: string;
   accept: string;
+  /** What this source holds and what the import leaves out; shown in a HelpTip. */
+  help: string;
 }
 
 export const FORMATS: FormatMeta[] = [
   {
     id: 'postman',
     name: 'Postman',
-    tagline: 'v2.1 & v3 collections, environments, globals',
-    initials: 'PM',
-    color: '#ff6c37',
     accept: '.json,.yaml,.yml,.zip',
+    help: 'Postman v2.1 and v3 collections, environments and globals, with their auth and scripts. A v3 collection can be a folder, a .zip, or one JSON or YAML file.',
   },
   {
     id: 'insomnia',
     name: 'Insomnia',
-    tagline: 'v4 & v5 workspaces',
-    initials: 'IN',
-    color: '#7e5cef',
     accept: '.json,.yaml,.yml',
+    help: 'Insomnia v4 and v5 workspaces, with their folders, requests and auth.',
   },
   {
     id: 'openapi',
     name: 'OpenAPI',
-    tagline: 'OpenAPI 3.x · Swagger 2.0',
-    initials: 'OA',
-    color: '#6ba539',
     accept: '.json,.yaml,.yml',
+    help: 'OpenAPI 3.x and Swagger 2.0. Each operation becomes a request with an example body, in a folder named after its tag.',
   },
   {
     id: 'opencollection',
     name: 'OpenCollection',
-    tagline: 'Bruno 3.1+ bundled format',
-    initials: 'OC',
-    color: '#2e91ff',
     accept: '.json,.yaml,.yml',
+    help: 'The format that Bruno 3.1 and later exports, with its folders, auth and environments.',
   },
   {
     id: 'hoppscotch',
     name: 'Hoppscotch',
-    tagline: 'Collections & environments',
-    initials: 'HP',
-    color: '#22c55e',
     accept: '.json,.yaml,.yml',
+    help: 'Hoppscotch collections and environments. Scripts are kept, but their pw.* and hopp.* calls need rewriting to rs.*.',
   },
   {
     id: 'bruno',
     name: 'Bruno',
-    tagline: 'Legacy .bru text DSL',
-    initials: 'BR',
-    color: '#f06b00',
     accept: '.bru,.zip',
+    help: 'Bruno legacy .bru files: one file, or a workspace as a .zip. For Bruno 3.1 and later, use OpenCollection. Scripts are kept, but their bru, req and res calls need rewriting to rs.*. Assertions are not imported.',
   },
   {
     id: 'http',
     name: '.http File',
-    tagline: 'VS Code REST Client · JetBrains HTTP Client',
-    initials: 'HT',
-    color: '#0ea5e9',
     accept: '.http,.rest',
+    help: 'Files for VS Code REST Client and JetBrains HTTP Client. JetBrains scripts are stored but do not run.',
   },
   {
     id: 'har',
     name: 'HAR',
-    tagline: 'HTTP Archive 1.2 browser captures',
-    initials: 'HR',
-    color: '#f59e0b',
     accept: '.har,.json',
+    help: 'HTTP Archive 1.2 files captured by a browser or a proxy. You choose which requests to import. Cookies and response bodies are left out.',
   },
   {
     id: 'curl',
     name: 'cURL',
-    tagline: 'One POSIX-shell command',
-    initials: 'cU',
-    color: '#0f766e',
     accept: '.sh,.txt',
+    help: 'One cURL command written for a POSIX shell. Options that cannot be imported are listed as warnings.',
   },
   {
     id: 'url',
     name: 'Remote URL',
-    tagline: 'Public HTTPS text artifact',
-    initials: 'URL',
-    color: '#7c3aed',
     accept: '',
+    help: 'A public HTTPS address with no credentials in it, or a Restura share link. A share link is decrypted on this device and its key is never sent.',
   },
 ];
-
-export const FEATURE_LISTS: Record<ImportType, string[]> = {
-  postman: [
-    'v2.1 JSON, or v3 as a folder, .zip or single JSON/YAML file',
-    'Collections and folders',
-    'HTTP requests (all methods)',
-    'Query parameters and headers',
-    'Request body (JSON, form-data, etc.)',
-    'Auth (Basic, Bearer, API Key, OAuth2, AWS Sig)',
-    'Pre-request and test scripts',
-    'Environment and globals files',
-    'v3: GraphQL, gRPC, MQTT, Kafka and MCP requests',
-  ],
-  insomnia: [
-    'Workspaces and request groups',
-    'HTTP requests',
-    'Headers and parameters',
-    'Request body',
-    'Auth (Basic, Bearer, API Key, OAuth2)',
-  ],
-  openapi: [
-    'OpenAPI 3.x and Swagger 2.0',
-    'Paths and operations (all methods)',
-    'Query, header, and path parameters',
-    'Request bodies with example generation',
-    'Tag-based folder organisation',
-    'Security schemes',
-    'Server URL configuration',
-  ],
-  opencollection: [
-    'OpenCollection v1.0.0 (Bruno 3.1+)',
-    'HTTP, gRPC, GraphQL, WebSocket',
-    'SSE and MCP via x-restura-* extensions',
-    'Auth (Basic, Bearer, API Key, Digest, OAuth2, AWS SigV4)',
-    'Environment + secret variables',
-    'Folder hierarchy & metadata',
-  ],
-  hoppscotch: [
-    'Hoppscotch JSON exports',
-    'Folders with full hierarchy',
-    'Pre-request & test scripts',
-    'Auth (Basic, Bearer, API Key, OAuth2, AWS SigV4, Digest)',
-    'Environment variables with secret flag',
-    'pw.* / hopp.* scripts are kept, but need rewriting to rs.*',
-  ],
-  bruno: [
-    'Bruno legacy .bru files (text DSL)',
-    'For Bruno 3.1+, use OpenCollection',
-    'Single .bru: drop or paste the file',
-    'Multi-file workspace: drop a .zip export',
-    'Auth (Basic, Bearer, API Key, Digest, OAuth2, OAuth1, NTLM, WSSE, AWS SigV4)',
-    'Pre-request & test scripts (kept; bru / req / res need rewriting to rs.*)',
-    'Assertions are not imported',
-    'Pre-request and post-response variables',
-  ],
-  http: [
-    '### request separators, one request per block',
-    '@name and file-level @var declarations',
-    'Headers and raw body, {{var}} passthrough',
-    'Query params parsed from the request URL',
-    'JetBrains < {% %} / > {% %} scripts (stored, not executed)',
-    'VS Code {{$guid}} / {{$timestamp}} dynamic vars flagged as unsupported',
-  ],
-  har: [
-    'HAR 1.2 browser capture entries',
-    'Page-first grouping with origin fallback',
-    'Methods, URLs, queries, headers, and request bodies',
-    'Entry review and selection before persistence',
-    'Authorization and token redaction before preview',
-    'Cookies and captured response bodies discarded',
-  ],
-  curl: [
-    'One POSIX-shell cURL command',
-    'Method, URL, headers, cookies, Basic auth',
-    'Raw, form, and binary body modes',
-    'Redirect, timeout, proxy, and TLS settings',
-    'Unsupported options shown as warnings',
-  ],
-  url: [
-    'HTTPS only, without credentials',
-    'Fetched through Restura’s secure backend',
-    'JSON/YAML, Bruno, and HTTP text formats',
-    'Private, local, metadata, and binary targets blocked',
-    'Parsed review is required before import',
-  ],
-};
 
 export function detectRemoteFormat(text: string, sourceUrl: string): ParsedImportType {
   const format = detectImportFormat(text, new URL(sourceUrl).pathname);

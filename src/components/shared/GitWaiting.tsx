@@ -43,7 +43,7 @@ export function GitWaiting({
   return (
     <div
       role="status"
-      className="flex items-center gap-2 rounded-sp-btn border border-sp-line p-2.5 text-sp-12 text-sp-muted"
+      className="flex items-center gap-2 rounded-sp-card bg-sp-surface-lo p-3 text-sp-12 text-sp-muted"
     >
       <span className="flex-1">
         {op

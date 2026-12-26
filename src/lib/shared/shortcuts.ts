@@ -80,7 +80,7 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
   },
   {
     id: 'sub-tab',
-    label: 'Switch request section (Params … Settings)',
+    label: 'Switch request section',
     group: 'Request',
     desktop: 'alt+digit1',
     web: 'alt+digit1',

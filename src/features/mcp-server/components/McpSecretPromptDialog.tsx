@@ -40,7 +40,7 @@ function SecretPrompt({ prompt: current }: { prompt: PendingSecretPrompt }) {
           <DialogTitle>Set secret “{current.key}”</DialogTitle>
           <DialogDescription>
             {current.client ?? 'An MCP agent'} needs a secret in environment “
-            {current.environmentName}”. The agent will not see the value — only that it was set.
+            {current.environmentName}”. The agent sees only that it was set, never the value.
           </DialogDescription>
         </DialogHeader>
         <blockquote className="mt-2 rounded-sp-btn bg-sp-surface-lo px-3 py-2 text-sp-12 text-sp-muted break-words">

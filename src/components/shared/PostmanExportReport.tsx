@@ -1,5 +1,6 @@
 import type { PostmanExportReport } from '@shared/collections/postman';
 import { toast } from 'sonner';
+import { plural } from '@/lib/shared/plural';
 
 const MAX_LISTED = 8;
 
@@ -13,14 +14,11 @@ export function PostmanExportReportList({ report }: { report: PostmanExportRepor
       data-testid="postman-export-report"
     >
       {shown.map((entry, index) => (
-        <li key={index} className="flex gap-2">
-          <span className="text-warning/70 shrink-0">›</span>
-          <span>
-            {entry.detail} (&quot;{entry.itemName}&quot;)
-          </span>
+        <li key={index}>
+          {entry.detail} (&quot;{entry.itemName}&quot;)
         </li>
       ))}
-      {more > 0 && <li className="italic">… and {more} more</li>}
+      {more > 0 && <li>and {more} more</li>}
     </ul>
   );
 }
@@ -35,8 +33,7 @@ export function showPostmanExportReport(report: PostmanExportReport, success: st
     toast.success(success);
     return;
   }
-  const n = report.entries.length;
-  toast.warning(`${success} — ${n} item${n === 1 ? '' : 's'} not exported as-is`, {
+  toast.warning(`${success}. ${plural(report.entries.length, 'item')} changed or left out`, {
     description: <PostmanExportReportList report={report} />,
     duration: 15_000,
   });
