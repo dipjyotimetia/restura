@@ -53,6 +53,39 @@ function setup(over: Partial<MqttConnection> = {}, extra: { noAuth?: boolean } =
   return { handlers, ...view };
 }
 
+it('locks every option while connected, but not the help beside it', () => {
+  const connection = makeConnection({
+    brokerUrl: 'mqtts://localhost:8883',
+    protocolVersion: 5,
+    lwt: { topic: 't', payload: '', qos: 0, retain: false },
+  });
+  const form = (live: boolean) => (
+    <MqttConnectionForm
+      connection={connection}
+      live={live}
+      passwordDraft=""
+      passphraseDraft=""
+      onPasswordDraftChange={vi.fn()}
+      onPassphraseDraftChange={vi.fn()}
+      onPickTlsFile={vi.fn()}
+      onUpdateConnection={vi.fn()}
+      onUpdateLwt={vi.fn()}
+      onUpdateTls={vi.fn()}
+    />
+  );
+  const { container, rerender } = render(form(true));
+  const isTip = (el: Element) => el.getAttribute('aria-label')?.startsWith('About ');
+  const controls = () => [...container.querySelectorAll('input, select, textarea, button')];
+  expect(screen.getByText('Disconnect to change these options.')).toBeInTheDocument();
+  expect(controls().filter(isTip)).toHaveLength(3);
+  for (const el of controls()) {
+    if (isTip(el)) expect(el).toBeEnabled();
+    else expect(el).toBeDisabled();
+  }
+  rerender(form(false));
+  for (const el of controls()) expect(el).toBeEnabled();
+});
+
 it('waits for a connect timeout that is more than 0', () => {
   const { handlers } = setup();
   const field = screen.getByLabelText('Connect timeout (ms)');

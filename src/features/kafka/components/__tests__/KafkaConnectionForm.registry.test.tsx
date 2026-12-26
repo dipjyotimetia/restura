@@ -125,6 +125,28 @@ function renderForm(
   return controller;
 }
 
+describe('KafkaConnectionForm while connected', () => {
+  it('locks every option, but not the help beside it', () => {
+    renderForm(
+      { url: 'https://registry', authType: 'bearer' },
+      '',
+      {
+        auth: {
+          securityProtocol: 'SASL_SSL',
+          sasl: { mechanism: 'AWS_MSK_IAM', region: 'us-east-1', credentialSource: 'profile' },
+        },
+      },
+      true
+    );
+    const tips = screen.getAllByRole('button', { name: /^About / });
+    expect(tips).toHaveLength(3);
+    for (const tip of tips) expect(tip).toBeEnabled();
+    const controls = [...document.querySelectorAll('input, select, textarea, button')];
+    expect(controls.length).toBeGreaterThan(tips.length);
+    for (const el of controls) if (!tips.includes(el as HTMLElement)) expect(el).toBeDisabled();
+  });
+});
+
 describe('KafkaConnectionForm — switches', () => {
   it('adds a broker with Enter only', async () => {
     const controller = renderForm(undefined);

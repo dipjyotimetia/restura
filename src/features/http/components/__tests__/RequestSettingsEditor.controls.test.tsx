@@ -59,6 +59,23 @@ describe('RequestSettingsEditor controls', () => {
     expect(screen.getByRole('switch', { name: 'Verify SSL certificates' })).not.toBeChecked();
   });
 
+  it.each([
+    ['Verify SSL certificates', { verifySsl: true }, 'Certificates are not checked'],
+    [
+      'Send Authorization to other hosts on redirect',
+      { verifySsl: true },
+      'A redirect to another host sends your credentials there.',
+    ],
+  ])('warns in view only while %s is risky', (name, start, warning) => {
+    show(start);
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(screen.getByRole('button', { name: `About ${name}` })).toBeInTheDocument();
+    flip(name);
+    expect(screen.getByRole('note')).toHaveTextContent(warning);
+    flip(name);
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
   it('shows the cookie switch the right way round from the stored field', () => {
     show();
     const cookies = screen.getByRole('switch', { name: 'Store and send cookies' });

@@ -100,9 +100,11 @@ export function FirstRunWelcome({
               Send crash and error reports
             </div>
             <p className="leading-relaxed">
-              They hold the error, stack trace, app version and {desktop ? 'system' : 'browser'}{' '}
-              version, never your requests, URLs, headers or responses.
-              {desktop && ' A random install ID is sent with them, to count active installs.'}
+              They include the error, stack trace,{' '}
+              {desktop ? 'app version and system version' : 'app build and browser version'}, never
+              your requests, URLs, headers or responses.
+              {desktop &&
+                " Each launch is also reported with a random install ID, which error reports don't carry."}
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">

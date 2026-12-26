@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { consumeAutoSend, queueAutoSend } from '@/features/http/lib/autoSend';
@@ -6,6 +6,11 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { DEMO_REQUEST_URL, FirstRunWelcome } from '../FirstRunWelcome';
 
+const platform = vi.hoisted(() => ({ electron: false }));
+vi.mock('@/lib/shared/platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/shared/platform')>()),
+  isElectron: () => platform.electron,
+}));
 vi.mock('sonner', () => ({ toast: { success: vi.fn() } }));
 
 function renderWelcome() {
@@ -22,6 +27,7 @@ function renderWelcome() {
 describe('FirstRunWelcome', () => {
   beforeEach(() => useCollectionStore.setState({ collections: [] }));
   afterEach(() => {
+    platform.electron = false;
     act(() => {
       useSettingsStore.getState().updateSettings({ telemetry: { errorsEnabled: true } });
     });
@@ -64,6 +70,21 @@ describe('FirstRunWelcome', () => {
     expect(toggle).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(toggle);
     expect(useSettingsStore.getState().settings.telemetry?.errorsEnabled).toBe(false);
+  });
+
+  it('says that launches carry the install ID and error reports do not, on desktop only', () => {
+    platform.electron = true;
+    renderWelcome();
+    expect(
+      screen.getByText(
+        /Each launch is also reported with a random install ID, which error reports don't carry/
+      )
+    ).toBeInTheDocument();
+    cleanup();
+    platform.electron = false;
+    renderWelcome();
+    expect(screen.getByText(/app build and browser version/)).toBeInTheDocument();
+    expect(screen.queryByText(/install ID/)).toBeNull();
   });
 
   it('links to the docs quick start', () => {

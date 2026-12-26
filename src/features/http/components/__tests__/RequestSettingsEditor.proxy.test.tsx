@@ -25,6 +25,18 @@ const globals = {
   verifySsl: true,
 } as GlobalSettings;
 
+function renderInherited(over: Partial<GlobalSettings>) {
+  return render(
+    <RequestSettingsEditor
+      settings={undefined}
+      globalSettings={{ ...globals, ...over }}
+      onSettingsChange={vi.fn()}
+      onToggleOverride={vi.fn()}
+      onProxyOverrideChange={vi.fn()}
+    />
+  );
+}
+
 function renderEditor() {
   return render(
     <RequestSettingsEditor
@@ -36,6 +48,47 @@ function renderEditor() {
     />
   );
 }
+
+describe('RequestSettingsEditor: a request without its own settings', () => {
+  const proxy: ProxyConfig = { enabled: true, type: 'http', host: 'p.corp', port: 8080 };
+  beforeEach(() => {
+    platform.electron = true;
+  });
+
+  it('says nothing while Settings holds no risk and no proxy', () => {
+    renderInherited({ proxy: { ...proxy, enabled: false } });
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(screen.queryByText(/Proxy from Settings/)).toBeNull();
+  });
+
+  it('warns when Settings turns certificate checks off', () => {
+    renderInherited({ verifySsl: false });
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'Verify SSL certificates is off in Settings'
+    );
+  });
+
+  it.each([
+    [proxy, 'Proxy from Settings: p.corp:8080'],
+    [{ ...proxy, type: 'system' as const, host: '' }, 'Proxy from Settings: System'],
+    [{ ...proxy, type: 'pac' as const, host: '' }, 'Proxy from Settings: PAC'],
+  ])('names the proxy it goes through', (inherited, line) => {
+    renderInherited({ proxy: inherited });
+    expect(screen.getByText(line)).toBeInTheDocument();
+  });
+
+  it('names no proxy while its host is empty, because none is used', () => {
+    renderInherited({ proxy: { ...proxy, host: ' ' } });
+    expect(screen.queryByText(/Proxy from Settings/)).toBeNull();
+  });
+
+  it('says nothing on web, where neither setting takes effect', () => {
+    platform.electron = false;
+    renderInherited({ verifySsl: false, proxy });
+    expect(screen.queryByRole('note')).toBeNull();
+    expect(screen.queryByText(/Proxy from Settings/)).toBeNull();
+  });
+});
 
 describe('RequestSettingsEditor — per-request proxy', () => {
   beforeEach(() => {

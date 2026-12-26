@@ -14,6 +14,7 @@ vi.mock('@/lib/shared/feature-flags', async (importOriginal) => ({
 vi.mock('@/lib/shared/platform', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/shared/platform')>()),
   isElectron: () => h.electron,
+  getElectronAPI: () => (h.electron ? { telemetry: { setConsent: vi.fn() } } : null),
 }));
 vi.mock('@/store/useFileCollectionStore', () => ({
   applyFolderSyncSetting: h.applyFolderSyncSetting,
@@ -50,6 +51,27 @@ describe('GeneralSection layout orientation (A6)', () => {
   it('shows no override note on wide windows', () => {
     render(<GeneralSection />);
     expect(screen.queryByText(/window too narrow/i)).toBeNull();
+  });
+});
+
+describe('GeneralSection crash and error reports', () => {
+  beforeEach(() => setNarrow(false));
+  afterEach(() => {
+    h.electron = false;
+  });
+
+  it('says in view what the desktop app sends, install ID included', () => {
+    h.electron = true;
+    render(<GeneralSection />);
+    const note = screen.getByText(/^Reports include the error/);
+    expect(note).toHaveTextContent('never your requests or responses');
+    expect(note).toHaveTextContent('Each launch is also reported with a random install ID.');
+  });
+
+  it('says in view what the web app sends, which has no install ID', () => {
+    render(<GeneralSection />);
+    expect(screen.getByText(/^Reports include the error/)).toHaveTextContent('browser version');
+    expect(screen.queryByText(/install ID/)).toBeNull();
   });
 });
 

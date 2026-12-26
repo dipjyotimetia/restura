@@ -148,10 +148,11 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
     activeEnvironmentId || environments[0]?.id || null
   );
   const [searchQuery, setSearchQuery] = useState('');
-  const variableExport = useVariableFileExport();
   // Detail pane: an environment, the workspace globals, or the scope inspector.
   const [view, setView] = useState<'env' | 'globals' | 'scope'>('env');
   const [envToDelete, setEnvToDelete] = useState<string | null>(null);
+  // Its question belongs to what is shown: it goes with the view and with the dialog.
+  const variableExport = useVariableFileExport(open ? `${view}:${selectedEnvId}` : '');
   const selectEnv = (id: string) => {
     setSelectedEnvId(id);
     setView('env');

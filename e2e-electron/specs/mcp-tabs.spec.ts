@@ -126,11 +126,8 @@ test.describe('Desktop MCP tabs and sessions', () => {
       await page
         .getByPlaceholder('Command, e.g. npx or /usr/local/bin/my-mcp-server')
         .fill(process.execPath);
-      // Still open from the first tab, whose roots were edited there.
-      await expect(page.getByRole('button', { name: /^Options/ })).toHaveAttribute(
-        'aria-expanded',
-        'true'
-      );
+      // A new tab starts with its options closed.
+      await page.getByRole('button', { name: /^Options/ }).click();
       await page.getByRole('tab', { name: 'Launch', exact: true }).click();
       await page.getByLabel('stdio arguments').fill(STDIO_FIXTURE);
       await connect(page);

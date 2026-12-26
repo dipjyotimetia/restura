@@ -4,6 +4,7 @@ import {
   OPTION_GRID,
   OptionField,
   OptionSection,
+  OptionsLock,
   OptionsPane,
   OptionToggle,
 } from '@/components/shared/StreamSplit';
@@ -68,8 +69,7 @@ export function KafkaConnectionForm({ connection, live, controller }: KafkaConne
 
   return (
     <OptionsPane>
-      {live && <p className="text-sp-12 text-sp-muted">Disconnect to change these options.</p>}
-      <fieldset disabled={live} className="contents">
+      <OptionsLock locked={live}>
         <OptionField label="Bootstrap brokers" htmlFor={KAFKA_BROKER_FIELD_ID}>
           <ChipList
             items={connection.bootstrapBrokers}
@@ -178,7 +178,7 @@ export function KafkaConnectionForm({ connection, live, controller }: KafkaConne
             />
           )}
         </div>
-      </fieldset>
+      </OptionsLock>
     </OptionsPane>
   );
 }

@@ -313,7 +313,7 @@ export function WorkflowBuilder({
         />
         <DialogFooter className="sm:items-center">
           <p role="status" className="text-xs text-sp-muted sm:mr-auto">
-            {dirty ? 'Unsaved changes' : saved ? 'Saved' : ''}
+            {dirty ? 'Unsaved changes. Save to run.' : saved ? 'Saved' : ''}
           </p>
           <Button variant="outline" onClick={requestClose}>
             Close

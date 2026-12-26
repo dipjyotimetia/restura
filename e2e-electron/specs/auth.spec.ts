@@ -101,7 +101,7 @@ test.describe('Desktop HTTP auth signing (echo-local)', () => {
     await chooseAuth(page, 'AWS Signature v4');
     await page.getByLabel('Access key', { exact: true }).fill(AWS.accessKey);
     await page.getByLabel('Secret key', { exact: true }).fill(AWS.secretKey);
-    await page.getByLabel('Session Token (optional)').fill('SESSION-TOKEN');
+    await page.getByLabel('Session token (temporary credentials)').fill('SESSION-TOKEN');
     await page.getByLabel('Region', { exact: true }).fill(AWS.region);
     await page.getByLabel('Service', { exact: true }).fill(AWS.service);
     await sendButton(page).click();

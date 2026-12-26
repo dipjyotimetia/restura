@@ -166,7 +166,8 @@ export function SidebarCollectionsPanel({
                 <TooltipContent>Import collection</TooltipContent>
               </Tooltip>
             )}
-            {collections.length > 0 && (
+            {/* A search opens every match, so there is nothing to expand or collapse. */}
+            {collections.length > 0 && !searchQuery && (
               <Button
                 onClick={anyCollapsed ? expandAllTree : collapseAllTree}
                 variant="ghost"

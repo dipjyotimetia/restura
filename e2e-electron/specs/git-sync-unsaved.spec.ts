@@ -71,6 +71,7 @@ test('Git Sync commits and pushes an edit saved only in the app', async ({
   const again = await openGitDialog(page);
   await expect(again.getByText('Working tree clean')).toBeVisible();
   await again.getByRole('button', { name: 'Save to disk' }).click();
-  await expect(again.getByText('Changes (1)')).toBeVisible();
+  await expect(again.getByText('Unstaged', { exact: true })).toBeVisible();
+  await expect(again.getByRole('button', { name: 'Stage', exact: true })).toHaveCount(1);
   expect(onDisk()).toContain('https://local.example/users/mine/2');
 });

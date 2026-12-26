@@ -6,6 +6,7 @@ import { Segmented, ToggleField } from '@/components/ui/spatial';
 import { NARROW_LAYOUT_REASON, useNarrowWorkspace } from '@/hooks/useNarrowWorkspace';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { COLLECTION_SYNC_FLAG, useFlag } from '@/lib/shared/feature-flags';
+import { getElectronAPI } from '@/lib/shared/platform';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import {
   FieldGroup,
@@ -77,7 +78,15 @@ export function GeneralSection() {
         )}
         <FieldRow
           label="Send crash and error reports"
-          help="Sends the error message, stack, app version and browser or OS, never request bodies, URLs, headers or responses. The desktop app also sends session health with a random install ID; turning this off deletes the ID."
+          // The desktop bridge that passes this choice on is also what counts launches.
+          {...(getElectronAPI()?.telemetry
+            ? {
+                note: 'Reports include the error, stack trace, app version and system version, never your requests or responses. Each launch is also reported with a random install ID.',
+                help: "Error reports don't carry the install ID. Turning this off deletes it.",
+              }
+            : {
+                note: 'Reports include the error, stack trace, app build and browser version, never your requests or responses.',
+              })}
           control={
             <ToggleField
               checked={settings.telemetry?.errorsEnabled ?? true}

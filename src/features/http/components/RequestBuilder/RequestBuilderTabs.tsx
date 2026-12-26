@@ -94,7 +94,7 @@ export function RequestBuilderTabs({
   const scripted = hasScripts(request);
   const hasBody = request.body.type !== 'none';
   // An inherited auth still goes out with the request, so mark it too.
-  const hasAuth = request.auth.type !== 'none' || inheritedAuth !== null;
+  const hasAuth = request.auth.type !== 'none' || inheritedAuth !== undefined;
   const hasSettingsOverride = request.settings !== undefined;
   const headerContentType = userContentType(request.headers);
   const tabs = useMemo((): Array<SubTab<SubTabKey>> => {

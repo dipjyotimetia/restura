@@ -95,23 +95,22 @@ describeOrSkip('Desktop MQTT (live EMQX broker)', () => {
     await expect(publish.getByRole('alert')).toContainText(/wildcard/i);
 
     const properties = page.getByLabel('User properties (key=value per line)').first();
-    const openAdvanced = async () => {
-      await page.getByRole('button', { name: 'Options', exact: true }).click();
-      await page
-        .getByRole('region', { name: 'Connection options' })
-        .getByText('Advanced', { exact: true })
-        .click();
-    };
+    const options = page.getByRole('region', { name: 'Connection options' });
+    const openAdvanced = () => options.getByText('Advanced', { exact: true }).click();
     await page
       .getByRole('button', { name: /Disconnect/ })
       .first()
       .click();
+    await page.getByRole('button', { name: 'Options', exact: true }).click();
     await openAdvanced();
     await properties.click();
     await page.keyboard.type('tab=one');
     await expect(properties).toHaveValue('tab=one');
     await switchMode(page, 'mqtt');
-    if (!(await properties.isVisible())) await openAdvanced();
+    // The options stay open, folded up again for the new connection.
+    await expect(properties).toBeHidden();
+    await openAdvanced();
+    await expect(properties).toBeVisible();
     await expect(properties).toHaveValue('');
   });
 

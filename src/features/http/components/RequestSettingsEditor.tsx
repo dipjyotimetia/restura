@@ -1,6 +1,7 @@
 'use client';
 
 import { MAX_PROXY_TIMEOUT_MS } from '@shared/protocol/proxy-limits';
+import { isManualProxyType } from '@shared/types/security';
 import { ChevronDown } from 'lucide-react';
 import { type ReactNode, useId, useState } from 'react';
 import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
@@ -19,6 +20,7 @@ import { HelpTip } from '@/components/ui/spatial';
 import { Switch } from '@/components/ui/switch';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
 import type { RequestSettingsPatch } from '@/features/http/lib/settingsPatch';
+import { FieldWarning } from '@/features/settings/components/SettingsSectionPrimitives';
 import { wholeNumber } from '@/hooks/useNumberDraft';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { cn } from '@/lib/shared/utils';
@@ -49,20 +51,53 @@ const DEPENDENT = 'space-y-4 pl-4';
 interface SwitchRowProps {
   label: string;
   help?: string;
+  /** What a risky value does. Shown only while the switch has that value. */
+  warning?: string | false;
   checked: boolean;
   onChange: (checked: boolean) => void;
 }
 
-function SwitchRow({ label, help, checked, onChange }: SwitchRowProps) {
+function SwitchRow({ label, help, warning, checked, onChange }: SwitchRowProps) {
   const id = useId();
   return (
     <div className="flex items-center justify-between gap-4">
-      <div className="flex min-w-0 items-center gap-1">
-        <Label htmlFor={id}>{label}</Label>
-        {help && <HelpTip label={label}>{help}</HelpTip>}
+      <div className="min-w-0">
+        <div className="flex items-center gap-1">
+          <Label htmlFor={id}>{label}</Label>
+          {help && !warning && <HelpTip label={label}>{help}</HelpTip>}
+        </div>
+        {warning && <FieldWarning>{warning}</FieldWarning>}
       </div>
       <Switch id={id} checked={checked} onCheckedChange={onChange} />
     </div>
+  );
+}
+
+/** The proxy a request without its own settings goes through, as Settings names it. */
+function inheritedProxy(proxy: ProxyConfig | undefined): string | undefined {
+  if (!proxy?.enabled) return undefined;
+  if (proxy.type === 'system') return 'System';
+  if (proxy.type === 'pac') return 'PAC';
+  const host = proxy.host.trim();
+  return isManualProxyType(proxy.type) && host ? `${host}:${proxy.port}` : undefined;
+}
+
+/**
+ * What a request takes from Settings that its user should know about. Nothing
+ * on web, where the browser checks certificates itself and no proxy applies.
+ */
+function InheritedSettings({ globalSettings }: { globalSettings: GlobalSettings }) {
+  if (!hasCapability('http.proxy.perRequest')) return null;
+  const proxy = inheritedProxy(globalSettings.proxy);
+  return (
+    <>
+      {globalSettings.verifySsl === false && (
+        <FieldWarning>
+          Verify SSL certificates is off in Settings, so a server can be impersonated.
+        </FieldWarning>
+      )}
+      {proxy && <p className="text-sp-12 text-sp-muted">Proxy from Settings: {proxy}</p>}
+    </>
   );
 }
 
@@ -161,6 +196,7 @@ export default function RequestSettingsEditor({
         checked={!!settings}
         onChange={onToggleOverride}
       />
+      {!settings && <InheritedSettings globalSettings={globalSettings} />}
 
       {settings && (
         <>
@@ -208,7 +244,11 @@ export default function RequestSettingsEditor({
                 />
                 <SwitchRow
                   label="Send Authorization to other hosts on redirect"
-                  help="Off is safer: a redirect to another host would receive your credentials."
+                  help="When off, a redirect to another host does not receive the Authorization header."
+                  warning={
+                    effective.followAuthHeader === true &&
+                    'A redirect to another host sends your credentials there.'
+                  }
                   checked={effective.followAuthHeader === true}
                   onChange={(followAuthHeader) => onSettingsChange({ followAuthHeader })}
                 />
@@ -343,7 +383,11 @@ export default function RequestSettingsEditor({
 
             <SwitchRow
               label="Verify SSL certificates"
-              help="Disable only for trusted development hosts."
+              help="Turn this off only for development servers you trust."
+              warning={
+                !effective.verifySsl &&
+                'Certificates are not checked, so a server can be impersonated. Use this only with development servers you trust.'
+              }
               checked={effective.verifySsl}
               onChange={(verifySsl) => onSettingsChange({ verifySsl })}
             />

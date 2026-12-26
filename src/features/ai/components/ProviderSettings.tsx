@@ -405,10 +405,13 @@ export function ProviderSettings() {
             Delete all conversations
           </Button>
           <HelpTip label="Conversation history">
-            Conversations are encrypted on this device. The export is a JSON file with the secrets
-            Restura recognizes replaced by placeholders, so check it before you share it.
+            Conversations are encrypted on this device. The export is a JSON file.
           </HelpTip>
         </div>
+        <p className="text-xs text-muted-foreground">
+          The export removes only the secrets Restura recognizes. Check the file before you share
+          it.
+        </p>
       </section>
     </div>
   );

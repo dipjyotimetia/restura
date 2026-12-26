@@ -358,6 +358,7 @@ describe('ProviderSettings conversation history', () => {
 
   it('exports conversations with secrets redacted', async () => {
     render(<ProviderSettings />);
+    expect(screen.getByText(/Check the file before you share it/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Export conversations' }));
     expect(created).toHaveLength(1);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:x');

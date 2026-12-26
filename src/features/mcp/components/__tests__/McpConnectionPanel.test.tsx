@@ -2,7 +2,8 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { cloneElement } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { McpConnection } from '@/features/mcp/store/useMcpStore';
-import type { AuthConfig } from '@/types';
+import { useCollectionStore } from '@/store/useCollectionStore';
+import type { AuthConfig, McpRequest } from '@/types';
 import { McpConnectionPanel } from '../McpConnectionPanel';
 
 function panel(connection: Partial<McpConnection>) {
@@ -67,6 +68,57 @@ it('an abandoned sign-in can be cancelled, and says where to finish it', () => {
   } finally {
     delete (window as { electron?: unknown }).electron;
   }
+});
+
+describe('McpConnectionPanel Auth mark', () => {
+  const inherit = (auth: AuthConfig) =>
+    useCollectionStore.setState({
+      collections: [
+        {
+          id: 'col',
+          name: 'API',
+          auth,
+          items: [
+            {
+              id: 'r1',
+              name: 'Server',
+              type: 'request',
+              request: {
+                id: 'r1',
+                name: 'Server',
+                type: 'mcp',
+                url: 'https://mcp.example.test',
+                transport: 'streamable-http',
+                headers: [],
+                auth: { type: 'none' },
+              } as unknown as McpRequest,
+            },
+          ],
+        },
+      ],
+    });
+  const mark = () => {
+    fireEvent.click(screen.getByRole('button', { name: /^Options/ }));
+    return screen.getByRole('tab', { name: 'Auth' }).getAttribute('title');
+  };
+  afterEach(() => useCollectionStore.setState({ collections: [] }));
+
+  it('marks nothing without auth', () => {
+    renderPanel({ status: 'disconnected' });
+    expect(mark()).toBeNull();
+  });
+
+  it('marks auth inherited from the collection', () => {
+    inherit({ type: 'bearer', bearer: { token: 't' } });
+    renderPanel({ status: 'disconnected' });
+    expect(mark()).toBe('Uses auth');
+  });
+
+  it('does not mark inherited auth that MCP leaves out', () => {
+    inherit({ type: 'digest', digest: { username: 'u', password: 'p' } } as AuthConfig);
+    renderPanel({ status: 'disconnected' });
+    expect(mark()).toBeNull();
+  });
 });
 
 describe('McpConnectionPanel negotiated protocol version (#862)', () => {

@@ -100,7 +100,6 @@ async function prepare(
 
   if (call.metadata) {
     await visible(page.getByRole('tab', { name: /^Metadata/ })).click();
-    await visible(page.getByRole('button', { name: 'Add metadata' })).click();
     await visible(page.getByLabel(/key$/i)).last().fill(call.metadata[0]);
     await visible(page.getByLabel(/value$/i))
       .last()

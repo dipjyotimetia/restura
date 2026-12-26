@@ -4,6 +4,7 @@ import {
   OPTION_GRID,
   OptionField,
   OptionSection,
+  OptionsLock,
   OptionsPane,
   OptionToggle,
 } from '@/components/shared/StreamSplit';
@@ -102,8 +103,7 @@ export function MqttConnectionForm({
 
   return (
     <OptionsPane>
-      {live && <p className="text-sp-12 text-sp-muted">Disconnect to change these options.</p>}
-      <fieldset disabled={live} className="contents">
+      <OptionsLock locked={live}>
         <div className={OPTION_GRID}>
           <OptionField label="MQTT version" htmlFor={fid('version')}>
             <Select
@@ -346,7 +346,7 @@ export function MqttConnectionForm({
             )}
           </div>
         </details>
-      </fieldset>
+      </OptionsLock>
     </OptionsPane>
   );
 }

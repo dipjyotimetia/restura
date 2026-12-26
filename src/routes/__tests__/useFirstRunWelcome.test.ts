@@ -48,6 +48,13 @@ describe('useFirstRunWelcome', () => {
     expect(result.current.showWelcome).toBe(false);
   });
 
+  it('hides when an item that is already the active tab is opened, for this session only', () => {
+    const { result } = renderHook(() => useFirstRunWelcome());
+    act(() => result.current.hideWelcome());
+    expect(result.current.showWelcome).toBe(false);
+    expect(hasCompletedOnboarding()).toBe(false);
+  });
+
   it('persists completion on an explicit choice', () => {
     const { result } = renderHook(() => useFirstRunWelcome());
     act(() => result.current.finishWelcome());

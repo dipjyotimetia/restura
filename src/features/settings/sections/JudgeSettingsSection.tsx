@@ -6,7 +6,7 @@ import { Segmented, TextField, ToggleField } from '@/components/ui/spatial';
 import { getElectronAPI } from '@/lib/shared/platform';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { DEFAULT_JUDGE_SETTINGS } from '@/types';
-import { FieldGroup, FieldRow } from '../components/SettingsSectionPrimitives';
+import { FieldGroup, FieldRow, FieldWarning } from '../components/SettingsSectionPrimitives';
 
 const JUDGE_PROVIDERS: ReadonlyArray<{ value: Provider; label: string }> = [
   { value: 'openai', label: 'OpenAI' },
@@ -133,7 +133,17 @@ export function JudgeSettingsSection() {
           />
           <FieldRow
             label="Redact before judging"
-            help="Removes text that looks like a secret before a response is sent to the judge. A local Ollama judge keeps responses on this machine."
+            {...(judge.redactBeforeJudge
+              ? {
+                  help: 'Removes text that looks like a secret before a response is sent to the judge. A local Ollama judge keeps responses on this machine.',
+                }
+              : {
+                  note: (
+                    <FieldWarning>
+                      Responses are sent to the judge with any tokens and credentials in them.
+                    </FieldWarning>
+                  ),
+                })}
             control={
               <ToggleField
                 checked={judge.redactBeforeJudge}

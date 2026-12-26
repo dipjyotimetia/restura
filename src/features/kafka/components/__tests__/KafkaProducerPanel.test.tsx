@@ -382,6 +382,12 @@ describe('KafkaProducerPanel', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Malformed payload');
     expect(screen.getByLabelText('Kafka message value')).toBeDisabled();
     expect(screen.getByRole('switch', { name: 'Send a null value (tombstone)' })).toBeChecked();
+    expect(screen.getByRole('note')).toHaveTextContent('treat a null value as a delete');
+  });
+
+  it('says nothing about deletes while the value is not null', () => {
+    renderPanel();
+    expect(screen.queryByText(/treat a null value as a delete/)).toBeNull();
   });
 
   it('presents each producer workflow as an explicit mode', async () => {

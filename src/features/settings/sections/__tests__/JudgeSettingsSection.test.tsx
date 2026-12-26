@@ -48,6 +48,18 @@ describe('JudgeSettingsSection', () => {
     expect(h.remove).toHaveBeenCalledWith('handle-12345678');
   });
 
+  it('warns in view only while responses are not redacted', () => {
+    render(<JudgeSettingsSection />);
+    expect(screen.queryByRole('note')).toBeNull();
+    fireEvent.click(screen.getByLabelText('Redact before judging'));
+    expect(judge().redactBeforeJudge).toBe(false);
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'Responses are sent to the judge with any tokens and credentials in them.'
+    );
+    fireEvent.click(screen.getByLabelText('Redact before judging'));
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
   it('keeps the key when the keychain refuses it', async () => {
     h.store.mockResolvedValueOnce({ ok: false, id: '', error: 'locked' });
     render(<JudgeSettingsSection />);

@@ -26,8 +26,8 @@ test.describe('Real gRPC server (Connect-RPC SDK)', () => {
     await switchMode(page, 'grpc');
 
     await page.getByRole('textbox', { name: 'gRPC server URL' }).fill(servers.grpc.url);
-    await page.getByPlaceholder(/Service \(e\.g\./i).fill('echo.v1.EchoService');
-    await page.getByPlaceholder(/Method \(e\.g\./i).fill('UnaryEcho');
+    await page.getByRole('textbox', { name: 'gRPC service' }).fill('echo.v1.EchoService');
+    await page.getByRole('textbox', { name: 'gRPC method' }).fill('UnaryEcho');
 
     await expect(page.getByRole('textbox', { name: 'gRPC server URL' })).toHaveValue(
       servers.grpc.url

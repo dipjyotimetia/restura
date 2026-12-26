@@ -402,7 +402,7 @@ describe('SecretsSection', () => {
   it('says there are no secrets only once the list has loaded', async () => {
     render(createElement(SecretsSection));
     expect(screen.queryByText(/No stored secrets/)).toBeNull();
-    expect(await screen.findByText(/No stored secrets/)).toBeInTheDocument();
+    expect(await screen.findByText(/No stored secrets.*Save as secret/)).toBeInTheDocument();
   });
 
   it('shows ten secrets first and the rest on request', async () => {
@@ -433,5 +433,18 @@ describe('SecuritySection', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
       /192\.168\.x.*Cloud metadata addresses stay blocked/
     );
+  });
+
+  it('warns in view only while private addresses are allowed', async () => {
+    const user = userEvent.setup();
+    render(createElement(SecuritySection));
+    const toggle = screen.getByLabelText('Allow private and internal IP addresses');
+    expect(screen.queryByRole('note')).toBeNull();
+    await user.click(toggle);
+    expect(screen.getByRole('note')).toHaveTextContent(
+      'Requests and scripts can reach your internal network.'
+    );
+    await user.click(toggle);
+    expect(screen.queryByRole('note')).toBeNull();
   });
 });

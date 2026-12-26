@@ -82,7 +82,7 @@ test('a login with a rotating refresh token outlives parallel sends, a cancel, a
   await expect(settings.getByPlaceholder('Token will appear here after authorization')).toHaveValue(
     'at-1'
   );
-  await settings.getByRole('button', { name: /^Save/ }).click();
+  await settings.getByRole('button', { name: 'Save settings' }).click();
   await expect(settings).toHaveCount(0);
 
   const paths = () => idp.calls().map(({ path }) => path);

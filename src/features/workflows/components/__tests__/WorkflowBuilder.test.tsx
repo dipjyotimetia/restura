@@ -52,7 +52,7 @@ describe('WorkflowBuilder', () => {
   it('runs only what is saved, and says which it is', () => {
     const { onRun } = show();
     press('Edit graph');
-    expect(screen.getByText('Unsaved changes')).toHaveAttribute('role', 'status');
+    expect(screen.getByText('Unsaved changes. Save to run.')).toHaveAttribute('role', 'status');
     expect(screen.getByRole('button', { name: 'Run workflow' })).toBeDisabled();
     press('Save workflow');
     expect(screen.getByText('Saved')).toHaveAttribute('role', 'status');

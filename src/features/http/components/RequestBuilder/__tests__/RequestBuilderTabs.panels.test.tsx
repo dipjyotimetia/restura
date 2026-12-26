@@ -13,7 +13,7 @@ const captured = vi.hoisted(() => ({
   scripts: [] as Props[],
   settings: [] as Props[],
 }));
-const inherited = vi.hoisted(() => ({ current: null as { auth: AuthConfig } | null }));
+const inherited = vi.hoisted(() => ({ current: undefined as { auth: AuthConfig } | undefined }));
 const toastError = vi.hoisted(() => vi.fn());
 
 vi.mock('sonner', () => ({ toast: { error: toastError } }));
@@ -127,7 +127,7 @@ function renderTabs(
 
 afterEach(() => {
   for (const list of Object.values(captured)) list.length = 0;
-  inherited.current = null;
+  inherited.current = undefined;
   toastError.mockReset();
 });
 

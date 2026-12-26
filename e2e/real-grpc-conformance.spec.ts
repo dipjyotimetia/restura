@@ -93,7 +93,6 @@ async function prepare(
 
   if (call.metadata) {
     await page.getByRole('tab', { name: /^Metadata/ }).click();
-    await page.getByRole('button', { name: 'Add metadata' }).click();
     await page.getByLabel(/key$/i).last().fill(call.metadata[0]);
     await page
       .getByLabel(/value$/i)

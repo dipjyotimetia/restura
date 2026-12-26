@@ -160,6 +160,13 @@ describe('RunsPanel', () => {
     expect(screen.getByTestId('runner-config')).toBeEmptyDOMElement();
   });
 
+  it('says how long load test runs are kept, once there is one', () => {
+    render(<RunsPanel />);
+    expect(screen.queryByText('Kept until you close Restura')).toBeNull();
+    act(() => useLoadTestStore.setState({ runs: [loadRun] }));
+    expect(screen.getByText('Kept until you close Restura')).toBeInTheDocument();
+  });
+
   it('starts a load test only while an HTTP request is open', () => {
     useRequestStore.setState({ tabs: [], activeTabId: null });
     render(<RunsPanel />);

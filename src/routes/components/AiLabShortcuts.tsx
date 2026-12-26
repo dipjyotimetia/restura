@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { CookieManagerHost } from '@/features/http/components/CookieManager/CookieManagerHost';
 import { useKeybindings } from '@/hooks/useKeybindings';
 import { usePaletteShortcut } from '@/hooks/usePaletteShortcut';
 import { useSettingsSection } from '@/hooks/useSettingsSection';
@@ -48,15 +49,19 @@ export function AiLabShortcuts() {
     };
   }, [openSettings, inWorkspace]);
 
-  if (!section) return null;
   return (
-    <SettingsDrawer
-      open={open}
-      onOpenChange={(next) => {
-        if (!next) closeSettings();
-      }}
-      initialSection={section}
-      onSectionChange={openSettings}
-    />
+    <>
+      {section && (
+        <SettingsDrawer
+          open={open}
+          onOpenChange={(next) => {
+            if (!next) closeSettings();
+          }}
+          initialSection={section}
+          onSectionChange={openSettings}
+        />
+      )}
+      <CookieManagerHost />
+    </>
   );
 }

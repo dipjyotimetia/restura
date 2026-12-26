@@ -148,12 +148,18 @@ export function GitSyncBar({
           <RefreshCw className={cn('h-3.5 w-3.5', phase === 'syncing' && 'animate-spin')} />
           {phase === 'syncing' ? 'Syncing…' : continuing ? 'Continue sync' : 'Sync'}
         </Button>
-        <HelpTip label={continuing ? 'Continue sync' : 'Sync'}>
-          {continuing
-            ? 'Commits the resolved merge, then pushes.'
-            : 'Saves and commits this collection’s changes, pulls and merges the remote, then pushes. Uses your Git credential manager or SSH agent.'}
-        </HelpTip>
+        {!continuing && (
+          <HelpTip label="Sync">
+            Edits that are only in the app are saved to the folder first. Uses your Git credential
+            manager or SSH agent.
+          </HelpTip>
+        )}
       </div>
+      <p className="text-sp-12 text-sp-muted">
+        {continuing
+          ? 'Commits the resolved merge, then pushes the branch.'
+          : 'Commits this collection, then pulls and pushes the branch.'}
+      </p>
       {needsRemote && (
         <div className="space-y-1.5">
           <p className="text-sp-12 text-warning">

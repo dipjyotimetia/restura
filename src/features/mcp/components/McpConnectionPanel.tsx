@@ -1,4 +1,4 @@
-import { isMcpOAuthFlow } from '@shared/protocol/mcp-auth';
+import { isMcpOAuthFlow, resolveMcpEffectiveAuth } from '@shared/protocol/mcp-auth';
 import { Code2, Play, RefreshCw } from 'lucide-react';
 import { type ReactNode, useState } from 'react';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Floater, Segmented, type SubTab, SubTabBar, VariableText } from '@/components/ui/spatial';
 import { CountToggle } from '@/components/ui/spatial/CountToggle';
 import { PrimaryAction } from '@/components/ui/spatial/PrimaryAction';
+import { useInheritedAuth } from '@/features/auth/components/InheritedAuthHint';
 import { McpAuthPanel } from '@/features/mcp/components/McpAuthPanel';
 import { McpImportDialog } from '@/features/mcp/components/McpImportDialog';
 import {
@@ -142,6 +143,9 @@ export function McpConnectionPanel({
 
   const transports = mcpTransportOptions(desktop, connection.transport);
   const headerCount = connection.headers.filter((h) => h.enabled && h.key).length;
+  // An inherited auth still goes out with the connection, unless MCP can't carry it.
+  const inheritedAuth = useInheritedAuth({ id: requestId, auth });
+  const sentAuth = resolveMcpEffectiveAuth(auth, inheritedAuth?.auth).auth ?? auth;
   const optionTabs: SubTab<McpOptionsTab>[] = [
     isStdio
       ? { value: 'launch', label: 'Launch' }
@@ -149,7 +153,7 @@ export function McpConnectionPanel({
     {
       value: 'auth',
       label: 'Auth',
-      ...(auth.type !== 'none' ? { dot: true, title: 'Uses auth' } : {}),
+      ...(sentAuth.type !== 'none' ? { dot: true, title: 'Uses auth' } : {}),
     },
     ...(roots ? [{ value: 'roots' as const, label: 'Roots', count: roots.count }] : []),
   ];

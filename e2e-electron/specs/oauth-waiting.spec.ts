@@ -34,11 +34,11 @@ test('OAuth 2.0 device code with a confidential client', async ({
   await setUrl(page, `${base}/oauth/protected`);
   await page.getByRole('tab', { name: 'Auth', exact: true }).click();
   await page.getByRole('button', { name: 'OAuth 2.0', exact: true }).click();
-  await page.getByRole('combobox', { name: 'Grant Type' }).click();
-  await page.getByRole('option', { name: 'Device Code' }).click();
+  await page.getByRole('combobox', { name: 'Grant type' }).click();
+  await page.getByRole('option', { name: 'Device code' }).click();
   await typeInto(page, 'Client ID', TEST_AUTH_FIXTURES.client.id);
-  await typeInto(page, 'Client Secret', TEST_AUTH_FIXTURES.client.secret);
-  await typeInto(page, 'Device Authorization URL', `${base}/oauth/device_authorization`);
+  await typeInto(page, 'Client secret', TEST_AUTH_FIXTURES.client.secret);
+  await typeInto(page, 'Device authorization URL', `${base}/oauth/device_authorization`);
   await typeInto(page, 'Token URL', `${base}/oauth/token`);
 
   // Give up on the first try.
@@ -47,7 +47,7 @@ test('OAuth 2.0 device code with a confidential client', async ({
   await page.getByRole('link', { name: `${base}/oauth/device_verification` }).click();
   await expect.poll(opened).toEqual([`${base}/oauth/device_verification`]);
   await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-  await expect(page.getByText('Waiting for authorization...')).toHaveCount(0);
+  await expect(page.getByText('Waiting for you to sign in…')).toHaveCount(0);
 
   // Approve the second one.
   await getToken.click();
@@ -57,7 +57,7 @@ test('OAuth 2.0 device code with a confidential client', async ({
     headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ user_code: code ?? '' }),
   });
-  await expect(page.getByLabel('Access Token', { exact: true })).not.toHaveValue('', {
+  await expect(page.getByLabel('Access token', { exact: true })).not.toHaveValue('', {
     timeout: 15_000,
   });
 });

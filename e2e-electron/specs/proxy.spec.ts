@@ -36,7 +36,7 @@ async function configureProxy(
   if (isOn !== opts.enabled) await toggle.click();
   if (opts.enabled) {
     if (opts.type) await drawer.getByRole('radio', { name: opts.type, exact: true }).click();
-    if (opts.pacUrl) await drawer.getByLabel('PAC file address').fill(opts.pacUrl);
+    if (opts.pacUrl) await drawer.getByLabel('PAC file address', { exact: true }).fill(opts.pacUrl);
     if (opts.host !== undefined) await drawer.getByPlaceholder('proxy.example.com').fill(opts.host);
     if (opts.port !== undefined) await drawer.getByRole('spinbutton').fill(String(opts.port));
     if (opts.auth) {

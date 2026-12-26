@@ -6,6 +6,7 @@ import {
   FULL_COOKIE_JAR_SETTING_LABEL,
   VAULT_SETTING_LABEL,
 } from '@/features/scripts/lib/scriptPermissions';
+import { FieldWarning } from '@/features/settings/components/SettingsSectionPrimitives';
 import type { CollectionScriptPermissions } from '@/types';
 
 interface Props {
@@ -52,6 +53,9 @@ export default function ScriptPermissionsFields({ value, onChange }: Props) {
           When off, scripts reach only the cookies of the current request's host.
         </HelpTip>
       </div>
+      {value.fullCookieJar === true && (
+        <FieldWarning>Scripts can read and change the cookies of every site.</FieldWarning>
+      )}
     </fieldset>
   );
 }

@@ -18,7 +18,12 @@ import {
 import { ToggleField } from '@/components/ui/spatial';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { useSettingsStore } from '@/store/useSettingsStore';
-import { FieldGroup, FieldRow, SectionHeader } from '../components/SettingsSectionPrimitives';
+import {
+  FieldGroup,
+  FieldRow,
+  FieldWarning,
+  SectionHeader,
+} from '../components/SettingsSectionPrimitives';
 
 export function SecuritySection() {
   const settings = useSettingsStore((s) => s.settings);
@@ -41,6 +46,14 @@ export function SecuritySection() {
         <FieldRow
           label="Allow private / internal IPs"
           help="Allows 10.x, 172.16.x, 192.168.x, CGNAT and link-local addresses, for brokers too. Cloud metadata addresses stay blocked."
+          note={
+            settings.allowPrivateIPs === true && (
+              <FieldWarning>
+                Requests and scripts can reach your internal network. Turn this off when you don't
+                need it.
+              </FieldWarning>
+            )
+          }
           control={
             <ToggleField
               checked={settings.allowPrivateIPs === true}
@@ -376,7 +389,7 @@ export function SecretsSection() {
       <FieldGroup label="Stored secrets">
         {!loading && secrets.length === 0 && (
           <p className="py-3 text-sp-13 text-sp-muted">
-            No stored secrets. To add one, choose Store next to a password field.
+            No stored secrets. To add one, choose Save as secret next to a password field.
           </p>
         )}
         {(showAll ? secrets : secrets.slice(0, FIRST_SECRETS)).map((secret) => (

@@ -260,13 +260,6 @@ export function RunsPanel() {
 
       <Section
         title="Load tests"
-        help={
-          runs.length > 0 && (
-            <HelpTip label="load test runs">
-              Runs are kept until you close Restura. Export them to keep them longer.
-            </HelpTip>
-          )
-        }
         actions={
           runs.length > 0 && (
             <>
@@ -304,6 +297,9 @@ export function RunsPanel() {
         >
           Run load test
         </Button>
+        {runs.length > 0 && (
+          <p className="px-1.5 py-1 text-sp-11 text-sp-muted">Kept until you close Restura</p>
+        )}
         <ShowMore items={runs} limit={RUNS_SHOWN}>
           {(run) => (
             <div key={run.id} className="space-y-1 rounded-sp-btn px-1.5 py-1.5">

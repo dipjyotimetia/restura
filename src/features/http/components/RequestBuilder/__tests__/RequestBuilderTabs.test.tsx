@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useCollectionStore } from '@/store/useCollectionStore';
 import type { AppSettings, HttpRequest } from '@/types';
 
 vi.mock('@/features/http/components/RequestBodyEditor', () => ({
@@ -9,10 +10,6 @@ vi.mock('@/features/http/components/RequestBodyEditor', () => ({
 vi.mock('@/features/scripts/components/ScriptsEditor', () => ({ default: () => null }));
 vi.mock('@/features/http/components/RequestSettingsEditor', () => ({ default: () => null }));
 vi.mock('@/features/auth/components/AuthConfig', () => ({ default: () => null }));
-vi.mock('@/features/auth/components/InheritedAuthHint', () => ({
-  InheritedAuthHint: () => null,
-  useInheritedAuth: () => null,
-}));
 
 import { RequestBuilderTabs } from '../RequestBuilderTabs';
 
@@ -45,10 +42,27 @@ function renderTabs(request: HttpRequest, activeTab: 'params' | 'body' = 'params
 
 const mark = (tab: string) => screen.getByRole('tab', { name: tab }).getAttribute('title');
 
+afterEach(() => useCollectionStore.setState({ collections: [] }));
+
 describe('RequestBuilderTabs marks (H7)', () => {
   it('marks nothing for a plain request', () => {
     renderTabs(base);
     for (const tab of ['Body', 'Auth', 'Scripts', 'Settings']) expect(mark(tab)).toBeNull();
+  });
+
+  it('marks Auth when the request inherits it from its collection', () => {
+    useCollectionStore.setState({
+      collections: [
+        {
+          id: 'c1',
+          name: 'API',
+          auth: { type: 'bearer', bearer: { token: 't' } },
+          items: [{ id: base.id, name: 'R', type: 'request', request: base }],
+        },
+      ],
+    });
+    renderTabs(base);
+    expect(mark('Auth')).toBe('Uses auth');
   });
 
   it('marks Scripts when a pre-request or test script is set', () => {

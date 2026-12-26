@@ -13,6 +13,7 @@ import type {
   KafkaConnection,
   KafkaPayloadEncoding,
 } from '@/features/kafka/store/useKafkaStore';
+import { FieldWarning } from '@/features/settings/components/SettingsSectionPrimitives';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import type { KeyValue } from '@/types';
 import { KafkaRecordsProducer, type RecordsMode } from './KafkaRecordsProducer';
@@ -244,12 +245,16 @@ function SingleRecord({
             />
           )}
         </OptionField>
-        <OptionToggle
-          label="Send a null value (tombstone)"
-          help="Compacted topics commonly treat a null value as a delete."
-          checked={produceTombstone}
-          onChange={setProduceTombstone}
-        />
+        <div>
+          <OptionToggle
+            label="Send a null value (tombstone)"
+            checked={produceTombstone}
+            onChange={setProduceTombstone}
+          />
+          {produceTombstone && (
+            <FieldWarning>Compacted topics commonly treat a null value as a delete.</FieldWarning>
+          )}
+        </div>
         {connection.registry && (
           <>
             <SchemaRegistryFieldPicker

@@ -83,9 +83,8 @@ export default function Home() {
   const [envManagerLoaded, setEnvManagerLoaded] = useState(false);
   const [saveDialogTabId, setSaveDialogTabId] = useState<string | null>(null);
   const isNarrowWorkspace = useNarrowWorkspace();
-  // First run (web and desktop) shows the FirstRunWelcome screen in place of
-  // the blank tab; the palette can bring it back.
-  const { showWelcome, finishWelcome, openWelcome } = useFirstRunWelcome();
+  // On first run the welcome screen replaces the blank tab; the palette can bring it back.
+  const { showWelcome, finishWelcome, hideWelcome, openWelcome } = useFirstRunWelcome();
 
   const isHydrated = useStoreHydration();
   // Atomic selectors: the tab object is replaced on every request edit, so
@@ -135,7 +134,6 @@ export default function Home() {
   }, []);
   const { shareSource, clearShareSource } = useShareLinkImport(openImportDialog);
 
-  // Persisted request/response split (shared by every split protocol view).
   const sidebarCollapsed = settings.sidebarCollapsed === true;
   // Below ~1100px the 268px sidebar would crush the workspace (and the
   // first-run welcome), so it becomes an overlay: hidden until toggled, and
@@ -145,7 +143,10 @@ export default function Home() {
   useEffect(() => {
     if (!isSidebarOverlay) setOverlayOpen(false);
   }, [isSidebarOverlay]);
-  const closeOverlay = useCallback(() => setOverlayOpen(false), []);
+  const showOpenedItem = useCallback(() => {
+    setOverlayOpen(false);
+    hideWelcome();
+  }, [hideWelcome]);
   const sidebarHidden = isSidebarOverlay ? !overlayOpen : sidebarCollapsed;
   // Persisted column width; `liveSidebarWidth` tracks an in-progress drag.
   const savedSidebarWidth = clampSidebarWidth(settings.sidebarWidth);
@@ -184,9 +185,8 @@ export default function Home() {
 
   const tabShortcuts = useMemo(() => buildTabShortcuts(isElectron()), []);
 
-  // App-level shortcuts. All use allowInInput so they keep working while the
-  // user is typing in the URL bar / editors (matching prior behaviour). Cmd+K
-  // (command palette) is owned by CommandPalette's own listener.
+  // App-level shortcuts. All use allowInInput so they keep working while the user
+  // types in the URL bar or an editor. usePaletteShortcut owns Cmd+K.
   useKeybindings([
     {
       combo: 'mod+,',
@@ -399,7 +399,7 @@ export default function Home() {
             <Sidebar
               onOpenImport={openImportDialog}
               offerSample={!showWelcome}
-              onItemOpened={closeOverlay}
+              onItemOpened={showOpenedItem}
             />
             {!isSidebarOverlay && !sidebarHidden && (
               <SidebarResizeHandle

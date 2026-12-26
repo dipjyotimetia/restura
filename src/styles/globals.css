@@ -548,11 +548,6 @@
     animation-duration: 0.01ms;
   }
 
-  /* Selection/state marks: a hairline accent ring. */
-  .sp-accent-ring {
-    box-shadow: 0 0 0 1px var(--sp-accent-tint-33);
-  }
-
   /* Primary action CTA fill — the canonical Send/Invoke/Connect/Stream button.
      Used by the Button `cta` variant so every protocol's primary action matches. */
   .sp-cta {

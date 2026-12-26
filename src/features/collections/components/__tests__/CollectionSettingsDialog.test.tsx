@@ -703,7 +703,9 @@ describe('CollectionSettingsDialog script permissions', () => {
     await u.click(screen.getByRole('tab', { name: 'Scripts' }));
     const jar = screen.getByRole('switch', { name: /whole cookie jar/ });
     expect(jar).toBeChecked();
+    expect(screen.getByText(/cookies of every site/)).toBeInTheDocument();
     await u.click(jar);
+    expect(screen.queryByText(/cookies of every site/)).toBeNull();
     await u.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onClose).not.toHaveBeenCalled();
     expect(

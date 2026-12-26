@@ -13,12 +13,15 @@ import { useWelcomeAutoDismiss } from './useWelcomeAutoDismiss';
  * Two ways out, deliberately different:
  *  - `finishWelcome` — an explicit choice (sample request, new request, import,
  *    skip): hides the screen and persists completion.
- *  - an incidental tab change from elsewhere (sidebar, palette, shortcut):
- *    only hides it for this session, so the next launch still welcomes.
+ *  - `hideWelcome`, also called on an incidental tab change from elsewhere
+ *    (sidebar, palette, shortcut): only hides it for this session, so the next
+ *    launch still welcomes. Opening the tab that is already active changes no
+ *    tab, so whoever opens it calls this.
  */
 export function useFirstRunWelcome(): {
   showWelcome: boolean;
   finishWelcome: () => void;
+  hideWelcome: () => void;
   openWelcome: () => void;
 } {
   const [showWelcome, setShowWelcome] = useState(() => !hasCompletedOnboarding());
@@ -31,5 +34,5 @@ export function useFirstRunWelcome(): {
   const hideWelcome = useCallback(() => setShowWelcome(false), []);
   useWelcomeAutoDismiss(showWelcome, hideWelcome);
 
-  return { showWelcome, finishWelcome, openWelcome };
+  return { showWelcome, finishWelcome, hideWelcome, openWelcome };
 }

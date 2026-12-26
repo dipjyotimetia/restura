@@ -291,10 +291,45 @@ describe('EnvironmentManager detail pane', () => {
     await user.click(screen.getByRole('button', { name: 'Environment actions' }));
     await user.click(await screen.findByRole('menuitem', { name: 'Export (Postman)' }));
     expect(
-      await screen.findByRole('group', { name: 'This export contains secrets' })
+      await screen.findByRole('group', { name: 'The export of "Alpha" contains secrets' })
     ).toBeInTheDocument();
     expect(screen.getAllByRole('dialog')).toHaveLength(1);
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(screen.queryByRole('button', { name: 'Export with secrets' })).toBeNull();
+  });
+
+  it.each([
+    ['another environment is selected', /^Beta/],
+    ['Globals is opened', 'Globals'],
+  ])('drops the export question when %s', async (_case, target) => {
+    const user = userEvent.setup();
+    seed([
+      {
+        id: 'a',
+        name: 'Alpha',
+        variables: [{ id: 's1', key: 'k1', value: 'v', enabled: true, secret: true }],
+      },
+      { id: 'b', name: 'Beta', variables: [] },
+    ]);
+    renderManager();
+    await user.click(screen.getByRole('button', { name: 'Environment actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Export (Postman)' }));
+    expect(await screen.findByRole('button', { name: 'Export with secrets' })).toBeInTheDocument();
+    await user.click(within(rail()).getByRole('button', { name: target }));
+    expect(screen.queryByRole('button', { name: 'Export with secrets' })).toBeNull();
+    await user.click(within(rail()).getByRole('button', { name: /^Alpha/ }));
+    expect(screen.queryByRole('button', { name: 'Export with secrets' })).toBeNull();
+  });
+
+  it('drops the export question when the dialog closes', async () => {
+    const user = userEvent.setup();
+    const view = renderManager();
+    await user.click(screen.getByRole('button', { name: 'Environment actions' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Export (Postman)' }));
+    expect(await screen.findByRole('button', { name: 'Export with secrets' })).toBeInTheDocument();
+    view.rerender(<EnvironmentManager open={false} onOpenChange={() => {}} />);
+    view.rerender(<EnvironmentManager open onOpenChange={() => {}} />);
+    expect(screen.getByRole('button', { name: 'Environment actions' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Export with secrets' })).toBeNull();
   });
 

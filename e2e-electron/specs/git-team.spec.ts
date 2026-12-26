@@ -156,7 +156,7 @@ test.describe('a Git collection two people work on', () => {
     // Bob deleted it, Alice changed it: deleting is one of the answers.
     await dialog.getByRole('button', { name: `Resolve ${GET}` }).click();
     await dialog.getByRole('button', { name: 'Delete file' }).click();
-    await dialog.getByRole('button', { name: 'Continue sync' }).click();
+    await dialog.getByRole('button', { name: 'Continue sync', exact: true }).click();
     await expect(page.getByText(/^Synced main: .*merged remote changes/)).toBeVisible({
       timeout: 100_000,
     });

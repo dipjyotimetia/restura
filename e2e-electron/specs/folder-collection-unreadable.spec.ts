@@ -79,7 +79,11 @@ test.describe('folder collection with unreadable files', () => {
       users: `Users ${stamp}`,
       team: `Team ${stamp}`,
     };
-    directory = path.join(mkdtempSync('/tmp/restura-unread-'), name.collection);
+    const root = mkdtempSync('/tmp/restura-unread-');
+    // Not in afterEach: a "folder is missing" notice for the last test's collection would come up
+    // in the shared window during the next test, and move a menu that is open below the edge.
+    process.once('exit', () => rmSync(root, { recursive: true, force: true }));
+    directory = path.join(root, name.collection);
     mkdirSync(file('team'), { recursive: true });
     writeFileSync(
       file('opencollection.yml'),
@@ -89,7 +93,6 @@ test.describe('folder collection with unreadable files', () => {
     writeFileSync(file('team/_folder.yaml'), `info:\n  name: ${name.team}\n  seq: 2\n`);
     writeFileSync(file('team/users.yml'), requestYaml(name.users, 'http://127.0.0.1:9/users'));
   });
-  test.afterEach(() => rmSync(path.dirname(directory), { recursive: true, force: true }));
 
   test('opens with the rest, says what is wrong, and loads the file once it is fixed', async ({
     app: page,

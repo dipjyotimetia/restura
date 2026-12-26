@@ -29,7 +29,7 @@ test.describe('Collections', () => {
 
     const search = page.getByRole('searchbox', { name: 'Search collections' });
     await search.fill('zzz-no-match');
-    await expect(page.getByText('No collections found')).toBeVisible();
+    await expect(page.getByText('No matching collections')).toBeVisible();
 
     await search.fill('');
     await expect(page.getByText('New Collection', { exact: true }).first()).toBeVisible();
