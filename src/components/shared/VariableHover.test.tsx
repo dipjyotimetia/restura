@@ -47,11 +47,11 @@ describe('useVariableHover', () => {
   const cases: Array<[string, RegExp]> = [
     ['host', /api\.dev/],
     ['token', /••••/],
-    ['handle', /Stored secret/],
+    ['handle', /Saved secret/],
     ['fromScript', /Set by the pre-request script/],
-    ['blank', /empty/],
-    ['nope', /Not defined in any active scope/],
-    ['$guid', /Dynamic value/],
+    ['blank', /Empty/],
+    ['nope', /No value set/],
+    ['$guid', /Generated when you send/],
     ['$bogus', /Unknown dynamic variable/],
   ];
 

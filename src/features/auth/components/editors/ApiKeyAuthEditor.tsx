@@ -32,7 +32,7 @@ export function ApiKeyAuthEditor({ auth, onChange, headerOnly = false }: ApiKeyA
           onChange={(event) =>
             onChange({ ...auth, apiKey: { ...apiKey, key: event.target.value } })
           }
-          placeholder="e.g., X-API-Key"
+          placeholder="X-API-Key"
         />
       </div>
       <div>
@@ -43,7 +43,6 @@ export function ApiKeyAuthEditor({ auth, onChange, headerOnly = false }: ApiKeyA
           id="auth-apikey-value"
           value={auth.apiKey?.value}
           onChange={(value) => onChange({ ...auth, apiKey: { ...apiKey, value } })}
-          placeholder="Enter API key value"
           storageLabel="apiKey.value"
         />
       </div>
@@ -63,7 +62,7 @@ export function ApiKeyAuthEditor({ auth, onChange, headerOnly = false }: ApiKeyA
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="header">Header</SelectItem>
-              <SelectItem value="query">Query Params</SelectItem>
+              <SelectItem value="query">Query parameter</SelectItem>
             </SelectContent>
           </Select>
         </div>

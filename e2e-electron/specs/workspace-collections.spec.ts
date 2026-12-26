@@ -80,7 +80,7 @@ test('collection auth and variables reach the wire, also from History and a dupl
   await page.getByRole('menuitem', { name: 'Collection settings' }).click();
   const settings = page.getByRole('dialog', { name: /Collection settings/ });
   await settings.getByRole('button', { name: 'Bearer', exact: true }).click();
-  await settings.getByPlaceholder(/token/i).pressSequentially('from-collection');
+  await settings.getByLabel('Token', { exact: true }).pressSequentially('from-collection');
   await settings.getByRole('button', { name: 'Save settings' }).click();
   await expect(settings).toBeHidden();
 

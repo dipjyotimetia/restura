@@ -24,7 +24,17 @@ const button = (page: Page, name: string) =>
   dialog(page).getByRole('button', { name, exact: true });
 const field = (page: Page, name: string) =>
   dialog(page).getByRole('textbox', { name, exact: true });
-const openCookies = (page: Page) => page.getByRole('button', { name: /^Cookies(,|$)/ }).click();
+/** The button sits under the request's headers, before the response's own. */
+const openCookies = async (page: Page) => {
+  await page
+    .getByRole('tab', { name: /^Headers/ })
+    .first()
+    .click();
+  await page
+    .getByRole('button', { name: /^Manage cookies(,|$)/ })
+    .first()
+    .click();
+};
 
 /** Send the open request and return the Cookie header the server got. */
 async function sentCookies(page: Page, http: MockHttpServerHandle) {
@@ -47,7 +57,7 @@ test('a login cookie shows in the manager, and edits reach the next request and 
 
   // The response's Cookies tab leads to the jar.
   await page.getByRole('tab', { name: /^Cookies/ }).click();
-  await page.getByRole('button', { name: 'Manage stored cookies' }).click();
+  await page.getByRole('button', { name: 'Manage cookies', exact: true }).click();
   const sent = dialog(page).getByRole('region', { name: 'Sent to 127.0.0.1 (2)' });
   await expect(sent).toContainText('session');
   await expect(sent).toContainText('Session (gone after a restart)');
@@ -63,7 +73,7 @@ test('a login cookie shows in the manager, and edits reach the next request and 
   await page.keyboard.press('Tab');
   await button(page, 'Save cookie').click();
   await expect(dialog(page).getByText('Saved session.')).toBeVisible();
-  await button(page, 'Close').click();
+  await button(page, 'Close cookies').click();
   await setUrl(page, `${http.url}/cookies`);
   const both = String(await sentCookies(page, http))
     .split('; ')
@@ -135,15 +145,12 @@ test('says why a stored cookie stays out of a request, and the wire agrees', asy
   expect(await sentCookies(page, http)).toBe('mine=header; goes=1');
 
   await settingsTab(page).click();
-  await page
-    .getByRole('switch', { name: /override/i })
-    .first()
-    .click();
-  await page.getByRole('switch', { name: 'Toggle disable cookie jar' }).click();
+  await page.getByRole('switch', { name: 'Use custom settings for this request' }).first().click();
+  await page.getByRole('switch', { name: 'Store and send cookies' }).click();
   await openCookies(page);
-  await expect(dialog(page).getByText(/The cookie jar is off for this request, so/)).toBeVisible();
-  await button(page, 'Clear all…').click();
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Clear all' }).click();
+  await expect(dialog(page).getByText(/Cookies are off for this request, so/)).toBeVisible();
+  await button(page, 'Delete all cookies').click();
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Delete cookies' }).click();
   await expect(dialog(page).getByText('No cookies stored')).toBeVisible();
   await page.keyboard.press('Escape');
   expect(await sentCookies(page, http)).toBe('mine=header');

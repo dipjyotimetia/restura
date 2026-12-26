@@ -68,13 +68,6 @@ export function useNetworkFilters({
   );
 
   const classCounts = useMemo(() => statusClassCounts(entries), [entries]);
-  const maxTime = useMemo(
-    () =>
-      filteredEntries.length > 1
-        ? filteredEntries.reduce((maximum, entry) => Math.max(maximum, entry.response.time), 0)
-        : 0,
-    [filteredEntries]
-  );
   const filtersActive =
     statusFilter !== 'all' ||
     protocolFilter !== 'all' ||
@@ -85,7 +78,6 @@ export function useNetworkFilters({
     classCounts,
     filteredEntries,
     filtersActive,
-    maxTime,
     protocolsPresent,
     runs,
     setSortBy,

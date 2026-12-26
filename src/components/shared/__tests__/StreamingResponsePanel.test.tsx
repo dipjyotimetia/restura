@@ -64,7 +64,7 @@ describe('StreamingResponsePanel', () => {
     expect(screen.queryByRole('button', { name: 'Stop stream' })).toBeNull();
   });
 
-  it('badges the Tests tab with passed/total and shows the results there', () => {
+  it('badges the Tests tab with the failures and shows the results there', () => {
     setTab({
       test: {
         logs: [],
@@ -79,13 +79,13 @@ describe('StreamingResponsePanel', () => {
     expect(screen.getByTestId('stream-viewer')).toBeInTheDocument();
     expect(screen.queryByTestId('tests-panel')).toBeNull();
     const testsTab = screen.getByText('Tests');
-    expect(screen.getByText('1/2')).toBeInTheDocument();
+    expect(screen.getByText('1 failed')).toBeInTheDocument();
     fireEvent.click(testsTab);
     expect(screen.getByTestId('tests-panel')).toHaveTextContent('2 tests');
   });
 
   it('has no badge before any test has run', () => {
     render(<StreamingResponsePanel events={empty} />);
-    expect(screen.queryByText(/\d+\/\d+/)).toBeNull();
+    expect(screen.queryByText(/failed/)).toBeNull();
   });
 });

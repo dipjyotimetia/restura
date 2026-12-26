@@ -60,7 +60,6 @@ export function JsonPathQuery({ body, onClose }: JsonPathQueryProps) {
   return (
     <div className="h-full flex flex-col">
       <div className="shrink-0 flex items-center gap-2 px-3 py-2 border-b border-sp-line">
-        <span className="text-sp-10-5 text-sp-dim font-mono select-none">JSONPath</span>
         <input
           value={path}
           onChange={(e) => setPath(e.target.value)}
@@ -69,8 +68,8 @@ export function JsonPathQuery({ body, onClose }: JsonPathQueryProps) {
           aria-label="JSONPath expression"
           className="flex-1 min-w-0 h-7 px-2 rounded-sp-btn bg-sp-surface border border-sp-line text-sp-12 font-mono outline-none focus:border-sp-line-strong focus-visible:ring-2 focus-visible:ring-sp-accent"
         />
-        <span className="text-sp-10-5 text-sp-dim font-mono tabular-nums min-w-12 text-right">
-          {outcome.error ? '—' : `${outcome.count} match${outcome.count === 1 ? '' : 'es'}`}
+        <span className="min-w-16 text-right text-sp-11 text-sp-muted tabular-nums">
+          {!outcome.error && `${outcome.count} match${outcome.count === 1 ? '' : 'es'}`}
         </span>
         <button
           type="button"
@@ -83,9 +82,7 @@ export function JsonPathQuery({ body, onClose }: JsonPathQueryProps) {
       </div>
       <div className="flex-1 min-h-0 overflow-auto">
         {outcome.error ? (
-          <div className="p-3">
-            <p className="text-sp-12 text-warning font-mono">{outcome.error}</p>
-          </div>
+          <p className="p-3 text-sp-12 text-warning">{outcome.error}</p>
         ) : (
           <pre className="p-3 text-sp-12 font-mono text-sp-text whitespace-pre-wrap break-words">
             {outcome.output}

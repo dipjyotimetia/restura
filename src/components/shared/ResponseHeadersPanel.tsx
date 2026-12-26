@@ -38,9 +38,9 @@ export function ResponseHeadersPanel({ entries }: { entries: HeaderEntry[] }) {
         <input
           value={filter}
           onChange={(e) => setFilter(e.target.value)}
-          placeholder={`Filter ${entries.length} headers by name or value…`}
-          aria-label="Filter response headers"
-          className="flex-1 min-w-0 h-7 px-2 rounded-sp-btn bg-sp-field border border-sp-line text-sp-12 font-mono placeholder:text-sp-dim outline-none focus:border-sp-line-strong focus-visible:ring-2 focus-visible:ring-sp-accent"
+          placeholder="Filter headers"
+          aria-label="Filter headers"
+          className="flex-1 min-w-0 h-7 px-2 rounded-sp-btn bg-sp-field border border-sp-line text-sp-12 placeholder:text-sp-dim outline-none focus:border-sp-line-strong focus-visible:ring-2 focus-visible:ring-sp-accent"
         />
         <button
           type="button"
@@ -58,7 +58,7 @@ export function ResponseHeadersPanel({ entries }: { entries: HeaderEntry[] }) {
       </div>
       {visible.length === 0 && (
         <p className="px-3 py-6 text-center text-sp-12 text-sp-dim">
-          {entries.length === 0 ? 'The response has no headers.' : `No headers match “${filter}”.`}
+          {entries.length === 0 ? 'No headers' : `No headers match “${filter}”.`}
         </p>
       )}
       <div className="flex-1 min-h-0 overflow-auto">
@@ -79,7 +79,7 @@ export function ResponseHeadersPanel({ entries }: { entries: HeaderEntry[] }) {
                   <button
                     type="button"
                     onClick={() => void copy(rowId, headersToText([[key, value]]), 'Header')}
-                    aria-label={copied === rowId ? 'Copied!' : 'Copy header'}
+                    aria-label={copied === rowId ? 'Copied' : 'Copy header'}
                     className="size-5 inline-flex items-center justify-center text-sp-dim hover:text-sp-text opacity-0 pointer-coarse:opacity-100 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity rounded-sp-chip hover:bg-sp-hover"
                   >
                     {copied === rowId ? (
@@ -89,7 +89,7 @@ export function ResponseHeadersPanel({ entries }: { entries: HeaderEntry[] }) {
                     )}
                   </button>
                 </TooltipTrigger>
-                <TooltipContent>{copied === rowId ? 'Copied!' : 'Copy header'}</TooltipContent>
+                <TooltipContent>{copied === rowId ? 'Copied' : 'Copy header'}</TooltipContent>
               </Tooltip>
             </div>
           );

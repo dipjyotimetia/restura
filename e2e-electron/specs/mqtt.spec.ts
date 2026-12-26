@@ -67,16 +67,16 @@ describeOrSkip('Desktop MQTT (live EMQX broker)', () => {
       .click();
 
     // The console keeps the session: a good connect is OK on disk, and the
-    // disconnect ends the frames.
+    // disconnect ends the messages.
     await page.getByRole('button', { name: /^Console/ }).click();
     const drawer = page.getByRole('region', { name: 'Console' });
-    await drawer.getByRole('tab', { name: /^Frames/ }).click();
+    await drawer.getByRole('tab', { name: 'Messages' }).click();
     await expect(drawer.getByText('Disconnected', { exact: true }).last()).toBeVisible();
     await drawer.getByRole('tab', { name: 'Disk' }).click();
     await expect(
       drawer.getByRole('button', { name: 'CONNECT mqtt://localhost:1883' }).first()
     ).toContainText('OK');
-    await drawer.getByRole('button', { name: 'Collapse console' }).click();
+    await drawer.getByRole('button', { name: 'Close console' }).click();
   });
 
   test('shows why a publish failed, and keeps user properties to their own tab', async ({

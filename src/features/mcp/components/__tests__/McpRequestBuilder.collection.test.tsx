@@ -136,8 +136,8 @@ function savedRequest(): McpRequest {
 
 async function saveActiveTab(user: ReturnType<typeof userEvent.setup>, tabId: string) {
   render(<SaveToCollectionDialog tabId={tabId} open onOpenChange={() => {}} />);
-  await user.type(screen.getByPlaceholderText('New collection name'), 'MCP');
-  await user.click(screen.getByRole('button', { name: 'Save' }));
+  await user.type(screen.getByLabelText('New collection name'), 'MCP');
+  await user.click(screen.getByRole('button', { name: 'Save request' }));
 }
 
 describe('McpRequestBuilder ↔ collections', () => {

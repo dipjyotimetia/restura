@@ -51,8 +51,8 @@ export function DeviceCodeNotice({
   onCancel: () => void;
 }) {
   return (
-    <div className="p-3 rounded-sp-card bg-warning/10 border border-warning/20 text-xs space-y-1">
-      <p className="font-medium">Device authorization required</p>
+    <div className="p-3 rounded-sp-card bg-sp-surface-lo text-xs space-y-1">
+      <p className="font-medium">Sign in on another page</p>
       <div className="flex flex-wrap items-center gap-1">
         <span>Go to</span>
         {isWebUrl(info.verificationUri) ? (
@@ -70,12 +70,12 @@ export function DeviceCodeNotice({
         <CopyButton value={info.verificationUri} label="Copy address" />
       </div>
       <div className="flex flex-wrap items-center gap-1">
-        <span>Enter code:</span>
+        <span>and enter the code</span>
         <span className="font-mono font-bold text-primary">{info.userCode}</span>
         <CopyButton value={info.userCode} label="Copy code" />
       </div>
       <div className="flex items-center justify-between gap-2">
-        <p className="text-muted-foreground">Waiting for authorization...</p>
+        <p className="text-muted-foreground">Waiting for you to sign in…</p>
         <Button type="button" variant="outline" size="sm" onClick={onCancel}>
           Cancel
         </Button>

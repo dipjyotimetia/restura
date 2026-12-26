@@ -78,7 +78,7 @@ test('a login with a rotating refresh token outlives parallel sends, a cancel, a
   await collectionMenu(page, name, 'Collection settings');
   const settings = page.getByRole('dialog');
   await settings.getByRole('tab', { name: /^Auth/ }).click();
-  await settings.getByRole('button', { name: 'Get New Access Token' }).click();
+  await settings.getByRole('button', { name: 'Get access token' }).click();
   await expect(settings.getByPlaceholder('Token will appear here after authorization')).toHaveValue(
     'at-1'
   );
@@ -126,7 +126,7 @@ test('a login with a rotating refresh token outlives parallel sends, a cancel, a
   await save.getByLabel('Request name').fill(`${name} events`);
   await save.getByRole('combobox').first().click();
   await page.getByRole('option', { name, exact: true }).click();
-  await save.getByRole('button', { name: 'Save', exact: true }).click();
+  await save.getByRole('button', { name: 'Save request' }).click();
   await expect(save).toHaveCount(0);
   await page.getByRole('button', { name: 'Start SSE stream' }).click();
   await expect.poll(() => paths().at(-1)).toBe('/events');

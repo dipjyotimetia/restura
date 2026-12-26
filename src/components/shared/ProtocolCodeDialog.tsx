@@ -22,6 +22,7 @@ export interface ProtocolCodeDialogProps<T> {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   title: string;
+  /** What the code leaves out, e.g. credentials. */
   description?: string;
   /** Language key → generator; the first entry is the default. */
   generators: Record<string, ProtocolCodeGenerator<T>>;
@@ -63,7 +64,6 @@ export function ProtocolCodeDialog<T>({
       await navigator.clipboard.writeText(code);
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
-      toast.success('Copied to clipboard');
     } catch (err) {
       toast.error('Copy failed', { description: err instanceof Error ? err.message : undefined });
     }
@@ -71,12 +71,13 @@ export function ProtocolCodeDialog<T>({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-3xl max-h-[80vh] flex flex-col">
+      <DialogContent
+        className="max-w-3xl max-h-[80vh] flex flex-col"
+        {...(!description && { 'aria-describedby': undefined })}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
-          <DialogDescription>
-            {description ?? 'Export this request as code you can run elsewhere.'}
-          </DialogDescription>
+          {description && <DialogDescription>{description}</DialogDescription>}
         </DialogHeader>
 
         <div className="flex items-center gap-2">
@@ -97,7 +98,7 @@ export function ProtocolCodeDialog<T>({
             className="ml-auto gap-2"
           >
             {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-            {copied ? 'Copied!' : 'Copy'}
+            {copied ? 'Copied' : 'Copy'}
           </Button>
         </div>
 

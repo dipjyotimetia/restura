@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { sendButton, setUrl, switchMode } from '../../e2e/utils/selectors';
 import { expect, test } from '../fixtures/servers';
 
@@ -6,6 +7,9 @@ import { expect, test } from '../fixtures/servers';
  * is an IP literal (no DNS lookup), so the breakdown shows Connect (plain
  * HTTP, no TLS), Waiting and Download, but no DNS row.
  */
+const phase = (page: Page, name: string) =>
+  page.getByRole('term').filter({ hasText: new RegExp(`^${name}$`) });
+
 test('Timeline shows the measured connection breakdown', async ({ app: page, servers }) => {
   await switchMode(page, 'http');
   await setUrl(page, `${servers.http.url}/json`);
@@ -13,9 +17,9 @@ test('Timeline shows the measured connection breakdown', async ({ app: page, ser
   await expect(page.getByText('200', { exact: true }).first()).toBeVisible();
 
   await page.getByRole('tab', { name: 'Timeline' }).click();
-  await expect(page.getByText('Opening the TCP connection.', { exact: true })).toBeVisible();
-  await expect(page.getByText(/^Request sent until the response headers arrived/)).toBeVisible();
-  await expect(page.getByText('Resolving the host name.')).toHaveCount(0);
+  await expect(phase(page, 'Connect')).toBeVisible();
+  await expect(phase(page, 'Waiting')).toBeVisible();
+  await expect(phase(page, 'DNS')).toHaveCount(0);
 });
 
 test('a hostname adds a DNS phase', async ({ app: page, servers }) => {
@@ -25,6 +29,6 @@ test('a hostname adds a DNS phase', async ({ app: page, servers }) => {
   await expect(page.getByText('200', { exact: true }).first()).toBeVisible();
 
   await page.getByRole('tab', { name: 'Timeline' }).click();
-  await expect(page.getByText('Resolving the host name.', { exact: true })).toBeVisible();
-  await expect(page.getByText('Opening the TCP connection.', { exact: true })).toBeVisible();
+  await expect(phase(page, 'DNS')).toBeVisible();
+  await expect(phase(page, 'Connect')).toBeVisible();
 });

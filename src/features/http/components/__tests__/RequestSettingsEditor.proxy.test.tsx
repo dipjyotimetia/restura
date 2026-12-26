@@ -46,21 +46,20 @@ describe('RequestSettingsEditor — per-request proxy', () => {
     expect(CAPABILITIES['http.proxy.perRequest']).toMatchObject({ web: false, desktop: true });
   });
 
-  it('web: flags "Custom proxy for this request" as desktop-only instead of silently dropping it', () => {
+  it('web: flags the proxy and TLS settings as desktop-only instead of silently dropping them', () => {
     renderEditor();
-    const heading = screen.getByText('Custom proxy for this request');
-    const badge = heading.parentElement?.querySelector('[aria-label="Desktop only feature"]');
-    expect(badge).not.toBeNull();
-    expect(badge?.getAttribute('aria-description')).toBe(
-      CAPABILITIES['http.proxy.perRequest'].notes
+    const badge = screen.getByRole('note', { name: 'Desktop only feature' });
+    expect(badge.closest('section')).toContainElement(
+      screen.getByRole('switch', { name: 'Custom proxy for this request' })
     );
+    expect(badge.getAttribute('aria-description')).toMatch(/take effect in the desktop app/);
   });
 
-  it('desktop: shows no desktop-only badge on the proxy override', () => {
+  it('desktop: shows no desktop-only badge', () => {
     platform.electron = true;
     renderEditor();
-    const heading = screen.getByText('Custom proxy for this request');
-    expect(heading.parentElement?.querySelector('[aria-label="Desktop only feature"]')).toBeNull();
+    expect(screen.getByRole('switch', { name: 'Custom proxy for this request' })).toBeVisible();
+    expect(screen.queryByRole('note', { name: 'Desktop only feature' })).toBeNull();
   });
 
   it('sets the sign-in method, keeping the password it cannot show', () => {

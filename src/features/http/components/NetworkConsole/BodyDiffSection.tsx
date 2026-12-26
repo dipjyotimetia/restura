@@ -47,7 +47,7 @@ export function BodyDiffSection({
   const allEqual = entries.every((e) => e.op === 'equal');
   return (
     <div className="px-4 py-3 border-b border-border/60 last:border-b-0 space-y-1.5">
-      <h4 className="text-sp-11 font-semibold text-muted-foreground">{title}</h4>
+      <h4 className="text-xs font-semibold text-foreground">{title}</h4>
       {comparedChars !== undefined && (
         <p className="text-sp-11 text-warning">
           Only the first {Math.round(comparedChars / 1024)} KB are compared: no more of the earlier
@@ -60,9 +60,9 @@ export function BodyDiffSection({
         </p>
       )}
       {allEqual ? (
-        <p className="text-sp-11 text-muted-foreground italic">No differences.</p>
+        <p className="text-sp-11 text-muted-foreground">No differences</p>
       ) : (
-        <div className="font-mono text-sp-11 leading-relaxed rounded-sp-btn border border-sp-line bg-sp-surface-lo overflow-hidden">
+        <div className="font-mono text-sp-11 leading-relaxed rounded-sp-btn bg-sp-surface-lo overflow-hidden">
           {rows.slice(0, MAX_ROWS).map((row, i) => (
             <div
               key={i}

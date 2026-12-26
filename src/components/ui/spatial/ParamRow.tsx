@@ -96,7 +96,7 @@ export function ParamRow({
   const keyLabel = `${capitalize(itemLabel)} key${rowSuffix}`;
   const valueLabel = `${capitalize(itemLabel)} value${rowSuffix}`;
   const baseInput =
-    'bg-transparent outline-none text-sp-text placeholder:text-sp-dim font-mono text-sp-12 w-full px-2 py-1 focus:bg-sp-hover focus:ring-1 focus:ring-sp-accent/30 transition-colors';
+    'bg-transparent outline-none text-sp-text font-mono text-sp-12 w-full px-2 py-1 focus:bg-sp-hover focus:ring-1 focus:ring-sp-accent/30 transition-colors';
 
   const valueOptions = valueSuggestionsFor?.(row.key);
   const valueSuggestions: ReadonlyArray<ComboboxSuggestion> | undefined =
@@ -129,7 +129,6 @@ export function ParamRow({
           variableScope={variableScope}
           value={row.key}
           onValueChange={(val) => onChange({ ...row, key: val })}
-          placeholder="key"
           aria-label={keyLabel}
           className={baseInput}
         />
@@ -152,7 +151,6 @@ export function ParamRow({
           }
         }}
         suggestions={keySuggestions}
-        placeholder="key"
         aria-label={keyLabel}
         inputClassName={baseInput}
       />
@@ -167,7 +165,6 @@ export function ParamRow({
           variableScope={variableScope}
           value={row.value}
           onValueChange={(val) => onChange({ ...row, value: val })}
-          placeholder="value"
           aria-label={valueLabel}
           className={valueInputClass}
         />
@@ -178,7 +175,6 @@ export function ParamRow({
         value={row.value}
         onChange={(next) => onChange({ ...row, value: next })}
         suggestions={valueSuggestions}
-        placeholder="value"
         aria-label={valueLabel}
         inputClassName={valueInputClass}
       />
@@ -246,8 +242,7 @@ export function ParamRow({
           aria-label={`Description${rowSuffix}`}
           value={row.description ?? ''}
           onChange={(e) => onChange({ ...row, description: e.target.value })}
-          placeholder="description"
-          className="bg-transparent outline-none text-sp-muted placeholder:text-sp-dim text-sp-11-5 w-full px-2 py-1 focus:bg-sp-hover focus:ring-1 focus:ring-sp-accent/30 transition-colors"
+          className="bg-transparent outline-none text-sp-muted text-sp-11-5 w-full px-2 py-1 focus:bg-sp-hover focus:ring-1 focus:ring-sp-accent/30 transition-colors"
         />
       </div>
       <div className="flex items-center justify-center py-0.5">

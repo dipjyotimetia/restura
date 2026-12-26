@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { ResponseTestsPanel, testsBadge } from '@/components/shared/ResponseTestsPanel';
-import { LayoutToggleButton } from '@/components/shared/ResponseToolbarButtons';
+import { ResponseTestsPanel, testsTab } from '@/components/shared/ResponseTestsPanel';
 import { StreamingResponseViewer } from '@/components/shared/StreamingResponseViewer';
 import { Button } from '@/components/ui/button';
 import { Floater, type SubTab, SubTabBar } from '@/components/ui/spatial';
@@ -26,14 +25,9 @@ export function StreamingResponsePanel({ events }: { events: AsyncIterable<HttpS
   // Which stream the user stopped, so the viewer says "Stopped" rather than
   // "Ended" (a new stream is a new iterable and starts unstopped).
   const [stoppedEvents, setStoppedEvents] = useState<AsyncIterable<HttpStreamEvent> | null>(null);
-  const scriptBadge = testsBadge(scriptResult);
   const tabs: ReadonlyArray<SubTab<StreamTab>> = [
     { value: 'stream', label: 'Stream' },
-    {
-      value: 'tests',
-      label: 'Tests',
-      ...(scriptBadge && { badge: scriptBadge }),
-    },
+    { value: 'tests', label: 'Tests', ...testsTab(scriptResult) },
   ];
   return (
     <TooltipProvider delayDuration={300}>
@@ -42,26 +36,25 @@ export function StreamingResponsePanel({ events }: { events: AsyncIterable<HttpS
         elevation="float-lg"
         className="h-full flex flex-col overflow-hidden relative z-20"
       >
-        <div className="h-10 flex items-center px-3 border-b border-sp-line">
-          <span className="text-sp-13 font-medium text-sp-text">Streaming response</span>
-          <div className="flex-1" />
-          {running && tabId && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 mr-2"
-              onClick={() => {
-                setStoppedEvents(events);
-                stop(tabId);
-              }}
-              aria-label="Stop stream"
-            >
-              Stop
-            </Button>
-          )}
-          <LayoutToggleButton />
-        </div>
-        <SubTabBar tabs={tabs} value={tab} onChange={setTab} />
+        <SubTabBar
+          tabs={tabs}
+          value={tab}
+          onChange={setTab}
+          right={
+            running && tabId ? (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  setStoppedEvents(events);
+                  stop(tabId);
+                }}
+              >
+                Stop stream
+              </Button>
+            ) : undefined
+          }
+        />
         {/* Kept mounted on the Tests tab so the event list keeps its place. */}
         <div className={tab === 'stream' ? 'flex-1 min-h-0' : 'hidden'}>
           <StreamingResponseViewer events={events} stopped={stoppedEvents === events} />

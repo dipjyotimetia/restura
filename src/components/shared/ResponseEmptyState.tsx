@@ -62,7 +62,7 @@ export function EmptyBodyNotice({
 }) {
   return (
     <div className="flex flex-col items-center justify-center h-full gap-2 px-6 text-center text-sp-dim">
-      <p className="text-sp-12 font-mono">No body content returned</p>
+      <p className="text-sp-12 text-sp-text">No body</p>
       <p className="text-sp-11">{emptyBodyReason(status, method)}</p>
       <button
         type="button"

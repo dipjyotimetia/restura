@@ -1,11 +1,10 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
-import { Cookie, Layers, Plus, Search, Send, X } from 'lucide-react';
+import { Plus, Search, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
+import { InlineConfirm } from '@/components/shared/InlineConfirm';
 import { Button } from '@/components/ui/button';
 import { ReturnFocusDialogContent } from '@/components/ui/returnFocus';
-import { RailPin } from '@/features/environments/components/RailPin';
 import { CookieForm } from '@/features/http/components/CookieManager/CookieForm';
 import {
   CookieRow,
@@ -50,6 +49,36 @@ function groupByDomain(cookies: readonly CookieItem[]): Array<[string, CookieIte
 function matchesSearch(cookie: CookieItem, query: string): boolean {
   return [cookie.key, cookie.domain, cookie.path].some((text) =>
     text.toLowerCase().includes(query)
+  );
+}
+
+/** One entry of the list on the left. */
+function RailItem({
+  label,
+  mono,
+  selected,
+  onSelect,
+}: {
+  label: string;
+  mono?: boolean;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-current={selected ? 'true' : undefined}
+      onClick={onSelect}
+      title={label}
+      className={cn(
+        'block w-full truncate rounded-sp-btn px-2.5 py-1.5 text-left text-sp-12 text-sp-text',
+        'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
+        mono && 'font-mono',
+        selected ? 'bg-sp-active' : 'hover:bg-sp-hover'
+      )}
+    >
+      {label}
+    </button>
   );
 }
 
@@ -131,6 +160,7 @@ function CookieManagerBody() {
     focusNext.current = editButtonId(cookie.id);
   };
   const openForm = (cookie?: CookieItem) => {
+    setConfirmClear(false);
     setNotice(null);
     setForm(cookie ? { cookie } : {});
   };
@@ -160,6 +190,7 @@ function CookieManagerBody() {
     // Escape leaves the form first, so a half-typed cookie does not close the dialog.
     <ReturnFocusDialogContent
       aria-label="Cookies"
+      {...(persists && { 'aria-describedby': undefined })}
       onEscapeKeyDown={(event) => {
         if (!form) return;
         event.preventDefault();
@@ -175,21 +206,13 @@ function CookieManagerBody() {
     >
       <DialogPrimitive.Title className="sr-only">Cookies</DialogPrimitive.Title>
       <div className="flex shrink-0 items-start justify-between gap-4 border-b border-sp-line px-6 pt-5 pb-4">
-        <div className="flex items-start gap-3">
-          <div
-            aria-hidden="true"
-            className="flex size-8 shrink-0 items-center justify-center rounded-sp-btn border border-sp-line bg-sp-surface-lo"
-          >
-            <Cookie size={16} className="text-sp-accent" />
-          </div>
-          <div className="flex flex-col leading-tight">
-            <h1 className="text-sp-16 font-semibold text-sp-text">Cookies</h1>
+        <div className="leading-tight">
+          <h1 className="text-sp-16 font-semibold text-sp-text">Cookies</h1>
+          {!persists && (
             <DialogPrimitive.Description className="mt-0.5 text-sp-12-5 text-sp-muted">
-              {persists
-                ? 'Kept from responses and sent back with HTTP and GraphQL requests.'
-                : 'Kept in memory only: all of them are gone when you reload or close this page.'}
+              Cookies are lost when you reload or close this page.
             </DialogPrimitive.Description>
-          </div>
+          )}
         </div>
         <DialogPrimitive.Close asChild>
           <Button variant="ghost" size="icon-sm" aria-label="Close cookies">
@@ -220,12 +243,12 @@ function CookieManagerBody() {
         {cookies.length === 0 && !form ? (
           <div className="flex flex-1 flex-col items-center justify-center px-8 py-10 text-center">
             <h2 className="text-sp-16 font-semibold text-sp-text">No cookies stored</h2>
-            <p className="mt-1 mb-5 max-w-sm text-sp-12-5 text-sp-muted">
-              {plan?.ok && plan.jarOff
-                ? 'The cookie jar is off for the open request, so cookies its responses set are not kept.'
-                : 'Cookies a response sets show up here and go out with later requests to the same site. You can also add one yourself.'}
-            </p>
-            {addButton}
+            {plan?.ok && plan.jarOff && (
+              <p className="mt-1 text-sp-12-5 text-sp-muted">
+                Cookies are off for the open request, so its responses add none.
+              </p>
+            )}
+            <div className="mt-4">{addButton}</div>
           </div>
         ) : (
           <>
@@ -248,7 +271,7 @@ function CookieManagerBody() {
                     setQuery(e.target.value);
                     if (e.target.value.trim()) show({ kind: 'all' });
                   }}
-                  placeholder="Search names, domains, paths"
+                  placeholder="Search cookies"
                   aria-label="Search cookies"
                   className={cn(
                     'h-7 w-full rounded-sp-btn border border-sp-line bg-sp-field pr-2 pl-7 text-sp-12 text-sp-text',
@@ -258,43 +281,26 @@ function CookieManagerBody() {
               </div>
               <div className="flex-1 space-y-0.5 overflow-y-auto p-1.5 pt-0">
                 {plan && (
-                  <RailPin
-                    icon={Send}
+                  <RailItem
                     label="This request"
-                    hint={plan.ok ? `${plan.sent.length} sent to ${plan.host}` : 'No valid URL yet'}
                     selected={view.kind === 'request'}
                     onSelect={() => show({ kind: 'request' })}
                   />
                 )}
-                <RailPin
-                  icon={Layers}
+                <RailItem
                   label="All cookies"
-                  hint={
-                    search ? `${found.length} of ${count(cookies.length)}` : count(cookies.length)
-                  }
                   selected={view.kind !== 'request' && !inDomain}
                   onSelect={() => show({ kind: 'all' })}
                 />
-                <div aria-hidden="true" className="mx-2 my-1 border-t border-sp-line" />
-                {groups.map(([domain, group]) => (
-                  <button
+                <div aria-hidden="true" className="h-2" />
+                {groups.map(([domain]) => (
+                  <RailItem
                     key={domain}
-                    type="button"
-                    aria-current={inDomain === domain ? 'true' : undefined}
-                    onClick={() => show({ kind: 'domain', domain })}
-                    className={cn(
-                      'flex w-full items-center gap-2 rounded-sp-btn px-2.5 py-1.5 text-left text-sp-12 text-sp-text',
-                      'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
-                      inDomain === domain ? 'bg-sp-active font-semibold' : 'hover:bg-sp-hover'
-                    )}
-                  >
-                    <span className="min-w-0 flex-1 truncate font-mono" title={domain}>
-                      {domain}
-                    </span>
-                    <span className="font-mono text-sp-11 text-sp-muted tabular-nums">
-                      {group.length}
-                    </span>
-                  </button>
+                    mono
+                    label={domain}
+                    selected={inDomain === domain}
+                    onSelect={() => show({ kind: 'domain', domain })}
+                  />
                 ))}
               </div>
             </nav>
@@ -326,7 +332,7 @@ function CookieManagerBody() {
                           remove(gone, `Deleted ${count(gone.length)} of ${inDomain}.`);
                         }}
                       >
-                        Clear domain
+                        Delete domain cookies
                       </Button>
                     )}
                     {addButton}
@@ -343,7 +349,7 @@ function CookieManagerBody() {
                       />
                     ) : shown.length === 0 ? (
                       <p className="px-5 py-8 text-center text-sp-12 text-sp-muted">
-                        No cookie name, domain or path matches “{query.trim()}”.
+                        No cookies match “{query.trim()}”.
                       </p>
                     ) : (
                       shown.map(([domain, group]) => (
@@ -365,10 +371,27 @@ function CookieManagerBody() {
         )}
       </div>
 
-      {cookies.length > 0 && !form && (
+      <InlineConfirm
+        open={confirmClear}
+        onOpenChange={(next) => {
+          setConfirmClear(next);
+          if (!next) focusNext.current ??= 'cookies-clear';
+        }}
+        title={`Delete all ${count(cookies.length)}?`}
+        description="You will be signed out wherever a request relies on one."
+        confirmText="Delete cookies"
+        className="shrink-0 rounded-none border-t border-sp-line px-6"
+        variant="destructive"
+        onConfirm={() => {
+          focusNext.current = 'cookies-undo';
+          remove(cookies, `Deleted ${count(cookies.length)}.`);
+        }}
+      />
+
+      {cookies.length > 0 && !form && !confirmClear && (
         <div className="flex shrink-0 flex-wrap items-center gap-2 border-t border-sp-line px-6 py-3">
           <Button id="cookies-clear" variant="outline" onClick={() => setConfirmClear(true)}>
-            Clear all…
+            Delete all cookies
           </Button>
           {expired.length > 0 && (
             <Button
@@ -381,32 +404,11 @@ function CookieManagerBody() {
                 );
               }}
             >
-              Clear expired ({expired.length})
+              Delete expired cookies
             </Button>
           )}
-          <DialogPrimitive.Close asChild>
-            <Button variant="outline" className="ml-auto">
-              Close
-            </Button>
-          </DialogPrimitive.Close>
         </div>
       )}
-
-      <ConfirmDialog
-        open={confirmClear}
-        onOpenChange={(next) => {
-          setConfirmClear(next);
-          if (!next) focusNext.current ??= 'cookies-clear';
-        }}
-        title="Clear all cookies?"
-        description={`This deletes ${count(cookies.length)} from every domain. You will be signed out wherever a request relies on one.`}
-        confirmText="Clear all"
-        variant="destructive"
-        onConfirm={() => {
-          focusNext.current = 'cookies-undo';
-          remove(cookies, `Deleted ${count(cookies.length)}.`);
-        }}
-      />
     </ReturnFocusDialogContent>
   );
 }

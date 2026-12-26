@@ -20,6 +20,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Segmented } from '@/components/ui/spatial';
 import { itemIdOfRequest, savedItem } from '@/features/auth/lib/savedItemRequestId';
 import {
   snapshotBrokerTab,
@@ -31,7 +32,6 @@ import { isNameTaken, siblingNamesForParent } from '@/features/collections/lib/n
 import { snapshotStreamTab } from '@/features/collections/lib/streamPresets';
 import { focusAndSelect } from '@/hooks/useAfterMenuClose';
 import { isKeyPress } from '@/lib/shared/ime';
-import { cn } from '@/lib/shared/utils';
 import { tabScopeItemId } from '@/store/lib/tabs';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useRequestStore } from '@/store/useRequestStore';
@@ -219,7 +219,6 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
               value={requestName}
               onChange={(e) => setRequestName(e.target.value)}
               className="h-8 text-sm"
-              placeholder="Request name"
               onKeyDown={(e) => {
                 if (isKeyPress(e, 'Enter') && canSave) handleSave();
               }}
@@ -234,36 +233,23 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
 
           <div className="space-y-1.5">
             <Label htmlFor={collectionFieldId} className="text-xs">
-              Collection
+              {effectiveMode === 'new' ? 'New collection name' : 'Collection'}
             </Label>
             {collections.length > 0 && (
-              <div className="mb-2 flex gap-0.5 rounded-sp-btn border border-sp-line bg-sp-surface-lo p-0.5">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className={cn(
-                    'flex-1 rounded-sp-chip text-xs',
-                    effectiveMode === 'existing' ? 'sp-lozenge' : 'text-sp-muted'
-                  )}
-                  onClick={() => setMode('existing')}
-                >
-                  Existing
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className={cn(
-                    'flex-1 rounded-sp-chip text-xs',
-                    effectiveMode === 'new' ? 'sp-lozenge' : 'text-sp-muted'
-                  )}
-                  onClick={() => {
-                    setMode('new');
-                    setSelectedFolderId('');
-                  }}
-                >
-                  New
-                </Button>
-              </div>
+              <Segmented
+                size="sm"
+                fullWidth
+                value={effectiveMode}
+                onChange={(next) => {
+                  setMode(next);
+                  if (next === 'new') setSelectedFolderId('');
+                }}
+                options={[
+                  { value: 'existing', label: 'Existing' },
+                  { value: 'new', label: 'New' },
+                ]}
+                ariaLabel="Save to"
+              />
             )}
 
             {effectiveMode === 'existing' ? (
@@ -275,7 +261,7 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
                 }}
               >
                 <SelectTrigger id={collectionFieldId} className="h-8 text-sm">
-                  <SelectValue placeholder="Choose a collection…" />
+                  <SelectValue placeholder="Choose a collection" />
                 </SelectTrigger>
                 <SelectContent>
                   {collections.map((col) => (
@@ -291,7 +277,6 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
                 value={newCollectionName}
                 onChange={(e) => setNewCollectionName(e.target.value)}
                 className="h-8 text-sm"
-                placeholder="New collection name"
                 onKeyDown={(e) => {
                   if (isKeyPress(e, 'Enter') && canSave) handleSave();
                 }}
@@ -314,10 +299,7 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
                 <SelectContent>
                   {folders.map(({ id, name, depth }) => (
                     <SelectItem key={id} value={id} className="text-sm">
-                      <span style={{ paddingLeft: depth * 12 }}>
-                        {'/ '}
-                        {name}
-                      </span>
+                      <span style={{ paddingLeft: depth * 12 }}>{name}</span>
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -331,7 +313,7 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
             Cancel
           </Button>
           <Button size="sm" onClick={handleSave} disabled={!canSave}>
-            Save
+            Save request
           </Button>
         </DialogFooter>
       </DialogContent>

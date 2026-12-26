@@ -53,12 +53,12 @@ test.describe('Desktop variable highlighting', () => {
       .first()
       .click();
     const rows = page.getByTestId('param-rows').filter({ visible: true }).first();
-    await page.getByPlaceholder('Key', { exact: true }).last().fill('q');
-    const ghostValue = page.getByPlaceholder('Value', { exact: true }).last();
+    await page.getByLabel('New entry key').filter({ visible: true }).first().fill('q');
+    const ghostValue = page.getByLabel('New entry value').filter({ visible: true }).first();
     await ghostValue.fill('{{baseUrl}}-{{missing}}');
     await ghostValue.press('Enter');
     // The committed row input goes transparent; only the overlay paints tokens.
-    await expect(page.getByPlaceholder('value', { exact: true }).first()).toHaveClass(
+    await expect(page.getByRole('textbox', { name: 'Parameter value, row 1' })).toHaveClass(
       /text-transparent/
     );
     await expect(rows.locator('.sp-variable')).toHaveText('{{baseUrl}}');

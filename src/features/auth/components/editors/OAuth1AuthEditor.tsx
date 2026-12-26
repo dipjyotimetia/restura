@@ -6,6 +6,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { HelpTip } from '@/components/ui/spatial';
 import SecretInput from '../SecretInput';
 import type { AuthEditorProps } from './types';
 
@@ -19,56 +20,57 @@ export function OAuth1AuthEditor({ auth, onChange }: AuthEditorProps) {
     <div className="space-y-4">
       <div>
         <label htmlFor="auth-oauth1-consumer-key" className="text-sm font-medium mb-2 block">
-          Consumer Key
+          Consumer key
         </label>
         <Input
           id="auth-oauth1-consumer-key"
           value={oauth1?.consumerKey ?? ''}
           onChange={(event) => withOAuth1({ ...base(), consumerKey: event.target.value })}
-          placeholder="Enter consumer key"
           className="font-mono"
         />
       </div>
       <div>
         <label htmlFor="auth-oauth1-consumer-secret" className="text-sm font-medium mb-2 block">
-          Consumer Secret
+          Consumer secret
         </label>
         <SecretInput
           id="auth-oauth1-consumer-secret"
           value={oauth1?.consumerSecret}
           onChange={(consumerSecret) => withOAuth1({ ...base(), consumerSecret })}
-          placeholder="Enter consumer secret"
           storageLabel="oauth1.consumerSecret"
         />
       </div>
       <div>
         <label htmlFor="auth-oauth1-access-token" className="text-sm font-medium mb-2 block">
-          Access Token (optional)
+          Access token (optional)
         </label>
         <SecretInput
           id="auth-oauth1-access-token"
           value={oauth1?.accessToken}
           onChange={(accessToken) => withOAuth1({ ...base(), accessToken })}
-          placeholder="Enter access token"
           storageLabel="oauth1.accessToken"
         />
       </div>
       <div>
         <label htmlFor="auth-oauth1-access-token-secret" className="text-sm font-medium mb-2 block">
-          Access Token Secret (optional)
+          Access token secret (optional)
         </label>
         <SecretInput
           id="auth-oauth1-access-token-secret"
           value={oauth1?.accessTokenSecret}
           onChange={(accessTokenSecret) => withOAuth1({ ...base(), accessTokenSecret })}
-          placeholder="Enter access token secret"
           storageLabel="oauth1.accessTokenSecret"
         />
       </div>
       <div>
-        <label htmlFor="auth-oauth1-signature-method" className="text-sm font-medium mb-2 block">
-          Signature Method
-        </label>
+        <div className="mb-2 flex items-center gap-1">
+          <label htmlFor="auth-oauth1-signature-method" className="text-sm font-medium">
+            Signature method
+          </label>
+          <HelpTip label="Signature method">
+            URL-encoded form fields are part of the signature. Other bodies are not.
+          </HelpTip>
+        </div>
         <Select
           onValueChange={(value) =>
             withOAuth1({
@@ -96,13 +98,8 @@ export function OAuth1AuthEditor({ auth, onChange }: AuthEditorProps) {
           id="auth-oauth1-realm"
           value={oauth1?.realm ?? ''}
           onChange={(event) => withOAuth1({ ...base(), realm: event.target.value })}
-          placeholder="Enter realm"
         />
       </div>
-      <p className="text-xs text-muted-foreground">
-        Form body fields (application/x-www-form-urlencoded) are always included in the signature,
-        as RFC 5849 §3.4.1.3.1 requires; other bodies never are.
-      </p>
     </div>
   );
 }

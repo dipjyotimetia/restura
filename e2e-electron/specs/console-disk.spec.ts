@@ -2,7 +2,7 @@ import { sendButton, setUrl, switchMode } from '../../e2e/utils/selectors';
 import { expect, test } from '../fixtures/servers';
 
 /** The Disk tab reads the request log the main process writes, over real IPC. */
-test('the console Disk tab lists sends, reopens one as a draft and clears', async ({
+test('the console Disk tab lists sends, opens a copy of one and clears', async ({
   app: page,
   servers,
 }) => {
@@ -30,10 +30,10 @@ test('the console Disk tab lists sends, reopens one as a draft and clears', asyn
   await rows.first().click();
   await expect(rows.first()).toHaveAttribute('aria-pressed', 'true');
   await expect(drawer.locator('button[aria-pressed="true"]')).toHaveCount(1);
-  await drawer.getByRole('button', { name: 'Open safe draft' }).click();
-  await expect(page.getByText('Opened safe HTTP draft')).toBeVisible();
+  await drawer.getByRole('button', { name: 'Open copy in new tab' }).click();
+  await expect(page.getByText('Opened a copy')).toBeVisible();
 
   await drawer.getByRole('button', { name: 'Clear disk log file' }).click();
   await expect(drawer.getByText('Disk log is empty')).toBeVisible();
-  await drawer.getByRole('button', { name: 'Collapse console' }).click();
+  await drawer.getByRole('button', { name: 'Close console' }).click();
 });

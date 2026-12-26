@@ -1,15 +1,6 @@
 'use client';
 
-import {
-  Anchor,
-  ArrowDownLeft,
-  ArrowUpRight,
-  Copy,
-  Download,
-  Info,
-  Search,
-  Waypoints,
-} from 'lucide-react';
+import { ArrowDownLeft, ArrowUpRight, Info, Search } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
@@ -33,11 +24,12 @@ import {
 } from '@/lib/shared/stream-timeline';
 import { cn } from '@/lib/shared/utils';
 import { useStreamTimelineStore } from '@/store/useStreamTimelineStore';
+import { ConsoleEmpty } from './ConsoleEmpty';
 import { filterChip } from './filterChip';
 import { useTimelineRegexMatches } from './useTimelineRegexMatches';
 
 const SEARCH_MODES: Array<{ value: TimelineSearchMode; label: string; placeholder: string }> = [
-  { value: 'text', label: 'Text', placeholder: 'Search payload, label, connection…' },
+  { value: 'text', label: 'Text', placeholder: 'Search stream events' },
   { value: 'regex', label: 'Regex', placeholder: 'e.g. "orderId":\\s*\\d+' },
   { value: 'jsonpath', label: 'JSONPath', placeholder: 'e.g. $.type or $.items[?(@.id > 10)]' },
 ];
@@ -51,11 +43,10 @@ function DirectionIcon({ direction }: { direction: StreamDirection }) {
   return <Info className="h-3.5 w-3.5 text-muted-foreground" />;
 }
 
-export default function TimelineTab() {
-  const { events, totalBytes, evicted, flush } = useStreamTimelineStore(
+export default function StreamsTab() {
+  const { events, evicted, flush } = useStreamTimelineStore(
     useShallow((s) => ({
       events: s.events,
-      totalBytes: s.totalBytes,
       evicted: s.evicted,
       flush: s.flush,
     }))
@@ -132,12 +123,12 @@ export default function TimelineTab() {
     const list = filtered;
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
     downloadExportFile({
-      filename: `restura-timeline-${stamp}.jsonl`,
+      filename: `restura-streams-${stamp}.jsonl`,
       mimeType: 'application/x-ndjson',
       contents: buildTimelineJsonl(list),
       excludedEntries: 0,
     });
-    toast.success(`Exported ${list.length} timeline events`);
+    toast.success(`Exported ${list.length} stream events`);
   };
 
   const clearFilters = () => {
@@ -154,6 +145,15 @@ export default function TimelineTab() {
       toast.error('Failed to copy');
     }
   };
+
+  if (events.length === 0) {
+    return (
+      <ConsoleEmpty
+        message="No stream events yet"
+        help="Every open connection's messages in the order they arrived, across protocols. They are gone after a reload."
+      />
+    );
+  }
 
   const renderRow = (event: StreamEvent, index: number) => {
     const previous = index > 0 ? rendered[index - 1] : undefined;
@@ -217,7 +217,7 @@ export default function TimelineTab() {
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={SEARCH_MODES.find((m) => m.value === mode)?.placeholder}
-                aria-label="Search timeline"
+                aria-label="Search stream events"
                 aria-invalid={!search.ok}
                 className={cn('h-7 pl-7 text-xs', !search.ok && 'border-danger/60')}
               />
@@ -225,12 +225,10 @@ export default function TimelineTab() {
             <Button
               variant="ghost"
               size="sm"
-              className="h-6 px-2 text-sp-11"
               onClick={handleExport}
               disabled={filtered.length === 0}
             >
-              <Download className="h-3 w-3" />
-              JSONL
+              Export JSONL
             </Button>
           </div>
           {regex.pending && (
@@ -243,57 +241,57 @@ export default function TimelineTab() {
               {search.error}
             </p>
           )}
-          <div className="flex flex-wrap items-center gap-1">
-            <button
-              type="button"
-              aria-pressed={!protocols}
-              onClick={() => setProtocols(null)}
-              className={filterChip(!protocols)}
-            >
-              All
-            </button>
-            {chips.map((p) => (
-              <button
-                key={p}
-                type="button"
-                aria-pressed={protocols?.has(p) ?? false}
-                onClick={() => toggleProtocol(p)}
-                className={filterChip(protocols?.has(p) ?? false)}
-              >
-                {protocolLabel(p)}
-              </button>
-            ))}
-            <select
-              value={connectionId}
-              onChange={(e) => setConnectionId(e.target.value)}
-              aria-label="Filter by connection"
-              className="ml-2 h-6 max-w-[220px] rounded-sp-chip border border-sp-line bg-sp-surface-lo px-1 text-sp-11 font-mono text-muted-foreground"
-            >
-              <option value="all">All connections</option>
-              {connections.map(([id, protocol]) => (
-                <option key={id} value={id}>
-                  {protocolLabel(protocol)} · {id.slice(0, 8)}
-                </option>
-              ))}
-            </select>
-            <span className="ml-auto text-sp-11 text-sp-muted tabular-nums">
-              {filtered.length}/{events.length} events · {formatBytes(totalBytes)}
-              {evicted > 0 && ` · ${evicted} evicted`}
-            </span>
-          </div>
+          {(connections.length > 1 || chips.length > 1 || protocols || evicted > 0) && (
+            <div className="flex flex-wrap items-center gap-1">
+              {(chips.length > 1 || protocols) && (
+                <>
+                  <button
+                    type="button"
+                    aria-pressed={!protocols}
+                    onClick={() => setProtocols(null)}
+                    className={filterChip(!protocols)}
+                  >
+                    All
+                  </button>
+                  {chips.map((p) => (
+                    <button
+                      key={p}
+                      type="button"
+                      aria-pressed={protocols?.has(p) ?? false}
+                      onClick={() => toggleProtocol(p)}
+                      className={filterChip(protocols?.has(p) ?? false)}
+                    >
+                      {protocolLabel(p)}
+                    </button>
+                  ))}
+                </>
+              )}
+              {connections.length > 1 && (
+                <select
+                  value={connectionId}
+                  onChange={(e) => setConnectionId(e.target.value)}
+                  aria-label="Filter by connection"
+                  className="h-6 max-w-[220px] rounded-sp-chip border border-sp-line bg-sp-surface-lo px-1 text-sp-11 text-muted-foreground"
+                >
+                  <option value="all">All connections</option>
+                  {connections.map(([id, protocol]) => (
+                    <option key={id} value={id}>
+                      {protocolLabel(protocol)} ({id.slice(0, 8)})
+                    </option>
+                  ))}
+                </select>
+              )}
+              {evicted > 0 && (
+                <span className="ml-auto text-sp-11 text-sp-muted tabular-nums">
+                  {evicted} oldest events dropped
+                </span>
+              )}
+            </div>
+          )}
         </div>
         <div className="relative min-h-0 flex-1">
           <div ref={follow.ref} onScroll={follow.onScroll} className="h-full overflow-y-auto">
-            {events.length === 0 ? (
-              <div className="flex flex-col items-center justify-center py-8 px-4 text-center text-muted-foreground">
-                <Waypoints className="h-5 w-5 mb-2 text-sp-dim" />
-                <p className="text-sm font-medium">No stream events yet</p>
-                <p className="text-xs mt-1">
-                  Every open connection's traffic in arrival order: WebSocket, Socket.IO, SSE,
-                  Kafka, MQTT, gRPC streams and GraphQL subscriptions. It lasts until you reload.
-                </p>
-              </div>
-            ) : filtered.length === 0 ? (
+            {filtered.length === 0 ? (
               <div className="py-8 text-center text-sp-11 text-muted-foreground">
                 <p>No matching events</p>
                 <button
@@ -308,8 +306,7 @@ export default function TimelineTab() {
               <>
                 {filtered.length > rendered.length && (
                   <p className="px-3 py-1 text-sp-11 text-sp-muted">
-                    Showing the latest {rendered.length} of {filtered.length} matches — narrow the
-                    filters or export to see all.
+                    Showing the latest {rendered.length} of {filtered.length}. Export to see all.
                   </p>
                 )}
                 {rendered.map(renderRow)}
@@ -325,40 +322,33 @@ export default function TimelineTab() {
           <>
             <div className="px-3 py-2 border-b border-border flex items-center gap-2 text-xs">
               <DirectionIcon direction={selected.direction} />
-              <span className="font-semibold uppercase">{protocolLabel(selected.protocol)}</span>
+              <span className="font-semibold">{protocolLabel(selected.protocol)}</span>
               <span className="text-muted-foreground">{formatBytes(selected.size)}</span>
               <Button
                 variant="ghost"
                 size="sm"
-                className="h-6 px-2 text-sp-11 ml-auto"
+                className="ml-auto"
                 onClick={() => setAnchorId(anchorId === selected.id ? null : selected.id)}
                 aria-pressed={anchorId === selected.id}
                 title="Measure every other event's time relative to this one"
               >
-                <Anchor className="h-3 w-3" />
                 {anchorId === selected.id ? 'Clear anchor' : 'Set anchor'}
               </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-6 px-2 text-sp-11"
-                onClick={() => handleCopy(selected)}
-              >
-                <Copy className="h-3 w-3" />
-                Copy
+              <Button variant="ghost" size="sm" onClick={() => handleCopy(selected)}>
+                Copy payload
               </Button>
             </div>
             <ScrollArea className="flex-1">
-              <dl className="px-3 py-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sp-11 font-mono">
-                <dt className="text-muted-foreground">time</dt>
+              <dl className="px-3 py-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-sp-11 [&>dd]:font-mono [&>div>dd]:font-mono">
+                <dt className="text-muted-foreground">Time</dt>
                 <dd>{new Date(selected.ts).toISOString()}</dd>
-                <dt className="text-muted-foreground">connection</dt>
+                <dt className="text-muted-foreground">Connection</dt>
                 <dd className="truncate">{selected.connectionId}</dd>
-                <dt className="text-muted-foreground">kind</dt>
+                <dt className="text-muted-foreground">Kind</dt>
                 <dd>{selected.kind}</dd>
                 {selected.label && (
                   <>
-                    <dt className="text-muted-foreground">label</dt>
+                    <dt className="text-muted-foreground">Label</dt>
                     <dd className="truncate">{selected.label}</dd>
                   </>
                 )}
@@ -373,15 +363,12 @@ export default function TimelineTab() {
                 {selected.payload || <span className="text-muted-foreground">(empty payload)</span>}
               </pre>
               {selected.truncated && (
-                <p className="px-3 pb-3 text-sp-11 text-sp-muted">Preview truncated at 64 KB.</p>
+                <p className="px-3 pb-3 text-sp-11 text-sp-muted">Only the first 64 KB are kept.</p>
               )}
             </ScrollArea>
           </>
         ) : (
-          <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
-            <Waypoints className="h-6 w-6 mb-2 text-sp-dim" />
-            <p className="text-xs">Select an event to inspect it</p>
-          </div>
+          <ConsoleEmpty message="Select an event to see its payload" />
         )}
       </div>
     </div>

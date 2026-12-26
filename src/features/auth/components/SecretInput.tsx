@@ -5,7 +5,7 @@ import {
   isSecretHandle,
   type SecretValue,
 } from '@shared/secrets/secret-ref';
-import { Cloud, KeyRound, Lock } from 'lucide-react';
+import { Cloud, Lock } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -87,11 +87,11 @@ export default function SecretInput({
   const storeAsHandle = async () => {
     const api = getElectronAPI();
     if (!electron || !api?.secrets?.store) {
-      toast.error('Secret storage is not available on this platform');
+      toast.error('Saving secrets needs the desktop app');
       return;
     }
     if (!inlineValue) {
-      toast.error('Enter a value before storing');
+      toast.error('Enter a value first');
       return;
     }
     const args = {
@@ -101,11 +101,11 @@ export default function SecretInput({
     };
     const result = await api.secrets.store(args);
     if (!result.ok) {
-      toast.error(`Failed to store secret: ${result.error}`);
+      toast.error(`Could not save the secret: ${result.error}`);
       return;
     }
     onChange({ kind: 'handle', id: result.id, ...(storageLabel ? { label: storageLabel } : {}) });
-    toast.success('Secret stored securely');
+    toast.success('Secret saved');
     refreshHandles();
   };
 
@@ -125,7 +125,7 @@ export default function SecretInput({
   const useExternalReference = () => {
     const profile = profiles.find((candidate) => candidate.id === profileId);
     if (!profile || !secretId.trim()) {
-      toast.error('Choose a profile and enter a secret identifier');
+      toast.error('Choose a profile and enter a secret name');
       return;
     }
     onChange({
@@ -188,7 +188,7 @@ export default function SecretInput({
 
   function renderExternalReferenceForm() {
     return (
-      <div className="flex flex-wrap items-center gap-2 w-full rounded-sp-card border border-sp-line bg-sp-surface p-2">
+      <div className="flex flex-wrap items-center gap-2 w-full rounded-sp-card bg-sp-surface-lo p-2">
         <Select
           value={profileId}
           onOpenChange={(open) => {
@@ -196,13 +196,13 @@ export default function SecretInput({
           }}
           onValueChange={setProfileId}
         >
-          <SelectTrigger className="w-[180px]">
-            <SelectValue placeholder="External profile…" />
+          <SelectTrigger className="w-[180px]" aria-label="Provider profile">
+            <SelectValue placeholder="Provider profile" />
           </SelectTrigger>
           <SelectContent>
             {profiles.length === 0 ? (
               <SelectItem value="__empty__" disabled>
-                (configure one in Settings)
+                Add one in Settings
               </SelectItem>
             ) : (
               profiles.map((profile) => (
@@ -217,22 +217,25 @@ export default function SecretInput({
           value={secretId}
           onChange={(event) => setSecretId(event.target.value)}
           placeholder="Secret name"
+          aria-label="Secret name"
           className="w-[160px]"
         />
         <Input
           value={selector}
           onChange={(event) => setSelector(event.target.value)}
-          placeholder="Version / stage (optional)"
+          placeholder="Version (optional)"
+          aria-label="Version (optional)"
           className="w-[190px]"
         />
         <Input
           value={label}
           onChange={(event) => setLabel(event.target.value)}
-          placeholder="Display label (optional)"
+          placeholder="Label (optional)"
+          aria-label="Label (optional)"
           className="w-[180px]"
         />
         <Button type="button" variant="outline" size="sm" onClick={useExternalReference}>
-          Use external secret
+          Add external secret
         </Button>
       </div>
     );
@@ -258,10 +261,9 @@ export default function SecretInput({
             size="sm"
             onClick={storeAsHandle}
             disabled={disabled || !inlineValue}
-            title="Store this value in the OS keychain and reference by handle"
+            title="Keeps this value in your system keychain"
           >
-            <KeyRound className="h-3.5 w-3.5 mr-1" />
-            Store
+            Save as secret
           </Button>
           <Select
             onOpenChange={(open) => {
@@ -269,13 +271,13 @@ export default function SecretInput({
             }}
             onValueChange={pickExistingHandle}
           >
-            <SelectTrigger className="w-[140px]" disabled={disabled}>
-              <SelectValue placeholder="Use handle…" />
+            <SelectTrigger className="w-[150px]" aria-label="Use saved secret" disabled={disabled}>
+              <SelectValue placeholder="Use saved secret" />
             </SelectTrigger>
             <SelectContent>
               {handles.length === 0 ? (
                 <SelectItem value="__empty__" disabled>
-                  (no stored handles)
+                  No saved secrets
                 </SelectItem>
               ) : (
                 handles.map((h) => (
@@ -295,10 +297,9 @@ export default function SecretInput({
               void refreshProfiles();
             }}
             disabled={disabled}
-            title="Reference a secret held by a configured cloud provider"
+            title="Uses a secret kept by a cloud provider"
           >
-            <Cloud className="h-3.5 w-3.5 mr-1" />
-            External
+            Use external secret
           </Button>
         </>
       )}

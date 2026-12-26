@@ -1,4 +1,4 @@
-import { render, screen, within } from '@testing-library/react';
+import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { AppSettings, HttpRequest } from '@/types';
 
@@ -43,41 +43,38 @@ function renderTabs(request: HttpRequest, activeTab: 'params' | 'body' = 'params
   );
 }
 
-describe('RequestBuilderTabs indicators (H7)', () => {
-  it('shows no Scripts / Settings badge for a plain request', () => {
+const mark = (tab: string) => screen.getByRole('tab', { name: tab }).getAttribute('title');
+
+describe('RequestBuilderTabs marks (H7)', () => {
+  it('marks nothing for a plain request', () => {
     renderTabs(base);
-    expect(screen.getByRole('tab', { name: 'Scripts' })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Settings' })).toBeInTheDocument();
+    for (const tab of ['Body', 'Auth', 'Scripts', 'Settings']) expect(mark(tab)).toBeNull();
   });
 
-  it('badges Scripts when a pre-request or test script is set', () => {
-    renderTabs({ ...base, preRequestScript: 'pm.x()', testScript: '  ' });
-    expect(screen.getByRole('tab', { name: /Scripts/ })).toHaveTextContent('Pre');
+  it('marks Scripts when a pre-request or test script is set', () => {
+    const { unmount } = renderTabs({ ...base, preRequestScript: 'pm.x()', testScript: '  ' });
+    expect(mark('Scripts')).toBe('Has scripts');
+    unmount();
+    renderTabs({ ...base, preRequestScript: '  ', testScript: 'b()' });
+    expect(mark('Scripts')).toBe('Has scripts');
   });
 
-  it('badges Scripts with both phases', () => {
-    renderTabs({ ...base, preRequestScript: 'a()', testScript: 'b()' });
-    expect(screen.getByRole('tab', { name: /Scripts/ })).toHaveTextContent('Pre+Test');
-  });
-
-  it('badges Settings when the request overrides the global settings', () => {
+  it('marks Settings when the request overrides the default settings', () => {
     renderTabs({
       ...base,
       settings: { timeout: 1000, followRedirects: true, maxRedirects: 5, verifySsl: true },
     });
-    expect(screen.getByRole('tab', { name: /Settings/ })).toHaveTextContent('Custom');
+    expect(mark('Settings')).toBe('Uses custom settings');
   });
 });
 
 describe('RequestBuilderTabs body Content-Type (H10)', () => {
-  it('shows the default Content-Type for the body type', () => {
+  it('says nothing about the Content-Type the body type implies', () => {
     renderTabs({ ...base, body: { type: 'json', raw: '{}' } }, 'body');
-    const label = screen.getByTestId('body-content-type');
-    expect(label).toHaveTextContent('application/json');
-    expect(label).not.toHaveTextContent(/header/i);
+    expect(screen.queryByTestId('body-content-type')).toBeNull();
   });
 
-  it('shows a user-set Content-Type header as the effective value', () => {
+  it('shows a Content-Type header that replaces it', () => {
     renderTabs(
       {
         ...base,
@@ -89,8 +86,8 @@ describe('RequestBuilderTabs body Content-Type (H10)', () => {
       },
       'body'
     );
-    const label = screen.getByTestId('body-content-type');
-    expect(label).toHaveTextContent('application/vnd.api+json');
-    expect(within(label).getByText(/from header/i)).toBeInTheDocument();
+    expect(screen.getByTestId('body-content-type')).toHaveTextContent(
+      'Content-Type set by header: application/vnd.api+json'
+    );
   });
 });

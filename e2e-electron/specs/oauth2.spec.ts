@@ -24,12 +24,12 @@ test.describe('Desktop OAuth 2.0 (client credentials)', () => {
     // verifySsl off — the IPC/undici send must accept the mock's private-CA leaf.
     await page.getByRole('tab', { name: 'Settings', exact: true }).click();
     const override = page
-      .getByRole('switch', { name: 'Toggle settings override' })
+      .getByRole('switch', { name: 'Use custom settings for this request' })
       .filter({ visible: true })
       .first();
     if ((await override.getAttribute('aria-checked')) !== 'true') await override.click();
     const verify = page
-      .getByRole('switch', { name: 'Toggle SSL verification' })
+      .getByRole('switch', { name: 'Verify SSL certificates' })
       .filter({ visible: true })
       .first();
     if ((await verify.getAttribute('aria-checked')) === 'true') await verify.click();
@@ -39,13 +39,13 @@ test.describe('Desktop OAuth 2.0 (client credentials)', () => {
     await page.getByRole('button', { name: 'OAuth 2.0', exact: true }).click();
     await page.getByRole('combobox').filter({ visible: true }).first().click();
     await page.getByRole('option', { name: 'Client Credentials' }).click();
-    await page.getByPlaceholder('Enter client ID').fill(CLIENT.id);
-    await page.getByPlaceholder('Enter client secret (optional for PKCE)').fill(CLIENT.secret);
+    await page.getByLabel('Client ID').fill(CLIENT.id);
+    await page.getByLabel(/^Client secret/).fill(CLIENT.secret);
     await page
       .getByPlaceholder('https://auth.example.com/token')
       .fill(`${tls.https.url}/oauth/token`);
 
-    await page.getByRole('button', { name: 'Get New Access Token' }).click();
+    await page.getByRole('button', { name: 'Get access token' }).click();
     // The token request (IPC, verifySsl off like the request) stores the JWT.
     await expect(
       page.getByPlaceholder('Token will appear here after authorization')

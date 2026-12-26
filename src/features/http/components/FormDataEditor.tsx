@@ -1,4 +1,4 @@
-import { ListPlus, Paperclip, Plus, Trash2 } from 'lucide-react';
+import { Paperclip, Plus, Trash2 } from 'lucide-react';
 import { useRef } from 'react';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
@@ -23,8 +23,8 @@ interface FormDataEditorProps {
 }
 
 const ROW_TYPES = [
-  { value: 'text' as const, label: 'text' },
-  { value: 'file' as const, label: 'file' },
+  { value: 'text' as const, label: 'Text' },
+  { value: 'file' as const, label: 'File' },
 ];
 
 /**
@@ -76,10 +76,7 @@ export default function FormDataEditor({ items, onChange, onItemPatch }: FormDat
   return (
     <div className="space-y-2 p-2">
       {items.length === 0 && (
-        <div className="flex flex-col items-center justify-center py-8 gap-2 text-sp-dim">
-          <ListPlus className="h-5 w-5" />
-          <p className="text-sp-11 font-mono">No fields added</p>
-        </div>
+        <p className="py-6 text-center text-sp-12 text-sp-muted">No fields yet</p>
       )}
       {items.map((item) => (
         <div
@@ -172,9 +169,11 @@ function FilePickerCell({
           {item.fileName ? 'Replace' : 'Choose file'}
         </span>
       </Button>
-      <span className="truncate text-xs font-mono text-sp-muted" title={item.fileName ?? ''}>
-        {item.fileName ? `${item.fileName}${size ? ` (${size})` : ''}` : 'no file selected'}
-      </span>
+      {item.fileName && (
+        <span className="truncate text-xs font-mono text-sp-muted" title={item.fileName}>
+          {`${item.fileName}${size ? ` (${size})` : ''}`}
+        </span>
+      )}
       <input
         ref={inputRef}
         type="file"

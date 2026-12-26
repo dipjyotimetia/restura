@@ -369,7 +369,9 @@ describe('EnvironmentManager detail pane', () => {
     expect(useEnvironmentStore.getState().environments[0]!.variables[0]!.key).toBe('k1X');
     await user.click(screen.getAllByRole('button', { name: 'Delete variable' })[1]!);
     await user.click(
-      within(await screen.findByRole('alertdialog')).getByRole('button', { name: 'Delete' })
+      within(await screen.findByRole('alertdialog')).getByRole('button', {
+        name: 'Delete variable',
+      })
     );
     expect(useEnvironmentStore.getState().environments[0]!.variables.map((v) => v.id)).toEqual([
       's1',

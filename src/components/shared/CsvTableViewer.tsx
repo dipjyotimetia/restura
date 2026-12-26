@@ -24,7 +24,7 @@ export function CsvTableViewer({ body, partial = false }: CsvTableViewerProps) {
   if (headers.length === 0 && rows.length === 0) {
     return (
       <div className="flex items-center justify-center h-full">
-        <p className="text-sp-12 text-sp-dim font-mono">Could not parse CSV content</p>
+        <p className="text-sp-12 text-sp-muted">Could not parse this CSV</p>
       </div>
     );
   }
@@ -77,11 +77,12 @@ export function CsvTableViewer({ body, partial = false }: CsvTableViewerProps) {
         />
       </div>
 
-      <div className="shrink-0 px-3 py-1.5 border-t border-sp-line text-sp-10-5 text-sp-dim font-mono">
-        {partial ? 'More than ' : ''}
-        {totalRows.toLocaleString()} rows · {columnCount} columns
-        {(truncated || partial) && ` · showing first ${rows.length.toLocaleString()}`}
-      </div>
+      {(truncated || partial) && (
+        <p className="shrink-0 px-3 py-1.5 border-t border-sp-line text-sp-11 text-sp-muted">
+          Showing the first {rows.length.toLocaleString()} rows of{' '}
+          {partial ? 'a larger table' : totalRows.toLocaleString()}
+        </p>
+      )}
     </div>
   );
 }

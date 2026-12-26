@@ -3,13 +3,7 @@
 import { Check, Copy } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
@@ -61,12 +55,9 @@ export default function CodeGeneratorDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-4xl max-h-[80vh] flex flex-col">
+      <DialogContent className="max-w-4xl max-h-[80vh] flex flex-col" aria-describedby={undefined}>
         <DialogHeader>
-          <DialogTitle>Generate Code</DialogTitle>
-          <DialogDescription>
-            Export this request as code in various programming languages
-          </DialogDescription>
+          <DialogTitle>Generate code</DialogTitle>
         </DialogHeader>
 
         <Tabs
@@ -95,7 +86,7 @@ export default function CodeGeneratorDialog({
               {copied ? (
                 <>
                   <Check className="h-4 w-4" />
-                  Copied!
+                  Copied
                 </>
               ) : (
                 <>
@@ -113,7 +104,7 @@ export default function CodeGeneratorDialog({
                 value={lang}
                 className="h-full m-0 data-[state=active]:flex flex-col"
               >
-                <pre className="flex-1 overflow-auto p-3 rounded-sp-card border border-sp-line bg-sp-code font-mono text-sp-13">
+                <pre className="flex-1 overflow-auto p-3 rounded-sp-card bg-sp-code font-mono text-sp-13">
                   <code>{generatedCode}</code>
                 </pre>
               </TabsContent>

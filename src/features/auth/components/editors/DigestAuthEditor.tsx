@@ -18,7 +18,6 @@ export function DigestAuthEditor({ auth, onChange }: AuthEditorProps) {
           onChange={(event) =>
             onChange({ ...auth, digest: { ...digest, username: event.target.value } })
           }
-          placeholder="Enter username"
         />
       </div>
       <div>
@@ -29,7 +28,6 @@ export function DigestAuthEditor({ auth, onChange }: AuthEditorProps) {
           id="auth-digest-password"
           value={auth.digest?.password}
           onChange={(password) => onChange({ ...auth, digest: { ...digest, password } })}
-          placeholder="Enter password"
           storageLabel="digest.password"
         />
       </div>

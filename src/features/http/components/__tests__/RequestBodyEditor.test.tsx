@@ -118,7 +118,7 @@ describe('RequestBodyEditor', () => {
   it.each([
     ['json', 'json', 'JSON request body'],
     ['xml', 'xml', 'XML request body'],
-    ['text', 'plaintext', 'Raw request body'],
+    ['text', 'plaintext', 'Text request body'],
   ] as const)('renders a %s body in the code editor', async (type, language, label) => {
     const { props } = renderEditor({ type, raw: 'payload' });
     expect(await screen.findByLabelText(label)).toBeInTheDocument();

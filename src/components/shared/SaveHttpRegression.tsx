@@ -51,7 +51,7 @@ export function SaveHttpRegression({ tabId, responseId }: Props) {
   const expectedStatus = Number(expected);
   const valid = /^[1-5][0-9]{2}$/.test(expected);
 
-  // Only reachable from the enabled Write button: the case is valid and not already saving.
+  // Only reachable from the enabled Save button: the case is valid and not already saving.
   const save = async () => {
     const state = useRequestStore.getState();
     const tab = state.tabs.find((item) => item.id === tabId);
@@ -92,7 +92,7 @@ export function SaveHttpRegression({ tabId, responseId }: Props) {
   if (!preview) {
     return (
       <Button type="button" variant="outline" size="sm" onClick={() => setPreview(true)}>
-        Save as Regression
+        Save as regression
       </Button>
     );
   }
@@ -102,12 +102,11 @@ export function SaveHttpRegression({ tabId, responseId }: Props) {
       // Anchored to the response pane: the toolbar row is too short to hold it.
       className="absolute right-3 top-36 z-30 w-80 max-w-[calc(100%-1.5rem)] space-y-3 rounded-sp-card sp-overlay p-3 text-sp-12 text-sp-muted"
     >
-      <p className="font-medium text-sp-text break-words">Request: {requestPath.join(' / ')}</p>
-      <p>Observed HTTP status: {capture.status}. No URL, headers or body will be saved.</p>
+      <p className="font-medium text-sp-text break-words">{requestPath.join(' / ')}</p>
+      <p>Received status {capture.status}. No URL, headers or body will be saved.</p>
       <p>
-        Destination: a restura-regressions folder beside this collection, inside its Git repository.
-        You confirm the folder and the exact file before anything is written. Restura will not stage
-        or commit the file.
+        Goes into the restura-regressions folder beside this collection. You confirm the folder and
+        file next. Restura does not stage or commit it.
       </p>
       <label
         htmlFor="regression-expected-status"
@@ -136,7 +135,7 @@ export function SaveHttpRegression({ tabId, responseId }: Props) {
           Cancel
         </Button>
         <Button type="button" size="sm" disabled={!valid || saving} onClick={() => void save()}>
-          Write regression case
+          Save regression
         </Button>
       </div>
     </fieldset>

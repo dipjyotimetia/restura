@@ -5,7 +5,6 @@ import { useMcpStore } from '@/features/mcp/store/useMcpStore';
 import { type ConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import NetworkTab from '../NetworkTab';
-import RequestEntryItem from '../RequestEntryItem';
 import { entry, response } from './entry';
 
 vi.mock('@/components/shared/CodeEditor', () => ({
@@ -71,7 +70,7 @@ describe('request list', () => {
     expect(screen.getByText('No requests yet')).toBeInTheDocument();
     unmount();
     show([entry('one')], null);
-    expect(screen.getByText('Select a request to view details')).toBeInTheDocument();
+    expect(screen.getByText('Select a request to see its details')).toBeInTheDocument();
   });
 
   it('walks the list from the keyboard and stops at both ends', () => {
@@ -111,10 +110,13 @@ describe('request list', () => {
 
   it('filters by status, and offers a way out of an empty result', () => {
     show([entry('ok'), entry('bad', { response: response('bad', { status: 503 }) })]);
-    fireEvent.click(button(/^5xx/));
+    // Only classes that were received have a filter.
+    expect(screen.queryByRole('button', { name: '4xx' })).toBeNull();
+    fireEvent.click(button('5xx'));
     expect(rows()).toHaveLength(1);
-    expect(button(/^5xx/)).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(button(/^4xx/));
+    expect(button('5xx')).toHaveAttribute('aria-pressed', 'true');
+    act(() => store().selectEntry('ok'));
+    act(() => store().setStatusFilter('4xx'));
     expect(screen.getByText('No matching requests')).toBeInTheDocument();
     fireEvent.keyDown(list(), { key: 'ArrowDown' });
     expect(store().selectedEntryId).toBe('ok');
@@ -140,7 +142,7 @@ describe('request list', () => {
     expect(rows()).toHaveLength(1);
     fireEvent.click(button('Run'));
     expect(within(list()).getByRole('button', { name: 'GET /two' })).toBeInTheDocument();
-    fireEvent.click(screen.getAllByRole('button', { name: 'All' }).at(-1)!);
+    fireEvent.click(button('All runs'));
     expect(rows()).toHaveLength(3);
   });
 
@@ -153,16 +155,15 @@ describe('request list', () => {
     await openMenuItem('Sort and protocol filters', 'Time', 'menuitemradio');
     expect(rows()[0]).toHaveTextContent('/slow');
     expect(rows()[0]).toHaveTextContent('2.50s');
-    expect(within(rows()[0]!).getByTitle('Slow (≥1000ms)')).toBeInTheDocument();
+    expect(within(rows()[0]!).getByTitle('Slower than one second')).toBeInTheDocument();
     await openMenuItem('Sort and protocol filters', 'SSE', 'menuitemradio');
     expect(rows()).toHaveLength(1);
-    expect(screen.getByText(/Showing 1 of 3 · SSE only/)).toBeInTheDocument();
+    expect(screen.getByText('Showing 1 of 3')).toBeInTheDocument();
   });
 
   it('shows what tells rows apart', () => {
     show([
-      entry('sized', {
-        requestSize: 2_048,
+      entry('tested', {
         runLabel: 'Smoke',
         tests: [
           { name: 'a', passed: true },
@@ -181,12 +182,11 @@ describe('request list', () => {
         request: { method: 'ping', url: 'http://mcp.test/', headers: {} },
       }),
     ]);
-    const [sized, passed, down, raw, bare, ping] = rows();
-    expect(sized).toHaveTextContent(/1\/2 ✓/);
-    expect(sized).toHaveTextContent('⚡ Smoke');
-    expect(within(sized!).getByTitle('Request size')).toHaveTextContent('2');
-    expect(passed).toHaveTextContent('1/1 ✓');
-    expect(down).toHaveTextContent('ERR');
+    const [tested, passed, down, raw, bare, ping] = rows();
+    expect(tested).toHaveTextContent('1 test failed');
+    expect(tested).toHaveTextContent('Smoke');
+    expect(passed).not.toHaveTextContent('test');
+    expect(down).toHaveTextContent('Failed');
     expect(raw).toHaveTextContent('{{base}}/raw');
     expect(bare).toHaveTextContent('Ping');
     expect(ping).toHaveTextContent('mcp.test');
@@ -200,23 +200,13 @@ it('treats an entry saved before protocols were recorded as HTTP', () => {
   expect(rows()[0]).toHaveTextContent('/old');
 });
 
-it('shows a row on its own, without anything to compare it with', () => {
-  const alone = entry('alone', { response: response('alone', { time: 0 }) });
-  render(<RequestEntryItem entry={alone} isSelected={false} onClick={() => {}} maxTime={0} />);
-  expect(button('GET /alone')).toBeInTheDocument();
-  expect(screen.queryByRole('checkbox')).toBeNull();
-  fireEvent.contextMenu(button('GET /alone'));
-  expect(screen.getByRole('menuitem', { name: 'Copy URL' })).toBeInTheDocument();
-  expect(screen.queryByRole('menuitem', { name: /for compare/ })).toBeNull();
-});
-
 describe('row actions', () => {
   it('pins and removes from the row buttons', () => {
     show([entry('one')]);
-    fireEvent.click(button('Pin entry'));
-    fireEvent.click(button('Unpin entry'));
+    fireEvent.click(button('Pin request'));
+    fireEvent.click(button('Unpin request'));
     expect(store().entries[0]!.pinned).toBe(false);
-    fireEvent.click(button('Remove entry'));
+    fireEvent.click(button('Remove request'));
     expect(store().entries).toHaveLength(0);
   });
 
@@ -237,24 +227,24 @@ describe('row actions', () => {
   it('opens a draft in a new tab or over the current HTTP tab', async () => {
     show([httpDraft('one')]);
     const before = useRequestStore.getState().tabs.length;
-    await rowMenuItem(rows()[0]!, 'Open safe draft in new tab');
+    await rowMenuItem(rows()[0]!, 'Open copy in new tab');
     expect(useRequestStore.getState().tabs).toHaveLength(before + 1);
     expect(activeRequest()).toMatchObject({ method: 'POST', url: 'https://api.test/one' });
-    await rowMenuItem(rows()[0]!, 'Load safe draft into current tab');
+    await rowMenuItem(rows()[0]!, 'Load copy into current tab');
     expect(useRequestStore.getState().tabs).toHaveLength(before + 1);
   });
 
   it('pins, unpins, compares and removes from the menu', async () => {
     show([entry('one')]);
-    await rowMenuItem(rows()[0]!, 'Pin entry');
+    await rowMenuItem(rows()[0]!, 'Pin request');
     expect(store().entries[0]!.pinned).toBe(true);
-    await rowMenuItem(rows()[0]!, 'Unpin entry');
+    await rowMenuItem(rows()[0]!, 'Unpin request');
     expect(store().entries[0]!.pinned).toBe(false);
     await rowMenuItem(rows()[0]!, 'Select for compare');
     expect(screen.getByRole('checkbox', { name: 'Select for compare' })).toBeChecked();
     await rowMenuItem(rows()[0]!, 'Unselect for compare');
     expect(screen.getByRole('checkbox', { name: 'Select for compare' })).not.toBeChecked();
-    await rowMenuItem(rows()[0]!, 'Remove entry');
+    await rowMenuItem(rows()[0]!, 'Remove request');
     expect(store().entries).toHaveLength(0);
   });
 });
@@ -299,15 +289,15 @@ describe('copy as code', () => {
   });
 });
 
-describe('open safe draft', () => {
+describe('open copy', () => {
   const open = (native: Record<string, unknown>, protocol: string) => {
     show([entry('one', { protocol, nativeDraft: native })]);
-    fireEvent.click(button('Open safe draft'));
+    fireEvent.click(button('Open copy in new tab'));
   };
 
   it('opens HTTP with its masked header switched off', () => {
     show([httpDraft('one')]);
-    fireEvent.click(button('Open safe draft'));
+    fireEvent.click(button('Open copy in new tab'));
     expect(activeRequest()).toMatchObject({
       type: 'http',
       params: [expect.objectContaining({ key: 'page', value: '2' })],
@@ -368,7 +358,7 @@ describe('open safe draft', () => {
     expect(connection.status).toBe('disconnected');
     expect(connection.log.at(-1)).toMatchObject({
       method: 'tools/call',
-      error: 'Captured console evidence — not invoked.',
+      error: 'Copied from the console. Not run here.',
     });
   });
 });
@@ -393,16 +383,17 @@ describe('request detail', () => {
           'plain=1',
         ],
       },
-      body: 'x'.repeat(100_001),
+      body: 'x'.repeat(110_000),
     }),
   });
 
   it('shows headers, cookies and a shortened body', async () => {
     show([full]);
-    expect(await screen.findByText(/^Showing first 10KB/)).toBeInTheDocument();
-    expect(screen.getByText('body truncated')).toBeInTheDocument();
-    expect(screen.getByText('ERR Reset')).toBeInTheDocument();
-    for (const shown of ['api.test', 'Lax', 'HttpOnly', 'Secure', '60', 'plain']) {
+    expect(await screen.findByText(/^Showing the first 10(\.0+)? KB of/)).toBeInTheDocument();
+    expect(screen.getByText('Body cut')).toBeInTheDocument();
+    expect(screen.getByText('Failed Reset')).toBeInTheDocument();
+    const attributes = ['Domain=api.test', 'SameSite=Lax', 'Max-Age=60', 'HttpOnly', 'Secure'];
+    for (const shown of [...attributes, 'plain']) {
       expect(screen.getByText(shown)).toBeInTheDocument();
     }
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Request' }));
@@ -414,7 +405,7 @@ describe('request detail', () => {
   it('copies the URL and headers', async () => {
     show([full]);
     fireEvent.click(button('Copy Headers'));
-    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Headers copied to clipboard'));
+    await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Headers copied'));
     expect(writeText.mock.lastCall?.[0]).toContain('set-cookie: sid=new');
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Request' }));
     writeText.mockRejectedValue(new Error('denied'));
@@ -424,12 +415,12 @@ describe('request detail', () => {
 
   it('says when there are no headers and no body', async () => {
     show([entry('bare', { response: response('bare', { headers: {}, body: '' }) })]);
-    expect(screen.getByText('No headers')).toBeInTheDocument();
-    expect(screen.queryByText('Response Body')).toBeNull();
+    expect(screen.queryByText('Headers')).toBeNull();
+    expect(screen.queryByText('Body')).toBeNull();
     fireEvent.mouseDown(screen.getByRole('tab', { name: 'Request' }));
-    expect(await screen.findByText('General')).toBeInTheDocument();
-    expect(screen.queryByText('Request Body')).toBeNull();
-    expect(screen.getByText('No headers')).toBeInTheDocument();
+    expect(await screen.findByText('URL')).toBeInTheDocument();
+    expect(screen.queryByText('Body')).toBeNull();
+    expect(screen.queryByText('Headers')).toBeNull();
   });
 
   it('says a file was sent without showing it', async () => {
@@ -441,14 +432,15 @@ describe('request detail', () => {
 
   it('expands to both sides of the exchange', async () => {
     show([full]);
-    fireEvent.click(button('Expand entry'));
+    fireEvent.click(button('Open full screen'));
     const dialog = await screen.findByRole('dialog');
     expect(await within(dialog).findByText('{"sent":true}')).toBeInTheDocument();
-    for (const shown of ['theme', 'api.test', 'Lax', 'HttpOnly', 'Secure', '60']) {
+    const attributes = ['Domain=api.test', 'SameSite=Lax', 'Max-Age=60', 'HttpOnly', 'Secure'];
+    for (const shown of [...attributes, 'theme']) {
       expect(within(dialog).getByText(shown)).toBeInTheDocument();
     }
-    expect(within(dialog).getByText(/^Showing first 100 KB/)).toBeInTheDocument();
-    expect(within(dialog).getByText(/ERR/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/^Showing the first 100(\.0+)? KB of/)).toBeInTheDocument();
+    expect(within(dialog).getByText(/^Failed/)).toBeInTheDocument();
   });
 
   it('compares headers and bodies line by line', async () => {
@@ -470,7 +462,7 @@ describe('request detail', () => {
       fireEvent.click(box);
     }
     fireEvent.click(button(/^Compare/));
-    const dialog = await screen.findByRole('dialog', { name: 'Compare entries' });
+    const dialog = await screen.findByRole('dialog', { name: 'Compare requests' });
     expect(within(dialog).getByText('here')).toBeInTheDocument();
     expect(within(dialog).getAllByText('(absent)').length).toBeGreaterThan(1);
     expect(within(dialog).getByText('old')).toBeInTheDocument();
@@ -485,8 +477,9 @@ describe('request detail', () => {
       fireEvent.click(box);
     }
     fireEvent.click(button(/^Compare/));
-    const dialog = await screen.findByRole('dialog', { name: 'Compare entries' });
-    expect(within(dialog).getAllByText('No headers')).toHaveLength(4);
+    const dialog = await screen.findByRole('dialog', { name: 'Compare requests' });
+    expect(within(dialog).getByText('https://api.test/a')).toBeInTheDocument();
+    expect(within(dialog).queryByText(/(headers|body)$/)).toBeNull();
   });
 });
 
@@ -496,7 +489,7 @@ describe('entries that go away while they are open', () => {
 
   it('closes the full-screen view', async () => {
     show([entry('one'), entry('two')]);
-    fireEvent.click(button('Expand entry'));
+    fireEvent.click(button('Open full screen'));
     await screen.findByRole('dialog');
     act(() => store().removeEntry('one'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -507,7 +500,7 @@ describe('entries that go away while they are open', () => {
     tick(0);
     tick(1);
     fireEvent.click(button(/^Compare/));
-    await screen.findByRole('dialog', { name: 'Compare entries' });
+    await screen.findByRole('dialog', { name: 'Compare requests' });
     act(() => store().removeEntry('two'));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });

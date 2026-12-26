@@ -96,9 +96,9 @@ describeOrSkip('Desktop Kafka (live Redpanda broker)', () => {
     await produce.getByRole('tab', { name: 'Single record' }).click();
     await produce.getByPlaceholder('my-topic').fill(topic);
     await produce.getByLabel('Kafka partition').fill('0');
-    await produce.getByRole('button', { name: 'Add header' }).click();
-    await produce.getByRole('textbox', { name: 'Kafka header key' }).fill(headerName);
-    await produce.getByRole('textbox', { name: 'Kafka header value' }).fill(headerValue);
+    await produce.getByRole('textbox', { name: 'New entry key' }).fill(headerName);
+    await produce.getByRole('textbox', { name: 'New entry value' }).fill(headerValue);
+    await produce.getByRole('textbox', { name: 'New entry value' }).press('Enter');
     await produce.getByRole('combobox', { name: 'Value payload format' }).click();
     await page.getByRole('option', { name: 'Base64 bytes', exact: true }).click();
     await produce.getByLabel('Kafka message value').fill(value);

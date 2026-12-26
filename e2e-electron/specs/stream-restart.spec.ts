@@ -30,8 +30,8 @@ test('Ctrl+S after a restart keeps the saved WebSocket message', async ({ profil
   await page.keyboard.press('Control+s');
   const save = page.getByRole('dialog', { name: 'Save to collection' });
   await save.getByLabel('Request name').fill('Prices');
-  await save.getByPlaceholder('New collection name').fill('Sockets');
-  await save.getByRole('button', { name: 'Save', exact: true }).click();
+  await save.getByLabel('New collection name').fill('Sockets');
+  await save.getByRole('button', { name: 'Save request' }).click();
   await expect(save).toBeHidden();
   await electronApp.close();
 

@@ -1,13 +1,11 @@
 import { useState } from 'react';
-import { cn, formatBytes } from '@/lib/shared/utils';
+import { cn } from '@/lib/shared/utils';
 
 interface ImagePreviewProps {
   /** Base64 of the raw image bytes (Response.body when bodyEncoding === 'base64'). */
   base64: string;
   /** Upstream content type, e.g. "image/png". */
   contentType: string;
-  /** Decoded byte size for the footer stat. */
-  size: number;
 }
 
 /**
@@ -16,7 +14,7 @@ interface ImagePreviewProps {
  * the image loads. Only reached when the proxy tagged the body as base64 and
  * the content type is image/* (see ResponseViewer).
  */
-export function ImagePreview({ base64, contentType, size }: ImagePreviewProps) {
+export function ImagePreview({ base64, contentType }: ImagePreviewProps) {
   const [dims, setDims] = useState<{ w: number; h: number } | null>(null);
   const [actualSize, setActualSize] = useState(false);
   const [errored, setErrored] = useState(false);
@@ -32,7 +30,7 @@ export function ImagePreview({ base64, contentType, size }: ImagePreviewProps) {
         )}
       >
         {errored ? (
-          <p className="text-sp-12 text-sp-dim font-mono">Could not decode image</p>
+          <p className="text-sp-12 text-sp-muted">Could not decode image</p>
         ) : (
           <img
             src={src}
@@ -48,22 +46,20 @@ export function ImagePreview({ base64, contentType, size }: ImagePreviewProps) {
           />
         )}
       </div>
-      <div className="shrink-0 flex items-center gap-3 px-3 py-1.5 border-t border-sp-line text-sp-10-5 text-sp-dim font-mono">
-        <span>{contentType}</span>
+      <div className="shrink-0 flex min-h-9 items-center gap-3 px-3 border-t border-sp-line text-sp-11 text-sp-muted">
         {dims && (
-          <span>
+          <span className="font-mono">
             {dims.w} × {dims.h}px
           </span>
         )}
-        <span>{formatBytes(size)}</span>
         <div className="flex-1" />
         {dims && (
           <button
             type="button"
             onClick={() => setActualSize((v) => !v)}
-            className="px-2 py-0.5 rounded-sp-chip hover:bg-sp-hover hover:text-sp-text transition-colors"
+            className="px-2 py-0.5 rounded-sp-chip hover:bg-sp-hover hover:text-sp-text transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
           >
-            {actualSize ? 'Fit' : 'Actual size'}
+            {actualSize ? 'Fit to pane' : 'Actual size'}
           </button>
         )}
       </div>

@@ -42,9 +42,9 @@ async function saveAs(page: Page, name: string, first: boolean): Promise<void> {
     .click({ button: 'right' });
   await page.getByRole('menuitem', { name: 'Save to collection…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Save to collection' });
-  await dialog.getByPlaceholder('Request name').fill(name);
-  if (first) await dialog.getByPlaceholder('New collection name').fill('API');
-  await dialog.getByRole('button', { name: 'Save', exact: true }).click();
+  await dialog.getByLabel('Request name').fill(name);
+  if (first) await dialog.getByLabel('New collection name').fill('API');
+  await dialog.getByRole('button', { name: 'Save request' }).click();
   await expect(item(page, name)).toBeVisible();
 }
 

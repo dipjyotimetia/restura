@@ -2,7 +2,7 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useConsoleStore } from '@/store/useConsoleStore';
 import { emitStreamEvent, useStreamTimelineStore } from '@/store/useStreamTimelineStore';
-import TimelineTab from '../TimelineTab';
+import StreamsTab from '../StreamsTab';
 
 const download = vi.hoisted(() => vi.fn());
 vi.mock('@/lib/shared/console-export', () => ({ downloadExportFile: download }));
@@ -67,7 +67,7 @@ function seed() {
 
 const rows = () => screen.queryAllByTestId('timeline-row');
 
-describe('TimelineTab', () => {
+describe('StreamsTab', () => {
   beforeEach(() => {
     download.mockReset();
     useStreamTimelineStore.getState().clear();
@@ -75,23 +75,22 @@ describe('TimelineTab', () => {
   });
 
   it('shows the empty state before any stream traffic', () => {
-    render(<TimelineTab />);
+    render(<StreamsTab />);
     expect(screen.getByText('No stream events yet')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /jsonl/i })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Export JSONL' })).toBeNull();
   });
 
   it('interleaves events from every protocol with relative timing', () => {
     seed();
-    render(<TimelineTab />);
+    render(<StreamsTab />);
     expect(rows()).toHaveLength(3);
     expect(within(rows()[1]!).getByText('+250ms')).toBeInTheDocument();
     expect(within(rows()[2]!).getByText('+750ms')).toBeInTheDocument();
-    expect(screen.getByText(/3\/3 events/)).toBeInTheDocument();
   });
 
   it('filters by protocol chips and connection', () => {
     seed();
-    render(<TimelineTab />);
+    render(<StreamsTab />);
     fireEvent.click(screen.getByRole('button', { name: 'MQTT', pressed: false }));
     expect(rows()).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', { name: 'WS', pressed: false }));
@@ -106,8 +105,8 @@ describe('TimelineTab', () => {
 
   it('searches by text, worker-backed regex and JSONPath', async () => {
     seed();
-    render(<TimelineTab />);
-    const input = screen.getByLabelText('Search timeline');
+    render(<StreamsTab />);
+    const input = screen.getByLabelText('Search stream events');
     fireEvent.change(input, { target: { value: 'start' } });
     expect(rows()).toHaveLength(2);
 
@@ -139,7 +138,7 @@ describe('TimelineTab', () => {
 
   it('inspects an event and anchors relative timing to it', () => {
     seed();
-    render(<TimelineTab />);
+    render(<StreamsTab />);
     fireEvent.click(rows()[1]!);
     expect(screen.getByText('devices/7', { selector: 'dd' })).toBeInTheDocument();
     expect(screen.getByText('qos')).toBeInTheDocument();
@@ -154,7 +153,7 @@ describe('TimelineTab', () => {
 
   it('exports the filtered events as JSONL', () => {
     seed();
-    render(<TimelineTab />);
+    render(<StreamsTab />);
     fireEvent.click(screen.getByRole('button', { name: 'Kafka', pressed: false }));
     fireEvent.click(screen.getByRole('button', { name: /jsonl/i }));
     expect(download).toHaveBeenCalledTimes(1);
@@ -167,7 +166,7 @@ describe('TimelineTab', () => {
 
   it('protocol chips collapse back to All when none or every protocol is selected', () => {
     seed();
-    render(<TimelineTab />);
+    render(<StreamsTab />);
     const mqtt = () => screen.getByRole('button', { name: 'MQTT' });
     fireEvent.click(mqtt());
     expect(rows()).toHaveLength(1);
@@ -197,27 +196,27 @@ describe('TimelineTab', () => {
       useStreamTimelineStore.getState().flush();
       useStreamTimelineStore.setState({ evicted: 12 });
     });
-    render(<TimelineTab />);
+    render(<StreamsTab />);
     expect(rows()).toHaveLength(500);
     expect(screen.getByText(/Showing the latest 500 of 505/)).toBeInTheDocument();
-    expect(screen.getByText(/12 evicted/)).toBeInTheDocument();
+    expect(screen.getByText('12 oldest events dropped')).toBeInTheDocument();
     expect(within(rows()[498]!).getByText('(empty)')).toBeInTheDocument();
     expect(within(rows()[499]!).getByText(/L+…$/)).toBeInTheDocument();
 
-    expect(screen.getByText('Select an event to inspect it')).toBeInTheDocument();
+    expect(screen.getByText('Select an event to see its payload')).toBeInTheDocument();
     fireEvent.click(rows()[498]!);
     expect(screen.getByText('(empty payload)')).toBeInTheDocument();
     fireEvent.click(rows()[499]!);
-    expect(screen.getByText('Preview truncated at 64 KB.')).toBeInTheDocument();
+    expect(screen.getByText('Only the first 64 KB are kept.')).toBeInTheDocument();
   });
 
   it('a regex search that overruns its budget is reported, not hung on', async () => {
     seed();
     workerControl.hang = true;
     try {
-      render(<TimelineTab />);
+      render(<StreamsTab />);
       fireEvent.click(screen.getByRole('radio', { name: 'Regex' }));
-      fireEvent.change(screen.getByLabelText('Search timeline'), { target: { value: 'x+y' } });
+      fireEvent.change(screen.getByLabelText('Search stream events'), { target: { value: 'x+y' } });
       expect(await screen.findByText('Searching…')).toBeInTheDocument();
       expect(await screen.findByRole('alert', {}, { timeout: 2000 })).toHaveTextContent(
         /took too long/
@@ -230,7 +229,7 @@ describe('TimelineTab', () => {
 
   it('drops a connection filter whose events are gone', () => {
     seed();
-    render(<TimelineTab />);
+    render(<StreamsTab />);
     fireEvent.change(screen.getByLabelText('Filter by connection'), {
       target: { value: 'kafka-conn-1' },
     });
@@ -242,13 +241,16 @@ describe('TimelineTab', () => {
       useStreamTimelineStore.getState().flush();
     });
     expect(rows()).toHaveLength(1);
-    expect(screen.getByLabelText('Filter by connection')).toHaveValue('all');
+    // One connection is nothing to choose from.
+    expect(screen.queryByLabelText('Filter by connection')).toBeNull();
   });
 
   it('clears every filter from the no-match state', () => {
     seed();
-    render(<TimelineTab />);
-    fireEvent.change(screen.getByLabelText('Search timeline'), { target: { value: 'no-such' } });
+    render(<StreamsTab />);
+    fireEvent.change(screen.getByLabelText('Search stream events'), {
+      target: { value: 'no-such' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
     expect(rows()).toHaveLength(3);
   });
@@ -257,9 +259,9 @@ describe('TimelineTab', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } });
     seed();
-    render(<TimelineTab />);
+    render(<StreamsTab />);
     fireEvent.click(rows().at(-1)!);
-    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy payload' }));
     await waitFor(() => expect(writeText).toHaveBeenCalledWith('broker down'));
     vi.unstubAllGlobals();
   });

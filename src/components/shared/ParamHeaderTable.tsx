@@ -1,10 +1,10 @@
-import { Plus } from 'lucide-react';
-import { useEffect, useEffectEvent, useRef, useState } from 'react';
+import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { Button } from '@/components/ui/button';
 import {
   ComboboxInput,
   type ComboboxSuggestion,
+  HelpTip,
   PARAM_DESCRIPTION_CELL,
   PARAM_GRID,
   ParamRow,
@@ -48,7 +48,7 @@ interface ParamHeaderTableProps {
   rows: ParamRowData[];
   onRowChange: (row: ParamRowData) => void;
   onRowRemove: (id: string) => void;
-  onAdd: (overrides?: Partial<Pick<ParamRowData, 'key' | 'value' | 'description'>>) => void;
+  onAdd: (row: Partial<Pick<ParamRowData, 'key' | 'value' | 'description'>>) => void;
   /** The stored rows, for bulk edit (keeps descriptions/ids across the text round-trip). */
   source: KeyValue[];
   onReplaceAll: (rows: KeyValue[]) => void;
@@ -63,8 +63,10 @@ interface ParamHeaderTableProps {
   showVariableHighlight?: boolean;
   /** Which resolver the values feed (suggestions + hover cards). */
   variableScope?: VariableScope;
-  /** Footer add-button text. */
+  /** The blank row's cue, e.g. "Add header". */
   addLabel?: string;
+  /** Another way to change what the rows send, beside "Bulk edit". */
+  footerAction?: ReactNode;
   /**
    * `fill` grows to its panel and scrolls rows internally (HTTP sub-tabs);
    * `auto` sizes to its rows, for config sections inside a scrolling panel.
@@ -82,14 +84,35 @@ const GHOST_FIELDS = [
 export const PARAM_ROW = 'px-1.5 [&>*]:border-l-0';
 
 const EMPTY_DRAFT = { key: '', value: '', desc: '' };
-const COLUMN_LABELS = ['KEY', 'VALUE', 'DESCRIPTION'] as const;
 /** How long a held Cmd/Ctrl+Enter waits for its committed row before it is dropped. */
 const PENDING_SEND_TTL_MS = 1000;
 
+/** Column names over the rows, shared with the path variables table. */
+export function ParamColumnHeader({ className }: { className?: string }) {
+  return (
+    <div
+      className={cn('grid items-center border-b border-sp-line', PARAM_GRID, PARAM_ROW, className)}
+    >
+      <span aria-hidden="true" />
+      {GHOST_FIELDS.map(({ label, field }) => (
+        <span
+          key={field}
+          className={cn(
+            'sp-label text-sp-11 text-sp-dim px-2 py-1.5',
+            field === 'desc' && PARAM_DESCRIPTION_CELL
+          )}
+        >
+          {label}
+        </span>
+      ))}
+      <span aria-hidden="true" />
+    </div>
+  );
+}
+
 /**
  * Key/value table (params, headers, metadata): toggle, key, value and
- * description columns, an always-present ghost row for adding, bulk edit,
- * and an active-count footer.
+ * description columns, an always-present blank row for adding, and bulk edit.
  */
 export function ParamHeaderTable({
   rows,
@@ -105,7 +128,8 @@ export function ParamHeaderTable({
   getStatus,
   showVariableHighlight = true,
   variableScope = 'request',
-  addLabel = 'Add row',
+  addLabel = `Add ${itemLabel}`,
+  footerAction,
   layout = 'fill',
 }: ParamHeaderTableProps) {
   const fill = layout === 'fill';
@@ -134,9 +158,8 @@ export function ParamHeaderTable({
     metaKey: boolean;
     expires: number;
   } | null>(null);
-  const activeCount = rows.filter(
-    (r) => r.enabled && r.key.trim() && !unsentReasonFor?.(r.key)
-  ).length;
+  const named = rows.filter((r) => r.key.trim());
+  const sentCount = named.filter((r) => r.enabled && !unsentReasonFor?.(r.key)).length;
 
   // Keyed on the row count: the committed row has rendered by then.
   useEffect(() => {
@@ -212,24 +235,7 @@ export function ParamHeaderTable({
 
   return (
     <div className={cn('relative flex flex-col', fill && 'h-full min-h-0')}>
-      {/* Column header — pinned */}
-      <div
-        className={cn('grid items-center border-b border-sp-line flex-none', PARAM_GRID, PARAM_ROW)}
-      >
-        <span aria-hidden="true" />
-        {COLUMN_LABELS.map((col) => (
-          <span
-            key={col}
-            className={cn(
-              'sp-label text-sp-11 text-sp-dim px-2 py-1.5 lowercase first-letter:uppercase',
-              col === 'DESCRIPTION' && PARAM_DESCRIPTION_CELL
-            )}
-          >
-            {col}
-          </span>
-        ))}
-        <span aria-hidden="true" />
-      </div>
+      <ParamColumnHeader className="flex-none" />
 
       {/* Scrollable rows + ghost row — only this region scrolls, so the header
           and footer stay pinned and never clip against the panel edge. */}
@@ -273,9 +279,7 @@ export function ParamHeaderTable({
           onBlur={handleGhostBlur}
           onKeyDown={handleGhostKeyDown}
         >
-          <div className="flex items-center justify-center">
-            <span aria-hidden="true" className="h-3 w-3 rounded-full border border-sp-line/60" />
-          </div>
+          <div />
           {GHOST_FIELDS.map(({ label, field, extraClass }) => {
             const suggestions =
               field === 'key'
@@ -294,8 +298,15 @@ export function ParamHeaderTable({
                     value={draft[field]}
                     onChange={(val) => setDraft({ ...draftRef.current, [field]: val })}
                     suggestions={suggestions}
+                    onSelectSuggestion={(picked) => {
+                      // Same as a saved row: a known header brings its first value.
+                      const first = field === 'key' && valueSuggestionsFor?.(picked.value)?.[0];
+                      if (first && !draftRef.current.value) {
+                        setDraft({ ...draftRef.current, value: first });
+                      }
+                    }}
                     enterSubmitsExactMatch={field === 'value'}
-                    placeholder={label}
+                    placeholder={field === 'key' ? addLabel : undefined}
                     inputClassName={cn(ghostInput, extraClass)}
                     aria-label={`New entry ${label.toLowerCase()}`}
                   />
@@ -304,7 +315,7 @@ export function ParamHeaderTable({
                     {...(field === 'key' && { ref: ghostKeyRef })}
                     value={draft[field]}
                     onChange={(e) => setDraft({ ...draftRef.current, [field]: e.target.value })}
-                    placeholder={label}
+                    placeholder={field === 'key' ? addLabel : undefined}
                     className={cn(ghostInput, extraClass)}
                     aria-label={`New entry ${label.toLowerCase()}`}
                   />
@@ -339,10 +350,6 @@ export function ParamHeaderTable({
             rows={fill ? undefined : 6}
             className="flex-1 resize-none rounded-sp-card border border-sp-line bg-sp-code p-2 font-mono text-sp-12 text-sp-text outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
           />
-          <p className="mt-1 text-sp-11 text-sp-dim">
-            One <code className="font-mono">key: value</code> per line; prefix with{' '}
-            <code className="font-mono">{'//'}</code> to disable.
-          </p>
         </div>
       )}
 
@@ -350,42 +357,33 @@ export function ParamHeaderTable({
       <div className="flex items-center justify-between px-3 py-1.5 border-t border-sp-line flex-none">
         {bulkText !== null ? (
           <div className="flex items-center gap-2">
-            <Button size="sm" className="h-7" onClick={applyBulk}>
-              Apply
+            <Button size="sm" variant="outline" className="h-7" onClick={applyBulk}>
+              Apply changes
             </Button>
             <Button size="sm" variant="ghost" className="h-7" onClick={() => setBulkText(null)}>
               Cancel
             </Button>
+            <HelpTip label="bulk edit">
+              One <code className="font-mono">key: value</code> per line. Start a line with{' '}
+              <code className="font-mono">{'//'}</code> to turn it off.
+            </HelpTip>
           </div>
         ) : (
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => onAdd()}
-              className={cn(
-                'inline-flex items-center gap-1 text-sp-11 text-sp-dim',
-                'hover:text-sp-accent transition-colors',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent/40 rounded-sp-chip'
-              )}
-            >
-              <Plus size={11} />
-              <span>{addLabel}</span>
-            </button>
-            <button
-              type="button"
+          <div className="flex items-center gap-2 -ml-2">
+            <Button
+              size="sm"
+              variant="ghost"
+              className="h-7 text-sp-muted"
               onClick={() => setBulkText(toBulkText(source))}
-              className={cn(
-                'text-sp-11 text-sp-dim hover:text-sp-accent transition-colors',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent/40 rounded-sp-chip'
-              )}
             >
               Bulk edit
-            </button>
+            </Button>
+            {footerAction}
           </div>
         )}
-        {rows.length > 0 && (
-          <span className="text-sp-11 text-sp-dim font-mono tabular-nums">
-            {activeCount} of {rows.length} active
+        {sentCount < named.length && (
+          <span className="text-sp-11 text-sp-dim tabular-nums">
+            {sentCount} of {named.length} sent
           </span>
         )}
       </div>

@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Segmented } from '@/components/ui/spatial';
+import { HelpTip, Segmented } from '@/components/ui/spatial';
 import { Switch } from '@/components/ui/switch';
 import {
   blankDraft,
@@ -24,15 +24,19 @@ interface FieldProps {
   label: string;
   error?: string | undefined;
   hint?: string | undefined;
+  help?: string;
   children: ReactNode;
 }
 
-function Field({ id, label, error, hint, children }: FieldProps) {
+function Field({ id, label, error, hint, help, children }: FieldProps) {
   return (
     <div className="space-y-1.5">
-      <Label htmlFor={id} className="text-sp-12 text-sp-text">
-        {label}
-      </Label>
+      <div className="flex h-5 items-center gap-1">
+        <Label htmlFor={id} className="text-sp-12 text-sp-text">
+          {label}
+        </Label>
+        {help && <HelpTip label={label}>{help}</HelpTip>}
+      </div>
       {children}
       {(error || hint) && (
         <p
@@ -48,32 +52,25 @@ function Field({ id, label, error, hint, children }: FieldProps) {
 
 function Toggle({
   label,
-  hint,
+  help,
   checked,
   onChange,
 }: {
   label: string;
-  hint: string;
+  help?: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
 }) {
   const id = useId();
   return (
     <div className="flex items-center justify-between gap-4">
-      <div>
+      <div className="flex items-center gap-1">
         <Label htmlFor={id} className="text-sp-12 text-sp-text">
           {label}
         </Label>
-        <p id={`${id}-hint`} className="text-sp-11 text-sp-muted">
-          {hint}
-        </p>
+        {help && <HelpTip label={label}>{help}</HelpTip>}
       </div>
-      <Switch
-        id={id}
-        checked={checked}
-        onCheckedChange={onChange}
-        aria-describedby={`${id}-hint`}
-      />
+      <Switch id={id} checked={checked} onCheckedChange={onChange} />
     </div>
   );
 }
@@ -156,7 +153,7 @@ export function CookieForm({ original, domain, onSave, onCancel }: CookieFormPro
           <ArrowLeft aria-hidden />
         </Button>
         <h2 className="min-w-0 truncate text-sp-14 font-semibold text-sp-text">
-          {original ? `Edit ${original.key}` : 'Add a cookie'}
+          {original ? `Edit ${original.key}` : 'Add cookie'}
         </h2>
       </div>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-5 py-4">
@@ -164,9 +161,8 @@ export function CookieForm({ original, domain, onSave, onCancel }: CookieFormPro
           id={fieldId('key')}
           label="Name"
           error={error('key')}
-          hint={
-            hints.key ?? (pasteNote || 'Paste a whole Set-Cookie line here to fill in the form.')
-          }
+          hint={hints.key ?? pasteNote}
+          help="Paste a whole Set-Cookie line here to fill in the form."
         >
           <Input
             {...inputProps('key')}
@@ -264,15 +260,10 @@ export function CookieForm({ original, domain, onSave, onCancel }: CookieFormPro
             </p>
           )}
         </div>
-        <Toggle
-          label="Secure"
-          hint="Send it over https only."
-          checked={draft.secure}
-          onChange={(secure) => set({ secure })}
-        />
+        <Toggle label="Secure" checked={draft.secure} onChange={(secure) => set({ secure })} />
         <Toggle
           label="HttpOnly"
-          hint="A note for browsers: page scripts can’t read it. Restura sends it either way."
+          help="Tells browsers to hide it from page scripts. Restura sends it either way."
           checked={draft.httpOnly}
           onChange={(httpOnly) => set({ httpOnly })}
         />

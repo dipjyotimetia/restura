@@ -120,7 +120,7 @@ const REASON_TEXT: Record<NotSentReason, (cookie: CookieItem) => string> = {
   'host-only': (c) => `it is for ${normalizeCookieDomain(c.domain)} only, not its subdomains`,
   path: (c) => `it is only for paths under ${c.path}`,
   secure: () => 'it is Secure and this URL isn’t https',
-  'jar-off': () => 'the cookie jar is off for this request',
+  'jar-off': () => 'cookies are off for this request',
   'own-header': (c) => `the request’s own Cookie header sets ${c.key}`,
   shadowed: (c) => `another ${c.key} cookie with a more specific path goes instead`,
 };

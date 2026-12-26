@@ -1,6 +1,5 @@
 'use client';
 
-import { Network } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
@@ -22,6 +21,7 @@ import {
 } from '@/store/useConsoleStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { McpRequest } from '@/types';
+import { ConsoleEmpty } from './ConsoleEmpty';
 import NetworkEntryDetail from './NetworkEntryDetail';
 import NetworkEntryList from './NetworkEntryList';
 import { DRAFT_CREDENTIALS_NOTE, openHttpDraft } from './openDraft';
@@ -128,7 +128,7 @@ export default function NetworkTab() {
     }
   };
 
-  const handleOpenSafeDraft = () => {
+  const handleOpenCopy = () => {
     if (!selectedEntry) return;
     const draft = selectedEntry.nativeDraft;
     if (!draft) return;
@@ -145,7 +145,7 @@ export default function NetworkTab() {
       if (!request) return;
       const tabId = openTabWithMode('graphql');
       updateRequestForTab(tabId, request);
-      toast.success('Opened safe GraphQL draft', { description: DRAFT_CREDENTIALS_NOTE });
+      toast.success('Opened a copy', { description: DRAFT_CREDENTIALS_NOTE });
       return;
     }
 
@@ -153,8 +153,8 @@ export default function NetworkTab() {
       const request = entryToGrpcRequest(selectedEntry);
       if (!request) return;
       openTab(request, { switchTo: true });
-      toast.success('Opened gRPC draft', {
-        description: `Load reflection or a proto first. ${DRAFT_CREDENTIALS_NOTE}`,
+      toast.success('Opened a copy', {
+        description: `Load its services first. ${DRAFT_CREDENTIALS_NOTE}`,
       });
       return;
     }
@@ -173,13 +173,13 @@ export default function NetworkTab() {
       appendMcpLog(connectionId, {
         method: draft.method,
         ...(draft.params !== undefined && { params: draft.params }),
-        error: 'Captured console evidence — not invoked.',
+        error: 'Copied from the console. Not run here.',
         durationMs: 0,
       });
     }
     const request: McpRequest = {
       id: uuidv4(),
-      name: 'Console MCP Draft',
+      name: 'MCP copy from console',
       type: 'mcp',
       url: draft.url,
       transport: draft.transport,
@@ -192,7 +192,7 @@ export default function NetworkTab() {
       auth: { type: 'none' },
     };
     openTab(request, { switchTo: true });
-    toast.success('Created disconnected MCP draft', { description: DRAFT_CREDENTIALS_NOTE });
+    toast.success('Opened a copy', { description: DRAFT_CREDENTIALS_NOTE });
   };
 
   const handleCopyCurl = async () => {
@@ -206,13 +206,7 @@ export default function NetworkTab() {
   };
 
   if (entries.length === 0) {
-    return (
-      <div className="flex flex-col items-center justify-center h-full text-muted-foreground py-8">
-        <Network className="h-6 w-6 mb-2.5 text-sp-dim" />
-        <p className="font-medium text-sm">No requests yet</p>
-        <p className="text-xs mt-1">Send a request to see it here</p>
-      </div>
-    );
+    return <ConsoleEmpty message="No requests yet" />;
   }
 
   return (
@@ -243,7 +237,7 @@ export default function NetworkTab() {
           onCopyAsCode={handleCopyAsCode}
           onCopyCurl={handleCopyCurl}
           onExpand={() => setExpandOpen(true)}
-          onOpenSafeDraft={handleOpenSafeDraft}
+          onOpenCopy={handleOpenCopy}
         />
       </div>
       {compareDialogOpen && (
