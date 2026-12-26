@@ -54,7 +54,7 @@ const DiskTab = lazyComponent(() => import('./DiskTab'), TAB_LOADING);
 const MessagesTab = lazyComponent(() => import('./MessagesTab'), TAB_LOADING);
 const StreamsTab = lazyComponent(() => import('./StreamsTab'), TAB_LOADING);
 
-// Vertical space reserved for app chrome (top bar, tab strip, status bar) plus
+// Vertical space reserved for app chrome (top bar, tab strip) plus
 // a minimum usable request/response workspace. The console may not grow past
 // (viewport − this), so expanding it never crushes the editor + response into
 // an unusable sliver — the failure mode where switching request tabs showed

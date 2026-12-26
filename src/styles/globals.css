@@ -237,7 +237,6 @@
   --animate-accordion-down: accordion-down 0.2s ease-out;
   --animate-accordion-up: accordion-up 0.2s ease-out;
   --animate-scale-in: scale-in 0.2s ease-out;
-  --animate-sp-blink: sp-blink 1s steps(2, start) infinite;
   --animate-sp-slide-in-right: sp-slide-in-right 0.25s cubic-bezier(0.2, 0.7, 0.3, 1);
   --animate-sp-fade-in: sp-fade-in 0.18s ease-out;
   --animate-sp-panel-in: sp-panel-in 0.16s cubic-bezier(0.2, 0.7, 0.1, 1);
@@ -267,16 +266,6 @@
     100% {
       transform: scale(1);
       opacity: 1;
-    }
-  }
-  @keyframes sp-blink {
-    0%,
-    50% {
-      opacity: 1;
-    }
-    51%,
-    100% {
-      opacity: 0;
     }
   }
   @keyframes sp-slide-in-right {
@@ -908,10 +897,6 @@ h3 {
     background: var(--sp-field);
     border-radius: var(--radius-sp-btn);
   }
-  /* The chevron that leads into an address on the same row. */
-  .sp-target-bar > span[aria-hidden="true"] {
-    display: none;
-  }
   .sp-target-bar > :last-child,
   .sp-target-bar button:is([data-state="idle"], [data-state="busy"], [data-state="live"]) {
     margin-left: auto;
@@ -928,9 +913,6 @@ h3 {
   .sp-target-bar-dense > .sp-target-url {
     order: -1;
     flex: 1 0 100%;
-  }
-  .sp-target-bar-dense > span[aria-hidden="true"] {
-    display: none;
   }
   .sp-target-bar-dense button:is([data-state="idle"], [data-state="busy"], [data-state="live"]) {
     margin-left: auto;

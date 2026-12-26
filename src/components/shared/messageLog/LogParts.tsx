@@ -37,14 +37,9 @@ export function logRowClass(selected = false): string {
 }
 
 /** Centred, quiet line for a log or detail pane with nothing to show. */
-export function LogEmpty({ icon, children }: { icon?: ReactNode; children: ReactNode }) {
+export function LogEmpty({ children }: { children: ReactNode }) {
   return (
-    <div className="flex h-full min-h-24 flex-col items-center justify-center gap-3 px-6 py-4 text-center font-sans text-sp-12 text-sp-muted">
-      {icon && (
-        <span className="flex size-10 items-center justify-center rounded-full border border-sp-line bg-sp-surface-lo">
-          {icon}
-        </span>
-      )}
+    <div className="flex h-full min-h-24 items-center justify-center px-6 py-4 text-center font-sans text-sp-12 text-sp-muted">
       <p>{children}</p>
     </div>
   );
