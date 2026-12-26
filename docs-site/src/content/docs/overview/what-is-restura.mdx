@@ -14,7 +14,7 @@ The same React renderer ships to three places:
 ## What it can do
 
 - **Nine protocols.** HTTP/REST, GraphQL, gRPC, WebSocket, Socket.IO, Server-Sent Events, Kafka, MQTT, and Model Context Protocol.
-- **Most common auth schemes.** Bearer, Basic, API Key, OAuth 2.0, OAuth 1.0a (HMAC-SHA1, HMAC-SHA256, or PLAINTEXT), AWS SigV4, WSSE, and Digest, plus NTLM and mTLS on desktop. OAuth 2.0 authorization code always uses PKCE S256; client credentials, password, and device code don't. The auth-code **Get token** button is web only.
+- **Most common auth schemes.** Bearer, Basic, API Key, OAuth 2.0, OAuth 1.0a (HMAC-SHA1, HMAC-SHA256, or PLAINTEXT), AWS SigV4, WSSE, and Digest, plus NTLM and mTLS on desktop. OAuth 2.0 authorization code always uses PKCE S256; client credentials, password, and device code don't. The auth-code **Get access token** button is web only for that grant.
 - **Collections and environments.** Group requests into folders, scope variables, and switch between staging and production in one click.
 - **OWS workflows.** Chain saved HTTP and GraphQL requests in a portable OWS JSON file with typed bindings, guards, loops, `try`/`catch` recovery, timeouts, and cancellation. Workflows run in the app or in CI, and a control or transport that isn't supported fails closed instead of being skipped.
 - **Scripts.** Pre-request and test scripts run in an isolated QuickJS WASM sandbox and use the native `rs.*` API, with `pm` as an alias. The scripts guide lists where it differs from Postman.
