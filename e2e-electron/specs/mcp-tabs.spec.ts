@@ -134,7 +134,7 @@ test.describe('Desktop MCP tabs and sessions', () => {
       await expect(page.getByRole('tab', { name: /^Log/ })).not.toContainText('1');
       await page.getByRole('button', { name: /^roots/ }).click();
       await page.getByRole('button', { name: 'Call tool' }).click();
-      await expect(page.getByRole('button', { name: 'Download result' })).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Download response' })).toBeVisible();
       await expect(page.getByText('Tool error', { exact: true })).toHaveCount(0);
       await expect(page.getByText('file:///home/me/private')).toHaveCount(0);
     } finally {
