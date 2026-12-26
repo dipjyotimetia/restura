@@ -215,7 +215,7 @@ describe('GrpcMessageEditor marker text and edge cases', () => {
         editorPath="grpc://tab/message.json"
       />
     );
-    expect(screen.getByText(/The server rejected 1 field —/)).toBeInTheDocument();
+    expect(screen.getByText(/The server rejected 1 field\./)).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent('Unexpected token');
   });
 

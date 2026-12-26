@@ -4,9 +4,9 @@ import type {
   McpImportPreviewEntry,
   McpImportPreviewSource,
 } from '@shared/mcp-import/mcp-import-model';
-import { FileUp, Import, KeyRound, Search } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -41,7 +41,7 @@ function selectable(entry: McpImportPreviewEntry, desktop: boolean): boolean {
 }
 
 function describeEntry(entry: McpImportPreviewEntry): string {
-  if (entry.kind === 'http') return `${entry.transport ?? 'http'} · ${entry.url ?? ''}`;
+  if (entry.kind === 'http') return entry.url ?? '';
   if (entry.kind === 'stdio') return [entry.command, ...(entry.args ?? [])].join(' ');
   return entry.reason ?? 'Unsupported entry';
 }
@@ -73,19 +73,24 @@ function EntryRow({
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-2 text-sp-13">
           <span className="font-medium text-sp-text truncate">{entry.name}</span>
-          <span className="text-sp-11 text-sp-dim">{entry.kind}</span>
-          {entry.disabled && <span className="text-sp-11 text-sp-dim">disabled in source</span>}
-          {entry.kind === 'stdio' && !desktop && (
-            <span className="text-sp-11 text-warning">desktop app only</span>
+          {entry.kind !== 'invalid' && (
+            <span className="text-sp-11 text-sp-muted">
+              {entry.kind === 'http' ? (entry.transport ?? 'http') : 'stdio'}
+            </span>
+          )}
+          {entry.disabled && (
+            <span className="text-sp-11 text-sp-muted">Turned off in its app</span>
+          )}
+          {entry.kind === 'stdio' && (
+            <DesktopOnlyBadge title="Local servers need the Restura desktop app." />
           )}
         </div>
         <div className="font-mono text-sp-12 text-sp-dim truncate">{describeEntry(entry)}</div>
         {secretNames.length > 0 && (
-          <div className="flex items-center gap-1 text-sp-11 text-sp-dim">
-            <KeyRound className="h-3 w-3" />
+          <div className="text-sp-11 text-sp-muted">
             {desktop && entry.kind === 'stdio'
-              ? `Stored as protected secrets: ${secretNames.join(', ')}`
-              : `Sensitive values hidden: ${secretNames.join(', ')}`}
+              ? `Stored in the keychain: ${secretNames.join(', ')}`
+              : `Values hidden here: ${secretNames.join(', ')}`}
           </div>
         )}
         {entry.warnings.map((w, i) => (
@@ -105,7 +110,12 @@ function EntryRow({
  * only. A preview step runs before anything is created, and imported stdio
  * servers still hit the consent prompt on their first launch.
  */
-export function McpImportDialog() {
+export function McpImportDialog({
+  hidden = false,
+}: {
+  /** Step aside for a dialog of the server's, keeping what was scanned. */
+  hidden?: boolean;
+}) {
   const desktop = isElectron();
   const [open, setOpen] = useState(false);
   const [scan, setScan] = useState<Scan | null>(null);
@@ -185,7 +195,7 @@ export function McpImportDialog() {
       }
       if (drafts.length > 0) {
         toast.success(
-          `Imported ${drafts.length} MCP server${drafts.length === 1 ? '' : 's'} into "${MCP_IMPORT_COLLECTION_NAME}". Local servers ask for approval before they first start.`
+          `Imported ${drafts.length} MCP server${drafts.length === 1 ? '' : 's'} into "${MCP_IMPORT_COLLECTION_NAME}"`
         );
         setOpen(false);
         reset();
@@ -207,7 +217,7 @@ export function McpImportDialog() {
 
   return (
     <Dialog
-      open={open}
+      open={open && !hidden}
       onOpenChange={(next) => {
         setOpen(next);
         if (!next) reset();
@@ -218,35 +228,28 @@ export function McpImportDialog() {
           variant="ghost"
           size="sm"
           title="Import servers from Claude Desktop, Cursor or VS Code"
-          className="h-7 px-2.5 text-sp-12 shrink-0"
         >
-          <Import className="h-3.5 w-3.5" />
-          Import
+          Import servers
         </Button>
       </DialogTrigger>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle>Import MCP servers</DialogTitle>
           <DialogDescription>
-            Reads mcp.json from Claude Desktop, Cursor or VS Code. Nothing is created until you
-            confirm
+            Reads the MCP configuration of Claude Desktop, Cursor or VS Code.{' '}
             {desktop
-              ? ', and local servers still ask for approval before they first start.'
-              : '. Only remote (HTTP) servers can be imported on the web.'}{' '}
-            Values of credential-named variables and headers are hidden here; other values are
-            shown. Credentials in arguments and URLs are masked in this preview only and are
-            imported exactly as written.
+              ? 'Local servers ask for approval before they first start.'
+              : 'The web app imports remote (HTTP) servers only.'}{' '}
+            Credentials in arguments and URLs are masked here but imported as written.
           </DialogDescription>
         </DialogHeader>
 
         {!scan && desktop && (
           <div className="flex flex-wrap gap-2">
-            <Button onClick={() => scanDesktop('detect')} disabled={busy} variant="secondary">
-              <Search className="h-3.5 w-3.5" />
+            <Button onClick={() => scanDesktop('detect')} disabled={busy} variant="outline">
               Detect installed apps
             </Button>
-            <Button onClick={() => scanDesktop('pick')} disabled={busy} variant="secondary">
-              <FileUp className="h-3.5 w-3.5" />
+            <Button onClick={() => scanDesktop('pick')} disabled={busy} variant="outline">
               Choose file…
             </Button>
           </div>
@@ -263,12 +266,13 @@ export function McpImportDialog() {
             />
             <div className="flex items-center gap-2">
               <Button
-                onClick={() => scanWeb(pasted, 'Pasted config')}
+                variant="outline"
+                onClick={() => scanWeb(pasted, 'Pasted configuration')}
                 disabled={pasted.trim() === ''}
               >
-                Preview
+                Preview servers
               </Button>
-              <label className="text-sp-12 text-sp-dim">
+              <label className="text-sp-12 text-sp-muted">
                 <span className="mr-2">or upload</span>
                 <input
                   type="file"
@@ -332,7 +336,9 @@ export function McpImportDialog() {
             onClick={() => void doImport(scan as Scan)}
             disabled={busy || !scan || selected.size === 0}
           >
-            Import {selected.size > 0 ? `${selected.size} selected` : ''}
+            {selected.size > 0
+              ? `Import ${selected.size} server${selected.size === 1 ? '' : 's'}`
+              : 'Import servers'}
           </Button>
         </DialogFooter>
       </DialogContent>

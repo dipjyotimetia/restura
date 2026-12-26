@@ -218,9 +218,7 @@ export async function startGrpcStream<TIn = unknown, TOut = unknown>(
       ? registryFromProtoText(args.protoContent)
       : null;
   if (!registry) {
-    throw new Error(
-      'Server-streaming needs a schema — upload a .proto or use server reflection first.'
-    );
+    throw new Error('Server-streaming needs a schema. Load the services or upload a .proto first.');
   }
   const { service, method } = resolveMethod(registry, args.request.service, args.request.method);
   if (callKindOf(method) !== 'server-streaming') {

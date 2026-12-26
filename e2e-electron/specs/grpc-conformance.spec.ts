@@ -76,7 +76,7 @@ async function prepare(
     .first()
     .click();
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('menuitem', { name: /^Files…/ }).click();
+  await page.getByRole('menuitem', { name: /^Files \(/ }).click();
   await (await chooser).setFiles({
     name: 'conformance.proto',
     mimeType: 'text/plain',
@@ -93,7 +93,7 @@ async function prepare(
       await methodPicker.first().click();
       await page.getByRole('option', { name: call.method, exact: true }).click();
     } else {
-      await visible(page.getByPlaceholder(/Method \(e\.g\./i)).fill(call.method);
+      await visible(page.getByPlaceholder(/Method, e\.g\./i)).fill(call.method);
     }
   }
   await setRequestMessage(page, call.body);

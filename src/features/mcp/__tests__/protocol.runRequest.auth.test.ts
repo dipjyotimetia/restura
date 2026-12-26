@@ -172,7 +172,7 @@ describe('mcpProtocol.runRequest auth — desktop', () => {
   it('refuses stdio requests without spawning', async () => {
     await expect(
       mcpProtocol.runRequest(request({ type: 'none' }, { transport: 'stdio' }), ctx())
-    ).rejects.toThrow(/run it from the request tab/);
+    ).rejects.toThrow(/Run it from the request tab/);
     expect(connect).not.toHaveBeenCalled();
   });
 

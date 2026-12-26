@@ -147,7 +147,7 @@ export function buildSubscriptionHandshake(
   const signLabel = signAtWireAuthLabel(effectiveAuth.type);
   if (signLabel) {
     unapplied.push(
-      `${signLabel} auth isn't applied to subscriptions — a WebSocket upgrade has no body or challenge round-trip to sign. The subscription is opened without it.`
+      `${signLabel} auth isn't applied to subscriptions, because a WebSocket upgrade has nothing to sign. The subscription is opened without it.`
     );
   } else if (effectiveAuth.type !== 'none') {
     const credential = buildAuthCredential(effectiveAuth);

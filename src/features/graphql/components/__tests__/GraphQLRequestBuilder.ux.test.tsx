@@ -87,12 +87,12 @@ const failed = (error: string) => ({
 });
 
 describe('GraphQLRequestBuilder — schema UX', () => {
-  it('explicit Refresh bypasses the cache (force)', () => {
+  it('an explicit retry bypasses the cache (force)', () => {
     useGraphQLSchemaStore.setState({ schemas: failed('boom') });
     seed();
     render(<GraphQLRequestBuilder />);
     fireEvent.click(screen.getByRole('button', { name: /schema/i, pressed: false }));
-    fireEvent.click(screen.getByRole('button', { name: 'Refresh schema' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(fetchSchema).toHaveBeenCalledWith(URL, expect.objectContaining({ force: true }));
   });
 
@@ -100,7 +100,7 @@ describe('GraphQLRequestBuilder — schema UX', () => {
     useGraphQLSchemaStore.setState({ schemas: failed('HTTP 401 Unauthorized') });
     seed();
     render(<GraphQLRequestBuilder />);
-    expect(screen.getByText('Introspection failed — autocomplete off')).toBeTruthy();
+    expect(screen.getByText('Introspection failed, so autocomplete is off.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
     expect(screen.getByRole('alert').textContent).toContain('HTTP 401 Unauthorized');
   });
@@ -113,6 +113,14 @@ describe('GraphQLRequestBuilder — schema UX', () => {
     expect(fetchSchema).toHaveBeenCalledWith(URL, expect.objectContaining({ force: true }));
   });
 
+  it('keeps the hint line while introspection runs, so the editor does not move', () => {
+    useGraphQLSchemaStore.setState({ loading: { [URL]: true } });
+    seed();
+    render(<GraphQLRequestBuilder />);
+    expect(screen.getByText('Loading the schema…')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Introspect schema' })).toBeDisabled();
+  });
+
   it('never introspects on its own: opening a tab with a URL sends nothing until Introspect is clicked', async () => {
     // Introspection goes through the real executor with the tab's auth,
     // headers, secrets and cookies, so it must be an explicit user action.
@@ -123,7 +131,7 @@ describe('GraphQLRequestBuilder — schema UX', () => {
       vi.advanceTimersByTime(5000);
     });
     expect(fetchSchema).not.toHaveBeenCalled();
-    expect(screen.getByText('No schema — autocomplete off')).toBeTruthy();
+    expect(screen.getByText('No schema, so autocomplete is off.')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Introspect schema' }));
     expect(fetchSchema).toHaveBeenCalledTimes(1);
   });
@@ -145,11 +153,15 @@ describe('GraphQLRequestBuilder — send UX', () => {
     useGraphQLSchemaStore.setState({ schemas: failed('none') });
   });
 
-  it('the Send tooltip names the actual HTTP method', () => {
-    seed({ method: 'GET' });
+  it('marks the Auth and Scripts tabs when they change the request', () => {
+    seed({ auth: { type: 'bearer', bearer: { token: 't' } }, testScript: 'rs.test()' });
     render(<GraphQLRequestBuilder />);
-    const send = screen.getByRole('button', { name: /Send GraphQL query/ });
-    expect(send.closest('[title]')?.getAttribute('title')).toBe('HTTP GET');
+    expect(screen.getByRole('tab', { name: 'Auth' })).toHaveAttribute('title', 'Uses auth');
+    expect(screen.getByRole('tab', { name: 'Scripts' })).toHaveAttribute('title', 'Has scripts');
+
+    act(() => seed());
+    expect(screen.getByRole('tab', { name: 'Auth' })).not.toHaveAttribute('title');
+    expect(screen.getByRole('tab', { name: 'Scripts' })).not.toHaveAttribute('title');
   });
 
   it('reports the JSON parser message for invalid variables', () => {

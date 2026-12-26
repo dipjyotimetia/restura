@@ -148,7 +148,7 @@ describe('GraphQLRequestBuilder — operation picker + transport (#903)', () => 
   it('routes a selected subscription over graphql-ws with its operationName', () => {
     seed({ graphqlOperationName: 'Ticks' });
     render(<GraphQLRequestBuilder />);
-    expect(screen.getByText('SUB')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: /GraphQL HTTP method/ })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Subscribe/ }));
     expect(mocks.run).not.toHaveBeenCalled();
     expect(mocks.connect).toHaveBeenCalledWith(

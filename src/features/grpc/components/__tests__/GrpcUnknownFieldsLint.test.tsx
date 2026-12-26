@@ -61,7 +61,7 @@ describe('GrpcUnknownFieldsLint', () => {
     seed(MESSAGE);
     const onChange = vi.fn();
     render(<GrpcUnknownFieldsLint onMessageChange={onChange} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Remove all' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove fields' }));
     const next = onChange.mock.calls[0]![0] as string;
     expect(next).not.toContain('nmae');
     expect(next).not.toContain('zzz');
@@ -72,7 +72,7 @@ describe('GrpcUnknownFieldsLint', () => {
     setMode('block');
     seed(MESSAGE);
     render(<GrpcUnknownFieldsLint onMessageChange={vi.fn()} />);
-    expect(screen.getByRole('status').textContent).toContain('sending is blocked');
+    expect(screen.getByRole('status').textContent).toContain('Sending is blocked');
   });
 
   it('renders nothing when off, when the message is clean, or without a schema', () => {
@@ -96,7 +96,7 @@ describe('GrpcUnknownFieldsLint', () => {
     const onChange = vi.fn();
     render(<GrpcUnknownFieldsLint onMessageChange={onChange} />);
     expect(screen.getByRole('status').textContent).toContain('Unknown field for HelloRequest');
-    fireEvent.click(screen.getByRole('button', { name: 'Remove it' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove field' }));
     expect(JSON.parse(onChange.mock.calls[0]![0] as string)).toEqual({});
   });
 });

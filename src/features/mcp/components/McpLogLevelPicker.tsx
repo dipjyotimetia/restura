@@ -23,7 +23,7 @@ export function McpLogLevelPicker({
       const res = await onSetLevel(next);
       if (!res.ok) {
         setLevel(previous);
-        setError(res.error ?? 'logging/setLevel failed');
+        setError(res.error ?? 'The server refused the log level');
       }
     } finally {
       setBusy(false);
@@ -31,14 +31,14 @@ export function McpLogLevelPicker({
   };
 
   return (
-    <label className="inline-flex items-center gap-1.5 text-sp-11 text-sp-muted">
+    <label className="inline-flex items-center gap-1.5 text-sp-12 text-sp-muted">
       <span className="sp-label">Log level</span>
       <select
         aria-label="Log level"
         value={level}
         disabled={busy}
         onChange={(event) => void handleChange(event.target.value as McpLogLevel)}
-        className="h-6 rounded-sp-btn border border-sp-line bg-sp-surface-lo px-1.5 font-mono text-sp-11 text-sp-text"
+        className="h-7 rounded-sp-btn border border-sp-line bg-sp-field px-1.5 text-sp-12 text-sp-text"
       >
         <option value="" disabled>
           Server default

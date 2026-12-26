@@ -31,7 +31,7 @@ export function resolveSubscriptionPayload(
 export function prettifyQuery(query: string): string | null {
   if (!query.trim()) return null;
   if (hasComments(query)) {
-    toast.info('Prettify skipped', {
+    toast.info('Query not formatted', {
       description: 'The query has # comments, which formatting would delete.',
     });
     return null;

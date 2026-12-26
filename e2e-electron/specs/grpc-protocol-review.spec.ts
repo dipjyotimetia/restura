@@ -54,7 +54,7 @@ async function prepareCall(
     .first()
     .click();
   const chooser = page.waitForEvent('filechooser');
-  await page.getByRole('menuitem', { name: /^Files…/ }).click();
+  await page.getByRole('menuitem', { name: /^Files \(/ }).click();
   await (await chooser).setFiles({
     name: call.name,
     mimeType: 'text/plain',

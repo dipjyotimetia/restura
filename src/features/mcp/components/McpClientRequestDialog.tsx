@@ -86,25 +86,20 @@ export function McpClientRequestDialog({
           <DialogDescription>
             {isElicitation
               ? 'Review the request and choose what to share with the server.'
-              : 'The server asked the client to sample an LLM. Nothing is sent without your approval.'}
+              : 'The server wants an AI model’s answer. Nothing is sent without your approval.'}
             {queue.length > 1 ? ` (${queue.length - 1} more waiting)` : ''}
           </DialogDescription>
         </DialogHeader>
-        <p className="font-mono text-sp-12 text-sp-muted break-all">
+        <p className="text-sp-12 text-sp-muted break-all">
           Connection: <span className="text-sp-text">{connectionName}</span> (
           {localCommand !== undefined ? `local process ${localCommand}` : serverHost})
         </p>
         {/* Fixed client-authored warning — never server-controlled text. */}
         <div
           role="note"
-          className="flex items-start gap-2 rounded-sp-btn border px-3 py-2 text-sp-12"
-          style={{
-            color: 'var(--color-warning)',
-            background: 'color-mix(in srgb, var(--color-warning) 8%, transparent)',
-            borderColor: 'color-mix(in srgb, var(--color-warning) 25%, transparent)',
-          }}
+          className="flex items-start gap-2 rounded-sp-btn bg-warning/10 px-3 py-2 text-sp-12 text-sp-text"
         >
-          <ShieldAlert className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" />
+          <ShieldAlert className="h-3.5 w-3.5 mt-0.5 shrink-0 text-warning" aria-hidden="true" />
           <span>Anything you enter is sent to {recipient}. Never enter passwords or API keys.</span>
         </div>
         {isElicitation ? (

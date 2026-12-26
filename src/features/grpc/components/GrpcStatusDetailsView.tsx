@@ -2,12 +2,6 @@ import { Crosshair } from 'lucide-react';
 import type { GrpcStatusDetail } from '@/types';
 import { fieldViolationsOf } from '../lib/grpcFieldViolations';
 
-/** `google.rpc.BadRequest` → `BadRequest`. */
-function shortTypeName(type: string): string {
-  const dot = type.lastIndexOf('.');
-  return dot >= 0 ? type.slice(dot + 1) : type;
-}
-
 function pretty(value: unknown): string {
   try {
     return JSON.stringify(value, null, 2);
@@ -23,7 +17,7 @@ interface GrpcStatusDetailsViewProps {
 }
 
 /**
- * The decoded google.rpc.Status details of a gRPC error (#883): one card per
+ * The decoded google.rpc.Status details of a gRPC error (#883): one block per
  * `Any`. Known google.rpc types (and types the call's schema knows) show their
  * proto3-JSON value; anything else shows its type URL + raw base64. Connect's
  * optional `debug` rendering is shown alongside.
@@ -33,8 +27,8 @@ export function GrpcStatusDetailsView({ details, onJumpToViolation }: GrpcStatus
   return (
     <div>
       {violations.length > 0 && (
-        <section className="px-3 pt-3 font-mono text-sp-11-5" aria-label="Field violations">
-          <p className="text-sp-muted pb-1">Field violations — click to jump to the field</p>
+        <section className="px-3 pt-3 text-sp-12" aria-label="Field violations">
+          <p className="sp-label pb-1">Field violations</p>
           <ul className="flex flex-col">
             {violations.map((v, i) => (
               <li key={`${v.field}-${i}`}>
@@ -46,7 +40,9 @@ export function GrpcStatusDetailsView({ details, onJumpToViolation }: GrpcStatus
                   title={onJumpToViolation ? 'Show this field in the request message' : undefined}
                 >
                   <Crosshair className="h-3 w-3 shrink-0 self-center text-sp-muted" />
-                  <span style={{ color: 'var(--color-danger)' }}>{v.field || '(request)'}</span>
+                  <span className="font-mono text-sp-11-5 text-danger">
+                    {v.field || '(request)'}
+                  </span>
                   <span className="text-sp-text">{v.description}</span>
                   {v.reason && <span className="text-sp-muted">{v.reason}</span>}
                 </button>
@@ -55,31 +51,23 @@ export function GrpcStatusDetailsView({ details, onJumpToViolation }: GrpcStatus
           </ul>
         </section>
       )}
-      <ul className="flex flex-col gap-2 px-3 py-3" aria-label="Error details">
+      <ul className="flex flex-col gap-4 px-3 py-3" aria-label="Error details">
         {details.map((d, i) => (
-          <li
-            key={`${d.type}-${i}`}
-            className="overflow-hidden rounded-sp-card border border-sp-line bg-sp-surface font-mono text-sp-11-5"
-          >
-            <div className="flex items-baseline gap-2 px-3 py-1.5 border-b border-sp-line">
-              <span className="text-sp-text font-semibold">{shortTypeName(d.type)}</span>
-              <span className="text-sp-muted truncate">{d.type}</span>
-            </div>
+          <li key={`${d.type}-${i}`} className="space-y-1 font-mono text-sp-11-5">
+            <p className="font-semibold break-all text-sp-text">{d.type}</p>
             {d.value !== undefined ? (
-              <pre className="px-3 py-2 text-sp-text whitespace-pre-wrap break-all">
-                {pretty(d.value)}
-              </pre>
+              <pre className="text-sp-text whitespace-pre-wrap break-all">{pretty(d.value)}</pre>
             ) : (
-              <div className="px-3 py-2">
-                <p className="text-sp-muted">Unknown type — raw bytes (base64):</p>
+              <div>
+                <p className="font-sans text-sp-12 text-sp-muted">Unknown type, shown as base64</p>
                 <pre className="text-sp-text whitespace-pre-wrap break-all">
                   {d.raw || '(empty)'}
                 </pre>
               </div>
             )}
             {d.debug !== undefined && (
-              <div className="px-3 pb-2">
-                <p className="text-sp-muted">debug</p>
+              <div>
+                <p className="font-sans text-sp-12 text-sp-muted">Debug</p>
                 <pre className="text-sp-text whitespace-pre-wrap break-all">{pretty(d.debug)}</pre>
               </div>
             )}

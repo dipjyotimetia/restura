@@ -1,7 +1,17 @@
 'use client';
 
-import { ChevronDown, ChevronRight, FileUp, Loader2, RefreshCw, Search, X } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Download,
+  FileUp,
+  Loader2,
+  type LucideIcon,
+  RefreshCw,
+  Search,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
+import { ShowMore } from '@/components/shared/ShowMore';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Floater, TextField } from '@/components/ui/spatial';
@@ -50,8 +60,9 @@ interface SchemaExplorerProps {
   onImport?: () => void;
   /** Drops the request's imported schema (falls back to introspection). */
   onClearImported?: () => void;
+  /** Saves the schema as an SDL file. */
+  onDownload?: () => void;
   loading?: boolean;
-  loaded?: boolean;
   /**
    * Provenance of the request's imported schema (e.g. "From api.graphqls").
    * Set only when the schema shown was imported by hand.
@@ -61,44 +72,44 @@ interface SchemaExplorerProps {
   error?: string | undefined;
 }
 
-type Kind = 'OBJECT' | 'ENUM' | 'SCALAR' | 'INPUT' | 'INTERFACE';
+/** The keyword each kind is declared with in SDL. */
+type Kind = 'type' | 'interface' | 'input' | 'enum' | 'scalar';
 
-// Kind badge palette per design handoff §6, on theme tokens so light mode
-// gets a contrast-checked pair (the old hexes were dark-theme only).
-const KIND_COLOR: Record<Kind, string> = {
-  OBJECT: 'var(--color-proto-sse)',
-  ENUM: 'var(--color-proto-mcp)',
-  SCALAR: 'var(--color-success)',
-  INPUT: 'var(--color-proto-ws)',
-  INTERFACE: 'var(--color-info)',
-};
-
-function KindBadge({ kind }: { kind: Kind }) {
-  const color = KIND_COLOR[kind];
-  return (
-    <span
-      className="inline-flex items-center justify-center shrink-0 px-1.5 h-4 rounded-sp-chip font-mono font-semibold text-sp-9"
-      style={{
-        color,
-        background: `color-mix(in srgb, ${color} 13%, transparent)`,
-      }}
-    >
-      {kind}
-    </span>
-  );
+interface Row {
+  name: string;
+  kind: Kind;
+  /** Quiet text on the right: the operation a root type serves, a directive, or the kind. */
+  note: string;
+  noteTitle?: string;
 }
 
-function StatusPill({ label, color }: { label: string; color: string }) {
+/** Types shown before "Show more". */
+const TYPE_LIMIT = 100;
+
+function HeaderAction({
+  icon: Icon,
+  label,
+  onClick,
+  busy = false,
+}: {
+  icon: LucideIcon;
+  label: string;
+  onClick: () => void;
+  busy?: boolean;
+}) {
   return (
-    <span
-      className="inline-flex h-4 items-center px-1.5 rounded-sp-chip text-sp-10 font-medium"
-      style={{
-        color,
-        background: `color-mix(in srgb, ${color} 16%, transparent)`,
-      }}
+    <Button
+      type="button"
+      variant="ghost"
+      size="icon"
+      onClick={onClick}
+      disabled={busy}
+      className="h-6 w-6 p-0 text-sp-muted hover:text-sp-text"
+      aria-label={label}
+      title={label}
     >
-      {label}
-    </span>
+      {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Icon className="h-3.5 w-3.5" />}
+    </Button>
   );
 }
 
@@ -108,8 +119,8 @@ export default function SchemaExplorer({
   onRefresh,
   onImport,
   onClearImported,
+  onDownload,
   loading = false,
-  loaded = false,
   importedFrom,
   error,
 }: SchemaExplorerProps) {
@@ -129,41 +140,46 @@ export default function SchemaExplorer({
       [roots.query, roots.mutation, roots.subscription].filter((n): n is string => Boolean(n))
     );
 
-    type Row = {
-      name: string;
-      kind: Kind;
-      isRoot?: 'query' | 'mutation' | 'subscription';
-      /** `@oneOf` input objects / `@specifiedBy` scalars (extended introspection). */
-      tag?: { label: string; title: string };
-    };
-
     const rows: Row[] = [];
-    if (roots.query) rows.push({ name: roots.query, kind: 'OBJECT', isRoot: 'query' });
-    if (roots.mutation) rows.push({ name: roots.mutation, kind: 'OBJECT', isRoot: 'mutation' });
-    if (roots.subscription)
-      rows.push({ name: roots.subscription, kind: 'OBJECT', isRoot: 'subscription' });
+    for (const operation of ['query', 'mutation', 'subscription'] as const) {
+      const name = roots[operation];
+      if (name) rows.push({ name, kind: 'type', note: operation });
+    }
 
     const pushKind = (typeKind: GraphQLTypeKind, kind: Kind) => {
       for (const t of getTypesByKind(schema, typeKind)) {
         if (!t.name || rootNames.has(t.name)) continue;
-        const row: Row = { name: t.name, kind };
-        if (t.isOneOf) {
-          row.tag = { label: '@oneOf', title: 'Exactly one field must be provided' };
-        } else if (t.specifiedByURL) {
-          row.tag = { label: '@specifiedBy', title: t.specifiedByURL };
-        }
-        rows.push(row);
+        rows.push({
+          name: t.name,
+          kind,
+          // Only input objects are `@oneOf` and only scalars `@specifiedBy`, so
+          // the directive says the kind too.
+          ...(t.isOneOf
+            ? { note: '@oneOf', noteTitle: 'Exactly one field must be provided' }
+            : t.specifiedByURL
+              ? { note: '@specifiedBy', noteTitle: t.specifiedByURL }
+              : { note: kind }),
+        });
       }
     };
 
-    pushKind('OBJECT', 'OBJECT');
-    pushKind('INTERFACE', 'INTERFACE');
-    pushKind('INPUT_OBJECT', 'INPUT');
-    pushKind('ENUM', 'ENUM');
-    pushKind('SCALAR', 'SCALAR');
+    pushKind('OBJECT', 'type');
+    pushKind('INTERFACE', 'interface');
+    pushKind('INPUT_OBJECT', 'input');
+    pushKind('ENUM', 'enum');
+    pushKind('SCALAR', 'scalar');
 
     return rows;
   }, [schema]);
+
+  const matches =
+    schema && sections
+      ? sections.filter(
+          (row) =>
+            filterBySearch(row.name) ||
+            getMembers(schema, row.name).some((field) => filterBySearch(field.name))
+        )
+      : [];
 
   const toggleType = (typeName: string) => {
     setExpandedTypes((prev) => {
@@ -180,49 +196,28 @@ export default function SchemaExplorer({
       elevation="float"
       className="w-64 max-sm:w-full max-sm:h-64 shrink-0 flex flex-col overflow-hidden"
     >
-      {/* Header */}
-      <div className="flex items-center gap-2 px-3 h-10 border-b border-sp-line shrink-0">
+      <div className="flex items-center px-3 h-10 border-b border-sp-line shrink-0">
         <span className="text-sp-13 font-medium text-sp-text">Schema</span>
-        {imported ? (
-          <StatusPill label="IMPORTED" color="var(--color-info)" />
-        ) : (
-          loaded && <StatusPill label="LOADED" color="var(--color-success)" />
-        )}
-        <div className="ml-auto flex items-center gap-0.5">
-          {onImport && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon"
-              onClick={onImport}
-              className="h-6 w-6 p-0 text-sp-muted hover:text-sp-text"
-              aria-label="Load schema file or SDL"
-              title="Load schema (SDL / introspection JSON)"
-            >
-              <FileUp className="h-3.5 w-3.5" />
-            </Button>
-          )}
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onRefresh}
-            disabled={loading || !onRefresh}
-            className="h-6 w-6 p-0 text-sp-muted hover:text-sp-text"
-            aria-label="Refresh schema"
-            title="Re-run introspection against the endpoint"
-          >
-            {loading ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <RefreshCw className="h-3.5 w-3.5" />
+        {schema && (
+          <div className="ml-auto flex items-center gap-0.5">
+            {onDownload && (
+              <HeaderAction icon={Download} label="Download schema" onClick={onDownload} />
             )}
-          </Button>
-        </div>
+            {onImport && <HeaderAction icon={FileUp} label="Load schema file" onClick={onImport} />}
+            {onRefresh && (
+              <HeaderAction
+                icon={RefreshCw}
+                label="Refresh schema"
+                onClick={onRefresh}
+                busy={loading}
+              />
+            )}
+          </div>
+        )}
       </div>
 
       {imported && (
-        <div className="flex items-center gap-1 px-3 h-7 border-b border-sp-line shrink-0 text-sp-11 text-sp-muted">
+        <div className="flex items-center gap-2 px-3 pt-2 shrink-0 text-sp-11 text-sp-muted">
           <span className="truncate" title={importedFrom}>
             {importedFrom}
           </span>
@@ -230,79 +225,69 @@ export default function SchemaExplorer({
             <button
               type="button"
               onClick={onClearImported}
-              className="ml-auto inline-flex items-center gap-0.5 shrink-0 hover:text-sp-text"
-              aria-label="Remove imported schema"
+              className="ml-auto shrink-0 rounded-sp-chip px-1 font-medium text-sp-text hover:bg-sp-hover"
             >
-              <X className="h-3 w-3" />
-              Remove
+              Remove schema
             </button>
           )}
         </div>
       )}
 
-      {/* Filter */}
-      <div className="px-2 py-2 border-b border-sp-line shrink-0">
-        <TextField
-          size="sm"
-          value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
-          placeholder="Filter types…"
-          aria-label="Filter schema types"
-          leadingIcon={<Search className="h-3 w-3" />}
-          className="w-full"
-        />
-      </div>
+      {schema && (
+        <div className="px-2 pt-2 shrink-0">
+          <TextField
+            size="sm"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Filter types and fields"
+            aria-label="Filter schema types"
+            leadingIcon={<Search className="h-3 w-3" />}
+            className="w-full"
+          />
+        </div>
+      )}
 
       {/* Empty state */}
       {!schema && (
-        <div className="flex-1 flex flex-col items-center justify-center gap-2 px-4 py-8 text-center">
+        <div className="flex-1 flex flex-col items-center justify-center gap-3 px-4 py-8 text-center text-sp-12">
           {loading ? (
-            <p className="text-sp-12 text-sp-muted">Loading schema…</p>
+            <p className="text-sp-muted">Loading schema…</p>
           ) : error ? (
-            <div role="alert" className="flex flex-col gap-1.5 text-sp-12">
+            <div role="alert" className="flex flex-col gap-1.5">
               <p className="font-medium text-destructive">Introspection failed</p>
-              <p className="font-mono text-sp-11 text-sp-muted break-words">{error}</p>
-              <p className="text-sp-11 text-sp-muted">
-                Check the URL and Auth/Headers, then retry — or load an SDL / introspection JSON
-                file if the server disables introspection.
-              </p>
-              <div className="flex justify-center gap-1.5">
-                {onRefresh && (
-                  <Button type="button" variant="outline" size="sm" onClick={onRefresh}>
-                    Retry
-                  </Button>
-                )}
-                {onImport && (
-                  <Button type="button" variant="outline" size="sm" onClick={onImport}>
-                    Load file
-                  </Button>
-                )}
-              </div>
+              <p className="text-sp-muted break-words">{error}</p>
             </div>
           ) : (
-            <p className="text-sp-12 text-sp-muted">
-              No schema loaded. Hit refresh to introspect, or load an SDL / introspection JSON file
-              if introspection is disabled.
-            </p>
+            <p className="text-sp-muted">No schema loaded.</p>
+          )}
+          {!loading && (
+            <div className="flex flex-wrap justify-center gap-1.5">
+              {onRefresh && (
+                <Button type="button" variant="outline" size="sm" onClick={onRefresh}>
+                  {error ? 'Retry' : 'Introspect schema'}
+                </Button>
+              )}
+              {onImport && (
+                <Button type="button" variant="outline" size="sm" onClick={onImport}>
+                  Load schema file
+                </Button>
+              )}
+            </div>
           )}
         </div>
       )}
 
       {/* Types list */}
-      {schema && sections && (
+      {schema && (
         <ScrollArea className="flex-1 min-h-0">
           <div className="w-63.5 max-sm:w-full px-2 py-2 flex flex-col gap-0.5">
-            {sections
-              .filter((row) => {
-                if (!searchQuery) return true;
-                if (filterBySearch(row.name)) return true;
-                // also match if any field matches
+            {matches.length === 0 && (
+              <p className="px-1.5 py-1 text-sp-12 text-sp-muted">No types match the filter.</p>
+            )}
+            <ShowMore key={searchQuery} items={matches} limit={TYPE_LIMIT}>
+              {(row) => {
                 const fields = getMembers(schema, row.name);
-                return fields.some((f) => filterBySearch(f.name));
-              })
-              .map((row) => {
-                const fields = getMembers(schema, row.name);
-                const selectable = row.kind !== 'INPUT';
+                const selectable = row.kind !== 'input';
                 const filteredFields = fields.filter((f) =>
                   searchQuery ? filterBySearch(f.name) || filterBySearch(row.name) : true
                 );
@@ -316,8 +301,9 @@ export default function SchemaExplorer({
                     <button
                       type="button"
                       onClick={() => toggleType(row.name)}
+                      disabled={!hasFields}
                       {...(hasFields ? { 'aria-expanded': isExpanded } : {})}
-                      className="flex items-center gap-1.5 w-full text-left px-1.5 h-7 rounded-sp-btn hover:bg-sp-hover transition-colors"
+                      className="flex items-center gap-1.5 w-full text-left px-1.5 h-7 rounded-sp-btn enabled:hover:bg-sp-hover transition-colors"
                     >
                       {hasFields ? (
                         isExpanded ? (
@@ -328,21 +314,13 @@ export default function SchemaExplorer({
                       ) : (
                         <span className="w-3 shrink-0" />
                       )}
-                      <KindBadge kind={row.kind} />
                       <span className="font-mono text-sp-12 text-sp-text truncate">{row.name}</span>
-                      {row.isRoot && (
-                        <span className="ml-auto min-w-0 shrink-[99] truncate text-sp-10 text-sp-dim">
-                          {row.isRoot}
-                        </span>
-                      )}
-                      {row.tag && (
-                        <span
-                          className="ml-auto min-w-0 shrink-[99] truncate text-sp-10 text-sp-dim"
-                          title={row.tag.title}
-                        >
-                          {row.tag.label}
-                        </span>
-                      )}
+                      <span
+                        className="ml-auto min-w-0 shrink-[99] truncate text-sp-11 text-sp-dim"
+                        title={row.noteTitle}
+                      >
+                        {row.note}
+                      </span>
                     </button>
 
                     {isExpanded && hasFields && (
@@ -377,7 +355,8 @@ export default function SchemaExplorer({
                     )}
                   </div>
                 );
-              })}
+              }}
+            </ShowMore>
           </div>
         </ScrollArea>
       )}

@@ -191,8 +191,8 @@ describe('runBuilderStream', () => {
     ]);
     expect(frames.find((f) => f.direction === 'in')?.bytes).toBeGreaterThan(0);
     expect(systemFrames()).toEqual([
-      'stream opened — bidirectional-streaming',
-      'stream completed — OK',
+      'stream opened: bidirectional-streaming',
+      'stream completed: OK',
     ]);
     expect(frames.find((f) => f.direction === 'system')?.bytes).toBeUndefined();
     expect(toast.success).toHaveBeenCalledWith('Stream completed');
@@ -231,7 +231,7 @@ describe('runBuilderStream', () => {
         description: 'Stream error',
       });
       expect(systemFrames().at(-1)).toBe(
-        `stream closed — ${GrpcStatusCode.UNAVAILABLE} Stream error`
+        `stream closed: ${GrpcStatusCode.UNAVAILABLE} Stream error`
       );
       const [entry] = useConsoleStore.getState().entries;
       expect(entry?.scriptLogs).toBeUndefined();
@@ -265,7 +265,7 @@ describe('runBuilderStream', () => {
     });
     expect(run).toHaveBeenCalledTimes(1);
     expect(res.grpcStatus).toBeUndefined();
-    expect(systemFrames().at(-1)).toBe(`stream closed — ${GrpcStatusCode.UNKNOWN} Stream error`);
+    expect(systemFrames().at(-1)).toBe(`stream closed: ${GrpcStatusCode.UNKNOWN} Stream error`);
     expect(useConsoleStore.getState().entries[0]?.request.body).toBeUndefined();
   });
 
@@ -276,7 +276,7 @@ describe('runBuilderStream', () => {
       .mockRejectedValueOnce('plain failure');
     await expect(runBuilderStream(baseArgs(run))).rejects.toThrow('no route');
     await expect(runBuilderStream(baseArgs(run))).rejects.toBe('plain failure');
-    expect(systemFrames()).toEqual(['stream error — no route', 'stream error — plain failure']);
+    expect(systemFrames()).toEqual(['stream error: no route', 'stream error: plain failure']);
     expect(useConsoleStore.getState().entries).toEqual([]);
   });
 });

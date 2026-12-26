@@ -246,7 +246,7 @@ describe('useGrpcReflection', () => {
     expect(result.current.selectedMethod?.name).toBe('Greet');
     expect(onServiceSelected).toHaveBeenCalledTimes(1);
     expect(onMethodSelected).toHaveBeenCalledTimes(1);
-    expect(toast.success).toHaveBeenCalledWith('Services discovered', expect.any(Object));
+    expect(toast.success).toHaveBeenCalledWith('Services loaded');
   });
 
   it('surfaces a warning when discovery succeeds but yields no services', async () => {
@@ -280,7 +280,7 @@ describe('useGrpcReflection', () => {
 
     expect(result.current.result?.success).toBe(false);
     expect(result.current.result?.error).toBe('reflection unsupported');
-    expect(toast.error).toHaveBeenCalledWith('Discovery failed', expect.any(Object));
+    expect(toast.error).toHaveBeenCalledWith('Services not loaded', expect.any(Object));
   });
 
   it('records an error result when discoverServices() throws', async () => {
@@ -294,7 +294,7 @@ describe('useGrpcReflection', () => {
 
     expect(result.current.result?.success).toBe(false);
     expect(result.current.result?.error).toBe('boom');
-    expect(toast.error).toHaveBeenCalledWith('Discovery failed', expect.any(Object));
+    expect(toast.error).toHaveBeenCalledWith('Services not loaded', expect.any(Object));
   });
 
   it('selectService clears the previously selected method', async () => {

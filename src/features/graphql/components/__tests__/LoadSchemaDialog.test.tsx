@@ -22,7 +22,7 @@ describe('LoadSchemaDialog', () => {
   it('loads pasted SDL and clears the editor', () => {
     const { onLoad, textarea } = setup();
     fireEvent.change(textarea, { target: { value: SDL } });
-    fireEvent.click(screen.getByRole('button', { name: 'Load' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Load schema' }));
 
     expect(onLoad).toHaveBeenCalledWith(expect.objectContaining({ sdl: SDL, source: 'sdl' }), 1);
     expect(textarea.value).toBe('');
@@ -31,7 +31,7 @@ describe('LoadSchemaDialog', () => {
   it('shows the parse error for pasted text, and clears it once the user edits', () => {
     const { onLoad, textarea } = setup();
     fireEvent.change(textarea, { target: { value: 'type Query {' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Load' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Load schema' }));
 
     expect(onLoad).not.toHaveBeenCalled();
     expect(screen.getByRole('alert').textContent).toMatch(/^Syntax Error/);
@@ -94,7 +94,7 @@ describe('LoadSchemaDialog', () => {
   it('resets the draft and error when the dialog is dismissed', () => {
     const { onOpenChange, textarea } = setup();
     fireEvent.change(textarea, { target: { value: 'type Query {' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Load' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Load schema' }));
     expect(screen.getByRole('alert')).toBeTruthy();
 
     fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' });

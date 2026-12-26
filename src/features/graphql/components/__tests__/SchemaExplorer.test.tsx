@@ -9,49 +9,49 @@ const schema = importedSchemaToResult(
 ).schema;
 
 describe('SchemaExplorer import controls', () => {
-  it('shows the IMPORTED pill and provenance instead of LOADED for an imported schema', () => {
+  it('shows where a loaded schema came from', () => {
     const onClearImported = vi.fn();
     render(
       <SchemaExplorer
         schema={schema}
-        loaded
         importedFrom="From api.graphqls"
         onClearImported={onClearImported}
       />
     );
 
-    expect(screen.getByText('IMPORTED')).toBeTruthy();
-    expect(screen.queryByText('LOADED')).toBeNull();
     expect(screen.getByText('From api.graphqls')).toBeTruthy();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Remove imported schema' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Remove schema' }));
     expect(onClearImported).toHaveBeenCalledTimes(1);
   });
 
   it('shows provenance without a Remove control when clearing is not offered', () => {
     render(<SchemaExplorer schema={schema} importedFrom="From pasted SDL" />);
     expect(screen.getByText('From pasted SDL')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: 'Remove imported schema' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Remove schema' })).toBeNull();
   });
 
-  it('shows LOADED for an introspected schema and no pill before one is loaded', () => {
-    const { rerender } = render(<SchemaExplorer schema={schema} loaded />);
-    expect(screen.getByText('LOADED')).toBeTruthy();
-    expect(screen.queryByText('IMPORTED')).toBeNull();
+  it('says when no schema is loaded, and offers the filter and actions once one is', () => {
+    const onDownload = vi.fn();
+    const { rerender } = render(<SchemaExplorer schema={null} onDownload={onDownload} />);
+    expect(screen.getByText('No schema loaded.')).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Download schema' })).toBeNull();
 
-    rerender(<SchemaExplorer schema={null} />);
-    expect(screen.queryByText('LOADED')).toBeNull();
-    expect(screen.getByText(/load an SDL \/ introspection JSON file/)).toBeTruthy();
+    rerender(<SchemaExplorer schema={schema} onDownload={onDownload} />);
+    expect(screen.queryByText('No schema loaded.')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Download schema' }));
+    expect(onDownload).toHaveBeenCalledTimes(1);
   });
 
   it('offers the Load schema button only when an import handler is given', () => {
     const onImport = vi.fn();
     const { rerender } = render(<SchemaExplorer schema={null} onImport={onImport} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Load schema file or SDL' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Load schema file' }));
     expect(onImport).toHaveBeenCalledTimes(1);
 
     rerender(<SchemaExplorer schema={null} />);
-    expect(screen.queryByRole('button', { name: 'Load schema file or SDL' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Load schema file' })).toBeNull();
   });
 });
 
@@ -102,8 +102,8 @@ describe('SchemaExplorer type list', () => {
     for (const name of ['Node', 'User', 'UserFilter', 'Role', 'DateTime']) {
       expect(typeRow(name)).toBeTruthy();
     }
-    for (const badge of ['INTERFACE', 'INPUT', 'ENUM', 'SCALAR']) {
-      expect(screen.getAllByText(badge).length).toBeGreaterThan(0);
+    for (const kind of ['type', 'interface', 'input', 'enum', 'scalar']) {
+      expect(screen.getAllByText(kind).length).toBeGreaterThan(0);
     }
   });
 
@@ -141,19 +141,36 @@ describe('SchemaExplorer type list', () => {
 
     fireEvent.change(filter, { target: { value: 'no-such-thing' } });
     expect(screen.queryByText('Query', { selector: 'span.font-mono' })).toBeNull();
+    expect(screen.getByText('No types match the filter.')).toBeTruthy();
+  });
+
+  it('caps a long list of types', () => {
+    const types = Array.from({ length: 130 }, (_, i) => `type T${i} { id: ID }`).join('\n');
+    const long = importedSchemaToResult(
+      { sdl: `type Query { a: T0 }\n${types}`, source: 'sdl', importedAt: 1 },
+      'https://api.example/graphql'
+    ).schema;
+    render(<SchemaExplorer schema={long} />);
+    expect(screen.queryByText('T129')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /^Show \d+ more$/ }));
+    expect(screen.getByText('T129')).toBeTruthy();
   });
 
   it('shows a loading state and disables refresh while introspecting', () => {
     const onRefresh = vi.fn();
     const { rerender } = render(<SchemaExplorer schema={null} loading onRefresh={onRefresh} />);
     expect(screen.getByText('Loading schema…')).toBeTruthy();
+
+    rerender(<SchemaExplorer schema={schema} loading onRefresh={onRefresh} />);
     expect(
       (screen.getByRole('button', { name: 'Refresh schema' }) as HTMLButtonElement).disabled
     ).toBe(true);
 
-    rerender(<SchemaExplorer schema={null} onRefresh={onRefresh} />);
+    rerender(<SchemaExplorer schema={schema} onRefresh={onRefresh} />);
     fireEvent.click(screen.getByRole('button', { name: 'Refresh schema' }));
-    expect(onRefresh).toHaveBeenCalledTimes(1);
+    rerender(<SchemaExplorer schema={null} onRefresh={onRefresh} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Introspect schema' }));
+    expect(onRefresh).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -216,7 +233,7 @@ describe('SchemaExplorer extended introspection metadata', () => {
 });
 
 describe('SchemaExplorer — introspection errors + a11y', () => {
-  it('shows the introspection error with Retry / Load file actions', () => {
+  it('shows the introspection error with Retry / Load schema file actions', () => {
     const onRefresh = vi.fn();
     const onImport = vi.fn();
     render(
@@ -232,7 +249,7 @@ describe('SchemaExplorer — introspection errors + a11y', () => {
     expect(alert.textContent).toContain('HTTP 401 Unauthorized');
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(onRefresh).toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Load file' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Load schema file' }));
     expect(onImport).toHaveBeenCalled();
   });
 

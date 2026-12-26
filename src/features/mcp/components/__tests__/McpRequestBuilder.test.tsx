@@ -1,4 +1,5 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { McpConnection } from '@/features/mcp/store/useMcpStore';
 import type { McpRequest, McpServerCapabilities, McpToolDescriptor } from '@/types';
@@ -73,8 +74,10 @@ vi.mock('@/features/mcp/components/McpConnectionPanel', () => ({
     onUrlChange,
     onTransportChange,
     onHeadersChange,
+    roots,
   }: {
     connection: McpConnection;
+    roots?: { editor: ReactNode };
     onConnect: () => Promise<void>;
     onDisconnect: () => Promise<void>;
     onRefresh: () => Promise<void>;
@@ -85,6 +88,7 @@ vi.mock('@/features/mcp/components/McpConnectionPanel', () => ({
   }) => (
     <div>
       <span>{`${connection.id}:${connection.status}`}</span>
+      {roots?.editor}
       <button type="button" onClick={() => void onConnect()}>
         Connect
       </button>
@@ -314,13 +318,10 @@ describe('McpRequestBuilder client ownership', () => {
     vi.stubGlobal('electron', { isElectron: true });
     try {
       render(<McpRequestBuilder />);
-      fireEvent.click(screen.getByRole('button', { name: 'Roots' }));
       fireEvent.click(screen.getByRole('button', { name: 'Add root' }));
       expect(screen.getByLabelText('Root 1 URI')).toBeInTheDocument();
 
       openSecondTab();
-      const roots = screen.getByRole('button', { name: 'Roots' });
-      if (roots.getAttribute('aria-expanded') === 'false') fireEvent.click(roots);
       expect(screen.queryByLabelText('Root 1 URI')).toBeNull();
       expect(screen.getByRole('button', { name: 'Save roots' })).toBeDisabled();
     } finally {

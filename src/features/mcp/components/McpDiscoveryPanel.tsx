@@ -1,6 +1,6 @@
-import { classifyMcpOutcome } from '@shared/protocol/mcp-result';
+import { classifyMcpOutcome, type McpOutcomeKind } from '@shared/protocol/mcp-result';
 import { mcpToolDisplayName } from '@shared/protocol/mcp-tool-descriptor';
-import { BellOff, BellRing, PanelLeftClose, Trash2 } from 'lucide-react';
+import { PanelLeftClose } from 'lucide-react';
 import { useState } from 'react';
 import { LogEmpty } from '@/components/shared/messageLog/LogParts';
 import { Button } from '@/components/ui/button';
@@ -11,9 +11,8 @@ import { McpTemplatesPanel } from '@/features/mcp/components/McpTemplatesPanel';
 import { McpToolHintBadges } from '@/features/mcp/components/McpToolHintBadges';
 import type { McpNotificationEntry } from '@/features/mcp/lib/mcpNotifications';
 import type { McpInvocationLog } from '@/features/mcp/store/useMcpStore';
-import { cn } from '@/lib/shared/utils';
+import { cn, formatTime } from '@/lib/shared/utils';
 import type {
-  McpJsonSchema,
   McpPromptDescriptor,
   McpResourceDescriptor,
   McpResourceTemplateDescriptor,
@@ -61,8 +60,12 @@ interface McpDiscoveryPanelProps {
 }
 
 /** Empty list copy: "connect first" vs "this server has none". */
-function emptyHint(connected: boolean, noun: string): string {
-  return connected ? `This server exposes no ${noun}.` : `Connect to a server to list ${noun}.`;
+function EmptyList({ connected, noun }: { connected: boolean; noun: string }) {
+  return (
+    <LogEmpty>
+      {connected ? `This server has no ${noun}.` : `Connect to a server to list its ${noun}.`}
+    </LogEmpty>
+  );
 }
 
 /** MCP capability browser. Selection stays in the builder so the invoke form remains visible beside it. */
@@ -162,10 +165,6 @@ export function McpDiscoveryPanel({
   );
 }
 
-function countArgs(schema: McpJsonSchema | undefined): number {
-  return schema?.properties ? Object.keys(schema.properties).length : 0;
-}
-
 function ToolList({
   tools,
   selected,
@@ -179,7 +178,7 @@ function ToolList({
 }) {
   const [filter, setFilter] = useState('');
   if (tools.length === 0) {
-    return <EmptyState title="No tools" hint={emptyHint(connected, 'tools')} />;
+    return <EmptyList connected={connected} noun="tools" />;
   }
   const query = filter.trim().toLowerCase();
   const shown = tools.filter((tool) =>
@@ -204,7 +203,6 @@ function ToolList({
         )}
         {shown.map((tool) => {
           const isSelected = selected === tool.name;
-          const argCount = countArgs(tool.inputSchema);
           return (
             <button
               key={tool.name}
@@ -215,20 +213,13 @@ function ToolList({
                 isSelected ? 'bg-sp-active' : 'hover:bg-sp-hover'
               )}
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="font-mono font-semibold text-sp-12 text-sp-text truncate">
-                    {mcpToolDisplayName(tool)}
-                  </span>
-                </div>
-                <span className="sp-label shrink-0">
-                  {argCount} {argCount === 1 ? 'arg' : 'args'}
-                </span>
+              <div className="font-mono font-semibold text-sp-12 text-sp-text truncate">
+                {mcpToolDisplayName(tool)}
               </div>
               {tool.title && tool.title !== tool.name && (
                 <div className="mt-0.5 font-mono text-sp-11 text-sp-dim truncate">{tool.name}</div>
               )}
-              <McpToolHintBadges tool={tool} className="mt-1" />
+              <McpToolHintBadges tool={tool} destructiveOnly className="mt-1" />
               {tool.description && (
                 <div className="mt-1 text-sp-11-5 text-sp-muted line-clamp-2">
                   {tool.description}
@@ -274,7 +265,7 @@ function ResourceList({
   };
 
   if (resources.length === 0) {
-    return <EmptyState title="No resources" hint={emptyHint(connected, 'resources')} />;
+    return <EmptyList connected={connected} noun="resources" />;
   }
   return (
     <ScrollArea fitWidth className="h-full">
@@ -301,7 +292,7 @@ function ResourceList({
                 variant="outline"
                 onClick={() => handleRead(resource.uri)}
                 loading={reading === resource.uri}
-                className="h-6 px-2 text-sp-11 rounded-sp-btn shrink-0"
+                className="shrink-0"
               >
                 Read
               </Button>
@@ -309,7 +300,6 @@ function ResourceList({
             {resource.description && (
               <p className="text-sp-11-5 text-sp-muted line-clamp-2">{resource.description}</p>
             )}
-            {resource.mimeType && <span className="sp-label inline-flex">{resource.mimeType}</span>}
           </div>
         ))}
       </div>
@@ -328,7 +318,6 @@ function SubscribeToggle({
   busy: boolean;
   onToggle: (uri: string, subscribe: boolean) => Promise<void>;
 }) {
-  const Icon = subscribed ? BellOff : BellRing;
   return (
     <Button
       size="sm"
@@ -337,10 +326,9 @@ function SubscribeToggle({
       loading={busy}
       aria-pressed={subscribed}
       aria-label={subscribed ? `Unsubscribe from ${uri}` : `Subscribe to ${uri}`}
-      title={subscribed ? 'Stop receiving updates' : 'Receive resources/updated notifications'}
-      className="h-6 px-2 text-sp-11 rounded-sp-btn shrink-0"
+      title={subscribed ? 'Stop receiving updates' : 'Show an event when this resource changes'}
+      className="shrink-0"
     >
-      <Icon className="h-3 w-3" />
       {subscribed ? 'Unsubscribe' : 'Subscribe'}
     </Button>
   );
@@ -358,14 +346,13 @@ function PromptList({
   connected: boolean;
 }) {
   if (prompts.length === 0) {
-    return <EmptyState title="No prompts" hint={emptyHint(connected, 'prompts')} />;
+    return <EmptyList connected={connected} noun="prompts" />;
   }
   return (
     <ScrollArea fitWidth className="h-full">
       <div className="p-2 space-y-1">
         {prompts.map((prompt) => {
           const isSelected = selected === prompt.name;
-          const argCount = prompt.arguments?.length ?? 0;
           return (
             <button
               key={prompt.name}
@@ -376,15 +363,8 @@ function PromptList({
                 isSelected ? 'bg-sp-active' : 'hover:bg-sp-hover'
               )}
             >
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-1.5 min-w-0">
-                  <span className="font-mono font-semibold text-sp-12 text-sp-text truncate">
-                    {prompt.name}
-                  </span>
-                </div>
-                <span className="sp-label shrink-0">
-                  {argCount} {argCount === 1 ? 'arg' : 'args'}
-                </span>
+              <div className="font-mono font-semibold text-sp-12 text-sp-text truncate">
+                {prompt.name}
               </div>
               {prompt.description && (
                 <div className="mt-1 text-sp-11-5 text-sp-muted line-clamp-2">
@@ -399,85 +379,50 @@ function PromptList({
   );
 }
 
-function LogList({ log, onClear }: { log: McpInvocationLog[]; onClear: () => void }) {
-  return (
-    <div className="flex flex-col h-full min-h-0">
-      <div className="flex items-center justify-between px-3 h-9 border-b border-sp-line shrink-0">
-        <span className="sp-label">{log.length} CALLS</span>
-        <button
-          type="button"
-          onClick={onClear}
-          disabled={log.length === 0}
-          className="inline-flex items-center gap-1 text-sp-11 text-sp-muted hover:text-sp-text disabled:opacity-50"
-        >
-          <Trash2 className="h-3 w-3" /> Clear
-        </button>
-      </div>
-      {log.length === 0 ? (
-        <EmptyState title="No calls yet" hint="Invoke a tool or resource to see calls." />
-      ) : (
-        <ScrollArea fitWidth className="flex-1 min-h-0">
-          <div className="p-2 space-y-1">
-            {log.map((entry) => {
-              const kind = classifyMcpOutcome(entry);
-              const ok = kind === 'ok';
-              const cancelled = entry.cancelled === true;
-              return (
-                <div key={entry.id} className="rounded-sp-btn bg-sp-surface-lo px-2.5 py-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <code className="font-mono text-sp-11-5 text-sp-text truncate">
-                      {entry.method}
-                    </code>
-                    <span
-                      className="font-mono text-sp-10 font-bold shrink-0"
-                      style={{
-                        color: cancelled
-                          ? 'var(--color-warning)'
-                          : ok
-                            ? 'var(--color-success)'
-                            : 'var(--color-danger)',
-                      }}
-                    >
-                      {cancelled
-                        ? 'CANCELLED'
-                        : kind === 'ok'
-                          ? 'OK'
-                          : kind === 'tool-error'
-                            ? 'TOOL ERR'
-                            : 'ERR'}
-                    </span>
-                  </div>
-                  {entry.warning && (
-                    <div
-                      className="mt-0.5 text-sp-11 font-mono break-words"
-                      style={{ color: 'var(--color-warning)' }}
-                    >
-                      {entry.warning}
-                    </div>
-                  )}
-                  <div className="flex items-center justify-between gap-2 mt-0.5">
-                    <span className="text-sp-10 text-sp-dim font-mono tabular-nums">
-                      {new Date(entry.timestamp).toLocaleTimeString()}
-                    </span>
-                    <span className="text-sp-10 text-sp-dim font-mono tabular-nums">
-                      {entry.durationMs.toFixed(0)}ms
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </ScrollArea>
-      )}
-    </div>
-  );
-}
+/** Outcome words of a logged call; a call that worked says nothing. */
+const FAILURE_LABEL: Record<McpOutcomeKind, string | null> = {
+  ok: null,
+  'tool-error': 'Tool error',
+  'protocol-error': 'Failed',
+};
 
-function EmptyState({ title, hint }: { title: string; hint?: string }) {
+function LogList({ log, onClear }: { log: McpInvocationLog[]; onClear: () => void }) {
+  if (log.length === 0) return <LogEmpty>No calls yet.</LogEmpty>;
   return (
-    <LogEmpty>
-      {title}
-      {hint && <span className="mt-1 block text-sp-11-5 text-sp-dim">{hint}</span>}
-    </LogEmpty>
+    <div className="flex h-full min-h-0 flex-col">
+      <div className="flex shrink-0 justify-end px-2 pt-1">
+        <Button size="sm" variant="ghost" onClick={onClear}>
+          Clear log
+        </Button>
+      </div>
+      <ScrollArea fitWidth className="min-h-0 flex-1">
+        <div className="space-y-1 p-2">
+          {log.map((entry) => {
+            const cancelled = entry.cancelled === true;
+            const failure = cancelled ? 'Cancelled' : FAILURE_LABEL[classifyMcpOutcome(entry)];
+            return (
+              <div key={entry.id} className="rounded-sp-btn bg-sp-surface-lo px-2.5 py-1.5">
+                <div className="flex items-center justify-between gap-2">
+                  <code className="truncate font-mono text-sp-11-5 text-sp-text">
+                    {entry.method}
+                  </code>
+                  <span className="shrink-0 font-mono text-sp-11 text-sp-muted tabular-nums">
+                    {formatTime(entry.durationMs)}
+                  </span>
+                </div>
+                {failure && (
+                  <div className={cn('text-sp-11', cancelled ? 'text-warning' : 'text-danger')}>
+                    {failure}
+                  </div>
+                )}
+                {entry.warning && (
+                  <div className="text-sp-11 break-words text-warning">{entry.warning}</div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </ScrollArea>
+    </div>
   );
 }

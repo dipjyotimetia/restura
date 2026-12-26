@@ -177,7 +177,7 @@ test.describe('Desktop gRPC through a proxy', () => {
       await switchMode(page, 'grpc');
       const url = `http://upstream.localhost:${target.port}`;
       await page.getByRole('textbox', { name: 'gRPC server URL' }).fill(url);
-      await page.getByRole('button', { name: 'Discover', exact: true }).click();
+      await page.getByRole('button', { name: 'Load services', exact: true }).click();
       await expect(page.getByText('acme.orders.v1.Orders').first()).toBeVisible();
       // The answer, trailers and end of a call arrive in one packet: only the
       // Electron runtime lost them, so no unit test can stand in for this.

@@ -33,10 +33,12 @@ describe('mcpNumberRangeError', () => {
 });
 
 describe('McpArgumentField', () => {
-  it('shows the required badge and description', () => {
+  it('says that a value is required and keeps the description in a tip', async () => {
     setup({ required: true, description: 'Pick one' });
-    expect(screen.getByText('REQUIRED')).toBeInTheDocument();
-    expect(screen.getByText('Pick one')).toBeInTheDocument();
+    expect(screen.getByText('required')).toBeInTheDocument();
+    expect(screen.queryByText('Pick one')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'About arg' }));
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('Pick one');
   });
 
   it('renders a required enum with a Choose prompt and reports the selection', () => {
@@ -46,9 +48,9 @@ describe('McpArgumentField', () => {
     expect(onChange).toHaveBeenCalledWith('b');
   });
 
-  it('offers "(not set)" for an optional enum but no blank option once a required value is chosen', () => {
+  it('offers "Not set" for an optional enum but no blank option once a required value is chosen', () => {
     setup({ enumValues: ['a'] });
-    expect(screen.getByRole('option', { name: '(not set)' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: 'Not set' })).toBeInTheDocument();
   });
 
   it('omits the blank option for a required enum with a valid selection', () => {
@@ -56,16 +58,17 @@ describe('McpArgumentField', () => {
     expect(screen.queryByRole('option', { name: 'Choose…' })).toBeNull();
   });
 
-  it('renders booleans as a switch that emits true/false and shows state text', () => {
+  it('renders booleans as a switch that emits true/false', () => {
     const onChange = setup({ type: 'boolean' }, { value: 'false' });
-    expect(screen.getByText('false')).toBeInTheDocument();
+    expect(screen.queryByText('Not set')).toBeNull();
+    expect(screen.getByRole('switch', { name: 'arg' })).not.toBeChecked();
     fireEvent.click(screen.getByRole('switch', { name: 'arg' }));
     expect(onChange).toHaveBeenCalledWith('true');
   });
 
-  it('says "not set" for a boolean with no value', () => {
+  it('says "Not set" for a boolean with no value', () => {
     setup({ type: 'boolean' });
-    expect(screen.getByText('not set')).toBeInTheDocument();
+    expect(screen.getByText('Not set')).toBeInTheDocument();
   });
 
   it.each([
@@ -85,7 +88,7 @@ describe('McpArgumentField', () => {
     const input = screen.getByLabelText('arg');
     expect(input).not.toHaveAttribute('type', 'number');
     expect(input).toHaveAttribute('inputmode', 'numeric');
-    expect(screen.getByText('Between 1 and 9')).toBeInTheDocument();
+    expect(screen.getByText('integer, 1 to 9')).toBeInTheDocument();
     fireEvent.change(input, { target: { value: '{{limit}}' } });
     expect(onChange).toHaveBeenCalledWith('{{limit}}');
   });
@@ -93,12 +96,12 @@ describe('McpArgumentField', () => {
   it('uses a decimal keyboard for number fields and describes one-sided bounds', () => {
     setup({ type: 'number', minimum: 0 });
     expect(screen.getByLabelText('arg')).toHaveAttribute('inputmode', 'decimal');
-    expect(screen.getByText('At least 0')).toBeInTheDocument();
+    expect(screen.getByText('number, at least 0')).toBeInTheDocument();
   });
 
   it('describes a maximum-only bound', () => {
     setup({ type: 'number', maximum: 4 });
-    expect(screen.getByText('At most 4')).toBeInTheDocument();
+    expect(screen.getByText('number, at most 4')).toBeInTheDocument();
   });
 
   it('masks sensitive fields and warns', () => {

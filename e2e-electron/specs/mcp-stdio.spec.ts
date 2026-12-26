@@ -74,7 +74,7 @@ test.describe('Desktop MCP stdio transport', () => {
     await page
       .getByPlaceholder('Command, e.g. npx or /usr/local/bin/my-mcp-server')
       .fill(process.execPath);
-    await page.getByRole('button', { name: /Launch settings/ }).click();
+    await page.getByRole('button', { name: /^Options/ }).click();
     await page.getByLabel('stdio arguments').fill(FIXTURE);
 
     await page.getByRole('button', { name: /Connect/i }).click();

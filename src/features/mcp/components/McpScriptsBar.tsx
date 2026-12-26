@@ -1,3 +1,4 @@
+import { HelpTip } from '@/components/ui/spatial';
 import { ScriptsDrawer } from '@/features/scripts/components/ScriptsDrawer';
 import type { McpRequest } from '@/types';
 
@@ -18,7 +19,11 @@ export function McpScriptsBar({ request, onChange }: McpScriptsBarProps) {
       testScript={request.testScript ?? ''}
       onPreRequestScriptChange={(preRequestScript) => onChange({ preRequestScript })}
       onTestScriptChange={(testScript) => onChange({ testScript })}
-      hint="Runs with each tool call, prompt or resource read"
+      hint={
+        <HelpTip label="scripts">
+          Scripts run with each tool call, prompt and resource read made from this tab.
+        </HelpTip>
+      }
     />
   );
 }

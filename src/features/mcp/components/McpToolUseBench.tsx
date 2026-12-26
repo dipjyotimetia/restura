@@ -6,7 +6,7 @@ import {
   type ToolUseBenchReport,
   type ToolUseProbe,
 } from '@shared/ai-lab/mcpToolUseBench';
-import { Bot, X } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
@@ -16,6 +16,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { HelpTip } from '@/components/ui/spatial';
 import { buildModelOptions } from '@/features/ai-lab/lib/modelOptions';
 import { useAiLabStore } from '@/features/ai-lab/store/useAiLabStore';
 import type { AiLabProviderConfig } from '@/features/ai-lab/types';
@@ -49,7 +50,7 @@ function BenchReport({ report }: { report: ToolUseBenchReport }) {
         calls had arguments that match the tool's input schema ({s.argsValid} of {s.argsChecked}).
         {s.noCall > 0 && ` ${s.noCall} answered without calling a tool.`}
       </p>
-      <p className="text-sp-dim">
+      <p className="text-sp-muted">
         Scoring used {s.promptTokens + s.completionTokens} tokens,{' '}
         {s.costUnknown
           ? 'cost not fully known for this model'
@@ -86,12 +87,12 @@ function BenchReport({ report }: { report: ToolUseBenchReport }) {
                   <span className="font-mono"> ({r.chosen})</span>
                 )}
                 {r.args === 'invalid' && (
-                  <span className="block text-sp-dim">arguments: {r.argsIssue}</span>
+                  <span className="block text-sp-muted">arguments: {r.argsIssue}</span>
                 )}
                 {r.args === 'not-json' && (
-                  <span className="block text-sp-dim">arguments are not JSON</span>
+                  <span className="block text-sp-muted">arguments are not JSON</span>
                 )}
-                {r.error && <span className="block text-sp-dim">{r.error}</span>}
+                {r.error && <span className="block text-sp-muted">{r.error}</span>}
               </td>
             </tr>
           ))}
@@ -162,24 +163,26 @@ export function McpToolUseBench({ tools, makeModel = desktopToolUseModel }: McpT
   };
 
   return (
-    <section className="flex flex-col gap-2 border-t border-sp-border pt-3" aria-labelledby="tub">
-      <h3 id="tub" className="flex items-center gap-1.5 text-sp-13 font-medium">
-        <Bot className="h-3.5 w-3.5" aria-hidden="true" /> Model tool-use score
-      </h3>
-      <p className="text-sp-12 text-sp-dim">
-        A model writes one request per tool without naming it, then each request goes to the model
-        with all the tools attached. No tool runs; only the model's choice and arguments are scored.
-      </p>
+    <section className="flex flex-col gap-2 border-t border-sp-line pt-3" aria-labelledby="tub">
+      <div className="flex items-center gap-1">
+        <h3 id="tub" className="text-sp-13 font-medium">
+          Model tool-use score
+        </h3>
+        <HelpTip label="model tool-use score">
+          A model writes one request per tool without naming it, then gets each request with all the
+          tools attached. No tool runs. Only the model&rsquo;s choice and arguments are scored.
+        </HelpTip>
+      </div>
       {tools.length === 0 ? (
-        <p className="text-sp-12 text-sp-dim">Connect and discover tools first.</p>
+        <p className="text-sp-12 text-sp-muted">Connect to the server first.</p>
       ) : options.length === 0 ? (
-        <p className="text-sp-12 text-sp-dim">Add a provider in AI Lab to score a model.</p>
+        <p className="text-sp-12 text-sp-muted">Add a provider in AI Lab to score a model.</p>
       ) : (
         <>
           {tools.length > benched.length && (
-            <p className="text-sp-12 text-sp-dim">
-              Benching the first {benched.length} of {tools.length} tools: one model call carries at
-              most {MAX_AGENT_TOOLS_PER_CALL}.
+            <p className="text-sp-12 text-sp-muted">
+              Only the first {benched.length} of {tools.length} tools are scored, the most that one
+              model call can carry.
             </p>
           )}
           <div className="flex flex-wrap items-center gap-2">
@@ -202,15 +205,18 @@ export function McpToolUseBench({ tools, makeModel = desktopToolUseModel }: McpT
               loading={busy === 'probes'}
               onClick={() => void start('probes')}
             >
-              Write probes
+              Write requests
             </Button>
             <Button
+              variant="outline"
               size="sm"
               disabled={!option || busy !== null || probes.length === 0}
               loading={busy === 'score'}
               onClick={() => void start('score')}
             >
-              Score {probes.length > 0 ? `${probes.length} probes` : ''}
+              {probes.length > 0
+                ? `Score ${probes.length} request${probes.length === 1 ? '' : 's'}`
+                : 'Score requests'}
             </Button>
             {busy && (
               <Button variant="ghost" size="sm" onClick={() => abortRef.current?.abort()}>
@@ -218,20 +224,20 @@ export function McpToolUseBench({ tools, makeModel = desktopToolUseModel }: McpT
               </Button>
             )}
             {progress && busy === 'score' && (
-              <span className="text-sp-12 text-sp-dim">
-                {progress[0]} / {progress[1]}
+              <span className="text-sp-12 text-sp-muted">
+                {progress[0]} of {progress[1]}
               </span>
             )}
           </div>
           {probes.length > 0 && (
-            <ul className="flex flex-col gap-1 text-sp-12" aria-label="Probes">
+            <ul className="flex flex-col gap-1 text-sp-12" aria-label="Requests to score">
               {occurrenceKeys(probes, (p) => `${p.tool}\0${p.request}`).map(([k, p, i]) => (
                 <li key={k} className="flex items-start gap-2">
                   <span className="font-mono text-sp-muted">{p.tool}</span>
                   <span className="flex-1">{p.request}</span>
                   <button
                     type="button"
-                    aria-label={`Remove probe ${i + 1}`}
+                    aria-label={`Remove request ${i + 1}`}
                     disabled={busy !== null}
                     onClick={() => setProbes((prev) => prev.filter((_, j) => j !== i))}
                   >
@@ -244,7 +250,7 @@ export function McpToolUseBench({ tools, makeModel = desktopToolUseModel }: McpT
         </>
       )}
       {error && (
-        <div role="alert" className="text-sp-12 text-[var(--color-danger)]">
+        <div role="alert" className="text-sp-12 text-danger">
           {error}
         </div>
       )}

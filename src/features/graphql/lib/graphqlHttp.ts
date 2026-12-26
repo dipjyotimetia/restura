@@ -192,6 +192,6 @@ export function stoppedSnapshotResponse(
   return {
     ...snapshot,
     partial: false,
-    bodyNotice: `Incremental delivery ${reason} — showing the partial result received before the request stopped.`,
+    bodyNotice: `Incremental delivery ${reason}. This is the partial result received before the request stopped.`,
   };
 }

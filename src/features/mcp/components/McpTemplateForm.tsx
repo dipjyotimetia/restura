@@ -1,5 +1,5 @@
-import { Play } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { LogEmpty } from '@/components/shared/messageLog/LogParts';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { McpArgumentField } from '@/features/mcp/components/McpArgumentField';
@@ -44,10 +44,8 @@ export function McpTemplateForm({ template, onRead, onComplete }: McpTemplateFor
 
   if (!template || !uriTemplate) {
     return (
-      <div className="flex-1 grid place-items-center">
-        <div className="text-center text-sp-muted text-sp-12">
-          Select a resource template to fill in its parameters.
-        </div>
+      <div className="min-h-0 flex-1">
+        <LogEmpty>Choose a template.</LogEmpty>
       </div>
     );
   }
@@ -74,23 +72,16 @@ export function McpTemplateForm({ template, onRead, onComplete }: McpTemplateFor
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex items-center justify-between gap-2 px-3 h-10 border-b border-sp-line shrink-0">
+      <div className="flex items-center justify-between gap-2 px-3 h-10 shrink-0">
         <span className="font-mono font-semibold text-sp-13 text-sp-text truncate">
           {template.name}
         </span>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={handleRead}
-          loading={running}
-          className="h-7 px-3 text-sp-12 rounded-sp-btn"
-        >
-          <Play className="h-3.5 w-3.5" />
-          Read
+        <Button size="sm" onClick={handleRead} loading={running} className="shrink-0">
+          Read resource
         </Button>
       </div>
       <ScrollArea fitWidth className="flex-1 min-h-0">
-        <div className="p-3 space-y-3">
+        <div className="space-y-4 px-3 pb-3">
           {template.description && (
             <p className="text-sp-12 text-sp-muted">{template.description}</p>
           )}
@@ -104,7 +95,7 @@ export function McpTemplateForm({ template, onRead, onComplete }: McpTemplateFor
             </code>
           </div>
           {names.length === 0 ? (
-            <div className="text-sp-12 text-sp-muted">This template has no parameters.</div>
+            <p className="text-sp-12 text-sp-muted">This template has no parameters.</p>
           ) : (
             names.map((name) => (
               <McpArgumentField

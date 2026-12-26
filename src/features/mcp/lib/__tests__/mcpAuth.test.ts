@@ -75,7 +75,7 @@ describe('buildMcpConnectAuth — web harness (#896)', () => {
   it('fails closed with a re-entry hint when the credential is empty (e.g. after reload)', () => {
     const out = build({ type: 'bearer', bearer: { token: { kind: 'inline', value: '' } } });
     expect(out.ok).toBe(false);
-    expect(!out.ok && out.error).toMatch(/re-enter/);
+    expect(!out.ok && out.error).toMatch(/Enter it again/);
   });
 
   it('sends basic with an empty username when a password is present, as the CLI does', () => {

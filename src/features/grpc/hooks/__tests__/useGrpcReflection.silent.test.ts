@@ -135,8 +135,8 @@ describe('useGrpcReflection silent paths', () => {
     await act(async () => {
       await result.current.discover(false);
     });
-    expect(toast.error).toHaveBeenCalledWith('Discovery failed', {
-      description: 'Failed to discover services via reflection',
+    expect(toast.error).toHaveBeenCalledWith('Services not loaded', {
+      description: 'Could not load the services with reflection',
     });
   });
 
@@ -226,15 +226,13 @@ describe('useGrpcReflection selection restore', () => {
     expect(onMethodSelected).not.toHaveBeenCalled();
   });
 
-  it('summarises the discovered service and method counts', async () => {
+  it('says when the services are loaded', async () => {
     discoverMock.mockResolvedValueOnce(ok(services));
     const { result } = renderHook(() => useGrpcReflection({ url: URL, autoDiscover: false }));
     await act(async () => {
       await result.current.discover(false);
     });
-    expect(toast.success).toHaveBeenCalledWith('Services discovered', {
-      description: 'Found 2 service(s) with 4 method(s)',
-    });
+    expect(toast.success).toHaveBeenCalledWith('Services loaded');
   });
 
   it('selectMethod notifies the parent and tracks the choice', () => {

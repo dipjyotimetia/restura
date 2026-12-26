@@ -3,7 +3,7 @@
  * lib/subscriptionAuth (inherited auth, unapplied warnings) and the Auth tab
  * shows where subscription credentials go plus an UnappliedAuthNotice.
  */
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AuthConfig, Collection, HttpRequest } from '@/types';
 
@@ -170,11 +170,21 @@ describe('GraphQLRequestBuilder — subscription auth', () => {
     expect(headers.Authorization).toBeUndefined();
 
     fireEvent.click(screen.getByRole('tab', { name: /Auth/ }));
-    expect(screen.getByTestId('subscription-auth-notice')).toHaveTextContent(
-      /connection_init payload/
-    );
+    // Nothing goes out, so where it would go is not worth saying.
+    expect(screen.getByTestId('subscription-auth-notice')).not.toHaveTextContent(/connection_init/);
     expect(screen.getByTestId('subscription-unapplied-auth')).toHaveTextContent(/desktop app/);
     expect(screen.queryByTestId('subscription-keychain-handshake-only')).toBeNull();
+  });
+
+  it('web: says credentials go in connection_init, except over graphql-sse', () => {
+    const request = subscriptionRequest({ type: 'bearer', bearer: { token: 'inline' } });
+    openTab(request);
+    render(<GraphQLRequestBuilder />);
+    fireEvent.click(screen.getByRole('tab', { name: /Auth/ }));
+    expect(screen.getByTestId('subscription-auth-notice')).toHaveTextContent(/connection_init/);
+
+    act(() => openTab({ ...request, graphqlSubscriptionProtocol: 'graphql-sse' }));
+    expect(screen.queryByTestId('subscription-auth-notice')).toBeNull();
   });
 
   it('desktop: passes keychain auth main-side and says it is not in connection_init', () => {
@@ -197,7 +207,7 @@ describe('GraphQLRequestBuilder — subscription auth', () => {
 
       fireEvent.click(screen.getByRole('tab', { name: /Auth/ }));
       expect(screen.getByTestId('subscription-keychain-handshake-only')).toHaveTextContent(
-        /not included in the connection_init payload/
+        /not included in the connection_init message/
       );
       expect(screen.queryByTestId('subscription-unapplied-auth')).toBeNull();
     } finally {

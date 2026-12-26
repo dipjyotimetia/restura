@@ -41,7 +41,7 @@ describe('GraphQLSubscriptionErrors', () => {
   it('lists next-payload errors and reveals the erroring node in that event', () => {
     Element.prototype.scrollIntoView = vi.fn();
     render(<GraphQLSubscriptionErrors messages={messages} tabId="t" />);
-    expect(screen.getByText('1 error in events')).toBeTruthy();
+    expect(screen.getByRole('region', { name: 'Subscription errors' })).toBeTruthy();
     expect(screen.getByText('tick exploded')).toBeTruthy();
     expect(screen.getByText('TICK_FAILED')).toBeTruthy();
 
@@ -49,7 +49,7 @@ describe('GraphQLSubscriptionErrors', () => {
     const flag = screen.getByRole('img', { name: 'Error: [TICK_FAILED] tick exploded' });
     expect(flag.closest('[data-highlighted]')?.textContent).toContain('"tick"');
 
-    fireEvent.click(screen.getByRole('button', { name: 'Close payload' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close message' }));
     expect(screen.queryByRole('tree')).toBeNull();
   });
 });

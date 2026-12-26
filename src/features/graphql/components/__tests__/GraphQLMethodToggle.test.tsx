@@ -32,9 +32,9 @@ describe('GraphQLMethodToggle', () => {
     expect(chip.className).toMatch(/destructive/);
   });
 
-  it('toggles POST to GET and shows a static SUB chip for subscriptions', () => {
+  it('toggles POST to GET and shows nothing for subscriptions', () => {
     const onChange = vi.fn();
-    const { rerender } = render(
+    const { rerender, container } = render(
       <GraphQLMethodToggle method="POST" isSubscription={false} query={DOC} onChange={onChange} />
     );
     fireEvent.click(screen.getByRole('button', { name: /GraphQL HTTP method: POST/ }));
@@ -48,6 +48,6 @@ describe('GraphQLMethodToggle', () => {
         onChange={onChange}
       />
     );
-    expect(screen.getByLabelText('GraphQL subscription').textContent).toBe('SUB');
+    expect(container).toBeEmptyDOMElement();
   });
 });

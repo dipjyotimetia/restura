@@ -23,8 +23,8 @@ interface GraphQLOperationPickerProps {
 
 /**
  * Operation chips above the query editor (#903). Only rendered for documents
- * with more than one operation — a single operation has nothing to pick. The
- * type icon shows which transport the chip will run on (subscription = WS).
+ * with more than one operation: a single operation has nothing to pick. The
+ * icon shows the operation's type.
  */
 export function GraphQLOperationPicker({
   operations,
@@ -36,7 +36,7 @@ export function GraphQLOperationPicker({
     <div
       role="group"
       aria-label="GraphQL operations"
-      className="flex items-center gap-1 px-3 pt-2 overflow-x-auto shrink-0"
+      className="flex items-center gap-1 px-2 py-1.5 overflow-x-auto shrink-0"
     >
       {operations.map((op, i) => {
         const Icon = TYPE_ICON[op.type];
@@ -48,13 +48,13 @@ export function GraphQLOperationPicker({
             type="button"
             aria-pressed={active}
             aria-label={`${label} (${op.type})`}
-            title={`${op.type}${op.type === 'subscription' ? ' · WebSocket' : ' · HTTP POST'}`}
+            title={op.type}
             onClick={() => onSelect(op)}
             className={cn(
-              'inline-flex items-center gap-1 h-6 px-2 rounded-sp-chip text-sp-11 font-mono shrink-0 border transition-colors',
+              'inline-flex items-center gap-1 h-6 px-2 rounded-sp-chip text-sp-11 font-mono shrink-0 transition-colors',
               active
-                ? 'bg-sp-active text-sp-text border-sp-line'
-                : 'border-transparent text-sp-muted hover:text-sp-text hover:bg-sp-hover'
+                ? 'bg-sp-active text-sp-text'
+                : 'text-sp-muted hover:text-sp-text hover:bg-sp-hover'
             )}
           >
             <Icon className="h-3 w-3" aria-hidden="true" />

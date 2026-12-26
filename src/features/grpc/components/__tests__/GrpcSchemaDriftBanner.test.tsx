@@ -7,11 +7,11 @@ import { GrpcSchemaDriftBanner } from '../GrpcSchemaDriftBanner';
 
 const SNAPSHOT = { kind: 'proto', fileName: 's.proto', text: 'syntax = "proto3";' } as const;
 
-function state(changes: GrpcSchemaChange[], fetchedAt?: number): UseGrpcSchemaDrift {
+function state(changes: GrpcSchemaChange[]): UseGrpcSchemaDrift {
   const breaking = changes.filter((c) => c.severity === 'breaking').length;
   return {
     drift: {
-      saved: fetchedAt === undefined ? SNAPSHOT : { ...SNAPSHOT, fetchedAt },
+      saved: SNAPSHOT,
       next: SNAPSHOT,
       diff: { changes, breaking, nonBreaking: changes.length - breaking },
     },
@@ -42,31 +42,31 @@ describe('GrpcSchemaDriftBanner', () => {
     expect(container.firstChild).toBeNull();
   });
 
-  it('summarises additive-only drift without a saved timestamp', () => {
+  it('summarises additive-only drift', () => {
     render(<GrpcSchemaDriftBanner drift={state([added])} />);
     const banner = screen.getByRole('status', { name: 'gRPC schema drift' });
-    expect(banner).toHaveTextContent('Schema changed since saved — 1 non-breaking');
-    expect(banner).not.toHaveTextContent('(saved');
+    expect(banner).toHaveTextContent("The server's schema changed: 1 non-breaking");
     fireEvent.click(screen.getByRole('button', { name: 'Details' }));
     expect(screen.getByRole('listitem')).toHaveTextContent(
-      'additiveRPC_ADDEDshop.v1.Shop.List — Method shop.v1.Shop.List was added'
+      /^Non-breakingMethod shop\.v1\.Shop\.List was added$/
     );
   });
 
-  it('lists breaking changes, shows when the snapshot was saved, and wires the actions', () => {
-    const drift = state([removed, added], Date.UTC(2026, 0, 2));
+  it('lists breaking changes, says what each applies to, and wires the actions', () => {
+    const drift = state([removed, added]);
     render(<GrpcSchemaDriftBanner drift={drift} />);
     const banner = screen.getByRole('status');
     expect(banner).toHaveTextContent('1 breaking, 1 non-breaking');
-    expect(banner).toHaveTextContent('(saved ');
     const details = screen.getByRole('button', { name: 'Details' });
     fireEvent.click(details);
     expect(details).toHaveAttribute('aria-expanded', 'true');
-    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent('breakingFIELD_NO_DELETE');
+    expect(screen.getAllByRole('listitem')[0]).toHaveTextContent(
+      'Breakingshop.v1.Item.qtyField qty (#2) was removed'
+    );
     fireEvent.click(details);
     expect(screen.queryByRole('listitem')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'Keep saved' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Update snapshot' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Keep saved schema' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use new schema' }));
     expect(drift.dismiss).toHaveBeenCalledOnce();
     expect(drift.accept).toHaveBeenCalledOnce();
   });

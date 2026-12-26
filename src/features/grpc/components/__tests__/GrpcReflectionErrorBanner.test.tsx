@@ -19,7 +19,7 @@ describe('GrpcReflectionErrorBanner', () => {
     const text = screen.getByText(/Reflection failed/).textContent ?? '';
     expect(text).toContain('Could not reach the gRPC server.');
     expect(text).toContain('needs the Restura desktop app');
-    expect(text).not.toContain('Settings → Certificates');
+    expect(text).not.toContain('add its CA in Settings');
   });
 
   it.each([
@@ -31,7 +31,7 @@ describe('GrpcReflectionErrorBanner', () => {
     render(<GrpcReflectionErrorBanner error={error} />);
     const text = screen.getByText(/Reflection failed/).textContent ?? '';
     expect(text).toContain(error);
-    expect(text).toContain('add its CA in Settings → Certificates');
+    expect(text).toContain('add its CA in Settings, Certificates');
     // Desktop already speaks native gRPC: no web hint.
     expect(text).not.toContain('desktop app');
   });

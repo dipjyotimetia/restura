@@ -3,9 +3,9 @@ import { describe, expect, it, vi } from 'vitest';
 import { GrpcDeadlineField } from '../GrpcDeadlineField';
 
 describe('GrpcDeadlineField', () => {
-  it('hides the "No deadline" opt-out for unary methods', () => {
+  it('hides the "No timeout" opt-out for unary methods', () => {
     render(<GrpcDeadlineField request={{ methodType: 'unary', timeout: 0 }} onChange={vi.fn()} />);
-    expect(screen.queryByLabelText('No deadline')).toBeNull();
+    expect(screen.queryByLabelText('No timeout')).toBeNull();
     // A unary call never runs without a deadline — 0 shows the default.
     expect(screen.getByLabelText('gRPC request timeout in milliseconds')).toHaveValue(30000);
   });
@@ -18,11 +18,11 @@ describe('GrpcDeadlineField', () => {
         onChange={onChange}
       />
     );
-    fireEvent.click(screen.getByLabelText('No deadline'));
+    fireEvent.click(screen.getByLabelText('No timeout'));
     expect(onChange).toHaveBeenCalledWith(0);
   });
 
-  it('disables the timeout input while "No deadline" is on, and restores a default when cleared', () => {
+  it('disables the timeout input while "No timeout" is on, and restores a default when cleared', () => {
     const onChange = vi.fn();
     render(
       <GrpcDeadlineField
@@ -31,8 +31,8 @@ describe('GrpcDeadlineField', () => {
       />
     );
     expect(screen.getByLabelText('gRPC request timeout in milliseconds')).toBeDisabled();
-    expect(screen.getByLabelText('No deadline')).toBeChecked();
-    fireEvent.click(screen.getByLabelText('No deadline'));
+    expect(screen.getByLabelText('No timeout')).toBeChecked();
+    fireEvent.click(screen.getByLabelText('No timeout'));
     expect(onChange).toHaveBeenCalledWith(30000);
   });
 

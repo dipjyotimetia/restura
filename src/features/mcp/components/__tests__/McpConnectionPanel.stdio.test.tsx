@@ -75,15 +75,16 @@ beforeEach(() => {
 });
 
 describe('MCP stdio transport UI', () => {
-  it('shows legacy HTTP + SSE as desktop-only on web', () => {
-    const web = mcpTransportOptions(false).find((o) => o.value === 'http-sse');
+  it('web: lists legacy HTTP + SSE only for a request saved with it, as needing the desktop app', () => {
+    expect(mcpTransportOptions(false).map((o) => o.value)).toEqual(['streamable-http']);
+    const web = mcpTransportOptions(false, 'http-sse').find((o) => o.value === 'http-sse');
     expect(web?.disabled).toBe(true);
-    expect(web?.title).toMatch(/desktop only/i);
+    expect(web?.title).toMatch(/desktop app/i);
     expect(mcpTransportOptions(true).find((o) => o.value === 'http-sse')?.disabled).toBeFalsy();
   });
 
   it('offers stdio only on desktop', () => {
-    expect(mcpTransportOptions(false).map((o) => o.value)).toEqual(['streamable-http', 'http-sse']);
+    expect(mcpTransportOptions(false).map((o) => o.value)).toEqual(['streamable-http']);
     expect(mcpTransportOptions(true).map((o) => o.value)).toContain('stdio');
 
     renderPanel(connection({ transport: 'streamable-http' }), undefined);
@@ -97,14 +98,11 @@ describe('MCP stdio transport UI', () => {
     expect(props.onTransportChange).toHaveBeenCalledWith('stdio');
   });
 
-  it('opens the launch settings from the wrapping action row', () => {
+  it('opens the launch settings from the target bar', () => {
     platform.electron = true;
     renderPanel(connection(), { command: '', args: [] });
-    const toggle = screen.getByRole('button', { name: /Launch settings/ });
+    const toggle = screen.getByRole('button', { name: /^Options/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
-    const actionRow = screen.getByRole('button', { name: 'Tools' }).parentElement as HTMLElement;
-    expect(actionRow.className).toContain('flex-wrap');
-    expect(actionRow.contains(toggle)).toBe(true);
     expect(screen.queryByLabelText('stdio arguments')).toBeNull();
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
@@ -117,7 +115,7 @@ describe('MCP stdio transport UI', () => {
     expect(screen.getByRole('button', { name: /Connect/ })).toBeDisabled();
     expect(screen.queryByLabelText('MCP server URL')).toBeNull();
 
-    fireEvent.click(screen.getByRole('button', { name: /Launch settings/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Options/ }));
     fireEvent.change(screen.getByLabelText('stdio arguments'), {
       target: { value: '-y\n@scope/server' },
     });
@@ -136,7 +134,7 @@ describe('MCP stdio transport UI', () => {
     const props = renderPanel(connection(), { command: '', args: [] });
     fireEvent.change(screen.getByLabelText('MCP stdio command'), { target: { value: 'npx' } });
     expect(props.onStdioChange).toHaveBeenLastCalledWith({ command: 'npx', args: [] });
-    fireEvent.click(screen.getByRole('button', { name: /Launch settings/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Options/ }));
     const key = screen.getByLabelText('New entry key');
     fireEvent.change(key, { target: { value: 'TOKEN' } });
     fireEvent.keyDown(key, { key: 'Enter' });
@@ -151,7 +149,7 @@ describe('MCP stdio transport UI', () => {
     platform.electron = true;
     const props = renderPanel(connection(), { command: 'srv', args: [], cwd: '/srv' });
     expect(screen.getByRole('button', { name: /Connect/ })).toBeEnabled();
-    fireEvent.click(screen.getByRole('button', { name: /Launch settings/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Options/ }));
     fireEvent.change(screen.getByLabelText('stdio working directory'), { target: { value: '' } });
     expect(props.onStdioChange).toHaveBeenLastCalledWith({ command: 'srv', args: [] });
   });
@@ -171,14 +169,14 @@ describe('MCP stdio transport UI', () => {
         },
       ],
     });
-    fireEvent.click(screen.getByRole('button', { name: /Launch settings/ }));
-    expect(screen.getByText(/From the secret store/)).toHaveTextContent('GITHUB_TOKEN');
+    fireEvent.click(screen.getByRole('button', { name: /^Options/ }));
+    expect(screen.getByText(/Stored in the keychain/)).toHaveTextContent('GITHUB_TOKEN');
   });
 
   it('"Forget approvals" asks main to revoke and reports the count', async () => {
     platform.electron = true;
     renderPanel(connection(), { command: 'srv', args: [] });
-    fireEvent.click(screen.getByRole('button', { name: /Launch settings/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Options/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Forget approvals' }));
     await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Forgot 2 saved approvals'));
     expect(platform.revoke).toHaveBeenCalledTimes(1);
@@ -188,7 +186,7 @@ describe('MCP stdio transport UI', () => {
     platform.electron = true;
     platform.revoke.mockRejectedValueOnce(new Error('x'));
     renderPanel(connection(), { command: 'srv', args: [] });
-    fireEvent.click(screen.getByRole('button', { name: /Launch settings/ }));
+    fireEvent.click(screen.getByRole('button', { name: /^Options/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Forget approvals' }));
     await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
   });

@@ -1,4 +1,4 @@
-import { ShieldCheck, Terminal, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { toast } from 'sonner';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
 import { Button } from '@/components/ui/button';
@@ -49,7 +49,7 @@ export function McpStdioFields({ stdio, onChange, disabled }: McpStdioFieldsProp
   };
 
   return (
-    <div className="flex flex-col gap-3 px-3 py-2 border-t border-sp-line">
+    <div className="flex flex-col gap-3">
       <label className="flex flex-col gap-1">
         <span className="sp-label">Arguments (one per line)</span>
         <Textarea
@@ -64,7 +64,7 @@ export function McpStdioFields({ stdio, onChange, disabled }: McpStdioFieldsProp
         />
       </label>
       <label className="flex flex-col gap-1">
-        <span className="sp-label">Working directory (absolute, optional)</span>
+        <span className="sp-label">Working directory</span>
         <Input
           value={stdio.cwd ?? ''}
           onChange={(event) => {
@@ -74,13 +74,13 @@ export function McpStdioFields({ stdio, onChange, disabled }: McpStdioFieldsProp
           }}
           disabled={disabled}
           spellCheck={false}
-          placeholder="Defaults to your home directory"
+          placeholder="Absolute path. Your home directory if empty."
           aria-label="stdio working directory"
           className="h-8 font-mono text-sp-12"
         />
       </label>
       <div className="flex flex-col gap-1">
-        <span className="sp-label">Environment</span>
+        <span className="sp-label">Environment variables</span>
         <KeyValueTable
           items={env}
           onChange={(items: KeyValue[]) => onChange({ ...stdio, env: items as McpStdioEnvVar[] })}
@@ -90,23 +90,22 @@ export function McpStdioFields({ stdio, onChange, disabled }: McpStdioFieldsProp
         />
         {secretBacked.length > 0 && (
           <p className="text-sp-11 text-sp-dim">
-            From the secret store (resolved by the desktop app at launch):{' '}
+            Stored in the keychain:{' '}
             <span className="font-mono">{secretBacked.map((e) => e.key).join(', ')}</span>
           </p>
         )}
       </div>
       <div className="flex items-start justify-between gap-3">
-        <p className="flex items-start gap-1.5 text-sp-11 text-sp-dim">
-          <ShieldCheck className="h-3.5 w-3.5 mt-0.5 shrink-0" aria-hidden="true" />
-          Restura asks before starting a new command line. The process gets only the variables above
-          plus PATH, HOME and locale settings, and is stopped when you disconnect.
+        <p className="text-sp-12 text-sp-muted">
+          Restura asks before it starts a new command. The process gets only the variables above
+          plus PATH, HOME and locale settings, and stops when you disconnect.
         </p>
         <Button
           type="button"
           variant="ghost"
           size="sm"
           onClick={revokeApprovals}
-          className="h-7 px-2 text-sp-11 shrink-0"
+          className="shrink-0"
         >
           Forget approvals
         </Button>
@@ -123,12 +122,9 @@ interface McpStderrPanelProps {
 /** Bounded stderr of the running stdio server (the store keeps the last 64 KB). */
 export function McpStderrPanel({ stderr, onClear }: McpStderrPanelProps) {
   return (
-    <Floater className="mt-2.5 overflow-hidden">
-      <div className="flex items-center justify-between px-3 h-8 border-b border-sp-line">
-        <span className="sp-label flex items-center gap-1.5">
-          <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
-          Server stderr
-        </span>
+    <Floater className="mt-2 overflow-hidden">
+      <div className="flex items-center justify-between pr-1 pl-3 h-8">
+        <span className="sp-label">Server stderr</span>
         <Button
           type="button"
           variant="ghost"
@@ -141,7 +137,7 @@ export function McpStderrPanel({ stderr, onClear }: McpStderrPanelProps) {
         </Button>
       </div>
       <pre
-        className="max-h-32 overflow-auto px-3 py-2 font-mono text-sp-11 text-sp-text whitespace-pre-wrap break-all"
+        className="max-h-32 overflow-auto px-3 pb-2 font-mono text-sp-11 text-sp-text whitespace-pre-wrap break-all"
         aria-label="MCP server stderr"
       >
         {stderr}

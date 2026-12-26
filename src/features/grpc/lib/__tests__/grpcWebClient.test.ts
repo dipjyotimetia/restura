@@ -130,7 +130,7 @@ describe('registryForGrpcWeb', () => {
 
   it('fails with an actionable message when there is no schema', () => {
     expect(() => registryForGrpcWeb({}, 'echo.v1.EchoService', 'UnaryEcho')).toThrow(
-      /reflection or upload a \.proto/
+      /Load the services or upload a \.proto/
     );
   });
 });

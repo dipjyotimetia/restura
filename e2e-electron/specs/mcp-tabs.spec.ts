@@ -69,7 +69,7 @@ test.describe('Desktop MCP tabs and sessions', () => {
 
     // The server restarts: it answers 404 to the old session id.
     server.forgetSessions();
-    await page.getByRole('button', { name: 'Invoke' }).click();
+    await page.getByRole('button', { name: 'Call tool' }).click();
     await expect(page.getByText('called book').first()).toBeVisible();
     expect(server.toolArguments()).toEqual([
       { guest: { name: 'Ada', nights: 2 }, room: 'double', note: 'late arrival' },
@@ -77,15 +77,15 @@ test.describe('Desktop MCP tabs and sessions', () => {
     expect(server.initializeCount()).toBe(2);
 
     await page.getByRole('button', { name: /^wrong-output/ }).click();
-    await page.getByRole('button', { name: 'Invoke' }).click();
+    await page.getByRole('button', { name: 'Call tool' }).click();
     await expect(page.getByTestId('mcp-output-schema-issues')).toBeVisible();
-    await expect(page.getByText('isError: false')).toBeVisible();
+    await expect(page.getByText('Tool error', { exact: true })).toHaveCount(0);
 
     await page.getByRole('button', { name: /^wait/ }).click();
-    await page.getByRole('button', { name: 'Invoke' }).click();
+    await page.getByRole('button', { name: 'Call tool' }).click();
     await page.getByRole('tab', { name: /^Log/ }).click();
     await page.getByRole('button', { name: 'Cancel', exact: true }).click();
-    await expect(page.getByText('CANCELLED', { exact: true })).toBeVisible();
+    await expect(page.getByText('Cancelled', { exact: true }).first()).toBeVisible();
     await expect.poll(() => server.cancelledCount()).toBe(1);
 
     await disconnectButton(page).click();
@@ -97,7 +97,8 @@ test.describe('Desktop MCP tabs and sessions', () => {
     _electronApp,
   }) => {
     await openMcpTab(page, server.url);
-    await page.getByRole('button', { name: /^Roots/ }).click();
+    await page.getByRole('button', { name: /^Options/ }).click();
+    await page.getByRole('tab', { name: /^Roots/ }).click();
     await page.getByRole('button', { name: 'Add root' }).click();
     await page.getByLabel('Root 1 URI').click();
     await page.keyboard.type('file:///home/me/private');
@@ -106,7 +107,7 @@ test.describe('Desktop MCP tabs and sessions', () => {
     await page.getByRole('button', { name: /^book/ }).click();
     await page.getByLabel('guest').fill('{"name":"Ada","nights":2}');
     await page.getByRole('combobox', { name: 'room' }).selectOption('single');
-    await page.getByRole('button', { name: 'Invoke' }).click();
+    await page.getByRole('button', { name: 'Call tool' }).click();
     await expect(page.getByText('called book').first()).toBeVisible();
 
     const { electronApp } = _electronApp;
@@ -125,13 +126,19 @@ test.describe('Desktop MCP tabs and sessions', () => {
       await page
         .getByPlaceholder('Command, e.g. npx or /usr/local/bin/my-mcp-server')
         .fill(process.execPath);
-      await page.getByRole('button', { name: /Launch settings/ }).click();
+      // Still open from the first tab, whose roots were edited there.
+      await expect(page.getByRole('button', { name: /^Options/ })).toHaveAttribute(
+        'aria-expanded',
+        'true'
+      );
+      await page.getByRole('tab', { name: 'Launch', exact: true }).click();
       await page.getByLabel('stdio arguments').fill(STDIO_FIXTURE);
       await connect(page);
       await expect(page.getByRole('tab', { name: /^Log/ })).not.toContainText('1');
       await page.getByRole('button', { name: /^roots/ }).click();
-      await page.getByRole('button', { name: 'Invoke' }).click();
-      await expect(page.getByText('isError: false')).toBeVisible();
+      await page.getByRole('button', { name: 'Call tool' }).click();
+      await expect(page.getByRole('button', { name: 'Download result' })).toBeVisible();
+      await expect(page.getByText('Tool error', { exact: true })).toHaveCount(0);
       await expect(page.getByText('file:///home/me/private')).toHaveCount(0);
     } finally {
       await electronApp.evaluate(({ dialog }) => {

@@ -15,18 +15,9 @@ import {
   type LogEntry,
 } from '@/lib/shared/messageLog';
 import { cn } from '@/lib/shared/utils';
-import type { GrpcMethodType } from '@/types';
 import type { BuilderStreamControl } from './runBuilderStream';
 
-interface GrpcStreamingControlsProps {
-  streamControl: BuilderStreamControl | null;
-  methodType: GrpcMethodType;
-  onCancel: () => void;
-  /** Render the Cancel button. Off where the target bar's PrimaryAction already cancels. */
-  showCancel?: boolean;
-}
-
-/** The box beside Invoke that sends into an open client or bidirectional stream. */
+/** The box under the target bar that sends into an open client or bidirectional stream. */
 function StreamMessageBox({ control }: { control: BuilderStreamControl }) {
   const [text, setText] = useState(control.draft);
   const [notice, setNotice] = useState<{ text: string; failed: boolean } | null>(null);
@@ -48,7 +39,7 @@ function StreamMessageBox({ control }: { control: BuilderStreamControl }) {
   };
 
   return (
-    <div className="flex items-center gap-1">
+    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1">
       <Textarea
         value={text}
         onChange={(e) => {
@@ -56,7 +47,7 @@ function StreamMessageBox({ control }: { control: BuilderStreamControl }) {
           setText(e.target.value);
           setNotice(null);
         }}
-        placeholder="{}"
+        placeholder="Message to send, e.g. {}"
         onKeyDown={(e) => {
           // Cmd/Ctrl+Enter sends this message instead of re-invoking.
           if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
@@ -65,41 +56,37 @@ function StreamMessageBox({ control }: { control: BuilderStreamControl }) {
           }
         }}
         className={cn(
-          'h-7 w-[320px] min-w-[180px] resize-none font-mono text-xs py-1',
+          'h-7 min-h-7 min-w-[180px] flex-1 resize-none py-1 font-mono text-xs',
           failed && 'border-destructive'
         )}
         rows={1}
         aria-label="Stream message JSON"
         aria-invalid={failed ? true : undefined}
         aria-describedby={notice ? noticeId : undefined}
-        title="JSON message to send (Cmd/Ctrl+Enter)"
       />
       <Button
         variant="outline"
         size="sm"
         onClick={handleSend}
-        className="h-7 shrink-0 font-mono text-xs"
-        title="Send message to stream"
+        className="shrink-0"
+        title="Send this message (Cmd/Ctrl+Enter)"
       >
-        Send
+        Send message
       </Button>
       <Button
-        variant="outline"
+        variant="ghost"
         size="sm"
         onClick={() => control.endStream()}
-        className="h-7 shrink-0 font-mono text-xs"
-        title="End client stream (sends EOF)"
+        className="shrink-0"
+        title="Tell the server that no more messages follow"
       >
-        End
+        Finish sending
       </Button>
       {notice && (
         <span
           id={noticeId}
           role={failed ? 'alert' : 'status'}
-          className={cn(
-            'text-sp-11 font-mono max-w-[320px] truncate',
-            failed ? 'text-destructive' : 'text-warning'
-          )}
+          className={cn('basis-full truncate text-sp-12', failed ? 'text-danger' : 'text-warning')}
           title={notice.text}
         >
           {notice.text}
@@ -109,33 +96,13 @@ function StreamMessageBox({ control }: { control: BuilderStreamControl }) {
   );
 }
 
+/** Sending into the open client or bidirectional stream; one box per stream. */
 export default function GrpcStreamingControls({
   streamControl,
-  methodType,
-  onCancel,
-  showCancel = true,
-}: GrpcStreamingControlsProps) {
-  if (!streamControl) return null;
-
-  const canSendMessages =
-    methodType === 'client-streaming' || methodType === 'bidirectional-streaming';
-
-  return (
-    <div className="flex items-center gap-2">
-      {canSendMessages && <StreamMessageBox key={streamControl.id} control={streamControl} />}
-      {showCancel && (
-        <Button
-          variant="destructive"
-          size="sm"
-          onClick={onCancel}
-          className="h-7 shrink-0"
-          aria-label="Cancel stream"
-        >
-          Cancel
-        </Button>
-      )}
-    </div>
-  );
+}: {
+  streamControl: BuilderStreamControl;
+}) {
+  return <StreamMessageBox key={streamControl.id} control={streamControl} />;
 }
 
 const RECEIVED_ONLY: ReadonlyArray<LogDirection> = ['in'];
@@ -206,9 +173,6 @@ export function GrpcStreamingMessages({
 
   return (
     <div className="space-y-2">
-      <div className="text-sp-12 text-sp-muted">
-        Streaming messages received: {messages.length + dropped}
-      </div>
       <div className="-mx-3">
         <MessageLogToolbar
           query={query}
@@ -246,8 +210,8 @@ export function StreamDroppedNotice({ dropped }: { dropped: number }) {
       role="status"
       className="rounded-sp-btn bg-sp-surface-lo px-3 py-1.5 font-sans text-sp-11 text-sp-muted"
     >
-      {dropped.toLocaleString()} {dropped === 1 ? 'message' : 'messages'} dropped — only the most
-      recent are kept to bound memory.
+      {dropped.toLocaleString()} {dropped === 1 ? 'message' : 'messages'} dropped. Only the most
+      recent are kept.
     </div>
   );
 }

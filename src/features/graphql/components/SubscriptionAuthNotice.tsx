@@ -10,9 +10,9 @@ import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import type { HttpRequest } from '@/types';
 
 /**
- * Auth-tab note for subscription documents: where the credentials go on each
- * harness, plus an {@link UnappliedAuthNotice} for anything configured that
- * the subscription can't send (#882).
+ * Auth-tab note for subscription documents: where the credentials go when that
+ * limits which servers can read them, plus an {@link UnappliedAuthNotice} for
+ * anything configured that the subscription can't send (#882).
  */
 export function SubscriptionAuthNotice({ request }: { request: HttpRequest }) {
   const inherited = useInheritedAuth(request);
@@ -20,7 +20,7 @@ export function SubscriptionAuthNotice({ request }: { request: HttpRequest }) {
   const desktop = isElectron();
   const { values, secretVariables, sendSecretNames } = buildActiveRequestVariableResolution();
   // This renders: a credential the handshake refuses is reported, not thrown.
-  let handshake: Pick<SubscriptionHandshake, 'unapplied' | 'mainSide'>;
+  let handshake: Pick<SubscriptionHandshake, 'unapplied' | 'mainSide' | 'credentialed'>;
   try {
     handshake = buildSubscriptionHandshake({
       request,
@@ -32,27 +32,32 @@ export function SubscriptionAuthNotice({ request }: { request: HttpRequest }) {
       desktop,
     });
   } catch (error) {
-    handshake = { unapplied: [error instanceof Error ? error.message : 'Subscription failed'] };
+    handshake = {
+      unapplied: [error instanceof Error ? error.message : 'Subscription failed'],
+      credentialed: false,
+    };
   }
-  const { unapplied, mainSide } = handshake;
+  const { unapplied, mainSide, credentialed } = handshake;
+  const auth = request.auth.type === 'none' ? inherited?.auth : request.auth;
+  const inQuery = auth?.type === 'api-key' && auth.apiKey?.in === 'query';
+  // The browser can only put header auth in connection_init; graphql-sse sends real headers.
+  const initOnly =
+    !desktop && request.graphqlSubscriptionProtocol !== 'graphql-sse' && credentialed && !inQuery;
+  const keychainOnly = desktop && mainSide !== undefined;
+  if (!initOnly && !keychainOnly && unapplied.length === 0) return null;
 
   return (
-    <div className="mb-4 space-y-2" data-testid="subscription-auth-notice">
-      <p className="text-sp-11 text-sp-muted font-mono">
-        {desktop
-          ? 'For subscriptions, header auth is sent as WebSocket handshake headers and in the graphql-ws connection_init payload.'
-          : 'For subscriptions, browsers can’t set WebSocket handshake headers, so header auth is sent in the graphql-ws connection_init payload.'}{' '}
-        An API key set to Query Params is added to the socket URL.
-      </p>
-      {desktop && mainSide && (
-        <p
-          className="text-sp-11 text-sp-muted font-mono"
-          data-testid="subscription-keychain-handshake-only"
-        >
-          Keychain-stored secrets are resolved by the desktop app at connect time and sent as
-          WebSocket handshake headers (or graphql-sse request headers) only — they are not included
-          in the connection_init payload, so servers that read auth only from connection_init won’t
-          see them.
+    <div className="mb-4 space-y-2 text-sp-12 text-sp-muted" data-testid="subscription-auth-notice">
+      {initOnly && (
+        <p>
+          A browser can’t set WebSocket headers, so these credentials go in the connection_init
+          message.
+        </p>
+      )}
+      {keychainOnly && (
+        <p data-testid="subscription-keychain-handshake-only">
+          Secrets from the keychain go only in the connection headers. They are not included in the
+          connection_init message, so a server that reads credentials there won’t see them.
         </p>
       )}
       {unapplied.map((message) => (
