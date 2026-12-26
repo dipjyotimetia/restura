@@ -1,6 +1,24 @@
 /** Pure edits of the workflow canvas model that must keep its names valid. */
 import type { WorkflowBlock, WorkflowBlockKind, WorkflowFlowModel } from './owsFlowMapper';
 
+export const BLOCK_LABELS: Record<WorkflowBlockKind, string> = {
+  do: 'Sequence',
+  for: 'For each',
+  set: 'Set value',
+  try: 'Try / catch',
+  wait: 'Wait',
+  call: 'Saved request',
+};
+
+/** A saved request's folder and request names as the user wrote them, from its percent-encoded id. */
+export function boundRequestName(resourceId: string): string {
+  try {
+    return decodeURIComponent(resourceId);
+  } catch {
+    return resourceId;
+  }
+}
+
 /**
  * `prefixN` with the first number no sibling uses. No separator: a later step
  * reads this one as `${.request1.body}`, and paths take only letters, digits,
@@ -111,16 +129,16 @@ export function appendBlock(model: WorkflowFlowModel, block: WorkflowBlock): Wor
 
 export type ContainerPath = 'children' | 'catchChildren';
 
-/** The paths inside `block` that other blocks can go into. */
+/** The paths inside `block` that other blocks can go into, and how each one runs. */
 export function containerPaths(
   block: WorkflowBlock
 ): ReadonlyArray<{ path: ContainerPath; label: string }> {
-  if (block.kind === 'do') return [{ path: 'children', label: 'in order' }];
-  if (block.kind === 'for') return [{ path: 'children', label: 'once per item' }];
+  if (block.kind === 'do') return [{ path: 'children', label: 'Runs in order' }];
+  if (block.kind === 'for') return [{ path: 'children', label: 'Runs once per item' }];
   if (block.kind !== 'try') return [];
   return [
-    { path: 'children', label: 'as the attempt' },
-    { path: 'catchChildren', label: 'as the recovery' },
+    { path: 'children', label: 'Attempt' },
+    { path: 'catchChildren', label: 'Recovery' },
   ];
 }
 

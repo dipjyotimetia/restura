@@ -85,17 +85,16 @@ export function ArazzoBrokerLoginsDialog({
         <DialogHeader>
           <DialogTitle>Broker logins</DialogTitle>
           <DialogDescription>
-            Kafka and MQTT logins for this document's brokers. Passwords, tokens and key passphrases
-            are kept in the app's secret store and never shown again; leave a field empty to keep
-            the saved one.
+            Saved passwords, tokens and key passphrases stay in the keychain and are never shown
+            again. Leave a field empty to keep the saved one.
           </DialogDescription>
         </DialogHeader>
         {servers.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            This document's AsyncAPI sources declare no Kafka or MQTT servers.
+            This file's AsyncAPI sources have no Kafka or MQTT servers.
           </p>
         ) : (
-          <ul className="max-h-[28rem] space-y-3 overflow-auto text-sm">
+          <ul className="max-h-[28rem] space-y-2 overflow-auto text-sm">
             {servers.map((server) => (
               <BrokerLoginRow
                 key={server.key}

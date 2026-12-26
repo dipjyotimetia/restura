@@ -187,24 +187,26 @@ describe('ChatPanel conversation cost header', () => {
     } as never);
   }
 
-  it('shows an at-least marker and unknown note when a model was unpriced', () => {
+  const cost = () => screen.queryByTitle('Cost of this conversation');
+
+  it('says the total is a minimum when a model was unpriced', () => {
     seedWithUsage([
       { promptTokens: 1, completionTokens: 1, estimatedCostUSD: 0.5 },
       { promptTokens: 1, completionTokens: 1, estimatedCostUSD: 0, costUnknown: true },
     ]);
     render(<ChatPanel onClose={() => {}} />);
-    expect(screen.getByText(/Conversation cost: ≥ \$0\.5000 \(some unknown\)/)).toBeInTheDocument();
+    expect(cost()).toHaveTextContent('At least $0.5000');
   });
 
   it('shows a plain total when every message is priced', () => {
     seedWithUsage([{ promptTokens: 1, completionTokens: 1, estimatedCostUSD: 0.25 }]);
     render(<ChatPanel onClose={() => {}} />);
-    expect(screen.getByText('Conversation cost: $0.2500')).toBeInTheDocument();
+    expect(cost()?.textContent).toBe('$0.2500');
   });
 
   it('hides the cost line when nothing has a cost', () => {
     seedWithUsage([]);
     render(<ChatPanel onClose={() => {}} />);
-    expect(screen.queryByText(/Conversation cost/)).not.toBeInTheDocument();
+    expect(cost()).toBeNull();
   });
 });

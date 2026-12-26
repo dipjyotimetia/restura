@@ -32,6 +32,17 @@ function Harness({ initial = MODEL }: { initial?: WorkflowFlowModel }) {
 
 const EMPTY: WorkflowFlowModel = { blocks: [] };
 const add = (name: string | RegExp) => fireEvent.click(screen.getByRole('button', { name }));
+/** The graph node whose kind and detail read as `text`, e.g. "Wait wait1". */
+const node = (text: string) => {
+  const found = [...document.querySelectorAll<HTMLElement>('.react-flow__node')].find(
+    (item) =>
+      [...item.querySelectorAll('.workflow-canvas__node-label > *')]
+        .map((part) => part.textContent)
+        .join(' ') === text
+  );
+  if (!found) throw new Error(`no node "${text}"`);
+  return found;
+};
 const edit = (label: string, value: string) =>
   fireEvent.change(screen.getByLabelText(label), { target: { value } });
 
@@ -56,52 +67,53 @@ describe('WorkflowCanvas', () => {
 
   it('marks the end node as soon as the workflow gets an output', () => {
     render(<Harness />);
-    expect(screen.getByText('END')).toBeInTheDocument();
+    expect(node('End')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Output/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Output' }));
 
-    expect(screen.getByText('END · OUTPUT')).toBeInTheDocument();
+    expect(node('End returns output')).toBeInTheDocument();
   });
 
   it.each([
-    ['Sequence', 'sequence1', { kind: 'do', children: [{ kind: 'wait' }] }, 'Sequence · 1 block'],
+    ['Sequence', 'sequence1', { kind: 'do', children: [{ kind: 'wait' }] }, 'Sequence 1 block'],
     [
       'For each',
       'each1',
       { kind: 'for', for: { each: 'item', at: 'index', in: '${.value}' } },
-      'For each · ${.value} · 1 block',
+      'For each ${.value}',
     ],
     [
       'Try / catch',
       'try1',
       { kind: 'try', catchAs: 'error', catchChildren: [{ set: { recovered: true } }] },
-      'Try / catch · 1 block',
+      'Try / catch 1 block',
     ],
-    ['Set value', 'set1', { kind: 'set', set: { value: null } }, 'Set value · set1'],
-    ['Wait', 'wait1', { kind: 'wait', wait: { milliseconds: 0 } }, 'Wait · wait1'],
-    ['Condition', 'sequence1', { kind: 'do', condition: '${.value}' }, 'Condition · 1 block'],
+    ['Null', 'set1', { kind: 'set', set: { value: null } }, 'Set value set1'],
+    ['Wait', 'wait1', { kind: 'wait', wait: { milliseconds: 0 } }, 'Wait wait1'],
+    ['Condition', 'sequence1', { kind: 'do', condition: '${.value}' }, 'Condition 1 block'],
   ])('adds a %s block, labels its node and selects it', (button, name, block, label) => {
     render(<Harness initial={EMPTY} />);
     add(button);
 
     expect(current.blocks).toHaveLength(1);
     expect(current.blocks[0]).toMatchObject({ name, ...block });
-    expect(screen.getByText(label)).toBeInTheDocument();
+    expect(node(label)).toBeInTheDocument();
     expect(screen.getByLabelText('Block name')).toHaveValue(name);
   });
 
   it('puts requests, values and waits into the selected loop, in place of its filler', () => {
     render(<Harness initial={EMPTY} />);
     add('For each');
-    expect(screen.getByText(/go into/)).toHaveTextContent('go into each1, once per item');
+    expect(screen.getByText('Runs once per item')).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent('New requests, values and waits go here.');
     add('Wait');
-    add(/^String/);
+    add('String');
     expect(current.blocks).toHaveLength(1);
     expect(current.blocks[0]?.children).toMatchObject([
       { name: 'wait1', kind: 'wait' },
       { name: 'set1', set: { value: 'text' } },
     ]);
-    expect(screen.getByText('For each · ${.value} · 2 blocks')).toBeInTheDocument();
+    expect(node('For each ${.value}')).toBeInTheDocument();
     expect(screen.getByLabelText('Block name')).toHaveValue('each1');
 
     add('Remove wait1');
@@ -116,7 +128,7 @@ describe('WorkflowCanvas', () => {
   it('fills the attempt and the recovery of a try', () => {
     render(<Harness initial={EMPTY} />);
     add('Try / catch');
-    add('Set value');
+    add('Null');
     fireEvent.click(screen.getByRole('radio', { name: 'Recovery' }));
     expect(screen.getByRole('list', { name: 'Blocks inside try1' })).toHaveTextContent('recover1');
     add('Wait');
@@ -126,10 +138,10 @@ describe('WorkflowCanvas', () => {
   });
 
   it.each([
-    [/^String/, 'text'],
-    [/^Record/, {}],
-    [/^Select/, '${.value}'],
-    [/^Template/, 'Result: ${.value}'],
+    ['String', 'text'],
+    ['Record', {}],
+    ['Path', '${.value}'],
+    ['Template', 'Result: ${.value}'],
   ])('adds a data block from %s', (button, value) => {
     render(<Harness initial={EMPTY} />);
     add(button);
@@ -170,7 +182,7 @@ describe('WorkflowCanvas', () => {
 
   it('renames a stored value without losing it, and ignores a blank name', () => {
     render(<Harness initial={EMPTY} />);
-    add(/^String/);
+    add('String');
     edit('Store as', 'token');
     expect(current.blocks[0]?.set).toEqual({ token: 'text' });
     edit('Store as', '  ');
@@ -180,7 +192,7 @@ describe('WorkflowCanvas', () => {
   it('keeps renaming the same key when the block stores several', () => {
     const block = { id: 's', name: 'set-1', kind: 'set', position: { x: 0, y: 0 } } as const;
     render(<Harness initial={{ blocks: [{ ...block, set: { a: 1, b: 2 } }] }} />);
-    fireEvent.click(screen.getByText('Set value · set-1'));
+    fireEvent.click(node('Set value set-1'));
 
     edit('Store as', 'x');
     edit('Store as', 'xy');
@@ -201,7 +213,7 @@ describe('WorkflowCanvas', () => {
   it('keeps renaming the same key when another one looks like a number', () => {
     const block = { id: 's', name: 'set-1', kind: 'set', position: { x: 0, y: 0 } } as const;
     render(<Harness initial={{ blocks: [{ ...block, set: { '1': 'x', '2': 'y' } }] }} />);
-    fireEvent.click(screen.getByText('Set value · set-1'));
+    fireEvent.click(node('Set value set-1'));
     edit('Store as', 'a');
     edit('Store as', 'ab');
     expect(current.blocks[0]?.set).toEqual({ ab: 'x', '2': 'y' });
@@ -211,7 +223,7 @@ describe('WorkflowCanvas', () => {
     render(<Harness initial={EMPTY} />);
     add('Wait');
     add('Wait');
-    fireEvent.click(screen.getByText('Wait · wait1'));
+    fireEvent.click(node('Wait wait1'));
     add('Delete block');
     add('Wait');
     expect(current.blocks.map((block) => block.name)).toEqual(['wait2', 'wait1']);
@@ -243,26 +255,26 @@ describe('WorkflowCanvas', () => {
         }}
       />
     );
-    fireEvent.click(screen.getByText('For each · Choose array · 0 blocks'));
+    fireEvent.click(node('For each No array'));
     expect(screen.getByLabelText('Array path')).toHaveValue('${.value}');
     expect(screen.getByLabelText('Item name')).toHaveValue('item');
     expect(screen.getByLabelText('Index name')).toHaveValue('');
     edit('Array path', '${.rows}');
     expect(current.blocks[0]?.for).toEqual({ each: 'item', in: '${.rows}' });
 
-    fireEvent.click(screen.getByText('HTTP · Choose request'));
-    expect(screen.getByText(/no saved request/)).toBeInTheDocument();
+    fireEvent.click(node('HTTP No request'));
+    expect(screen.getByText(/No saved request is linked/)).toBeInTheDocument();
     expect(screen.queryByLabelText('Run when (optional)')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Set value · set-1'));
+    fireEvent.click(node('Set value set-1'));
     edit('Store as', 'answer');
     expect(current.blocks[2]?.set).toEqual({ answer: null });
 
-    fireEvent.click(screen.getByText('Sequence · 0 blocks'));
+    fireEvent.click(node('Sequence 0 blocks'));
     expect(screen.getByRole('list', { name: 'Blocks inside sequence-1' })).toBeEmptyDOMElement();
-    fireEvent.click(screen.getByText('Try / catch · 0 blocks'));
-    expect(screen.getByText(/only when an attempt fails/)).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Wait · wait-1'));
+    fireEvent.click(node('Try / catch 0 blocks'));
+    expect(screen.getByRole('radio', { name: 'Attempt' })).toBeChecked();
+    fireEvent.click(node('Wait wait-1'));
     expect(screen.getByLabelText('Wait (milliseconds)')).toHaveValue(0);
   });
 
@@ -275,7 +287,7 @@ describe('WorkflowCanvas', () => {
         initial={{ blocks: [{ id: 'f', name: 'each-1', kind: 'for', position: { x: 0, y: 0 } }] }}
       />
     );
-    fireEvent.click(screen.getByText('For each · Choose array · 0 blocks'));
+    fireEvent.click(node('For each No array'));
     edit(label, value);
     expect(current.blocks[0]?.for).toEqual(loop);
   });
@@ -283,7 +295,7 @@ describe('WorkflowCanvas', () => {
   it('deletes the selected block from the button and the keyboard, but not while typing', () => {
     render(<Harness initial={EMPTY} />);
     add('Wait');
-    add('Set value');
+    add('Null');
 
     fireEvent.keyDown(screen.getByLabelText('Block name'), { key: 'Backspace' });
     fireEvent.keyDown(document.body, { key: 'a' });
@@ -293,7 +305,7 @@ describe('WorkflowCanvas', () => {
     expect(current.blocks.map((block) => block.name)).toEqual(['wait1']);
     expect(screen.getByText(/Select a block to edit/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Wait · wait1'));
+    fireEvent.click(node('Wait wait1'));
     add('Delete block');
     expect(current.blocks).toEqual([]);
   });
@@ -342,20 +354,20 @@ describe('WorkflowCanvas', () => {
       binding: { kind: 'saved-request', call: 'http', resourceId: 'My%20orders/List' },
     });
     expect(current.blocks[0]?.binding).not.toHaveProperty('protocol');
-    expect(screen.getByText('GET · My%20orders/List')).toBeInTheDocument();
+    expect(node('GET My orders/List')).toBeInTheDocument();
 
     add(/^GQL/);
     expect(current.blocks[1]?.binding).toMatchObject({ protocol: 'graphql', resourceId: 'Query' });
-    expect(screen.getByText('GQL · Query')).toBeInTheDocument();
+    expect(node('GQL Query')).toBeInTheDocument();
   });
 
   it('moves a block with the arrow keys as one undo step per block', () => {
     render(<Harness />);
-    add('Set value');
+    add('Null');
     const other = current.blocks[1]?.position;
-    const node = screen.getByText('Wait · wait-1');
-    fireEvent.click(node);
-    fireEvent.keyDown(node, { key: 'ArrowRight' });
+    const wait = node('Wait wait-1');
+    fireEvent.click(wait);
+    fireEvent.keyDown(wait, { key: 'ArrowRight' });
 
     expect(current.blocks[0]?.position.x).toBeGreaterThan(0);
     expect(current.blocks[1]?.position).toEqual(other);
@@ -382,7 +394,21 @@ describe('WorkflowCanvas', () => {
     );
   });
 
-  it('shows blocks on the minimap once React Flow has measured them', async () => {
+  it('has no minimap for a graph that fits the view', () => {
+    const { container } = render(<Harness />);
+    expect(container.querySelector('.react-flow__minimap')).toBeNull();
+  });
+
+  it('warns when the name of a request keeps later steps from reading it', () => {
+    const block = { id: 'c', kind: 'call', position: { x: 0, y: 0 }, method: 'GET' } as const;
+    render(<Harness initial={{ blocks: [{ ...block, name: 'request1' }] }} />);
+    fireEvent.click(node('GET No request'));
+    expect(screen.queryByText(/cannot read this response/)).toBeNull();
+    edit('Block name', 'my request');
+    expect(screen.getByText(/cannot read this response/)).toBeInTheDocument();
+  });
+
+  it('shows the blocks of a long graph on the minimap once React Flow has measured them', async () => {
     vi.stubGlobal(
       'DOMMatrixReadOnly',
       class {
@@ -405,11 +431,17 @@ describe('WorkflowCanvas', () => {
     );
     vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(220);
     vi.spyOn(HTMLElement.prototype, 'offsetHeight', 'get').mockReturnValue(40);
-    const { container } = render(<Harness />);
+    const many = Array.from({ length: 13 }, (_, n) => ({
+      ...MODEL.blocks[0]!,
+      id: `b${n}`,
+      name: `wait${n}`,
+      position: { x: 0, y: n * 140 },
+    }));
+    const { container } = render(<Harness initial={{ blocks: many }} />);
 
-    // Start, the block and the end.
+    // Start, the blocks and the end.
     await waitFor(() =>
-      expect(container.querySelectorAll('.react-flow__minimap-node')).toHaveLength(3)
+      expect(container.querySelectorAll('.react-flow__minimap-node')).toHaveLength(15)
     );
     expect(onChange).not.toHaveBeenCalled();
   });

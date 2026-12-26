@@ -40,11 +40,7 @@ export function AiActionButton({ action, showLabel = false, className }: Props) 
       size="sm"
       variant="ghost"
       onClick={() => (unconfigured ? openAiSettings() : dispatchInlineAiAction(action))}
-      title={
-        unconfigured
-          ? `${label} — ${CONFIGURE_AI_HINT}`
-          : `${label} — opens the AI assistant and proposes an action you approve`
-      }
+      title={unconfigured ? CONFIGURE_AI_HINT : label}
       aria-label={label}
       aria-disabled={unconfigured ? true : undefined}
       className={cn(unconfigured && 'opacity-50', className)}

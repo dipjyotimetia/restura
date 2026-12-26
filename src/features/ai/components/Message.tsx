@@ -9,9 +9,20 @@ interface Props {
   message: ChatMessage;
   /** Regenerate this reply. Passed only for the latest assistant message. */
   onRetry?: () => void;
+  /** Say that AI can be wrong. On for the latest message only, so it shows once. */
+  showCaveat?: boolean;
 }
 
-function MessageImpl({ message, onRetry }: Props) {
+type Usage = NonNullable<ChatMessage['usage']>;
+
+const costLabel = (usage: Usage) =>
+  usage.costUnknown ? 'Cost unknown' : `$${usage.estimatedCostUSD.toFixed(4)}`;
+
+const tokenCounts = (usage: Usage) =>
+  `${usage.promptTokens} tokens sent, ${usage.completionTokens} received` +
+  (usage.cacheReadTokens ? `, ${usage.cacheReadTokens.toLocaleString()} cached` : '');
+
+function MessageImpl({ message, onRetry, showCaveat = false }: Props) {
   const isUser = message.role === 'user';
   const [copied, setCopied] = useState(false);
   // Assistant replies render as markdown (react-markdown escapes raw HTML —
@@ -109,20 +120,12 @@ function MessageImpl({ message, onRetry }: Props) {
           )}
         </div>
       )}
-      {!isUser && message.status === 'done' && (
-        <div className="flex items-center gap-2 text-sp-11 text-sp-muted">
+      {!isUser && message.status === 'done' && (message.usage || showCaveat) && (
+        <div className="flex items-center gap-3 text-sp-11 text-sp-muted">
           {message.usage && (
-            <span>
-              {message.usage.promptTokens}+{message.usage.completionTokens} tok ·{' '}
-              {message.usage.costUnknown
-                ? 'cost unknown'
-                : `$${message.usage.estimatedCostUSD.toFixed(4)}`}
-              {message.usage.cacheReadTokens
-                ? ` · ${message.usage.cacheReadTokens.toLocaleString()} cached`
-                : ''}
-            </span>
+            <span title={tokenCounts(message.usage)}>{costLabel(message.usage)}</span>
           )}
-          <span>AI can be wrong — verify before acting.</span>
+          {showCaveat && <span>AI can be wrong. Check before you act.</span>}
         </div>
       )}
     </div>

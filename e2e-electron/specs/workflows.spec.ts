@@ -50,9 +50,9 @@ const WORKFLOW_BINDINGS = {
   },
 };
 
-/** Steps report as they finish: the run is over once the badge in the title says so. */
+/** Steps report as they finish: the run is over once the dialog says so. */
 async function expectSuccess(runDialog: Locator): Promise<void> {
-  await expect(runDialog.getByRole('heading', { name: /success$/ })).toBeVisible();
+  await expect(runDialog.getByText('Run succeeded')).toBeVisible();
 }
 
 async function createCollectionAndSavedRequest(
@@ -116,27 +116,27 @@ test.describe('Desktop workflows', () => {
     await page.getByRole('tab', { name: 'Workflows', exact: true }).click();
     await page
       .getByRole('tabpanel', { name: 'Workflows' })
-      .getByTitle('New workflow')
+      .getByRole('button', { name: 'New workflow' })
       .first()
       .click();
-    const createDialog = page.getByRole('dialog', { name: 'Create workflow' });
-    await createDialog.getByPlaceholder('Workflow name').fill('Monaco diagnostics');
-    await createDialog.getByRole('button', { name: 'Create' }).click();
+    const createForm = page.getByRole('form', { name: 'Create workflow' });
+    await createForm.getByPlaceholder('Workflow name').fill('Monaco diagnostics');
+    await createForm.getByRole('button', { name: 'Create workflow' }).click();
 
     const editor = page.getByRole('dialog', { name: 'Workflow: monaco-diagnostics' });
-    await editor.getByRole('tab', { name: 'Workflow JSON' }).click();
+    await editor.getByRole('tab', { name: 'JSON' }).click();
     const workflowJsonEditor = editor.getByRole('code').first();
     const bindingsJsonEditor = editor.getByRole('code').last();
     await expect(workflowJsonEditor).toBeVisible();
     await expect(editor.getByRole('region', { name: 'Workflow JSON problems' })).toContainText(
-      'Problems: none'
+      'No problems'
     );
-    await editor.getByRole('tab', { name: 'Inputs & variables' }).click();
+    await editor.getByRole('tab', { name: 'Requests' }).click();
     await expect(bindingsJsonEditor).toBeVisible();
     await expect(
-      editor.getByRole('region', { name: 'Workflow bindings JSON problems' })
+      editor.getByRole('region', { name: 'Workflow requests JSON problems' })
     ).toBeVisible();
-    await editor.getByRole('tab', { name: 'Workflow JSON' }).click();
+    await editor.getByRole('tab', { name: 'JSON' }).click();
 
     await fillMonacoEditor(
       page,
@@ -150,7 +150,7 @@ test.describe('Desktop workflows', () => {
     await expect(editor.getByRole('region', { name: 'Workflow JSON problems' })).toContainText(
       "OWS 'fork' tasks are not implemented"
     );
-    await expect(editor.getByRole('button', { name: 'Save before running' })).toBeDisabled();
+    await expect(editor.getByRole('button', { name: 'Run workflow' })).toBeDisabled();
     await editor.getByRole('button', { name: 'Close' }).first().click();
     await page.getByRole('button', { name: 'Discard changes' }).click();
   });
@@ -167,24 +167,24 @@ test.describe('Desktop workflows', () => {
     );
     await page.getByRole('tab', { name: 'Workflows', exact: true }).click();
     const panel = page.getByRole('tabpanel', { name: 'Workflows' });
-    await panel.getByTitle('New workflow').last().click();
-    const createDialog = page.getByRole('dialog', { name: 'Create workflow' });
-    await createDialog.getByPlaceholder('Workflow name').fill('GraphQL query');
-    await createDialog.getByRole('button', { name: 'Create' }).click();
+    await panel.getByRole('button', { name: 'New workflow' }).last().click();
+    const createForm = page.getByRole('form', { name: 'Create workflow' });
+    await createForm.getByPlaceholder('Workflow name').fill('GraphQL query');
+    await createForm.getByRole('button', { name: 'Create workflow' }).click();
 
     const editor = page.getByRole('dialog', { name: 'Workflow: graphql-query' });
     await editor.getByRole('button', { name: requestName }).click();
-    await editor.getByRole('button', { name: 'Validate & save' }).click();
-    await editor.getByRole('tab', { name: 'Workflow JSON' }).click();
+    await editor.getByRole('button', { name: 'Save workflow' }).click();
+    await editor.getByRole('tab', { name: 'JSON' }).click();
     await expect(
       getMonacoEditorValue(page, editor.locator('.monaco-editor:visible'))
     ).resolves.toContain('POST');
-    await editor.getByRole('tab', { name: 'Inputs & variables' }).click();
+    await editor.getByRole('tab', { name: 'Requests' }).click();
     await expect(
       getMonacoEditorValue(page, editor.locator('.monaco-editor:visible'))
     ).resolves.toContain('graphql');
 
-    await editor.getByRole('button', { name: 'Run' }).click();
+    await editor.getByRole('button', { name: 'Run workflow' }).click();
     const runDialog = page.getByRole('dialog', { name: /graphql-query/ });
     await runDialog.getByRole('button', { name: 'Run workflow' }).click();
     await expectSuccess(runDialog);
@@ -204,22 +204,22 @@ test.describe('Desktop workflows', () => {
     );
     await page.getByRole('tab', { name: 'Workflows', exact: true }).click();
     const panel = page.getByRole('tabpanel', { name: 'Workflows' });
-    await panel.getByTitle('New workflow').last().click();
-    const createDialog = page.getByRole('dialog', { name: 'Create workflow' });
-    await createDialog.getByPlaceholder('Workflow name').fill('GraphQL mutation');
-    await createDialog.getByRole('button', { name: 'Create' }).click();
+    await panel.getByRole('button', { name: 'New workflow' }).last().click();
+    const createForm = page.getByRole('form', { name: 'Create workflow' });
+    await createForm.getByPlaceholder('Workflow name').fill('GraphQL mutation');
+    await createForm.getByRole('button', { name: 'Create workflow' }).click();
 
     const editor = page.getByRole('dialog', { name: 'Workflow: graphql-mutation' });
     await editor.getByRole('button', { name: requestName }).click();
-    await editor.getByRole('button', { name: 'Validate & save' }).click();
-    await editor.getByRole('button', { name: 'Run' }).click();
+    await editor.getByRole('button', { name: 'Save workflow' }).click();
+    await editor.getByRole('button', { name: 'Run workflow' }).click();
     const runDialog = page.getByRole('dialog', { name: /graphql-mutation/ });
     await runDialog.getByRole('button', { name: 'Run workflow' }).click();
     await expect(runDialog.getByText('This workflow will run GraphQL mutations.')).toBeVisible();
     expect(servers.http.requests().filter((request) => request.path === '/graphql')).toHaveLength(
       0
     );
-    await runDialog.getByRole('button', { name: 'Confirm & run' }).click();
+    await runDialog.getByRole('button', { name: 'Run mutations' }).click();
     await expectSuccess(runDialog);
     await runDialog.getByRole('button', { name: 'Close' }).first().click();
   });
@@ -297,12 +297,12 @@ test.describe('Desktop workflows', () => {
     await expect(page.getByRole('tabpanel', { name: 'Workflows' })).toBeVisible();
     await page
       .getByRole('tabpanel', { name: 'Workflows' })
-      .getByTitle('New workflow')
+      .getByRole('button', { name: 'New workflow' })
       .last()
       .click();
-    const createDialog = page.getByRole('dialog', { name: 'Create workflow' });
-    await createDialog.getByPlaceholder('Workflow name').fill('Desktop flow');
-    await createDialog.getByRole('button', { name: 'Create' }).click();
+    const createForm = page.getByRole('form', { name: 'Create workflow' });
+    await createForm.getByPlaceholder('Workflow name').fill('Desktop flow');
+    await createForm.getByRole('button', { name: 'Create workflow' }).click();
 
     const editor = page.getByRole('dialog', { name: 'Workflow: desktop-flow' });
     const allControlsDocument = {
@@ -356,7 +356,7 @@ test.describe('Desktop workflows', () => {
         },
       ],
     };
-    await editor.getByRole('tab', { name: 'Inputs & variables' }).click();
+    await editor.getByRole('tab', { name: 'Requests' }).click();
     await fillMonacoEditor(
       page,
       editor.locator('.monaco-editor:visible'),
@@ -367,30 +367,34 @@ test.describe('Desktop workflows', () => {
         },
       })
     );
-    await editor.getByRole('tab', { name: 'Workflow JSON' }).click();
+    await editor.getByRole('tab', { name: 'JSON' }).click();
     await fillMonacoEditor(
       page,
       editor.locator('.monaco-editor:visible'),
       JSON.stringify(allControlsDocument)
     );
-    await editor.getByRole('button', { name: 'Validate & save' }).click();
-    await expect(editor.getByText('Saved as a validated workflow.')).toBeVisible();
+    await editor.getByRole('button', { name: 'Save workflow' }).click();
+    await expect(editor.getByText('Saved', { exact: true })).toBeVisible();
 
     await editor.getByRole('tab', { name: 'Graph' }).click();
-    await expect(editor.getByText('START')).toBeVisible();
-    await expect(editor.getByText('END')).toBeVisible();
-    await expect(editor.getByText(/Sequence · 2 blocks/)).toBeVisible();
-    await expect(editor.getByText(/GET · Workflow%20GET/)).toBeVisible();
+    await expect(editor.getByText('Start', { exact: true })).toBeVisible();
+    await expect(editor.getByText('End', { exact: true })).toBeVisible();
+    await expect(
+      editor.locator('.react-flow__node', { hasText: /Sequence\s*2 blocks/ })
+    ).toBeVisible();
+    await expect(
+      editor.locator('.react-flow__node', { hasText: /GET\s*Workflow GET/ })
+    ).toBeVisible();
 
-    await editor.getByRole('button', { name: 'Run' }).click();
+    await editor.getByRole('button', { name: 'Run workflow' }).click();
     const runDialog = page.getByRole('dialog', { name: /desktop-flow/ });
     await runDialog.getByRole('button', { name: 'Run workflow' }).click();
     await expectSuccess(runDialog);
     await expect(
-      runDialog.getByRole('listitem').filter({ hasText: '/do/2/onlyWhenUnexpected' }).first()
+      runDialog.getByRole('listitem').filter({ hasText: 'onlyWhenUnexpected' }).first()
     ).toHaveText(/skipped/);
-    await expect(runDialog.getByText('/do/4/recoverable/catch/do/0/recovered')).toBeVisible();
-    await expect(runDialog.getByText('/do/5/callSavedRequest')).toBeVisible();
+    await expect(runDialog.getByTitle('/do/4/recoverable/catch/do/0/recovered')).toBeVisible();
+    await expect(runDialog.getByTitle('/do/5/callSavedRequest')).toBeVisible();
     await expect(runDialog.getByText(/"result": true/)).toBeVisible();
     expect(servers.http.requests().some((request) => request.path === '/json')).toBe(true);
     await runDialog.getByRole('button', { name: 'Close' }).first().click();
@@ -403,13 +407,13 @@ test.describe('Desktop workflows', () => {
     await createCollectionAndSavedRequest(page, `${servers.http.url}/json`);
     await page.getByRole('tab', { name: 'Workflows', exact: true }).click();
     const workflowPanel = page.getByRole('tabpanel', { name: 'Workflows' });
-    await workflowPanel.getByTitle('New workflow').last().click();
-    const createDialog = page.getByRole('dialog', { name: 'Create workflow' });
-    await createDialog.getByPlaceholder('Workflow name').fill('Graph blocks');
-    await createDialog.getByRole('button', { name: 'Create' }).click();
+    await workflowPanel.getByRole('button', { name: 'New workflow' }).last().click();
+    const createForm = page.getByRole('form', { name: 'Create workflow' });
+    await createForm.getByPlaceholder('Workflow name').fill('Graph blocks');
+    await createForm.getByRole('button', { name: 'Create workflow' }).click();
 
     const editor = page.getByRole('dialog', { name: 'Workflow: graph-blocks' });
-    await expect(editor.getByText('START')).toBeVisible();
+    await expect(editor.getByText('Start', { exact: true })).toBeVisible();
     // Values, waits and requests go into the container that is selected.
     await editor.getByRole('button', { name: 'Sequence', exact: true }).click();
     await editor.getByRole('button', { name: 'List' }).click();
@@ -419,21 +423,21 @@ test.describe('Desktop workflows', () => {
     await expect(editor.getByRole('list', { name: 'Blocks inside each1' })).toContainText(
       'request1'
     );
-    await editor.getByRole('button', { name: 'Validate & save' }).click();
-    await expect(editor.getByText('Saved as a validated workflow.')).toBeVisible();
+    await editor.getByRole('button', { name: 'Save workflow' }).click();
+    await expect(editor.getByText('Saved', { exact: true })).toBeVisible();
 
-    await editor.getByRole('tab', { name: 'Workflow JSON' }).click();
+    await editor.getByRole('tab', { name: 'JSON' }).click();
     const workflowJson = await getMonacoEditorValue(page, editor.locator('.monaco-editor:visible'));
     expect(workflowJson).toContain('set1');
     expect(workflowJson).toContain('sequence1');
     expect(workflowJson).toContain('each1');
     expect(workflowJson).toContain('request1');
-    await editor.getByRole('tab', { name: 'Inputs & variables' }).click();
+    await editor.getByRole('tab', { name: 'Requests' }).click();
     await expect(
       getMonacoEditorValue(page, editor.locator('.monaco-editor:visible'))
     ).resolves.toContain('Workflow%20GET');
 
-    await editor.getByRole('tab', { name: 'Workflow JSON' }).click();
+    await editor.getByRole('tab', { name: 'JSON' }).click();
     const withItems = JSON.parse(workflowJson);
     withItems.do[1].sequence1.do[0].set1.set.value = ['a', 'b'];
     await fillMonacoEditor(
@@ -441,8 +445,8 @@ test.describe('Desktop workflows', () => {
       editor.locator('.monaco-editor:visible'),
       JSON.stringify(withItems)
     );
-    await editor.getByRole('button', { name: 'Validate & save' }).click();
-    await editor.getByRole('button', { name: 'Run' }).click();
+    await editor.getByRole('button', { name: 'Save workflow' }).click();
+    await editor.getByRole('button', { name: 'Run workflow' }).click();
     const runDialog = page.getByRole('dialog', { name: /graph-blocks/ });
     await runDialog.getByRole('button', { name: 'Run workflow' }).click();
     await expectSuccess(runDialog);
@@ -477,19 +481,19 @@ test.describe('Desktop workflows', () => {
     await page.getByRole('tab', { name: 'Workflows', exact: true }).click();
     await page
       .getByRole('tabpanel', { name: 'Workflows' })
-      .getByTitle('New workflow')
+      .getByRole('button', { name: 'New workflow' })
       .last()
       .click();
-    const createDialog = page.getByRole('dialog', { name: 'Create workflow' });
-    await createDialog.getByPlaceholder('Workflow name').fill('Chain');
-    await createDialog.getByRole('button', { name: 'Create' }).click();
+    const createForm = page.getByRole('form', { name: 'Create workflow' });
+    await createForm.getByPlaceholder('Workflow name').fill('Chain');
+    await createForm.getByRole('button', { name: 'Create workflow' }).click();
     const editor = page.getByRole('dialog', { name: 'Workflow: chain' });
     const call = {
       call: 'http',
       with: { method: 'GET', endpoint: { uri: 'restura://saved-request' } },
     };
     const target = { kind: 'saved-request', call: 'http' };
-    await editor.getByRole('tab', { name: 'Inputs & variables' }).click();
+    await editor.getByRole('tab', { name: 'Requests' }).click();
     await fillMonacoEditor(
       page,
       editor.locator('.monaco-editor:visible'),
@@ -501,7 +505,7 @@ test.describe('Desktop workflows', () => {
         },
       })
     );
-    await editor.getByRole('tab', { name: 'Workflow JSON' }).click();
+    await editor.getByRole('tab', { name: 'JSON' }).click();
     await fillMonacoEditor(
       page,
       editor.locator('.monaco-editor:visible'),
@@ -515,14 +519,15 @@ test.describe('Desktop workflows', () => {
         ],
       })
     );
-    await editor.getByRole('button', { name: 'Validate & save' }).click();
-    await editor.getByRole('button', { name: 'Run' }).click();
+    await editor.getByRole('button', { name: 'Save workflow' }).click();
+    await editor.getByRole('button', { name: 'Run workflow' }).click();
     const runDialog = page.getByRole('dialog', { name: /chain/ });
     await runDialog.getByRole('button', { name: 'Run workflow' }).click();
     await expect(runDialog.getByRole('alert')).toHaveText(
       /second: Saved request "Use code" returned 418/
     );
-    const row = (path: string) => runDialog.getByRole('listitem').filter({ hasText: path });
+    const row = (path: string) =>
+      runDialog.getByRole('listitem').filter({ has: page.getByTitle(path, { exact: true }) });
     await expect(row('/do/0/first')).toContainText('success');
     await expect(row('/do/2/second')).toContainText('failed');
     await expect(row('/do/3/after')).toContainText('not run');
@@ -542,14 +547,14 @@ test.describe('Desktop workflows', () => {
       );
       await page.getByRole('tab', { name: 'Workflows', exact: true }).click();
       const workflowPanel = page.getByRole('tabpanel', { name: 'Workflows' });
-      await workflowPanel.getByTitle('New workflow').last().click();
-      const createDialog = page.getByRole('dialog', { name: 'Create workflow' });
-      await createDialog.getByPlaceholder('Workflow name').fill(`Method ${method}`);
-      await createDialog.getByRole('button', { name: 'Create' }).click();
+      await workflowPanel.getByRole('button', { name: 'New workflow' }).last().click();
+      const createForm = page.getByRole('form', { name: 'Create workflow' });
+      await createForm.getByPlaceholder('Workflow name').fill(`Method ${method}`);
+      await createForm.getByRole('button', { name: 'Create workflow' }).click();
 
       const workflowName = `method-${method.toLowerCase()}`;
       const editor = page.getByRole('dialog', { name: `Workflow: ${workflowName}` });
-      await editor.getByRole('tab', { name: 'Workflow JSON' }).click();
+      await editor.getByRole('tab', { name: 'JSON' }).click();
       await fillMonacoEditor(
         page,
         editor.locator('.monaco-editor:visible'),
@@ -565,7 +570,7 @@ test.describe('Desktop workflows', () => {
           ],
         })
       );
-      await editor.getByRole('tab', { name: 'Inputs & variables' }).click();
+      await editor.getByRole('tab', { name: 'Requests' }).click();
       await fillMonacoEditor(
         page,
         editor.locator('.monaco-editor:visible'),
@@ -580,8 +585,8 @@ test.describe('Desktop workflows', () => {
           },
         })
       );
-      await editor.getByRole('button', { name: 'Validate & save' }).click();
-      await editor.getByRole('button', { name: 'Run' }).click();
+      await editor.getByRole('button', { name: 'Save workflow' }).click();
+      await editor.getByRole('button', { name: 'Run workflow' }).click();
       const runDialog = page.getByRole('dialog', { name: workflowName });
       await runDialog.getByRole('button', { name: 'Run workflow' }).click();
       await expectSuccess(runDialog);
@@ -607,15 +612,15 @@ test.describe('Desktop workflows', () => {
     await expect(page.getByRole('tabpanel', { name: 'Workflows' })).toBeVisible();
     await page
       .getByRole('tabpanel', { name: 'Workflows' })
-      .getByTitle('New workflow')
+      .getByRole('button', { name: 'New workflow' })
       .first()
       .click();
-    const createDialog = page.getByRole('dialog', { name: 'Create workflow' });
-    await createDialog.getByPlaceholder('Workflow name').fill('Unsafe control');
-    await createDialog.getByRole('button', { name: 'Create' }).click();
+    const createForm = page.getByRole('form', { name: 'Create workflow' });
+    await createForm.getByPlaceholder('Workflow name').fill('Unsafe control');
+    await createForm.getByRole('button', { name: 'Create workflow' }).click();
 
     const editor = page.getByRole('dialog', { name: 'Workflow: unsafe-control' });
-    await editor.getByRole('tab', { name: 'Workflow JSON' }).click();
+    await editor.getByRole('tab', { name: 'JSON' }).click();
     const unsupportedControls = ['fork', 'emit', 'listen', 'raise', 'run', 'switch'];
     for (const control of unsupportedControls) {
       await fillMonacoEditor(
@@ -627,7 +632,7 @@ test.describe('Desktop workflows', () => {
           do: [{ unsafe: { [control]: {} } }],
         })
       );
-      await editor.getByRole('button', { name: 'Validate & save' }).click();
+      await editor.getByRole('button', { name: 'Save workflow' }).click();
       await expect(editor.getByRole('alert')).toContainText(
         `OWS '${control}' tasks are not implemented`
       );
@@ -643,7 +648,7 @@ test.describe('Desktop workflows', () => {
           do: [{ unsafe: { call: transport, with: {} } }],
         })
       );
-      await editor.getByRole('button', { name: 'Validate & save' }).click();
+      await editor.getByRole('button', { name: 'Save workflow' }).click();
       await expect(editor.getByRole('alert')).toContainText(
         'Restura supports only binding-only HTTP calls'
       );
@@ -661,7 +666,7 @@ test.describe('Desktop workflows', () => {
         editor.locator('.monaco-editor:visible'),
         JSON.stringify(invalidDocument)
       );
-      await editor.getByRole('button', { name: 'Validate & save' }).click();
+      await editor.getByRole('button', { name: 'Save workflow' }).click();
       await expect(editor.getByRole('alert')).toBeVisible();
     }
     await editor.getByRole('button', { name: 'Close' }).first().click();
@@ -675,13 +680,13 @@ test.describe('Desktop workflows', () => {
     await createCollectionAndSavedRequest(page, `${servers.http.url}/slow?ms=1500`);
     await page.getByRole('tab', { name: 'Workflows', exact: true }).click();
     const workflowPanel = page.getByRole('tabpanel', { name: 'Workflows' });
-    await workflowPanel.getByTitle('New workflow').last().click();
-    const createDialog = page.getByRole('dialog', { name: 'Create workflow' });
-    await createDialog.getByPlaceholder('Workflow name').fill('Cancellation boundary');
-    await createDialog.getByRole('button', { name: 'Create' }).click();
+    await workflowPanel.getByRole('button', { name: 'New workflow' }).last().click();
+    const createForm = page.getByRole('form', { name: 'Create workflow' });
+    await createForm.getByPlaceholder('Workflow name').fill('Cancellation boundary');
+    await createForm.getByRole('button', { name: 'Create workflow' }).click();
 
     const editor = page.getByRole('dialog', { name: 'Workflow: cancellation-boundary' });
-    await editor.getByRole('tab', { name: 'Workflow JSON' }).click();
+    await editor.getByRole('tab', { name: 'JSON' }).click();
     const boundCall = {
       callSavedRequest: {
         call: 'http',
@@ -698,13 +703,13 @@ test.describe('Desktop workflows', () => {
         },
       },
     };
-    await editor.getByRole('tab', { name: 'Inputs & variables' }).click();
+    await editor.getByRole('tab', { name: 'Requests' }).click();
     await fillMonacoEditor(
       page,
       editor.locator('.monaco-editor:visible'),
       JSON.stringify(bindings)
     );
-    await editor.getByRole('tab', { name: 'Workflow JSON' }).click();
+    await editor.getByRole('tab', { name: 'JSON' }).click();
 
     // Both timeout levels must terminate before the later HTTP task is reached.
     let hasUnsavedChange = true;
@@ -728,20 +733,20 @@ test.describe('Desktop workflows', () => {
         JSON.stringify(timeoutDocument)
       );
       if (hasUnsavedChange) {
-        await expect(editor.getByRole('button', { name: 'Save before running' })).toBeDisabled();
+        await expect(editor.getByRole('button', { name: 'Run workflow' })).toBeDisabled();
         hasUnsavedChange = false;
       }
-      await editor.getByRole('button', { name: 'Validate & save' }).click();
-      await editor.getByRole('button', { name: 'Run' }).click();
+      await editor.getByRole('button', { name: 'Save workflow' }).click();
+      await editor.getByRole('button', { name: 'Run workflow' }).click();
       const runDialog = page.getByRole('dialog', { name: /cancellation-boundary/ });
       await runDialog.getByRole('button', { name: 'Run workflow' }).click();
-      await expect(runDialog.getByText('failed', { exact: true }).first()).toBeVisible();
+      await expect(runDialog.getByText('Run failed')).toBeVisible();
       expect(servers.http.requests().filter((request) => request.path === '/slow')).toHaveLength(0);
       await runDialog.getByRole('button', { name: 'Close' }).first().click();
       await workflowPanel
         .getByRole('button', { name: 'Edit workflow cancellation-boundary' })
         .click();
-      await editor.getByRole('tab', { name: 'Workflow JSON' }).click();
+      await editor.getByRole('tab', { name: 'JSON' }).click();
     }
 
     // Closing/Stop must abort a wait and prevent the following bound call.
@@ -753,13 +758,13 @@ test.describe('Desktop workflows', () => {
         do: [{ pause: { wait: { milliseconds: 500 } } }, boundCall],
       })
     );
-    await editor.getByRole('button', { name: 'Validate & save' }).click();
-    await editor.getByRole('button', { name: 'Run' }).click();
+    await editor.getByRole('button', { name: 'Save workflow' }).click();
+    await editor.getByRole('button', { name: 'Run workflow' }).click();
     const runDialog = page.getByRole('dialog', { name: /cancellation-boundary/ });
     await runDialog.getByRole('button', { name: 'Run workflow' }).click();
     await expect(runDialog.getByRole('button', { name: 'Stop' })).toBeVisible();
     await runDialog.getByRole('button', { name: 'Stop' }).click();
-    await expect(runDialog.getByText('stopped', { exact: true }).first()).toBeVisible();
+    await expect(runDialog.getByText('Run stopped')).toBeVisible();
     expect(servers.http.requests().filter((request) => request.path === '/slow')).toHaveLength(0);
   });
 });

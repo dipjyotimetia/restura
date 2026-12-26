@@ -20,7 +20,7 @@ test.describe('Desktop AI chat (local OpenAI-compatible provider)', () => {
     await drawer.getByRole('combobox').first().click();
     await page.getByRole('option', { name: /OpenAI-compatible/i }).click();
     await drawer.getByPlaceholder('http://localhost:11434').fill(servers.http.url);
-    await drawer.getByPlaceholder(/local model id/).fill('mock-model');
+    await drawer.getByLabel('Model', { exact: true }).fill('mock-model');
     await drawer.getByRole('button', { name: 'Save local provider' }).click();
     await page.getByRole('button', { name: 'Close settings' }).click();
 

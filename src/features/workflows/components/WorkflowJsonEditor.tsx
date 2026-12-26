@@ -51,7 +51,7 @@ function toMarkers(
     return {
       severity: monaco.MarkerSeverity.Error,
       message: diagnostic.message,
-      source: 'Restura workflow profile',
+      source: 'Restura',
       startLineNumber: start.lineNumber,
       startColumn: start.column,
       endLineNumber: end.lineNumber,
@@ -63,7 +63,7 @@ function toMarkers(
 /**
  * Advanced JSON surface for one workflow artifact. Monaco supplies immediate
  * JSON/schema feedback; Restura markers are intentionally advisory and use
- * the same profile/artifact rules enforced again by Validate & save.
+ * the same profile/artifact rules enforced again when the workflow is saved.
  */
 export function WorkflowJsonEditor({
   ariaLabel,
@@ -204,17 +204,14 @@ export function WorkflowJsonEditor({
         onEditorMount={handleEditorMount}
         onModelChange={handleModelChange}
       />
-      <section
-        aria-label={`${ariaLabel} problems`}
-        className="rounded-sp-btn border border-border bg-sp-surface-lo"
-      >
-        <div className="px-3 py-2 text-xs font-medium text-muted-foreground">
+      <section aria-label={`${ariaLabel} problems`}>
+        <p className="py-1 text-xs font-medium text-muted-foreground">
           {problems.length === 0
-            ? 'Problems: none'
-            : `Problems: ${problems.length} ${problems.length === 1 ? 'issue' : 'issues'}`}
-        </div>
+            ? 'No problems'
+            : `${problems.length} ${problems.length === 1 ? 'problem' : 'problems'}`}
+        </p>
         {problems.length > 0 && (
-          <ul className="max-h-28 overflow-auto border-t border-border p-1">
+          <ul className="max-h-28 overflow-auto">
             {problems.map((problem) => (
               <li key={`${problem.message}-${problem.startLineNumber}-${problem.startColumn}`}>
                 <button

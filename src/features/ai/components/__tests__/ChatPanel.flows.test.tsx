@@ -176,7 +176,7 @@ describe('ChatPanel chat flow', () => {
     expect(useAiChatStore.getState().activeConversationId).not.toBeNull();
     send('why 500?');
     await waitFor(() => expect(screen.getByText('Hello there')).toBeInTheDocument());
-    expect(screen.getByText('Conversation cost: $0.0123')).toBeInTheDocument();
+    expect(screen.getByTitle('Cost of this conversation')).toHaveTextContent('$0.0123');
     const spec = specAt(0);
     expect(spec).toMatchObject({
       provider: 'anthropic',
@@ -198,7 +198,7 @@ describe('ChatPanel chat flow', () => {
     render(<ChatPanel onClose={() => {}} />);
     send('hi');
     await waitFor(() => expect(screen.getByText('free')).toBeInTheDocument());
-    expect(screen.queryByText(/Conversation cost/)).not.toBeInTheDocument();
+    expect(screen.queryByTitle('Cost of this conversation')).not.toBeInTheDocument();
   });
 
   it('sends a local provider without a key handle but with its base URL', async () => {
@@ -230,7 +230,9 @@ describe('ChatPanel chat flow', () => {
     render(<ChatPanel onClose={() => {}} />);
     send('hi');
     await waitFor(() =>
-      expect(screen.getByText('AI not available (non-Electron build).')).toBeInTheDocument()
+      expect(
+        screen.getByText('The AI assistant works only in the desktop app.')
+      ).toBeInTheDocument()
     );
     expect(h.chat).not.toHaveBeenCalled();
   });
@@ -331,7 +333,7 @@ describe('ChatPanel chat flow', () => {
     fireEvent.click(screen.getByRole('button', { name: 'New chat' }));
     expect(useAiChatStore.getState().activeConversationId).not.toBe(before);
     expect(screen.queryByText('reply one')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Close AI panel' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close AI assistant' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -392,7 +394,7 @@ describe('ChatPanel chat flow', () => {
     render(<ChatPanel onClose={() => {}} />);
     fireEvent.click(screen.getByRole('button', { name: 'Agent mode' }));
     fireEvent.change(screen.getByLabelText('Agent goal'), { target: { value: 'fix the url' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start agent' }));
     await waitFor(() =>
       expect(useAiChatStore.getState().agentSession?.status).toBe('awaiting-apply')
     );
@@ -495,7 +497,7 @@ describe('ChatPanel chat flow', () => {
     await screen.findByRole('button', { name: 'Stop' });
     fireEvent.click(screen.getByRole('button', { name: 'Agent mode' }));
     fireEvent.change(screen.getByLabelText('Agent goal'), { target: { value: 'goal' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start agent' }));
     expect(useAiChatStore.getState().agentSession).toBeNull();
     await act(async () => gate.resolve());
     expect(h.chat).toHaveBeenCalledTimes(1);
@@ -606,7 +608,7 @@ describe('ChatPanel proposals', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(h.toast.error).toHaveBeenCalledWith(
-      'The active request changed — re-run the action on the intended request.'
+      'The active request changed. Run the action again on the request you want.'
     );
     expect(activeRequest().url).toBe('https://api.example/b');
     expect(screen.queryByTestId('ai-proposal-card')).not.toBeInTheDocument();
@@ -640,7 +642,7 @@ describe('ChatPanel agent mode', () => {
   function startAgent(goal: string): void {
     fireEvent.click(screen.getByRole('button', { name: 'Agent mode' }));
     fireEvent.change(screen.getByLabelText('Agent goal'), { target: { value: goal } });
-    fireEvent.click(screen.getByRole('button', { name: 'Start' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Start agent' }));
   }
   const status = () => useAiChatStore.getState().agentSession?.status;
 
@@ -651,9 +653,9 @@ describe('ChatPanel agent mode', () => {
       'aria-pressed',
       'true'
     );
-    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Start agent' })).toBeDisabled();
     fireEvent.change(screen.getByLabelText('Agent goal'), { target: { value: '   ' } });
-    expect(screen.getByRole('button', { name: 'Start' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Start agent' })).toBeDisabled();
     // Toggling closes the goal row again.
     fireEvent.click(screen.getByRole('button', { name: 'Agent mode' }));
     expect(screen.queryByLabelText('Agent goal')).not.toBeInTheDocument();
@@ -664,7 +666,8 @@ describe('ChatPanel agent mode', () => {
     render(<ChatPanel onClose={() => {}} />);
     startAgent('  check the request  ');
     await waitFor(() => expect(status()).toBe('done'));
-    expect(screen.getByText('Goal complete · step 0/8')).toBeInTheDocument();
+    expect(screen.getByText('Goal complete')).toBeInTheDocument();
+    expect(screen.getByText('Step 0 of 8')).toBeInTheDocument();
     expect(screen.getByTitle('check the request')).toBeInTheDocument();
     const spec = specAt(0);
     expect(spec.tools?.length).toBeGreaterThan(0);
@@ -683,7 +686,8 @@ describe('ChatPanel agent mode', () => {
     render(<ChatPanel onClose={() => {}} />);
     startAgent('fix the url');
     await waitFor(() => expect(status()).toBe('awaiting-apply'));
-    expect(screen.getByText('Proposed a step — review and Apply · step 0/8')).toBeInTheDocument();
+    expect(screen.getByText('Review the proposed step')).toBeInTheDocument();
+    expect(screen.getByText('Step 0 of 8')).toBeInTheDocument();
     expect(screen.getByLabelText('Chat message')).toBeDisabled();
     // Busy agent: retry is hidden.
     expect(screen.queryByRole('button', { name: 'Retry' })).not.toBeInTheDocument();
@@ -707,7 +711,8 @@ describe('ChatPanel agent mode', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(status()).toBe('max-steps');
-    expect(screen.getByText('Reached the step limit · step 8/8')).toBeInTheDocument();
+    expect(screen.getByText('Reached the step limit')).toBeInTheDocument();
+    expect(screen.getByText('Step 8 of 8')).toBeInTheDocument();
     expect(h.chat).toHaveBeenCalledTimes(1);
   });
 
@@ -718,7 +723,8 @@ describe('ChatPanel agent mode', () => {
     await waitFor(() => expect(status()).toBe('awaiting-apply'));
     fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
     expect(status()).toBe('error');
-    expect(screen.getByText('Error · step 0/8')).toBeInTheDocument();
+    expect(screen.getByText('Error')).toBeInTheDocument();
+    expect(screen.getByText('Step 0 of 8')).toBeInTheDocument();
   });
 
   it('ends the run with an error when the tab switched before Apply', async () => {
@@ -754,7 +760,8 @@ describe('ChatPanel agent mode', () => {
     await waitFor(() => expect(status()).toBe('awaiting-apply'));
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss and stop' }));
     expect(status()).toBe('stopped');
-    expect(screen.getByText('Stopped · step 0/8')).toBeInTheDocument();
+    expect(screen.getByText('Stopped')).toBeInTheDocument();
+    expect(screen.getByText('Step 0 of 8')).toBeInTheDocument();
   });
 
   it('Try another way sends the feedback and keeps the run going', async () => {
@@ -789,7 +796,8 @@ describe('ChatPanel agent mode', () => {
     render(<ChatPanel onClose={() => {}} />);
     startAgent('slow goal');
     await waitFor(() => expect(status()).toBe('running'));
-    expect(screen.getByText('Thinking… · step 0/8')).toBeInTheDocument();
+    expect(screen.getByText('Thinking…')).toBeInTheDocument();
+    expect(screen.getByText('Step 0 of 8')).toBeInTheDocument();
     fireEvent.click(await screen.findByRole('button', { name: 'Stop agent' }));
     expect(h.cancel).toHaveBeenCalledTimes(1);
     await act(async () => gate.resolve());
@@ -838,6 +846,7 @@ describe('ChatPanel agent mode', () => {
       agentSession: { goal: 'g', status: 'paused' as never, stepCount: 2, maxSteps: 8 },
     });
     render(<ChatPanel onClose={() => {}} />);
-    expect(screen.getByText('paused · step 2/8')).toBeInTheDocument();
+    expect(screen.getByText('paused')).toBeInTheDocument();
+    expect(screen.getByText('Step 2 of 8')).toBeInTheDocument();
   });
 });

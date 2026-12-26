@@ -1,5 +1,4 @@
 import { useEffect, useRef } from 'react';
-import { LogEmpty } from '@/components/shared/messageLog/LogParts';
 import type { ChatMessage } from '@/features/ai/store';
 import { Message } from './Message';
 
@@ -26,15 +25,16 @@ export function MessageList({ messages, onRetry }: Props) {
       role="log"
       aria-live="polite"
       aria-relevant="additions"
-      aria-label="AI chat messages"
+      aria-label="AI assistant messages"
     >
-      {messages.length === 0 ? (
-        <LogEmpty>Ask about the request or response in the active tab.</LogEmpty>
-      ) : (
-        messages.map((m) => (
-          <Message key={m.id} message={m} {...(m.id === retryId && onRetry ? { onRetry } : {})} />
-        ))
-      )}
+      {messages.map((m) => (
+        <Message
+          key={m.id}
+          message={m}
+          showCaveat={m.id === last?.id}
+          {...(m.id === retryId && onRetry ? { onRetry } : {})}
+        />
+      ))}
       <div ref={bottomRef} />
     </div>
   );
