@@ -51,7 +51,7 @@ describe('BugReportDialog', () => {
     // The picture is previewed, and left out unless ticked: it may show tokens.
     expect(screen.getByAltText(/captured bug report screenshot/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/include screenshot/i)).not.toBeChecked();
-    await user.click(screen.getByLabelText(/include diagnostics/i));
+    await user.click(screen.getByLabelText(/include redacted diagnostics/i));
     await user.click(screen.getByRole('button', { name: /open github draft/i }));
 
     expect(onOpenGitHubDraft).toHaveBeenCalledWith({

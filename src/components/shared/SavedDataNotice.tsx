@@ -18,18 +18,10 @@ import {
 } from '@/lib/shared/persistence/storageEvents';
 import { getElectronAPI } from '@/lib/shared/platform';
 import type { SavedDataProblem } from '../../../electron/types/electron-api';
+import { storeContents } from './lib/storeContents';
 
 const RECHECK_MS = 5_000;
 const SAVE_FAILING_TOAST = 'storage-save-failing';
-
-/** What is in each encrypted store file, in the user's words. */
-const STORE_CONTENTS: Record<string, string> = {
-  'restura-encrypted-store': 'saved sign-in tokens and the key to your saved data',
-  'restura-secret-handles': 'the secrets under Settings > Keychain secrets',
-  'restura-vault': 'secret variables',
-  'restura-external-secret-profiles': 'external secret manager profiles',
-  'restura-mcp-stdio-consent': 'the local MCP servers you allowed',
-};
 
 /** One lasting toast while saving fails, replaced by a short one once it works again. */
 function useSaveFailingToast(): void {
@@ -66,7 +58,7 @@ function useResetFilesToast(): void {
         toast.error('A damaged file was replaced by an empty one', {
           id: `storage-reset-${store}`,
           duration: Infinity,
-          description: `It held ${STORE_CONTENTS[store] ?? store}, which you need to enter again. The damaged file was kept as ${keptAs} in ${folder}.`,
+          description: `It held ${storeContents(store)}, which you need to enter again. The damaged file was kept as ${keptAs} in ${folder}.`,
         });
       }
     };

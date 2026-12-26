@@ -38,7 +38,7 @@ describe('ImportStatusBanner', () => {
 
     expect(screen.getByText('Imported with 1 warning')).toBeInTheDocument();
     expect(
-      screen.getByText('Method "PURGE" not supported — "Clear cache" imported as GET')
+      screen.getByText('Method "PURGE" not supported, so "Clear cache" was imported as GET')
     ).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: 'Dismiss' }));
@@ -133,7 +133,7 @@ describe('ImportStatusBanner', () => {
       screen.getByText('Local file "/tmp/avatar.png" from --form was not read')
     ).toBeInTheDocument();
     expect(screen.getByText('Unknown warning')).toBeInTheDocument();
-    expect(screen.getByText('… and 9 more')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Show all 29' })).toBeInTheDocument();
   });
 
   it('names the imported collection on success', () => {
@@ -184,7 +184,7 @@ describe('ImportStatusBanner', () => {
       />
     );
 
-    expect(screen.getByText('Collection imported successfully')).toBeInTheDocument();
+    expect(screen.getByText('Collection imported')).toBeInTheDocument();
 
     rerender(<ImportStatusBanner status="error" errorMessage="The file is invalid" />);
 

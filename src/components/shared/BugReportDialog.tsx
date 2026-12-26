@@ -1,11 +1,9 @@
-import { ClipboardCheck, ShieldAlert } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   Dialog,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -73,7 +71,7 @@ export function BugReportDialog({
 
   const handleOpenDraft = async () => {
     if (!title.trim() || !description.trim()) {
-      setValidationError('A title and description are required before opening the GitHub draft.');
+      setValidationError('Title and description are required.');
       return;
     }
 
@@ -96,25 +94,20 @@ export function BugReportDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex max-w-2xl flex-col overflow-hidden max-sm:p-4">
+      <DialogContent
+        className="flex max-w-2xl flex-col overflow-hidden max-sm:p-4"
+        aria-describedby={undefined}
+      >
         <DialogHeader>
           <DialogTitle>Report a bug</DialogTitle>
-          <DialogDescription>
-            Review what will be shared before Restura opens a GitHub issue draft.
-          </DialogDescription>
         </DialogHeader>
 
         {/* Only the form scrolls, so the submit row never drops below the fold. */}
         <div className="-mx-2 min-h-0 flex-1 space-y-4 overflow-y-auto px-2 py-1">
-          <div className="rounded-sp-card bg-warning/10 px-3 py-2.5 text-sp-12 text-sp-muted">
-            <div className="flex gap-2">
-              <ShieldAlert className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden="true" />
-              <p>
-                Do not include credentials, private data, or security vulnerabilities. Report
-                security issues privately through GitHub Security Advisories.
-              </p>
-            </div>
-          </div>
+          <p className="rounded-sp-card bg-warning/10 px-3 py-2.5 text-sp-12 text-sp-text">
+            The report is public. Leave out credentials and private data. Report security issues
+            privately through GitHub Security Advisories.
+          </p>
 
           <div className="grid gap-1.5">
             <Label htmlFor="bug-report-title">Title</Label>
@@ -122,7 +115,6 @@ export function BugReportDialog({
               id="bug-report-title"
               value={title}
               onChange={(event) => setTitle(event.target.value)}
-              placeholder="Short summary of the problem"
               maxLength={140}
             />
           </div>
@@ -132,7 +124,6 @@ export function BugReportDialog({
               id="bug-report-description"
               value={description}
               onChange={(event) => setDescription(event.target.value)}
-              placeholder="What happened, and when did it start?"
               maxLength={4_000}
               className="min-h-24"
             />
@@ -144,7 +135,6 @@ export function BugReportDialog({
                 id="bug-report-steps"
                 value={steps}
                 onChange={(event) => setSteps(event.target.value)}
-                placeholder="1. …"
                 className="min-h-24"
               />
             </div>
@@ -154,7 +144,6 @@ export function BugReportDialog({
                 id="bug-report-expected"
                 value={expected}
                 onChange={(event) => setExpected(event.target.value)}
-                placeholder="What should happen?"
                 className="min-h-24"
               />
             </div>
@@ -164,14 +153,13 @@ export function BugReportDialog({
                 id="bug-report-actual"
                 value={actual}
                 onChange={(event) => setActual(event.target.value)}
-                placeholder="What happened instead?"
                 className="min-h-24"
               />
             </div>
           </div>
 
-          <div className="divide-y divide-sp-line rounded-sp-card border border-sp-line bg-sp-surface px-3">
-            <div className="space-y-3 py-3">
+          <div className="space-y-4">
+            <div className="space-y-3">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <Label htmlFor="include-screenshot" className="text-sp-13 text-sp-text">
@@ -179,7 +167,7 @@ export function BugReportDialog({
                   </Label>
                   <p className="mt-1 text-sp-12 text-sp-muted">
                     {screenshot
-                      ? 'Shows the window as it is, with any keys and tokens on screen. It will be copied to your clipboard so you can paste it into GitHub.'
+                      ? 'Shows the window as it is, with any keys and tokens on screen. It is copied to your clipboard, for you to paste into GitHub.'
                       : captureError || 'No screenshot was captured.'}
                   </p>
                 </div>
@@ -188,36 +176,34 @@ export function BugReportDialog({
                   checked={includeScreenshot}
                   onCheckedChange={(checked) => setIncludeScreenshot(checked === true)}
                   disabled={!screenshot}
-                  aria-label="Include screenshot"
                 />
               </div>
               {screenshot && (
                 <img
                   src={screenshot.imageDataUrl}
                   alt="Captured bug report screenshot"
-                  className="max-h-80 w-full rounded-sp-btn border border-sp-line object-contain bg-black"
+                  className="max-h-80 w-full rounded-sp-btn object-contain bg-black"
                 />
               )}
             </div>
 
-            <div className="py-3">
+            <div>
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
                   <Label htmlFor="include-diagnostics" className="text-sp-13 text-sp-text">
                     Include redacted diagnostics
                   </Label>
-                  <p className="mt-1 text-sp-12 text-sp-muted">
-                    {diagnostics
-                      ? `${diagnostics.runtimeErrors.length} recent runtime error${diagnostics.runtimeErrors.length === 1 ? '' : 's'}${diagnostics.requestLogs?.length ? ` and ${diagnostics.requestLogs.length} request records` : ''}.`
-                      : diagnosticsError || 'Diagnostics were unavailable.'}
-                  </p>
+                  {!diagnostics && (
+                    <p className="mt-1 text-sp-12 text-sp-muted">
+                      {diagnosticsError || 'Diagnostics were unavailable.'}
+                    </p>
+                  )}
                 </div>
                 <Checkbox
                   id="include-diagnostics"
                   checked={includeDiagnostics}
                   onCheckedChange={(checked) => setIncludeDiagnostics(checked === true)}
                   disabled={!diagnostics}
-                  aria-label="Include diagnostics"
                 />
               </div>
               {diagnostics && (
@@ -242,11 +228,7 @@ export function BugReportDialog({
           )}
         </div>
 
-        <DialogFooter className="items-center sm:justify-between">
-          <p className="flex items-center gap-1.5 text-sp-12 text-sp-muted">
-            <ClipboardCheck className="size-3.5" aria-hidden="true" />
-            GitHub opens a draft; you review and submit it.
-          </p>
+        <DialogFooter>
           <Button
             variant="cta"
             size="cta"

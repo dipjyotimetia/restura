@@ -82,7 +82,10 @@ describe('GitSyncBar outcomes', () => {
       sync: vi.fn().mockResolvedValue({ ok: true, result: synced }),
     });
     expect(screen.queryByLabelText('Sync note')).toBeNull();
-    expect(screen.getByText('Commits the resolved merge, then pushes.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'About Continue sync' }));
+    expect(screen.getByRole('tooltip')).toHaveTextContent(
+      'Commits the resolved merge, then pushes.'
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Continue sync' }));
     await waitFor(() => expect(props.sync).toHaveBeenCalledWith({}));
   });

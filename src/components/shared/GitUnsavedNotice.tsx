@@ -28,7 +28,7 @@ export function GitUnsavedNotice({ directoryPath, busy, onSaved }: GitUnsavedNot
   };
 
   return (
-    <div className="flex items-center gap-3 rounded-sp-btn border border-warning/30 bg-warning/5 p-2.5">
+    <div className="flex items-center gap-3 rounded-sp-card bg-warning/10 p-3">
       <p className="text-sp-12 text-warning">
         {unsaved.syncState === 'conflict'
           ? 'The files changed on disk while this collection has unsaved edits. Resolve that conflict first.'
